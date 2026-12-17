@@ -1,8 +1,9 @@
 # LML: the LutaML textual realization of the MN 112 (LADL) labeling
 # profile — the kaleidl fleet's source format. A document is a stream
-# of typed instances with two header forms — `instance Name < Type { }`
-# (the LADL worked profile) and `Type "Name" { }` (the spec-annex
-# style); both bind {name, type}. Attributes
+# of typed instances with the MN 112 header forms — `instance Name < Type
+# { }` (the LADL worked profile) and `Type "Name" { }` (the spec-annex
+# style) — or the lutaml-lml body form `{ isa Type; ... }`; all bind
+# {name, type}. Attributes
 # take five value shapes: quoted strings (label words carry {key}
 # tokens and %n placeholders as plain string content), integers, bare
 # symbol references (built-in sequences, sibling instances), arrays of
@@ -32,13 +33,18 @@ grammar Lml version "1.0.0" edition 2 {
   ## trips the native VM's subtree merge.
   lml = sp [ instance *( sp instance ) ] sp
 
-  ## instance = a typed profile instance with a block body, in either
-  ## header form: `instance Name < Type` (the LADL worked profile) or
-  ## `Type "Name"` (the spec-annex style). Both bind {name, type}.
-  instance = ( ( %i"instance" sp instance_name sp "<" sp type_name / type_name sp instance_quoted_name ) sp attr_block ) as instance
+  ## instance = a typed profile instance with a block body: `instance Name
+  ## < Type` (the LADL worked profile), `Type "Name"` (the spec-annex
+  ## style), or a header without its type and an `isa Type;` body
+  ## statement (the lutaml-lml spelling). All bind {name, type}.
+  instance = ( ( %i"instance" sp instance_name sp "<" sp type_name / %i"instance" sp instance_quoted_name / %i"instance" sp instance_name / type_name sp instance_quoted_name / instance_name ) sp attr_block ) as instance
 
   ## attr_block = the { ... } body of an instance: attributes and comments.
-  attr_block = ( "{" sp [ attr *( sp attr ) ] sp "}" ) as block
+  attr_block = ( "{" sp [ attr_item *( sp attr_item ) ] sp "}" ) as block
+  ## attr_item = an attribute, or an `isa Type;` body statement.
+  attr_item = attr / isa_stmt
+  ## isa_stmt = `isa Type;` — the lutaml-lml inheritance body statement.
+  isa_stmt = ( %i"isa" sp type_name [ sp ";" ] ) as isa
 
   ## attr = key = value, or a shorthand (prose block / one-line string).
   attr = ( key sp attr_eq / key sp attr_shorthand ) as attr
@@ -115,6 +121,11 @@ grammar Lml version "1.0.0" edition 2 {
     accept "LabelStyle \"ISOIECLabelStyle\" {\n  name = \"ISO/IEC Label Style\"\n}"
     accept "LabelContext \"DocumentContext\" {\n  name = \"document\"\n}\n\nLabelTemplate \"ClauseLabelTemplate\" {\n  pattern = \"{clause} %n\"\n}"
     accept "LabelStyle \"S\" {\n  sequences = [\n    ref:(DecimalNumericSequence),\n    ref:(AlphaUpperNumericSequence)\n  ]\n}"
+    accept "instance \"S\" { isa LabelStyle; name = \"S\" }"
+    accept "instance S { isa LabelStyle; name = \"S\" }"
+    accept "instance S { isa LabelStyle\n  name = \"S\"\n}"
+    accept "LabelStyle { isa LabelStyle; name = \"S\" }"
+    reject "instance \"S\" { isa ; }"
     reject "instance A LabelStyle {\n}"
     reject "instance A < LabelStyle {\n  name =\n}"
     reject "instance A < LabelStyle {\n  = \"value\"\n}"
