@@ -46,11 +46,14 @@ grammar Lml version "1.0.0" edition 2 {
   ## isa_stmt = `isa Type;` — the lutaml-lml inheritance body statement.
   isa_stmt = ( %i"isa" sp type_name [ sp ";" ] ) as isa
 
-  ## attr = key = value, or a shorthand (prose block / one-line string).
-  attr = ( key sp attr_eq / key sp attr_shorthand ) as attr
+  ## attr = key = value, or the `definition` shorthand (prose block /
+  ## one-line string).
+  attr = ( definition_key sp attr_shorthand / key sp attr_eq ) as attr
+  ## definition_key = the `definition` attribute key in the shorthand form.
+  definition_key = ( "definition" ) as key
   ## attr_eq = the = value half of an attribute.
   attr_eq = "=" sp value
-  ## shorthand without "=": a prose block or a one-line string
+  ## shorthand without "=": a prose block or a one-line string (definition only)
   attr_shorthand = prose_block / string
 
   ## value = string / integer / array / inline block / reference /
@@ -110,6 +113,9 @@ grammar Lml version "1.0.0" edition 2 {
     accept "instance A < LabelStyle {\n  name = \"A\"\n}"
     accept "instance A < LabelStyle {\n  pattern = \"{clause} %n\"\n}"
     accept "instance A < LabelTemplate {\n  pattern = \"%pn.%n\"\n  definition \"one-line string shorthand\"\n}"
+    accept "instance A < LabelTemplate {\n  definition = \"ordinary assignment\"\n}"
+    reject "instance A < LabelTemplate {\n  name \"shorthand outside definition\"\n}"
+    reject "instance A < LabelTemplate {\n  name { shorthand outside definition }\n}"
     accept "instance A < LabelTemplate {\n  definition {\n    free prose with\n    * bullets\n  }\n}"
     accept "instance A < Labeller {\n  condition = {\n    type = \"element_count_gt\"\n    threshold = 1\n  }\n}"
     accept "instance A < Labeller {\n  condition = {\n    type = \"element_count_gt\"\n    threshold = -1\n  }\n}"
