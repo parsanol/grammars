@@ -1,0 +1,113 @@
+# LADL (Label Auto-assignment Definition Language) profile grammar for Semalume.
+#
+# Highlight-oriented tokenizer for the MN 112 label-style profile realization
+# (LML syntax): instance headers (`instance Name < Type`, `Type "Name"`,
+# `Name { isa Type; ... }`), attribute assignments, double-quoted strings,
+# integers, arrays, inline attribute blocks, `definition` prose/string
+# shorthand, `ref:(Name)` references and comments.
+#
+# Whitespace is matched by glue rules (never captured) and surfaces through
+# the runtime gap policy. The grammar is total: a single-character fallback
+# token covers text outside the profile lexical surface so malformed sources
+# still tokenize.
+
+grammar Ladl version "1.0.0" edition 2 {
+  # ---- character helpers (glue: never become captures) ----
+  ws = *( %x20 / %x09 / %x0A / %x0D )
+  ident_start = ( %x41-5A / %x61-7A / %x5F )
+  ident_char = ( %x30-39 / %x41-5A / %x61-7A / %x5F )
+  ident = ( ident_start *( ident_char ) )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+
+  glue ws ident_start ident_char ident digit hex_digit
+
+  # ---- comments ----
+  ## Line comment: // runs to end of line, never inside a string literal.
+  comment_line = ( "//" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+
+  # ---- strings ----
+  ## string_body = the single-line character run, with JSON-style escapes.
+  string_body = *( %x20-21 / %x23-5B / %x5D-10FFFF / %x5C ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / ( %x75 4*( hex_digit ) ) ) )
+  ## string_literal = a double-quoted string literal (one token, quotes included).
+  string_literal = ( %x22 string_body %x22 ) as string_literal
+
+  # ---- numbers ----
+  ## Signed integer literal (condition thresholds, increments, initial values).
+  number_integer = ( [ "-" ] 1*( digit ) ) as number_integer
+
+  # ---- keywords ----
+  kw_instance = ( %i"instance" !( ident_char ) ) as kw_instance
+  kw_isa = ( %i"isa" !( ident_char ) ) as kw_isa
+  kw_definition = ( "definition" !( ident_char ) ) as kw_definition
+  kw_ref = ( "ref" !( ident_char ) ) as kw_ref
+
+  # ---- identifiers (contextual captures) ----
+  instance_name = ( ident ) as instance_name
+  type_name = ( ident ) as type_name
+  attr_key = ( ident ) as attr_key
+  symbol = ( ident ) as symbol
+
+  # ---- punctuation ----
+  lbrace = ( "{" ) as lbrace
+  rbrace = ( "}" ) as rbrace
+  lbracket = ( "[" ) as lbracket
+  rbracket = ( "]" ) as rbracket
+  lparen = ( "(" ) as lparen
+  rparen = ( ")" ) as rparen
+  less = ( "<" ) as less
+  equal = ( "=" ) as equal
+  comma = ( "," ) as comma
+  colon = ( ":" ) as colon
+  semicolon = ( ";" ) as semicolon
+
+  # ---- definition prose blocks ----
+  ## prose = free text with balanced braces (definition blocks); nests so
+  ## {key} tokens cannot terminate the block.
+  prose = *( prose_nested / ( !"{" !"}" %x20-10FFFF / %x09 / %x0D / %x0A ) )
+  ## prose_nested = a brace-nested span inside prose.
+  prose_nested = "{" prose "}"
+  ## definition_text = the prose body of a definition block.
+  definition_text = ( prose ) as definition_text
+
+  # ---- contextual composites ----
+  ## instance_header = `instance Name < Type`, `instance "Name"`, or `instance Name`.
+  instance_header = kw_instance ws ( string_literal / ( instance_name [ ws less ws type_name ] ) )
+  ## typed_header = the spec-annex header form `Type "Name"`.
+  typed_header = type_name ws string_literal
+  ## headless_header = `Type {` (the isa body-statement header form).
+  headless_header = type_name ws lbrace
+  ## isa_stmt = `isa Type;` — the body-statement inheritance form.
+  isa_stmt = kw_isa ws type_name [ ws semicolon ]
+  ## definition_prose = a `definition { ... }` prose block.
+  definition_prose = lbrace [ definition_text ] rbrace
+  ## definition_stmt = `definition { prose }` or `definition "text"`.
+  definition_stmt = kw_definition ws ( definition_prose / string_literal )
+  ## reference_expr = the explicit reference form `ref:(Name)`.
+  reference_expr = kw_ref ws colon ws lparen ws symbol ws rparen
+  ## attr_assign = the `key =` head of an attribute assignment.
+  attr_assign = attr_key ws equal
+
+  # ---- fallback ----
+  other_token = ( ANY ) as other_token
+
+  # ---- token stream ----
+  token = comment_line / instance_header / isa_stmt / definition_stmt / reference_expr / typed_header / attr_assign / headless_header / string_literal / number_integer / lbrace / rbrace / lbracket / rbracket / lparen / rparen / less / equal / comma / colon / semicolon / symbol / other_token
+
+  document = ws *( token ws ) ws
+
+  entry main: document
+
+  test main {
+    accept "instance A < LabelStyle {\n  name = \"A\"\n}"
+    accept "LabelStyle \"ISOIECLabelStyle\" {\n  name = \"ISO/IEC Label Style\"\n}"
+    accept "instance \"ISOIECLabelStyle\" { isa LabelStyle;\n  name = \"X\"\n}"
+    accept "// comment\ninstance A < LabelContext {\n  parent = B\n}"
+    accept "instance A < LabelTemplate {\n  definition {\n    free prose with\n    * bullets and {key} tokens\n  }\n}"
+    accept "instance A < LabelTemplate {\n  definition \"one-line string shorthand\"\n}"
+    accept "instance A < Labeller {\n  condition = {\n    type = \"element_count_gt\"\n    threshold = 1\n  }\n}"
+    accept "instance A < Labeller {\n  sequences = [\n    ref:(DecimalNumericSequence),\n    AlphaUpperNumericSequence,\n    7,\n  ]\n}"
+    accept "instance A < NumericSequence {\n  increment = -1\n}"
+    accept ""
+  }
+}
