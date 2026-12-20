@@ -1,0 +1,156 @@
+# parg-lint: allow duplicate-captures
+# PFS — the PubID Format Schema: the declaration language of
+# pubid-grammar's definitions/*.pfs and .pfsmod module documents.
+# A PFS document is a restricted plain-YAML tree: comments, block
+# mappings indented two spaces per level (the corpus uses up to four
+# levels), block sequences (`- item`; `- key: value` with continuation
+# keys), single-line flow sequences `[...]` and flow maps `{...}`,
+# quoted scalars (double-quoted with backslash escapes, single-quoted
+# with doubled-quote escapes), plain scalars, integers, booleans and
+# the folded block scalars (`>-`) the module descriptions and hooks use.
+#
+# Captures mark the token leaves for Semalume appearance bindings:
+# comments, mapping keys, quoted-string parts and escapes, booleans,
+# integers, plain symbols and block-scalar text. Literal punctuation
+# stays literal so the projection wraps each delimiter as its own token.
+#
+# Dialect notes: anchors, aliases, tags, merge keys and multi-line
+# flow collections are outside the PFS surface (the strict loader
+# rejects them); tabs are not indentation; blank lines are legal
+# anywhere; a trailing newline at end of file is optional; a comment
+# follows a value only after whitespace.
+grammar Pfs version "1.0.0" edition 2 {
+  ## Line endings, end of input and whitespace.
+  nl = ( "\r" "\n" / "\n" )
+  eof = !( %x00-D7FF / %xE000-10FFFF )
+  line_end = ( nl / eof )
+  sp = *( %x20 )
+  blank_line = *( %x20 / %x09 ) nl
+
+  ## A comment: `#` through end of line (without the newline).
+  comment = ( %x23 *( %x01-09 / %x0B-0C / %x0E-10FFFF ) ) as comment_line
+
+  ## A whole-line comment (any indentation).
+  comment_line = *( %x20 ) comment line_end
+
+  ## Mapping key: a word (letters, digits, underscore).
+  key = ( 1*( %x41-5A / %x61-7A / %x30-39 / %x5F ) ) as key
+
+  ## Double-quoted scalar with the YAML escape set.
+  dq_open = ( %x22 ) as string_double_open
+  dq_close = ( %x22 ) as string_double_close
+  dq_text = ( 1*( %x20-21 / %x23-5B / %x5D-10FFFF ) ) as string_double_text
+  dq_escape = ( %x5C ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / %x30 / ( %x75 4*( %x30-39 / %x41-46 / %x61-66 ) ) ) ) as string_escape
+  string_double = dq_open *( dq_text / dq_escape ) dq_close
+
+  ## Single-quoted scalar (`''` is the escaped quote).
+  sq_open = ( %x27 ) as string_single_open
+  sq_close = ( %x27 ) as string_single_close
+  sq_text = ( 1*( %x20-26 / %x28-10FFFF ) ) as string_single_text
+  sq_escape = ( %x27.27 ) as string_escape
+  string_single = sq_open *( sq_text / sq_escape ) sq_close
+
+  ## Booleans, integers and plain symbols.
+  boolean = ( "true" / "false" ) as boolean
+  number_integer = ( 1*( %x30-39 ) ) as number_integer
+  sym_char = ( %x21 / %x24-26 / %x28-2B / %x2D-39 / %x3B-5A / %x5E-7A / %x7C / %x7E-10FFFF )
+  symbol = ( 1*( sym_char ) ) as symbol
+
+  ## Flow collections (single line): `[a, b]` and `{k: v, ...}`.
+  flow_seq = "[" sp *( flow_value sp "," sp ) [ flow_value sp ] "]"
+  flow_map = "{" sp *( flow_pair sp "," sp ) [ flow_pair sp ] "}"
+  flow_pair = key sp ":" sp flow_value
+  flow_value = flow_map / flow_seq / string_double / string_single / boolean / number_integer / symbol
+
+  ## Block scalar header (`>-`, `>`, `|`, `|-`, `|+`).
+  block_header = ( ">" / "|" ) [ ( "+" / "-" ) ]
+
+  ## A simple value: flow collection, quoted scalar, boolean, integer or symbol.
+  simple_value = flow_map / flow_seq / string_double / string_single / boolean / number_integer / symbol
+
+  ## The trailing comment after a value needs whitespace before `#`.
+  tail = sp [ comment ] line_end
+
+  ## ---- level 0 (indent 0) ----
+  block_scalar_rest_0 = key ":" " " block_header sp [ comment ] line_end block_body_1
+  simple_rest_0 = key ":" ( " " simple_value tail / sp line_end block_1 )
+  entry_rest_0 = block_scalar_rest_0 / simple_rest_0
+  entry_0 = entry_rest_0
+  seq_item_0 = "- " ( simple_value tail / entry_rest_1 block_1 )
+  block_0 = *( blank_line / comment_line / entry_0 / seq_item_0 )
+
+  ## ---- level 1 (indent 2) ----
+  block_scalar_rest_1 = key ":" " " block_header sp [ comment ] line_end block_body_2
+  simple_rest_1 = key ":" ( " " simple_value tail / sp line_end block_2 )
+  entry_rest_1 = block_scalar_rest_1 / simple_rest_1
+  entry_1 = "  " entry_rest_1
+  seq_item_1 = "  " "- " ( simple_value tail / entry_rest_2 block_2 )
+  block_1 = *( blank_line / comment_line / entry_1 / seq_item_1 )
+
+  ## ---- level 2 (indent 4) ----
+  block_scalar_rest_2 = key ":" " " block_header sp [ comment ] line_end block_body_3
+  simple_rest_2 = key ":" ( " " simple_value tail / sp line_end block_3 )
+  entry_rest_2 = block_scalar_rest_2 / simple_rest_2
+  entry_2 = "    " entry_rest_2
+  seq_item_2 = "    " "- " ( simple_value tail / entry_rest_3 block_3 )
+  block_2 = *( blank_line / comment_line / entry_2 / seq_item_2 )
+
+  ## ---- level 3 (indent 6) ----
+  block_scalar_rest_3 = key ":" " " block_header sp [ comment ] line_end block_body_4
+  simple_rest_3 = key ":" ( " " simple_value tail / sp line_end block_4 )
+  entry_rest_3 = block_scalar_rest_3 / simple_rest_3
+  entry_3 = "      " entry_rest_3
+  seq_item_3 = "      " "- " ( simple_value tail / entry_rest_4 block_4 )
+  block_3 = *( blank_line / comment_line / entry_3 / seq_item_3 )
+
+  ## ---- level 4 (indent 8) ----
+  entry_rest_4 = key ":" ( " " simple_value tail )
+  entry_4 = "        " entry_rest_4
+  seq_item_4 = "        " "- " simple_value tail
+  block_4 = *( blank_line / comment_line / entry_4 / seq_item_4 )
+
+  block_text_line_1 = "  " ( 1*( %x01-09 / %x0B-0C / %x0E-10FFFF ) ) as block_text line_end
+  block_body_1 = 1*( block_text_line_1 / blank_line )
+  block_text_line_2 = "    " ( 1*( %x01-09 / %x0B-0C / %x0E-10FFFF ) ) as block_text line_end
+  block_body_2 = 1*( block_text_line_2 / blank_line )
+  block_text_line_3 = "      " ( 1*( %x01-09 / %x0B-0C / %x0E-10FFFF ) ) as block_text line_end
+  block_body_3 = 1*( block_text_line_3 / blank_line )
+  block_text_line_4 = "        " ( 1*( %x01-09 / %x0B-0C / %x0E-10FFFF ) ) as block_text line_end
+  block_body_4 = 1*( block_text_line_4 / blank_line )
+
+  doc = block_0 eof
+
+  entry main: doc
+  test {
+    accept "pfs: 1\n"
+    accept ""
+    accept "pfs: 1\nscheme: doi\ntitle: \"Digital Object Identifier\"\n"
+    accept "# leading comment\n\npfs: 1\n\n# section\norganization:\n  name: \"DOI Foundation\"\n  publisher: \"DOI\"\n  prefixes: [\"doi:\", \"DOI:\", \"10.\"]\n"
+    accept "types:\n  resource:\n    key: doi\n    title: \"DOI\"\n    stage:\n      code: pubdoi\n      stage_code: published\n      abbr: [\"DOI\"]\n"
+    accept "fields:\n  prefix:\n    pattern: '\"10\" \".\" 2*digit'\n    kind: string\n"
+    accept "fields:\n  title:\n    pattern: 'it''s quoted'\n    kind: string\n"
+    accept "templates:\n  canonical: '\"doi:\" {prefix} \"/\" {suffix}'\n  alternates:\n    - '[url_prefix] [scheme_prefix] [slash] {prefix} \"/\" {suffix}'\n"
+    accept "urn:\n  official:\n    - { field: publisher, lower: true }\n    - { date: [year] }\n    - { type_abbr: { skip: BS } }\n    - { stage_code: { published: true, marker: \"stage.\" } }\n  schema:\n    atoms:\n      - { path: publisher.body, prefix: pubbody }\n    types:\n      - { type: \"pubid:etsi:amendment\", token: amd, core: [[number, int]] }\n"
+    accept "modules:\n  - module: iso.inner\n    version: 1\n  - module: national.prefix\n    version: 1\n    parameters:\n      prefixes: [\"BS\", \"BSI\"]\n"
+    accept "examples:\n  positives:\n    - input: \"BS EN 1073-2:2002\"\n      renders: \"BS EN 1073-2:2002\"\n    - input: \"BS 1000A:1961\"\n      renders: \"BS 1000A:1961\"\n  negatives:\n    - \"nonsense\"\n    - \"BS\"\n"
+    accept "description: >-\n  The edition operator as a binding: the edition ordinal of the\n  document itself.\nhooks:\n  redating: >-\n    National re-dating is a body-specific rule.\n"
+    accept "flags: [true, false, 42, alpha]\npublisher: \"A \\\"quoted\\\" title\"\n"
+    accept "a: { x: 1, y: [a, b], z: { skip: BS } }\n"
+    accept "a: 1\nb: 2"
+    accept "a: 1 # trailing comment\nb: 2\n"
+    accept "a: 1\r\nb: 2\r\n"
+    reject "stray text"
+    reject "pfs 1\n"
+    reject "a:\n   b: c\n"
+    reject "a:\n\tb: c\n"
+    reject "a: [1, 2\n"
+    reject "a: \"unterminated\n"
+    reject "a: 'unterminated\n"
+    reject "a:\n  - \n"
+    reject "a:\n  b c: 1\n"
+    reject "a: { x: 1\n"
+    reject "a: >-\nnot indented\n"
+    reject "a:\n  b:\n      c: 1\n"
+    reject "a: 1\n  b: 2\n"
+  }
+}
