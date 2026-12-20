@@ -7,10 +7,10 @@ on:
 
 env:
   # The released compiler the artifacts are baked with — the current
-  # train (the re-homing sealed the five data-format flavors at the
-  # 1.5.26 engine). A grammar change must carry its re-baked corpora
-  # and re-sealed artifacts; CI's freeze check proves it.
-  PARSANOL_VERSION: 1.5.26
+  # train (the ANTLR grammars-v4 port rides the 1.8.18 engine). A
+  # grammar change must carry its re-baked corpora and re-sealed
+  # artifacts; CI's freeze check proves it.
+  PARSANOL_VERSION: 1.8.18.2
   RS_REF: main
   TS_REF: main
 
@@ -25,9 +25,15 @@ jobs:
       - name: Compile every grammar (lint + validity + tests)
         run: |
           gem install parsanol -v "$PARSANOL_VERSION"
-          for f in "$GITHUB_WORKSPACE"/grammars/*.parg; do
-            parsanol parg test "$f" || exit 1
-          done
+          export PARSANOL_VERSION
+          ls "$GITHUB_WORKSPACE"/grammars/*.parg | xargs -P 4 -I{} sh -c '
+            if ! parsanol parg test "{}" > /dev/null 2> /tmp/parg-test.err; then
+              echo "FAILED: {}"
+              cat /tmp/parg-test.err | head -20
+              exit 1
+            fi
+          '
+          echo "all grammars pass parg test"
       - name: The frozen corpora match the sealed artifacts
         run: |
           # Every corpus file records the artifact checksum it was baked
@@ -60,5 +66,5 @@ jobs:
           node-version: '22'
       - name: TS/wasm replay gate (the corpora through the wasm engine)
         run: |
-          npm install --no-save parsanol@"^1.5.28"
+          npm install --no-save parsanol@"^1.8.180"
           node tools/ts-replay.mjs

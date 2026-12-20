@@ -1,0 +1,1256 @@
+#!/usr/bin/env python3
+"""ANTLR4 (.g4) -> PARG deep grammar converter.
+
+Reads ANTLR4 grammar files through the ANTLR4 meta-grammar
+(tools/antlr/meta/ANTLRv4Parser.g4, generated Python target) and emits a
+PARG grammar source with the same rule structure:
+
+  * parser rules -> PARG rules (literals, rule refs, groups, quantifiers)
+  * lexer token rules -> `atomic` PARG token rules (skip injection off
+    inside the token body so a token matches contiguously)
+  * lexer rules with `-> skip` / `-> channel(HIDDEN)` -> the PARG
+    `skip = trivia` declaration
+  * character sets -> %x range alternations
+  * direct left recursion passes through (PARG rewrites it with the
+    ANTLR 4 model)
+
+Unsupported / approximated constructs are recorded in the report, never
+silently dropped: semantic predicates, embedded actions, lexer modes,
+element options, `more`/`type()`/`mode()` commands, token-level `~`
+sets, rule arguments.
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+META = os.path.join(HERE, "meta")
+if META not in sys.path:
+    sys.path.insert(0, META)
+
+from antlr4 import CommonTokenStream, InputStream  # noqa: E402
+from antlr4.error.ErrorListener import ErrorListener  # noqa: E402
+from ANTLRv4Lexer import ANTLRv4Lexer  # noqa: E402
+from ANTLRv4Parser import ANTLRv4Parser  # noqa: E402
+
+# Names that cannot be PARG rule names (keywords + contextual section words).
+RESERVED = {
+    "grammar", "version", "as", "alt", "from_table", "column", "ignore_case",
+    "bindings", "render", "derive", "preprocess", "entry", "table_lookup",
+    "custom", "state", "set", "switch", "push", "pop", "peek", "shift",
+    "inc", "dec", "count", "skip", "until", "atomic", "capture",
+    "use", "test", "tables", "glue", "resync",
+}
+
+MAX_CP = 0x10FFFF
+EOF_EXPR = "!( %x00-D7FF / %xE000-10FFFF )"
+IGNORE_CASE = False
+EPS_EXPR = "[ ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ]"
+
+
+# --------------------------------------------------------------------------
+# g4 parsing
+# --------------------------------------------------------------------------
+
+class _Errors(ErrorListener):
+    def __init__(self):
+        super().__init__()
+        self.errors = []
+
+    def syntaxError(self, recognizer, offendingSymbol, line, column, msg, e):
+        self.errors.append("%d:%d %s" % (line, column, msg))
+
+
+def parse_g4_text(text):
+    stream = InputStream(text)
+    lexer = ANTLRv4Lexer(stream)
+    errs = _Errors()
+    lexer.removeErrorListeners()
+    lexer.addErrorListener(errs)
+    stream_cs = CommonTokenStream(lexer)
+    parser = ANTLRv4Parser(stream_cs)
+    parser.removeErrorListeners()
+    parser.addErrorListener(errs)
+    tree = parser.grammarSpec()
+    return tree, errs.errors
+
+
+def cname(ctx):
+    n = type(ctx).__name__
+    return n[:-7] if n.endswith("Context") else n
+
+
+def kids(ctx):
+    return list(ctx.children or [])
+
+
+def kid_of(ctx, name):
+    for c in kids(ctx):
+        if cname(c) == name:
+            return c
+    return None
+
+
+def kids_of(ctx, name):
+    return [c for c in kids(ctx) if cname(c) == name]
+
+
+# --------------------------------------------------------------------------
+# literal / charset decoding
+# --------------------------------------------------------------------------
+
+def decode_antlr_literal(text):
+    """Decode an ANTLR string literal token ('...') to the raw string."""
+    if len(text) >= 2 and text[0] == "'" and text[-1] == "'":
+        body = text[1:-1]
+    else:
+        body = text
+    out = []
+    i = 0
+    n = len(body)
+    while i < n:
+        ch = body[i]
+        if ch != "\\":
+            out.append(ch)
+            i += 1
+            continue
+        i += 1
+        if i >= n:
+            out.append("\\")
+            break
+        e = body[i]
+        if e == "n":
+            out.append("\n"); i += 1
+        elif e == "r":
+            out.append("\r"); i += 1
+        elif e == "t":
+            out.append("\t"); i += 1
+        elif e == "b":
+            out.append("\b"); i += 1
+        elif e == "f":
+            out.append("\f"); i += 1
+        elif e == "\\":
+            out.append("\\"); i += 1
+        elif e == "'":
+            out.append("'"); i += 1
+        elif e == '"':
+            out.append('"'); i += 1
+        elif e == "u":
+            i += 1
+            if i < n and body[i] == "{":
+                j = body.find("}", i)
+                if j < 0:
+                    out.append("u"); i += 1
+                    continue
+                out.append(chr(int(body[i + 1:j], 16)))
+                i = j + 1
+            else:
+                out.append(chr(int(body[i:i + 4], 16)))
+                i += 4
+        else:
+            out.append(e)
+            i += 1
+    return join_surrogate_pairs("".join(out))
+
+
+def join_surrogate_pairs(s):
+    """Join UTF-16 surrogate pairs (written as \\uD835\\uDD38 escapes) into
+    the astral code point they encode; leave lone surrogates untouched."""
+    out = []
+    i = 0
+    n = len(s)
+    while i < n:
+        c = ord(s[i])
+        if 0xD800 <= c <= 0xDBFF and i + 1 < n and 0xDC00 <= ord(s[i + 1]) <= 0xDFFF:
+            cp = 0x10000 + ((c - 0xD800) << 10) + (ord(s[i + 1]) - 0xDC00)
+            out.append(chr(cp))
+            i += 2
+        else:
+            out.append(s[i])
+            i += 1
+    return "".join(out)
+
+
+def _read_cs_char(body, i):
+    """Read one character (codepoint) from a lexer char-set body."""
+    ch = body[i]
+    if ch != "\\":
+        return ord(ch), i + 1
+    i += 1
+    if i >= len(body):
+        return ord("\\"), i
+    e = body[i]
+    simple = {"n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f",
+              "\\": "\\", "]": "]", "-": "-", "'": "'", '"': '"'}
+    if e in simple:
+        return ord(simple[e]), i + 1
+    if e == "u":
+        i += 1
+        if i < len(body) and body[i] == "{":
+            j = body.find("}", i)
+            return int(body[i + 1:j], 16), j + 1
+        return int(body[i:i + 4], 16), i + 4
+    if e == "x":
+        i += 1
+        if i < len(body) and body[i] == "{":
+            j = body.find("}", i)
+            return int(body[i + 1:j], 16), j + 1
+        return int(body[i:i + 2], 16), i + 2
+    return ord(e), i + 1
+
+
+def parse_charset(text):
+    """Parse an ANTLR LEXER_CHAR_SET `[...]` into inclusive codepoint ranges."""
+    if not (text.startswith("[") and text.endswith("]")):
+        return None
+    body = text[1:-1]
+    items = []
+    i = 0
+    n = len(body)
+    while i < n:
+        lo, i2 = _read_cs_char(body, i)
+        if i2 < n and body[i2] == "-" and i2 + 1 < n:
+            hi, i3 = _read_cs_char(body, i2 + 1)
+            items.append((lo, hi))
+            i = i3
+        else:
+            items.append((lo, lo))
+            i = i2
+    return merge_ranges(items)
+
+
+def merge_ranges(ranges):
+    if not ranges:
+        return []
+    rs = sorted(ranges)
+    out = [list(rs[0])]
+    for lo, hi in rs[1:]:
+        if lo <= out[-1][1] + 1:
+            if hi > out[-1][1]:
+                out[-1][1] = hi
+        else:
+            out.append([lo, hi])
+    return [(a, b) for a, b in out]
+
+
+def complement_ranges(ranges):
+    out = []
+    cur = 0
+    for lo, hi in merge_ranges(ranges):
+        if lo > cur:
+            out.append((cur, lo - 1))
+        cur = max(cur, hi + 1)
+    if cur <= MAX_CP:
+        out.append((cur, MAX_CP))
+    return out
+
+
+def strip_surrogates(ranges):
+    """Remove the surrogate code points (0xD800-0xDFFF) from ranges: Ruby's
+    Regexp rejects classes containing them and valid input never has them."""
+    out = []
+    for lo, hi in ranges:
+        if hi < 0xD800 or lo > 0xDFFF:
+            out.append((lo, hi))
+            continue
+        if lo < 0xD800:
+            out.append((lo, 0xD7FF))
+        if hi > 0xDFFF:
+            out.append((0xE000, hi))
+    return out
+
+
+def ranges_expr(ranges, fold=False):
+    """Render codepoint ranges as a PARG class expression."""
+    ranges = merge_ranges(ranges)
+    ranges = strip_surrogates(ranges)
+    if not ranges:
+        # a class of surrogate code points only: can never match valid input
+        return "( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) )"
+    if ranges == [(0, 0xD7FF), (0xE000, MAX_CP)]:
+        return "( %x00-D7FF / %xE000-10FFFF )"
+    parts = []
+    for lo, hi in ranges:
+        if lo == hi:
+            parts.append("%%x%02X" % lo)
+        else:
+            parts.append("%%x%02X-%02X" % (lo, hi))
+    if fold:
+        parts = ["%i" + part for part in parts]
+    if len(parts) == 1:
+        return parts[0]
+    return "( " + " / ".join(parts) + " )"
+
+
+# --------------------------------------------------------------------------
+# PARG literal rendering
+# --------------------------------------------------------------------------
+
+def parg_literal(s, fold=False):
+    """Render a raw string as a PARG expression (literal or sequence)."""
+    if s == "":
+        return None
+    parts = []
+    buf = []
+
+    def flush():
+        if buf:
+            parts.append(("%i" if fold else "") + '"' + "".join(buf) + '"')
+            buf.clear()
+
+    for ch in s:
+        o = ord(ch)
+        if ch == '"':
+            buf.append('\\"')
+        elif ch == "\\":
+            buf.append("\\\\")
+        elif ch == "\n":
+            buf.append("\\n")
+        elif ch == "\r":
+            buf.append("\\r")
+        elif ch == "\t":
+            buf.append("\\t")
+        elif 0xD800 <= o <= 0xDFFF:
+            flush()
+            parts.append("( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) )")
+        elif o < 0x20 or o == 0x7F:
+            flush()
+            parts.append("%%x%02X" % o if o <= 0xFF else "%%x%04X" % o)
+        else:
+            buf.append(ch)
+    flush()
+    if len(parts) == 1:
+        return parts[0]
+    return "( " + " ".join(parts) + " )"
+
+
+# --------------------------------------------------------------------------
+# grammar extraction
+# --------------------------------------------------------------------------
+
+def classify_grammar(tree):
+    """Return {'kind','name','imports','tokens','channels','options','has_actions'}."""
+    g = {"kind": "combined", "name": None, "imports": [], "tokens": [],
+         "channels": [], "options": {}, "has_actions": False}
+    for ch in kids(tree):
+        n = cname(ch)
+        if n == "GrammarDecl":
+            gt = kid_of(ch, "GrammarType")
+            ident = kid_of(ch, "Identifier")
+            if gt is not None:
+                txt = "".join(t.getText() for t in kids(gt))
+                if txt == "lexergrammar":
+                    g["kind"] = "lexer"
+                elif txt == "parsergrammar":
+                    g["kind"] = "parser"
+                else:
+                    g["kind"] = "combined"
+            if ident is not None:
+                g["name"] = ident.getText()
+        elif n == "PrequelConstruct":
+            for c2 in kids(ch):
+                n2 = cname(c2)
+                if n2 == "DelegateGrammars":
+                    for dg in kids_of(c2, "DelegateGrammar"):
+                        toks = dg.getText()
+                        if "=" in toks:
+                            toks = toks.split("=")[-1]
+                        g["imports"].append(toks)
+                elif n2 == "OptionsSpec":
+                    for opt in kids_of(c2, "Option"):
+                        txt = opt.getText()
+                        if "=" in txt:
+                            k, v = txt.split("=", 1)
+                            g["options"][k] = v.rstrip(";")
+                elif n2 == "TokensSpec":
+                    g["tokens"].extend(t.strip(",") for t in
+                                       [c.getText() for c in kids(c2)
+                                        if cname(c) == "IdList"])
+                elif n2 == "ChannelsSpec":
+                    g["channels"].extend(t.strip(",") for t in
+                                         [c.getText() for c in kids(c2)
+                                          if cname(c) == "IdList"])
+                elif n2 == "Action":
+                    g["has_actions"] = True
+    return g
+
+
+def _lit_or_null(ctx):
+    return ctx.getText() if ctx is not None else None
+
+
+class Conv:
+    def __init__(self):
+        self.warnings = []
+        self.counts = {
+            "actions_dropped": 0, "predicates_dropped": 0,
+            "modes": 0, "element_options": 0, "token_sets": 0,
+            "rule_args": 0, "unsupported_commands": 0,
+        }
+
+    def warn(self, kind, message):
+        self.warnings.append({"kind": kind, "message": message})
+
+    # ---- element conversion ----------------------------------------------
+
+    def suffix_kind(self, suf):
+        """Return (op, greedy) for an EbnfSuffixContext or None."""
+        if suf is None:
+            return None
+        txt = suf.getText()
+        op = txt[0]
+        # ANTLR: `?` `*` `+` greedy; `??` `*?` `+?` non-greedy.
+        greedy = not (len(txt) > 1 and txt.endswith("?"))
+        return (op, greedy)
+
+    def apply_suffix(self, expr, suf):
+        if suf is None or expr is None:
+            return expr
+        op, greedy = self.suffix_kind(suf)
+        if op == "?":
+            return ("opt_lazy" if not greedy else "opt", expr)
+        if op == "*":
+            return ("star_lazy" if not greedy else "star", expr)
+        if op == "+":
+            return ("plus_lazy" if not greedy else "plus", expr)
+        return expr
+
+    def conv_terminal_def(self, td):
+        """TerminalDefContext -> ("lit", s) or ("ref", name) or ("eof",)."""
+        tok = td.TOKEN_REF()
+        lit = td.STRING_LITERAL()
+        if lit is not None:
+            return ("lit", decode_antlr_literal(lit.getText()))
+        if tok is not None:
+            name = tok.getText()
+            if name == "EOF":
+                return ("eof",)
+            return ("ref", name)
+        return None
+
+    def conv_atom(self, atom):
+        td = atom.terminalDef()
+        if td is not None:
+            return self.conv_terminal_def(td)
+        rr = atom.ruleref()
+        if rr is not None:
+            if rr.argActionBlock() is not None:
+                self.counts["rule_args"] += 1
+                self.warn("rule-arg", "rule argument dropped: %s" % rr.getText())
+            return ("ref", rr.RULE_REF().getText())
+        ns = atom.notSet()
+        if ns is not None:
+            return self.conv_notset(ns)
+        if atom.wildcard() is not None:
+            return ("any",)
+        return None
+
+    def conv_lexer_atom(self, atom):
+        cr = atom.characterRange()
+        if cr is not None:
+            lits = cr.STRING_LITERAL()
+            if lits and len(lits) == 2:
+                lo = decode_antlr_literal(lits[0].getText())
+                hi = decode_antlr_literal(lits[1].getText())
+                if lo and hi:
+                    return ("class", [(ord(lo[0]), ord(hi[0]))])
+            return None
+        td = atom.terminalDef()
+        if td is not None:
+            return self.conv_terminal_def(td)
+        ns = atom.notSet()
+        if ns is not None:
+            return self.conv_notset(ns)
+        cs = atom.LEXER_CHAR_SET()
+        if cs is not None:
+            rng = parse_charset(cs.getText())
+            if rng is None:
+                return None
+            return ("class", rng)
+        if atom.wildcard() is not None:
+            return ("any",)
+        return None
+
+    def _set_element_ranges(self, se):
+        """SetElementContext -> ranges list, or None when not class-expressible."""
+        if se is None:
+            return None
+        lit = se.STRING_LITERAL()
+        if lit is not None:
+            s = decode_antlr_literal(lit.getText())
+            if len(s) == 1:
+                return [(ord(s), ord(s))]
+            return None
+        cr = se.characterRange()
+        if cr is not None:
+            lits = cr.STRING_LITERAL()
+            if lits and len(lits) == 2:
+                lo = decode_antlr_literal(lits[0].getText())
+                hi = decode_antlr_literal(lits[1].getText())
+                if lo and hi:
+                    return [(ord(lo[0]), ord(hi[0]))]
+        cs = se.LEXER_CHAR_SET()
+        if cs is not None:
+            return parse_charset(cs.getText())
+        return None
+
+    def conv_notset(self, ns):
+        """NotSetContext -> PARG expr."""
+        ses = ns.setElement()
+        bset = ns.blockSet()
+        items = []
+        if ses is not None:
+            items = [ses]
+        elif bset is not None:
+            items = bset.setElement()
+        ranges = []
+        nonrange = []
+        for se in items:
+            r = self._set_element_ranges(se)
+            if r is not None:
+                ranges.extend(r)
+            else:
+                # token-level exclusion (parser ~TOKEN) or non-single literal
+                nonrange.append(se.getText())
+        if nonrange:
+            self.counts["token_sets"] += 1
+            self.warn("token-set", "token-level ~ set approximated: ~%s" % ("|".join(nonrange)))
+            # approximation: any single char that does not start the ref
+            if len(nonrange) == 1 and len(items) == 1:
+                return ("tokset", nonrange[0])
+            exprs = [("tokset", t) for t in nonrange]
+            return ("alt", exprs)
+        if not ranges:
+            return None
+        return ("class", complement_ranges(ranges))
+
+    def conv_block(self, block):
+        alt_list = block.altList()
+        alts = []
+        for a in (alt_list.alternative() if alt_list is not None else []):
+            seq = self.conv_alternative(a)
+            if seq is not None:
+                alts.append(seq)
+        return self.join_alts(alts)
+
+    def conv_lexer_block(self, block):
+        alt_list = block.lexerAltList()
+        alts = []
+        for la in (alt_list.lexerAlt() if alt_list is not None else []):
+            seq = self.conv_lexer_elements(la.lexerElements())
+            if seq is not None:
+                alts.append(seq)
+        return self.join_alts(alts)
+
+    def join_alts(self, alts):
+        if not alts:
+            return None
+        if len(alts) == 1:
+            return alts[0]
+        return ("alt", alts)
+
+    def conv_alternative(self, alt):
+        """AlternativeContext -> sequence expr (or None when empty)."""
+        elems = alt.element()
+        if not elems:
+            return None
+        parts = []
+        for el in elems:
+            e = self.conv_element(el)
+            if e is not None:
+                parts.append(e)
+        if not parts:
+            return None
+        if len(parts) == 1:
+            return parts[0]
+        return ("seq", parts)
+
+    def conv_element(self, el):
+        ab = el.actionBlock()
+        if ab is not None:
+            if el.QUESTION() is not None:
+                self.counts["predicates_dropped"] += 1
+                self.warn("predicate", "semantic predicate dropped: %s" % ab.getText()[:80])
+            else:
+                self.counts["actions_dropped"] += 1
+                self.warn("action", "embedded action dropped: %s" % ab.getText()[:80])
+            return None
+        le = el.labeledElement()
+        if le is not None:
+            # ANTLR labels are parser-context names (for actions), not tree
+            # nodes; emitting them as captures would both change the tree and
+            # trip the X7 duplicate-capture rule. Drop the label.
+            self.counts.setdefault("labels_dropped", 0)
+            self.counts["labels_dropped"] += 1
+            inner = None
+            if le.atom() is not None:
+                inner = self.conv_atom(le.atom())
+            elif le.block() is not None:
+                inner = self.conv_block(le.block())
+            suf = el.ebnfSuffix()
+            return self.apply_suffix(inner, suf)
+        atom = el.atom()
+        if atom is not None:
+            inner = self.conv_atom(atom)
+            return self.apply_suffix(inner, el.ebnfSuffix())
+        ebnf = el.ebnf()
+        if ebnf is not None:
+            inner = self.conv_block(ebnf.block())
+            bs = ebnf.blockSuffix()
+            suf = bs.ebnfSuffix() if bs is not None else None
+            return self.apply_suffix(inner, suf)
+        return None
+
+    def conv_lexer_elements(self, les):
+        if les is None:
+            return None
+        els = les.lexerElement()
+        if not els:
+            return None
+        parts = []
+        for el in els:
+            e = self.conv_lexer_element(el)
+            if e is not None:
+                parts.append(e)
+        if not parts:
+            return None
+        if len(parts) == 1:
+            return parts[0]
+        return ("seq", parts)
+
+    def conv_lexer_element(self, el):
+        ab = el.actionBlock()
+        if ab is not None:
+            self.counts["actions_dropped"] += 1
+            self.warn("action", "lexer action dropped: %s" % ab.getText()[:80])
+            return None
+        atom = el.lexerAtom()
+        if atom is not None:
+            inner = self.conv_lexer_atom(atom)
+            return self.apply_suffix(inner, el.ebnfSuffix())
+        blk = el.lexerBlock()
+        if blk is not None:
+            inner = self.conv_lexer_block(blk)
+            return self.apply_suffix(inner, el.ebnfSuffix())
+        return None
+
+    # ---- rule extraction -------------------------------------------------
+
+    def rule_commands(self, lexer_alt):
+        """Return list of (name, expr) from a lexerAlt's commands."""
+        cmds = lexer_alt.lexerCommands()
+        out = []
+        if cmds is None:
+            return out
+        for c in cmds.lexerCommand():
+            nm = c.lexerCommandName().getText()
+            ex = c.lexerCommandExpr().getText() if c.lexerCommandExpr() is not None else None
+            out.append((nm, ex))
+        return out
+
+    def conv_parser_rule(self, ctx):
+        name = ctx.RULE_REF().getText()
+        block = ctx.ruleBlock()
+        ral = block.ruleAltList()
+        alts = []
+        for la in ral.labeledAlt():
+            alt = la.alternative()
+            seq = self.conv_alternative(alt)
+            label = la.identifier().getText() if la.identifier() is not None else None
+            alts.append({"expr": seq, "label": label})
+        return {"kind": "parser", "name": name, "alts": alts,
+                "modifiers": [c.getText() for c in kids_of(ctx, "RuleModifiers")]}
+
+    def conv_lexer_rule(self, ctx):
+        name = ctx.TOKEN_REF().getText()
+        fragment = ctx.FRAGMENT() is not None
+        block = ctx.lexerRuleBlock()
+        lal = block.lexerAltList()
+        alts = []
+        for la in lal.lexerAlt():
+            els = self.conv_lexer_elements(la.lexerElements())
+            cmds = self.rule_commands(la)
+            alts.append({"expr": els, "commands": cmds})
+        return {"kind": "lexer", "name": name, "fragment": fragment, "alts": alts}
+
+
+def extract_file(path):
+    text = open(path, encoding="utf-8", errors="replace").read()
+    tree, errors = parse_g4_text(text)
+    header = classify_grammar(tree)
+    conv = Conv()
+    parser_rules = []
+    lexer_rules = []
+    modes = []
+
+    def handle_rule_spec(rs):
+        for inner in kids(rs):
+            n = cname(inner)
+            if n == "ParserRuleSpec":
+                parser_rules.append(conv.conv_parser_rule(inner))
+            elif n == "LexerRuleSpec":
+                lexer_rules.append(conv.conv_lexer_rule(inner))
+
+    for ch in kids(tree):
+        n = cname(ch)
+        if n == "Rules":
+            for rs in kids(ch):
+                if cname(rs) == "RuleSpec":
+                    handle_rule_spec(rs)
+        elif n == "ModeSpec":
+            ident = kid_of(ch, "Identifier")
+            modes.append(ident.getText() if ident is not None else "?")
+            conv.counts["modes"] += 1
+            for inner in kids(ch):
+                if cname(inner) == "LexerRuleSpec":
+                    lexer_rules.append(conv.conv_lexer_rule(inner))
+            conv.warn("mode", "lexer mode %s not simulated" % modes[-1])
+
+    return {
+        "path": path,
+        "header": header,
+        "parser_rules": parser_rules,
+        "lexer_rules": lexer_rules,
+        "modes": modes,
+        "conv": conv,
+        "errors": errors,
+    }
+
+
+# --------------------------------------------------------------------------
+# rendering
+# --------------------------------------------------------------------------
+
+def render(expr):
+    """Render an expression tuple to a PARG expression string."""
+    if expr is None:
+        return None
+    k = expr[0]
+    if k == "lit":
+        s = expr[1]
+        lit = parg_literal(s, fold=IGNORE_CASE)
+        if lit is None:
+            return EPS_EXPR
+        return lit
+    if k == "ref":
+        return expr[1]
+    if k == "eof":
+        return EOF_EXPR
+    if k == "any":
+        return "( %x00-D7FF / %xE000-10FFFF )"
+    if k == "class":
+        return ranges_expr(expr[1], fold=IGNORE_CASE)
+    if k == "tokset":
+        return "( !( %s ) ( %%x00-D7FF / %%xE000-10FFFF ) )" % expr[1]
+    if k == "pretrue":
+        # always-true zero-width predicate: !(never-match)
+        return "!( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )"
+    if k == "seq":
+        parts = [render(p) for p in expr[1] if p is not None]
+        if not parts:
+            return None
+        if len(parts) == 1:
+            return parts[0]
+        return "( " + " ".join(parts) + " )"
+    if k == "alt":
+        parts = [render(p) for p in expr[1] if p is not None]
+        if not parts:
+            return None
+        if len(parts) == 1:
+            return parts[0]
+        return "( " + " / ".join(parts) + " )"
+    if k == "opt":
+        return "[ " + render(expr[1]) + " ]"
+    if k == "opt_lazy":
+        return "[? " + render(expr[1]) + " ]"
+    if k == "star":
+        return "* ( " + render(expr[1]) + " )"
+    if k == "star_lazy":
+        return "*? ( " + render(expr[1]) + " )"
+    if k == "plus":
+        return "1* ( " + render(expr[1]) + " )"
+    if k == "plus_lazy":
+        return "1*? ( " + render(expr[1]) + " )"
+    if k == "label":
+        inner = render(expr[2])
+        return "( %s ) as %s" % (inner, expr[1])
+    raise ValueError("unknown expr kind %r" % (k,))
+
+
+def safe_name(name, used):
+    """Make a PARG-safe rule name (avoid keywords and collisions)."""
+    if name in RESERVED:
+        cand = name + "_r"
+    else:
+        cand = name
+    while cand in used:
+        cand = cand + "_"
+    used.add(cand)
+    return cand
+
+
+class Emitter:
+    def __init__(self, grammar_id, grammar_name, doc=None):
+        self.grammar_id = grammar_id
+        self.grammar_name = grammar_name
+        self.doc = doc
+
+    def emit(self, files):
+        """files: list of extract_file dicts (main last wins)."""
+        global EOF_EXPR, IGNORE_CASE
+        IGNORE_CASE = any(
+            str((f.get("header", {}).get("options") or {}).get("caseInsensitive", "")).lower() == "true"
+            for f in files
+        )
+        conv = Conv()
+        name_map = {}
+        used = set()
+        parser_rules = []
+        lexer_rules = []
+        warnings = []
+
+        for f in files:
+            warnings.extend(f["conv"].warnings)
+            for k, v in f["conv"].counts.items():
+                conv.counts[k] = conv.counts.get(k, 0) + v
+
+        for f in files:
+            for r in f["parser_rules"]:
+                parser_rules.append(r)
+        for f in files:
+            for r in f["lexer_rules"]:
+                lexer_rules.append(r)
+
+        # dedupe by name, last definition wins (import override semantics)
+        def dedupe(rules):
+            order = []
+            seen = {}
+            for r in rules:
+                if r["name"] not in seen:
+                    order.append(r["name"])
+                seen[r["name"]] = r
+            return [seen[n] for n in order]
+
+        parser_rules = dedupe(parser_rules)
+        lexer_rules = dedupe(lexer_rules)
+
+        # ---- expression helpers (operate on expr tuples) -------------------
+
+        def all_refs(e, acc=None):
+            if acc is None:
+                acc = set()
+            if e is None:
+                return acc
+            k = e[0]
+            if k == "ref":
+                acc.add(e[1])
+            elif k in ("seq", "alt"):
+                for x in e[1]:
+                    all_refs(x, acc)
+            elif k in ("opt", "opt_lazy", "star", "star_lazy", "plus", "plus_lazy"):
+                all_refs(e[1], acc)
+            elif k == "label":
+                all_refs(e[2], acc)
+            return acc
+
+        def literal_of(e):
+            if e is None:
+                return None
+            k = e[0]
+            if k == "lit":
+                return e[1]
+            if k == "seq":
+                parts = []
+                for x in e[1]:
+                    v = literal_of(x)
+                    if v is None:
+                        return None
+                    parts.append(v)
+                return "".join(parts)
+            return None
+
+        def normalize_alt(branches):
+            """Dedupe identical literal branches; longest literal first when a
+            shorter literal would shadow a longer one (PARG lint error)."""
+            out = [b for b in branches if b is not None]
+            seen = set()
+            uniq = []
+            for b in out:
+                lit = literal_of(b)
+                if lit is not None:
+                    if lit in seen:
+                        continue
+                    seen.add(lit)
+                uniq.append(b)
+            out = uniq
+            shadow = False
+            for i in range(len(out)):
+                for j in range(i + 1, len(out)):
+                    a, b = literal_of(out[i]), literal_of(out[j])
+                    if a is not None and b is not None and b.startswith(a):
+                        shadow = True
+                        break
+                if shadow:
+                    break
+            if shadow:
+                idx = [i for i, b in enumerate(out) if literal_of(b) is not None]
+                lits = sorted((out[i] for i in idx), key=lambda b: -len(literal_of(b)))
+                for k, i in enumerate(idx):
+                    out[i] = lits[k]
+            return out
+
+        def normalize(e):
+            if e is None:
+                return None
+            k = e[0]
+            if k in ("seq", "alt"):
+                ch = [normalize(x) for x in e[1]]
+                ch = [c for c in ch if c is not None]
+                if k == "alt":
+                    ch = normalize_alt(ch)
+                    if not ch:
+                        return None
+                    if len(ch) == 1:
+                        return ch[0]
+                if not ch:
+                    return None
+                if len(ch) == 1:
+                    return ch[0] if k == "seq" else ch[0]
+                return (k, ch)
+            if k in ("opt", "opt_lazy", "star", "star_lazy", "plus", "plus_lazy"):
+                return (k, normalize(e[1]))
+            if k == "label":
+                return ("label", e[1], normalize(e[2]))
+            return e
+
+        def expr_nullable(e, rules_map, visiting=frozenset()):
+            """Least-fixed-point nullability of an expression tuple."""
+            if e is None:
+                return True
+            k = e[0]
+            if k == "lit":
+                return e[1] == ""
+            if k in ("class", "any", "eof", "tokset", "pretrue"):
+                return False
+            if k == "ref":
+                nm_ = e[1]
+                if nm_ in visiting:
+                    return False
+                if nm_ not in rules_map:
+                    return False
+                return expr_nullable(rules_map[nm_], rules_map, visiting | {nm_})
+            if k == "seq":
+                return all(expr_nullable(x, rules_map, visiting) for x in e[1])
+            if k == "alt":
+                return any(expr_nullable(x, rules_map, visiting) for x in e[1])
+            if k in ("opt", "opt_lazy", "star", "star_lazy"):
+                return True
+            if k in ("plus", "plus_lazy"):
+                return expr_nullable(e[1], rules_map, visiting)
+            if k == "label":
+                return expr_nullable(e[2], rules_map, visiting)
+            return False
+
+        def leftmost_ref(e, name, rules_map, visiting=frozenset()):
+            """True when e can begin with a reference to `name`."""
+            if e is None:
+                return False
+            k = e[0]
+            if k == "ref":
+                if e[1] == name:
+                    return True
+                if e[1] in visiting:
+                    return False
+                if e[1] not in rules_map:
+                    return False
+                return leftmost_ref(rules_map[e[1]], name, rules_map, visiting | {e[1]})
+            if k == "seq":
+                for x in e[1]:
+                    if leftmost_ref(x, name, rules_map, visiting):
+                        return True
+                    if not expr_nullable(x, rules_map, visiting):
+                        break
+                return False
+            if k == "alt":
+                return any(leftmost_ref(x, name, rules_map, visiting) for x in e[1])
+            if k in ("opt", "opt_lazy", "star", "star_lazy", "plus", "plus_lazy"):
+                return leftmost_ref(e[1], name, rules_map, visiting)
+            if k == "label":
+                return leftmost_ref(e[2], name, rules_map, visiting)
+            return False
+
+        # rename refs inside expression tuples (after the name map is ready)
+        def rename(e):
+            if e is None:
+                return None
+            k = e[0]
+            if k == "ref":
+                return ("ref", nm(e[1]))
+            if k in ("lit", "class", "any", "eof", "tokset"):
+                return e
+            if k in ("seq", "alt"):
+                return (k, [rename(x) for x in e[1]])
+            if k in ("opt", "opt_lazy", "star", "star_lazy", "plus", "plus_lazy"):
+                return (k, rename(e[1]))
+            if k == "label":
+                return ("label", e[1], rename(e[2]))
+            return e
+
+        # ---- name map -----------------------------------------------------
+
+        for r in parser_rules + lexer_rules:
+            raw = r["name"]
+            if raw not in name_map:
+                if raw in RESERVED:
+                    name_map[raw] = safe_name(raw, used)
+                    warnings.append({"kind": "rename",
+                                     "message": "rule %r is a PARG reserved word; emitted as %r"
+                                                % (raw, name_map[raw])})
+                else:
+                    used.add(raw)
+                    name_map[raw] = raw
+
+        # undefined references -> explicit never-match placeholder rules
+        refs = set()
+        for r in parser_rules:
+            for a in r["alts"]:
+                all_refs(a["expr"], refs)
+        for r in lexer_rules:
+            for a in r["alts"]:
+                all_refs(a["expr"], refs)
+        defined = set(r["name"] for r in parser_rules) | set(r["name"] for r in lexer_rules)
+        missing = sorted(refs - defined)
+        for m in missing:
+            if m not in name_map:
+                if m in RESERVED:
+                    name_map[m] = safe_name(m, used)
+                else:
+                    used.add(m)
+                    name_map[m] = m
+
+        def nm(x):
+            return name_map.get(x, x)
+
+        # pre-normalized rule bodies keyed by raw name (for nullability)
+        def raw_alt_of(r):
+            exprs = []
+            has_empty = False
+            for a in r["alts"]:
+                re_ = normalize(rename(a["expr"]))
+                if re_ is None:
+                    has_empty = True
+                else:
+                    exprs.append(re_)
+            exprs = normalize_alt(exprs)
+            return exprs, has_empty
+
+        parser_branches = {r["name"]: raw_alt_of(r) for r in parser_rules}
+        lexer_branches = {r["name"]: raw_alt_of(r) for r in lexer_rules}
+
+        def rule_body_map():
+            """raw-name -> body expr tuple or None (nullable) for nullability."""
+            m = {}
+            for rname, (exprs, has_empty) in parser_branches.items():
+                if has_empty or not exprs:
+                    m[nm(rname)] = None  # nullable
+                else:
+                    m[nm(rname)] = exprs[0] if len(exprs) == 1 else ("alt", exprs)
+            for rname, (exprs, has_empty) in lexer_branches.items():
+                if has_empty or not exprs:
+                    m[nm(rname)] = None
+                else:
+                    m[nm(rname)] = exprs[0] if len(exprs) == 1 else ("alt", exprs)
+            for mn_ in missing:
+                m[nm(mn_)] = ("class", [(0, 0)])
+            return m
+
+        rules_map = {}
+
+        def render_top(e):
+            """Top-level rule body: no outer parens (bare refs for left recursion)."""
+            if e is None:
+                return None
+            if e[0] == "seq":
+                return " ".join(render(x) for x in e[1])
+            if e[0] == "alt":
+                return "( " + " / ".join(render_top(x) for x in e[1]) + " )"
+            return render(e)
+
+        rules_map = rule_body_map()
+
+        def move_nullable_last(branches_map):
+            for rname, (exprs, has_empty) in list(branches_map.items()):
+                if len(exprs) < 2:
+                    continue
+                nonnull = [b for b in exprs if not expr_nullable(b, rules_map)]
+                null_ = [b for b in exprs if expr_nullable(b, rules_map)]
+                if null_ and len(nonnull) >= 1:
+                    branches_map[rname] = (nonnull + null_, has_empty)
+
+        move_nullable_last(parser_branches)
+        move_nullable_last(lexer_branches)
+
+        # recursive nullable-last reorder for nested alternations
+        def fix_nullable_alts(e):
+            if e is None:
+                return None
+            k = e[0]
+            if k == "alt":
+                ch = [fix_nullable_alts(x) for x in e[1]]
+                nonnull = [b for b in ch if not expr_nullable(b, rules_map)]
+                null_ = [b for b in ch if expr_nullable(b, rules_map)]
+                if nonnull and null_:
+                    ch = nonnull + null_
+                return ("alt", ch)
+            if k == "seq":
+                return ("seq", [fix_nullable_alts(x) for x in e[1]])
+            if k in ("opt", "opt_lazy", "star", "star_lazy", "plus", "plus_lazy"):
+                return (k, fix_nullable_alts(e[1]))
+            return e
+
+        for rname, (exprs, has_empty) in list(parser_branches.items()):
+            parser_branches[rname] = ([fix_nullable_alts(b) for b in exprs], has_empty)
+        for rname, (exprs, has_empty) in list(lexer_branches.items()):
+            lexer_branches[rname] = ([fix_nullable_alts(b) for b in exprs], has_empty)
+
+        lines = []
+        lines.append("# ANTLR4 grammar port (antlr/grammars-v4 -> PARG).")
+        lines.append("# Generated by tools/antlr/antlr_to_parg.py -- edit the converter, not this file.")
+        lines.append('grammar %s version "1.0.0" edition 2 {' % self.grammar_name)
+
+        # skip / trivia
+        trivia_refs = []
+        for r in lexer_rules:
+            for alt in r["alts"]:
+                for cname_, cexpr in alt["commands"]:
+                    if cname_ == "skip":
+                        if nm(r["name"]) not in trivia_refs:
+                            trivia_refs.append(nm(r["name"]))
+                    elif cname_ == "channel":
+                        ch = (cexpr or "").upper()
+                        if ch in ("HIDDEN", "2", "COMMENT"):
+                            if nm(r["name"]) not in trivia_refs:
+                                trivia_refs.append(nm(r["name"]))
+                        else:
+                            conv.counts["unsupported_commands"] = conv.counts.get("unsupported_commands", 0) + 1
+                            warnings.append({"kind": "command",
+                                             "message": "unsupported channel %s on %s" % (cexpr, r["name"])})
+                    elif cname_ in ("more", "type", "mode", "pushMode", "popMode"):
+                        conv.counts["unsupported_commands"] = conv.counts.get("unsupported_commands", 0) + 1
+                        warnings.append({"kind": "command",
+                                         "message": "lexer command %s(%s) not simulated on %s"
+                                                    % (cname_, cexpr, r["name"])})
+
+        # a nullable trivia member makes the trivia repetition invalid: drop it
+        kept = []
+        for t in trivia_refs:
+            if t in rules_map:
+                body = rules_map[t]
+                if body is None or expr_nullable(body, rules_map):
+                    warnings.append({"kind": "trivia",
+                                     "message": "nullable trivia rule %s excluded from skip" % t})
+                    continue
+            kept.append(t)
+        trivia_refs = kept
+
+        PARSER_EOF = "[ trivia ] !( %x00-D7FF / %xE000-10FFFF )" if trivia_refs else "!( %x00-D7FF / %xE000-10FFFF )"
+        LEXER_EOF = "!( %x00-D7FF / %xE000-10FFFF )"
+
+        if trivia_refs:
+            lines.append("  skip = trivia")
+            lines.append("  trivia = 1*( %s )" % " / ".join(trivia_refs))
+
+        # parser rules
+        EOF_EXPR = PARSER_EOF
+        for r in parser_rules:
+            name = nm(r["name"])
+            exprs, has_empty = parser_branches[r["name"]]
+            is_lr = any(leftmost_ref(b, name, rules_map) for b in exprs)
+            if is_lr:
+                # The compiler's nullable? over-approximates through recursive
+                # refs (a leftmost cycle yields EPS), which makes a left-
+                # recursive suffix that references another recursive rule look
+                # nullable. Append an always-true zero-width predicate to each
+                # left-recursive branch so the suffix is visibly non-nullable.
+                marked = []
+                for b in exprs:
+                    if leftmost_ref(b, name, rules_map) and b[0] == "seq":
+                        marked.append(("seq", list(b[1]) + [("pretrue",)]))
+                    else:
+                        marked.append(b)
+                exprs = marked
+            if not exprs:
+                body = EPS_EXPR
+            elif has_empty and not is_lr:
+                rendered = [render_top(b) for b in exprs]
+                body = "[ " + " / ".join(rendered) + " ]"
+            elif has_empty:
+                rendered = [render_top(b) for b in exprs]
+                rendered.append(EPS_EXPR)
+                body = rendered[0] if len(rendered) == 1 else " / ".join(rendered)
+            else:
+                rendered = [render_top(b) for b in exprs]
+                body = rendered[0] if len(rendered) == 1 else " / ".join(rendered)
+            lines.append("  %s = %s" % (name, body))
+
+        # lexer rules: atomic, skip-injection off inside the token
+        EOF_EXPR = LEXER_EOF
+        for r in lexer_rules:
+            name = nm(r["name"])
+            exprs0, _e = lexer_branches[r["name"]]
+            exprs = [render(b) for b in exprs0]
+            if not exprs:
+                body = EPS_EXPR
+            elif len(exprs) == 1:
+                body = exprs[0]
+            else:
+                body = "( " + " / ".join(exprs) + " )"
+            lines.append("  atomic %s = %s" % (name, body))
+
+        # never-match placeholders for referenced-but-undefined names
+        placeholders = []
+        for m in missing:
+            placeholders.append("  %s = ( !( %%x00-D7FF / %%xE000-10FFFF ) ( %%x00-D7FF / %%xE000-10FFFF ) )" % nm(m))
+        if placeholders:
+            lines.append("  ## Names referenced but never defined (ANTLR undeclared token refs):")
+            lines.append("  ## never-match placeholders.")
+            lines.extend(placeholders)
+
+        # entry: first parser rule else first lexer rule
+        entry = None
+        if parser_rules:
+            entry = nm(parser_rules[0]["name"])
+        elif lexer_rules:
+            entry = nm(lexer_rules[0]["name"])
+        if entry:
+            lines.append("  entry main: %s" % entry)
+
+        lines.append("}")
+        return "\n".join(lines) + "\n", {
+            "grammar": self.grammar_id,
+            "parser_rules": len(parser_rules),
+            "lexer_rules": len(lexer_rules),
+            "entry": entry,
+            "placeholders": len(missing),
+            "counts": conv.counts,
+            "warnings": warnings[:200],
+            "warning_count": len(warnings),
+        }
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--file", help="single .g4 file")
+    ap.add_argument("--out", help="output .parg path")
+    args = ap.parse_args()
+    f = extract_file(args.file)
+    out, report = Emitter("x", f["header"]["name"] or "G").emit([f])
+    print(json.dumps(report, indent=1)[:2000])
+    if args.out:
+        open(args.out, "w").write(out)
+
+
+if __name__ == "__main__":
+    main()
