@@ -793,10 +793,11 @@ def safe_name(name, used):
 
 
 class Emitter:
-    def __init__(self, grammar_id, grammar_name, doc=None):
+    def __init__(self, grammar_id, grammar_name, doc=None, preferred_entry=None):
         self.grammar_id = grammar_id
         self.grammar_name = grammar_name
         self.doc = doc
+        self.preferred_entry = preferred_entry
 
     def emit(self, files):
         """files: list of extract_file dicts (main last wins)."""
@@ -900,6 +901,36 @@ class Emitter:
                 lits = sorted((out[i] for i in idx), key=lambda b: -len(literal_of(b)))
                 for k, i in enumerate(idx):
                     out[i] = lits[k]
+
+            # ANTLR's adaptive prediction prefers an alternative that consumes
+            # MORE input when a shorter alternative is a prefix of it (e.g.
+            # `tlist : typecast | typecast ',' tlist`); PEG ordered choice
+            # commits to the first match, so move a branch that is a proper
+            # structural prefix of another branch after it.
+            def _alt_items(e):
+                if e is None:
+                    return None
+                if e[0] == "seq":
+                    return list(e[1])
+                return [e]
+
+            def _proper_prefix(a, b):
+                ia, ib = _alt_items(a), _alt_items(b)
+                if not ia or not ib or len(ia) >= len(ib):
+                    return False
+                return ia == ib[:len(ia)]
+
+            changed = True
+            while changed:
+                changed = False
+                for i in range(len(out)):
+                    for j in range(i + 1, len(out)):
+                        if _proper_prefix(out[i], out[j]):
+                            out[i], out[j] = out[j], out[i]
+                            changed = True
+                            break
+                    if changed:
+                        break
             return out
 
         def normalize(e):
@@ -1130,14 +1161,14 @@ class Emitter:
                         if nm(r["name"]) not in trivia_refs:
                             trivia_refs.append(nm(r["name"]))
                     elif cname_ == "channel":
-                        ch = (cexpr or "").upper()
-                        if ch in ("HIDDEN", "2", "COMMENT"):
+                        # ANTLR sends tokens on ANY non-default channel
+                        # (HIDDEN, numbered, named like WHITESPACE) to a
+                        # hidden channel that the parser never sees; they
+                        # are skipped exactly like `skip = trivia` rules.
+                        # Only channel(DEFAULT) tokens reach the parser.
+                        if (cexpr or "").upper() != "DEFAULT":
                             if nm(r["name"]) not in trivia_refs:
                                 trivia_refs.append(nm(r["name"]))
-                        else:
-                            conv.counts["unsupported_commands"] = conv.counts.get("unsupported_commands", 0) + 1
-                            warnings.append({"kind": "command",
-                                             "message": "unsupported channel %s on %s" % (cexpr, r["name"])})
                     elif cname_ in ("more", "type", "mode", "pushMode", "popMode"):
                         conv.counts["unsupported_commands"] = conv.counts.get("unsupported_commands", 0) + 1
                         warnings.append({"kind": "command",
@@ -1182,6 +1213,49 @@ class Emitter:
                     else:
                         marked.append(b)
                 exprs = marked
+            if trivia_refs and exprs:
+                # PARG's skip injection only wraps sequence children and bare
+                # terminals: a repetition over a bare rule reference or token
+                # (`1*( symbol )`, `1*( TEXT )`) and an alternative of bare
+                # refs never get a leading skip, so no whitespace is skipped
+                # between iterations.  ANTLR skips hidden tokens before every
+                # token, so make the trivia explicit: prefix each parser
+                # alternative and each repetition body with an optional
+                # trivia match.  Left-recursive alternatives must keep their
+                # bare self reference first (PARG's LR rewrite) so the trivia
+                # goes right after it -- which is also the start of the
+                # rewrite's repetition suffix.
+                def with_trivia(e):
+                    if e is None:
+                        return None
+                    k = e[0]
+                    if k in ("opt", "opt_lazy", "star", "star_lazy",
+                             "plus", "plus_lazy"):
+                        inner = with_trivia(e[1])
+                        return (k, ("seq", [("opt", ("ref", "trivia")), inner]))
+                    if k in ("seq", "alt"):
+                        return (k, [with_trivia(x) for x in e[1]])
+                    if k == "label":
+                        return ("label", e[1], with_trivia(e[2]))
+                    return e
+
+                repaired = []
+                for b in exprs:
+                    if leftmost_ref(b, name, rules_map):
+                        if (b is not None and b[0] == "seq" and b[1]
+                                and b[1][0][0] == "ref"
+                                and b[1][0][1] == name):
+                            rest = [with_trivia(x) for x in b[1][1:]]
+                            repaired.append(("seq",
+                                             [b[1][0], ("opt", ("ref", "trivia"))]
+                                             + rest))
+                        else:
+                            repaired.append(b)
+                    else:
+                        repaired.append(("seq",
+                                         [("opt", ("ref", "trivia")),
+                                          with_trivia(b)]))
+                exprs = repaired
             if not exprs:
                 body = EPS_EXPR
             elif has_empty and not is_lr:
@@ -1219,9 +1293,14 @@ class Emitter:
             lines.append("  ## never-match placeholders.")
             lines.extend(placeholders)
 
-        # entry: first parser rule else first lexer rule
+        # entry: the main grammar file's first parser rule (imports are
+        # concatenated first, so parser_rules[0] can be an imported rule);
+        # fall back to the first parser rule else the first lexer rule.
         entry = None
-        if parser_rules:
+        pref = self.preferred_entry
+        if pref and any(r["name"] == pref for r in parser_rules):
+            entry = nm(pref)
+        elif parser_rules:
             entry = nm(parser_rules[0]["name"])
         elif lexer_rules:
             entry = nm(lexer_rules[0]["name"])

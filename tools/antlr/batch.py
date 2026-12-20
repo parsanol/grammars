@@ -181,7 +181,16 @@ def convert_unit(gv4_root, unit):
     # imports first, main file last so its rules win on name collisions
     main_base = unit.get("main")
     files.sort(key=lambda f: 1 if os.path.basename(f["path"]) == main_base else 0)
-    e = A.Emitter(unit["id"], unit_grammar_name(unit, gv4_root))
+    # Preferred entry: the main grammar file's first parser rule.  The
+    # files are concatenated imports-first, so the emitter's default
+    # (first parser rule overall) can point at an imported fragment.
+    main_file = [f for f in files
+                 if os.path.basename(f["path"]) == main_base]
+    preferred = None
+    if main_file and main_file[0]["parser_rules"]:
+        preferred = main_file[0]["parser_rules"][0]["name"]
+    e = A.Emitter(unit["id"], unit_grammar_name(unit, gv4_root),
+                  preferred_entry=preferred)
     text, report = e.emit(files)
     report["id"] = unit["id"]
     report["dir"] = unit["dir"]
