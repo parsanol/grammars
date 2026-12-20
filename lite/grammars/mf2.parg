@@ -1,0 +1,114 @@
+# parg-lint: allow duplicate-captures
+# MessageFormat 2 (MF2) localization message grammar for Semalume — the
+# rhoella v1 core subset (rhoella/rhoella#269): pattern text, quoted
+# literals, placeholders, `.input` / `.local` declarations, escapes and the
+# `{{ ... }}` body.
+#
+# A tokenizer grammar: terminal rules capture the tokens the semantics
+# bindings classify; structural rules carry no captures of their own.
+# Whitespace outside pattern text is glue (classified as whitespace by the
+# runtime's gap policy); inside a pattern it is text.
+grammar Mf2 version "1.0.0" edition 2 {
+  ws = *( %x20 / %x09 / %x0A / %x0D )
+  ws1 = ( 1*( %x20 / %x09 / %x0A / %x0D ) )
+
+  decl_keyword = ( ".input" / ".local" ) as decl_keyword
+  body_open = ( "{{" ) as body_open
+  body_close = ( "}}" ) as body_close
+  brace_open = ( "{" ) as brace_open
+  brace_close = ( "}" ) as brace_close
+  colon = ( ":" ) as colon
+  equals = ( "=" ) as equals
+
+  ident = ( ( %x41-5A / %x5F / %x61-7A ) *( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  variable = ( "$" ident ) as variable
+  decl_variable = ( "$" ident ) as decl_variable
+  function_name = ( ident [ ":" ident ] ) as function_name
+  option_name = ( ident ) as option_name
+  option_word = ( ident ) as option_word
+
+  number_float = ( [ "-" ] 1*( %x30-39 ) "." 1*( %x30-39 ) ) as number_float
+  number_integer = ( [ "-" ] 1*( %x30-39 ) ) as number_integer
+
+  escape = ( "\\" ( "\\" / "{" / "|" / "}" ) ) as escape
+
+  quoted_open = ( "|" ) as quoted_open
+  quoted_close = ( "|" ) as quoted_close
+  quoted_text = ( 1*( %x00-5B / %x5D-7B / %x7D-10FFFF ) ) as quoted_text
+  quoted_literal = quoted_open *( quoted_text / escape ) quoted_close
+
+  ## Pattern text excludes the backslash and the braces.
+  text_char = ( %x00-5B / %x5D-7A / %x7C / %x7E-10FFFF )
+  text_run = ( 1*( text_char ) ) as text_run
+
+  option_value = quoted_literal / variable / number_float / number_integer / option_word
+  option = option_name ws equals ws option_value
+
+  operand = quoted_literal / variable / number_float / number_integer
+  annotation = colon ws function_name *( ws option )
+
+  expression = brace_open !( ws brace_close ) *( operand / annotation / ws1 ) brace_close
+
+  input_declaration = decl_keyword ws brace_open !( ws brace_close ) *( decl_variable / annotation / ws1 ) brace_close
+  local_declaration = decl_keyword ws decl_variable ws equals ws expression
+  declaration = input_declaration / local_declaration
+
+  pattern_element = expression / escape / text_run
+  quoted_body = body_open *( pattern_element ) body_close
+
+  complex_message = ws 1*( declaration ws ) quoted_body ws
+  quoted_message = ws quoted_body ws
+  simple_message = !( ws ( ".input" / ".local" ) ) *( pattern_element )
+
+  message = complex_message / quoted_message / simple_message
+  document = message
+
+  entry main: document
+
+  test main {
+    accept ""
+    accept "a"
+    accept "\n hello\t"
+    accept "hello {$place}"
+    accept "{ $name }"
+    accept "hello {|world|}"
+    accept "hello {|a\\|b \\\\ c|}"
+    accept "{$one} and {$two}"
+    accept "{$x :number}"
+    accept "{0.1}"
+    accept "{-4.2}"
+    accept "{4.2 :number}"
+    accept "{1234.5 :number minimumFractionDigits=2}"
+    accept "{1234.5 :number useGrouping=false}"
+    accept "{12.5 :number minimumFractionDigits=$digits}"
+    accept "{$x :u:foo}"
+    accept "{42 :string}"
+    accept ".input {$x} {{value {$x}}}"
+    accept ".input {$x :number} {{{$x}}}"
+    accept ".input{$x}{{v {$x}}}"
+    accept ".input {$a}.input {$b}{{{$a}-{$b}}}"
+    accept ".local $a = {|bar|} {{bar {$a}}}"
+    accept ".local $x = {42} {{{$x} {$x}}}"
+    accept ".local $a = {$input} {{a {$a}}}"
+    accept ".local $a = {|x|} .local $b = {$a} {{{$a} {$b}}}"
+    accept ".local $n = {|Ada|} {{Hello, {$n}!}}"
+    accept ".local $x = {1} {{a \\{ b {$x} c \\} d}}"
+    accept ".input {$n :number} {{v: {$n}}}"
+    accept ".input {$n :number} .local $d = {$n} {{in {$d}}}"
+    reject "hello {"
+    reject "{ $x"
+    reject "{ }"
+    reject "hello }"
+    reject "{ $x : }"
+    reject "{ $x :number k }"
+    reject "{ $x :number k= }"
+    reject "{|abc}"
+    reject "\\q"
+    reject ".local $x {a} {{b}}"
+    reject ".local $x = "
+    reject ".input {|x|} {{b}}"
+    reject ".local $x = {a}"
+    reject "{{a}"
+    reject ".local $x = {a} {{b}} extra"
+  }
+}
