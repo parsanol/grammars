@@ -15,7 +15,7 @@ this repo exists because data formats do not belong there
 | `ini` | the common INI shape | |
 | `toml` | the configuration-language grammar (rs#531 breadth) | |
 | `lua` | the lua-subset: statement-oriented syntax (rs#531 breadth) | |
-| `lml` | LutaML, the MN 112 (LADL) labeling-profile realization format (kaleidl fleet source) | both header forms: `instance Name < Type` and `Type "Name"`; corpora frozen from the kaleidl golden fixtures |
+| `ladl` | LADL — the Label Auto-assignment Definition Language (MN 112), realized in LML (kaleidl fleet source) | both header forms: `instance Name < Type` and `Type "Name"`, `isa` body statements, `ref:(Name)` references; corpora frozen from the kaleidl golden profile fixtures |
 
 ## ANTLR grammars-v4 port
 
