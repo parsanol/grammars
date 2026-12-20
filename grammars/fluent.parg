@@ -1,0 +1,116 @@
+# Fluent (FTL): the localization message format (Project Fluent 1.0) —
+# the rhoella fleet's FTL surface. A deep grammar: entries (messages,
+# terms, comments), attributes, patterns (inline text, block text,
+# placeables), inline expressions (string/number literals, variable,
+# message, term and function references, call arguments, named
+# arguments) and select expressions (variants, the default variant,
+# variant keys). The shape follows the Project Fluent syntax EBNF
+# (spec/fluent.ebnf) and rhoella's full-Fluent testsuite.
+
+grammar Fluent version "1.0.0" edition 2 {
+  ## Whitespace and line structure.
+  line_end = ( "\r\n" / "\n" / "\r" )
+  blank_inline = 1*( %x20 / %x09 )
+  blank_block = 1*( [ blank_inline ] line_end )
+  blank = 1*( %x20 / %x09 / %x0D / %x0A )
+
+  ## Identifier ::= [a-zA-Z] [a-zA-Z0-9_-]*
+  identifier = ( ( %x41-5A / %x61-7A ) *( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as identifier
+
+  ## Resource ::= (Entry | blank_block)*
+  document = *( blank_block / comment / message / term )
+
+  ## CommentLine ::= ("###" | "##" | "#") (comment_char*) line_end
+  comment = ( ( "###" / "##" / "#" ) *( !( %x0A / %x0D ) ANY ) [ line_end ] ) as comment
+
+  ## Message ::= Identifier [ blank_inline ] "=" [ blank_inline ] ((Pattern Attribute*) | (Attribute+))
+  message = ( identifier [ blank_inline ] "=" [ blank_inline ] message_body ) as message
+  message_body = ( pattern attributes ) / ( 1*attribute )
+  ## Term ::= "-" Identifier [ blank_inline ] "=" [ blank_inline ] Pattern Attribute*
+  term = ( "-" identifier [ blank_inline ] "=" [ blank_inline ] pattern attributes ) as term
+  attributes = *attribute
+  ## Attribute ::= line_end [ blank ] "." Identifier [ blank_inline ] "=" [ blank_inline ] Pattern
+  attribute = ( line_end [ blank ] "." identifier [ blank_inline ] "=" [ blank_inline ] pattern ) as attribute
+
+  ## Pattern ::= PatternElement+
+  pattern = 1*( pattern_element )
+  pattern_element = block_text / block_placeable / inline_placeable / inline_text
+  ## inline_text ::= text_char+ (any char except "{", "}" and line ends)
+  inline_text = 1*( text_char )
+  ## block_text ::= blank_block blank_inline indented_char inline_text?
+  block_text = blank_block blank_inline indented_char *( text_char )
+  ## inline_placeable ::= "{" [ blank ] (SelectExpression | InlineExpression) [ blank ] "}"
+  inline_placeable = ( "{" [ blank ] ( select_expression / inline_expression ) [ blank ] "}" ) as placeable
+  ## block_placeable ::= blank_block [ blank_inline ] inline_placeable
+  block_placeable = blank_block [ blank_inline ] inline_placeable
+
+  ## SelectExpression ::= InlineExpression [ blank ] "->" [ blank_inline ] variant_list
+  select_expression = ( inline_expression [ blank ] "->" [ blank_inline ] variant_list ) as select_expression
+  ## variant_list ::= Variant* DefaultVariant Variant* line_end
+  variant_list = *variant default_variant *variant line_end
+  ## Variant ::= line_end [ blank ] VariantKey [ blank_inline ] Pattern
+  variant = ( line_end [ blank ] variant_key [ blank_inline ] pattern ) as variant
+  ## DefaultVariant ::= line_end [ blank ] "*" VariantKey [ blank_inline ] Pattern
+  default_variant = ( line_end [ blank ] "*" variant_key [ blank_inline ] pattern ) as default_variant
+  ## VariantKey ::= "[" [ blank ] (NumberLiteral | Identifier) [ blank ] "]"
+  variant_key = ( "[" [ blank ] ( number_literal / identifier ) [ blank ] "]" ) as variant_key
+
+  ## InlineExpression
+  inline_expression = string_literal / number_literal / function_reference / term_reference / variable_reference / message_reference / inline_placeable
+
+  ## StringLiteral ::= "\"" quoted_char* "\""
+  string_literal = ( "\"" *string_char "\"" ) as string_literal
+  string_char = string_escape / string_plain
+  string_plain = ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-10FFFF )
+  string_escape = ( "\\" ( "\"" / "\\" / ( "u" 4*hex_digit ) / ( "U" 6*hex_digit ) ) )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+
+  ## NumberLiteral ::= "-"? digits ("." digits)?
+  number_literal = ( [ "-" ] 1*( %x30-39 ) [ ( "." 1*( %x30-39 ) ) ] ) as number_literal
+
+  ## FunctionReference ::= Identifier CallArguments
+  function_reference = ( identifier call_arguments ) as function_reference
+  ## CallArguments ::= [ blank ] "(" [ blank ] argument_list [ blank ] ")"
+  call_arguments = ( [ blank ] "(" [ blank ] [ argument_list ] [ blank ] ")" ) as call_arguments
+  argument_list = argument *( [ blank ] "," [ blank ] argument ) [ [ blank ] "," ]
+  argument = named_argument / inline_expression
+  ## NamedArgument ::= Identifier [ blank ] ":" [ blank ] (StringLiteral | NumberLiteral)
+  named_argument = ( identifier [ blank ] ":" [ blank ] ( string_literal / number_literal ) ) as named_argument
+
+  ## MessageReference ::= Identifier AttributeAccessor?
+  message_reference = ( identifier [ attribute_accessor ] ) as message_reference
+  ## TermReference ::= "-" Identifier AttributeAccessor? CallArguments?
+  term_reference = ( "-" identifier [ attribute_accessor ] [ call_arguments ] ) as term_reference
+  ## VariableReference ::= "$" Identifier
+  variable_reference = ( "$" identifier ) as variable_reference
+  ## AttributeAccessor ::= "." Identifier
+  attribute_accessor = ( "." identifier ) as attribute_accessor
+
+  ## Content character classes.
+  text_char = ( %x00-09 / %x0B-0C / %x0E-7A / %x7C / %x7E-10FFFF )
+  indented_char = ( %x00-09 / %x0B-0C / %x0E-29 / %x2B-2D / %x2F-5A / %x5C-7A / %x7C / %x7E-10FFFF )
+
+  entry main: document
+
+  test {
+    accept ""
+    accept "hello = Hello, { $name }!\n"
+    accept "# comment\n## group\n### resource\n"
+    accept "-brand = Firefox\n"
+    accept "hello = Hi\n    .short = Hey\n"
+    accept "msg =\n    .title = Title\n"
+    accept "hello = Hello\n  { $name }!\n"
+    accept "items = { $count ->\n   [one] one item\n  *[other] { $count } items\n  }\n"
+    accept "hello = { NUMBER($n, minimumFractionDigits: 2) }\n"
+    accept "hello = { -term(case: \"genitive\") }\n"
+    accept "hello = { foo.bar }\n"
+    accept "hello = { \"string \\\" escaped\" }\n"
+    accept "hello = { 3.14 }\n"
+    accept "hello = { PLATFORM() ->\n   *[other] other\n  }\n"
+    reject "hello world"
+    reject "hello = { $name"
+    reject "hello = { $count ->\n   [one] one\n  }\n"
+    reject "-term =\n"
+    reject "hello = "
+  }
+}
