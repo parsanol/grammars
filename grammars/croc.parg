@@ -3,88 +3,88 @@
 grammar croc version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( LINECOMMENT / BLOCKCOMMENT / WHITESPACE )
-  module_ = moduleDeclaration * ( statement ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  moduleDeclaration = [ decorators ] "module" dottedName statementTerminator
-  statementTerminator = ";"
-  statement = assertStatement / importStatement / blockStatement / expressionStatement / declarationStatement / ifStatement / whileStatement / doWhileStatement / forStatement / foreachStatement / switchStatement / continueStatement / breakStatement / returnStatement / tryCatchStatement / throwStatement / scopeActionStatement / assignment statementTerminator
-  dottedName = IDENTIFIER * ( ( "." IDENTIFIER ) )
-  assertStatement = "assert" "(" expression [ ( "," expression ) ] ")" statementTerminator
-  importStatement = "import" dottedName [ ( "as" IDENTIFIER ) ] [ selectiveImports ] statementTerminator
-  selectiveImports = ":" selectiveImport * ( ( "," selectiveImport ) )
-  selectiveImport = IDENTIFIER [ ( "as" IDENTIFIER ) ]
-  blockStatement = "{" * ( statement ) "}"
-  expressionStatement = expression statementTerminator
-  declarationStatement = variableDeclaration statementTerminator / [ decorators ] otherDeclaration
-  decorators = 1* ( decorator )
-  decorator = "@" dottedName [ argumentsWith ]
-  otherDeclaration = functionDeclaration / classDeclaration / namespaceDeclaration
-  variableDeclaration = localVarDeclaration / globalVarDeclaration
-  localVarDeclaration = "local" IDENTIFIER * ( ( "," IDENTIFIER ) ) [ ( "=" expressionList ) ]
-  globalVarDeclaration = "global" IDENTIFIER * ( ( "," IDENTIFIER ) ) [ ( "=" expressionList ) ]
-  expressionList = expression * ( ( "," expression ) )
-  functionDeclaration = [ ( "local" / "global" ) ] simpleFunctionDeclaration
-  simpleFunctionDeclaration = "function" IDENTIFIER functionBody
-  functionBody = "(" [ parameters ] ")" [ returnTypes ] ( blockStatement / ( "=" expression ) )
-  parameters = ( parameter / thisParam ) * ( ( "," parameter ) ) [ ( "," varargParam ) ] / varargParam
-  varargParam = "vararg" / "..."
-  thisParam = "this" [ ( "as" IDENTIFIER ) ] [ ( ( ":" type ) / parameter ) ]
-  parameter = IDENTIFIER [ ( ":" type ) ] [ ( "=" expression ) ]
-  returnTypes = ":" type * ( ( "," type ) ) [ ( "," "..." ) ] / ":" "..." / ":" "void"
-  type = basicType / "not" "null" / "any" / "@" dottedName
-  basicType = basicType "|" basicType !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / "null" / "bool" / "int" / "float" / "string" / "table" / "array" / "memblock" / "function" / "class" / "instance" [ dottedName ] / dottedName / "namespace" / "thread" / "nativeobj" / "weakref" / "funcdef"
-  classDeclaration = [ ( "local" / "global" ) ] "class" IDENTIFIER [ ( ":" expression * ( ( "," expression ) ) ) ] "{" * ( classMember ) "}"
-  classMember = [ decorators ] [ "override" ] simpleFunctionDeclaration / [ decorators ] [ "override" ] "this" functionBody / [ decorators ] [ "override" ] IDENTIFIER [ ( "=" expression ) ] statementTerminator
-  namespaceDeclaration = ( "local" / "global" ) "namespace" IDENTIFIER [ ( ":" expression ) ] "{" * ( namespaceMember ) "}"
-  namespaceMember = [ decorators ] simpleFunctionDeclaration / [ decorators ] IDENTIFIER [ ( "=" expression ) ] statementTerminator
-  ifStatement = "if" "(" [ ( "local" IDENTIFIER "=" ) ] expression ")" statement [ ( "else" statement ) ]
-  whileStatement = "while" [ IDENTIFIER ] "(" [ ( "local" IDENTIFIER "=" ) ] expression ")" statement
-  doWhileStatement = "do" statement "while" [ IDENTIFIER ] "(" expression ")"
-  forStatement = "for" [ IDENTIFIER ] "(" [ forInitializer ] ";" [ expression ] ";" [ forIncrement ] ")" statement / "for" [ IDENTIFIER ] "(" IDENTIFIER ";" expression ".." expression * ( ( "," expression ) ) ")" statement
-  forInitializer = forInitializer "," forInitializer !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression / localVarDeclaration / assignment
-  forIncrement = forIncrement "," forIncrement !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression / assignment
-  foreachStatement = "foreach" [ IDENTIFIER ] "(" IDENTIFIER * ( ( "," IDENTIFIER ) ) ";" expression [ ( "," expression [ ( "," expression ) ] ) ] ")" statement
-  switchStatement = "switch" [ IDENTIFIER ] "(" expression ")" "{" 1* ( caseStatement ) [ defaultStatement ] "}"
-  caseStatement = "case" expression * ( ( "," expression ) ) ":" * ( statement )
-  defaultStatement = "default" ":" * ( statement )
-  continueStatement = "continue" [ IDENTIFIER ] statementTerminator
-  breakStatement = "break" [ IDENTIFIER ] statementTerminator
-  returnStatement = "return" [ expressionList ] statementTerminator
-  tryCatchStatement = "try" statement catchClauses / "try" statement "finally" statement / "try" statement catchClauses "finally" statement
-  catchClauses = catchallClause / 1* ( catchClause ) [ catchallClause ]
-  catchClause = "catch" "(" IDENTIFIER ":" dottedName * ( ( "|" dottedName ) ) ")" statement
-  catchallClause = "catch" "(" IDENTIFIER ")" statement
-  throwStatement = "throw" expression statementTerminator
-  scopeActionStatement = "scope" "(" ( "exit" / "success" / "failure" ) ")" statement
-  assignment = assignmentLHS * ( ( "," assignmentLHS ) ) "=" expression * ( ( "," expression ) ) / assignmentLHS "+=" expression / assignmentLHS "-=" expression / assignmentLHS "~=" expression / assignmentLHS "*=" expression / assignmentLHS "/=" expression / assignmentLHS "%=" expression / assignmentLHS "<<=" expression / assignmentLHS ">>=" expression / assignmentLHS ">>>=" expression / assignmentLHS "|=" expression / assignmentLHS "^=" expression / assignmentLHS "&=" expression / assignmentLHS "?=" expression / "++" primaryExpression / "--" primaryExpression / primaryExpression "++" / primaryExpression "--"
-  assignmentLHS = IDENTIFIER / postfixExpression "[" "]" / postfixExpression "[" [ expression ] ".." [ expression ] "]" / dotExpression / postfixExpression "[" expression "]"
-  expression = conditionalExpression
-  conditionalExpression = logicalConjExpression / logicalConjExpression "?" expression ":" conditionalExpression
-  logicalConjExpression = orExpression / orOrExpression / andAndExpression
-  orOrExpression = orExpression 1* ( ( ( "||" / "or" ) orExpression ) )
-  andAndExpression = orExpression 1* ( ( ( "&&" / "and" ) orExpression ) )
-  orExpression = xorExpression / orExpression "|" xorExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  xorExpression = andExpression / xorExpression "^" andExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  andExpression = compareExpression / andExpression "&" compareExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  compareExpression = shiftExpression / equalExpression / relExpression
-  equalExpression = shiftExpression "==" shiftExpression / shiftExpression "!=" shiftExpression / shiftExpression "is" shiftExpression / shiftExpression "is" "not" shiftExpression
-  relExpression = shiftExpression "<" shiftExpression / shiftExpression "<=" shiftExpression / shiftExpression ">" shiftExpression / shiftExpression ">=" shiftExpression / shiftExpression "<=>" shiftExpression / shiftExpression "in" shiftExpression / shiftExpression "not" "in" shiftExpression
-  shiftExpression = addExpression / shiftExpression "<<" addExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / shiftExpression ">>" addExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / shiftExpression ">>>" addExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  addExpression = asExpression / addExpression "+" asExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / addExpression "-" asExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / addExpression "~" asExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  asExpression = mulExpression / asExpression "as" asType !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  asType = "bool" / "int" / "float" / "string"
-  mulExpression = unaryExpression / mulExpression "*" unaryExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / mulExpression "/" unaryExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / mulExpression "%" unaryExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  unaryExpression = postfixExpression / "-" unaryExpression / "!" unaryExpression / "not" unaryExpression / "~" unaryExpression / "#" unaryExpression
-  postfixExpression = primaryExpression / postfixExpression "[" "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / postfixExpression "[" expression "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / postfixExpression "[" [ expression ] ".." [ expression ] "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / postfixExpression "." "super" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / postfixExpression "." ( IDENTIFIER / ( "(" expression ")" ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / postfixExpression argumentsWith !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  dotExpression = postfixExpression "." ( IDENTIFIER / ( "(" expression ")" ) )
-  argumentsWith = "(" [ arguments ] ")" / "(" "with" expression [ ( "," arguments ) ] ")"
-  arguments = expression * ( ( "," expression ) )
-  primaryExpression = IDENTIFIER / "this" / "null" / "true" / "false" / "vararg" / INTLITERAL / FLOATLITERAL / STRINGLITERAL / ":" ( IDENTIFIER / "super" / ( "(" expression ")" ) ) / "function" [ IDENTIFIER ] functionBody / "\\" parameters ( ( "->" expression ) / blockStatement ) / "(" expression ")" / tableCtorExp / arrayLiteral / "yield" "(" [ arguments ] ")"
-  arrayLiteral = "[" * ( ( expression [ "," ] ) ) "]" / "[" expression forComprehension "]"
-  tableCtorExp = "{" * ( ( tableField [ "," ] ) ) "}" / "{" plainTableField forComprehension "}"
-  tableField = IDENTIFIER "=" expression / plainTableField / simpleFunctionDeclaration
-  plainTableField = "[" expression "]" "=" expression
-  forComprehension = "foreach" IDENTIFIER * ( ( "," IDENTIFIER ) ) ";" expression [ ( "," expression [ ( "," expression ) ] ) ] [ ifComprehension ] [ forComprehension ] / "for" IDENTIFIER ( ":" / ";" ) expression ".." expression [ ( "," expression ) ] [ ifComprehension ] [ forComprehension ]
-  ifComprehension = "if" expression
+  module_ = [ trivia ] ( moduleDeclaration * ( ( [ trivia ] statement ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  moduleDeclaration = [ trivia ] ( [ ( [ trivia ] decorators ) ] "module" dottedName statementTerminator )
+  statementTerminator = [ trivia ] ";"
+  statement = [ trivia ] assertStatement / [ trivia ] importStatement / [ trivia ] blockStatement / [ trivia ] expressionStatement / [ trivia ] declarationStatement / [ trivia ] ifStatement / [ trivia ] whileStatement / [ trivia ] doWhileStatement / [ trivia ] forStatement / [ trivia ] foreachStatement / [ trivia ] switchStatement / [ trivia ] continueStatement / [ trivia ] breakStatement / [ trivia ] returnStatement / [ trivia ] tryCatchStatement / [ trivia ] throwStatement / [ trivia ] scopeActionStatement / [ trivia ] ( assignment statementTerminator )
+  dottedName = [ trivia ] ( IDENTIFIER * ( ( [ trivia ] ( "." IDENTIFIER ) ) ) )
+  assertStatement = [ trivia ] ( "assert" "(" expression [ ( [ trivia ] ( "," expression ) ) ] ")" statementTerminator )
+  importStatement = [ trivia ] ( "import" dottedName [ ( [ trivia ] ( "as" IDENTIFIER ) ) ] [ ( [ trivia ] selectiveImports ) ] statementTerminator )
+  selectiveImports = [ trivia ] ( ":" selectiveImport * ( ( [ trivia ] ( "," selectiveImport ) ) ) )
+  selectiveImport = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( "as" IDENTIFIER ) ) ] )
+  blockStatement = [ trivia ] ( "{" * ( ( [ trivia ] statement ) ) "}" )
+  expressionStatement = [ trivia ] ( expression statementTerminator )
+  declarationStatement = [ trivia ] ( variableDeclaration statementTerminator ) / [ trivia ] ( [ ( [ trivia ] decorators ) ] otherDeclaration )
+  decorators = [ trivia ] 1* ( ( [ trivia ] decorator ) )
+  decorator = [ trivia ] ( "@" dottedName [ ( [ trivia ] argumentsWith ) ] )
+  otherDeclaration = [ trivia ] functionDeclaration / [ trivia ] classDeclaration / [ trivia ] namespaceDeclaration
+  variableDeclaration = [ trivia ] localVarDeclaration / [ trivia ] globalVarDeclaration
+  localVarDeclaration = [ trivia ] ( "local" IDENTIFIER * ( ( [ trivia ] ( "," IDENTIFIER ) ) ) [ ( [ trivia ] ( "=" expressionList ) ) ] )
+  globalVarDeclaration = [ trivia ] ( "global" IDENTIFIER * ( ( [ trivia ] ( "," IDENTIFIER ) ) ) [ ( [ trivia ] ( "=" expressionList ) ) ] )
+  expressionList = [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) )
+  functionDeclaration = [ trivia ] ( [ ( [ trivia ] ( "local" / "global" ) ) ] simpleFunctionDeclaration )
+  simpleFunctionDeclaration = [ trivia ] ( "function" IDENTIFIER functionBody )
+  functionBody = [ trivia ] ( "(" [ ( [ trivia ] parameters ) ] ")" [ ( [ trivia ] returnTypes ) ] ( blockStatement / ( "=" expression ) ) )
+  parameters = [ trivia ] ( ( parameter / thisParam ) * ( ( [ trivia ] ( "," parameter ) ) ) [ ( [ trivia ] ( "," varargParam ) ) ] ) / [ trivia ] varargParam
+  varargParam = [ trivia ] "vararg" / [ trivia ] "..."
+  thisParam = [ trivia ] ( "this" [ ( [ trivia ] ( "as" IDENTIFIER ) ) ] [ ( [ trivia ] ( ( ":" type ) / parameter ) ) ] )
+  parameter = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( ":" type ) ) ] [ ( [ trivia ] ( "=" expression ) ) ] )
+  returnTypes = [ trivia ] ( ":" type * ( ( [ trivia ] ( "," type ) ) ) [ ( [ trivia ] ( "," "..." ) ) ] ) / [ trivia ] ( ":" "..." ) / [ trivia ] ( ":" "void" )
+  type = [ trivia ] basicType / [ trivia ] ( "not" "null" ) / [ trivia ] "any" / [ trivia ] ( "@" dottedName )
+  basicType = basicType [ trivia ] "|" basicType !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] "null" / [ trivia ] "bool" / [ trivia ] "int" / [ trivia ] "float" / [ trivia ] "string" / [ trivia ] "table" / [ trivia ] "array" / [ trivia ] "memblock" / [ trivia ] "function" / [ trivia ] "class" / [ trivia ] ( "instance" [ ( [ trivia ] dottedName ) ] ) / [ trivia ] dottedName / [ trivia ] "namespace" / [ trivia ] "thread" / [ trivia ] "nativeobj" / [ trivia ] "weakref" / [ trivia ] "funcdef"
+  classDeclaration = [ trivia ] ( [ ( [ trivia ] ( "local" / "global" ) ) ] "class" IDENTIFIER [ ( [ trivia ] ( ":" expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ] "{" * ( ( [ trivia ] classMember ) ) "}" )
+  classMember = [ trivia ] ( [ ( [ trivia ] decorators ) ] [ ( [ trivia ] "override" ) ] simpleFunctionDeclaration ) / [ trivia ] ( [ ( [ trivia ] decorators ) ] [ ( [ trivia ] "override" ) ] "this" functionBody ) / [ trivia ] ( [ ( [ trivia ] decorators ) ] [ ( [ trivia ] "override" ) ] IDENTIFIER [ ( [ trivia ] ( "=" expression ) ) ] statementTerminator )
+  namespaceDeclaration = [ trivia ] ( ( "local" / "global" ) "namespace" IDENTIFIER [ ( [ trivia ] ( ":" expression ) ) ] "{" * ( ( [ trivia ] namespaceMember ) ) "}" )
+  namespaceMember = [ trivia ] ( [ ( [ trivia ] decorators ) ] simpleFunctionDeclaration ) / [ trivia ] ( [ ( [ trivia ] decorators ) ] IDENTIFIER [ ( [ trivia ] ( "=" expression ) ) ] statementTerminator )
+  ifStatement = [ trivia ] ( "if" "(" [ ( [ trivia ] ( "local" IDENTIFIER "=" ) ) ] expression ")" statement [ ( [ trivia ] ( "else" statement ) ) ] )
+  whileStatement = [ trivia ] ( "while" [ ( [ trivia ] IDENTIFIER ) ] "(" [ ( [ trivia ] ( "local" IDENTIFIER "=" ) ) ] expression ")" statement )
+  doWhileStatement = [ trivia ] ( "do" statement "while" [ ( [ trivia ] IDENTIFIER ) ] "(" expression ")" )
+  forStatement = [ trivia ] ( "for" [ ( [ trivia ] IDENTIFIER ) ] "(" [ ( [ trivia ] forInitializer ) ] ";" [ ( [ trivia ] expression ) ] ";" [ ( [ trivia ] forIncrement ) ] ")" statement ) / [ trivia ] ( "for" [ ( [ trivia ] IDENTIFIER ) ] "(" IDENTIFIER ";" expression ".." expression * ( ( [ trivia ] ( "," expression ) ) ) ")" statement )
+  forInitializer = forInitializer [ trivia ] "," forInitializer !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] expression / [ trivia ] localVarDeclaration / [ trivia ] assignment
+  forIncrement = forIncrement [ trivia ] "," forIncrement !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] expression / [ trivia ] assignment
+  foreachStatement = [ trivia ] ( "foreach" [ ( [ trivia ] IDENTIFIER ) ] "(" IDENTIFIER * ( ( [ trivia ] ( "," IDENTIFIER ) ) ) ";" expression [ ( [ trivia ] ( "," expression [ ( [ trivia ] ( "," expression ) ) ] ) ) ] ")" statement )
+  switchStatement = [ trivia ] ( "switch" [ ( [ trivia ] IDENTIFIER ) ] "(" expression ")" "{" 1* ( ( [ trivia ] caseStatement ) ) [ ( [ trivia ] defaultStatement ) ] "}" )
+  caseStatement = [ trivia ] ( "case" expression * ( ( [ trivia ] ( "," expression ) ) ) ":" * ( ( [ trivia ] statement ) ) )
+  defaultStatement = [ trivia ] ( "default" ":" * ( ( [ trivia ] statement ) ) )
+  continueStatement = [ trivia ] ( "continue" [ ( [ trivia ] IDENTIFIER ) ] statementTerminator )
+  breakStatement = [ trivia ] ( "break" [ ( [ trivia ] IDENTIFIER ) ] statementTerminator )
+  returnStatement = [ trivia ] ( "return" [ ( [ trivia ] expressionList ) ] statementTerminator )
+  tryCatchStatement = [ trivia ] ( "try" statement catchClauses "finally" statement ) / [ trivia ] ( "try" statement "finally" statement ) / [ trivia ] ( "try" statement catchClauses )
+  catchClauses = [ trivia ] catchallClause / [ trivia ] ( 1* ( ( [ trivia ] catchClause ) ) [ ( [ trivia ] catchallClause ) ] )
+  catchClause = [ trivia ] ( "catch" "(" IDENTIFIER ":" dottedName * ( ( [ trivia ] ( "|" dottedName ) ) ) ")" statement )
+  catchallClause = [ trivia ] ( "catch" "(" IDENTIFIER ")" statement )
+  throwStatement = [ trivia ] ( "throw" expression statementTerminator )
+  scopeActionStatement = [ trivia ] ( "scope" "(" ( "exit" / "success" / "failure" ) ")" statement )
+  assignment = [ trivia ] ( assignmentLHS * ( ( [ trivia ] ( "," assignmentLHS ) ) ) "=" expression * ( ( [ trivia ] ( "," expression ) ) ) ) / [ trivia ] ( assignmentLHS "+=" expression ) / [ trivia ] ( assignmentLHS "-=" expression ) / [ trivia ] ( assignmentLHS "~=" expression ) / [ trivia ] ( assignmentLHS "*=" expression ) / [ trivia ] ( assignmentLHS "/=" expression ) / [ trivia ] ( assignmentLHS "%=" expression ) / [ trivia ] ( assignmentLHS "<<=" expression ) / [ trivia ] ( assignmentLHS ">>=" expression ) / [ trivia ] ( assignmentLHS ">>>=" expression ) / [ trivia ] ( assignmentLHS "|=" expression ) / [ trivia ] ( assignmentLHS "^=" expression ) / [ trivia ] ( assignmentLHS "&=" expression ) / [ trivia ] ( assignmentLHS "?=" expression ) / [ trivia ] ( "++" primaryExpression ) / [ trivia ] ( "--" primaryExpression ) / [ trivia ] ( primaryExpression "++" ) / [ trivia ] ( primaryExpression "--" )
+  assignmentLHS = [ trivia ] IDENTIFIER / [ trivia ] ( postfixExpression "[" "]" ) / [ trivia ] ( postfixExpression "[" [ ( [ trivia ] expression ) ] ".." [ ( [ trivia ] expression ) ] "]" ) / [ trivia ] dotExpression / [ trivia ] ( postfixExpression "[" expression "]" )
+  expression = [ trivia ] conditionalExpression
+  conditionalExpression = [ trivia ] ( logicalConjExpression "?" expression ":" conditionalExpression ) / [ trivia ] logicalConjExpression
+  logicalConjExpression = [ trivia ] orExpression / [ trivia ] orOrExpression / [ trivia ] andAndExpression
+  orOrExpression = [ trivia ] ( orExpression 1* ( ( [ trivia ] ( ( "||" / "or" ) orExpression ) ) ) )
+  andAndExpression = [ trivia ] ( orExpression 1* ( ( [ trivia ] ( ( "&&" / "and" ) orExpression ) ) ) )
+  orExpression = [ trivia ] xorExpression / orExpression [ trivia ] "|" xorExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  xorExpression = [ trivia ] andExpression / xorExpression [ trivia ] "^" andExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  andExpression = [ trivia ] compareExpression / andExpression [ trivia ] "&" compareExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  compareExpression = [ trivia ] shiftExpression / [ trivia ] equalExpression / [ trivia ] relExpression
+  equalExpression = [ trivia ] ( shiftExpression "==" shiftExpression ) / [ trivia ] ( shiftExpression "!=" shiftExpression ) / [ trivia ] ( shiftExpression "is" shiftExpression ) / [ trivia ] ( shiftExpression "is" "not" shiftExpression )
+  relExpression = [ trivia ] ( shiftExpression "<" shiftExpression ) / [ trivia ] ( shiftExpression "<=" shiftExpression ) / [ trivia ] ( shiftExpression ">" shiftExpression ) / [ trivia ] ( shiftExpression ">=" shiftExpression ) / [ trivia ] ( shiftExpression "<=>" shiftExpression ) / [ trivia ] ( shiftExpression "in" shiftExpression ) / [ trivia ] ( shiftExpression "not" "in" shiftExpression )
+  shiftExpression = [ trivia ] addExpression / shiftExpression [ trivia ] "<<" addExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / shiftExpression [ trivia ] ">>" addExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / shiftExpression [ trivia ] ">>>" addExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  addExpression = [ trivia ] asExpression / addExpression [ trivia ] "+" asExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / addExpression [ trivia ] "-" asExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / addExpression [ trivia ] "~" asExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  asExpression = [ trivia ] mulExpression / asExpression [ trivia ] "as" asType !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  asType = [ trivia ] "bool" / [ trivia ] "int" / [ trivia ] "float" / [ trivia ] "string"
+  mulExpression = [ trivia ] unaryExpression / mulExpression [ trivia ] "*" unaryExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / mulExpression [ trivia ] "/" unaryExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / mulExpression [ trivia ] "%" unaryExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  unaryExpression = [ trivia ] postfixExpression / [ trivia ] ( "-" unaryExpression ) / [ trivia ] ( "!" unaryExpression ) / [ trivia ] ( "not" unaryExpression ) / [ trivia ] ( "~" unaryExpression ) / [ trivia ] ( "#" unaryExpression )
+  postfixExpression = [ trivia ] primaryExpression / postfixExpression [ trivia ] "[" "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / postfixExpression [ trivia ] "[" expression "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / postfixExpression [ trivia ] "[" [ ( [ trivia ] expression ) ] ".." [ ( [ trivia ] expression ) ] "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / postfixExpression [ trivia ] "." "super" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / postfixExpression [ trivia ] "." ( IDENTIFIER / ( "(" expression ")" ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / postfixExpression [ trivia ] argumentsWith !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  dotExpression = [ trivia ] ( postfixExpression "." ( IDENTIFIER / ( "(" expression ")" ) ) )
+  argumentsWith = [ trivia ] ( "(" [ ( [ trivia ] arguments ) ] ")" ) / [ trivia ] ( "(" "with" expression [ ( [ trivia ] ( "," arguments ) ) ] ")" )
+  arguments = [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) )
+  primaryExpression = [ trivia ] IDENTIFIER / [ trivia ] "this" / [ trivia ] "null" / [ trivia ] "true" / [ trivia ] "false" / [ trivia ] "vararg" / [ trivia ] INTLITERAL / [ trivia ] FLOATLITERAL / [ trivia ] STRINGLITERAL / [ trivia ] ( ":" ( IDENTIFIER / "super" / ( "(" expression ")" ) ) ) / [ trivia ] ( "function" [ ( [ trivia ] IDENTIFIER ) ] functionBody ) / [ trivia ] ( "\\" parameters ( ( "->" expression ) / blockStatement ) ) / [ trivia ] ( "(" expression ")" ) / [ trivia ] tableCtorExp / [ trivia ] arrayLiteral / [ trivia ] ( "yield" "(" [ ( [ trivia ] arguments ) ] ")" )
+  arrayLiteral = [ trivia ] ( "[" * ( ( [ trivia ] ( expression [ ( [ trivia ] "," ) ] ) ) ) "]" ) / [ trivia ] ( "[" expression forComprehension "]" )
+  tableCtorExp = [ trivia ] ( "{" * ( ( [ trivia ] ( tableField [ ( [ trivia ] "," ) ] ) ) ) "}" ) / [ trivia ] ( "{" plainTableField forComprehension "}" )
+  tableField = [ trivia ] ( IDENTIFIER "=" expression ) / [ trivia ] plainTableField / [ trivia ] simpleFunctionDeclaration
+  plainTableField = [ trivia ] ( "[" expression "]" "=" expression )
+  forComprehension = [ trivia ] ( "foreach" IDENTIFIER * ( ( [ trivia ] ( "," IDENTIFIER ) ) ) ";" expression [ ( [ trivia ] ( "," expression [ ( [ trivia ] ( "," expression ) ) ] ) ) ] [ ( [ trivia ] ifComprehension ) ] [ ( [ trivia ] forComprehension ) ] ) / [ trivia ] ( "for" IDENTIFIER ( ":" / ";" ) expression ".." expression [ ( [ trivia ] ( "," expression ) ) ] [ ( [ trivia ] ifComprehension ) ] [ ( [ trivia ] forComprehension ) ] )
+  ifComprehension = [ trivia ] ( "if" expression )
   atomic LINECOMMENT = ( "//" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic BLOCKCOMMENT = ( "/*" *? ( ( BLOCKCOMMENT / ( %x00-D7FF / %xE000-10FFFF ) ) ) "*/" )
   atomic IDENTIFIER = ( IDENTIFIERSTART * ( IDENTIFIERCHAR ) )

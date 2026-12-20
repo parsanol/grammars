@@ -3,44 +3,44 @@
 grammar standardml version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  longid = id * ( ( "." id ) )
-  lab = id / INT
-  exp = con / [ "op" ] longid / exp exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp id exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / "(" ")" / "(" exp 1* ( ( "," exp ) ) ")" / "{" [ exprow ] "}" / "#" lab / "[" [ ( exp * ( ( "," exp ) ) ) ] "]" / "(" exp * ( ( ";" exp ) ) ")" / "let" dec_r "in" exp * ( ( ";" exp ) ) "end" / exp ":" typ !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / "raise" exp / exp "handle" match_ !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp "andalso" exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp "orelse" exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / "if" exp "then" exp "else" exp / "while" exp "do" exp / "case" exp "of" match_ / "fn" match_
-  exprow = lab "=" exp [ ( "," exprow ) ]
-  match_ = pat "=>" exp [ ( "|" match_ ) ]
-  pat = con / "_" / [ "op" ] longid [ pat ] / pat id pat !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / "(" ")" / "(" pat * ( ( "," pat ) ) ")" / "{" [ patrow ] "}" / "[" [ ( pat * ( ( "," pat ) ) ) ] "]" / pat ":" typ !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ "op" ] id [ ( ":" typ ) ] "as" pat
-  patrow = "..." / lab "=" pat * ( ( "," patrow ) ) / id [ ( ":" typ ) ] [ ( "as" pat ) ] [ ( "," patrow ) ]
-  typ = tupletyp [ ( "->" typ ) ]
-  tupletyp = appliedtyp * ( ( "*" appliedtyp ) )
-  appliedtyp = atomtyp * ( longid ) / "(" typ "," typ * ( ( "," typ ) ) ")" 1* ( longid )
-  atomtyp = var / longid / "(" typ ")" / "{" [ typrow ] "}"
-  typrow = lab ":" typ [ ( "," typrow ) ]
-  dec_r = "val" [ var ] valbind / "fun" [ var ] funbind / "type" typbind / "datatype" datbind [ ( "withtype" typbind ) ] / "datatype" id "=" "datatype" longid / "abstype" datbind [ ( "withtype" typbind ) ] "with" dec_r "end" / "exception" exnbind / "structure" strbind / dec_r [ ";" ] dec_r !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / "local" dec_r "in" dec_r "end" / "open" 1* ( longid ) / "nonfix" 1* ( id ) / "infix" [ INT ] 1* ( id ) / "infixr" [ INT ] 1* ( id )
-  valbind = pat "=" exp [ ( "and" valbind ) ] / "rec" valbind
-  funbind = funmatch [ ( "and" funbind ) ]
-  funmatch = [ "op" ] id 1* ( pat ) [ ( ":" typ ) ] "=" exp [ ( "|" funmatch ) ] / pat id pat [ ( ":" typ ) ] "=" exp [ ( "|" funmatch ) ] / "(" pat id pat ")" 1* ( pat ) [ ( ":" typ ) ] "=" exp [ ( "|" funmatch ) ]
-  typbind = [ var ] id "=" typ [ ( "and" typbind ) ]
-  datbind = [ var ] id "=" conbind [ ( "and" datbind ) ]
-  conbind = id [ ( "of" typ ) ] [ ( "|" conbind ) ]
-  exnbind = id [ ( "of" typ ) ] [ ( "and" exnbind ) ] / id "=" longid [ ( "and" exnbind ) ]
-  str = longid / "struct" [ dec_r ] "end" / str ":" sig !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / str ":>" sig !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / id "(" str ")" / id "(" dec_r ")" / "let" dec_r "in" str "end"
-  strbind = id [ ( ( ":>" / ":" ) sig ) ] "=" str [ ( "and" strbind ) ]
-  sig = id / "sig" [ spec ] "end" / sig "where" "type" typrefin !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  typrefin = [ var ] longid "=" typ [ ( "and" "type" typrefin ) ]
-  spec = "val" valdesc / "type" typdesc / "eqtype" typdesc / "type" typbind / "datatype" datdesc / "datatype" id "=" "datatype" longid / "exception" exndesc / "structure" strdesc / "include" sig / spec [ ";" ] spec !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / spec "sharing" "type" longid * ( ( "=" longid ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / spec "sharing" longid * ( ( "=" longid ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  valdesc = id ":" typ [ ( "and" valdesc ) ]
-  typdesc = [ var ] id [ ( "and" typdesc ) ]
-  datdesc = [ var ] id "=" condesc [ ( "and" datdesc ) ]
-  condesc = id [ ( "of" typ ) ] [ ( "|" condesc ) ]
-  exndesc = id [ ( "of" typ ) ] [ ( "and" exndesc ) ]
-  strdesc = id ":" sig [ ( "and" strdesc ) ]
-  progs = * ( ( prog [ ";" ] ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  prog = dec_r / "functor" fctbind / "signature" sigbind
-  fctbind = id "(" id ":" sig ")" [ ( ( ":>" / ":" ) sig ) ] "=" str [ ( "and" fctbind ) ] / id "(" spec ")" [ ( ( ":>" / ":" ) sig ) ] "=" str [ ( "and" fctbind ) ]
-  sigbind = id "=" sig [ ( "and" sigbind ) ]
-  con = INT / WORD / FLOAT / CHAR / STRING
-  id = IDENTIFIER
-  var = TYPEVAR
+  longid = [ trivia ] ( id * ( ( [ trivia ] ( "." id ) ) ) )
+  lab = [ trivia ] id / [ trivia ] INT
+  exp = [ trivia ] con / [ trivia ] ( [ ( [ trivia ] "op" ) ] longid ) / exp [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] id exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( "(" ")" ) / [ trivia ] ( "(" exp 1* ( ( [ trivia ] ( "," exp ) ) ) ")" ) / [ trivia ] ( "{" [ ( [ trivia ] exprow ) ] "}" ) / [ trivia ] ( "#" lab ) / [ trivia ] ( "[" [ ( [ trivia ] ( exp * ( ( [ trivia ] ( "," exp ) ) ) ) ) ] "]" ) / [ trivia ] ( "(" exp * ( ( [ trivia ] ( ";" exp ) ) ) ")" ) / [ trivia ] ( "let" dec_r "in" exp * ( ( [ trivia ] ( ";" exp ) ) ) "end" ) / exp [ trivia ] ":" typ !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( "raise" exp ) / exp [ trivia ] "handle" match_ !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] "andalso" exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] "orelse" exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( "if" exp "then" exp "else" exp ) / [ trivia ] ( "while" exp "do" exp ) / [ trivia ] ( "case" exp "of" match_ ) / [ trivia ] ( "fn" match_ )
+  exprow = [ trivia ] ( lab "=" exp [ ( [ trivia ] ( "," exprow ) ) ] )
+  match_ = [ trivia ] ( pat "=>" exp [ ( [ trivia ] ( "|" match_ ) ) ] )
+  pat = [ trivia ] con / [ trivia ] "_" / [ trivia ] ( [ ( [ trivia ] "op" ) ] longid [ ( [ trivia ] pat ) ] ) / pat [ trivia ] id pat !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( "(" ")" ) / [ trivia ] ( "(" pat * ( ( [ trivia ] ( "," pat ) ) ) ")" ) / [ trivia ] ( "{" [ ( [ trivia ] patrow ) ] "}" ) / [ trivia ] ( "[" [ ( [ trivia ] ( pat * ( ( [ trivia ] ( "," pat ) ) ) ) ) ] "]" ) / pat [ trivia ] ":" typ !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( [ ( [ trivia ] "op" ) ] id [ ( [ trivia ] ( ":" typ ) ) ] "as" pat )
+  patrow = [ trivia ] "..." / [ trivia ] ( lab "=" pat * ( ( [ trivia ] ( "," patrow ) ) ) ) / [ trivia ] ( id [ ( [ trivia ] ( ":" typ ) ) ] [ ( [ trivia ] ( "as" pat ) ) ] [ ( [ trivia ] ( "," patrow ) ) ] )
+  typ = [ trivia ] ( tupletyp [ ( [ trivia ] ( "->" typ ) ) ] )
+  tupletyp = [ trivia ] ( appliedtyp * ( ( [ trivia ] ( "*" appliedtyp ) ) ) )
+  appliedtyp = [ trivia ] ( atomtyp * ( ( [ trivia ] longid ) ) ) / [ trivia ] ( "(" typ "," typ * ( ( [ trivia ] ( "," typ ) ) ) ")" 1* ( ( [ trivia ] longid ) ) )
+  atomtyp = [ trivia ] var / [ trivia ] longid / [ trivia ] ( "(" typ ")" ) / [ trivia ] ( "{" [ ( [ trivia ] typrow ) ] "}" )
+  typrow = [ trivia ] ( lab ":" typ [ ( [ trivia ] ( "," typrow ) ) ] )
+  dec_r = [ trivia ] ( "val" [ ( [ trivia ] var ) ] valbind ) / [ trivia ] ( "fun" [ ( [ trivia ] var ) ] funbind ) / [ trivia ] ( "type" typbind ) / [ trivia ] ( "datatype" datbind [ ( [ trivia ] ( "withtype" typbind ) ) ] ) / [ trivia ] ( "datatype" id "=" "datatype" longid ) / [ trivia ] ( "abstype" datbind [ ( [ trivia ] ( "withtype" typbind ) ) ] "with" dec_r "end" ) / [ trivia ] ( "exception" exnbind ) / [ trivia ] ( "structure" strbind ) / dec_r [ trivia ] [ ( [ trivia ] ";" ) ] dec_r !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( "local" dec_r "in" dec_r "end" ) / [ trivia ] ( "open" 1* ( ( [ trivia ] longid ) ) ) / [ trivia ] ( "nonfix" 1* ( ( [ trivia ] id ) ) ) / [ trivia ] ( "infix" [ ( [ trivia ] INT ) ] 1* ( ( [ trivia ] id ) ) ) / [ trivia ] ( "infixr" [ ( [ trivia ] INT ) ] 1* ( ( [ trivia ] id ) ) )
+  valbind = [ trivia ] ( pat "=" exp [ ( [ trivia ] ( "and" valbind ) ) ] ) / [ trivia ] ( "rec" valbind )
+  funbind = [ trivia ] ( funmatch [ ( [ trivia ] ( "and" funbind ) ) ] )
+  funmatch = [ trivia ] ( [ ( [ trivia ] "op" ) ] id 1* ( ( [ trivia ] pat ) ) [ ( [ trivia ] ( ":" typ ) ) ] "=" exp [ ( [ trivia ] ( "|" funmatch ) ) ] ) / [ trivia ] ( pat id pat [ ( [ trivia ] ( ":" typ ) ) ] "=" exp [ ( [ trivia ] ( "|" funmatch ) ) ] ) / [ trivia ] ( "(" pat id pat ")" 1* ( ( [ trivia ] pat ) ) [ ( [ trivia ] ( ":" typ ) ) ] "=" exp [ ( [ trivia ] ( "|" funmatch ) ) ] )
+  typbind = [ trivia ] ( [ ( [ trivia ] var ) ] id "=" typ [ ( [ trivia ] ( "and" typbind ) ) ] )
+  datbind = [ trivia ] ( [ ( [ trivia ] var ) ] id "=" conbind [ ( [ trivia ] ( "and" datbind ) ) ] )
+  conbind = [ trivia ] ( id [ ( [ trivia ] ( "of" typ ) ) ] [ ( [ trivia ] ( "|" conbind ) ) ] )
+  exnbind = [ trivia ] ( id [ ( [ trivia ] ( "of" typ ) ) ] [ ( [ trivia ] ( "and" exnbind ) ) ] ) / [ trivia ] ( id "=" longid [ ( [ trivia ] ( "and" exnbind ) ) ] )
+  str = [ trivia ] longid / [ trivia ] ( "struct" [ ( [ trivia ] dec_r ) ] "end" ) / str [ trivia ] ":" sig !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / str [ trivia ] ":>" sig !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( id "(" str ")" ) / [ trivia ] ( id "(" dec_r ")" ) / [ trivia ] ( "let" dec_r "in" str "end" )
+  strbind = [ trivia ] ( id [ ( [ trivia ] ( ( ":>" / ":" ) sig ) ) ] "=" str [ ( [ trivia ] ( "and" strbind ) ) ] )
+  sig = [ trivia ] id / [ trivia ] ( "sig" [ ( [ trivia ] spec ) ] "end" ) / sig [ trivia ] "where" "type" typrefin !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  typrefin = [ trivia ] ( [ ( [ trivia ] var ) ] longid "=" typ [ ( [ trivia ] ( "and" "type" typrefin ) ) ] )
+  spec = [ trivia ] ( "val" valdesc ) / [ trivia ] ( "type" typdesc ) / [ trivia ] ( "eqtype" typdesc ) / [ trivia ] ( "type" typbind ) / [ trivia ] ( "datatype" datdesc ) / [ trivia ] ( "datatype" id "=" "datatype" longid ) / [ trivia ] ( "exception" exndesc ) / [ trivia ] ( "structure" strdesc ) / [ trivia ] ( "include" sig ) / spec [ trivia ] [ ( [ trivia ] ";" ) ] spec !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / spec [ trivia ] "sharing" "type" longid * ( ( [ trivia ] ( "=" longid ) ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / spec [ trivia ] "sharing" longid * ( ( [ trivia ] ( "=" longid ) ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  valdesc = [ trivia ] ( id ":" typ [ ( [ trivia ] ( "and" valdesc ) ) ] )
+  typdesc = [ trivia ] ( [ ( [ trivia ] var ) ] id [ ( [ trivia ] ( "and" typdesc ) ) ] )
+  datdesc = [ trivia ] ( [ ( [ trivia ] var ) ] id "=" condesc [ ( [ trivia ] ( "and" datdesc ) ) ] )
+  condesc = [ trivia ] ( id [ ( [ trivia ] ( "of" typ ) ) ] [ ( [ trivia ] ( "|" condesc ) ) ] )
+  exndesc = [ trivia ] ( id [ ( [ trivia ] ( "of" typ ) ) ] [ ( [ trivia ] ( "and" exndesc ) ) ] )
+  strdesc = [ trivia ] ( id ":" sig [ ( [ trivia ] ( "and" strdesc ) ) ] )
+  progs = [ trivia ] ( * ( ( [ trivia ] ( prog [ ( [ trivia ] ";" ) ] ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  prog = [ trivia ] dec_r / [ trivia ] ( "functor" fctbind ) / [ trivia ] ( "signature" sigbind )
+  fctbind = [ trivia ] ( id "(" id ":" sig ")" [ ( [ trivia ] ( ( ":>" / ":" ) sig ) ) ] "=" str [ ( [ trivia ] ( "and" fctbind ) ) ] ) / [ trivia ] ( id "(" spec ")" [ ( [ trivia ] ( ( ":>" / ":" ) sig ) ) ] "=" str [ ( [ trivia ] ( "and" fctbind ) ) ] )
+  sigbind = [ trivia ] ( id "=" sig [ ( [ trivia ] ( "and" sigbind ) ) ] )
+  con = [ trivia ] INT / [ trivia ] WORD / [ trivia ] FLOAT / [ trivia ] CHAR / [ trivia ] STRING
+  id = [ trivia ] IDENTIFIER
+  var = [ trivia ] TYPEVAR
   atomic TYPEVAR = ( "'" [ "'" ] LETTER * ( ( LETTER / DIGIT / "_" / "'" ) ) )
   atomic IDENTIFIER = ( ( LETTER * ( ( LETTER / DIGIT / "_" / "'" ) ) ) / 1* ( ( "!" / "%" / "&" / "$" / "#" / "+" / "-" / "/" / ":" / "<" / "=" / ">" / "?" / "@" / "\\" / "~" / "`" / "^" / "|" / "*" ) ) )
   atomic INT = ( ( [ "~" ] NUM ) / ( [ "~" ] "0x" HEX ) )

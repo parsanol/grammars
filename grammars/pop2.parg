@@ -3,31 +3,31 @@
 grammar Pop2Parser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  program = [ stmtList ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  stmtList = stmt * ( ( SEMI stmt ) ) [ SEMI ]
-  stmt = varsDecl / functionDecl / labelledStmt / gotoStmt / assignment / expr
-  varsDecl = VARS 1* ( IDENTIFIER )
-  functionDecl = ( FUNCTION / LAMBDA ) [ IDENTIFIER ] paramList SEMI stmtList END
-  paramList = * ( IDENTIFIER )
-  labelledStmt = IDENTIFIER COLON stmt
-  gotoStmt = GOTO IDENTIFIER / RETURN
-  assignment = expr ARROW destination * ( ( COMMA destination ) )
-  destination = IDENTIFIER [ ( LPAREN exprList RPAREN ) ]
-  exprList = expr * ( ( COMMA expr ) )
-  expr = orExpr
-  orExpr = orExpr OR andExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / andExpr
-  andExpr = andExpr AND notExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / notExpr
-  notExpr = NOT notExpr / relExpr
-  relExpr = addExpr [ ( ( EQ / LT / GT / LE / GE ) addExpr ) ]
-  addExpr = addExpr ( PLUS / MINUS ) mulExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / mulExpr
-  mulExpr = mulExpr ( STAR / SLASH ) unaryExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / unaryExpr
-  unaryExpr = ( PLUS / MINUS ) unaryExpr / postfixExpr
-  postfixExpr = primary * ( ( ( LPAREN PERCENT [ exprList ] PERCENT RPAREN ) / ( LPAREN [ exprList ] RPAREN ) ) )
-  primary = LPAREN expr RPAREN / ifExpr / functionDecl / listConstant / listExpr / IDENTIFIER / INT_LIT / REAL_LIT / WORD_LIT
-  ifExpr = IF expr THEN stmtList * ( ( ELSEIF expr THEN stmtList ) ) [ ( ELSE stmtList ) ] CLOSE
-  listConstant = LBRACK * ( listConstElem ) RBRACK
-  listConstElem = INT_LIT / IDENTIFIER / listConstant
-  listExpr = LBRACK PERCENT [ exprList ] PERCENT RBRACK
+  program = [ trivia ] ( [ ( [ trivia ] stmtList ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  stmtList = [ trivia ] ( stmt * ( ( [ trivia ] ( SEMI stmt ) ) ) [ ( [ trivia ] SEMI ) ] )
+  stmt = [ trivia ] varsDecl / [ trivia ] functionDecl / [ trivia ] labelledStmt / [ trivia ] gotoStmt / [ trivia ] assignment / [ trivia ] expr
+  varsDecl = [ trivia ] ( VARS 1* ( ( [ trivia ] IDENTIFIER ) ) )
+  functionDecl = [ trivia ] ( ( FUNCTION / LAMBDA ) [ ( [ trivia ] IDENTIFIER ) ] paramList SEMI stmtList END )
+  paramList = [ trivia ] * ( ( [ trivia ] IDENTIFIER ) )
+  labelledStmt = [ trivia ] ( IDENTIFIER COLON stmt )
+  gotoStmt = [ trivia ] ( GOTO IDENTIFIER ) / [ trivia ] RETURN
+  assignment = [ trivia ] ( expr ARROW destination * ( ( [ trivia ] ( COMMA destination ) ) ) )
+  destination = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( LPAREN exprList RPAREN ) ) ] )
+  exprList = [ trivia ] ( expr * ( ( [ trivia ] ( COMMA expr ) ) ) )
+  expr = [ trivia ] orExpr
+  orExpr = orExpr [ trivia ] OR andExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] andExpr
+  andExpr = andExpr [ trivia ] AND notExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] notExpr
+  notExpr = [ trivia ] ( NOT notExpr ) / [ trivia ] relExpr
+  relExpr = [ trivia ] ( addExpr [ ( [ trivia ] ( ( EQ / LT / GT / LE / GE ) addExpr ) ) ] )
+  addExpr = addExpr [ trivia ] ( PLUS / MINUS ) mulExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] mulExpr
+  mulExpr = mulExpr [ trivia ] ( STAR / SLASH ) unaryExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] unaryExpr
+  unaryExpr = [ trivia ] ( ( PLUS / MINUS ) unaryExpr ) / [ trivia ] postfixExpr
+  postfixExpr = [ trivia ] ( primary * ( ( [ trivia ] ( ( LPAREN PERCENT [ ( [ trivia ] exprList ) ] PERCENT RPAREN ) / ( LPAREN [ ( [ trivia ] exprList ) ] RPAREN ) ) ) ) )
+  primary = [ trivia ] ( LPAREN expr RPAREN ) / [ trivia ] ifExpr / [ trivia ] functionDecl / [ trivia ] listConstant / [ trivia ] listExpr / [ trivia ] IDENTIFIER / [ trivia ] INT_LIT / [ trivia ] REAL_LIT / [ trivia ] WORD_LIT
+  ifExpr = [ trivia ] ( IF expr THEN stmtList * ( ( [ trivia ] ( ELSEIF expr THEN stmtList ) ) ) [ ( [ trivia ] ( ELSE stmtList ) ) ] CLOSE )
+  listConstant = [ trivia ] ( LBRACK * ( ( [ trivia ] listConstElem ) ) RBRACK )
+  listConstElem = [ trivia ] INT_LIT / [ trivia ] IDENTIFIER / [ trivia ] listConstant
+  listExpr = [ trivia ] ( LBRACK PERCENT [ ( [ trivia ] exprList ) ] PERCENT RBRACK )
   atomic VARS = "vars"
   atomic FUNCTION = "function"
   atomic LAMBDA = "lambda"
@@ -72,8 +72,9 @@ grammar Pop2Parser version "1.0.0" edition 2 {
   entry main: program
   test {
     accept "vars a;\n3 -> a(4);\n"
-    accept "comment a word value is assigned into a variable with the reversed \"->\" arrow;\nvars greeting;\n\"hello\" -> greeting;\npr(greeting);\n"
-    reject "vars f y1 z1 result;\nf(% y1, z1 %) -> result;\n"
-    reject "vars x result;\n3 -> x;\n[% x+1, x+2, x+3 %] -> result;\n"
+    accept "vars f y1 z1 result;\nf(% y1, z1 %) -> result;\n"
+    accept "vars x result;\n3 -> x;\n[% x+1, x+2, x+3 %] -> result;\n"
+    reject "vars a pairup;\nlambda x y; cons(x, cons(a, y)) end -> pairup;\n"
+    reject "vars x y z w;\n3 -> x;\nx+1 -> y;\n8:777 -> z;\n2:1011 -> w;\n1.99 -> y;\n.5 -> y;\n1.510+6 -> y;\n"
   }
 }

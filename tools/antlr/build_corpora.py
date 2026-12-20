@@ -224,7 +224,7 @@ def main():
                     tf = os.path.join(td, "t.parg")
                     to = os.path.join(td, "t.json")
                     open(tf, "w", encoding="utf-8").write(new_src)
-                    r = subprocess.run(["parsanol", "_1.8.18.1_", "parg", "compile",
+                    r = subprocess.run(["parsanol", "_1.8.18.3_", "parg", "compile",
                                         tf, "-o", to],
                                        capture_output=True, text=True, timeout=900)
                     if r.returncode == 0:

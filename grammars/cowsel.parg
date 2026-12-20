@@ -3,17 +3,17 @@
 grammar CowselParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  program = * ( funcDef ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  funcDef = FUNCTION IDENTIFIER LAMBDA paramList * ( stmt )
-  paramList = * ( IDENTIFIER )
-  stmt = conditional / assignment / repeatStmt / upStmt / exprStmt
-  conditional = [ DEFINE ] expr THEN * ( stmt ) END
-  assignment = expr ARROW IDENTIFIER
-  repeatStmt = REPEAT
-  upStmt = UP
-  exprStmt = expr
-  expr = 1* ( term )
-  term = IDENTIFIER / INT_LIT / LIT_INT
+  program = [ trivia ] ( * ( ( [ trivia ] funcDef ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  funcDef = [ trivia ] ( FUNCTION IDENTIFIER LAMBDA paramList * ( ( [ trivia ] stmt ) ) )
+  paramList = [ trivia ] * ( ( [ trivia ] IDENTIFIER ) )
+  stmt = [ trivia ] conditional / [ trivia ] assignment / [ trivia ] repeatStmt / [ trivia ] upStmt / [ trivia ] exprStmt
+  conditional = [ trivia ] ( [ ( [ trivia ] DEFINE ) ] expr THEN * ( ( [ trivia ] stmt ) ) END )
+  assignment = [ trivia ] ( expr ARROW IDENTIFIER )
+  repeatStmt = [ trivia ] REPEAT
+  upStmt = [ trivia ] UP
+  exprStmt = [ trivia ] expr
+  expr = [ trivia ] 1* ( ( [ trivia ] term ) )
+  term = [ trivia ] IDENTIFIER / [ trivia ] INT_LIT / [ trivia ] LIT_INT
   atomic FUNCTION = "function"
   atomic LAMBDA = "lambda"
   atomic DEFINE = "define"
@@ -30,7 +30,10 @@ grammar CowselParser version "1.0.0" edition 2 {
   atomic WS = 1* ( ( %x09-0A / %x0C-0D / %x20 ) )
   entry main: program
   test {
-    reject "function three\nlambda\n*3 up\n"
-    reject "function double\nlambda x\nx x plus up\n"
+    accept "function three\nlambda\n*3 up\n"
+    accept "function double\nlambda x\nx x plus up\n"
+    accept "function iszero\nlambda x\nx zerop then *1 end\n*0 up\n"
+    reject "function advance\nlambda x y\nx hd -> y\nx tl -> x\ny up\n"
+    reject "function length\nlambda x y\ncomment count the elements of list x, starting from count y;\nx atom then y end\nx tl -> x\ny add1 -> y\nrepeat up\n"
   }
 }

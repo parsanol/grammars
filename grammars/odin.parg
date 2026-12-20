@@ -3,103 +3,103 @@
 grammar odin version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( SPACE / LINE_COMMENT / BUILD_TAG / BLOCK_COMMENT )
-  unit = [ package_decl ] [ import_list ] * ( top_decl ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  foreign_import_decl = FOREIGN IMPORT [ id ] ( STRING / RAW_STRING )
-  foreign_block = [ attribute_list ] FOREIGN id "{" * ( foreign_entry ) "}"
-  foreign_entry = [ attribute_list ] id "::" PROC [ calling_convention ] "(" [ param_list ] ")" [ ( "->" return_type ) ] UNINIT [ ";" ]
-  package_decl = PACKAGE id
-  import_list = 1* ( import_item )
-  import_item = IMPORT [ id ] STRING
-  top_decl = [ attribute_list ] named_decl / [ attribute_list ] var_decl / foreign_import_decl / [ attribute_list ] foreign_block / when_stmt
-  attribute_list = 1* ( attribute )
-  attribute = "@" "(" attribute_elem * ( ( "," attribute_elem ) ) ")"
-  attribute_elem = id [ ( "=" expr ) ]
-  named_decl = id "::" rhs / id ":" type ":" expr / id ":" type ":" proc_expr
-  rhs = proc_expr / proc_overload / DISTINCT type / struct_type / enum_type / union_type / bit_set_type / bit_field_type / matrix_type / expr
-  proc_overload = PROC "{" id * ( ( "," id ) ) "}"
-  var_decl = ids_list ":" type [ ( "=" expr_list ) ] / ids_list ":=" expr_list
-  type = basic_type / pointer_type / multi_pointer_type / array_type / slice_type / dynamic_array_type / map_type / proc_type / struct_type / enum_type / union_type / bit_set_type / bit_field_type / matrix_type / soa_array_type / sparse_array_type / DISTINCT type / "(" type ")" / poly_param [ ( "/" type ) ] / qualified_id [ ( "(" type_arg_list ")" ) ]
-  type_arg_list = type_arg * ( ( "," type_arg ) )
-  type_arg = type / expr
-  basic_type = BOOL / B8 / B16 / B32 / B64 / INT / I8 / I16 / I32 / I64 / I128 / UINT / U8 / U16 / U32 / U64 / U128 / UINTPTR / F16 / F32 / F64 / COMPLEX32 / COMPLEX64 / COMPLEX128 / QUATERNION64 / QUATERNION128 / QUATERNION256 / RUNE / STRING_KW / CSTRING / RAWPTR / TYPEID / ANY
-  pointer_type = "^" type
-  multi_pointer_type = "[" "^" "]" type
-  array_type = "[" expr "]" type / "[" poly_param "]" type / "[" "?" "]" type
-  slice_type = "[" "]" type
-  dynamic_array_type = "[" DYNAMIC "]" type / "[" DYNAMIC ";" expr "]" type
-  map_type = MAP "[" type "]" type
-  proc_type = PROC [ calling_convention ] "(" [ param_list ] ")" [ ( "->" return_type ) ]
-  calling_convention = STRING
-  param_list = param * ( ( "," param ) )
-  param = ids_list ":" ".." type / USING ids_list ":" type / ids_list ":" type [ ( "=" expr ) ] / ids_list ":=" expr / poly_param_decl / type
-  poly_param = DOLLAR id
-  return_type = type / "(" return_param * ( ( "," return_param ) ) ")"
-  return_param = ids_list ":" type / type
-  struct_type = STRUCT [ poly_param_list ] * ( struct_tag ) "{" [ struct_field_list ] "}"
-  poly_param_list = "(" poly_param_group * ( ( "," poly_param_group ) ) ")"
-  poly_param_group = poly_param * ( ( "," poly_param ) ) ":" type [ ( "/" type ) ]
-  poly_param_decl = poly_param ":" type [ ( "/" type ) ]
-  struct_tag = HASH_ALIGN "(" expr ")" / HASH_MIN_FIELD_ALIGN "(" expr ")" / HASH_PACKED / HASH_RAW_UNION / HASH_SIMPLE / HASH_ALL_OR_NONE / WHERE where_condition_list
-  struct_field_list = struct_field * ( ( "," struct_field ) ) [ "," ]
-  struct_field = [ USING ] ids_list ":" type [ field_tag ]
-  field_tag = STRING / RAW_STRING
-  enum_type = ENUM [ basic_type ] "{" [ enum_body ] "}"
-  enum_body = enum_field * ( ( "," enum_field ) ) [ "," ]
-  enum_field = id [ ( "=" expr ) ]
-  union_type = UNION [ poly_param_list ] * ( union_tag ) "{" [ union_body ] "}"
-  union_tag = HASH_NO_NIL / HASH_SHARED_NIL / HASH_MAYBE
-  union_body = type * ( ( "," type ) ) [ "," ]
-  bit_set_type = BIT_SET "[" bit_set_elem [ ( ";" type ) ] "]"
-  bit_set_elem = expr ".." "=" expr / expr ".." "<" expr / type
-  bit_field_type = BIT_FIELD type "{" [ bit_field_body ] "}"
-  bit_field_body = bit_field_entry * ( ( "," bit_field_entry ) ) [ "," ]
-  bit_field_entry = id ":" type "|" expr [ ( WHEN expr ELSE expr ) ]
-  matrix_type = [ HASH_ROW_MAJOR ] MATRIX "[" expr "," expr "]" type
-  soa_array_type = HASH_SOA "[" expr "]" type / HASH_SOA "[" "?" "]" type / HASH_SOA "[" "]" type / HASH_SOA "[" DYNAMIC "]" type
-  sparse_array_type = HASH_SPARSE "[" type "]" type
-  proc_expr = PROC [ calling_convention ] "(" [ param_list ] ")" [ ( "->" return_type ) ] [ where_clause ] proc_body
-  where_clause = WHERE where_condition_list
-  where_condition_list = where_condition * ( ( "," where_condition ) )
-  where_condition = expr ( "==" / "!=" ) type / expr
-  proc_body = "{" * ( stmt ) "}"
-  stmt = labeled_stmt / [ attribute_list ] named_decl [ ";" ] / [ attribute_list ] var_decl [ ";" ] / assign_stmt [ ";" ] / if_stmt / for_stmt / switch_stmt / when_stmt / return_stmt [ ";" ] / defer_stmt [ ";" ] / using_stmt [ ";" ] / break_stmt [ ";" ] / continue_stmt [ ";" ] / fallthrough_stmt [ ";" ] / hash_assert_stmt [ ";" ] / foreign_block / block / expr [ ";" ]
-  hash_assert_stmt = HASH_ASSERT "(" where_condition ")"
-  labeled_stmt = id ":" ( for_stmt / switch_stmt / block )
-  assign_stmt = expr_list assign_op expr_list
-  assign_op = "=" / "+=" / "-=" / "*=" / "/=" / "%=" / "%%=" / "|=" / "~=" / "&=" / "&~=" / "<<=" / ">>=" / "&&=" / "||="
-  if_stmt = IF [ ( simple_stmt ";" ) ] expr block [ ( ELSE ( if_stmt / block ) ) ]
-  simple_stmt = var_decl / assign_stmt / expr
-  for_stmt = [ for_directive ] FOR block / [ for_directive ] FOR [ simple_stmt ] ";" [ expr ] ";" [ simple_stmt ] block / [ for_directive ] FOR [ "&" ] id [ ( "," id ) ] IN expr block / [ for_directive ] FOR ids_list IN range_expr block / [ for_directive ] FOR expr block
-  for_directive = HASH_REVERSE / HASH_UNROLL
-  range_expr = expr ".." "=" expr / expr ".." "<" expr / expr
-  switch_stmt = [ HASH_PARTIAL ] SWITCH [ ( simple_stmt ";" ) ] [ expr ] "{" * ( switch_case ) "}" / [ HASH_PARTIAL ] SWITCH [ ( simple_stmt ";" ) ] id IN expr "{" * ( switch_case ) "}"
-  switch_case = CASE switch_case_expr_list ":" * ( stmt ) / CASE ":" * ( stmt )
-  switch_case_expr_list = switch_case_expr * ( ( "," switch_case_expr ) )
-  switch_case_expr = expr ".." "=" expr / expr ".." "<" expr / type / expr
-  when_stmt = WHEN expr when_body [ ( ELSE ( when_stmt / when_body ) ) ]
-  when_body = "{" * ( ( top_decl / stmt ) ) "}"
-  return_stmt = RETURN [ expr_list ]
-  defer_stmt = DEFER stmt
-  using_stmt = USING expr
-  break_stmt = BREAK [ id ]
-  continue_stmt = CONTINUE [ id ]
-  fallthrough_stmt = FALLTHROUGH
-  block = "{" * ( stmt ) "}"
-  expr = primary_expr / unary_op expr / CAST "(" type ")" expr / TRANSMUTE "(" type ")" expr / AUTO_CAST expr / expr binary_op expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr IF expr ELSE expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr WHEN expr ELSE expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr "?" expr ":" expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr OR_ELSE expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr OR_RETURN !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr OR_CONTINUE [ id ] !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr OR_BREAK [ id ] !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  unary_op = "+" / "-" / "~" / "!" / "^" / "&"
-  binary_op = "%%" / "&~" / "<<" / ">>" / "&&" / "||" / "==" / "!=" / "<=" / ">=" / "+" / "-" / "*" / "/" / "%" / "&" / "|" / "~" / "<" / ">" / IN / NOT_IN
-  primary_expr = operand / primary_expr "." id !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr "." "(" type ")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr "." "?" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr "[" expr "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr "[" expr "," expr "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr "[" [ expr ] ":" [ expr ] "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr "[" [ expr ] ":" [ expr ] ":" expr "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr "(" [ call_arg_list ] ")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr "^" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr "{" [ literal_elem_list ] "}" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / HASH_ASSERT "(" where_condition ")" / HASH_DEFINED "(" id ")" / HASH_PROCEDURE / HASH_LOAD "(" expr ")"
-  operand = literal / qualified_id [ ( "(" type_arg_list ")" ) ] / basic_type / "." id / "(" expr ")" / "{" [ literal_elem_list ] "}" / proc_expr / array_type "{" [ literal_elem_list ] "}" / slice_type "{" [ literal_elem_list ] "}" / dynamic_array_type "{" [ literal_elem_list ] "}" / map_type "{" [ literal_elem_list ] "}" / struct_type "{" [ literal_elem_list ] "}" / enum_type "{" [ literal_elem_list ] "}" / soa_array_type "{" [ literal_elem_list ] "}" / sparse_array_type "{" [ literal_elem_list ] "}" / matrix_type "{" [ literal_elem_list ] "}" / bit_set_type "{" [ literal_elem_list ] "}"
-  qualified_id = id [ ( "." id ) ]
-  call_arg_list = call_arg * ( ( "," call_arg ) ) [ "," ]
-  call_arg = [ ( id "=" ) ] expr / ".." expr
-  literal_elem_list = literal_elem * ( ( "," literal_elem ) ) [ "," ]
-  literal_elem = literal_key "=" expr / expr / "{" [ literal_elem_list ] "}"
-  literal_key = expr ".." "=" expr / expr ".." "<" expr / expr
-  literal = INTEGER / FLOAT / IMAG / STRING / RAW_STRING / CHAR / NIL / TRUE / FALSE / UNINIT
-  ids_list = id * ( ( "," id ) )
-  expr_list = expr * ( ( "," expr ) )
-  id = ID
+  unit = [ trivia ] ( [ ( [ trivia ] package_decl ) ] [ ( [ trivia ] import_list ) ] * ( ( [ trivia ] top_decl ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  foreign_import_decl = [ trivia ] ( FOREIGN IMPORT [ ( [ trivia ] id ) ] ( STRING / RAW_STRING ) )
+  foreign_block = [ trivia ] ( [ ( [ trivia ] attribute_list ) ] FOREIGN id "{" * ( ( [ trivia ] foreign_entry ) ) "}" )
+  foreign_entry = [ trivia ] ( [ ( [ trivia ] attribute_list ) ] id "::" PROC [ ( [ trivia ] calling_convention ) ] "(" [ ( [ trivia ] param_list ) ] ")" [ ( [ trivia ] ( "->" return_type ) ) ] UNINIT [ ( [ trivia ] ";" ) ] )
+  package_decl = [ trivia ] ( PACKAGE id )
+  import_list = [ trivia ] 1* ( ( [ trivia ] import_item ) )
+  import_item = [ trivia ] ( IMPORT [ ( [ trivia ] id ) ] STRING )
+  top_decl = [ trivia ] ( [ ( [ trivia ] attribute_list ) ] named_decl ) / [ trivia ] ( [ ( [ trivia ] attribute_list ) ] var_decl ) / [ trivia ] foreign_import_decl / [ trivia ] ( [ ( [ trivia ] attribute_list ) ] foreign_block ) / [ trivia ] when_stmt
+  attribute_list = [ trivia ] 1* ( ( [ trivia ] attribute ) )
+  attribute = [ trivia ] ( "@" "(" attribute_elem * ( ( [ trivia ] ( "," attribute_elem ) ) ) ")" )
+  attribute_elem = [ trivia ] ( id [ ( [ trivia ] ( "=" expr ) ) ] )
+  named_decl = [ trivia ] ( id "::" rhs ) / [ trivia ] ( id ":" type ":" expr ) / [ trivia ] ( id ":" type ":" proc_expr )
+  rhs = [ trivia ] proc_expr / [ trivia ] proc_overload / [ trivia ] ( DISTINCT type ) / [ trivia ] struct_type / [ trivia ] enum_type / [ trivia ] union_type / [ trivia ] bit_set_type / [ trivia ] bit_field_type / [ trivia ] matrix_type / [ trivia ] expr
+  proc_overload = [ trivia ] ( PROC "{" id * ( ( [ trivia ] ( "," id ) ) ) "}" )
+  var_decl = [ trivia ] ( ids_list ":" type [ ( [ trivia ] ( "=" expr_list ) ) ] ) / [ trivia ] ( ids_list ":=" expr_list )
+  type = [ trivia ] basic_type / [ trivia ] pointer_type / [ trivia ] multi_pointer_type / [ trivia ] array_type / [ trivia ] slice_type / [ trivia ] dynamic_array_type / [ trivia ] map_type / [ trivia ] proc_type / [ trivia ] struct_type / [ trivia ] enum_type / [ trivia ] union_type / [ trivia ] bit_set_type / [ trivia ] bit_field_type / [ trivia ] matrix_type / [ trivia ] soa_array_type / [ trivia ] sparse_array_type / [ trivia ] ( DISTINCT type ) / [ trivia ] ( "(" type ")" ) / [ trivia ] ( poly_param [ ( [ trivia ] ( "/" type ) ) ] ) / [ trivia ] ( qualified_id [ ( [ trivia ] ( "(" type_arg_list ")" ) ) ] )
+  type_arg_list = [ trivia ] ( type_arg * ( ( [ trivia ] ( "," type_arg ) ) ) )
+  type_arg = [ trivia ] type / [ trivia ] expr
+  basic_type = [ trivia ] BOOL / [ trivia ] B8 / [ trivia ] B16 / [ trivia ] B32 / [ trivia ] B64 / [ trivia ] INT / [ trivia ] I8 / [ trivia ] I16 / [ trivia ] I32 / [ trivia ] I64 / [ trivia ] I128 / [ trivia ] UINT / [ trivia ] U8 / [ trivia ] U16 / [ trivia ] U32 / [ trivia ] U64 / [ trivia ] U128 / [ trivia ] UINTPTR / [ trivia ] F16 / [ trivia ] F32 / [ trivia ] F64 / [ trivia ] COMPLEX32 / [ trivia ] COMPLEX64 / [ trivia ] COMPLEX128 / [ trivia ] QUATERNION64 / [ trivia ] QUATERNION128 / [ trivia ] QUATERNION256 / [ trivia ] RUNE / [ trivia ] STRING_KW / [ trivia ] CSTRING / [ trivia ] RAWPTR / [ trivia ] TYPEID / [ trivia ] ANY
+  pointer_type = [ trivia ] ( "^" type )
+  multi_pointer_type = [ trivia ] ( "[" "^" "]" type )
+  array_type = [ trivia ] ( "[" expr "]" type ) / [ trivia ] ( "[" poly_param "]" type ) / [ trivia ] ( "[" "?" "]" type )
+  slice_type = [ trivia ] ( "[" "]" type )
+  dynamic_array_type = [ trivia ] ( "[" DYNAMIC "]" type ) / [ trivia ] ( "[" DYNAMIC ";" expr "]" type )
+  map_type = [ trivia ] ( MAP "[" type "]" type )
+  proc_type = [ trivia ] ( PROC [ ( [ trivia ] calling_convention ) ] "(" [ ( [ trivia ] param_list ) ] ")" [ ( [ trivia ] ( "->" return_type ) ) ] )
+  calling_convention = [ trivia ] STRING
+  param_list = [ trivia ] ( param * ( ( [ trivia ] ( "," param ) ) ) )
+  param = [ trivia ] ( ids_list ":" ".." type ) / [ trivia ] ( USING ids_list ":" type ) / [ trivia ] ( ids_list ":" type [ ( [ trivia ] ( "=" expr ) ) ] ) / [ trivia ] ( ids_list ":=" expr ) / [ trivia ] poly_param_decl / [ trivia ] type
+  poly_param = [ trivia ] ( DOLLAR id )
+  return_type = [ trivia ] type / [ trivia ] ( "(" return_param * ( ( [ trivia ] ( "," return_param ) ) ) ")" )
+  return_param = [ trivia ] ( ids_list ":" type ) / [ trivia ] type
+  struct_type = [ trivia ] ( STRUCT [ ( [ trivia ] poly_param_list ) ] * ( ( [ trivia ] struct_tag ) ) "{" [ ( [ trivia ] struct_field_list ) ] "}" )
+  poly_param_list = [ trivia ] ( "(" poly_param_group * ( ( [ trivia ] ( "," poly_param_group ) ) ) ")" )
+  poly_param_group = [ trivia ] ( poly_param * ( ( [ trivia ] ( "," poly_param ) ) ) ":" type [ ( [ trivia ] ( "/" type ) ) ] )
+  poly_param_decl = [ trivia ] ( poly_param ":" type [ ( [ trivia ] ( "/" type ) ) ] )
+  struct_tag = [ trivia ] ( HASH_ALIGN "(" expr ")" ) / [ trivia ] ( HASH_MIN_FIELD_ALIGN "(" expr ")" ) / [ trivia ] HASH_PACKED / [ trivia ] HASH_RAW_UNION / [ trivia ] HASH_SIMPLE / [ trivia ] HASH_ALL_OR_NONE / [ trivia ] ( WHERE where_condition_list )
+  struct_field_list = [ trivia ] ( struct_field * ( ( [ trivia ] ( "," struct_field ) ) ) [ ( [ trivia ] "," ) ] )
+  struct_field = [ trivia ] ( [ ( [ trivia ] USING ) ] ids_list ":" type [ ( [ trivia ] field_tag ) ] )
+  field_tag = [ trivia ] STRING / [ trivia ] RAW_STRING
+  enum_type = [ trivia ] ( ENUM [ ( [ trivia ] basic_type ) ] "{" [ ( [ trivia ] enum_body ) ] "}" )
+  enum_body = [ trivia ] ( enum_field * ( ( [ trivia ] ( "," enum_field ) ) ) [ ( [ trivia ] "," ) ] )
+  enum_field = [ trivia ] ( id [ ( [ trivia ] ( "=" expr ) ) ] )
+  union_type = [ trivia ] ( UNION [ ( [ trivia ] poly_param_list ) ] * ( ( [ trivia ] union_tag ) ) "{" [ ( [ trivia ] union_body ) ] "}" )
+  union_tag = [ trivia ] HASH_NO_NIL / [ trivia ] HASH_SHARED_NIL / [ trivia ] HASH_MAYBE
+  union_body = [ trivia ] ( type * ( ( [ trivia ] ( "," type ) ) ) [ ( [ trivia ] "," ) ] )
+  bit_set_type = [ trivia ] ( BIT_SET "[" bit_set_elem [ ( [ trivia ] ( ";" type ) ) ] "]" )
+  bit_set_elem = [ trivia ] ( expr ".." "=" expr ) / [ trivia ] ( expr ".." "<" expr ) / [ trivia ] type
+  bit_field_type = [ trivia ] ( BIT_FIELD type "{" [ ( [ trivia ] bit_field_body ) ] "}" )
+  bit_field_body = [ trivia ] ( bit_field_entry * ( ( [ trivia ] ( "," bit_field_entry ) ) ) [ ( [ trivia ] "," ) ] )
+  bit_field_entry = [ trivia ] ( id ":" type "|" expr [ ( [ trivia ] ( WHEN expr ELSE expr ) ) ] )
+  matrix_type = [ trivia ] ( [ ( [ trivia ] HASH_ROW_MAJOR ) ] MATRIX "[" expr "," expr "]" type )
+  soa_array_type = [ trivia ] ( HASH_SOA "[" expr "]" type ) / [ trivia ] ( HASH_SOA "[" "?" "]" type ) / [ trivia ] ( HASH_SOA "[" "]" type ) / [ trivia ] ( HASH_SOA "[" DYNAMIC "]" type )
+  sparse_array_type = [ trivia ] ( HASH_SPARSE "[" type "]" type )
+  proc_expr = [ trivia ] ( PROC [ ( [ trivia ] calling_convention ) ] "(" [ ( [ trivia ] param_list ) ] ")" [ ( [ trivia ] ( "->" return_type ) ) ] [ ( [ trivia ] where_clause ) ] proc_body )
+  where_clause = [ trivia ] ( WHERE where_condition_list )
+  where_condition_list = [ trivia ] ( where_condition * ( ( [ trivia ] ( "," where_condition ) ) ) )
+  where_condition = [ trivia ] ( expr ( "==" / "!=" ) type ) / [ trivia ] expr
+  proc_body = [ trivia ] ( "{" * ( ( [ trivia ] stmt ) ) "}" )
+  stmt = [ trivia ] labeled_stmt / [ trivia ] ( [ ( [ trivia ] attribute_list ) ] named_decl [ ( [ trivia ] ";" ) ] ) / [ trivia ] ( [ ( [ trivia ] attribute_list ) ] var_decl [ ( [ trivia ] ";" ) ] ) / [ trivia ] ( assign_stmt [ ( [ trivia ] ";" ) ] ) / [ trivia ] if_stmt / [ trivia ] for_stmt / [ trivia ] switch_stmt / [ trivia ] when_stmt / [ trivia ] ( return_stmt [ ( [ trivia ] ";" ) ] ) / [ trivia ] ( defer_stmt [ ( [ trivia ] ";" ) ] ) / [ trivia ] ( using_stmt [ ( [ trivia ] ";" ) ] ) / [ trivia ] ( break_stmt [ ( [ trivia ] ";" ) ] ) / [ trivia ] ( continue_stmt [ ( [ trivia ] ";" ) ] ) / [ trivia ] ( fallthrough_stmt [ ( [ trivia ] ";" ) ] ) / [ trivia ] ( hash_assert_stmt [ ( [ trivia ] ";" ) ] ) / [ trivia ] foreign_block / [ trivia ] block / [ trivia ] ( expr [ ( [ trivia ] ";" ) ] )
+  hash_assert_stmt = [ trivia ] ( HASH_ASSERT "(" where_condition ")" )
+  labeled_stmt = [ trivia ] ( id ":" ( for_stmt / switch_stmt / block ) )
+  assign_stmt = [ trivia ] ( expr_list assign_op expr_list )
+  assign_op = [ trivia ] "=" / [ trivia ] "+=" / [ trivia ] "-=" / [ trivia ] "*=" / [ trivia ] "/=" / [ trivia ] "%=" / [ trivia ] "%%=" / [ trivia ] "|=" / [ trivia ] "~=" / [ trivia ] "&=" / [ trivia ] "&~=" / [ trivia ] "<<=" / [ trivia ] ">>=" / [ trivia ] "&&=" / [ trivia ] "||="
+  if_stmt = [ trivia ] ( IF [ ( [ trivia ] ( simple_stmt ";" ) ) ] expr block [ ( [ trivia ] ( ELSE ( if_stmt / block ) ) ) ] )
+  simple_stmt = [ trivia ] var_decl / [ trivia ] assign_stmt / [ trivia ] expr
+  for_stmt = [ trivia ] ( [ ( [ trivia ] for_directive ) ] FOR block ) / [ trivia ] ( [ ( [ trivia ] for_directive ) ] FOR [ ( [ trivia ] simple_stmt ) ] ";" [ ( [ trivia ] expr ) ] ";" [ ( [ trivia ] simple_stmt ) ] block ) / [ trivia ] ( [ ( [ trivia ] for_directive ) ] FOR [ ( [ trivia ] "&" ) ] id [ ( [ trivia ] ( "," id ) ) ] IN expr block ) / [ trivia ] ( [ ( [ trivia ] for_directive ) ] FOR ids_list IN range_expr block ) / [ trivia ] ( [ ( [ trivia ] for_directive ) ] FOR expr block )
+  for_directive = [ trivia ] HASH_REVERSE / [ trivia ] HASH_UNROLL
+  range_expr = [ trivia ] ( expr ".." "=" expr ) / [ trivia ] ( expr ".." "<" expr ) / [ trivia ] expr
+  switch_stmt = [ trivia ] ( [ ( [ trivia ] HASH_PARTIAL ) ] SWITCH [ ( [ trivia ] ( simple_stmt ";" ) ) ] [ ( [ trivia ] expr ) ] "{" * ( ( [ trivia ] switch_case ) ) "}" ) / [ trivia ] ( [ ( [ trivia ] HASH_PARTIAL ) ] SWITCH [ ( [ trivia ] ( simple_stmt ";" ) ) ] id IN expr "{" * ( ( [ trivia ] switch_case ) ) "}" )
+  switch_case = [ trivia ] ( CASE switch_case_expr_list ":" * ( ( [ trivia ] stmt ) ) ) / [ trivia ] ( CASE ":" * ( ( [ trivia ] stmt ) ) )
+  switch_case_expr_list = [ trivia ] ( switch_case_expr * ( ( [ trivia ] ( "," switch_case_expr ) ) ) )
+  switch_case_expr = [ trivia ] ( expr ".." "=" expr ) / [ trivia ] ( expr ".." "<" expr ) / [ trivia ] type / [ trivia ] expr
+  when_stmt = [ trivia ] ( WHEN expr when_body [ ( [ trivia ] ( ELSE ( when_stmt / when_body ) ) ) ] )
+  when_body = [ trivia ] ( "{" * ( ( [ trivia ] ( top_decl / stmt ) ) ) "}" )
+  return_stmt = [ trivia ] ( RETURN [ ( [ trivia ] expr_list ) ] )
+  defer_stmt = [ trivia ] ( DEFER stmt )
+  using_stmt = [ trivia ] ( USING expr )
+  break_stmt = [ trivia ] ( BREAK [ ( [ trivia ] id ) ] )
+  continue_stmt = [ trivia ] ( CONTINUE [ ( [ trivia ] id ) ] )
+  fallthrough_stmt = [ trivia ] FALLTHROUGH
+  block = [ trivia ] ( "{" * ( ( [ trivia ] stmt ) ) "}" )
+  expr = [ trivia ] primary_expr / [ trivia ] ( unary_op expr ) / [ trivia ] ( CAST "(" type ")" expr ) / [ trivia ] ( TRANSMUTE "(" type ")" expr ) / [ trivia ] ( AUTO_CAST expr ) / expr [ trivia ] binary_op expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] IF expr ELSE expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] WHEN expr ELSE expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] "?" expr ":" expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] OR_ELSE expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] OR_RETURN !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] OR_CONTINUE [ ( [ trivia ] id ) ] !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] OR_BREAK [ ( [ trivia ] id ) ] !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  unary_op = [ trivia ] "+" / [ trivia ] "-" / [ trivia ] "~" / [ trivia ] "!" / [ trivia ] "^" / [ trivia ] "&"
+  binary_op = [ trivia ] "%%" / [ trivia ] "&~" / [ trivia ] "<<" / [ trivia ] ">>" / [ trivia ] "&&" / [ trivia ] "||" / [ trivia ] "==" / [ trivia ] "!=" / [ trivia ] "<=" / [ trivia ] ">=" / [ trivia ] "+" / [ trivia ] "-" / [ trivia ] "*" / [ trivia ] "/" / [ trivia ] "%" / [ trivia ] "&" / [ trivia ] "|" / [ trivia ] "~" / [ trivia ] "<" / [ trivia ] ">" / [ trivia ] IN / [ trivia ] NOT_IN
+  primary_expr = [ trivia ] operand / primary_expr [ trivia ] "." id !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr [ trivia ] "." "(" type ")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr [ trivia ] "." "?" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr [ trivia ] "[" expr "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr [ trivia ] "[" expr "," expr "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr [ trivia ] "[" [ ( [ trivia ] expr ) ] ":" [ ( [ trivia ] expr ) ] "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr [ trivia ] "[" [ ( [ trivia ] expr ) ] ":" [ ( [ trivia ] expr ) ] ":" expr "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr [ trivia ] "(" [ ( [ trivia ] call_arg_list ) ] ")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr [ trivia ] "^" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / primary_expr [ trivia ] "{" [ ( [ trivia ] literal_elem_list ) ] "}" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( HASH_ASSERT "(" where_condition ")" ) / [ trivia ] ( HASH_DEFINED "(" id ")" ) / [ trivia ] HASH_PROCEDURE / [ trivia ] ( HASH_LOAD "(" expr ")" )
+  operand = [ trivia ] literal / [ trivia ] ( qualified_id [ ( [ trivia ] ( "(" type_arg_list ")" ) ) ] ) / [ trivia ] basic_type / [ trivia ] ( "." id ) / [ trivia ] ( "(" expr ")" ) / [ trivia ] ( "{" [ ( [ trivia ] literal_elem_list ) ] "}" ) / [ trivia ] proc_expr / [ trivia ] ( array_type "{" [ ( [ trivia ] literal_elem_list ) ] "}" ) / [ trivia ] ( slice_type "{" [ ( [ trivia ] literal_elem_list ) ] "}" ) / [ trivia ] ( dynamic_array_type "{" [ ( [ trivia ] literal_elem_list ) ] "}" ) / [ trivia ] ( map_type "{" [ ( [ trivia ] literal_elem_list ) ] "}" ) / [ trivia ] ( struct_type "{" [ ( [ trivia ] literal_elem_list ) ] "}" ) / [ trivia ] ( enum_type "{" [ ( [ trivia ] literal_elem_list ) ] "}" ) / [ trivia ] ( soa_array_type "{" [ ( [ trivia ] literal_elem_list ) ] "}" ) / [ trivia ] ( sparse_array_type "{" [ ( [ trivia ] literal_elem_list ) ] "}" ) / [ trivia ] ( matrix_type "{" [ ( [ trivia ] literal_elem_list ) ] "}" ) / [ trivia ] ( bit_set_type "{" [ ( [ trivia ] literal_elem_list ) ] "}" )
+  qualified_id = [ trivia ] ( id [ ( [ trivia ] ( "." id ) ) ] )
+  call_arg_list = [ trivia ] ( call_arg * ( ( [ trivia ] ( "," call_arg ) ) ) [ ( [ trivia ] "," ) ] )
+  call_arg = [ trivia ] ( [ ( [ trivia ] ( id "=" ) ) ] expr ) / [ trivia ] ( ".." expr )
+  literal_elem_list = [ trivia ] ( literal_elem * ( ( [ trivia ] ( "," literal_elem ) ) ) [ ( [ trivia ] "," ) ] )
+  literal_elem = [ trivia ] ( literal_key "=" expr ) / [ trivia ] expr / [ trivia ] ( "{" [ ( [ trivia ] literal_elem_list ) ] "}" )
+  literal_key = [ trivia ] ( expr ".." "=" expr ) / [ trivia ] ( expr ".." "<" expr ) / [ trivia ] expr
+  literal = [ trivia ] INTEGER / [ trivia ] FLOAT / [ trivia ] IMAG / [ trivia ] STRING / [ trivia ] RAW_STRING / [ trivia ] CHAR / [ trivia ] NIL / [ trivia ] TRUE / [ trivia ] FALSE / [ trivia ] UNINIT
+  ids_list = [ trivia ] ( id * ( ( [ trivia ] ( "," id ) ) ) )
+  expr_list = [ trivia ] ( expr * ( ( [ trivia ] ( "," expr ) ) ) )
+  id = [ trivia ] ID
   atomic IF = "if"
   atomic ELSE = "else"
   atomic FOR = "for"
