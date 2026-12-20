@@ -1,0 +1,135 @@
+# SPARQL 1.1 query grammar for Semalume.
+# Port of Rouge::Lexers::SPARQL (Rouge 5.1.0).
+#
+# The Rouge lexer's RegexLexer states (root, string_double,
+# string_double_literal, string_single, string_single_literal,
+# string_escapes, string_end) are modeled as recursive grammar rules:
+# quote opens a string region, escaping and text are captured leaves,
+# and the optional language-tag / datatype suffix belongs to the
+# string region (Rouge's :string_end state). Builtin and keyword
+# tables are generated from Rouge's lists (case-insensitive,
+# longest-first so PEG ordered choice never shadows a longer word).
+#
+# Ruby's [[:word:]] and \b treat Unicode letters, marks, numbers
+# (Nd/Nl), connector punctuation, and ZWNJ/ZWJ as word characters;
+# those properties are modeled with PARG Unicode categories.
+
+grammar SPARQL version "1.0.0" edition 2 {
+  ws = ( %x20 / %x09 / %x0A / %x0D / %x0C / %x0B )
+  digit = ( %x30-39 )
+  letter = ( %x41-5A / %x61-7A )
+  alnum = ( %x30-39 / %x41-5A / %x61-7A )
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+  # Onigmo [[:word:]] categories plus the Other_Alphabetic ranges; \b
+  # also treats the Latin-1 superscript/fraction No characters as word chars.
+  word_char = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C / %x200D / %x24B6-24E9 / %x1F130-1F149 / %x1F150-1F169 / %x1F170-1F189 )
+  boundary_char = ( word_char / %x00B2 / %x00B3 / %x00B9 / %x00BC-00BE )
+  word_or_hyphen = ( word_char / "-" )
+
+  ## Whitespace (Ruby Text::Whitespace).
+  spacing = ( 1*( ws ) ) as spacing
+
+  ## # line comment (Rouge Comment::Single).
+  comment_line = ( "#" *( !%x0A ANY ) ) as comment_line
+
+  ## String escapes and common string pieces.
+  string_escape = ( %x5C ( ( "t" / "b" / "n" / "r" / "f" / %x22 / %x27 / %x5C ) / ( "u" 4*( hex ) ) / ( "U" 8*( hex ) ) ) ) as string_escape
+  string_double_backslash = ( %x5C ) as string_double_backslash
+  string_single_backslash = ( %x5C ) as string_single_backslash
+  string_double_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as string_double_text
+  string_single_text = ( 1*( !( %x5C / %x27 ) ANY ) ) as string_single_text
+
+  ## :string_end state suffix: @langtag groups (Operator + Name::Property)
+  ## and ^^ datatype marker (Operator), repeatable while present.
+  string_suffix_at = ( "@" ) as string_suffix_at
+  string_suffix_tag = ( 1*( letter ) *( "-" 1*( alnum ) ) ) as string_suffix_tag
+  string_suffix_join = string_suffix_at string_suffix_tag
+  string_suffix_type = ( "^^" ) as string_suffix_type
+  string_suffixes = *( string_suffix_join / string_suffix_type )
+
+  ## Double-quoted string.
+  string_double_open = ( %x22 ) as string_double_open
+  string_double_close = ( %x22 ) as string_double_close
+  string_double_item = string_escape / string_double_backslash / string_double_text
+  string_double = string_double_open *( string_double_item ) [ string_double_close ] string_suffixes
+
+  ## Triple-double-quoted literal string.
+  string_double_triple_open = ( %x22 %x22 %x22 ) as string_double_triple_open
+  string_double_triple_close = ( %x22 %x22 %x22 ) as string_double_triple_close
+  string_double_triple_quote = ( %x22 !( %x22 %x22 ) ) as string_double_triple_quote
+  string_double_triple_item = string_double_triple_quote / string_escape / string_double_backslash / string_double_text
+  string_double_literal = string_double_triple_open *( string_double_triple_item ) [ string_double_triple_close ] string_suffixes
+
+  ## Single-quoted string.
+  string_single_open = ( %x27 ) as string_single_open
+  string_single_close = ( %x27 ) as string_single_close
+  string_single_item = string_escape / string_single_backslash / string_single_text
+  string_single = string_single_open *( string_single_item ) [ string_single_close ] string_suffixes
+
+  ## Triple-single-quoted literal string.
+  string_single_triple_open = ( %x27 %x27 %x27 ) as string_single_triple_open
+  string_single_triple_close = ( %x27 %x27 %x27 ) as string_single_triple_close
+  string_single_triple_quote = ( %x27 !( %x27 %x27 ) ) as string_single_triple_quote
+  string_single_triple_item = string_single_triple_quote / string_escape / string_single_backslash / string_single_text
+  string_single_literal = string_single_triple_open *( string_single_triple_item ) [ string_single_triple_close ] string_suffixes
+
+  ## Variables: [$?][[:word:]]+.
+  variable = ( ( "$" / "?" ) 1*( word_char ) ) as variable
+
+  ## QName / prefixed name: ([[:word:]-]*)(:)([[:word:]-]+)?
+  namespace_prefix = ( 1*( word_or_hyphen ) ) as namespace_prefix
+  namespace_colon = ( ":" ) as namespace_colon
+  namespace_local = ( 1*( word_or_hyphen ) ) as namespace_local
+  namespace = namespace_prefix namespace_colon namespace_local / namespace_prefix namespace_colon / namespace_colon namespace_local / namespace_colon
+
+  ## IRI: <[^>]*>.
+  iri = ( "<" *( !">" ANY ) ">" ) as iri
+
+  ## true / false (case-insensitive, no boundary in Rouge).
+  keyword_constant = ( %i"true" / %i"false" ) as keyword_constant
+
+  ## The bare keyword a (lowercase, word boundary).
+  keyword_a = ( "a" !( boundary_char ) ) as keyword_a
+
+  ## Builtin function table from Rouge's builtins Set (case-insensitive,
+  ## longest-first). Rouge's mixed-case entries (isBLANK, isIRI,
+  ## isLITERAL, isNUMERIC, isURI) are unreachable in Rouge because the
+  ## callback upcases the match before the Set lookup; they fall through
+  ## to error_word here as Rouge emits Error for them.
+  builtin_word = ( ( %i"encode_for_uri" / %i"group_concat" / %i"langmatches" / %i"strstarts" / %i"strbefore" / %i"separator" / %i"timezone" / %i"strafter" / %i"sameterm" / %i"datatype" / %i"contains" / %i"coalesce" / %i"struuid" / %i"strlang" / %i"strends" / %i"seconds" / %i"replace" / %i"minutes" / %i"substr" / %i"strlen" / %i"sha512" / %i"sha384" / %i"sha256" / %i"sample" / %i"concat" / %i"ucase" / %i"strdt" / %i"round" / %i"regex" / %i"month" / %i"lcase" / %i"hours" / %i"floor" / %i"count" / %i"bound" / %i"bnode" / %i"year" / %i"uuid" / %i"sha1" / %i"rand" / %i"lang" / %i"ceil" / %i"uri" / %i"sum" / %i"str" / %i"now" / %i"min" / %i"md5" / %i"max" / %i"iri" / %i"day" / %i"avg" / %i"abs" / %i"tz" / %i"if" ) !( boundary_char ) ) as builtin_word
+
+  ## Keyword table from Rouge's keywords Set (case-insensitive,
+  ## longest-first).
+  keyword_word = ( ( %i"construct" / %i"optional" / %i"distinct" / %i"describe" / %i"bindings" / %i"service" / %i"reduced" / %i"default" / %i"values" / %i"silent" / %i"select" / %i"prefix" / %i"offset" / %i"insert" / %i"having" / %i"filter" / %i"exists" / %i"delete" / %i"create" / %i"where" / %i"using" / %i"union" / %i"undef" / %i"order" / %i"named" / %i"minus" / %i"limit" / %i"group" / %i"graph" / %i"clear" / %i"with" / %i"move" / %i"load" / %i"from" / %i"drop" / %i"desc" / %i"data" / %i"copy" / %i"bind" / %i"base" / %i"not" / %i"ask" / %i"asc" / %i"all" / %i"add" / %i"to" / %i"in" / %i"by" / %i"as" ) !( boundary_char ) ) as keyword_word
+
+  ## [A-Z][[:word:]]+\b that is in neither table: Rouge emits Error.
+  error_word = ( letter 1*( word_char ) !( boundary_char ) ) as error_word
+
+  ## Numbers: float before integer.
+  number_float = ( [ ( "+" / "-" ) ] ( ( 1*( digit ) "." *( digit ) ) / ( "." 1*( digit ) ) ) [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) ] ) as number_float
+  number_integer = ( [ ( "+" / "-" ) ] 1*( digit ) ) as number_integer
+
+  ## Punctuation [\]\[(){}.,;=].
+  punctuation = ( "]" / "[" / "(" / ")" / "{" / "}" / "." / "," / ";" / "=" ) as punctuation
+
+  ## Operator [/ ? * + = ! < >] | && | || | ^^.
+  operator = ( "/" / "?" / "*" / "+" / "=" / "!" / "<" / ">" / "&&" / "||" / "^^" ) as operator
+
+  ## Total-coverage fallback for characters no Rouge rule matches.
+  error_char = ( ANY ) as error_char
+
+  token = spacing / comment_line / string_double_literal / string_double / string_single_literal / string_single / variable / namespace / iri / keyword_constant / keyword_a / builtin_word / keyword_word / error_word / number_float / number_integer / punctuation / operator / error_char
+  document = *( token )
+
+  entry main: document
+
+  test main {
+    accept ""
+    accept "SELECT ?s ?p ?o WHERE { ?s ?p ?o . }"
+    accept "PREFIX ex: <http://example.org/> SELECT ?name WHERE { ?s ex:name ?name ; a ex:Person . FILTER (regex(?name, \"^A\")) } LIMIT 10"
+    accept "ASK { <http://x> <http://p> \"val\"@en-US }"
+    accept "CONSTRUCT { ?s ?p \"\"\"multi\nline\"\"\"^^xsd:string } WHERE { ?s ?p ?o }"
+    accept "BIND(IF(?x > 0, STR(?x), \"neg\") AS ?y)"
+    accept "SELECT * WHERE { ?s ?p 'single\\nquote' } # comment\n"
+  }
+}

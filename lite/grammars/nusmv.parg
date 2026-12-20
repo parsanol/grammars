@@ -1,0 +1,68 @@
+# NuSMV grammar for Semalume.
+# Port of Pygments 2.20.0 NuSMVLexer (pygments/lexers/smv.py).
+
+grammar Nusmv version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  word_part = ( word / "$" / "#" / "-" )
+
+  # Comments
+  nu_block_comment = ( "/--" *( !( "--/" ) ANY ) "--/" ) as nu_block_comment
+  nu_line_comment = ( "--" *( !( %x0A ) ANY ) %x0A ) as nu_line_comment
+
+  # Reserved words
+  nu_reserved_alt = ( "COMPASSION" / "CONSTRAINT" / "PREDICATES" / "CONSTANTS" / "FROZENVAR" / "INVARSPEC" / "FAIRNESS" / "COMPUTE" / "COMPWFF" / "CTLSPEC" / "JUSTICE" / "LTLSPEC" / "MDEFINE" / "PSLSPEC" / "SIMPWFF" / "ASSIGN" / "CTLWFF" / "DEFINE" / "LTLWFF" / "MIRROR" / "MODULE" / "PSLWFF" / "INVAR" / "TRANS" / "INIT" / "IVAR" / "NAME" / "PRED" / "SPEC" / "ISA" / "MAX" / "MIN" / "VAR" / "IN" )
+  nu_reserved = ( nu_reserved_alt !( word_part ) ) as nu_reserved
+  nu_process = ( "process" !( word_part ) ) as nu_process
+
+  # Types
+  nu_type_alt = ( "boolean" / "integer" / "array" / "real" / "word" / "of" )
+  nu_type_word = ( nu_type_alt !( word_part ) ) as nu_type_word
+
+  # case/esac
+  nu_case_alt = ( "case" / "esac" )
+  nu_case_word = ( nu_case_alt !( word_part ) ) as nu_case_word
+
+  # Builtins
+  nu_builtin_alt = ( "unsigned" / "swconst" / "uwconst" / "extend" / "resize" / "signed" / "sizeof" / "count" / "word1" / "bool" / "init" / "self" / "abs" / "max" / "min" )
+  nu_builtin = ( nu_builtin_alt !( word_part ) ) as nu_builtin
+
+  # Temporal / word operators
+  nu_opword_alt = ( "union" / "next" / "xnor" / "ABF" / "ABG" / "EBF" / "EBG" / "mod" / "xor" / "AF" / "AG" / "AX" / "BU" / "EF" / "EG" / "EX" / "in" / "A" / "E" / "F" / "G" / "H" / "O" / "S" / "T" / "U" / "V" / "X" / "Y" / "Z" )
+  nu_opword = ( nu_opword_alt !( word_part ) ) as nu_opword
+
+  # Constants
+  nu_const_alt = ( "FALSE" / "TRUE" )
+  nu_constant = ( nu_const_alt !( word_part ) ) as nu_constant
+
+  # Names
+  nu_name = ( ( %x41-5A / %x61-7A / "_" ) *( word_part ) ) as nu_name
+
+  # Operators
+  nu_op_assign = ( ":=" ) as nu_op_assign
+  nu_op_char = ( "-" / "&" / "|" / "+" / "*" / "/" / "<" / ">" / "!" / "=" ) as nu_op_char
+
+  # Literals
+  nu_number_int = ( [ "-" ] 1*( digit ) !( word ) ) as nu_number_int
+  nu_number_bin = ( "0" ( "s" / "u" ) ( "b" / "B" ) *( digit ) "_" 1*( "0" / "1" / "_" ) ) as nu_number_bin
+  nu_number_oct = ( "0" ( "s" / "u" ) ( "o" / "O" ) *( digit ) "_" 1*( %x30-37 / "_" ) ) as nu_number_oct
+  nu_number_dec = ( "0" ( "s" / "u" ) ( "d" / "D" ) *( digit ) "_" 1*( digit / "_" ) ) as nu_number_dec
+  nu_number_hex = ( "0" ( "s" / "u" ) ( "h" / "H" ) *( digit ) "_" 1*( digit / %x61-66 / %x41-46 / "_" ) ) as nu_number_hex
+
+  # Whitespace and punctuation
+  nu_ws = ( 1*( ws ) ) as nu_ws
+  nu_punct = ( "(" / ")" / "[" / "]" / "{" / "}" / ";" / "?" / ":" / "." / "," ) as nu_punct
+
+  nu_error = ( ANY ) as nu_error
+
+  root_item = nu_block_comment / nu_line_comment / nu_reserved / nu_process / nu_type_word / nu_case_word / nu_builtin / nu_opword / nu_constant / nu_name / nu_op_assign / nu_op_char / nu_number_int / nu_number_bin / nu_number_oct / nu_number_dec / nu_number_hex / nu_ws / nu_punct / nu_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "MODULE main\nVAR x: boolean;\nASSIGN x := TRUE;\n"
+    accept "/-- block comment --/\n-- line comment\n"
+    accept ""
+  }
+}

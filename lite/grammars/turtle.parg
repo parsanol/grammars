@@ -1,0 +1,45 @@
+# Turtle/TriG (Terse RDF Triple Language) grammar for Semalume.
+grammar Turtle version "1.0.0" edition 2 {
+  WORD = !( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  NOT_NAME_CHAR = !( ":" / ";" / "<" / ">" / "#" / "@" / %x22 / "(" / ")" / "." / "[" / "]" / "{" / "}" / " " )
+
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( "#" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+
+  kw_decl_base = ( "@base" WORD ) as kw_decl_base
+  kw_decl_prefix = ( "@prefix" WORD ) as kw_decl_prefix
+  kw_const = ( ( "true" / "false" ) WORD ) as kw_const
+
+  string_triple_double = ( ( %x22 %x22 %x22 ) *( !( ( %x22 %x22 %x22 ) ) ANY ) ( %x22 %x22 %x22 ) ) as string_triple_double
+  string_double = ( %x22 *( !( %x22 / "\\" ) ANY / ( "\\" ANY ) ) %x22 ) as string_double
+  string_triple_single = ( ( %x27 %x27 %x27 ) *( !( ( %x27 %x27 %x27 ) ) ANY ) ( %x27 %x27 %x27 ) ) as string_triple_single
+  string_single = ( %x27 *( !( %x27 / "\\" ) ANY / ( "\\" ANY ) ) %x27 ) as string_single
+
+  attr = ( "@" 1*( !( %x20 / %x09 / %x0A / %x0D / "," / "." / ";" ) ANY ) ) as attr
+
+  float_exp1 = ( [ ( "+" / "-" ) ] 1*( %x30-39 ) "." *( %x30-39 ) ( "E" / "e" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ) as float_exp1
+  float_exp2 = ( [ ( "+" / "-" ) ] "." 1*( %x30-39 ) ( "E" / "e" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ) as float_exp2
+  float_exp3 = ( [ ( "+" / "-" ) ] 1*( %x30-39 ) ( "E" / "e" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ) as float_exp3
+  float_decimal = ( [ ( "+" / "-" ) ] *( %x30-39 ) "." 1*( %x30-39 ) ) as float_decimal
+  integer = ( [ ( "+" / "-" ) ] 1*( %x30-39 ) ) as integer
+
+  punctuation = ( "^^" / "." / "," / ";" / "(" / ")" / "{" / "}" / "[" / "]" ) as punctuation
+  label = ( "<" *( !">" ANY ) ">" ) as label
+
+  kw_base = ( ( "base" / "BASE" / "Base" ) WORD ) as kw_base
+  kw_prefix = ( ( "prefix" / "PREFIX" / "Prefix" ) WORD ) as kw_prefix
+  kw_graph = ( "GRAPH" WORD ) as kw_graph
+  kw_a = ( "a" WORD ) as kw_a
+
+  namespace_prefix = ( *( NOT_NAME_CHAR ANY ) ":" ) as namespace_prefix
+  name_local = ( 1*( !( ":" / ";" / "<" / ">" / "#" / "@" / %x22 / "(" / ")" / "." / "[" / "]" / "{" / "}" / " " ) ANY ) ) as name_local
+
+  token = kw_decl_base / kw_decl_prefix / kw_const / string_triple_double / string_triple_single / string_double / string_single / comment_line / attr / float_exp1 / float_exp2 / float_exp3 / float_decimal / integer / punctuation / label / kw_base / kw_prefix / kw_graph / kw_a / spacing / namespace_prefix / name_local
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "@prefix ex: <http://example.org/> .\nex:s a ex:C ;\n  ex:p \"v\" .\n"
+    accept ""
+  }
+}

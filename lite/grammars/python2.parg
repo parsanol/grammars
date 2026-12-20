@@ -1,0 +1,236 @@
+# Python 2 grammar for Semalume.
+# Port of Pygments 2.20.0 Python2Lexer (pygments/lexers/python.py).
+# The RegexLexer states (root, funcname, classname, fromimport, import,
+# tdqs/tsqs/dqs/sqs plus combined stringescape states) are modelled as
+# nested regions; unmatched non-newline characters are Error, unmatched
+# newlines in non-root states emit Whitespace and reset to root.
+
+grammar Python2 version "1.0.0" edition 2 {
+  py_wschar = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  py_ws_nonl = ( %x09 / %x0B / %x0C / %x0D / %x1C-1F / %x85 / %p{Z} )
+  py_word_c = ( %p{L} / %p{N} / "_" )
+  py_digit = %p{Nd}
+  py_hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  py_octd = %x30-37
+  py_ident_start = ( %x41-5A / %x5F / %x61-7A )
+  py_ident_pat = ( py_ident_start *( py_word_c ) )
+  py_ascii_digit = %x30-39
+  py_tdq = ( %x22 %x22 %x22 )
+  py_tsq = ( %x27 %x27 %x27 )
+  py_rR = ( "r" / "R" )
+  py_uUbB = ( "u" / "U" / "b" / "B" )
+  py_rRuUbB = ( "r" / "R" / "u" / "U" / "b" / "B" )
+  py_line_start = ( !< ANY / &< %x0A )
+
+  # ---- line-start docstrings ----
+  py_doc_ws = ( 1*( py_wschar ) ) as py_doc_ws_cap
+  py_doc_affix_tdq = ( ( ( py_rRuUbB py_rRuUbB &( py_tdq ) ) / ( py_rRuUbB &( py_tdq ) ) ) ) as py_doc_affix_tdq_cap
+  py_doc_affix_tsq = ( ( ( py_rRuUbB py_rRuUbB &( py_tsq ) ) / ( py_rRuUbB &( py_tsq ) ) ) ) as py_doc_affix_tsq_cap
+  py_doc_tdq_body = ( py_tdq *( !( py_tdq ) ANY ) py_tdq ) as py_doc_text_tdq_cap
+  py_doc_tsq_body = ( py_tsq *( !( py_tsq ) ANY ) py_tsq ) as py_doc_text_tsq_cap
+  py_doc_tdq = py_line_start [ py_doc_ws ] [ py_doc_affix_tdq ] py_doc_tdq_body
+  py_doc_tsq = py_line_start [ py_doc_ws ] [ py_doc_affix_tsq ] py_doc_tsq_body
+
+  # ---- root tokens ----
+  py_nl = ( %x0A ) as py_nl_cap
+  py_ws_text = ( 1*( py_ws_nonl ) ) as py_ws_text_cap
+  py_hashbang = ( !< ANY "#!" 1*( !( %x0A ) ANY ) ) as py_hashbang_cap
+  py_comment = ( "#" *( !( %x0A ) ANY ) ) as py_comment_cap
+  py_punct = ( "]" / "[" / "{" / "}" / ":" / "(" / ")" / "," / ";" ) as py_punct_cap
+  py_linecont = ( %x5C %x0A ) as py_linecont_cap
+  py_backslash = ( %x5C ) as py_backslash_cap
+  py_opword = ( ( ( "in" !( py_word_c ) ) / ( "is" !( py_word_c ) ) / ( "and" !( py_word_c ) ) / ( "or" !( py_word_c ) ) / ( "not" !( py_word_c ) ) ) ) as py_opword_cap
+  py_operator = ( "!=" / "==" / "<<" / ">>" / ( "-" / "~" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "|" / "." ) ) as py_operator_cap
+
+  py_kw_pat = ( ( "yield from" !( py_word_c ) ) / ( "continue" !( py_word_c ) ) / ( "finally" !( py_word_c ) ) / ( "assert" !( py_word_c ) ) / ( "except" !( py_word_c ) ) / ( "global" !( py_word_c ) ) / ( "lambda" !( py_word_c ) ) / ( "return" !( py_word_c ) ) / ( "break" !( py_word_c ) ) / ( "print" !( py_word_c ) ) / ( "raise" !( py_word_c ) ) / ( "while" !( py_word_c ) ) / ( "yield" !( py_word_c ) ) / ( "elif" !( py_word_c ) ) / ( "else" !( py_word_c ) ) / ( "exec" !( py_word_c ) ) / ( "pass" !( py_word_c ) ) / ( "with" !( py_word_c ) ) / ( "del" !( py_word_c ) ) / ( "for" !( py_word_c ) ) / ( "try" !( py_word_c ) ) / ( "as" !( py_word_c ) ) / ( "if" !( py_word_c ) ) )
+  py_keyword = ( py_kw_pat ) as py_keyword_cap
+
+  py_kw_def = ( "def" ) as py_kw_def_cap
+  py_kw_class = ( "class" ) as py_kw_class_cap
+  py_kw_from = ( "from" ) as py_kw_from_cap
+  py_kw_import = ( "import" ) as py_kw_import_cap
+  py_kw_sep = ( 1*( py_wschar / ( %x5C py_wschar ) ) ) as py_kw_sep_cap
+
+  py_magicfunc_pat = ("__instancecheck__" / "__subclasscheck__" / "__getattribute__" / "__ifloordiv__" / "__rfloordiv__" / "__contains__" / "__delslice__" / "__floordiv__" / "__getslice__" / "__itruediv__" / "__reversed__" / "__rtruediv__" / "__setslice__" / "__complex__" / "__delattr__" / "__delitem__" / "__getattr__" / "__getitem__" / "__ilshift__" / "__irshift__" / "__missing__" / "__nonzero__" / "__rdivmod__" / "__rlshift__" / "__rrshift__" / "__setattr__" / "__setitem__" / "__truediv__" / "__unicode__" / "__coerce__" / "__delete__" / "__divmod__" / "__invert__" / "__lshift__" / "__rshift__" / "__enter__" / "__float__" / "__index__" / "__call__" / "__exit__" / "__hash__" / "__iadd__" / "__iand__" / "__idiv__" / "__imod__" / "__imul__" / "__init__" / "__ipow__" / "__isub__" / "__iter__" / "__ixor__" / "__long__" / "__radd__" / "__rand__" / "__rcmp__" / "__rdiv__" / "__repr__" / "__rmod__" / "__rmul__" / "__rpow__" / "__rsub__" / "__rxor__" / "__abs__" / "__add__" / "__and__" / "__cmp__" / "__del__" / "__div__" / "__get__" / "__hex__" / "__int__" / "__iop__" / "__ior__" / "__len__" / "__mod__" / "__mul__" / "__neg__" / "__new__" / "__oct__" / "__pos__" / "__pow__" / "__rop__" / "__ror__" / "__set__" / "__str__" / "__sub__" / "__xor__" / "__eq__" / "__ge__" / "__gt__" / "__le__" / "__lt__" / "__ne__" / "__op__" / "__or__" )
+  py_magicfunc = ( py_magicfunc_pat !( py_word_c ) ) as py_magicfunc_cap
+  py_funcname_ident = ( py_ident_pat ) as py_funcname_cap
+  py_funcname_region = [ ( py_magicfunc / py_funcname_ident ) ]
+
+  py_classname_pat = ( py_ident_pat )
+  py_classname = ( py_classname_pat ) as py_classname_cap
+  py_reset_ws = ( %x0A ) as py_reset_ws_cap
+  py_error_char = ( !( %x0A ) ANY ) as py_error_char_cap
+  py_error_root = ( ANY ) as py_error_root_cap
+  py_classname_step = py_classname / py_reset_ws / ( py_error_char py_classname_tail ) / !( ANY )
+  py_classname_tail = ( py_classname_step ) as py_classname_rest
+
+  # ---- import / fromimport states ----
+  py_state_ws = ( 1*( ( %x20 / %x09 ) / ( %x5C %x0A ) ) ) as py_state_ws_cap
+  py_imp_ns_pat = ( ( %x41-5A / %x5F / %x61-7A ) *( py_word_c / "." ) )
+  py_imp_ns = ( py_imp_ns_pat ) as py_imp_ns_cap
+  py_imp_as_pat = ( "as" !( py_word_c ) )
+  py_imp_as = ( py_imp_as_pat ) as py_imp_as_cap
+  py_imp_comma = ( "," ) as py_imp_comma_cap
+  py_import_region = *( py_state_ws / py_imp_as / py_imp_comma / py_imp_ns )
+
+  py_ff_ns_pat = ( ( %x41-5A / %x5F / %x61-7A / "." ) *( py_word_c / "." ) )
+  py_ff_ns = ( py_ff_ns_pat ) as py_ff_ns_cap
+  py_ff_import_pat = ( "import" !( py_word_c ) )
+  py_ff_import = ( py_ff_import_pat ) as py_ff_import_cap
+  py_ff_none_pat = ( "None" !( py_word_c ) )
+  py_ff_none = ( py_ff_none_pat ) as py_ff_none_cap
+  py_ff_ns_guarded = ( !( py_ff_import_pat / py_ff_none_pat ) py_ff_ns )
+  py_fromimport_region = *( py_state_ws / py_ff_ns_guarded ) [ ( py_ff_import / py_ff_none ) ]
+
+  py_def_item = py_kw_def py_kw_sep py_funcname_region
+  py_class_item = py_kw_class py_kw_sep py_classname_step
+  py_from_item = py_kw_from py_kw_sep py_fromimport_region
+  py_import_item = py_kw_import py_kw_sep py_import_region
+
+  # ---- builtins, pseudo names, exceptions, magic names ----
+  py_builtin_pat = ("staticmethod" / "classmethod" / "__import__" / "basestring" / "isinstance" / "issubclass" / "bytearray" / "enumerate" / "frozenset" / "raw_input" / "callable" / "execfile" / "property" / "reversed" / "compile" / "complex" / "delattr" / "getattr" / "globals" / "hasattr" / "setattr" / "unicode" / "buffer" / "coerce" / "divmod" / "filter" / "intern" / "locals" / "object" / "reduce" / "reload" / "sorted" / "unichr" / "xrange" / "apply" / "bytes" / "float" / "input" / "range" / "round" / "slice" / "super" / "tuple" / "bool" / "dict" / "eval" / "exit" / "file" / "hash" / "iter" / "list" / "long" / "next" / "open" / "repr" / "type" / "vars" / "abs" / "all" / "any" / "bin" / "chr" / "cmp" / "dir" / "hex" / "int" / "len" / "map" / "max" / "min" / "oct" / "ord" / "pow" / "set" / "str" / "sum" / "zip" / "id" )
+  py_builtin = ( !< "." py_builtin_pat !( py_word_c ) ) as py_builtin_cap
+  py_pseudo = ( !< "." ("NotImplemented" / "Ellipsis" / "False" / "None" / "True" / "self" / "cls" ) !( py_word_c ) ) as py_pseudo_cap
+  py_exception_pat = ("PendingDeprecationWarning" / "UnicodeTranslateError" / "NotImplementedError" / "DeprecationWarning" / "FloatingPointError" / "UnicodeDecodeError" / "UnicodeEncodeError" / "KeyboardInterrupt" / "UnboundLocalError" / "ZeroDivisionError" / "EnvironmentError" / "IndentationError" / "ArithmeticError" / "OverflowWarning" / "AssertionError" / "AttributeError" / "ReferenceError" / "RuntimeWarning" / "UnicodeWarning" / "BaseException" / "FutureWarning" / "GeneratorExit" / "ImportWarning" / "OverflowError" / "StandardError" / "StopIteration" / "SyntaxWarning" / "RuntimeError" / "UnicodeError" / "WindowsError" / "ImportError" / "LookupError" / "MemoryError" / "SyntaxError" / "SystemError" / "UserWarning" / "IndexError" / "SystemExit" / "ValueError" / "Exception" / "NameError" / "TypeError" / "EOFError" / "KeyError" / "TabError" / "VMSError" / "IOError" / "OSError" / "Warning" )
+  py_exception = ( !< "." py_exception_pat !( py_word_c ) ) as py_exception_cap
+  py_magicvar_pat = ("__metaclass__" / "__defaults__" / "__closure__" / "__globals__" / "__weakref__" / "__module__" / "__bases__" / "__class__" / "__slots__" / "__code__" / "__dict__" / "__file__" / "__func__" / "__name__" / "__self__" / "__doc__" / "__mro__" )
+  py_magicvar = ( py_magicvar_pat !( py_word_c ) ) as py_magicvar_cap
+
+  py_backtick = ( %x60 *( !( %x60 / %x0A ) ANY ) %x60 ) as py_backtick_cap
+
+  # ---- string prefixes and quotes ----
+  py_affix_rtdq = ( ( ( py_rR &( py_tdq ) ) / ( py_uUbB py_rR &( py_tdq ) ) / ( py_rR py_uUbB &( py_tdq ) ) ) ) as py_affix_rtdq_cap
+  py_affix_rtsq = ( ( ( py_rR &( py_tsq ) ) / ( py_uUbB py_rR &( py_tsq ) ) / ( py_rR py_uUbB &( py_tsq ) ) ) ) as py_affix_rtsq_cap
+  py_affix_rdq = ( ( ( py_rR &( %x22 ) ) / ( py_uUbB py_rR &( %x22 ) ) / ( py_rR py_uUbB &( %x22 ) ) ) ) as py_affix_rdq_cap
+  py_affix_rsq = ( ( ( py_rR &( %x27 ) ) / ( py_uUbB py_rR &( %x27 ) ) / ( py_rR py_uUbB &( %x27 ) ) ) ) as py_affix_rsq_cap
+  py_affix_u = ( py_uUbB ) as py_affix_u_cap
+
+  py_tdq_open = ( py_tdq ) as py_tdq_open_cap
+  py_tdq_close = ( py_tdq ) as py_tdq_close_cap
+  py_tsq_open = ( py_tsq ) as py_tsq_open_cap
+  py_tsq_close = ( py_tsq ) as py_tsq_close_cap
+  py_dq_open = ( %x22 ) as py_dq_open_cap
+  py_dq_close = ( %x22 ) as py_dq_close_cap
+  py_sq_open = ( %x27 ) as py_sq_open_cap
+  py_sq_close = ( %x27 ) as py_sq_close_cap
+
+  py_dq_chars = ( 1*( !( %x5C / %x27 / %x22 / "%" / %x0A ) ANY ) ) as py_dq_chars_cap
+  py_sq_chars = ( 1*( !( %x5C / %x27 / %x22 / "%" / %x0A ) ANY ) ) as py_sq_chars_cap
+  py_dq_char = ( %x5C / %x27 / %x22 ) as py_dq_char_cap
+  py_sq_char = ( %x5C / %x27 / %x22 ) as py_sq_char_cap
+  py_dq_pct = ( "%" ) as py_dq_pct_cap
+  py_sq_pct = ( "%" ) as py_sq_pct_cap
+  py_dq_nl = ( %x0A ) as py_dq_nl_cap
+  py_sq_nl = ( %x0A ) as py_sq_nl_cap
+
+  py_interpol_pat = ( "%" [ ( "(" 1*( py_word_c ) ")" ) ] *( "-" / "#" / "0" / " " / "+" ) [ ( 1*( py_ascii_digit ) / "*" ) ] [ ( "." ( 1*( py_ascii_digit ) / "*" ) ) ] [ ( "h" / "l" / "L" ) ] ( "E" / "F" / "G" / "X" / "c" / "d" / "e" / "f" / "g" / "i" / "o" / "r" / "s" / "u" / "x" / "%" ) )
+  py_interpol = ( py_interpol_pat ) as py_interpol_cap
+
+  py_esc_simple = ( %x5C ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) )
+  py_esc_nl = ( %x5C %x0A )
+  py_esc_N = ( %x5C "N{" *( !( "}" / %x0A ) ANY ) "}" )
+  py_esc_u = ( %x5C "u" 4*4( py_hexd ) )
+  py_esc_U = ( %x5C "U" 8*8( py_hexd ) )
+  py_esc_x = ( %x5C "x" 2*2( py_hexd ) )
+  py_esc_oct = ( %x5C 1*3( py_octd ) )
+  py_escape = ( py_esc_simple / py_esc_nl / py_esc_N / py_esc_u / py_esc_U / py_esc_x / py_esc_oct ) as py_escape_cap
+  py_escape_raw_dq = ( %x5C %x5C / %x5C %x22 / %x5C %x0A ) as py_escape_raw_dq_cap
+  py_escape_raw_sq = ( %x5C %x5C / %x5C %x27 / %x5C %x0A ) as py_escape_raw_sq_cap
+
+  # ---- string states ----
+  py_tdq_raw_step = py_tdq_close / ( py_interpol py_tdq_raw_tail ) / ( py_dq_chars py_tdq_raw_tail ) / ( py_dq_char py_tdq_raw_tail ) / ( py_dq_pct py_tdq_raw_tail ) / ( py_dq_nl py_tdq_raw_tail ) / !( ANY )
+  py_tdq_raw_tail = ( py_tdq_raw_step ) as py_tdq_raw_rest
+  py_tsq_raw_step = py_tsq_close / ( py_interpol py_tsq_raw_tail ) / ( py_sq_chars py_tsq_raw_tail ) / ( py_sq_char py_tsq_raw_tail ) / ( py_sq_pct py_tsq_raw_tail ) / ( py_sq_nl py_tsq_raw_tail ) / !( ANY )
+  py_tsq_raw_tail = ( py_tsq_raw_step ) as py_tsq_raw_rest
+  py_dqs_raw_step = py_dq_close / ( py_escape_raw_dq py_dqs_raw_tail ) / ( py_interpol py_dqs_raw_tail ) / ( py_dq_chars py_dqs_raw_tail ) / ( py_dq_char py_dqs_raw_tail ) / ( py_dq_pct py_dqs_raw_tail ) / py_reset_ws / ( py_error_char py_dqs_raw_tail ) / !( ANY )
+  py_dqs_raw_tail = ( py_dqs_raw_step ) as py_dqs_raw_rest
+  py_sqs_raw_step = py_sq_close / ( py_escape_raw_sq py_sqs_raw_tail ) / ( py_interpol py_sqs_raw_tail ) / ( py_sq_chars py_sqs_raw_tail ) / ( py_sq_char py_sqs_raw_tail ) / ( py_sq_pct py_sqs_raw_tail ) / py_reset_ws / ( py_error_char py_sqs_raw_tail ) / !( ANY )
+  py_sqs_raw_tail = ( py_sqs_raw_step ) as py_sqs_raw_rest
+
+  py_tdq_esc_step = ( py_escape py_tdq_esc_tail ) / py_tdq_close / ( py_interpol py_tdq_esc_tail ) / ( py_dq_chars py_tdq_esc_tail ) / ( py_dq_char py_tdq_esc_tail ) / ( py_dq_pct py_tdq_esc_tail ) / ( py_dq_nl py_tdq_esc_tail ) / !( ANY )
+  py_tdq_esc_tail = ( py_tdq_esc_step ) as py_tdq_esc_rest
+  py_tsq_esc_step = ( py_escape py_tsq_esc_tail ) / py_tsq_close / ( py_interpol py_tsq_esc_tail ) / ( py_sq_chars py_tsq_esc_tail ) / ( py_sq_char py_tsq_esc_tail ) / ( py_sq_pct py_tsq_esc_tail ) / ( py_sq_nl py_tsq_esc_tail ) / !( ANY )
+  py_tsq_esc_tail = ( py_tsq_esc_step ) as py_tsq_esc_rest
+  py_dqs_esc_step = ( py_escape py_dqs_esc_tail ) / py_dq_close / ( py_escape_raw_dq py_dqs_esc_tail ) / ( py_interpol py_dqs_esc_tail ) / ( py_dq_chars py_dqs_esc_tail ) / ( py_dq_char py_dqs_esc_tail ) / ( py_dq_pct py_dqs_esc_tail ) / py_reset_ws / ( py_error_char py_dqs_esc_tail ) / !( ANY )
+  py_dqs_esc_tail = ( py_dqs_esc_step ) as py_dqs_esc_rest
+  py_sqs_esc_step = ( py_escape py_sqs_esc_tail ) / py_sq_close / ( py_escape_raw_sq py_sqs_esc_tail ) / ( py_interpol py_sqs_esc_tail ) / ( py_sq_chars py_sqs_esc_tail ) / ( py_sq_char py_sqs_esc_tail ) / ( py_sq_pct py_sqs_esc_tail ) / py_reset_ws / ( py_error_char py_sqs_esc_tail ) / !( ANY )
+  py_sqs_esc_tail = ( py_sqs_esc_step ) as py_sqs_esc_rest
+
+  py_raw_tdq_item = py_affix_rtdq py_tdq_open py_tdq_raw_step
+  py_raw_tsq_item = py_affix_rtsq py_tsq_open py_tsq_raw_step
+  py_raw_dq_item = py_affix_rdq py_dq_open py_dqs_raw_step
+  py_raw_sq_item = py_affix_rsq py_sq_open py_sqs_raw_step
+  py_esc_tdq_item = [ py_affix_u ] py_tdq_open py_tdq_esc_step
+  py_esc_tsq_item = [ py_affix_u ] py_tsq_open py_tsq_esc_step
+  py_esc_dq_item = [ py_affix_u ] py_dq_open py_dqs_esc_step
+  py_esc_sq_item = [ py_affix_u ] py_sq_open py_sqs_esc_step
+
+  # ---- name and numbers ----
+  py_decorator = ( "@" 1*( py_word_c / "." ) ) as py_decorator_cap
+  py_ident = ( py_ident_pat ) as py_ident_cap
+
+  py_float1 = ( ( ( 1*( py_digit ) "." *( py_digit ) ) / ( *( py_digit ) "." 1*( py_digit ) ) ) [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( py_ascii_digit ) ) ] [ "j" ] ) as py_float1_cap
+  py_float2 = ( 1*( py_digit ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( py_ascii_digit ) [ "j" ] ) as py_float2_cap
+  py_oct = ( "0" 1*( py_octd ) [ "j" ] ) as py_oct_cap
+  py_bin = ( "0" ( "b" / "B" ) 1*( "0" / "1" ) ) as py_bin_cap
+  py_hex = ( "0" ( "x" / "X" ) 1*( py_hexd ) ) as py_hex_cap
+  py_intlong = ( 1*( py_digit ) "L" ) as py_intlong_cap
+  py_int = ( 1*( py_digit ) [ "j" ] ) as py_int_cap
+
+  py_root_item = {
+    py_nl
+    / py_doc_tdq
+    / py_doc_tsq
+    / py_ws_text
+    / py_hashbang
+    / py_comment
+    / py_punct
+    / py_linecont
+    / py_backslash
+    / py_opword
+    / py_operator
+    / py_keyword
+    / py_def_item
+    / py_class_item
+    / py_from_item
+    / py_import_item
+    / py_builtin
+    / py_pseudo
+    / py_exception
+    / py_magicfunc
+    / py_magicvar
+    / py_backtick
+    / py_raw_tdq_item
+    / py_raw_tsq_item
+    / py_raw_dq_item
+    / py_raw_sq_item
+    / py_esc_tdq_item
+    / py_esc_tsq_item
+    / py_esc_dq_item
+    / py_esc_sq_item
+    / py_decorator
+    / py_ident
+    / py_float1
+    / py_float2
+    / py_oct
+    / py_bin
+    / py_hex
+    / py_intlong
+    / py_int
+    / py_error_root
+  }
+
+  py_document_step = ( py_root_item py_document_tail ) / !( ANY )
+  py_document_tail = ( py_document_step ) as py_document_rest
+  document = py_document_step
+
+  entry main: document
+  test main {
+    accept "def f(x):\n    return \"a\\n%s\" % x\n"
+    accept "class C:\n  pass\n"
+    accept "from x import y as z\n"
+    accept "#!/usr/bin/python2\n# c\n"
+    accept "  \"\"\"doc\"\"\"\n"
+    accept ""
+  }
+}

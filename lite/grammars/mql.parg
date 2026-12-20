@@ -1,0 +1,522 @@
+# MQL grammar for Semalume.
+# Port of Pygments 2.20.0 MqlLexer (pygments/lexers/c_like.py), inheriting
+# CppLexer -> CFamilyLexer (pygments/lexers/c_cpp.py).
+#
+# Flags: re.MULTILINE.  The RegexLexer state machine is modelled with
+# state regions: root -> statement (default push), keywords pushes
+# classname / enumname / namespace / case-value, whitespace pushes if0 /
+# macro, statements push string, function-def pushes function.
+# RegexLexer fallback: an unmatched non-newline character yields Error; an
+# unmatched newline resets the state stack to root (only reachable inside the
+# string state, modelled with mql_reset).
+# CFamilyLexer.get_tokens_unprocessed post-processing turns any exact Name
+# token whose text is in the stdlib/c99/c11/linux type sets into Keyword.Type.
+#
+# MqlLexer prepends its builtin keyword/type/constant/color word rules to the
+# effective statements list (before the CppLexer raw-string rule).
+#
+# The CppLexer root rules appended after default('statement')
+# (__virtual_inheritance... and __offload...) are unreachable in Pygments:
+# default('statement') always matches first.  They are omitted.
+#
+# Every capture name is unique per defining rule; function-header spans are
+# tokenized by cloned token sets (g1n/g1r/g5/g7d/g7c).
+
+grammar Mql version "1.0.0" edition 2 {
+  state mql_reset: string
+  state mql_rs_delim: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_nonl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  octd = ( %x30-37 )
+
+  mql_ucn_u = ( "\\u" hexd hexd hexd hexd )
+  mql_ucn_U = ( "\\U" hexd hexd hexd hexd hexd hexd hexd hexd )
+  mql_ident_unit = ( word / "$" / mql_ucn_u / mql_ucn_U )
+  mql_ident = ( !( digit ) 1*( mql_ident_unit ) )
+  mql_nident_unit = ( word / "$" / mql_ucn_u / mql_ucn_U / "::" )
+  mql_nident = ( !( digit ) 1*( mql_nident_unit ) )
+
+  # shared non-capturing word-list tables
+  mql_alt_cpp_kw = ( "reinterpret_cast" / "contract_assert" / "dynamic_cast" / "static_cast" / "__restrict" / "const_cast" / "co_return" / "consteval" / "constinit" / "protected" / "co_await" / "co_yield" / "decltype" / "explicit" / "noexcept" / "operator" / "override" / "requires" / "template" / "typename" / "concept" / "mutable" / "private" / "virtual" / "and_eq" / "bitand" / "delete" / "export" / "friend" / "import" / "module" / "not_eq" / "public" / "throws" / "typeid" / "xor_eq" / "bitor" / "catch" / "class" / "compl" / "final" / "or_eq" / "throw" / "using" / "post" / "this" / "and" / "new" / "not" / "pre" / "try" / "xor" / "or" )
+  mql_alt_kw_cfam = ( "static_assert" / "typeof_unqual" / "thread_local" / "restricted" / "constexpr" / "continue" / "register" / "volatile" / "_Pragma" / "alignas" / "alignof" / "default" / "fortran" / "typedef" / "extern" / "return" / "sizeof" / "static" / "struct" / "switch" / "typeof" / "break" / "const" / "union" / "while" / "auto" / "else" / "enum" / "goto" / "asm" / "for" / "do" / "if" )
+  mql_alt_kw_reserved = ( "__inline" / "restrict" / "_inline" / "inline" / "thread" / "naked" )
+  mql_alt_kw_ms = ( "forceinline" / "identifier" / "unaligned" / "declspec" / "fastcall" / "finally" / "stdcall" / "assume" / "except" / "based" / "cdecl" / "leave" / "raise" / "noop" / "null" / "asm" / "try" / "w64" )
+  mql_alt_t1 = ( "wchar_t" / "int16" / "int32" / "int64" / "int8" )
+  mql_alt_t2 = ( "__int128" / "unsigned" / "_BitInt" / "double" / "signed" / "float" / "short" / "bool" / "char" / "long" / "void" / "int" )
+  mql_alt_builtin = ( "true" / "false" / "NULL" / "nullptr" )
+  mql_alt_typeset = ( "atomic_uint_least16_t" / "atomic_uint_least32_t" / "atomic_uint_least64_t" / "atomic_int_least16_t" / "atomic_int_least32_t" / "atomic_int_least64_t" / "atomic_uint_fast16_t" / "atomic_uint_fast32_t" / "atomic_uint_fast64_t" / "atomic_uint_least8_t" / "atomic_int_fast16_t" / "atomic_int_fast32_t" / "atomic_int_fast64_t" / "atomic_int_least8_t" / "atomic_uint_fast8_t" / "atomic_int_fast8_t" / "atomic_ptrdiff_t" / "atomic_uintmax_t" / "atomic_uintptr_t" / "atomic_char16_t" / "atomic_char32_t" / "atomic_intmax_t" / "atomic_intptr_t" / "atomic_wchar_t" / "uint_least16_t" / "uint_least32_t" / "uint_least64_t" / "atomic_size_t" / "atomic_ullong" / "atomic_ushort" / "int_least16_t" / "int_least32_t" / "int_least64_t" / "uint_fast16_t" / "uint_fast32_t" / "uint_fast64_t" / "uint_least8_t" / "atomic_llong" / "atomic_schar" / "atomic_short" / "atomic_uchar" / "atomic_ulong" / "int_fast16_t" / "int_fast32_t" / "int_fast64_t" / "int_least8_t" / "sig_atomic_t" / "sighandler_t" / "uint_fast8_t" / "atomic_bool" / "atomic_char" / "atomic_long" / "atomic_uint" / "int_fast8_t" / "atomic_int" / "clockid_t" / "cpu_set_t" / "cpumask_t" / "mbstate_t" / "ptrdiff_t" / "siginfo_t" / "socklen_t" / "uintmax_t" / "uintptr_t" / "wctrans_t" / "intmax_t" / "intptr_t" / "sigset_t" / "sigval_t" / "uint16_t" / "uint32_t" / "uint64_t" / "wctype_t" / "clock_t" / "int16_t" / "int32_t" / "int64_t" / "jmp_buf" / "ssize_t" / "timer_t" / "uint8_t" / "va_list" / "wchar_t" / "fpos_t" / "int8_t" / "ldiv_t" / "mode_t" / "nfds_t" / "rlim_t" / "size_t" / "time_t" / "wint_t" / "dev_t" / "div_t" / "gid_t" / "ino_t" / "key_t" / "off_t" / "pid_t" / "sig_t" / "uid_t" / "FILE" / "id_t" / "DIR" )
+
+  mql_alt_mql_kw = ( "_UninitReason" / "_RandomSeed" / "_LastError" / "_StopFlag" / "_Digits" / "_Period" / "_Symbol" / "Digits" / "Volume" / "_Point" / "Close" / "Point" / "input" / "Bars" / "High" / "Open" / "Time" / "Ask" / "Bid" / "Low" )
+  mql_alt_mql_ctype = ( "datetime" / "double" / "string" / "ushort" / "color" / "float" / "short" / "uchar" / "ulong" / "bool" / "char" / "long" / "uint" / "void" / "int" )
+  mql_alt_mql_types = ( "GlobalVariableSetOnCondition" / "EventSetMillisecondTimer" / "GlobalVariablesDeleteAll" / "ObjectGetFiboDescription" / "ObjectSetFiboDescription" / "AccountFreeMarginCheck" / "SymbolInfoSessionQuote" / "SymbolInfoSessionTrade" / "AccountFreeMarginMode" / "ObjectGetShiftByValue" / "ObjectGetValueByShift" / "WindowFirstVisibleBar" / "GlobalVariablesFlush" / "GlobalVariablesTotal" / "ObjectGetTimeByValue" / "ObjectGetValueByTime" / "SymbolIsSynchronized" / "WindowPriceOnDropped" / "AccountStopoutLevel" / "GlobalVariableCheck" / "IndicatorSetInteger" / "TimeDaylightSavings" / "WindowTimeOnDropped" / "AccountInfoInteger" / "AccountStopoutMode" / "GlobalVariableName" / "GlobalVariableTemp" / "GlobalVariableTime" / "HideTestIndicators" / "IndicatorSetDouble" / "IndicatorSetString" / "IndicatorShortName" / "IsLibrariesAllowed" / "IsTradeContextBusy" / "OrdersHistoryTotal" / "SetIndexEmptyValue" / "ShortArrayToString" / "StringGetCharacter" / "StringSetCharacter" / "StringToShortArray" / "UninitializeReason" / "WindowBarsPerChart" / "AccountFreeMargin" / "AccountInfoDouble" / "AccountInfoString" / "CharArrayToString" / "GlobalVariableDel" / "GlobalVariableGet" / "GlobalVariableSet" / "MathIsValidNumber" / "ObjectDescription" / "ResourceReadImage" / "SeriesInfoInteger" / "SetIndexDrawBegin" / "StringConcatenate" / "StringToCharArray" / "SymbolInfoInteger" / "iEnvelopesOnArray" / "ArrayGetAsSeries" / "ArraySetAsSeries" / "EventChartCustom" / "FileIsLineEnding" / "FileReadDatetime" / "FileWriteInteger" / "IndicatorBuffers" / "IndicatorCounted" / "ObjectGetInteger" / "ObjectSetInteger" / "ObjectsDeleteAll" / "OrderMagicNumber" / "SendNotification" / "SymbolInfoDouble" / "SymbolInfoString" / "TesterStatistics" / "WindowExpertName" / "WindowScreenShot" / "WindowXOnDropped" / "WindowYOnDropped" / "iMomentumOnArray" / "AccountCurrency" / "AccountLeverage" / "ArrayCopySeries" / "ArrayInitialize" / "FileOpenHistory" / "FileReadInteger" / "FileWriteDouble" / "FileWriteString" / "FileWriteStruct" / "IndicatorDigits" / "IntegerToString" / "IsExpertEnabled" / "NormalizeDouble" / "ObjectGetDouble" / "ObjectGetString" / "ObjectSetDouble" / "ObjectSetString" / "OrderClosePrice" / "OrderCommission" / "OrderExpiration" / "OrderTakeProfit" / "StringBufferLen" / "StringToInteger" / "StringTrimRight" / "TerminalCompany" / "TimeTradeServer" / "WindowIsVisible" / "WindowOnDropped" / "AccountBalance" / "AccountCompany" / "ArrayCopyRates" / "ArrayDimension" / "ArrayIsDynamic" / "CopyRealVolume" / "CopyTickVolume" / "DoubleToString" / "EventKillTimer" / "FileGetInteger" / "FileReadDouble" / "FileReadNumber" / "FileReadString" / "FileReadStruct" / "FileWriteArray" / "FileWriteFloat" / "IsOptimization" / "IsTradeAllowed" / "MQLInfoInteger" / "OrderCloseTime" / "OrderOpenPrice" / "ResetLastError" / "ResourceCreate" / "SetIndexBuffer" / "StringToDouble" / "StringTrimLeft" / "SymbolInfoTick" / "WindowPriceMax" / "WindowPriceMin" / "iStdDevOnArray" / "AccountCredit" / "AccountEquity" / "AccountMargin" / "AccountNumber" / "AccountProfit" / "AccountServer" / "ArrayIsSeries" / "ColorToString" / "EventSetTimer" / "FileFindClose" / "FileFindFirst" / "FileReadArray" / "FileReadFloat" / "FileWriteLong" / "IsDllsAllowed" / "MQLInfoString" / "ObjectSetText" / "OrderOpenTime" / "OrderStopLoss" / "PeriodSeconds" / "SetIndexArrow" / "SetIndexLabel" / "SetIndexShift" / "SetIndexStyle" / "SetLevelStyle" / "SetLevelValue" / "ShortToString" / "StringCompare" / "StringGetChar" / "StringReplace" / "StringSetChar" / "StringToColor" / "StringToLower" / "StringToUpper" / "TerminalClose" / "TimeDayOfWeek" / "TimeDayOfYear" / "TimeGMTOffset" / "iBandsOnArray" / "ArrayBsearch" / "ArrayCompare" / "ArrayMaximum" / "ArrayMinimum" / "CharToString" / "CheckPointer" / "EnumToString" / "ExpertRemove" / "FileFindNext" / "FileIsEnding" / "FileReadBool" / "FileReadLong" / "FolderCreate" / "FolderDelete" / "GetLastError" / "GetTickCount" / "IsVisualMode" / "ObjectCreate" / "ObjectDelete" / "ObjectsTotal" / "OrderCloseBy" / "OrderComment" / "RefreshRates" / "ResourceFree" / "ResourceSave" / "StrToInteger" / "StringFormat" / "StringSubstr" / "StringToTime" / "StructToTime" / "SymbolSelect" / "SymbolsTotal" / "TerminalName" / "TerminalPath" / "TimeToString" / "TimeToStruct" / "WindowHandle" / "WindowRedraw" / "WindowsTotal" / "AccountName" / "ArrayResize" / "ColorToARGB" / "DoubleToStr" / "FileIsExist" / "FolderClean" / "IsConnected" / "OrderDelete" / "OrderModify" / "OrderProfit" / "OrderSelect" / "OrderSymbol" / "OrderTicket" / "OrdersTotal" / "PrintFormat" / "StrToDouble" / "StringSplit" / "TextGetSize" / "TextSetFont" / "TimeCurrent" / "TimeSeconds" / "iBearsPower" / "iBullsPower" / "iCCIOnArray" / "iRSIOnArray" / "iStochastic" / "ArrayRange" / "CopySpread" / "DebugBreak" / "FileDelete" / "GetPointer" / "MarketInfo" / "MathArccos" / "MathArcsin" / "MathArctan" / "MessageBox" / "ObjectFind" / "ObjectMove" / "ObjectName" / "ObjectType" / "OrderClose" / "OrderPrint" / "StringFill" / "StringFind" / "StringInit" / "SymbolName" / "TimeMinute" / "WindowFind" / "ZeroMemory" / "iAlligator" / "iEnvelopes" / "iMAOnArray" / "ArrayCopy" / "ArrayFill" / "ArrayFree" / "ArraySize" / "ArraySort" / "CharToStr" / "CopyClose" / "CopyRates" / "DayOfWeek" / "DayOfYear" / "FileClose" / "FileFlush" / "FileWrite" / "IsStopped" / "IsTesting" / "MathFloor" / "MathRound" / "MathSrand" / "ObjectGet" / "ObjectSet" / "OrderLots" / "OrderSend" / "OrderSwap" / "OrderType" / "PlaySound" / "StrToTime" / "StringAdd" / "StringLen" / "TimeLocal" / "TimeMonth" / "TimeToStr" / "iBarShift" / "iDeMarker" / "iFractals" / "iIchimoku" / "iMomentum" / "CopyHigh" / "CopyOpen" / "CopyTime" / "FileCopy" / "FileMove" / "FileOpen" / "FileSeek" / "FileSize" / "FileTell" / "MathCeil" / "MathRand" / "MathSqrt" / "SendMail" / "TimeHour" / "TimeYear" / "iHighest" / "Comment" / "CopyLow" / "MathAbs" / "MathCos" / "MathExp" / "MathLog" / "MathMax" / "MathMin" / "MathMod" / "MathPow" / "MathSin" / "MathTan" / "Seconds" / "SendFTP" / "TextOut" / "TimeDay" / "TimeGMT" / "iCustom" / "iLowest" / "iStdDev" / "iVolume" / "Digits" / "IsDemo" / "Minute" / "Period" / "Symbol" / "iBWMFI" / "iBands" / "iClose" / "iForce" / "iGator" / "Alert" / "Month" / "Point" / "Print" / "Sleep" / "iBars" / "iHigh" / "iMACD" / "iOpen" / "iOsMA" / "iTime" / "Hour" / "Year" / "iADX" / "iATR" / "iCCI" / "iLow" / "iMFI" / "iOBV" / "iRSI" / "iRVI" / "iSAR" / "iWPR" / "Day" / "iAC" / "iAD" / "iAO" / "iMA" )
+  mql_alt_mql_const = ( "ERR_LONG_POSITIONS_ONLY_ALLOWED" / "REASON_PROGRAMREASON_RECOMPILE" / "ACCOUNT_STOPOUT_MODE_PERCENT" / "ERR_INVALID_TRADE_PARAMETERS" / "ERR_TRADE_PROHIBITED_BY_FIFO" / "ERR_TRADE_EXPIRATION_DENIED" / "ACCOUNT_STOPOUT_MODE_MONEY" / "ACCOUNT_TRADE_MODE_CONTEST" / "ERR_TRADE_HEDGE_PROHIBITED" / "STAT_BALANCE_DDREL_PERCENT" / "CHARTEVENT_OBJECT_ENDEDIT" / "CHART_EVENT_OBJECT_CREATE" / "CHART_EVENT_OBJECT_DELETE" / "ERR_TOO_FREQUENT_REQUESTS" / "ERR_TRADE_TOO_MANY_ORDERS" / "SERIES_TERMINAL_FIRSTDATE" / "STAT_EQUITY_DDREL_PERCENT" / "STAT_MAX_CONPROFIT_TRADES" / "TERMINAL_MEMORY_AVAILABLE" / "CHARTEVENT_OBJECT_CHANGE" / "CHARTEVENT_OBJECT_CREATE" / "CHARTEVENT_OBJECT_DELETE" / "ERR_INVALID_TRADE_VOLUME" / "STAT_BALANCE_DD_RELATIVE" / "STAT_CONPROFITMAX_TRADES" / "STAT_PROFITTRADES_AVGCON" / "TERMINAL_COMMONDATA_PATH" / "TERMINAL_MEMORY_PHYSICAL" / "ACCOUNT_TRADE_MODE_DEMO" / "ACCOUNT_TRADE_MODE_REAL" / "CHARTEVENT_CHART_CHANGE" / "CHARTEVENT_OBJECT_CLICK" / "CHART_COLOR_CANDLE_BEAR" / "CHART_COLOR_CANDLE_BULL" / "CHART_DRAG_TRADE_LEVELS" / "CHART_FIRST_VISIBLE_BAR" / "CHART_SHOW_OBJECT_DESCR" / "CHART_SHOW_TRADE_LEVELS" / "CHART_WINDOW_IS_VISIBLE" / "ERR_MALFUNCTIONAL_TRADE" / "ERR_TRADE_MODIFY_DENIED" / "SERIES_SERVER_FIRSTDATE" / "STAT_EQUITY_DD_RELATIVE" / "STAT_MAX_CONLOSS_TRADES" / "STAT_PROFIT_SHORTTRADES" / "TERMINAL_OPENCL_SUPPORT" / "ACCOUNT_MARGIN_SO_CALL" / "ACCOUNT_MARGIN_SO_MODE" / "CHARTEVENT_CUSTOM_LAST" / "CHARTEVENT_OBJECT_DRAG" / "CHART_COLOR_BACKGROUND" / "CHART_COLOR_CHART_DOWN" / "CHART_COLOR_CHART_LINE" / "CHART_COLOR_FOREGROUND" / "CHART_COLOR_STOP_LEVEL" / "CHART_EVENT_MOUSE_MOVE" / "CHART_HEIGHT_IN_PIXELS" / "CHART_SCALE_PT_PER_BAR" / "CHART_SHOW_PRICE_SCALE" / "CHART_WINDOW_YDISTANCE" / "ERR_TRADE_CONTEXT_BUSY" / "INDICATOR_CALCULATIONS" / "MODE_MARGINMAINTENANCE" / "STAT_BALANCEDD_PERCENT" / "STAT_CONLOSSMAX_TRADES" / "STAT_LOSSTRADES_AVGCON" / "STAT_PROFIT_LONGTRADES" / "TERMINAL_EMAIL_ENABLED" / "TERMINAL_TRADE_ALLOWED" / "ACCOUNT_TRADE_ALLOWED" / "CHARTEVENT_MOUSE_MOVE" / "CHART_SHOW_DATE_SCALE" / "CHART_SHOW_PERIOD_SEP" / "CHART_WIDTH_IN_PIXELS" / "ERR_NOT_ENOUGH_RIGHTS" / "ERR_TOO_MANY_REQUESTS" / "INDICATOR_COLOR_INDEX" / "OBJ_ARROW_RIGHT_PRICE" / "STAT_EQUITYDD_PERCENT" / "TERMINAL_DLLS_ALLOWED" / "TERMINAL_MEMORY_TOTAL" / "ACCOUNT_LIMIT_ORDERS" / "ACCOUNT_MARGIN_LEVEL" / "ACCOUNT_MARGIN_SO_SO" / "ACCOUNT_TRADE_EXPERT" / "CHART_COLOR_CHART_UP" / "CHART_FIXED_POSITION" / "CHART_POINTS_PER_BAR" / "CHART_SHOW_LAST_LINE" / "ERR_ACCOUNT_DISABLED" / "ERR_NOT_ENOUGH_MONEY" / "INDICATOR_LEVELCOLOR" / "INDICATOR_LEVELSTYLE" / "INDICATOR_LEVELVALUE" / "INDICATOR_LEVELWIDTH" / "MB_CANCELTRYCONTINUE" / "OBJPROP_BORDER_COLOR" / "OBJ_ARROW_LEFT_PRICE" / "OBJ_ARROW_THUMB_DOWN" / "STAT_CUSTOM_ONTESTER" / "STAT_EXPECTED_PAYOFF" / "STAT_INITIAL_DEPOSIT" / "STAT_MAX_PROFITTRADE" / "STAT_MIN_MARGINLEVEL" / "STAT_RECOVERY_FACTOR" / "TERMINAL_FTP_ENABLED" / "TERMINAL_MEMORY_USED" / "TRADE_ACTION_PENDING" / "CHART_SHOW_ASK_LINE" / "CHART_SHOW_BID_LINE" / "CHART_WIDTH_IN_BARS" / "CHART_WINDOWS_TOTAL" / "CHART_WINDOW_HANDLE" / "ERR_INVALID_ACCOUNT" / "INDICATOR_LEVELTEXT" / "INDICATOR_SHORTNAME" / "MB_ABORTRETRYIGNORE" / "MODE_MARGINCALCMODE" / "MODE_MARGINREQUIRED" / "MODE_PROFITCALCMODE" / "OBJPROP_BORDER_TYPE" / "OBJPROP_CHART_SCALE" / "OBJPROP_PRICE_SCALE" / "OBJ_RECTANGLE_LABEL" / "SERIES_LASTBAR_DATE" / "SERIES_SYNCHRONIZED" / "TERMINAL_DISK_SPACE" / "TRADE_ACTION_MODIFY" / "TRADE_ACTION_REMOVE" / "ACCOUNT_FREEMARGIN" / "ACCOUNT_TRADE_MODE" / "ANCHOR_RIGHT_LOWER" / "ANCHOR_RIGHT_UPPER" / "CHARTEVENT_KEYDOWN" / "CHART_BRING_TO_TOP" / "CHART_COLOR_VOLUME" / "CHART_MOUSE_SCROLL" / "CHART_SHOW_VOLUMES" / "CHART_VISIBLE_BARS" / "CORNER_RIGHT_LOWER" / "CORNER_RIGHT_UPPER" / "ERR_TRADE_DISABLED" / "MB_ICONEXCLAMATION" / "MB_ICONINFORMATION" / "OBJPROP_CREATETIME" / "OBJPROP_DATE_SCALE" / "OBJPROP_FIBOLEVELS" / "OBJPROP_FIRSTLEVEL" / "OBJPROP_LEVELCOLOR" / "OBJPROP_LEVELSTYLE" / "OBJPROP_LEVELVALUE" / "OBJPROP_LEVELWIDTH" / "OBJPROP_SELECTABLE" / "OBJPROP_TIMEFRAMES" / "OBJ_ARROW_THUMB_UP" / "REASON_CHARTCHANGE" / "STAT_MAX_CONLOSSES" / "STAT_MAX_LOSSTRADE" / "STAT_PROFIT_FACTOR" / "STAT_PROFIT_TRADES" / "TERMINAL_CONNECTED" / "TERMINAL_CPU_CORES" / "TERMINAL_DATA_PATH" / "ANCHOR_LEFT_LOWER" / "ANCHOR_LEFT_UPPER" / "CHARTEVENT_CUSTOM" / "CHART_CURRENT_POS" / "CHART_SCALEFIX_11" / "CHART_VOLUME_HIDE" / "CHART_VOLUME_REAL" / "CHART_VOLUME_TICK" / "CORNER_LEFT_LOWER" / "CORNER_LEFT_UPPER" / "ERR_INVALID_PRICE" / "ERR_INVALID_STOPS" / "ERR_MARKET_CLOSED" / "ERR_NO_CONNECTION" / "ERR_PRICE_CHANGED" / "ERR_TRADE_TIMEOUT" / "INDICATOR_MAXIMUM" / "INDICATOR_MINIMUM" / "MODE_MARGINHEDGED" / "MODE_TRADEALLOWED" / "MQL_TRADE_ALLOWED" / "OBJPROP_ARROWCODE" / "OBJPROP_DEVIATION" / "OBJPROP_DRAWLINES" / "OBJPROP_LEVELTEXT" / "OBJPROP_RAY_RIGHT" / "OBJPROP_XDISTANCE" / "OBJPROP_YDISTANCE" / "OBJ_STDDEVCHANNEL" / "POINTER_AUTOMATIC" / "PROGRAM_INDICATOR" / "REASON_CHARTCLOSE" / "REASON_INITFAILED" / "REASON_PARAMETERS" / "SERIES_BARS_COUNT" / "STAT_CONPROFITMAX" / "STAT_GROSS_PROFIT" / "STAT_SHARPE_RATIO" / "STAT_SHORT_TRADES" / "SYMBOL_RIGHTPRICE" / "SYMBOL_THUMBSDOWN" / "TERMINAL_CODEPAGE" / "TERMINAL_LANGUAGE" / "TRADE_ACTION_DEAL" / "TRADE_ACTION_SLTP" / "ACCOUNT_CURRENCY" / "ACCOUNT_LEVERAGE" / "CHARTEVENT_CLICK" / "CHART_AUTOSCROLL" / "CHART_COLOR_GRID" / "CHART_COLOR_LAST" / "CHART_FOREGROUND" / "CHART_SHIFT_SIZE" / "ERR_COMMON_ERROR" / "ERR_ORDER_LOCKED" / "FILE_ACCESS_DATE" / "FILE_CREATE_DATE" / "FILE_IS_READABLE" / "FILE_IS_WRITABLE" / "FILE_MODIFY_DATE" / "FILE_SHARE_WRITE" / "INDICATOR_DIGITS" / "INDICATOR_HEIGHT" / "INDICATOR_LEVELS" / "MODE_CHINKOUSPAN" / "MODE_FREEZELEVEL" / "MODE_SENKOUSPANA" / "MODE_SENKOUSPANB" / "MQL_DLLS_ALLOWED" / "MQL_LICENSE_TYPE" / "MQL_OPTIMIZATION" / "MQL_PROGRAM_NAME" / "MQL_PROGRAM_PATH" / "MQL_PROGRAM_TYPE" / "OBJPROP_CHART_ID" / "OBJPROP_FONTSIZE" / "OBJPROP_READONLY" / "OBJPROP_SELECTED" / "OBJ_BITMAP_LABEL" / "OBJ_TRENDBYANGLE" / "SERIES_FIRSTDATE" / "STAT_LONG_TRADES" / "STAT_LOSS_TRADES" / "STAT_MAX_CONWINS" / "STYLE_DASHDOTDOT" / "SYMBOL_ARROWDOWN" / "SYMBOL_CHECKSIGN" / "SYMBOL_LEFTPRICE" / "TERMINAL_COMPANY" / "TERMINAL_MAXBARS" / "ACCOUNT_BALANCE" / "ACCOUNT_COMPANY" / "CHART_COLOR_ASK" / "CHART_COLOR_BID" / "CHART_FIXED_MAX" / "CHART_FIXED_MIN" / "CHART_IS_OBJECT" / "CHART_PRICE_MAX" / "CHART_PRICE_MIN" / "CHART_SHOW_GRID" / "CHART_SHOW_OHLC" / "ERR_BROKER_BUSY" / "ERR_OLD_VERSION" / "ERR_SERVER_BUSY" / "FILE_SHARE_READ" / "GANN_DOWN_TREND" / "IS_PROFILE_MODE" / "MB_ICONASTERISK" / "MB_ICONQUESTION" / "MODE_EXPIRATION" / "MODE_GATORTEETH" / "MODE_MARGININIT" / "MQL_VISUAL_MODE" / "OBJPROP_BGCOLOR" / "OBJPROP_BMPFILE" / "OBJPROP_ELLIPSE" / "OBJPROP_TOOLTIP" / "OBJPROP_XOFFSET" / "OBJPROP_YOFFSET" / "OBJ_ALL_PERIODS" / "OBJ_ARROW_CHECK" / "OBJ_FIBOCHANNEL" / "POINTER_DYNAMIC" / "POINTER_INVALID" / "REASON_TEMPLATE" / "STAT_BALANCEMIN" / "STAT_BALANCE_DD" / "STAT_CONLOSSMAX" / "STAT_GROSS_LOSS" / "STAT_WITHDRAWAL" / "SYMBOL_STOPSIGN" / "SYMBOL_THUMBSUP" / "ACCOUNT_CREDIT" / "ACCOUNT_EQUITY" / "ACCOUNT_MARGIN" / "ACCOUNT_PROFIT" / "ACCOUNT_SERVER" / "CHART_SCALEFIX" / "DBL_MAX_10_EXP" / "DBL_MIN_10_EXP" / "DRAW_HISTOGRAM" / "ERR_OFF_QUOTES" / "FILE_IS_BINARY" / "FILE_IS_COMMON" / "FLT_MAX_10_EXP" / "FLT_MIN_10_EXP" / "INDICATOR_DATA" / "INVALID_HANDLE" / "MB_ICONWARNING" / "MB_RETRYCANCEL" / "MB_YESNOCANCEL" / "MODE_GATORLIPS" / "MODE_STOPLEVEL" / "MODE_SWAPSHORT" / "MODE_TENKANSEN" / "MODE_TICKVALUE" / "MQL_FRAME_MODE" / "OBJPROP_ANCHOR" / "OBJPROP_CORNER" / "OBJPROP_HIDDEN" / "OBJPROP_LEVELS" / "OBJPROP_PERIOD" / "OBJPROP_PRICE1" / "OBJPROP_PRICE2" / "OBJPROP_PRICE3" / "OBJPROP_SYMBOL" / "OBJPROP_ZORDER" / "OBJ_ARROW_DOWN" / "OBJ_ARROW_SELL" / "OBJ_ARROW_STOP" / "OBJ_NO_PERIODS" / "OBJ_PERIOD_M15" / "OBJ_PERIOD_M30" / "OBJ_PERIOD_MN1" / "OBJ_REGRESSION" / "PERIOD_CURRENT" / "PRICE_WEIGHTED" / "PROGRAM_EXPERT" / "PROGRAM_SCRIPT" / "REASON_ACCOUNT" / "STAT_EQUITYMIN" / "STAT_EQUITY_DD" / "STO_CLOSECLOSE" / "SYMBOL_ARROWUP" / "TERMINAL_BUILD" / "ACCOUNT_LOGIN" / "ANCHOR_BOTTOM" / "ANCHOR_CENTER" / "BORDER_RAISED" / "BORDER_SUNKEN" / "CHART_CANDLES" / "CHART_COMMENT" / "CP_THREAD_ACP" / "ERR_NO_RESULT" / "FILE_LINE_END" / "FILE_POSITION" / "GANN_UP_TREND" / "IS_DEBUG_MODE" / "MB_DEFBUTTON1" / "MB_DEFBUTTON2" / "MB_DEFBUTTON3" / "MB_DEFBUTTON4" / "MODE_GATORJAW" / "MODE_KIJUNSEN" / "MODE_STARTING" / "MODE_SWAPLONG" / "MODE_SWAPTYPE" / "MODE_TICKSIZE" / "OBJPROP_ALIGN" / "OBJPROP_ANGLE" / "OBJPROP_COLOR" / "OBJPROP_PRICE" / "OBJPROP_SCALE" / "OBJPROP_STATE" / "OBJPROP_STYLE" / "OBJPROP_TIME1" / "OBJPROP_TIME2" / "OBJPROP_TIME3" / "OBJPROP_WIDTH" / "OBJPROP_XSIZE" / "OBJPROP_YSIZE" / "OBJ_ARROW_BUY" / "OBJ_EXPANSION" / "OBJ_FIBOTIMES" / "OBJ_PERIOD_D1" / "OBJ_PERIOD_H1" / "OBJ_PERIOD_H4" / "OBJ_PERIOD_M1" / "OBJ_PERIOD_M5" / "OBJ_PERIOD_W1" / "OBJ_PITCHFORK" / "OBJ_RECTANGLE" / "PRICE_TYPICAL" / "REASON_REMOVE" / "STYLE_DASHDOT" / "TERMINAL_NAME" / "TERMINAL_PATH" / "__MQL4BUILD__" / "ACCOUNT_NAME" / "ALIGN_CENTER" / "ANCHOR_LOWER" / "ANCHOR_RIGHT" / "ANCHOR_UPPER" / "DBL_MANT_DIG" / "DRAW_FILLING" / "DRAW_SECTION" / "ERR_NO_ERROR" / "FILE_IS_ANSI" / "FILE_IS_TEXT" / "FILE_REWRITE" / "FILE_UNICODE" / "FLT_MANT_DIG" / "LICENSE_DEMO" / "LICENSE_FREE" / "LICENSE_FULL" / "LICENSE_TIME" / "MB_ICONERROR" / "MODE_LOTSIZE" / "MODE_LOTSTEP" / "MODE_MINUSDI" / "MQL_PROFILER" / "OBJPROP_BACK" / "OBJPROP_FILL" / "OBJPROP_FONT" / "OBJPROP_NAME" / "OBJPROP_TEXT" / "OBJPROP_TIME" / "OBJPROP_TYPE" / "OBJ_ARROW_UP" / "OBJ_GANNGRID" / "OBJ_GANNLINE" / "OBJ_TRIANGLE" / "OP_SELLLIMIT" / "PRICE_MEDIAN" / "REASON_CLOSE" / "TERMINAL_X64" / "__DATETIME__" / "__FUNCTION__" / "__MQLBUILD__" / "ALIGN_RIGHT" / "ANCHOR_LEFT" / "BORDER_FLAT" / "CHART_BEGIN" / "CHART_SCALE" / "CHART_SHIFT" / "DBL_EPSILON" / "DBL_MAX_EXP" / "DBL_MIN_EXP" / "DRAW_ZIGZAG" / "EMPTY_VALUE" / "ERR_REQUOTE" / "FILE_COMMON" / "FILE_EXISTS" / "FILE_IS_CSV" / "FLT_EPSILON" / "FLT_MAX_EXP" / "FLT_MIN_EXP" / "MB_ICONHAND" / "MB_ICONSTOP" / "MB_OKCANCEL" / "MODE_DIGITS" / "MODE_MAXLOT" / "MODE_MINLOT" / "MODE_PLUSDI" / "MODE_SIGNAL" / "MODE_SPREAD" / "MODE_VOLUME" / "OBJPROP_RAY" / "OBJ_CHANNEL" / "OBJ_ELLIPSE" / "OBJ_FIBOARC" / "OBJ_FIBOFAN" / "OBJ_GANNFAN" / "OP_BUYLIMIT" / "OP_SELLSTOP" / "PRICE_CLOSE" / "STAT_PROFIT" / "STAT_TRADES" / "STO_LOWHIGH" / "STYLE_SOLID" / "VOLUME_REAL" / "VOLUME_TICK" / "WHOLE_ARRAY" / "WRONG_VALUE" / "__FUNCSIG__" / "ALIGN_LEFT" / "ANCHOR_TOP" / "CHARTS_MAX" / "CHART_BARS" / "CHART_LINE" / "CHART_MODE" / "DRAW_ARROW" / "FILE_WRITE" / "IDCONTINUE" / "IDTRYAGAIN" / "MODE_CLOSE" / "MODE_LOWER" / "MODE_POINT" / "MODE_UPPER" / "MQL_TESTER" / "M_2_SQRTPI" / "OBJ_BITMAP" / "OBJ_BUTTON" / "OBJ_CYCLES" / "OP_BUYSTOP" / "PERIOD_H12" / "PERIOD_M10" / "PERIOD_M12" / "PERIOD_M15" / "PERIOD_M20" / "PERIOD_M30" / "PERIOD_MN1" / "PRICE_HIGH" / "PRICE_OPEN" / "STAT_DEALS" / "STYLE_DASH" / "USHORT_MAX" / "CHART_END" / "CP_SYMBOL" / "DRAW_LINE" / "DRAW_NONE" / "FILE_ANSI" / "FILE_READ" / "FILE_SIZE" / "MODE_HIGH" / "MODE_LWMA" / "MODE_MAIN" / "MODE_OPEN" / "MODE_SMMA" / "MODE_TIME" / "MQL_DEBUG" / "M_SQRT1_2" / "OBJ_ARROW" / "OBJ_EVENT" / "OBJ_HLINE" / "OBJ_LABEL" / "OBJ_TREND" / "OBJ_VLINE" / "PERIOD_D1" / "PERIOD_H1" / "PERIOD_H2" / "PERIOD_H3" / "PERIOD_H4" / "PERIOD_H6" / "PERIOD_H8" / "PERIOD_M1" / "PERIOD_M2" / "PERIOD_M3" / "PERIOD_M4" / "PERIOD_M5" / "PERIOD_M6" / "PERIOD_W1" / "PRICE_LOW" / "SHORT_MAX" / "SHORT_MIN" / "STYLE_DOT" / "UCHAR_MAX" / "ULONG_MAX" / "WEDNESDAY" / "CHAR_MAX" / "CHAR_MIN" / "CLR_NONE" / "CP_MACCP" / "CP_OEMCP" / "FILE_BIN" / "FILE_CSV" / "FILE_END" / "FILE_TXT" / "IDCANCEL" / "IDIGNORE" / "LONG_MAX" / "LONG_MIN" / "MB_YESNO" / "MODE_ASK" / "MODE_BID" / "MODE_EMA" / "MODE_LOW" / "MODE_SMA" / "M_LOG10E" / "OBJ_EDIT" / "OBJ_FIBO" / "OBJ_TEXT" / "SATURDAY" / "SEEK_CUR" / "SEEK_END" / "SEEK_SET" / "THURSDAY" / "UINT_MAX" / "__DATE__" / "__FILE__" / "__LINE__" / "__PATH__" / "CP_UTF7" / "CP_UTF8" / "DBL_DIG" / "DBL_MAX" / "DBL_MIN" / "FLT_DIG" / "FLT_MAX" / "FLT_MIN" / "IDABORT" / "IDRETRY" / "INT_MAX" / "INT_MIN" / "M_LOG2E" / "M_SQRT2" / "OP_SELL" / "TUESDAY" / "clrNONE" / "CP_ACP" / "FRIDAY" / "MONDAY" / "M_1_PI" / "M_2_PI" / "M_LN10" / "M_PI_2" / "M_PI_4" / "OP_BUY" / "SUNDAY" / "EMPTY" / "IDYES" / "MB_OK" / "M_LN2" / "IDNO" / "IDOK" / "M_PI" / "NULL" / "M_E" )
+  mql_alt_mql_color = ( "MediumSpringGreen" / "MediumAquamarine" / "MediumSlateBlue" / "MediumTurquoise" / "MediumVioletRed" / "BlanchedAlmond" / "CornflowerBlue" / "DarkOliveGreen" / "LightGoldenrod" / "LightSlateGray" / "LightSteelBlue" / "MediumSeaGreen" / "DarkGoldenrod" / "DarkSlateBlue" / "DarkSlateGray" / "DarkTurquoise" / "LavenderBlush" / "LightSeaGreen" / "PaleGoldenrod" / "PaleTurquoise" / "PaleVioletRed" / "AntiqueWhite" / "DarkSeaGreen" / "LemonChiffon" / "LightSkyBlue" / "MediumOrchid" / "MediumPurple" / "MidnightBlue" / "DeepSkyBlue" / "ForestGreen" / "GreenYellow" / "LightSalmon" / "LightYellow" / "NavajoWhite" / "SaddleBrown" / "SpringGreen" / "YellowGreen" / "Aquamarine" / "BlueViolet" / "Chartreuse" / "DarkOrange" / "DarkOrchid" / "DarkSalmon" / "DarkViolet" / "DodgerBlue" / "LightCoral" / "LightGreen" / "MediumBlue" / "PapayaWhip" / "PowderBlue" / "SandyBrown" / "WhiteSmoke" / "AliceBlue" / "BurlyWood" / "CadetBlue" / "Chocolate" / "DarkGreen" / "DarkKhaki" / "FireBrick" / "Gainsboro" / "Goldenrod" / "IndianRed" / "LawnGreen" / "LightBlue" / "LightCyan" / "LightGray" / "LightPink" / "LimeGreen" / "MintCream" / "MistyRose" / "OliveDrab" / "OrangeRed" / "PaleGreen" / "PeachPuff" / "RosyBrown" / "RoyalBlue" / "SlateBlue" / "SlateGray" / "SteelBlue" / "Turquoise" / "Cornsilk" / "DarkBlue" / "DarkGray" / "DeepPink" / "Honeydew" / "Lavender" / "Moccasin" / "SeaGreen" / "Seashell" / "Crimson" / "DimGray" / "HotPink" / "Magenta" / "OldLace" / "SkyBlue" / "Thistle" / "Bisque" / "Indigo" / "Maroon" / "Orange" / "Orchid" / "Purple" / "Salmon" / "Sienna" / "Silver" / "Tomato" / "Violet" / "Yellow" / "Beige" / "Black" / "Brown" / "Coral" / "Green" / "Ivory" / "Khaki" / "Linen" / "Olive" / "Wheat" / "White" / "Aqua" / "Blue" / "Gold" / "Gray" / "Lime" / "Navy" / "Peru" / "Pink" / "Plum" / "Snow" / "Teal" / "Red" / "Tan" )
+
+  # state slot: "1" after a string-state newline fallback reset the stack to root
+  mql_no_reset = ( !( eq mql_reset = "1" ) )
+
+  # ---- bol / comments ----
+  mql_bol = ( !< ANY / &< %x0A )
+  mql_cs_rest = ( ( 1*( !( %x0A ) ANY ) ) mql_cs_rest / ( &< "\\" %x0A mql_cs_rest ) / %x0A )
+  mql_ml_char = ( !( ( "*" [ "\\" %x0A ] "/" ) ) ANY )
+
+  # ---- whitespace-state group1 (re-lexed by using(this) root in the preproc rules) ----
+  mql_ws_g1_cmt = ( "/*" *( !( "*/" ) !( %x0A ) ANY ) "*/" ) as mql_ws_g1_cmt__mql_comment_block_inline
+  mql_ws_g1_ws_a = ( 1*( ws ) ) as mql_ws_g1_ws_a__mql_white_g1a
+  mql_ws_g1_ws_b = ( 1*( ws ) ) as mql_ws_g1_ws_b__mql_white_g1b
+  mql_ws_g1 = [ mql_ws_g1_ws_a ] [ mql_ws_g1_cmt [ mql_ws_g1_ws_b ] ]
+
+  # ---- whitespace state items (w0..w10) ----
+  mql_ws_if0_a = mql_bol ( "#if" 1*( ws ) "0" ) as mql_ws_if0_a__mql_comment_preproc mql_if0_region
+  mql_ws_macro_a = mql_bol ( "#" ) as mql_ws_macro_a__mql_comment_preproc mql_macro_region
+  mql_ws_if0_b = mql_bol mql_ws_g1 ( "#if" 1*( ws ) "0" ) as mql_ws_if0_b__mql_comment_preproc_b mql_if0_region
+  mql_ws_macro_b = mql_bol mql_ws_g1 ( "#" ) as mql_ws_macro_b__mql_comment_preproc_c mql_macro_region
+
+  mql_label_ws1_tok = ( 1*( " " / %x09 ) ) as mql_label_ws1_tok__mql_label_ws_a
+  mql_label_name_tok = ( mql_ident ) as mql_label_name_tok__mql_label_name
+  mql_label_ws2_tok = ( 1*( ws ) ) as mql_label_ws2_tok__mql_label_ws_b
+  mql_label_colon_tok = ( ":" ) as mql_label_colon_tok__mql_label_colon
+  mql_label = mql_bol [ mql_label_ws1_tok ] !( ( "public" / "private" / "protected" / "default" ) !( word ) ) mql_label_name_tok [ mql_label_ws2_tok ] mql_label_colon_tok !( ":" )
+
+  mql_ws_newline = ( %x0A ) as mql_ws_newline__mql_whitespace
+  mql_ws_nonl = ( 1*( ws_nonl ) ) as mql_ws_nonl__mql_whitespace_n
+  mql_line_cont = ( "\\" %x0A ) as mql_line_cont__mql_text_escape
+  mql_ws_single = ( "//" mql_cs_rest ) as mql_ws_single__mql_comment_single
+  mql_ws_multi = ( "/" [ "\\" %x0A ] "*" *( mql_ml_char ) "*" [ "\\" %x0A ] "/" ) as mql_ws_multi__mql_comment_multiline
+  mql_ws_unterm = ( "/" [ "\\" %x0A ] "*" *( ANY ) ) as mql_ws_unterm__mql_comment_unterminated
+  mql_ws_item = mql_ws_if0_a / mql_ws_macro_a / mql_ws_if0_b / mql_ws_macro_b / mql_label / mql_ws_newline / mql_ws_nonl / mql_line_cont / mql_ws_single / mql_ws_multi / mql_ws_unterm
+
+  # ---- if0 state ----
+  mql_if0_nested_tok = ( mql_bol *( ws ) "#if" *( !( %x0A ) ANY ) !< "\\" %x0A ) as mql_if0_nested_tok__mql_comment_preproc_n
+  mql_if0_nested = mql_if0_nested_tok mql_if0_region
+  mql_if0_else_tok = ( mql_bol *( ws ) "#el" ( "se" / "if" ) *( !( %x0A ) ANY ) %x0A ) as mql_if0_else_tok__mql_comment_preproc_e
+  mql_if0_endif_tok = ( mql_bol *( ws ) "#endif" *( !( %x0A ) ANY ) !< "\\" %x0A ) as mql_if0_endif_tok__mql_comment_preproc_d
+  mql_if0_plain = ( *( !( %x0A ) ANY ) %x0A ) as mql_if0_plain__mql_comment_plain
+  mql_if0_pop = mql_if0_else_tok / mql_if0_endif_tok
+  mql_if0_error = ( !( %x0A ) ANY ) as mql_if0_error__mql_error
+  mql_if0_nonpop = mql_if0_nested / mql_if0_plain / mql_if0_error
+  mql_if0_region = *( mql_no_reset !( mql_if0_pop ) mql_if0_nonpop ) [ mql_no_reset mql_if0_pop ]
+
+  # ---- macro state ----
+  # _ws1 = \s*(?:/\*.*?\*/\s*)? with regex lazy-comment backtracking:
+  # the lazy body stops at the earliest */ whose suffix (after \s*) matches
+  # the continuation (include keyword or file pattern).
+  m1_la_inc = ( "include" )
+  m1_stop_pat = ( "*/" *( ws ) m1_la_inc )
+  m1_lead = ( 1*( ws ) ) as m1_lead__mql_whitespace_a
+  m1_open = ( "/" "*" ) as m1_open__mql_comment_block_inline_a
+  m1_close = ( "*/" ) as m1_close__mql_comment_block_inline_b
+  m1_body = *( !( m1_stop_pat ) ( !( %x0A ) ANY ) )
+  m1_body_tok = ( m1_body ) as m1_body_tok__mql_comment_block_inline_c
+  m1_after_ws = ( 1*( ws ) ) as m1_after_ws__mql_whitespace_b
+  m1_include_kw = ( "include" ) as m1_include_kw__mql_comment_preproc_i
+  m1_include_kw_d = ( "include" ) as m1_include_kw_d__mql_comment_preproc_j
+  m1_cmt_path = m1_open [ m1_body_tok ] m1_close [ m1_after_ws ] m1_include_kw
+  m1_direct_path = m1_include_kw_d
+  mql_macro_ws1a = [ m1_lead ] ( m1_cmt_path / m1_direct_path )
+
+  m2_lead = ( 1*( ws ) ) as m2_lead__mql_whitespace_c
+  m2_open = ( "/" "*" ) as m2_open__mql_comment_block_inline_d
+  m2_close = ( "*/" ) as m2_close__mql_comment_block_inline_e
+  m2_file_la = ( %x22 1*( !( %x22 ) ANY ) %x22 / "<" 1*( !( ">" ) ANY ) ">" )
+  m2_stop_pat = ( "*/" *( ws ) m2_file_la )
+  m2_body = *( !( m2_stop_pat ) ( !( %x0A ) ANY ) )
+  m2_body_tok = ( m2_body ) as m2_body_tok__mql_comment_block_inline_f
+  m2_after_ws = ( 1*( ws ) ) as m2_after_ws__mql_whitespace_d
+  m2_file_dq = ( %x22 1*( !( %x22 ) ANY ) %x22 ) as m2_file_dq__mql_comment_preproc_file
+  m2_file_ang = ( "<" 1*( !( ">" ) ANY ) ">" ) as m2_file_ang__mql_comment_preproc_file_b
+  m2_file = m2_file_dq / m2_file_ang
+  m2_cmt_path = m2_open [ m2_body_tok ] m2_close [ m2_after_ws ] m2_file
+  m2_direct_path = m2_file
+  mql_macro_ws1b = [ m2_lead ] ( m2_cmt_path / m2_direct_path )
+
+  mql_macro_rest_line_tok = ( 1*( !( %x0A ) ANY ) ) as mql_macro_rest_line_tok__mql_comment_single_r
+  mql_macro_text = ( 1*( !( "/" / %x0A ) ANY ) ) as mql_macro_text__mql_comment_preproc_t
+  mql_macro_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as mql_macro_block__mql_comment_multiline_m
+  mql_macro_linem = ( "//" *( !( %x0A ) ANY ) %x0A ) as mql_macro_linem__mql_comment_single_m
+  mql_macro_slash = ( "/" ) as mql_macro_slash__mql_comment_preproc_s
+  mql_macro_bsnl = ( &< "\\" %x0A ) as mql_macro_bsnl__mql_comment_preproc_b
+  mql_macro_nl = ( !< "\\" %x0A ) as mql_macro_nl__mql_comment_preproc_nl
+  mql_macro_include = mql_macro_ws1a mql_macro_ws1b [ mql_macro_rest_line_tok ]
+  mql_macro_pop = mql_macro_linem / mql_macro_nl
+  mql_macro_nonpop = mql_macro_include / mql_macro_text / mql_macro_block / mql_macro_slash / mql_macro_bsnl
+  mql_macro_region = *( mql_no_reset !( mql_macro_pop ) mql_macro_nonpop ) [ mql_no_reset mql_macro_pop ]
+
+  # ---- statements token set (shared by root's default state and function/case-value states) ----
+  st_mql_kw = ( mql_alt_mql_kw !( word ) ) as st_mql_kw__mql_keyword_mql
+  st_mql_ctype = ( mql_alt_mql_ctype !( word ) ) as st_mql_ctype__mql_keyword_type_mql
+  st_mql_types = ( mql_alt_mql_types !( word ) ) as st_mql_types__mql_name_function_mql
+  st_mql_const = ( mql_alt_mql_const !( word ) ) as st_mql_const__mql_name_constant_mql
+  st_mql_color = ( [ "clr" ] mql_alt_mql_color !( word ) ) as st_mql_color__mql_name_constant_mql2
+  st_kw_class = ( ( "class" / "concept" / "typename" ) as st_kw_class__mql_keyword_class ) ( 1*( ws ) as st_kw_class__mql_whitespace_class ) [ mql_classname_push ]
+  st_kw_cpp = ( mql_alt_cpp_kw !( word ) ) as st_kw_cpp__mql_keyword_cpp
+  st_kw_namespace = ( "namespace" ) as st_kw_namespace__mql_keyword_ns !( word ) mql_namespace_region
+  st_kw_enum = ( "enum" ) as st_kw_enum__mql_keyword_enum ( 1*( ws ) as st_kw_enum__mql_whitespace_enum ) [ mql_enumname_push ]
+  st_kw_struct = ( ( "struct" / "union" ) as st_kw_struct__mql_keyword_struct ) ( 1*( ws ) as st_kw_struct__mql_whitespace_struct ) [ mql_classname_push ]
+  st_kw_case = ( "case" ) as st_kw_case__mql_keyword_case !( word ) mql_casevalue_region
+  st_kw_cfam = ( mql_alt_kw_cfam !( word ) ) as st_kw_cfam__mql_keyword_f
+  st_kw_reserved = ( mql_alt_kw_reserved !( word ) ) as st_kw_reserved__mql_keyword_res
+  st_kw_m128 = ( "__m" ( "128i" / "128d" / "128" / "64" ) !( word ) ) as st_kw_m128__mql_keyword_m
+  st_kw_ms = ( "__" mql_alt_kw_ms !( word ) ) as st_kw_ms__mql_keyword_ms
+  st_keywords_item = st_kw_class / st_kw_cpp / st_kw_namespace / st_kw_enum / st_kw_struct / st_kw_case / st_kw_cfam / st_kw_reserved / st_kw_m128 / st_kw_ms
+  st_type_char = ( "char" ( "16_t" / "32_t" / "8_t" ) !( word ) ) as st_type_char__mql_keyword_type_ct
+  st_t1 = ( "__" mql_alt_t1 !( word ) ) as st_t1__mql_keyword_reserved
+  st_t2 = ( mql_alt_t2 !( word ) ) as st_t2__mql_keyword_type
+  st_types_item = st_type_char / st_t1 / st_t2
+  st_hexpart = ( hexd *( [ %x27 ] hexd ) )
+  st_decpart = ( digit *( [ %x27 ] digit ) )
+  st_intsuffix_body = ( ( [ ( "u" / "U" ) ] ( "z" / "Z" ) ) / ( ( "z" / "Z" ) ( "u" / "U" ) ) / ( ( "u" / "U" ) [ ( "l" / "L" ) ] [ ( "l" / "L" ) ] ) / ( ( "l" / "L" ) [ ( "l" / "L" ) ] [ ( "u" / "U" ) ] ) )
+  st_intsuffix = [ st_intsuffix_body ]
+  st_hexfloat_body = ( ( st_hexpart "." st_hexpart ) / ( "." st_hexpart ) / st_hexpart )
+  st_tok_hexfloat = ( "0" ( "x" / "X" ) st_hexfloat_body ( "p" / "P" ) [ ( "+" / "-" ) ] st_hexpart [ ( "l" / "L" ) ] ) as st_tok_hexfloat__mql_number_float
+  st_decfloat_exp_body = ( ( st_decpart "." st_decpart ) / ( "." st_decpart ) / st_decpart )
+  st_tok_decfloat_exp = ( [ "-" ] st_decfloat_exp_body ( "e" / "E" ) [ ( "+" / "-" ) ] st_decpart [ ( "f" / "F" / "l" / "L" ) ] ) as st_tok_decfloat_exp__mql_number_float_e
+  st_decfloat_a = ( [ "-" ] ( ( st_decpart "." [ st_decpart ] ) / ( "." st_decpart ) ) [ ( "f" / "F" / "l" / "L" ) ] )
+  st_decfloat_b = ( st_decpart ( "f" / "F" / "l" / "L" ) )
+  st_tok_decfloat = ( st_decfloat_a / st_decfloat_b ) as st_tok_decfloat__mql_number_float_d
+  st_tok_hexint = ( [ "-" ] "0" ( "x" / "X" ) st_hexpart st_intsuffix ) as st_tok_hexint__mql_number_hex
+  st_tok_binint = ( [ "-" ] "0" ( "b" / "B" ) %x30-31 *( [ %x27 ] %x30-31 ) st_intsuffix ) as st_tok_binint__mql_number_bin
+  st_tok_octint = ( [ "-" ] "0" 1*( [ %x27 ] octd ) st_intsuffix ) as st_tok_octint__mql_number_oct
+  st_tok_int = ( [ "-" ] st_decpart st_intsuffix ) as st_tok_int__mql_number_integer
+  st_operator = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) as st_operator__mql_operator_tok
+  st_punctuation = ( "(" / ")" / "[" / "]" / "," / "." ) as st_punctuation__mql_punctuation_tok
+  st_builtin = ( mql_alt_builtin !( word ) ) as st_builtin__mql_name_builtin
+  st_typeset = ( mql_alt_typeset !( mql_ident_unit ) ) as st_typeset__mql_typeset_name
+  st_name = ( mql_ident ) as st_name__mql_name
+  # C++11 raw string literal (CppLexer statements rule 0)
+  rs_delim_set = ( ( set mql_rs_delim = ( *16( !( "\\" / "(" / ")" / ws ) ANY ) ) ) as rs_delim_set__mql_string_delimiter_open )
+  rs_body_tok = ( 1*( !( ")" state mql_rs_delim %x22 ) ANY ) ) as rs_body_tok__mql_string_chars
+  rs_close = ( ( ")" state mql_rs_delim ) as rs_close__mql_string_delimiter_close )
+  rs_open_a = ( ( st_str_prefix1 "R" ) as rs_open_a__mql_string_affix_rs )
+  rs_open_b = ( ( "u8" "R" ) as rs_open_b__mql_string_affix_rs_b )
+  rs_open_c = ( "R" as rs_open_c__mql_string_affix_rs_c )
+  rs_open = rs_open_a / rs_open_b / rs_open_c
+  rs_dq_open_tok = ( %x22 ) as rs_dq_open_tok__mql_string_dq_open_rs
+  rs_lparen_tok = ( "(" ) as rs_lparen_tok__mql_string_delimiter_lparen
+  rs_quote_tok = ( %x22 ) as rs_quote_tok__mql_string_close_rs
+  st_raw_string = rs_open rs_dq_open_tok rs_delim_set rs_lparen_tok [ rs_body_tok ] rs_close rs_quote_tok
+  st_str_prefix1 = ( %x4C / %x55 / %x75 )
+  st_dq_open_a = ( st_str_prefix1 as st_dq_open_a__mql_string_affix ) ( %x22 ) as st_dq_open_a__mql_string_dq_open
+  st_dq_open_b = ( "u8" as st_dq_open_b__mql_string_affix_b ) ( %x22 ) as st_dq_open_b__mql_string_dq_open_b
+  st_dq_open_c = ( %x22 ) as st_dq_open_c__mql_string_dq_open_c
+  st_dq_open = st_dq_open_a / st_dq_open_b / st_dq_open_c
+  st_string_escape = ( "\\" ( ( "\\" / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / ( "x" hexd hexd [ hexd ] [ hexd ] ) / ( "u" hexd hexd hexd hexd ) / ( "U" hexd hexd hexd hexd hexd hexd hexd hexd ) / ( octd [ octd ] [ octd ] ) ) ) as st_string_escape__mql_string_escape
+  st_string_text_tok = ( 1*( !( "\\" / %x22 / %x0A ) ANY ) ) as st_string_text_tok__mql_string_text
+  st_string_cont = ( "\\" %x0A ) as st_string_cont__mql_string_cont
+  st_string_backslash = ( "\\" ) as st_string_backslash__mql_string_backslash
+  st_string_item = st_string_escape / st_string_text_tok / st_string_cont / st_string_backslash
+  st_string_close_tok = ( %x22 ) as st_string_close_tok__mql_string_close
+  st_string_nl_reset = ( %x0A ) as st_string_nl_reset__mql_whitespace_r set mql_reset = "1"
+  st_string_region = *( mql_no_reset st_string_item ) ( mql_no_reset st_string_close_tok / st_string_nl_reset / !( ANY ) )
+  st_char_tail_1 = ( ( "\\" !( %x0A ) ANY ) as st_char_tail_1__mql_char_content ) ( %x27 ) as st_char_tail_1__mql_char_close_quote
+  st_char_tail_2 = ( ( "\\" octd [ octd ] [ octd ] ) as st_char_tail_2__mql_char_content_b ) ( %x27 ) as st_char_tail_2__mql_char_close_quote_b
+  st_char_tail_3 = ( ( "\\" "x" hexd [ hexd ] ) as st_char_tail_3__mql_char_content_c ) ( %x27 ) as st_char_tail_3__mql_char_close_quote_c
+  st_char_tail_4 = ( ( !( "\\" / %x27 / %x0A ) ANY ) as st_char_tail_4__mql_char_content_d ) ( %x27 ) as st_char_tail_4__mql_char_close_quote_d
+  st_char_tail = st_char_tail_1 / st_char_tail_2 / st_char_tail_3 / st_char_tail_4
+  st_char_open_a = ( st_str_prefix1 as st_char_open_a__mql_string_affix_c ) ( %x27 ) as st_char_open_a__mql_char_open_quote
+  st_char_open_b = ( "u8" as st_char_open_b__mql_string_affix_d ) ( %x27 ) as st_char_open_b__mql_char_open_quote_b
+  st_char_open_c = ( %x27 ) as st_char_open_c__mql_char_open_quote_c
+  st_char_lit = ( st_char_open_a st_char_tail ) / ( st_char_open_b st_char_tail ) / ( st_char_open_c st_char_tail )
+  mql_statements_item = st_mql_kw / st_mql_ctype / st_mql_types / st_mql_const / st_mql_color / st_raw_string / st_keywords_item / st_types_item / ( st_dq_open st_string_region ) / st_char_lit / st_tok_hexfloat / st_tok_decfloat_exp / st_tok_decfloat / st_tok_hexint / st_tok_binint / st_tok_octint / st_tok_int / st_operator / st_punctuation / st_builtin / st_typeset / st_name
+
+  # ---- G1 token set (NID re-lex) ----
+  g1n_mql_kw = ( mql_alt_mql_kw !( word ) ) as g1n_mql_kw__mql_keyword_mql_g1n
+  g1n_mql_ctype = ( mql_alt_mql_ctype !( word ) ) as g1n_mql_ctype__mql_keyword_type_mql_g1n
+  g1n_mql_types = ( mql_alt_mql_types !( word ) ) as g1n_mql_types__mql_name_function_mql_g1n
+  g1n_mql_const = ( mql_alt_mql_const !( word ) ) as g1n_mql_const__mql_name_constant_mql_g1n
+  g1n_mql_color = ( [ "clr" ] mql_alt_mql_color !( word ) ) as g1n_mql_color__mql_name_constant_mql_g1nb
+  g1n_kw_cpp = ( mql_alt_cpp_kw !( word ) ) as g1n_kw_cpp__mql_keyword_cpp
+  g1n_kw_namespace = ( "namespace" !( word ) ) as g1n_kw_namespace__mql_keyword_ns
+  g1n_kw_case = ( "case" !( word ) ) as g1n_kw_case__mql_keyword_c
+  g1n_kw_cfam = ( mql_alt_kw_cfam !( word ) ) as g1n_kw_cfam__mql_keyword_f
+  g1n_kw_reserved = ( mql_alt_kw_reserved !( word ) ) as g1n_kw_reserved__mql_keyword_res
+  g1n_kw_m128 = ( "__m" ( "128i" / "128d" / "128" / "64" ) !( word ) ) as g1n_kw_m128__mql_keyword_m
+  g1n_kw_ms = ( "__" mql_alt_kw_ms !( word ) ) as g1n_kw_ms__mql_keyword_ms
+  g1n_type_char = ( "char" ( "16_t" / "32_t" / "8_t" ) !( word ) ) as g1n_type_char__mql_keyword_type_ct
+  g1n_t1 = ( "__" mql_alt_t1 !( word ) ) as g1n_t1__mql_keyword_reserved
+  g1n_t2 = ( mql_alt_t2 !( word ) ) as g1n_t2__mql_keyword_type
+  g1n_builtin = ( mql_alt_builtin !( word ) ) as g1n_builtin__mql_name_builtin
+  g1n_typeset = ( mql_alt_typeset !( mql_ident_unit ) ) as g1n_typeset__mql_typeset_name
+  g1n_name = ( mql_ident ) as g1n_name__mql_name
+  g1n_hexpart = ( 1*( hexd ) )
+  g1n_decpart = ( 1*( digit ) )
+  g1n_intsuffix_body = ( ( [ ( "u" / "U" ) ] ( "z" / "Z" ) ) / ( ( "z" / "Z" ) ( "u" / "U" ) ) / ( ( "u" / "U" ) [ ( "l" / "L" ) ] [ ( "l" / "L" ) ] ) / ( ( "l" / "L" ) [ ( "l" / "L" ) ] [ ( "u" / "U" ) ] ) )
+  g1n_intsuffix = [ g1n_intsuffix_body ]
+  g1n_hexfloat_body = ( ( g1n_hexpart "." g1n_hexpart ) / ( "." g1n_hexpart ) / g1n_hexpart )
+  g1n_tok_hexfloat = ( "0" ( "x" / "X" ) g1n_hexfloat_body ( "p" / "P" ) g1n_hexpart [ ( "l" / "L" ) ] ) as g1n_tok_hexfloat__mql_number_float
+  g1n_decfloat_exp_body = ( ( g1n_decpart "." g1n_decpart ) / ( "." g1n_decpart ) / g1n_decpart )
+  g1n_tok_decfloat_exp = ( g1n_decfloat_exp_body ( "e" / "E" ) g1n_decpart [ ( "f" / "F" / "l" / "L" ) ] ) as g1n_tok_decfloat_exp__mql_number_float_e
+  g1n_decfloat_a = ( ( ( g1n_decpart "." [ g1n_decpart ] ) / ( "." g1n_decpart ) ) [ ( "f" / "F" / "l" / "L" ) ] )
+  g1n_decfloat_b = ( g1n_decpart ( "f" / "F" / "l" / "L" ) )
+  g1n_tok_decfloat = ( g1n_decfloat_a / g1n_decfloat_b ) as g1n_tok_decfloat__mql_number_float_d
+  g1n_tok_hexint = ( "0" ( "x" / "X" ) g1n_hexpart g1n_intsuffix ) as g1n_tok_hexint__mql_number_hex
+  g1n_tok_binint = ( "0" ( "b" / "B" ) %x30-31 *( %x30-31 ) g1n_intsuffix ) as g1n_tok_binint__mql_number_bin
+  g1n_tok_octint = ( "0" 1*( octd ) g1n_intsuffix ) as g1n_tok_octint__mql_number_oct
+  g1n_tok_int = ( g1n_decpart g1n_intsuffix ) as g1n_tok_int__mql_number_integer
+  g1n_colon = ( "::" ) as g1n_colon__mql_operator_tok
+  g1n_token = g1n_mql_kw / g1n_mql_ctype / g1n_mql_types / g1n_mql_const / g1n_mql_color / g1n_kw_cpp / g1n_kw_namespace / g1n_kw_case / g1n_kw_cfam / g1n_kw_reserved / g1n_kw_m128 / g1n_kw_ms / g1n_type_char / g1n_t1 / g1n_t2 / g1n_tok_hexfloat / g1n_tok_decfloat_exp / g1n_tok_decfloat / g1n_tok_hexint / g1n_tok_binint / g1n_tok_octint / g1n_tok_int / g1n_colon / g1n_builtin / g1n_typeset / g1n_name
+  g1n_nid_tokens = ( !( digit ) 1*( g1n_token ) )
+  g1r_ws = ( 1*( ws ) ) as g1r_ws__mql_whitespace_g1r
+  g1r_op = ( 1*( "&" / "*" ) ) as g1r_op__mql_operator_g1r
+  g1r_run_tokens = 1*( g1r_ws / g1r_op )
+  mql_g1 = g1n_nid_tokens g1r_run_tokens
+  pc_a_ws = ( 1*( ws ) ) as pc_a_ws__mql_whitespace_pc_a
+  pc_a_cs = ( "//" mql_cs_rest ) as pc_a_cs__mql_comment_single_pc_a
+  pc_a_cm = ( "/" [ "\\" %x0A ] "*" *( mql_ml_char ) "*" [ "\\" %x0A ] "/" ) as pc_a_cm__mql_comment_multiline_pc_a
+  mql_pc_a = *( pc_a_ws / pc_a_cs / pc_a_cm )
+  pc_b_ws = ( 1*( ws ) ) as pc_b_ws__mql_whitespace_pc_b
+  pc_b_cs = ( "//" mql_cs_rest ) as pc_b_cs__mql_comment_single_pc_b
+  pc_b_cm = ( "/" [ "\\" %x0A ] "*" *( mql_ml_char ) "*" [ "\\" %x0A ] "/" ) as pc_b_cm__mql_comment_multiline_pc_b
+  mql_pc_b = *( pc_b_ws / pc_b_cs / pc_b_cm )
+  pc_c_ws = ( 1*( ws ) ) as pc_c_ws__mql_whitespace_pc_c
+  pc_c_cs = ( "//" mql_cs_rest ) as pc_c_cs__mql_comment_single_pc_c
+  pc_c_cm = ( "/" [ "\\" %x0A ] "*" *( mql_ml_char ) "*" [ "\\" %x0A ] "/" ) as pc_c_cm__mql_comment_multiline_pc_c
+  mql_pc_c = *( pc_c_ws / pc_c_cs / pc_c_cm )
+  pc_d_ws = ( 1*( ws ) ) as pc_d_ws__mql_whitespace_pc_d
+  pc_d_cs = ( "//" mql_cs_rest ) as pc_d_cs__mql_comment_single_pc_d
+  pc_d_cm = ( "/" [ "\\" %x0A ] "*" *( mql_ml_char ) "*" [ "\\" %x0A ] "/" ) as pc_d_cm__mql_comment_multiline_pc_d
+  mql_pc_d = *( pc_d_ws / pc_d_cs / pc_d_cm )
+  pc_e_ws = ( 1*( ws ) ) as pc_e_ws__mql_whitespace_pc_e
+  pc_e_cs = ( "//" mql_cs_rest ) as pc_e_cs__mql_comment_single_pc_e
+  pc_e_cm = ( "/" [ "\\" %x0A ] "*" *( mql_ml_char ) "*" [ "\\" %x0A ] "/" ) as pc_e_cm__mql_comment_multiline_pc_e
+  mql_pc_e = *( pc_e_ws / pc_e_cs / pc_e_cm )
+  pc_f_ws = ( 1*( ws ) ) as pc_f_ws__mql_whitespace_pc_f
+  pc_f_cs = ( "//" mql_cs_rest ) as pc_f_cs__mql_comment_single_pc_f
+  pc_f_cm = ( "/" [ "\\" %x0A ] "*" *( mql_ml_char ) "*" [ "\\" %x0A ] "/" ) as pc_f_cm__mql_comment_multiline_pc_f
+  mql_pc_f = *( pc_f_ws / pc_f_cs / pc_f_cm )
+  mql_func_name_span = ( mql_nident ) as mql_func_name_span__mql_function_name
+  # ---- G5 token set (signature content) ----
+  g5_class_ident = ( mql_ident ) as g5_class_ident__mql_name_class_g5
+  g5_class_wsgt = [ ( 1*( ws ) ) as g5_class_wsgt__mql_text_g5 ] &( ">" )
+  g5_class_tail = [ g5_class_ident / g5_class_wsgt ]
+  g5_kw_class_kw = ( "class" / "concept" / "typename" ) as g5_kw_class_kw__mql_keyword_class_g5
+  g5_kw_class_ws = ( 1*( ws ) ) as g5_kw_class_ws__mql_whitespace_class_g5
+  g5_kw_class_rule = g5_kw_class_kw g5_kw_class_ws g5_class_tail
+  g5_kw_struct_kw = ( "struct" / "union" ) as g5_kw_struct_kw__mql_keyword_struct_g5
+  g5_kw_struct_ws = ( 1*( ws ) ) as g5_kw_struct_ws__mql_whitespace_struct_g5
+  g5_kw_struct_rule = g5_kw_struct_kw g5_kw_struct_ws g5_class_tail
+  g5_kw_enum_kw = ( "enum" ) as g5_kw_enum_kw__mql_keyword_enum_g5
+  g5_kw_enum_ws = ( 1*( ws ) ) as g5_kw_enum_ws__mql_whitespace_enum_g5
+  g5_enum_kw_tok = ( "class" / "struct" ) as g5_enum_kw_tok__mql_keyword_enumk_g5 !( word )
+  g5_enum_loop_ws = ( 1*( ws ) ) as g5_enum_loop_ws__mql_whitespace_enum_g5l
+  g5_enum_loop = *( g5_enum_loop_ws / g5_enum_kw_tok )
+  g5_kw_enum_rule = g5_kw_enum_kw g5_kw_enum_ws [ g5_enum_loop g5_class_tail ]
+  g5_mql_kw = ( mql_alt_mql_kw !( word ) ) as g5_mql_kw__mql_keyword_mql_g5
+  g5_mql_ctype = ( mql_alt_mql_ctype !( word ) ) as g5_mql_ctype__mql_keyword_type_mql_g5
+  g5_mql_types = ( mql_alt_mql_types !( word ) ) as g5_mql_types__mql_name_function_mql_g5
+  g5_mql_const = ( mql_alt_mql_const !( word ) ) as g5_mql_const__mql_name_constant_mql_g5
+  g5_mql_color = ( [ "clr" ] mql_alt_mql_color !( word ) ) as g5_mql_color__mql_name_constant_mql_g5b
+  g5_kw_cpp = ( mql_alt_cpp_kw !( word ) ) as g5_kw_cpp__mql_keyword_cpp
+  g5_kw_namespace = ( "namespace" !( word ) ) as g5_kw_namespace__mql_keyword_ns
+  g5_kw_case = ( "case" !( word ) ) as g5_kw_case__mql_keyword_c
+  g5_kw_cfam = ( mql_alt_kw_cfam !( word ) ) as g5_kw_cfam__mql_keyword_f
+  g5_kw_reserved = ( mql_alt_kw_reserved !( word ) ) as g5_kw_reserved__mql_keyword_res
+  g5_kw_m128 = ( "__m" ( "128i" / "128d" / "128" / "64" ) !( word ) ) as g5_kw_m128__mql_keyword_m
+  g5_kw_ms = ( "__" mql_alt_kw_ms !( word ) ) as g5_kw_ms__mql_keyword_ms
+  g5_type_char = ( "char" ( "16_t" / "32_t" / "8_t" ) !( word ) ) as g5_type_char__mql_keyword_type_ct
+  g5_t1 = ( "__" mql_alt_t1 !( word ) ) as g5_t1__mql_keyword_reserved
+  g5_t2 = ( mql_alt_t2 !( word ) ) as g5_t2__mql_keyword_type
+  g5_builtin = ( mql_alt_builtin !( word ) ) as g5_builtin__mql_name_builtin
+  g5_typeset = ( mql_alt_typeset !( mql_ident_unit ) ) as g5_typeset__mql_typeset_name
+  g5_name = ( mql_ident ) as g5_name__mql_name
+  g5_hexpart = ( hexd *( [ %x27 ] hexd ) )
+  g5_decpart = ( digit *( [ %x27 ] digit ) )
+  g5_intsuffix_body = ( ( [ ( "u" / "U" ) ] ( "z" / "Z" ) ) / ( ( "z" / "Z" ) ( "u" / "U" ) ) / ( ( "u" / "U" ) [ ( "l" / "L" ) ] [ ( "l" / "L" ) ] ) / ( ( "l" / "L" ) [ ( "l" / "L" ) ] [ ( "u" / "U" ) ] ) )
+  g5_intsuffix = [ g5_intsuffix_body ]
+  g5_hexfloat_body = ( ( g5_hexpart "." g5_hexpart ) / ( "." g5_hexpart ) / g5_hexpart )
+  g5_tok_hexfloat = ( "0" ( "x" / "X" ) g5_hexfloat_body ( "p" / "P" ) [ ( "+" / "-" ) ] g5_hexpart [ ( "l" / "L" ) ] ) as g5_tok_hexfloat__mql_number_float
+  g5_decfloat_exp_body = ( ( g5_decpart "." g5_decpart ) / ( "." g5_decpart ) / g5_decpart )
+  g5_tok_decfloat_exp = ( [ "-" ] g5_decfloat_exp_body ( "e" / "E" ) [ ( "+" / "-" ) ] g5_decpart [ ( "f" / "F" / "l" / "L" ) ] ) as g5_tok_decfloat_exp__mql_number_float_e
+  g5_decfloat_a = ( [ "-" ] ( ( g5_decpart "." [ g5_decpart ] ) / ( "." g5_decpart ) ) [ ( "f" / "F" / "l" / "L" ) ] )
+  g5_decfloat_b = ( g5_decpart ( "f" / "F" / "l" / "L" ) )
+  g5_tok_decfloat = ( g5_decfloat_a / g5_decfloat_b ) as g5_tok_decfloat__mql_number_float_d
+  g5_tok_hexint = ( [ "-" ] "0" ( "x" / "X" ) g5_hexpart g5_intsuffix ) as g5_tok_hexint__mql_number_hex
+  g5_tok_binint = ( [ "-" ] "0" ( "b" / "B" ) %x30-31 *( [ %x27 ] %x30-31 ) g5_intsuffix ) as g5_tok_binint__mql_number_bin
+  g5_tok_octint = ( [ "-" ] "0" 1*( [ %x27 ] octd ) g5_intsuffix ) as g5_tok_octint__mql_number_oct
+  g5_tok_int = ( [ "-" ] g5_decpart g5_intsuffix ) as g5_tok_int__mql_number_integer
+  g5_ws = ( 1*( ws ) ) as g5_ws__mql_whitespace_g5
+  g5_cs = ( "//" mql_cs_rest ) as g5_cs__mql_comment_single_g5
+  g5_cm = ( "/" [ "\\" %x0A ] "*" *( mql_ml_char ) "*" [ "\\" %x0A ] "/" ) as g5_cm__mql_comment_multiline_g5
+  g5_operator = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) as g5_operator__mql_operator_g5
+  g5_punct = ( "(" / "[" / "]" / "," / "." ) as g5_punct__mql_punctuation_g5
+  g5_error = ( !( %x0A ) !( ")" ) !( ";" ) !( %x22 ) !( %x27 ) ANY ) as g5_error__mql_error_g5
+  g5_token = g5_ws / g5_cs / g5_cm / g5_mql_kw / g5_mql_ctype / g5_mql_types / g5_mql_const / g5_mql_color / g5_kw_class_rule / g5_kw_cpp / g5_kw_namespace / g5_kw_enum_rule / g5_kw_struct_rule / g5_kw_case / g5_kw_cfam / g5_kw_reserved / g5_kw_m128 / g5_kw_ms / g5_type_char / g5_t1 / g5_t2 / g5_tok_hexfloat / g5_tok_decfloat_exp / g5_tok_decfloat / g5_tok_hexint / g5_tok_binint / g5_tok_octint / g5_tok_int / g5_operator / g5_punct / g5_builtin / g5_typeset / g5_name / g5_error
+  g5_lparen = ( "(" ) as g5_lparen__mql_punctuation_g5_l
+  g5_rparen = ( ")" ) as g5_rparen__mql_punctuation_g5_r
+  mql_g5 = g5_lparen *( g5_token ) g5_rparen
+  # ---- G7 definition token set ----
+  g7d_class_ident = ( mql_ident ) as g7d_class_ident__mql_name_class_g7d
+  g7d_class_wsgt = [ ( 1*( ws ) ) as g7d_class_wsgt__mql_text_g7d ] &( ">" )
+  g7d_class_tail = [ g7d_class_ident / g7d_class_wsgt ]
+  g7d_kw_class_kw = ( "class" / "concept" / "typename" ) as g7d_kw_class_kw__mql_keyword_class_g7d
+  g7d_kw_class_ws = ( 1*( ws ) ) as g7d_kw_class_ws__mql_whitespace_class_g7d
+  g7d_kw_class_rule = g7d_kw_class_kw g7d_kw_class_ws g7d_class_tail
+  g7d_kw_struct_kw = ( "struct" / "union" ) as g7d_kw_struct_kw__mql_keyword_struct_g7d
+  g7d_kw_struct_ws = ( 1*( ws ) ) as g7d_kw_struct_ws__mql_whitespace_struct_g7d
+  g7d_kw_struct_rule = g7d_kw_struct_kw g7d_kw_struct_ws g7d_class_tail
+  g7d_kw_enum_kw = ( "enum" ) as g7d_kw_enum_kw__mql_keyword_enum_g7d
+  g7d_kw_enum_ws = ( 1*( ws ) ) as g7d_kw_enum_ws__mql_whitespace_enum_g7d
+  g7d_enum_kw_tok = ( "class" / "struct" ) as g7d_enum_kw_tok__mql_keyword_enumk_g7d !( word )
+  g7d_enum_loop_ws = ( 1*( ws ) ) as g7d_enum_loop_ws__mql_whitespace_enum_g7dl
+  g7d_enum_loop = *( g7d_enum_loop_ws / g7d_enum_kw_tok )
+  g7d_kw_enum_rule = g7d_kw_enum_kw g7d_kw_enum_ws [ g7d_enum_loop g7d_class_tail ]
+  g7d_mql_kw = ( mql_alt_mql_kw !( word ) ) as g7d_mql_kw__mql_keyword_mql_g7d
+  g7d_mql_ctype = ( mql_alt_mql_ctype !( word ) ) as g7d_mql_ctype__mql_keyword_type_mql_g7d
+  g7d_mql_types = ( mql_alt_mql_types !( word ) ) as g7d_mql_types__mql_name_function_mql_g7d
+  g7d_mql_const = ( mql_alt_mql_const !( word ) ) as g7d_mql_const__mql_name_constant_mql_g7d
+  g7d_mql_color = ( [ "clr" ] mql_alt_mql_color !( word ) ) as g7d_mql_color__mql_name_constant_mql_g7db
+  g7d_kw_cpp = ( mql_alt_cpp_kw !( word ) ) as g7d_kw_cpp__mql_keyword_cpp
+  g7d_kw_namespace = ( "namespace" !( word ) ) as g7d_kw_namespace__mql_keyword_ns
+  g7d_kw_case = ( "case" !( word ) ) as g7d_kw_case__mql_keyword_c
+  g7d_kw_cfam = ( mql_alt_kw_cfam !( word ) ) as g7d_kw_cfam__mql_keyword_f
+  g7d_kw_reserved = ( mql_alt_kw_reserved !( word ) ) as g7d_kw_reserved__mql_keyword_res
+  g7d_kw_m128 = ( "__m" ( "128i" / "128d" / "128" / "64" ) !( word ) ) as g7d_kw_m128__mql_keyword_m
+  g7d_kw_ms = ( "__" mql_alt_kw_ms !( word ) ) as g7d_kw_ms__mql_keyword_ms
+  g7d_type_char = ( "char" ( "16_t" / "32_t" / "8_t" ) !( word ) ) as g7d_type_char__mql_keyword_type_ct
+  g7d_t1 = ( "__" mql_alt_t1 !( word ) ) as g7d_t1__mql_keyword_reserved
+  g7d_t2 = ( mql_alt_t2 !( word ) ) as g7d_t2__mql_keyword_type
+  g7d_builtin = ( mql_alt_builtin !( word ) ) as g7d_builtin__mql_name_builtin
+  g7d_typeset = ( mql_alt_typeset !( mql_ident_unit ) ) as g7d_typeset__mql_typeset_name
+  g7d_name = ( mql_ident ) as g7d_name__mql_name
+  g7d_hexpart = ( hexd *( [ %x27 ] hexd ) )
+  g7d_decpart = ( digit *( [ %x27 ] digit ) )
+  g7d_intsuffix_body = ( ( [ ( "u" / "U" ) ] ( "z" / "Z" ) ) / ( ( "z" / "Z" ) ( "u" / "U" ) ) / ( ( "u" / "U" ) [ ( "l" / "L" ) ] [ ( "l" / "L" ) ] ) / ( ( "l" / "L" ) [ ( "l" / "L" ) ] [ ( "u" / "U" ) ] ) )
+  g7d_intsuffix = [ g7d_intsuffix_body ]
+  g7d_hexfloat_body = ( ( g7d_hexpart "." g7d_hexpart ) / ( "." g7d_hexpart ) / g7d_hexpart )
+  g7d_tok_hexfloat = ( "0" ( "x" / "X" ) g7d_hexfloat_body ( "p" / "P" ) [ ( "+" / "-" ) ] g7d_hexpart [ ( "l" / "L" ) ] ) as g7d_tok_hexfloat__mql_number_float
+  g7d_decfloat_exp_body = ( ( g7d_decpart "." g7d_decpart ) / ( "." g7d_decpart ) / g7d_decpart )
+  g7d_tok_decfloat_exp = ( [ "-" ] g7d_decfloat_exp_body ( "e" / "E" ) [ ( "+" / "-" ) ] g7d_decpart [ ( "f" / "F" / "l" / "L" ) ] ) as g7d_tok_decfloat_exp__mql_number_float_e
+  g7d_decfloat_a = ( [ "-" ] ( ( g7d_decpart "." [ g7d_decpart ] ) / ( "." g7d_decpart ) ) [ ( "f" / "F" / "l" / "L" ) ] )
+  g7d_decfloat_b = ( g7d_decpart ( "f" / "F" / "l" / "L" ) )
+  g7d_tok_decfloat = ( g7d_decfloat_a / g7d_decfloat_b ) as g7d_tok_decfloat__mql_number_float_d
+  g7d_tok_hexint = ( [ "-" ] "0" ( "x" / "X" ) g7d_hexpart g7d_intsuffix ) as g7d_tok_hexint__mql_number_hex
+  g7d_tok_binint = ( [ "-" ] "0" ( "b" / "B" ) %x30-31 *( [ %x27 ] %x30-31 ) g7d_intsuffix ) as g7d_tok_binint__mql_number_bin
+  g7d_tok_octint = ( [ "-" ] "0" 1*( [ %x27 ] octd ) g7d_intsuffix ) as g7d_tok_octint__mql_number_oct
+  g7d_tok_int = ( [ "-" ] g7d_decpart g7d_intsuffix ) as g7d_tok_int__mql_number_integer
+  g7d_ws = ( 1*( ws ) ) as g7d_ws__mql_whitespace_g7d
+  g7d_operator = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "-" ) as g7d_operator__mql_operator_g7d
+  g7d_punct = ( "(" / ")" / "[" / "]" / "," / "." / "}" ) as g7d_punct__mql_punctuation_g7d
+  g7d_error = ( !( %x0A ) !( ";" ) !( "{" ) !( "/" ) !( %x22 ) !( %x27 ) ANY ) as g7d_error__mql_error_g7d
+  g7d_token = g7d_ws / g7d_mql_kw / g7d_mql_ctype / g7d_mql_types / g7d_mql_const / g7d_mql_color / g7d_kw_class_rule / g7d_kw_cpp / g7d_kw_namespace / g7d_kw_enum_rule / g7d_kw_struct_rule / g7d_kw_case / g7d_kw_cfam / g7d_kw_reserved / g7d_kw_m128 / g7d_kw_ms / g7d_type_char / g7d_t1 / g7d_t2 / g7d_tok_hexfloat / g7d_tok_decfloat_exp / g7d_tok_decfloat / g7d_tok_hexint / g7d_tok_binint / g7d_tok_octint / g7d_tok_int / g7d_operator / g7d_punct / g7d_builtin / g7d_typeset / g7d_name / g7d_error
+  g7d_lbrace = ( "{" ) as g7d_lbrace__mql_punctuation_g7d_lb
+  mql_g7_def = *( g7d_token ) g7d_lbrace
+  # ---- G7 declaration token set ----
+  g7c_class_ident = ( mql_ident ) as g7c_class_ident__mql_name_class_g7c
+  g7c_class_wsgt = [ ( 1*( ws ) ) as g7c_class_wsgt__mql_text_g7c ] &( ">" )
+  g7c_class_tail = [ g7c_class_ident / g7c_class_wsgt ]
+  g7c_kw_class_kw = ( "class" / "concept" / "typename" ) as g7c_kw_class_kw__mql_keyword_class_g7c
+  g7c_kw_class_ws = ( 1*( ws ) ) as g7c_kw_class_ws__mql_whitespace_class_g7c
+  g7c_kw_class_rule = g7c_kw_class_kw g7c_kw_class_ws g7c_class_tail
+  g7c_kw_struct_kw = ( "struct" / "union" ) as g7c_kw_struct_kw__mql_keyword_struct_g7c
+  g7c_kw_struct_ws = ( 1*( ws ) ) as g7c_kw_struct_ws__mql_whitespace_struct_g7c
+  g7c_kw_struct_rule = g7c_kw_struct_kw g7c_kw_struct_ws g7c_class_tail
+  g7c_kw_enum_kw = ( "enum" ) as g7c_kw_enum_kw__mql_keyword_enum_g7c
+  g7c_kw_enum_ws = ( 1*( ws ) ) as g7c_kw_enum_ws__mql_whitespace_enum_g7c
+  g7c_enum_kw_tok = ( "class" / "struct" ) as g7c_enum_kw_tok__mql_keyword_enumk_g7c !( word )
+  g7c_enum_loop_ws = ( 1*( ws ) ) as g7c_enum_loop_ws__mql_whitespace_enum_g7cl
+  g7c_enum_loop = *( g7c_enum_loop_ws / g7c_enum_kw_tok )
+  g7c_kw_enum_rule = g7c_kw_enum_kw g7c_kw_enum_ws [ g7c_enum_loop g7c_class_tail ]
+  g7c_mql_kw = ( mql_alt_mql_kw !( word ) ) as g7c_mql_kw__mql_keyword_mql_g7c
+  g7c_mql_ctype = ( mql_alt_mql_ctype !( word ) ) as g7c_mql_ctype__mql_keyword_type_mql_g7c
+  g7c_mql_types = ( mql_alt_mql_types !( word ) ) as g7c_mql_types__mql_name_function_mql_g7c
+  g7c_mql_const = ( mql_alt_mql_const !( word ) ) as g7c_mql_const__mql_name_constant_mql_g7c
+  g7c_mql_color = ( [ "clr" ] mql_alt_mql_color !( word ) ) as g7c_mql_color__mql_name_constant_mql_g7cb
+  g7c_kw_cpp = ( mql_alt_cpp_kw !( word ) ) as g7c_kw_cpp__mql_keyword_cpp
+  g7c_kw_namespace = ( "namespace" !( word ) ) as g7c_kw_namespace__mql_keyword_ns
+  g7c_kw_case = ( "case" !( word ) ) as g7c_kw_case__mql_keyword_c
+  g7c_kw_cfam = ( mql_alt_kw_cfam !( word ) ) as g7c_kw_cfam__mql_keyword_f
+  g7c_kw_reserved = ( mql_alt_kw_reserved !( word ) ) as g7c_kw_reserved__mql_keyword_res
+  g7c_kw_m128 = ( "__m" ( "128i" / "128d" / "128" / "64" ) !( word ) ) as g7c_kw_m128__mql_keyword_m
+  g7c_kw_ms = ( "__" mql_alt_kw_ms !( word ) ) as g7c_kw_ms__mql_keyword_ms
+  g7c_type_char = ( "char" ( "16_t" / "32_t" / "8_t" ) !( word ) ) as g7c_type_char__mql_keyword_type_ct
+  g7c_t1 = ( "__" mql_alt_t1 !( word ) ) as g7c_t1__mql_keyword_reserved
+  g7c_t2 = ( mql_alt_t2 !( word ) ) as g7c_t2__mql_keyword_type
+  g7c_builtin = ( mql_alt_builtin !( word ) ) as g7c_builtin__mql_name_builtin
+  g7c_typeset = ( mql_alt_typeset !( mql_ident_unit ) ) as g7c_typeset__mql_typeset_name
+  g7c_name = ( mql_ident ) as g7c_name__mql_name
+  g7c_hexpart = ( hexd *( [ %x27 ] hexd ) )
+  g7c_decpart = ( digit *( [ %x27 ] digit ) )
+  g7c_intsuffix_body = ( ( [ ( "u" / "U" ) ] ( "z" / "Z" ) ) / ( ( "z" / "Z" ) ( "u" / "U" ) ) / ( ( "u" / "U" ) [ ( "l" / "L" ) ] [ ( "l" / "L" ) ] ) / ( ( "l" / "L" ) [ ( "l" / "L" ) ] [ ( "u" / "U" ) ] ) )
+  g7c_intsuffix = [ g7c_intsuffix_body ]
+  g7c_hexfloat_body = ( ( g7c_hexpart "." g7c_hexpart ) / ( "." g7c_hexpart ) / g7c_hexpart )
+  g7c_tok_hexfloat = ( "0" ( "x" / "X" ) g7c_hexfloat_body ( "p" / "P" ) [ ( "+" / "-" ) ] g7c_hexpart [ ( "l" / "L" ) ] ) as g7c_tok_hexfloat__mql_number_float
+  g7c_decfloat_exp_body = ( ( g7c_decpart "." g7c_decpart ) / ( "." g7c_decpart ) / g7c_decpart )
+  g7c_tok_decfloat_exp = ( [ "-" ] g7c_decfloat_exp_body ( "e" / "E" ) [ ( "+" / "-" ) ] g7c_decpart [ ( "f" / "F" / "l" / "L" ) ] ) as g7c_tok_decfloat_exp__mql_number_float_e
+  g7c_decfloat_a = ( [ "-" ] ( ( g7c_decpart "." [ g7c_decpart ] ) / ( "." g7c_decpart ) ) [ ( "f" / "F" / "l" / "L" ) ] )
+  g7c_decfloat_b = ( g7c_decpart ( "f" / "F" / "l" / "L" ) )
+  g7c_tok_decfloat = ( g7c_decfloat_a / g7c_decfloat_b ) as g7c_tok_decfloat__mql_number_float_d
+  g7c_tok_hexint = ( [ "-" ] "0" ( "x" / "X" ) g7c_hexpart g7c_intsuffix ) as g7c_tok_hexint__mql_number_hex
+  g7c_tok_binint = ( [ "-" ] "0" ( "b" / "B" ) %x30-31 *( [ %x27 ] %x30-31 ) g7c_intsuffix ) as g7c_tok_binint__mql_number_bin
+  g7c_tok_octint = ( [ "-" ] "0" 1*( [ %x27 ] octd ) g7c_intsuffix ) as g7c_tok_octint__mql_number_oct
+  g7c_tok_int = ( [ "-" ] g7c_decpart g7c_intsuffix ) as g7c_tok_int__mql_number_integer
+  g7c_ws = ( 1*( ws ) ) as g7c_ws__mql_whitespace_g7c
+  g7c_operator = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "-" ) as g7c_operator__mql_operator_g7c
+  g7c_punct = ( "(" / ")" / "[" / "]" / "," / "." / "{" / "}" ) as g7c_punct__mql_punctuation_g7c
+  g7c_error = ( !( %x0A ) !( ";" ) !( "/" ) !( %x22 ) !( %x27 ) ANY ) as g7c_error__mql_error_g7c
+  g7c_token = g7c_ws / g7c_mql_kw / g7c_mql_ctype / g7c_mql_types / g7c_mql_const / g7c_mql_color / g7c_kw_class_rule / g7c_kw_cpp / g7c_kw_namespace / g7c_kw_enum_rule / g7c_kw_struct_rule / g7c_kw_case / g7c_kw_cfam / g7c_kw_reserved / g7c_kw_m128 / g7c_kw_ms / g7c_type_char / g7c_t1 / g7c_t2 / g7c_tok_hexfloat / g7c_tok_decfloat_exp / g7c_tok_decfloat / g7c_tok_hexint / g7c_tok_binint / g7c_tok_octint / g7c_tok_int / g7c_operator / g7c_punct / g7c_builtin / g7c_typeset / g7c_name / g7c_error
+  g7c_semi = ( ";" ) as g7c_semi__mql_punctuation_g7c_s
+  mql_g7_decl = *( g7c_token ) g7c_semi
+
+  mql_func_def = mql_g1 mql_pc_a mql_func_name_span mql_pc_b mql_g5 mql_pc_c mql_g7_def mql_function_region
+  mql_func_decl = mql_g1 mql_pc_d mql_func_name_span mql_pc_e mql_g5 mql_pc_f mql_g7_decl
+
+  # ---- state: statement ----
+  mql_stmt_pop = ( ( "{" / ";" ) ) as mql_stmt_pop__mql_punctuation_stmt
+  mql_stmt_rbrace = ( "}" ) as mql_stmt_rbrace__mql_punctuation_rb
+  mql_stmt_error = ( !( %x0A ) ANY ) as mql_stmt_error__mql_error_stmt
+  mql_stmt_nonpop = mql_ws_item / mql_statements_item / mql_stmt_rbrace / mql_stmt_error
+  mql_stmt_region = *( mql_no_reset !( mql_stmt_pop ) mql_stmt_nonpop ) [ mql_no_reset mql_stmt_pop ]
+
+  # ---- state: function ----
+  mql_fn_semi = ( ";" ) as mql_fn_semi__mql_punctuation_semi
+  mql_fn_lbrace = ( "{" ) as mql_fn_lbrace__mql_punctuation_lb
+  mql_fn_lbrace_push = mql_fn_lbrace mql_function_region
+  mql_fn_pop = ( "}" ) as mql_fn_pop__mql_punctuation_fnpop
+  mql_fn_error = ( !( %x0A ) ANY ) as mql_fn_error__mql_error_fn
+  mql_fn_nonpop = mql_ws_item / mql_statements_item / mql_fn_semi / mql_fn_lbrace_push / mql_fn_error
+  mql_function_region = *( mql_no_reset !( mql_fn_pop ) mql_fn_nonpop ) [ mql_no_reset mql_fn_pop ]
+
+  # ---- state: classname ----
+  mql_classname_ident = ( mql_ident ) as mql_classname_ident__mql_name_class
+  mql_classname_wsgt = [ ( 1*( ws ) ) as mql_classname_wsgt__mql_text ] &( ">" )
+  mql_classname_push = mql_classname_ident / mql_classname_wsgt
+
+  # ---- state: case-value ----
+  mql_cv_pop = ( !< ":" ":" !( ":" ) ) as mql_cv_pop__mql_punctuation_cv
+  mql_cv_ident = ( mql_ident ) as mql_cv_ident__mql_name_constant
+  mql_cv_error = ( !( %x0A ) ANY ) as mql_cv_error__mql_error_cv
+  mql_cv_nonpop = mql_cv_ident / mql_ws_item / mql_statements_item / mql_cv_error
+  mql_casevalue_region = *( mql_no_reset !( mql_cv_pop ) mql_cv_nonpop ) [ mql_no_reset mql_cv_pop ]
+
+  # ---- state: namespace ----
+  mql_ns_pop = ( ( ";" / "{" ) as mql_ns_pop__mql_punctuation_ns set mql_reset = "1" )
+  mql_ns_inline = ( "inline" ) as mql_ns_inline__mql_keyword_reserved_inline !( word )
+  mql_ns_ident = ( mql_ident ) as mql_ns_ident__mql_name_namespace
+  mql_ns_rbrace = ( "}" ) as mql_ns_rbrace__mql_punctuation_nsrb
+  mql_ns_error = ( !( %x0A ) ANY ) as mql_ns_error__mql_error_ns
+  mql_ns_nonpop = mql_ns_inline / mql_ns_ident / mql_ws_item / mql_statements_item / mql_ns_rbrace / mql_ns_error
+  mql_namespace_region = *( mql_no_reset !( mql_ns_pop ) mql_ns_nonpop ) [ mql_no_reset mql_ns_pop ]
+
+  # ---- state: enumname ----
+  mql_enum_class_kw = ( "class" / "struct" ) as mql_enum_class_kw__mql_keyword_enumk !( word )
+  mql_enum_loop = *( mql_no_reset ( mql_ws_item / mql_enum_class_kw ) )
+  mql_enum_ident = ( mql_ident ) as mql_enum_ident__mql_name_class_enum
+  mql_enumname_push = mql_enum_loop [ ( mql_enum_ident / mql_classname_wsgt ) ]
+
+  # ---- root state ----
+  mql_root_item = mql_ws_item / st_keywords_item / mql_func_def / mql_func_decl / st_types_item / mql_stmt_region
+  document = ( set mql_reset = "0" ) *( mql_root_item set mql_reset = "0" )
+
+  entry main: document
+  test main {
+    accept "int OnTick() { double p = iClose(\"EURUSD\", PERIOD_H1, 0); Print(AccountBalance()); return 0; }\n"
+    accept "color c = clrRed; bool b = true;\n"
+    accept "#include <trade.mqh>\n"
+    accept "class Foo { int x; };\n"
+    accept ""
+  }
+}
+

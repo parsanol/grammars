@@ -1,0 +1,132 @@
+# Smali grammar for Semalume.
+# Port of Pygments 2.20.0 SmaliLexer (pygments/lexers/dalvik.py).
+#
+# Single RegexLexer root state; include order: comment, label, field, method,
+# class, directive, access-modifier, instruction, literal, punctuation, type,
+# whitespace. Python word-boundary (\b) checks in the field/method `(\$?\b)`
+# prefix, `<init>`/register rules are carried through a PARG state slot
+# (`sm_prev` = "W" when the previous character is a Unicode word character,
+# "B" otherwise; start of input is "B").
+grammar Smali version "1.0.0" edition 2 {
+  state sm_prev: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  lower = ( %x61-7A )
+  instr_char = ( %x41-5A / %x61-7A / %x30-39 / "/" / "-" )
+  type_char = ( %x5A / %x42 / %x53 / %x43 / %x49 / %x4A / %x46 / %x44 / %x56 / %x5B )
+
+  sm_prev_b = ( eq sm_prev = "B" )
+  sm_prev_w = ( eq sm_prev = "W" )
+
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # comment: #.*?\n
+  sm_comment_tok = ( "#" *( !( %x0A ) ANY ) %x0A ) as sm_comment_tok set sm_prev = "B"
+
+  # label: :\w+
+  sm_label_tok = ( ":" 1*( word ) ) as sm_label_tok set sm_prev = "W"
+
+  # field: (\$?\b)([\w$]*)(:)
+  sm_field_dollar_tok = ( "$" &( word ) ) as sm_field_dollar_tok
+  sm_field_var_a_tok = ( 1*( word / "$" ) ) as sm_field_var_a_tok
+  sm_field_colon_a_tok = ( ":" ) as sm_field_colon_a_tok
+  sm_field_a = sm_field_dollar_tok sm_field_var_a_tok sm_field_colon_a_tok
+
+  sm_field_var_b_tok = ( "$" &( !( word ) ) *( word / "$" ) ) as sm_field_var_b_tok
+  sm_field_colon_b_tok = ( ":" ) as sm_field_colon_b_tok
+  sm_field_b = sm_prev_w sm_field_var_b_tok sm_field_colon_b_tok
+
+  sm_field_var_c_tok = ( &( word ) 1*( word / "$" ) ) as sm_field_var_c_tok
+  sm_field_colon_c_tok = ( ":" ) as sm_field_colon_c_tok
+  sm_field_c = sm_prev_b sm_field_var_c_tok sm_field_colon_c_tok
+
+  sm_field_step = ( sm_field_a / sm_field_b / sm_field_c ) ( set sm_prev = "B" )
+
+  # method: <(cl)?init> ; (\$?\b)([\w$]*)(\()
+  sm_method_init_tok = ( "<" [ "cl" ] "init>" ) as sm_method_init_tok
+  sm_method_dollar_tok = ( "$" &( word ) ) as sm_method_dollar_tok
+  sm_method_fn_a_tok = ( 1*( word / "$" ) ) as sm_method_fn_a_tok
+  sm_method_open_a_tok = ( "(" ) as sm_method_open_a_tok
+  sm_method_a = sm_method_dollar_tok sm_method_fn_a_tok sm_method_open_a_tok
+
+  sm_method_fn_b_tok = ( "$" &( !( word ) ) *( word / "$" ) ) as sm_method_fn_b_tok
+  sm_method_open_b_tok = ( "(" ) as sm_method_open_b_tok
+  sm_method_b = sm_prev_w sm_method_fn_b_tok sm_method_open_b_tok
+
+  sm_method_fn_c_tok = ( &( word ) 1*( word / "$" ) ) as sm_method_fn_c_tok
+  sm_method_open_c_tok = ( "(" ) as sm_method_open_c_tok
+  sm_method_c = sm_prev_b sm_method_fn_c_tok sm_method_open_c_tok
+
+  sm_method_step = ( sm_method_init_tok / sm_method_a / sm_method_b / sm_method_c ) ( set sm_prev = "B" )
+
+  # class: (L)((?:[\w$]+/)*)([\w$]+)(;)
+  sm_class_l_tok = ( "L" ) as sm_class_l_tok
+  sm_class_seg = ( 1*( word / "$" ) "/" )
+  sm_class_prefix_tok = ( 1*( sm_class_seg ) ) as sm_class_prefix_tok
+  sm_class_name_tok = ( 1*( word / "$" ) ) as sm_class_name_tok
+  sm_class_semi_tok = ( ";" ) as sm_class_semi_tok
+  sm_class_step = sm_class_l_tok [ sm_class_prefix_tok ] sm_class_name_tok sm_class_semi_tok ( set sm_prev = "B" )
+
+  # directives (line anchored)
+  sm_dir_spaces1_tok = ( 1*( " " / %x09 ) ) as sm_dir_spaces1_tok
+  sm_dir1_kw_tok = ( "." ( "class" / "super" / "implements" / "field" / "subannotation" / "annotation" / "enum" / "method" / "registers" / "locals" / "array-data" / "packed-switch" / "sparse-switch" / "catchall" / "catch" / "line" / "parameter" / "local" / "prologue" / "epilogue" / "source" ) ) as sm_dir1_kw_tok
+  sm_dir1_step = line_start [ sm_dir_spaces1_tok ] sm_dir1_kw_tok ( set sm_prev = "W" )
+
+  sm_dir_spaces2_tok = ( 1*( " " / %x09 ) ) as sm_dir_spaces2_tok
+  sm_dir2_end_tok = ( ".end" ) as sm_dir2_end_tok
+  sm_dir2_space_tok = ( " " ) as sm_dir2_space_tok
+  sm_dir2_kw_tok = ( "field" / "subannotation" / "annotation" / "method" / "array-data" / "packed-switch" / "sparse-switch" / "parameter" / "local" ) as sm_dir2_kw_tok
+  sm_dir2_step = line_start [ sm_dir_spaces2_tok ] sm_dir2_end_tok sm_dir2_space_tok sm_dir2_kw_tok ( set sm_prev = "W" )
+
+  sm_dir_spaces3_tok = ( 1*( " " / %x09 ) ) as sm_dir_spaces3_tok
+  sm_dir3_restart_tok = ( ".restart" ) as sm_dir3_restart_tok
+  sm_dir3_space_tok = ( " " ) as sm_dir3_space_tok
+  sm_dir3_local_tok = ( "local" ) as sm_dir3_local_tok
+  sm_dir3_step = line_start [ sm_dir_spaces3_tok ] sm_dir3_restart_tok sm_dir3_space_tok sm_dir3_local_tok ( set sm_prev = "W" )
+
+  # access modifiers (no word boundaries)
+  sm_access_tok = ( "public" / "private" / "protected" / "static" / "final" / "synchronized" / "bridge" / "varargs" / "native" / "abstract" / "strictfp" / "synthetic" / "constructor" / "declared-synchronized" / "interface" / "enum" / "annotation" / "volatile" / "transient" ) as sm_access_tok set sm_prev = "W"
+
+  # instruction: registers \b[vp]\d+\b
+  sm_register_tok = ( sm_prev_b ( "v" / "p" ) 1*( digit ) !( word ) ) as sm_register_tok set sm_prev = "W"
+
+  # instruction: (\b[a-z][A-Za-z0-9/-]+)(\s+)
+  sm_instr2_text_tok = ( sm_prev_b lower 1*( instr_char ) ) as sm_instr2_text_tok
+  sm_instr2_ws_tok = ( 1*( ws ) ) as sm_instr2_ws_tok
+  sm_instr2_step = sm_instr2_text_tok sm_instr2_ws_tok ( set sm_prev = "B" )
+
+  # literals: string (greedy to last quote on line), hex, float, integer
+  sm_dq_tail = ( ( !( %x0A ) ANY sm_dq_tail ) / %x22 )
+  sm_string_tok = ( %x22 sm_dq_tail ) as sm_string_tok set sm_prev = "B"
+  sm_hex_tok = ( "0x" 1*( hexd ) [ "t" ] ) as sm_hex_tok set sm_prev = "W"
+  sm_float_tok = ( *( %x30-39 ) "." 1*( %x30-39 ) [ ( "e" / "E" ) 1*( %x30-39 ) ] [ ( "f" / "d" ) ] ) as sm_float_tok set sm_prev = "W"
+  sm_int_tok = ( 1*( %x30-39 ) [ "L" ] ) as sm_int_tok set sm_prev = "W"
+
+  # punctuation: -> and [{},():=.-]
+  sm_punct_tok = ( "->" / "{" / "}" / "," / "(" / ")" / ":" / "=" / "." / "-" ) as sm_punct_tok set sm_prev = "B"
+
+  # type: [ZBSCIJFDV\[]+ (slot by final character class)
+  sm_type_w_step = ( 1*( type_char ) ) as sm_type_w_tok &< %x41-5A set sm_prev = "W"
+  sm_type_b_step = ( 1*( type_char ) ) as sm_type_b_tok &< %x5B set sm_prev = "B"
+
+  # whitespace: newline rule precedes \s+ (matters for line-start directives)
+  sm_nl_tok = ( %x0A ) as sm_nl_tok set sm_prev = "B"
+  sm_ws_tok = ( 1*( ws ) ) as sm_ws_tok set sm_prev = "B"
+
+  # fallback errors (slot by character class)
+  sm_error_w_tok = ( &( word ) ANY ) as sm_error_w_tok set sm_prev = "W"
+  sm_error_b_tok = ( !( word ) ANY ) as sm_error_b_tok set sm_prev = "B"
+
+  root_item = sm_comment_tok / sm_label_tok / sm_field_step / sm_method_step / sm_class_step / sm_dir1_step / sm_dir2_step / sm_dir3_step / sm_access_tok / sm_register_tok / sm_instr2_step / sm_string_tok / sm_hex_tok / sm_float_tok / sm_int_tok / sm_punct_tok / sm_type_w_step / sm_type_b_step / sm_nl_tok / sm_ws_tok / sm_error_w_tok / sm_error_b_tok
+  document = ( set sm_prev = "B" ) *( root_item )
+
+  entry main: document
+  test main {
+    accept ".class public Lcom/foo/Bar;\n  .method public foo()V\n"
+    accept "iget v0, Lfoo;->field:I\n"
+    accept "move v0, v1\n"
+    accept ""
+  }
+}

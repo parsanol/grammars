@@ -1,0 +1,78 @@
+# Relax-NG Compact grammar for Semalume.
+# Port of Pygments 2.20.0 RNCCompactLexer (pygments/lexers/rnc.py).
+#
+# States root / variable / maybe_xsdattributes / xsdattributes are modeled
+# as recursive regions. RegexLexer MULTILINE semantics: '.' excludes LF, '$'
+# matches before LF or at end, '\b' is the Unicode word boundary.
+# In xsdattributes the upstream `"[^"]*"` String.Double rule is shadowed by
+# the preceding `[^ =}]` Name.Attribute rule (each such char, including '"',
+# matches the earlier character-class rule), so it is omitted here.
+
+grammar RngCompact version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  # ---- root state ----
+  nc_keyword_namespace = ( "namespace" !( word ) ) as nc_keyword_namespace
+  nc_keyword_decl = ( ( "default" / "datatypes" ) !( word ) ) as nc_keyword_decl
+  nc_comment_preproc = ( "##" *( !( %x0A ) ANY ) ) as nc_comment_preproc
+  nc_comment_single = ( "#" *( !( %x0A ) ANY ) ) as nc_comment_single
+  nc_string_double = ( %x22 *( !( %x22 ) ANY ) %x22 ) as nc_string_double
+
+  # (?:element|attribute|mixed)\b -> Keyword.Declaration, push variable
+  nc_keyword_var = ( ( "element" / "attribute" / "mixed" ) !( word ) ) as nc_keyword_var
+  # variable state: [^{]+ -> Name.Variable; \{ -> Punctuation, pop
+  nc_var_body = ( 1*( !( "{" ) ANY ) ) as nc_var_name
+  nc_punct_open = ( "{" ) as nc_punct_open
+  nc_variable_region = [ nc_var_body ] [ nc_punct_open ]
+
+  # (text\b|xsd:[^ ]+) -> Keyword.Type, push maybe_xsdattributes
+  nc_keyword_type = ( ( "text" !( word ) ) / ( "xsd:" 1*( !( " " ) ANY ) ) ) as nc_keyword_type
+
+  # maybe_xsdattributes state:
+  #   \{ Punctuation push xsdattributes
+  #   \} Punctuation pop
+  #   . Text
+  #   unmatched newline fallback -> Whitespace, state stack reset to root
+  nc_punct_open_m = ( "{" ) as nc_punct_open_m
+  nc_punct_close_m = ( "}" ) as nc_punct_close_m
+  nc_text_m = ( !( "}" / "{" / %x0A ) ANY ) as nc_text_m
+  nc_ws_m = ( %x0A ) as nc_ws_m
+
+  # xsdattributes state:
+  #   [^ =}] Name.Attribute (one character)
+  #   = Operator
+  #   "[^"]*" String.Double  (unreachable: shadowed by [^ =}])
+  #   \} Punctuation pop
+  #   . Text
+  nc_name_attribute = ( !( " " / "=" / "}" ) ANY ) as nc_name_attribute
+  nc_operator_eq = ( "=" ) as nc_operator_eq
+  nc_text_x = ( " " ) as nc_text_x
+  nc_punct_close_x = ( "}" ) as nc_punct_close_x
+  nc_xsd_region = *( nc_name_attribute / nc_operator_eq / nc_text_x ) [ nc_punct_close_x ]
+
+  nc_maybe_item = ( nc_punct_open_m nc_xsd_region ) / nc_text_m
+  nc_maybe_region = *( nc_maybe_item ) [ nc_punct_close_m / nc_ws_m ]
+
+  nc_kw_var_construct = nc_keyword_var nc_variable_region
+  nc_kw_type_construct = nc_keyword_type nc_maybe_region
+
+  # [,?&*=|~]|>> -> Operator
+  nc_operator = ( ( "," / "?" / "&" / "*" / "=" / "|" / "~" ) / ">>" ) as nc_operator
+  # [(){}] -> Punctuation
+  nc_punct = ( "(" / ")" / "{" / "}" ) as nc_punct
+  # . -> Text
+  nc_text = ( !( %x0A ) ANY ) as nc_text
+  # unmatched newline fallback -> Whitespace (root state stays root)
+  nc_whitespace = ( %x0A ) as nc_whitespace
+
+  root_item = nc_keyword_namespace / nc_keyword_decl / nc_comment_preproc / nc_comment_single / nc_string_double / nc_kw_var_construct / nc_kw_type_construct / nc_operator / nc_punct / nc_text / nc_whitespace
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "namespace foo = \"urn:x\"\n# comment\n## preproc\nelement bar { attribute baz { text } }\n"
+    accept "start = element x { text }\ndatatype = xsd:string { minLength = \"1\" }\n"
+    accept ""
+  }
+}

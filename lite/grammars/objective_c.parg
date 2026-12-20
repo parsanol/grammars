@@ -1,0 +1,329 @@
+# Objective-C programming language grammar for Semalume.
+# Port of Rouge::Lexers::ObjectiveC (Rouge 5.1.0), inheriting Rouge::Lexers::C.
+grammar ObjectiveC version "1.0.0" edition 2 {
+  ws_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  nl = %x0A
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_start = ( %x41-5A / %x5F / %x61-7A )
+  id_raw = ( id_start *( ascii_word ) )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  bol_guard = ( !< ANY / &< %x0A )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = ( %x30-37 )
+
+  ## Whitespace, line breaks, comments.
+  spacing = ( 1*( %x20 / %x09 / %x0D ) ) as spacing
+  line_continuation = ( "\\" nl ) as line_continuation
+  newline = ( 1*( nl ) ) as newline
+  line_comment = ( "//" *( !( nl ) ANY ) ) as line_comment
+  block_comment_raw = ( "/" [ ( "\\" nl ) ] "*" *( !( "*" [ ( "\\" nl ) ] "/" ) ANY ) "*" [ ( "\\" nl ) ] "/" )
+  block_comment = ( block_comment_raw ) as block_comment
+  error_fv = ( %x0B / %x0C ) as error_fv
+  error_char = ( ANY ) as error_char
+  inline_ws_item = spacing / line_continuation / block_comment
+
+  ## Preprocessor macro state.
+  macro_hash = ( "#" ) as macro_hash
+  macro_include_kw = ( "include" ) as macro_include_kw
+  macro_include_ws = ( 1*( ws_all ) ) as macro_include_ws
+  macro_angle_file = ( "<" 1*( !( ">" ) ANY ) ">" ) as macro_preproc_file_angle
+  macro_quote_file = ( %x22 1*( !( %x22 ) ANY ) %x22 ) as macro_preproc_file_quote
+  macro_include_rest = ( 1*( !( nl ) ANY ) ) as macro_include_rest
+  macro_include_angle = macro_include_kw [ macro_include_ws ] macro_angle_file [ macro_include_rest ]
+  macro_include_quote = macro_include_kw [ macro_include_ws ] macro_quote_file [ macro_include_rest ]
+  macro_include = macro_include_angle / macro_include_quote
+  macro_preproc_run = ( 1*( !( "/" / nl / "\\" ) ANY ) ) as macro_preproc_run
+  macro_escape = ( "\\" ANY ) as macro_escape
+  macro_slash = ( "/" ) as macro_slash
+  macro_newline = ( nl ) as macro_newline
+  macro_error = ( !( nl ) ANY ) as macro_error
+  macro_item = macro_include / macro_preproc_run / macro_escape / block_comment / macro_slash / macro_error
+  macro_body = *( macro_item ) [ macro_newline ]
+  macro_push = macro_hash macro_body
+
+  ## #if 0 skipped-block state.
+  if0_nested_raw = ( bol_guard *( ws_all ) "#if" )
+  if0_else_raw = ( bol_guard *( ws_all ) "#" *( ws_all ) "el" ( "se" / "if" ) )
+  unescaped_nl = ( !< %x5C nl )
+  if0_endif_tail = ( *( !( unescaped_nl ) ANY ) unescaped_nl )
+  if0_endif_raw = ( bol_guard *( ws_all ) "#" *( ws_all ) "endif" !( boundary_char ) if0_endif_tail )
+  if0_line_raw = ( *( !( nl ) ANY ) nl )
+  if0_pop_raw = ( if0_else_raw / if0_endif_raw )
+  comment_if0_start = ( "#if" ws_all "0" ) as comment_if0_start
+  comment_if0_nested = ( if0_nested_raw ) as comment_if0_nested
+  comment_if0_else = ( if0_else_raw ) as comment_if0_else
+  comment_if0_endif = ( if0_endif_raw ) as comment_if0_endif
+  comment_if0_line = ( !( if0_pop_raw ) if0_line_raw ) as comment_if0_line
+  if0_error = ( !( if0_pop_raw ) ANY ) as if0_error
+  if0_pop = comment_if0_else / comment_if0_endif
+  if0_body = *( if0_nested_push / comment_if0_line / if0_error ) [ if0_pop ]
+  if0_nested_push = comment_if0_nested if0_body
+  if0_start_push = comment_if0_start if0_body
+
+  ## Labels.
+  label = ( id_raw ":" !( ":" ) ) as label
+
+  ## Character literals and strings (C base).
+  char_prefix = [ ( %i"u8" / %i"u" / %i"l" ) ]
+  char_any_closed = ( "\\" !( nl ) ANY %x27 )
+  char_oct3_closed = ( "\\" oct_digit oct_digit oct_digit %x27 )
+  char_oct2_closed = ( "\\" oct_digit oct_digit %x27 )
+  char_oct1_closed = ( "\\" oct_digit %x27 )
+  char_hex2_closed = ( "\\" ( "x" / "X" ) hex_digit hex_digit %x27 )
+  char_hex1_closed = ( "\\" ( "x" / "X" ) hex_digit %x27 )
+  char_plain_closed = ( !( "\\" / %x27 / nl ) ANY %x27 )
+  char_lit = ( char_prefix %x27 ( char_any_closed / char_oct3_closed / char_oct2_closed / char_oct1_closed / char_hex2_closed / char_hex1_closed / char_plain_closed ) ) as char_lit
+
+  string_open = ( [ ( "u8" / "u" / "U" / "L" ) ] %x22 ) as string_open
+  string_escape = ( "\\" ( ( %x5C / %x61 / %x62 / %x66 / %x6E / %x72 / %x74 / %x76 / %x22 / %x27 ) / ( "x" hex_digit hex_digit [ hex_digit [ hex_digit ] ] ) / ( oct_digit [ oct_digit [ oct_digit ] ] ) ) ) as string_escape
+  string_text = ( 1*( !( "\\" / %x22 / nl ) ANY ) ) as string_text
+  string_cont = ( "\\" nl ) as string_cont
+  string_backslash = ( "\\" ) as string_backslash
+  string_newline = ( nl ) as string_newline
+  string_close = ( %x22 ) as string_close
+  string_inner = string_escape / string_text / string_cont / string_backslash / string_newline
+  string_state = *( string_inner ) [ string_close ]
+  string_open_with_state = string_open string_state
+
+  ## C numeric and operator rules inherited from Rouge::Lexers::C.
+  float_num = ( ( ( 1*( digit ) "." *( digit ) ) / ( [ "." ] 1*( digit ) ) ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as float_num
+  hex_num = ( "0" ( "x" / "X" ) 1*( hex_digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as hex_num
+  oct_num = ( "0" 1*( oct_digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as oct_num
+  int_num = ( 1*( digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as int_num
+  error_comment_close = ( "*" "/" ) as error_comment_close
+  operator = ( ( %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x2B / %x3D / %x7C / %x3A / %x3F / %x3C / %x3E / %x2F / %x2D ) ) as operator
+  punctuation = ( ( %x28 / %x29 / %x5B / %x5D / %x2C / %x2E / %x3B ) ) as punctuation
+  sig_punctuation = ( ( %x28 / %x29 / %x5B / %x5D / %x2C / %x2E ) ) as sig_punctuation
+
+  ## C keyword tables (ObjectiveC does not extend the C keyword sets).
+  case_keyword = ( !< WORD "case" !( boundary_char ) ) as case_keyword
+  builtin_word = ( ( "true" / "false" / "NULL" / "nullptr" ) !( boundary_char ) ) as builtin_word
+  keyword_core = ( "_Static_assert" / "_Thread_local" / "static_assert" / "typeof_unqual" / "_Imaginary" / "_Noreturn" / "constexpr" / "_Alignas" / "_Alignof" / "_Generic" / "continue" / "register" / "volatile" / "_Atomic" / "alignas" / "alignof" / "default" / "typedef" / "extern" / "return" / "sizeof" / "static" / "struct" / "switch" / "typeof" / "break" / "const" / "union" / "while" / "auto" / "case" / "else" / "enum" / "goto" / "for" / "do" / "if" )
+  keyword_word = ( keyword_core !( ascii_word ) ) as keyword_word
+  keyword_type_core = ( "uint_least16_t" / "uint_least32_t" / "uint_least64_t" / "int_least16_t" / "int_least32_t" / "int_least64_t" / "uint_fast16_t" / "uint_fast32_t" / "uint_fast64_t" / "uint_least8_t" / "int_fast16_t" / "int_fast32_t" / "int_fast64_t" / "int_least8_t" / "sig_atomic_t" / "uint_fast8_t" / "_Decimal128" / "int_fast8_t" / "_Decimal32" / "_Decimal64" / "mbstate_t" / "nullptr_t" / "ptrdiff_t" / "uintmax_t" / "uintptr_t" / "wctrans_t" / "_Complex" / "char16_t" / "char32_t" / "intmax_t" / "intptr_t" / "uint16_t" / "uint32_t" / "uint64_t" / "unsigned" / "wctype_t" / "_BitInt" / "clock_t" / "int16_t" / "int32_t" / "int64_t" / "jmp_buf" / "ssize_t" / "uint8_t" / "va_list" / "wchar_t" / "double" / "fpos_t" / "int8_t" / "ldiv_t" / "signed" / "size_t" / "time_t" / "wint_t" / "_Bool" / "div_t" / "float" / "off_t" / "short" / "FILE" / "bool" / "char" / "long" / "void" / "DIR" / "int" )
+  keyword_type_word = ( keyword_type_core !( ascii_word ) ) as keyword_type_word
+  reserved_core = ( "thread_local" / "__declspec" / "__fastcall" / "__restrict" / "__typename" / "__finally" / "__stdcall" / "_restrict" / "_typename" / "__except" / "__inline" / "__thread" / "restrict" / "typename" / "__based" / "__cdecl" / "__int16" / "__int32" / "__int61" / "__leave" / "__naked" / "_inline" / "_thread" / "__int8" / "_naked" / "inline" / "thread" / "__asm" / "__try" / "naked" )
+  reserved_word = ( reserved_core !( ascii_word ) ) as reserved_word
+  ident = ( id_raw ) as ident
+
+  ## Objective-C helpers.
+  objc_ws_s = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  objc_id_start = ( %x41-5A / %x61-7A / "$" / "_" )
+  objc_id = ( objc_id_start *( %x30-39 / %x41-5A / %x61-7A / "$" / "_" ) )
+  objc_alnum_char = ( %p{L} / %p{N} )
+
+  objc_ws_pair_a = ( 1*( objc_ws_s ) ) as objc_ws_pair_a
+  objc_ws_pair_b = ( 1*( objc_ws_s ) ) as objc_ws_pair_b
+  objc_ws_paren_a = ( 1*( objc_ws_s ) ) as objc_ws_paren_a
+  objc_ws_paren_b = ( 1*( objc_ws_s ) ) as objc_ws_paren_b
+  objc_ws_paren_c = ( 1*( objc_ws_s ) ) as objc_ws_paren_c
+  objc_ws_fwd_a = ( 1*( objc_ws_s ) ) as objc_ws_fwd_a
+  objc_ws_fwd_b = ( 1*( objc_ws_s ) ) as objc_ws_fwd_b
+  objc_ws_fwd_c = ( 1*( objc_ws_s ) ) as objc_ws_fwd_c
+  objc_ws_sel = ( 1*( objc_ws_s ) ) as objc_ws_sel
+  objc_ws_sel_close = ( 1*( objc_ws_s ) ) as objc_ws_sel_close
+  objc_ws_mwa_sel = ( 1*( objc_ws_s ) ) as objc_ws_mwa_sel
+  objc_ws_method_sel = ( 1*( objc_ws_s ) ) as objc_ws_method_sel
+  objc_method_ws_m2 = ( 1*( objc_ws_s ) ) as objc_method_ws_m2
+  objc_method_ws_m4 = ( 1*( objc_ws_s ) ) as objc_method_ws_m4
+  objc_method_ws_cap = ( 1*( objc_ws_s ) ) as objc_method_ws_cap
+
+  objc_punct_colon = ( ":" ) as objc_punct_colon
+  objc_punct_colon_mwa = ( ":" ) as objc_punct_colon_mwa
+  objc_punct_colon_ternary = ( ":" ) as objc_punct_colon_ternary
+  objc_punct_colon_case = ( ":" ) as objc_punct_colon_case
+  objc_punct_colon_classname = ( ":" ) as objc_punct_colon_classname
+  objc_punct_colon_method = ( ":" ) as objc_punct_colon_method
+  objc_punct_comma = ( "," ) as objc_punct_comma
+  objc_punct_lparen = ( "(" ) as objc_punct_lparen
+  objc_punct_rparen = ( ")" ) as objc_punct_rparen
+  objc_punct_lbracket = ( "[" ) as objc_punct_lbracket
+  objc_punct_rbracket_sel = ( "]" ) as objc_punct_rbracket_sel
+  objc_punct_rbracket_msg = ( "]" ) as objc_punct_rbracket_msg
+  objc_punct_rbracket_array = ( "]" ) as objc_punct_rbracket_array
+  objc_punct_lbrace_msg = ( "{" ) as objc_punct_lbrace_msg
+  objc_punct_rbrace_dict = ( "}" ) as objc_punct_rbrace_dict
+  objc_punct_semicolon = ( ";" ) as objc_punct_semicolon
+  objc_punct_dots = ( "..." ) as objc_punct_dots
+  objc_punct_question = ( "?" ) as objc_punct_question
+  objc_punct_at_lbracket = ( "@[" ) as objc_punct_at_lbracket
+  objc_punct_at_lbrace = ( "@{" ) as objc_punct_at_lbrace
+  objc_punct_type_lparen = ( "(" ) as objc_punct_type_lparen
+  objc_punct_type_close_ws = ( ")" &( *( objc_ws_s ) objc_id_start ) ) as objc_punct_type_close_ws
+  objc_punct_type_close_direct = ( ")" &( objc_id_start ) ) as objc_punct_type_close_direct
+
+  ## Objective-C strings, characters and @-numbers.
+  objc_string_open = ( "@" %x22 ) as string_open
+  objc_string = objc_string_open string_state
+  objc_char_oct = ( "\\" 1*3( oct_digit ) )
+  objc_char_hex = ( "\\" "x" 1*2( hex_digit ) )
+  objc_char_esc_any = ( "\\" !( nl ) ANY )
+  objc_char_plain_quoted = ( !( "\\" / %x27 / nl ) ANY %x27 )
+  objc_char_lit = ( "@" %x27 ( objc_char_oct / objc_char_hex / objc_char_esc_any / objc_char_plain_quoted ) ) as char_lit
+  objc_f_dot = ( ( 1*( digit ) "." *( digit ) ) / ( "." 1*( digit ) ) )
+  objc_f_tail = [ ( "f" / "F" ) ]
+  objc_float_exp = ( "@" ( objc_f_dot / ( 1*( digit ) ) ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) [ ( "l" / "L" ) ] ) as objc_num_float
+  objc_float_f = ( "@" ( ( objc_f_dot objc_f_tail ) / ( 1*( digit ) ( "f" / "F" ) objc_f_tail ) ) ) as objc_num_float
+  objc_num_hex = ( "@" "0" "x" 1*( hex_digit ) [ ( "l" / "L" ) ] ) as objc_num_hex
+  objc_num_oct = ( "@" "0" 1*( oct_digit ) [ ( "l" / "L" ) ] ) as objc_num_oct
+  objc_num_int = ( "@" 1*( digit ) [ "l" ] ) as objc_num_integer
+
+  ## Objective-C @-keywords, @-builtins and identifier builtins.
+  objc_in_kw = ( !< WORD "in" !( boundary_char ) ) as keyword_word
+  objc_class_decl_kw = ( "@" ( "interface" / "implementation" ) !( boundary_char ) ) as keyword_word
+  objc_class_fwd_kw = ( "@" ( "class" / "protocol" ) !( boundary_char ) ) as keyword_word
+  objc_at_kw_word = ( ( "autoreleasepool" / "implementation" / "interface" / "synchronized" / "synthesize" / "selector" / "property" / "optional" / "protected" / "private" / "public" / "dynamic" / "finally" / "import" / "encode" / "catch" / "throw" / "end" / "try" ) !( objc_alnum_char ) )
+  objc_at_kw = ( "@" objc_at_kw_word ) as keyword_word
+  objc_at_builtin_word = ( ( "true" / "false" / "YES" / "NO" ) !( objc_alnum_char ) )
+  objc_at_builtin = ( "@" objc_at_builtin_word ) as builtin_word
+  objc_at_error = ( "@" 1*( objc_alnum_char ) ) as objc_at_error
+  objc_builtin_word = ( ( "YES" / "NO" / "nil" ) !( boundary_char ) ) as builtin_word
+
+  ## Common token captures.
+  objc_semicolon_error = ( ";" ) as objc_message_error
+  objc_error_char = ( ANY ) as objc_error_char
+  objc_fn_name = ( objc_id ) as objc_function_name
+  objc_mwa_fn_name = ( objc_id ) as objc_mwa_function_name
+  objc_fwd_class_comma = ( objc_id ) as objc_fwd_class_comma
+  objc_class_name_tok = ( objc_id ) as objc_class_name
+  objc_class_name_b = ( objc_id ) as objc_class_name_b
+  objc_label_name_tok = ( objc_id ) as objc_label_name
+  objc_variable_name_tok = ( objc_id ) as objc_variable_name
+  brace_open_token = ( "{" ) as punctuation_open
+  brace_close_token = ( "}" ) as punctuation_close
+  brace_open_block = brace_open_token function_state
+
+  ## :classname state (after @interface/@implementation).
+  objc_classname_ws_item = newline_bol / line_comment_bol / inline_ws_item
+  objc_classname_pair = objc_class_name_tok [ objc_ws_pair_a ] objc_punct_colon_classname [ objc_ws_pair_b ] objc_class_name_b
+  objc_classname_paren = objc_class_name_tok [ objc_ws_paren_a ] objc_punct_lparen [ objc_ws_paren_b ] objc_label_name_tok [ objc_ws_paren_c ] objc_punct_rparen
+  objc_classname_single = objc_class_name_tok
+  objc_classname_term = objc_classname_pair / objc_classname_paren / objc_classname_single
+  objc_classname_state = *( !( objc_classname_term ) ( objc_classname_ws_item / objc_error_char ) ) [ objc_classname_term ]
+  objc_class_decl_push = objc_class_decl_kw objc_classname_state
+
+  ## :forward_classname state (after @class/@protocol).
+  objc_fwd_rule2 = objc_fwd_class_comma [ objc_ws_fwd_a ] objc_punct_comma [ objc_ws_fwd_b ]
+  objc_fwd_rule3 = objc_class_name_tok [ objc_ws_fwd_c ] [ objc_punct_semicolon ]
+  objc_fwd_ws_item = newline_bol / line_comment_bol / inline_ws_item
+  objc_fwd_rule2_pushed = objc_fwd_rule2 objc_fwd_state
+  objc_fwd_state = *( objc_fwd_ws_item / objc_fwd_rule2_pushed / ( !( objc_fwd_rule3 ) objc_error_char ) ) [ objc_fwd_rule3 ]
+  objc_class_fwd_push = objc_class_fwd_kw objc_fwd_state
+
+  ## :ternary state.
+  objc_ternary_state = *( !( objc_punct_colon_ternary ) ( objc_statement_item / objc_error_char ) ) [ objc_punct_colon_ternary ]
+  objc_ternary_construct = objc_punct_question objc_ternary_state
+
+  ## :message / :message_with_args / :message_shared states.
+  objc_selector_colon = objc_fn_name [ objc_ws_sel ] objc_punct_colon
+  objc_msg_sel_close = objc_fn_name [ objc_ws_sel_close ] objc_punct_rbracket_sel
+  objc_mwa_sel_colon = objc_mwa_fn_name [ objc_ws_mwa_sel ] objc_punct_colon_mwa
+  objc_mwa_brace_function = brace_open_token function_state
+  objc_message_state = *( !( objc_selector_colon / objc_msg_sel_close / objc_punct_rbracket_msg / objc_punct_lbrace_msg ) ( objc_semicolon_error / objc_statement_item / objc_error_char ) ) [ objc_selector_colon objc_message_with_args_state / objc_msg_sel_close / objc_punct_rbracket_msg / objc_punct_lbrace_msg ]
+  objc_message_construct = objc_punct_lbracket objc_message_state
+  objc_message_with_args_state = *( !( objc_mwa_sel_colon / objc_punct_rbracket_msg ) ( objc_mwa_brace_function / objc_semicolon_error / objc_statement_item / objc_error_char ) ) [ objc_mwa_sel_colon / objc_punct_rbracket_msg ]
+
+  ## :array_literal and :dictionary_literal states.
+  objc_array_state = *( !( objc_punct_rbracket_array ) ( objc_punct_comma / objc_statement_item / objc_error_char ) ) [ objc_punct_rbracket_array ]
+  objc_array_construct = objc_punct_at_lbracket objc_array_state
+  objc_dict_state = *( !( objc_punct_rbrace_dict ) ( objc_punct_comma / objc_statement_item / objc_error_char ) ) [ objc_punct_rbrace_dict ]
+  objc_dict_construct = objc_punct_at_lbrace objc_dict_state
+
+  ## :case state (C case state over Objective-C statements).
+  objc_case_state = *( !( objc_punct_colon_case ) ( objc_statement_item / objc_error_char ) ) [ objc_punct_colon_case ]
+  objc_case_push = case_keyword objc_case_state
+
+  ## Statement items: Objective-C prepends, whitespace, C statements atoms.
+  objc_prepend_items = objc_string / objc_char_lit / objc_float_exp / objc_float_f / objc_num_hex / objc_num_oct / objc_num_int / objc_in_kw / objc_class_decl_push / objc_class_fwd_push / objc_at_kw / objc_at_builtin / objc_at_error / objc_ternary_construct / objc_message_construct / objc_array_construct / objc_dict_construct
+  objc_c_items = string_open_with_state / char_lit / float_num / hex_num / oct_num / int_num / error_comment_close / operator / punctuation / objc_case_push / builtin_word / keyword_word / keyword_type_word / reserved_word / objc_builtin_word / ident
+  objc_stmt_ws_item = newline_bol / line_comment_bol / inline_ws_item
+  objc_statement_item = objc_prepend_items / objc_stmt_ws_item / objc_c_items
+
+  ## :function state.
+  func_error = ( !( "}" ) ANY ) as func_error
+  function_pre_item = newline_bol / line_comment_bol / inline_ws_item / objc_prepend_items / objc_c_items / brace_open_block / func_error
+  function_state = *( function_pre_item ) [ brace_close_token ]
+
+  ## Parenthesized type re-lex segments (method return type and parameter types).
+  objc_paren_block_comment = ( "/*" *( !( "*/" / nl ) ANY ) "*/" ) as block_comment
+  objc_paren_item = objc_string / objc_char_lit / objc_float_exp / objc_float_f / objc_num_hex / objc_num_oct / objc_num_int / objc_in_kw / objc_at_kw / objc_at_builtin / objc_at_error / spacing / objc_paren_block_comment / string_open_with_state / char_lit / float_num / hex_num / oct_num / int_num / error_comment_close / operator / punctuation / builtin_word / keyword_word / keyword_type_word / reserved_word / objc_builtin_word / ident
+  objc_paren_error = ( !( nl ) ANY ) as objc_error_char
+  objc_paren_ws_body = *( !( objc_punct_type_close_ws ) ( objc_paren_item / objc_paren_error ) ) objc_punct_type_close_ws
+  objc_paren_direct_body = *( !( objc_punct_type_close_direct ) ( objc_paren_item / objc_paren_error ) ) objc_punct_type_close_direct
+  objc_paren_ws = objc_punct_type_lparen objc_paren_ws_body
+  objc_paren_direct = objc_punct_type_lparen objc_paren_direct_body
+
+  ## :method_definition state and root method rule.
+  objc_method_sign_tok = ( "-" / "+" ) as objc_method_sign
+  objc_method_prefix = objc_method_sign_tok [ objc_method_ws_m2 ] [ objc_paren_ws ] [ objc_method_ws_m4 ] &( objc_id_start )
+  objc_method_paren_var = objc_paren_direct objc_variable_name_tok
+  objc_method_selector = objc_fn_name [ objc_ws_method_sel ] objc_punct_colon_method
+  objc_method_line_comment = ( "//" *( !( nl ) ANY ) nl ) as objc_method_comment
+  objc_method_stay = objc_punct_comma / objc_punct_dots / objc_method_paren_var / objc_method_selector / spacing / line_continuation / block_comment / objc_method_line_comment / objc_method_ws_cap
+  objc_method_brace_func = brace_open_token function_state
+  objc_method_end = objc_punct_semicolon / objc_method_brace_func
+  objc_method_state = *( objc_method_stay ) [ objc_method_end ]
+  objc_method_construct = objc_method_prefix objc_method_state
+
+  ## Bol / expression-bol states.
+  bol_item = label / spacing / line_continuation / block_comment / if0_start_push / macro_push
+  bol_prefix = *( bol_item )
+  expr_bol_item = spacing / line_continuation / block_comment / if0_start_push / macro_push
+  expr_bol_prefix = *( expr_bol_item )
+  newline_expr = newline expr_bol_prefix
+  newline_bol = newline bol_prefix
+  line_comment_bol = line_comment bol_prefix
+  expr_ws_item = newline_expr / line_comment_bol / inline_ws_item
+
+  ## Function-header rule inherited from Rouge::Lexers::C.
+  head_star = ( "*" ) as head_star
+  head_float = ( 1*( digit ) ( "e" / "E" ) 1*( digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as head_float
+  head_nonfinal_token = head_float / hex_num / oct_num / int_num / objc_in_kw / case_keyword / builtin_word / keyword_word / keyword_type_word / reserved_word / objc_builtin_word / ident
+  spacing_raw = ( 1*( %x20 / %x09 / %x0D ) )
+  newline_raw = ( 1*( nl ) )
+  head_final_raw = spacing_raw / newline_raw / "*" / ( %x0B / %x0C )
+  head_final_token = spacing / newline / head_star / error_fv
+  func_rest_raw = ( id_raw raw_func_sig )
+  raw_close_paren = ( ")" *( func_ws_unit_raw ) ( "{" / ";" ) )
+  raw_sig_after_open = ( raw_close_paren / ( !( ";" ) ANY raw_sig_after_open ) )
+  raw_func_sig = ( *( ws_all ) "(" raw_sig_after_open )
+  head_other = !( head_final_raw func_rest_raw ) ( head_final_token / head_nonfinal_token )
+  func_head = 1*( head_other ) head_final_token
+
+  func_ws_unit_raw = ( ws_all / ( "//" *( !( nl ) ANY ) nl ) / ( "/" "*" *( !( nl ) !( "*" "/" ) ANY ) "*" "/" ) )
+  func_ws_then_open_raw = ( *( func_ws_unit_raw ) ( "{" / ";" ) )
+
+  func_id = ( id_raw ) as func_name
+  sig_leading = *( spacing / newline / error_fv )
+  sig_lparen = ( "(" ) as sig_lparen
+  sig_close_peek_raw = ( ")" func_ws_then_open_raw )
+  sig_close_candidate = ( ")" ) as sig_rparen
+  sig_inner_guarded = !( sig_close_peek_raw ) sig_inner_token
+  sig_error = ( !( ";" ) ANY ) as sig_error
+  sig_statements_core = objc_prepend_items / string_open_with_state / char_lit / float_num / hex_num / oct_num / int_num / error_comment_close / operator / sig_punctuation / objc_case_push / builtin_word / keyword_word / keyword_type_word / reserved_word / objc_builtin_word / ident
+  sig_inner_token = expr_ws_item / sig_statements_core / sig_error
+  sig_after_open = *( sig_inner_guarded ) sig_close_candidate
+  func_sig = sig_leading sig_lparen sig_after_open
+  func_ws_item = line_comment / block_comment / spacing / newline / error_fv
+  func_ws_region = *( func_ws_item )
+  func_open_semi_token = ( ";" ) as func_open_semi
+  func_open = brace_open_block / func_open_semi_token
+  func_header = func_head func_id func_sig func_ws_region func_open
+
+  ## Root and document.
+  root_error = ( ANY ) as root_error
+  root_item = objc_method_construct / newline_expr / line_comment_bol / inline_ws_item / func_header / brace_open_block / objc_prepend_items / objc_c_items / root_error
+  root_body = *( root_item )
+  document = bol_prefix root_body
+
+  entry main: document
+  test main {
+    accept "@interface Foo : Bar\n@end\n"
+    accept "- (void)setValue:(int)v { self->x = v; }\n"
+    accept "int main(int argc, char **argv) { return 0; }\n"
+    accept "[obj doThing:arg];\n"
+    accept "@[1, @\"a\"]\n"
+    accept ""
+  }
+}

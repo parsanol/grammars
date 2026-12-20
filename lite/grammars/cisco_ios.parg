@@ -1,0 +1,99 @@
+# Cisco IOS configuration grammar for Semalume.
+# Port of Rouge::Lexers::CiscoIos (Rouge 5.1.0).
+grammar CiscoIos version "1.0.0" edition 2 {
+  ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  non_ws_char = ( !( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 ) ANY )
+  digit = ( %x30-39 )
+  hex_lower = ( %x30-39 / %x61-66 )
+  line_start_guard = ( !< ANY / &< %x0A )
+  line_end = &( %x0A / !ANY )
+
+  # R1: ^!.*
+  comment_bol = ( line_start_guard "!" *( !( %x0A ) ANY ) ) as comment_bol
+
+  # R2: ^(version\s+)(.*)$
+  version_kw = ( "version" 1*( ws ) ) as version_kw
+  version_rest = ( 1*( !( %x0A ) ANY ) ) as version_rest
+  version_line = line_start_guard version_kw [ version_rest ]
+
+  # R3: (desc*r*i*p*t*i*o*n*)(.*?)$
+  desc_kw = ( "d" "e" "s" *( "c" ) *( "r" ) *( "i" ) *( "p" ) *( "t" ) *( "i" ) *( "o" ) *( "n" ) ) as desc_kw
+  desc_rest = ( 1*( !( %x0A ) ANY ) ) as desc_rest
+  description_line = desc_kw [ desc_rest ]
+
+  # R4: ^(inte*r*f*a*c*e*|controller|router \S+|voice translation-\S+|voice-port|line)(.*)$
+  iface_core = ( ( "i" "n" "t" *( "e" ) *( "r" ) *( "f" ) *( "a" ) *( "c" ) *( "e" ) ) / "controller" / ( "router" %x20 1*( non_ws_char ) ) / ( "voice" %x20 "translation-" 1*( non_ws_char ) ) / "voice-port" / "line" )
+  iface_kw = ( line_start_guard iface_core ) as iface_kw
+  iface_rest = ( 1*( !( %x0A ) ANY ) ) as iface_rest
+  interface_line = iface_kw [ iface_rest ]
+
+  # R5: (password|secret)(\s+[57]\s+)(\S+)
+  # Rouge 5.1.0 raises NameError (unresolved String::Double) on this rule;
+  # the grammar models the intended Keyword/Num/String::Double token groups.
+  password_kw = ( "password" / "secret" ) as password_kw
+  password_num = ( 1*( ws ) ( "5" / "7" ) 1*( ws ) ) as password_num
+  password_val = ( 1*( non_ws_char ) ) as password_val
+  password_line = password_kw password_num password_val
+
+  # R6: (permit|deny)
+  permit_word = ( "permit" / "deny" ) as permit_word
+
+  # R7: ^(banner\s+)(motd\s+|login\s+)([#$%]) + :cisco_ios_text state
+  banner_kw = ( "banner" 1*( ws ) ) as banner_kw
+  banner_kind = ( ( "motd" 1*( ws ) ) / ( "login" 1*( ws ) ) ) as banner_kind
+  banner_open_delim = ( %x23 / %x24 / %x25 ) as banner_open_delim
+  banner_close_delim = ( %x23 / %x24 / %x25 ) as banner_close_delim
+  banner_open = line_start_guard banner_kw banner_kind banner_open_delim
+  banner_text = ( 1*( !( %x23 / %x24 / %x25 ) ANY ) ) as banner_text
+  banner = banner_open *( banner_text ) [ banner_close_delim ]
+
+  # R8: ^(dial-peer\s+\S+\s+)(\S+)(.*?)$
+  dialpeer_kw = ( line_start_guard "dial-peer" 1*( ws ) 1*( non_ws_char ) 1*( ws ) ) as dialpeer_kw
+  dialpeer_attr = ( 1*( non_ws_char ) ) as dialpeer_attr
+  dialpeer_rest = ( 1*( !( %x0A ) ANY ) ) as dialpeer_rest
+  dial_peer_line = dialpeer_kw dialpeer_attr [ dialpeer_rest ]
+
+  # R9: ^(vlan\s+)(\d+)$
+  vlan_kw = ( "vlan" 1*( ws ) ) as vlan_kw
+  vlan_num = ( 1*( digit ) ) as vlan_num
+  vlan_line = line_start_guard vlan_kw vlan_num line_end
+
+  # R10: IPv4 address / prefix
+  ipv4_num = ( 1*3( digit ) "." 1*3( digit ) "." 1*3( digit ) "." 1*3( digit ) [ ( "/" 1*2( digit ) ) ] ) as ipv4_num
+
+  # R11: NSAP
+  nsap_num = ( "49" "." 4( digit ) "." 4( digit ) "." 4( digit ) "." 4( digit ) "." 2( digit ) ) as nsap_num
+
+  # R12: MAC address (lowercase hex only)
+  mac_num = ( 4( hex_lower ) "." 4( hex_lower ) "." 4( hex_lower ) ) as mac_num
+
+  # R13: ^(\s*no\s+)(\S+)
+  no_kw = ( line_start_guard *( ws ) "no" 1*( ws ) ) as no_kw
+  no_name = ( 1*( non_ws_char ) ) as no_name
+  no_line = no_kw no_name
+
+  # R14: ^[^\n\r]\s*\S+
+  keyword_line = ( line_start_guard ( !( %x0A / %x0D ) ANY ) *( ws ) 1*( non_ws_char ) ) as keyword_line
+
+  # R15: \*+
+  entity_stars = ( 1*( %x2A ) ) as entity_stars
+
+  # R16: (?<= )\d+(?= )
+  space_digits = ( &< %x20 1*( digit ) &( %x20 ) ) as space_digits
+
+  # R17: \n+
+  newlines = ( 1*( %x0A ) ) as newlines
+
+  # R18: .
+  text_char = ( !( %x0A ) ANY ) as text_char
+
+  token = comment_bol / version_line / description_line / interface_line / password_line / permit_word / banner / dial_peer_line / vlan_line / ipv4_num / nsap_num / mac_num / no_line / keyword_line / entity_stars / space_digits / newlines / text_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "version 15.0\n!\ninterface GigabitEthernet0/0\n ip address 192.168.1.1 255.255.255.0\n no shutdown\nbanner motd #hello#\nvlan 100\n!\n"
+    accept "dial-peer voice 1 voip\n description Voice\n permit tcp any any\n"
+    accept ""
+  }
+}

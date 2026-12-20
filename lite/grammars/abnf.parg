@@ -1,0 +1,132 @@
+# ABNF grammar for Semalume.
+# Port of Pygments 2.20.0 AbnfLexer (pygments/lexers/grammar_notation.py).
+#
+# RegexLexer root state (flags = re.MULTILINE, case-sensitive):
+#   ;.*$                                   -> Comment.Single
+#   (%[si])?"[^"]*"                        -> Literal
+#   %b[01]+\-[01]+\b  / %b[01]+(\.[01]+)*\b -> Literal
+#   %d[0-9]+\-[0-9]+\b / %d[0-9]+(\.[0-9]+)*\b -> Literal
+#   %x[0-9a-fA-F]+\-[0-9a-fA-F]+\b /
+#   %x[0-9a-fA-F]+(\.[0-9a-fA-F]+)*\b      -> Literal
+#   \b[0-9]+\*[0-9]+ / \b[0-9]+\* / \b[0-9]+ / \*
+#                                          -> Operator
+#   words(_core_rules, suffix=r'\b')       -> Keyword
+#   [a-zA-Z][a-zA-Z0-9-]*\b                -> Name.Class
+#   (=/|=|/)                               -> Operator
+#   [\[\]()]                               -> Punctuation
+#   \s+                                    -> Whitespace
+#   .                                      -> Text
+#
+# Python's \b is a Unicode word boundary (\w = %p{L}/%p{N}/"_").  The
+# leading \b of the three repetition rules is modelled with a
+# previous-character state (mode "W" = previous char is a Unicode word
+# character, "B" otherwise), matching gap.parg's approach exactly.
+# The trailing \b is a !( word ) lookahead.  Greedy-regex backtracking
+# on the trailing \b of the concatenation literals and of Name.Class is
+# modelled explicitly (see comments on the *_back / *_x / *_y forms).
+
+grammar Abnf version "1.0.0" edition 2 {
+  state ab_mode: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  bit = ( %x30 / %x31 )
+  hexdig = ( %x30-39 / %x41-46 / %x61-66 )
+  letter = ( %x41-5A / %x61-7A )
+
+  # ;.*$  (dot excludes LF; $ matches before LF or at end of input)
+  ab_comment = ( ";" *( !( %x0A ) ANY ) ) as ab_comment
+
+  # (%[si])?"[^"]*"  (negated class includes LF)
+  ab_quoted = ( [ ( "%s" / "%i" ) ] %x22 *( !( %x22 ) ANY ) %x22 ) as ab_quoted
+
+  # %b[01]+\-[01]+\b  (boundary after a [01] digit: next must not be \w)
+  ab_bin_range = ( "%b" 1*( bit ) "-" 1*( bit ) !( word ) ) as ab_bin_range
+
+  # %b[01]+(\.[01]+)*\b
+  # Full greedy run; trailing \b requires a non-word next character.
+  ab_bin_concat_full = ( "%b" 1*( bit ) *( "." 1*( bit ) ) !( word ) )
+  # Regex backtracking when the trailing \b fails: the last "." group is
+  # dropped, so the token ends right before the final "." group (whose
+  # digits are followed by a word character, making \b fail there).
+  ab_bin_concat_tail = ( "." 1*( bit ) &( word ) )
+  ab_bin_concat_back = ( "%b" 1*( bit ) *( ( !( ab_bin_concat_tail ) ( "." 1*( bit ) ) ) ) &( ab_bin_concat_tail ) )
+  ab_bin_concat = ( ab_bin_concat_full / ab_bin_concat_back ) as ab_bin_concat
+
+  # %d[0-9]+\-[0-9]+\b
+  ab_dec_range = ( "%d" 1*( digit ) "-" 1*( digit ) !( word ) ) as ab_dec_range
+  # %d[0-9]+(\.[0-9]+)*\b
+  ab_dec_concat_full = ( "%d" 1*( digit ) *( "." 1*( digit ) ) !( word ) )
+  ab_dec_concat_tail = ( "." 1*( digit ) &( word ) )
+  ab_dec_concat_back = ( "%d" 1*( digit ) *( ( !( ab_dec_concat_tail ) ( "." 1*( digit ) ) ) ) &( ab_dec_concat_tail ) )
+  ab_dec_concat = ( ab_dec_concat_full / ab_dec_concat_back ) as ab_dec_concat
+
+  # %x[0-9a-fA-F]+\-[0-9a-fA-F]+\b
+  ab_hex_range = ( "%x" 1*( hexdig ) "-" 1*( hexdig ) !( word ) ) as ab_hex_range
+  # %x[0-9a-fA-F]+(\.[0-9a-fA-F]+)*\b
+  ab_hex_concat_full = ( "%x" 1*( hexdig ) *( "." 1*( hexdig ) ) !( word ) )
+  ab_hex_concat_tail = ( "." 1*( hexdig ) &( word ) )
+  ab_hex_concat_back = ( "%x" 1*( hexdig ) *( ( !( ab_hex_concat_tail ) ( "." 1*( hexdig ) ) ) ) &( ab_hex_concat_tail ) )
+  ab_hex_concat = ( ab_hex_concat_full / ab_hex_concat_back ) as ab_hex_concat
+
+  # \b[0-9]+\*[0-9]+ / \b[0-9]+\* / \b[0-9]+
+  # The leading \b requires a non-word previous character; the state
+  # machine only enables these rules in mode "B".
+  ab_rep_exact = ( 1*( digit ) "*" 1*( digit ) ) as ab_rep_exact
+  ab_rep_open = ( 1*( digit ) "*" ) as ab_rep_open
+  ab_rep_min = ( 1*( digit ) ) as ab_rep_min
+  # \*
+  ab_star = ( "*" ) as ab_star
+
+  # words(_core_rules, suffix=r'\b') -> Keyword.
+  # The guard sits INSIDE each alternative so a failed lexical prefix
+  # (e.g. CR vs CRLF) still lets the longer keyword match.
+  ab_kw_alt = ( ( "ALPHA" !( word ) ) / ( "BIT" !( word ) ) / ( "CHAR" !( word ) ) / ( "CR" !( word ) ) / ( "CRLF" !( word ) ) / ( "CTL" !( word ) ) / ( "DIGIT" !( word ) ) / ( "DQUOTE" !( word ) ) / ( "HEXDIG" !( word ) ) / ( "HTAB" !( word ) ) / ( "LF" !( word ) ) / ( "LWSP" !( word ) ) / ( "OCTET" !( word ) ) / ( "SP" !( word ) ) / ( "VCHAR" !( word ) ) / ( "WSP" !( word ) ) )
+  ab_keyword = ( ab_kw_alt ) as ab_keyword
+
+  # [a-zA-Z][a-zA-Z0-9-]*\b  -- greedy run over alnum/dash.
+  # The run is partitioned by its trailing boundary:
+  #   A: run ends alnum, next char non-word           -> whole run
+  #   B: run ends dash, next char word                -> whole run
+  #   X: boundary at the last dash->alnum transition  -> prefix ending dash
+  #      (suffix: alnum+ then a non-class word char)
+  #   Y: boundary at the last alnum->dash transition  -> prefix ending alnum
+  #      (suffix: dash+ then a non-word char)
+  ab_name_a = ( letter *( ( %x30-39 / %x41-5A / %x61-7A / "-" ) ) ( &< %x30-39 / &< %x41-5A / &< %x61-7A ) !( word ) ) as ab_name
+  ab_name_b = ( letter *( ( %x30-39 / %x41-5A / %x61-7A / "-" ) ) &< "-" &( word ) ) as ab_name
+  ab_name_x_stop = ( &< "-" 1*( %x30-39 / %x41-5A / %x61-7A ) &( word ) )
+  ab_name_x = ( letter *( ( !( ab_name_x_stop ) ( %x30-39 / %x41-5A / %x61-7A / "-" ) ) ) &( ab_name_x_stop ) ) as ab_name
+  ab_name_y_stop = ( ( &< %x30-39 / &< %x41-5A / &< %x61-7A ) 1*( "-" ) !( word ) )
+  ab_name_y = ( letter *( ( !( ab_name_y_stop ) ( %x30-39 / %x41-5A / %x61-7A / "-" ) ) ) &( ab_name_y_stop ) ) as ab_name
+
+  # (=/|=|/)
+  ab_operator = ( "=" / "/" ) as ab_operator
+
+  # [\[\]()]
+  ab_punct = ( "[" / "]" / "(" / ")" ) as ab_punct
+
+  # \s+
+  ab_ws = ( 1*( ws ) ) as ab_ws
+
+  # . (any non-LF character)
+  ab_text_w = ( !( %x0A ) &( word ) ANY ) as ab_text_w
+  ab_text_b = ( !( %x0A ) !( word ) ANY ) as ab_text_b
+
+  # Previous-character mode dispatch: "W" when the previous character is a
+  # Unicode word character, "B" otherwise.  Only the leading-\b repetition
+  # rules depend on the mode; every other root rule is enabled in both.
+  ab_step_b = ab_comment ( set ab_mode = "B" ) / ab_quoted ( set ab_mode = "B" ) / ab_bin_range ( set ab_mode = "W" ) / ab_bin_concat ( set ab_mode = "W" ) / ab_dec_range ( set ab_mode = "W" ) / ab_dec_concat ( set ab_mode = "W" ) / ab_hex_range ( set ab_mode = "W" ) / ab_hex_concat ( set ab_mode = "W" ) / ab_rep_exact ( set ab_mode = "W" ) / ab_rep_open ( set ab_mode = "B" ) / ab_rep_min ( set ab_mode = "W" ) / ab_star ( set ab_mode = "B" ) / ab_keyword ( set ab_mode = "W" ) / ab_name_a ( set ab_mode = "W" ) / ab_name_b ( set ab_mode = "B" ) / ab_name_x ( set ab_mode = "B" ) / ab_name_y ( set ab_mode = "W" ) / ab_operator ( set ab_mode = "B" ) / ab_punct ( set ab_mode = "B" ) / ab_ws ( set ab_mode = "B" ) / ab_text_w ( set ab_mode = "W" ) / ab_text_b ( set ab_mode = "B" )
+  ab_step_w = ab_comment ( set ab_mode = "B" ) / ab_quoted ( set ab_mode = "B" ) / ab_bin_range ( set ab_mode = "W" ) / ab_bin_concat ( set ab_mode = "W" ) / ab_dec_range ( set ab_mode = "W" ) / ab_dec_concat ( set ab_mode = "W" ) / ab_hex_range ( set ab_mode = "W" ) / ab_hex_concat ( set ab_mode = "W" ) / ab_star ( set ab_mode = "B" ) / ab_keyword ( set ab_mode = "W" ) / ab_name_a ( set ab_mode = "W" ) / ab_name_b ( set ab_mode = "B" ) / ab_name_x ( set ab_mode = "B" ) / ab_name_y ( set ab_mode = "W" ) / ab_operator ( set ab_mode = "B" ) / ab_punct ( set ab_mode = "B" ) / ab_ws ( set ab_mode = "B" ) / ab_text_w ( set ab_mode = "W" ) / ab_text_b ( set ab_mode = "B" )
+
+  ab_dispatch = switch ab_mode { "W" -> ab_step_w _ -> ab_step_b }
+  document = ( set ab_mode = "B" ) *( ab_dispatch )
+
+  entry main: document
+  test main {
+    accept "rule = \"a\" / %x41-5A / *2DIGIT\n"
+    accept "; comment\n%s\"quoted\" %b01-10 %d1.2 %x0A-0F\n"
+    accept "1*2ALPHA / 3* / 4 / * / =/ / / / [a] (b)\n"
+    accept "name ; trailing\n"
+    accept ""
+  }
+}

@@ -1,0 +1,80 @@
+# Clay grammar for Semalume.
+# Port of Pygments 2.20.0 ClayLexer (pygments/lexers/c_like.py).
+#
+# Python's \b is a Unicode word boundary; the leading boundary of the
+# keyword rule is carried through the document via a two-value PARG state
+# (c_ctx = B when the previous consumed character is a word character).
+# The Name.Builtin rule for true/false is unreachable in Pygments (keyword
+# rule 4 matches both first) and is omitted.
+
+grammar Clay version "1.0.0" edition 2 {
+  state c_ctx: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+  # (?i)[a-z_?] first-character class incl. Python's IGNORECASE extras
+  ident_start = ( %x41-5A / %x61-7A / "_" / "?" / %x130 / %x131 / %x17F / %x212A )
+  ident_cont = ( word / "?" )
+
+  # rule 1: \s+ -> Whitespace
+  clay_ws = ( 1*( ws ) ) as clay_ws set c_ctx = "N"
+  # rule 2: //.*?$ -> Comment.Single
+  clay_comment_line = ( "//" *( !( %x0A ) ANY ) ) as clay_comment_line set c_ctx = "N"
+  # rule 3: /(\\\n)?[*](.|\n)*?[*](\\\n)?/ -> Comment.Multiline
+  clay_bc_open = ( "/" [ "\\" %x0A ] "*" )
+  clay_bc_close = ( "*" [ "\\" %x0A ] "/" )
+  clay_bc_body = *( !( clay_bc_close ) ANY )
+  clay_comment_block = ( clay_bc_open clay_bc_body clay_bc_close ) as clay_comment_block set c_ctx = "N"
+
+  # rule 4: \b(public|private|...|__ARG__)\b -> Keyword
+  clay_keyword = ( ( "staticassert" !( word ) ) / ( "forceinline" !( word ) ) / ( "__COLUMN__" !( word ) ) / ( "__FILE__" !( word ) ) / ( "__LINE__" !( word ) ) / ( "continue" !( word ) ) / ( "external" !( word ) ) / ( "instance" !( word ) ) / ( "noinline" !( word ) ) / ( "overload" !( word ) ) / ( "__ARG__" !( word ) ) / ( "default" !( word ) ) / ( "finally" !( word ) ) / ( "forward" !( word ) ) / ( "newtype" !( word ) ) / ( "onerror" !( word ) ) / ( "private" !( word ) ) / ( "variant" !( word ) ) / ( "define" !( word ) ) / ( "import" !( word ) ) / ( "inline" !( word ) ) / ( "public" !( word ) ) / ( "record" !( word ) ) / ( "return" !( word ) ) / ( "rvalue" !( word ) ) / ( "switch" !( word ) ) / ( "alias" !( word ) ) / ( "break" !( word ) ) / ( "catch" !( word ) ) / ( "false" !( word ) ) / ( "throw" !( word ) ) / ( "while" !( word ) ) / ( "case" !( word ) ) / ( "else" !( word ) ) / ( "enum" !( word ) ) / ( "eval" !( word ) ) / ( "goto" !( word ) ) / ( "true" !( word ) ) / ( "when" !( word ) ) / ( "and" !( word ) ) / ( "for" !( word ) ) / ( "not" !( word ) ) / ( "ref" !( word ) ) / ( "try" !( word ) ) / ( "var" !( word ) ) / ( "as" !( word ) ) / ( "if" !( word ) ) / ( "in" !( word ) ) / ( "or" !( word ) ) ) as clay_keyword set c_ctx = "B"
+  # rule 5: [~!%%^&*+=|:<>/-] -> Operator
+  clay_operator = ( ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / ":" / "<" / ">" / "/" / "-" ) ) as clay_operator set c_ctx = "N"
+  # rule 6: [#(){}\[\],;.] -> Punctuation
+  clay_punct = ( ( "#" / "(" / ")" / "{" / "}" / "[" / "]" / "," / ";" / "." ) ) as clay_punct set c_ctx = "N"
+  # rule 7: 0x[0-9a-fA-F]+[LlUu]* -> Number.Hex
+  clay_number_hex = ( "0x" 1*( hex ) *( "L" / "l" / "U" / "u" ) ) as clay_number_hex set c_ctx = "B"
+  # rule 8: \d+[LlUu]* -> Number.Integer
+  clay_number_integer = ( 1*( digit ) *( "L" / "l" / "U" / "u" ) ) as clay_number_integer set c_ctx = "B"
+  # (rule 9 \b(true|false)\b -> Name.Builtin is unreachable: rule 4 matches first)
+  # rule 10: (?i)[a-z_?][\w?]* -> Name
+  clay_name = ( ident_start *( ident_cont ) ) as clay_name set c_ctx = "B"
+
+  # rule 11/12: string states (""" tdqs, " dqs) -> String
+  # strings state: (?i)\\(x[0-9a-f]{2}|.) -> String.Escape; [^\\"]+ -> String
+  clay_string_escape = ( "\\" ( ( ( "x" / "X" ) hex hex ) / ( !( %x0A ) ANY ) ) ) as clay_string_escape
+  clay_string_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as clay_string_text
+
+  # dqs state: " pops; fallback error on a stray backslash
+  clay_dqs_open = ( %x22 ) as clay_dqs_open
+  clay_dqs_err = ( "\\" ) as clay_dqs_err
+  clay_dqs_close = ( %x22 ) as clay_dqs_close
+  clay_dqs_region = clay_dqs_open *( clay_string_escape / clay_string_text / clay_dqs_err ) [ clay_dqs_close ] set c_ctx = "N"
+  # tdqs state: """ pops; otherwise strings rules then nl then fallback
+  clay_tdqs_open = ( %x22 %x22 %x22 ) as clay_tdqs_open
+  clay_tdqs_close = ( %x22 %x22 %x22 ) as clay_tdqs_close
+  clay_tdqs_err = ( ( "\\" ) / ( %x22 !( %x22 %x22 ) ) ) as clay_tdqs_err
+  clay_tdqs_region = clay_tdqs_open *( clay_string_escape / clay_string_text / clay_tdqs_err ) [ clay_tdqs_close ] set c_ctx = "N"
+
+  # RegexLexer fallback: unmatched char -> Error; split on wordness for ctx
+  clay_error_word = ( word ) as clay_error set c_ctx = "B"
+  clay_error_nonword = ( !( word ) ANY ) as clay_error set c_ctx = "N"
+
+  # Leading-\b keyword rule is disabled after a word character.
+  clay_root_normal = clay_ws / clay_comment_line / clay_comment_block / clay_keyword / clay_operator / clay_punct / clay_number_hex / clay_number_integer / clay_name / clay_tdqs_region / clay_dqs_region / clay_error_word / clay_error_nonword
+  clay_root_after = clay_ws / clay_comment_line / clay_comment_block / clay_operator / clay_punct / clay_number_hex / clay_number_integer / clay_name / clay_tdqs_region / clay_dqs_region / clay_error_word / clay_error_nonword
+  clay_dispatch = switch c_ctx {
+    "B" -> clay_root_after
+    _ -> clay_root_normal
+  }
+  document = ( set c_ctx = "N" ) *( clay_dispatch )
+
+  entry main: document
+  test main {
+    accept "public define foo(x: Int) { return x + 1; }\n"
+    accept "// line\n/* block */ x := 0x1F;\n"
+    accept "\"str\\n\" \"\"\"multi\nline\"\"\"\n"
+    accept ""
+  }
+}

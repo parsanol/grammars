@@ -1,0 +1,83 @@
+# PromQL grammar for Semalume.
+# Port of Pygments 2.20.0 PromQLLexer (pygments/lexers/promql.py).
+
+grammar Promql version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  bnd_after = ( !( word ) )
+  digit = ( %x30-39 )
+
+  pr_ws = ( 1*( ws ) ) as pr_ws
+  pr_comma = ( "," ) as pr_punct_comma
+
+  # keywords (words(..., suffix=r"\b"); no leading boundary)
+  pr_base_keyword = ( ( "group_left" bnd_after ) / ( "group_right" bnd_after ) / ( "ignoring" bnd_after ) / ( "without" bnd_after ) / ( "offset" bnd_after ) / ( "bool" bnd_after ) / ( "by" bnd_after ) / ( "on" bnd_after ) ) as pr_keyword
+  pr_aggregator_keyword = ( ( "count_values" bnd_after ) / ( "stddev" bnd_after ) / ( "stdvar" bnd_after ) / ( "bottomk" bnd_after ) / ( "quantile" bnd_after ) / ( "topk" bnd_after ) / ( "count" bnd_after ) / ( "group" bnd_after ) / ( "avg" bnd_after ) / ( "sum" bnd_after ) / ( "min" bnd_after ) / ( "max" bnd_after ) ) as pr_keyword_aggregator
+  pr_function_keyword = ( ( "histogram_quantile" bnd_after ) / ( "quantile_over_time" bnd_after ) / ( "stddev_over_time" bnd_after ) / ( "stdvar_over_time" bnd_after ) / ( "count_over_time" bnd_after ) / ( "sum_over_time" bnd_after ) / ( "max_over_time" bnd_after ) / ( "min_over_time" bnd_after ) / ( "avg_over_time" bnd_after ) / ( "absent_over_time" bnd_after ) / ( "predict_linear" bnd_after ) / ( "days_in_month" bnd_after ) / ( "day_of_month" bnd_after ) / ( "day_of_week" bnd_after ) / ( "label_replace" bnd_after ) / ( "holt_winters" bnd_after ) / ( "label_join" bnd_after ) / ( "clamp_max" bnd_after ) / ( "clamp_min" bnd_after ) / ( "timestamp" bnd_after ) / ( "sort_desc" bnd_after ) / ( "absent" bnd_after ) / ( "changes" bnd_after ) / ( "deriv" bnd_after ) / ( "floor" bnd_after ) / ( "delta" bnd_after ) / ( "idelta" bnd_after ) / ( "increase" bnd_after ) / ( "irate" bnd_after ) / ( "log10" bnd_after ) / ( "minute" bnd_after ) / ( "month" bnd_after ) / ( "resets" bnd_after ) / ( "round" bnd_after ) / ( "scalar" bnd_after ) / ( "sort" bnd_after ) / ( "sqrt" bnd_after ) / ( "vector" bnd_after ) / ( "year" bnd_after ) / ( "ceil" bnd_after ) / ( "rate" bnd_after ) / ( "time" bnd_after ) / ( "hour" bnd_after ) / ( "exp" bnd_after ) / ( "abs" bnd_after ) / ( "ln" bnd_after ) / ( "log2" bnd_after ) ) as pr_keyword_function
+
+  # offsets and numbers
+  pr_offset = ( ( %x31-39 ) *( digit ) ( "s" / "m" / "h" / "d" / "w" / "y" ) ) as pr_string_offset
+  pr_float = ( [ "-" ] 1*( digit ) "." 1*( digit ) ) as pr_number_float
+  pr_integer = ( [ "-" ] 1*( digit ) ) as pr_number_integer
+
+  # comments: #.*?$ (MULTILINE)
+  pr_comment = ( "#" *( !( %x0A ) ANY ) ) as pr_comment_line
+
+  # operators
+  pr_operator_arith = ( "+" / "-" / "*" / "/" / "%" / "^" ) as pr_operator
+  pr_operator_cmp = ( "==" / "!=" / ">=" / "<=" / "<" / ">" ) as pr_operator_cmp
+  pr_operator_word = ( "and" / "or" / "unless" ) as pr_operator_word
+
+  # metrics: [_a-zA-Z][a-zA-Z0-9_]+
+  pr_metric_first = ( "_" / %x41-5A / %x61-7A )
+  pr_metric_rest = ( "_" / %x30-39 / %x41-5A / %x61-7A )
+  pr_metric = ( pr_metric_first 1*( pr_metric_rest ) ) as pr_metric
+
+  # params: (["'])(.*?)(["']) with lazy content
+  pr_param_open = ( %x22 / %x27 ) as pr_punct_quote_open
+  pr_param_string = ( 1*( !( %x22 / %x27 / %x0A ) ANY ) ) as pr_string_param
+  pr_param_close = ( %x22 / %x27 ) as pr_punct_quote_close
+  pr_param_rule = pr_param_open [ pr_param_string ] pr_param_close
+
+  pr_paren_open = ( "(" ) as pr_operator_paren_open
+  pr_paren_close = ( ")" ) as pr_operator_paren_close
+  pr_brace_open = ( "{" ) as pr_punct_brace_open
+  pr_bracket_open = ( "[" ) as pr_punct_bracket_open
+
+  # labels state
+  pr_label_name = ( ( "_" / %x41-5A / %x61-7A ) *( "_" / %x30-39 / %x41-5A / %x61-7A ) ) as pr_label_name
+  pr_label_ws_pre = ( 1*( ws ) ) as pr_label_ws_pre
+  pr_label_op = ( "=~" / "!=" / "=" / "!~" ) as pr_operator_label
+  pr_label_ws_post = ( 1*( ws ) ) as pr_label_ws_post
+  pr_label_quote_open = ( %x22 / %x27 ) as pr_label_punct_quote_open
+  pr_label_string = ( 1*( !( %x22 / %x27 / %x0A ) ANY ) ) as pr_label_string
+  pr_label_quote_close = ( %x22 / %x27 ) as pr_label_punct_quote_close
+  pr_label_assign = pr_label_name [ pr_label_ws_pre ] pr_label_op [ pr_label_ws_post ] pr_label_quote_open [ pr_label_string ] pr_label_quote_close
+  pr_label_comma = ( "," ) as pr_label_punct_comma
+  pr_label_ws = ( 1*( ws ) ) as pr_label_ws
+  pr_label_close = ( "}" ) as pr_label_punct_close
+  pr_label_error = ( !( %x0A / "}" ) ANY ) as pr_label_error
+  pr_labels_region = *( pr_label_assign / pr_label_ws / pr_label_comma / pr_label_error ) [ pr_label_close ]
+  pr_labels_rule = pr_brace_open pr_labels_region
+
+  # range state
+  pr_range_string = ( ( %x31-39 ) *( digit ) ( "s" / "m" / "h" / "d" / "w" / "y" ) ) as pr_string_range
+  pr_range_close = ( "]" ) as pr_range_punct_close
+  pr_range_error = ( !( %x0A / "]" ) ANY ) as pr_range_error
+  pr_range_region = *( pr_range_string / pr_range_error ) [ pr_range_close ]
+  pr_range_rule = pr_bracket_open pr_range_region
+
+  # root fallback
+  pr_error = ( !( %x0A ) ANY ) as pr_error
+
+  root_item = pr_ws / pr_comma / pr_base_keyword / pr_aggregator_keyword / pr_function_keyword / pr_offset / pr_float / pr_integer / pr_comment / pr_operator_arith / pr_operator_cmp / pr_operator_word / pr_metric / pr_param_rule / pr_paren_open / pr_paren_close / pr_labels_rule / pr_range_rule / pr_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "sum(rate(http_requests_total[5m])) by (job)\n"
+    accept "metric{job=\"api\",instance='host'} # note\n"
+    accept "and or unless @\n"
+    accept ""
+  }
+}

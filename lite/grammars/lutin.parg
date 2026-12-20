@@ -1,0 +1,41 @@
+# Lutin programming language grammar for Semalume.
+# Port of Rouge::Lexers::Lutin (Rouge 5.1.0), inheriting Lustre.
+grammar Lutin version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  keyword_const = ( ( "false" / "true" ) !( %x27 / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword_const
+  comment_line = ( "--" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  comment_slash = ( "/*" *( !"*/" ANY ) "*/" ) as comment_slash
+  comment_paren = ( "(*" *( !"*)" ANY ) "*)" ) as comment_paren
+
+  keyword_word = ( ( "exception" / "include" / "returns" / "assert" / "extern" / "strong" / "system" / "catch" / "exist" / "false" / "raise" / "erun" / "node" / "trap" / "true" / "type" / "weak" / "let" / "ref" / "run" / "try" / "do" / "in" ) !( %x27 / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword_word
+  operator_word = ( ( "else" / "then" / "and" / "div" / "mod" / "nor" / "not" / "pre" / "xor" / "if" / "or" ) !( %x27 / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as operator_word
+  primitive_word = ( ( "trace" / "bool" / "loop" / "real" / "fby" / "int" ) !( %x27 / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as primitive_word
+  ident = ( ( %x41-5A / %x5F / %x61-7A ) *( %x27 / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as ident
+
+  punctuation = ( "(" / ")" / "{" / "}" / "[" / "]" / ";" ) as punctuation
+  operator = ( 1*( %x2C / %x21 / %x24 / %x25 / %x26 / %x2A / %x2B / %x2E / %x2F / %x3A / %x3C / %x3D / %x3E / %x3F / %x40 / %x5E / %x7C / %x7E / %x23 / %x2D ) ) as operator
+  float_num = ( [ "-" ] 1*( %x30-39 ) *( "_" 1*( %x30-39 ) ) [ "." *( %x30-39 / "_" ) ] ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) *( "_" 1*( %x30-39 ) ) ) as float_num
+  integer_num = ( 1*( %x30-39 ) *( "_" 1*( %x30-39 ) ) ) as integer_num
+
+  char_lit = ( %x27 ( ( "\\" ( %x5C / %x22 / %x27 / %x6E / %x74 / %x62 / %x72 / " " ) ) / ( "\\" 3*( %x30-39 ) ) / ( "\\" "x" 2*( %x30-39 / %x41-46 / %x61-66 ) ) / ANY ) %x27 ) as char_lit
+
+  string_open = ( %x22 ) as string_open
+  string_close = ( %x22 ) as string_close
+  string_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as string_text
+  string_escape = ( ( "\\" 3*( %x30-39 ) ) / ( "\\" "x" 2*( %x30-39 / %x41-46 / %x61-66 ) ) / ( "\\" ( %x5C / %x22 / %x27 / %x6E / %x74 / %x62 / %x72 ) ) ) as string_escape
+  string_newline_escape = ( "\\" ( %x0A / %x0D.0A ) ) as string_newline_escape
+  string_expr = string_open *( string_escape / string_newline_escape / string_text ) string_close
+
+  variable_ref = ( ( "~" / "?" ) ( %x41-5A / %x5F / %x61-7A ) *( %x27 / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as variable_ref
+
+  token = spacing / keyword_const / comment_line / comment_slash / comment_paren / keyword_word / operator_word / primitive_word / ident / punctuation / operator / float_num / integer_num / char_lit / string_expr / variable_ref
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "node main(x: int) returns (y: int);\nlet\n  y = x + 1; -- comment\ntel\n"
+    accept "node f(x: int; strong y: real) returns (z: int) run\nlet\n  z = loop x pre y;\ntel\n"
+    accept "trap raise assert type ref exception in include let exist node extern system weak returns do erun run try catch strong false true\n"
+    accept ""
+  }
+}

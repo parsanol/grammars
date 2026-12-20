@@ -1,0 +1,85 @@
+# JSLT grammar for Semalume.
+# Port of Pygments 2.20.0 JSLTLexer (pygments/lexers/jslt.py).
+#
+# The `import` / `as` / `let` / `def` rules push combined states
+# (import-path/constant/function/... + whitespace) whose identifier rule
+# returns to the root state. They are modelled as state regions: the
+# whitespace/comment/error items run until the state's trigger token, after
+# which normal root tokenization resumes.
+#
+# Pygments' Number.Float rule follows the Number.Integer rule and can never
+# match at the same position (its prefix always matches the integer rule
+# first); it is omitted (no Number.Float token is reachable).
+
+grammar Jslt version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0C / %x0D / %x20 )
+  name_start = ( %x41-5A / %x5F / %x61-7A )
+  name_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A / "-" )
+  digit = ( %x30-39 )
+  word_end = &( !( name_char ) ANY )
+
+  # ---- root rules, in Pygments order -------------------------------------
+  jslt_ws = ( 1*( ws_char ) ) as jslt_ws
+  jslt_comment = ( "//" *( !( %x0A ) ANY ) [ %x0A ] ) as jslt_comment
+
+  jslt_integer = ( [ "-" ] ( "0" / ( %x31-39 *( digit ) ) ) ) as jslt_number_integer
+
+  jslt_string_double = ( %x22 *( ( %x5C !( %x0A ) ANY ) / ( !( %x22 / %x5C ) ANY ) ) %x22 ) as jslt_string_double
+
+  jslt_punct = ( "(" / ")" / "," / ":" / "[" / "]" / "{" / "}" ) as jslt_punct
+  jslt_op_cmp = ( "!=" / ( ( "<" / "=" / ">" ) [ "=" ] ) ) as jslt_operator_cmp
+  jslt_op_sym = ( "*" / "+" / "/" / "|" / "-" ) as jslt_operator_sym
+  jslt_op_dot = ( "." ) as jslt_operator_dot
+
+  # ---- keyword rules -----------------------------------------------------
+  jslt_kw_import_tok = ( "import" word_end ) as jslt_kw_import
+  jslt_kw_as_tok = ( "as" word_end ) as jslt_kw_as
+  jslt_kw_let_tok = ( "let" word_end ) as jslt_kw_let
+  jslt_kw_def_tok = ( "def" word_end ) as jslt_kw_def
+  jslt_kw_const_tok = ( ( "false" / "null" / "true" ) word_end ) as jslt_keyword_constant
+  jslt_kw_control_tok = ( ( "else" / "for" / "if" ) word_end ) as jslt_keyword_control
+  jslt_kw_opword_tok = ( ( "and" / "or" ) word_end ) as jslt_operator_word
+  jslt_kw_builtin_tok = ( ( "zip-with-index" / "format-time" / "starts-with" / "is-boolean" / "is-decimal" / "is-integer" / "parse-time" / "sha256-hex" / "ends-with" / "from-json" / "is-number" / "is-object" / "is-string" / "lowercase" / "parse-url" / "uppercase" / "contains" / "fallback" / "hash-int" / "index-of" / "is-array" / "boolean" / "capture" / "ceiling" / "flatten" / "get-key" / "replace" / "to-json" / "number" / "random" / "string" / "array" / "error" / "floor" / "round" / "split" / "join" / "size" / "test" / "trim" / "all" / "any" / "max" / "min" / "mod" / "not" / "now" / "sum" / "zip" ) word_end ) as jslt_keyword_builtin
+
+  jslt_name_func = ( name_start *( name_char ) ":" name_start *( name_char ) ) as jslt_name_colon_function
+  jslt_name = ( name_start *( name_char ) ) as jslt_name
+  jslt_var = ( "$" name_start *( name_char ) ) as jslt_name_var
+  jslt_error = ( ANY ) as jslt_error
+
+  # ---- `import` state (import-path + whitespace) -------------------------
+  jslt_import_string = ( %x22 *( !( %x22 ) ANY ) %x22 ) as jslt_string_symbol
+  jslt_import_rest = *( jslt_ws / jslt_comment / ( !( jslt_import_string ) jslt_error ) )
+  jslt_import_seq = jslt_kw_import_tok jslt_import_rest [ jslt_import_string ]
+
+  # ---- `as` state (import-alias + whitespace) ----------------------------
+  jslt_as_ident = ( name_start *( name_char ) ) as jslt_name_namespace
+  jslt_as_rest = *( jslt_ws / jslt_comment / ( !( jslt_as_ident ) jslt_error ) )
+  jslt_as_seq = jslt_kw_as_tok jslt_as_rest [ jslt_as_ident ]
+
+  # ---- `let` state (constant + whitespace) -------------------------------
+  jslt_let_ident = ( name_start *( name_char ) ) as jslt_name_variable
+  jslt_let_rest = *( jslt_ws / jslt_comment / ( !( jslt_let_ident ) jslt_error ) )
+  jslt_let_seq = jslt_kw_let_tok jslt_let_rest [ jslt_let_ident ]
+
+  # ---- `def` state chain (function -> parameter-list -> parameters) ------
+  jslt_def_fn_ident = ( name_start *( name_char ) ) as jslt_name_def_function
+  jslt_def_fn_rest = *( jslt_ws / jslt_comment / ( !( jslt_def_fn_ident ) jslt_error ) )
+  jslt_def_lparen = ( "(" ) as jslt_punct_lparen
+  jslt_def_params_rest = *( jslt_ws / jslt_comment / ( !( jslt_def_lparen ) jslt_error ) )
+  jslt_def_comma = ( "," ) as jslt_punct_comma
+  jslt_def_param_ident = ( name_start *( name_char ) ) as jslt_name_param
+  jslt_def_rparen = ( ")" ) as jslt_punct_rparen
+  jslt_def_fp_rest = *( jslt_def_comma / jslt_def_param_ident / jslt_ws / jslt_comment / ( !( jslt_def_rparen ) jslt_error ) )
+  jslt_def_seq = jslt_kw_def_tok jslt_def_fn_rest [ jslt_def_fn_ident jslt_def_params_rest [ jslt_def_lparen jslt_def_fp_rest [ jslt_def_rparen ] ] ]
+
+  root_item = jslt_ws / jslt_comment / jslt_integer / jslt_string_double / jslt_punct / jslt_op_cmp / jslt_op_sym / jslt_op_dot / jslt_import_seq / jslt_as_seq / jslt_let_seq / jslt_def_seq / jslt_kw_const_tok / jslt_kw_control_tok / jslt_kw_opword_tok / jslt_kw_builtin_tok / jslt_name_func / jslt_name / jslt_var / jslt_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "let x = 1 + 2\n"
+    accept "import \"lib\";\ndef f(a, b) = $a + $b\n"
+    accept "if ($x) { true } else { null }\n"
+    accept ""
+  }
+}

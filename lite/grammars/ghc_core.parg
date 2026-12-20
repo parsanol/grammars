@@ -1,0 +1,122 @@
+# GHC Core grammar for Semalume.
+# Port of Rouge::Lexers::GHCCore (Rouge 5.1.0).
+# Root state plus the :expression / :expression_line states (entered by a
+# quoted rule label or a line-leading function binding), with recursive
+# :annotation regions and the :common token mixin.
+grammar GHCCore version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  nonwsc = !( ws_char ) ANY
+  bol = ( !< ANY / &< %x0A )
+  eol_guard = &( %x0A / !( ANY ) )
+
+  # ---- comments / heading / timestamps ----
+  heading_tail = ( !( %x0A ) ANY heading_tail ) / ( "=====" eol_guard )
+  heading = ( bol "=====" heading_tail ) as markup_heading
+
+  timestamp = ( bol 4*4( digit ) "-" 2*2( digit ) "-" 2*2( digit ) " " 2*2( digit ) ":" 2*2( digit ) ":" 2*2( digit ) "." 1*( digit ) " " "UTC" eol_guard ) as comment_line_ts
+
+  result_brace = ( "{" *( !( "}" ) ANY ) "}" )
+  result_scan = ( !( %x0A ) ANY result_scan ) / result_brace
+  result_comment = ( bol "Result size of " 1*( !( %x0A ) ANY ) %x0A !( %x0A ) ANY result_scan ) as comment_block
+
+  dash_comment = ( "--" *( !( %x0A ) ANY ) ) as comment_line_dash
+
+  # ---- annotation region (recursive [ ... ]) ----
+  ann_open_tok = ( "[" ) as comment_special
+  ann_close_tok = ( "]" ) as comment_special
+  ann_text_tok = ( 1*( !( "[" / "]" ) ANY ) ) as comment_special
+  annotation_region = ann_open_tok *( annotation_region / ann_text_tok ) [ ann_close_tok ]
+
+  # ---- recursive bindings ----
+  rec_kw_tok = ( "Rec" ) as keyword_tok
+  rec_ws_tok = ( 1*( ws_char ) ) as text_spacing
+  rec_open_tok = ( "{" ) as punctuation_tok
+  rec_binding_a = rec_kw_tok [ rec_ws_tok ] rec_open_tok
+
+  rec_end_kw_tok = ( "end" ) as keyword_end_tok
+  rec_end_ws1_tok = ( 1*( ws_char ) ) as text_spacing_a
+  rec_end_rec_tok = ( "Rec" ) as keyword_rec_tok
+  rec_end_ws2_tok = ( 1*( ws_char ) ) as text_spacing_b
+  rec_end_close_tok = ( "}" ) as punctuation_end_tok
+  rec_binding_b = bol rec_end_kw_tok [ rec_end_ws1_tok ] rec_end_rec_tok [ rec_end_ws2_tok ] rec_end_close_tok
+
+  # ---- rule label (^"..." multiline lazy) and function binding ----
+  ghc_label = ( bol %x22 *( !( %x22 ) ANY ) %x22 ) as label_tok
+
+  has_rel = &( *( !( "=" / "::" ) ANY ) ( "=" / "::" ) )
+  func_tail = *( nonwsc has_rel )
+  func_name = ( bol nonwsc has_rel func_tail ) as function_tok
+
+  # ---- array type (\[[^=]*\]) ----
+  array_exists = *( !( "=" / "]" ) ANY ) "]"
+  array_tail = ( "]" &( !( array_exists ) ) ) / ( !( "=" ) ANY array_tail )
+  array_type = ( "[" array_tail ) as keyword_type_tok
+
+  # ---- literals ----
+  literal_float = ( 1*( digit ) "." 1*( digit ) [ "#" [ "#" ] ] ) as number_float
+  literal_int = ( 1*( digit ) [ "#" [ "#" ] ] ) as number_integer
+  qh_scan = *( !( %x22 %x23 ) !( %x0A ) ANY ) %x22 %x23
+  str_tail = ( %x22 %x23 &( !( qh_scan ) ) ) / ( !( %x0A ) ANY str_tail )
+  literal_string = ( %x22 str_tail ) as string_tok
+  literal_char = ( %x27 !( %x0A ) ANY %x27 %x23 ) as string_char_tok
+
+  name_constant = ( "__DEFAULT" ) as name_constant_tok
+
+  # ---- punctuation and operators ----
+  punctuation_tok = ( %x2E / %x2C / %x28 / %x29 / %x7B / %x7D / %x3B ) as punctuation_tok
+  operator_sym = ( "=>" / "->" / "::" / "=" ) as operator_tok
+  keyword_operator = ( "forall" / "case" / "of" / "letrec" / "let" / "join" ) as keyword_word_tok
+  operator_more = ( "@" / "\\" ) as operator_more_tok
+
+  # ---- names ----
+  name_ns_word = ( ( %x41-5A ) *( ascii_word ) ) as namespace_tok
+  name_ns_dot = ( "." ) as punctuation_ns_tok
+  name_ns_bol = bol name_ns_word name_ns_dot
+  name_type = ( %x41-5A *( !( ws_char / "." / "," / "(" / ")" / "{" / "}" ) ANY ) ) as keyword_type_tok
+
+  pkg_tail_core = ( 1*( digit ) "." 1*( digit ) "." 1*( digit ) )
+  pkg_body = ( ( &( pkg_tail_core ":" &( nonwsc ) ) pkg_tail_core ) / ( !( %x0A ) ANY pkg_body ) )
+  pkg_ns = ( ( %x61-7A ) pkg_body ) as namespace_pkg_tok
+  pkg_colon = ( ":" ) as punctuation_pkg_tok
+  package_rule = pkg_ns pkg_colon &( nonwsc )
+
+  comma_paren_check = &( *( !( "(,)" ) !( ws_char ) ANY ) "(,)" )
+  comma_paren_var = ( comma_paren_check 1*( !( ws_char ) ANY ) ) as variable_comma_tok
+
+  variable_any = ( nonwsc *( !( ws_char / "." / "," / "(" / ")" / "{" / "}" ) ANY ) ) as variable_tok
+
+  # ---- :common mixin ----
+  common_item = array_type / annotation_region / literal_float / literal_int / literal_string / literal_char / name_constant / punctuation_tok / operator_sym / keyword_operator / operator_more / name_ns_bol / name_type / package_rule / comma_paren_var / variable_any
+
+  # ---- :expression_line ----
+  line_space_tok = ( " " ) as line_space_tok
+  line_error_tok = ( !( %x0A ) ANY ) as line_error_tok
+  line_newline_tok = ( %x0A ) as line_newline_tok
+  expression_line_region = *( line_space_tok / common_item / line_error_tok ) [ line_newline_tok ]
+
+  # ---- :expression ----
+  expr_newline_tok = ( 1*( %x0A ) ) as expr_newline_tok
+  expr_spacing_tok = ( 1*( ws_char ) ) as expr_spacing_tok
+  expr_error_tok = ( ANY ) as expr_error_tok
+  expression_step = expr_newline_tok / ( expr_spacing_tok expression_line_region ) / expr_error_tok
+  expression_pop = ( bol &( nonwsc ) )
+  expression_region = *( !( expression_pop ) expression_step )
+
+  # ---- root document ----
+  root_text_tok = ( ws_char / !( %x0A ) ANY ) as text_tok
+  root_item = heading / timestamp / result_comment / dash_comment / annotation_region / rec_binding_a / rec_binding_b / ( ghc_label expression_region ) / ( func_name expression_region ) / root_text_tok
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "Foo.bar = 1\n"
+    accept "x = 1\n"
+    accept "f = \\x -> x\n"
+    accept "\"lbl\" = e\n"
+    accept "Rec { x }\nend Rec }\n"
+    accept ""
+  }
+}

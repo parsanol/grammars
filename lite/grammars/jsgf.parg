@@ -1,0 +1,183 @@
+# JSGF (JSpeech Grammar Format) grammar for Semalume.
+# Port of Pygments 2.20.0 JsgfLexer (pygments/lexers/grammar_notation.py).
+#
+# RegexLexer states: root, comments, non-comments, string, tag,
+# grammar name, rulename, documentation comment, example.
+# The documentation comment's @example/@see delegation to using(this,
+# state='example') is inlined as a stop-guarded example scanner: the regex
+# group [\w\W]*?(?=(?:^\s*\*?\s*@|\*/)) is the exact lazy slice boundary, so
+# every example-state character is guarded against that stop position.  This
+# reproduces Pygments' slice-then-lex behaviour without a self-embed.
+
+grammar Jsgf version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  nl = %x0A
+  jsgf_line_start = ( !< ANY / &< %x0A / &< %x0D )
+  jsgf_start = ( !< ANY )
+
+  # Lazy example-slice boundary lookahead: (?:^\s*\*?\s*@|\*/)
+  jsgf_stop = ( ( jsgf_line_start *( ws ) [ "*" *( ws ) ] "@" ) / "*/" )
+
+  # ---- root comments ----
+  jsgf_doc_open = ( "/**" !( "/" ) ) as jsgf_doc_open
+  jsgf_block_comment = ( "/*" *( !( "*/" ) ANY ) "*/" ) as jsgf_block_comment
+  jsgf_line_comment = ( "//" *( !( nl ) ANY ) ) as jsgf_line_comment
+
+  # ---- root non-comments ----
+  # \A#JSGF[^;]*
+  jsgf_preproc = ( jsgf_start "#JSGF" *( !( ";" ) ANY ) ) as jsgf_preproc
+  jsgf_ws = ( 1*( ws ) ) as jsgf_ws
+  jsgf_semicolon = ( ";" ) as jsgf_semicolon
+  jsgf_operator = ( "=" / "|" / "(" / ")" / "[" / "]" / "*" / "+" ) as jsgf_operator
+  jsgf_float = ( "/" 1*( !( "/" ) ANY ) "/" ) as jsgf_float
+  jsgf_keyword = ( ( "import" / "public" ) !( word ) ) as jsgf_keyword
+  jsgf_grammar_kw = ( "grammar" !( word ) ) as jsgf_grammar_kw
+  jsgf_null_lt = ( "<" ) as jsgf_null_lt
+  jsgf_null_kw = ( "NULL" / "VOID" ) as jsgf_null_kw
+  jsgf_null_gt = ( ">" ) as jsgf_null_gt
+  jsgf_rulename_lt = ( "<" ) as jsgf_rulename_lt
+
+  jsgf_excl = ( ws / ";" / "=" / "|" / "(" / ")" / "[" / "]" / "*" / "+" / "/" / %x22 / "{" / "<" )
+  jsgf_text_word = ( 1*( word ) ) as jsgf_text_word
+  jsgf_text_other = ( 1*( !( jsgf_excl ) !( word ) ANY ) ) as jsgf_text_other
+
+  # ---- root string state ----
+  jsgf_str_open = ( %x22 ) as jsgf_str_open
+  jsgf_str_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as jsgf_str_text
+  jsgf_str_escape = ( "\\" !( nl ) ANY ) as jsgf_str_escape
+  jsgf_str_err = ( "\\" ) as jsgf_str_err
+  jsgf_str_close = ( %x22 ) as jsgf_str_close
+  jsgf_string_region = *( jsgf_str_text / jsgf_str_escape / jsgf_str_err ) [ jsgf_str_close ]
+  jsgf_string_item = jsgf_str_open jsgf_string_region
+
+  # ---- root tag state ----
+  jsgf_tag_open = ( "{" ) as jsgf_tag_open
+  jsgf_tag_text = ( 1*( !( "\\" / "}" ) ANY ) ) as jsgf_tag_text
+  jsgf_tag_escape = ( "\\" !( nl ) ANY ) as jsgf_tag_escape
+  jsgf_tag_err = ( "\\" ) as jsgf_tag_err
+  jsgf_tag_close = ( "}" ) as jsgf_tag_close
+  jsgf_tag_region = *( jsgf_tag_text / jsgf_tag_escape / jsgf_tag_err ) [ jsgf_tag_close ]
+  jsgf_tag_item = jsgf_tag_open jsgf_tag_region
+
+  # ---- root grammar name state ----
+  jsgf_gname_ws = ( 1*( ws ) ) as jsgf_gname_ws
+  jsgf_gname_dot = ( "." ) as jsgf_gname_dot
+  jsgf_gname_text = ( 1*( !( ";" / ws / "." ) ANY ) ) as jsgf_gname_text
+  jsgf_gname_semi = ( ";" ) as jsgf_gname_semi
+  jsgf_gname_region = *( jsgf_gname_ws / jsgf_gname_dot / jsgf_gname_text ) [ jsgf_gname_semi ]
+  jsgf_grammar_item = jsgf_grammar_kw jsgf_gname_region
+
+  # ---- root rulename state ----
+  jsgf_rn_gt = ( ">" ) as jsgf_rn_gt
+  jsgf_rn_star = ( "*" ) as jsgf_rn_star
+  jsgf_rn_ws = ( 1*( ws ) ) as jsgf_rn_ws
+  jsgf_rn_ns = ( 1*( !( "." / ">" ) ANY ) ) as jsgf_rn_ns
+  jsgf_rn_dot = ( "." ) as jsgf_rn_dot
+  jsgf_rn_dotted = jsgf_rn_ns jsgf_rn_dot
+  jsgf_rn_const = ( 1*( !( "." / ">" ) ANY ) ) as jsgf_rn_const
+  jsgf_rn_err = ( !( ">" ) !( nl ) ANY ) as jsgf_rn_err
+  jsgf_rulename_region = *( jsgf_rn_star / jsgf_rn_ws / jsgf_rn_dotted / jsgf_rn_const / jsgf_rn_err ) [ jsgf_rn_gt ]
+  jsgf_rulename_item = jsgf_rulename_lt jsgf_rulename_region
+
+  jsgf_null_item = jsgf_null_lt jsgf_null_kw jsgf_null_gt
+
+  # ---- documentation comment state ----
+  jsgf_doc_close = ( "*/" ) as jsgf_doc_close
+  jsgf_doc_other = ( !( "*/" ) ANY ) as jsgf_doc_other
+  jsgf_doc_special = ( "@example" / "@see" ) as jsgf_doc_special
+  jsgf_doc_ws5 = ( 1*( ws ) ) as jsgf_doc_ws5
+  jsgf_d2_ws1 = ( 1*( ws ) ) as jsgf_d2_ws1
+  jsgf_d2_star = ( "*" ) as jsgf_d2_star
+  jsgf_d2_ws3 = ( 1*( ws ) ) as jsgf_d2_ws3
+  jsgf_d2_star_part = jsgf_d2_star [ jsgf_d2_ws3 ]
+  jsgf_doc_d2 = jsgf_line_start [ jsgf_d2_ws1 ] [ jsgf_d2_star_part ] jsgf_doc_special jsgf_doc_ws5 jsgf_example_region &( jsgf_stop )
+  jsgf_d3_ws1 = ( 1*( ws ) ) as jsgf_d3_ws1
+  jsgf_d3_star = ( "*" ) as jsgf_d3_star
+  jsgf_d3_ws3 = ( 1*( ws ) ) as jsgf_d3_ws3
+  jsgf_d3_star_part = jsgf_d3_star [ jsgf_d3_ws3 ]
+  jsgf_d3_tag = ( "@" *( !( ws ) ANY ) ) as jsgf_d3_tag
+  jsgf_doc_d3 = jsgf_line_start [ jsgf_d3_ws1 ] [ jsgf_d3_star_part ] jsgf_d3_tag
+  jsgf_doc_region = *( jsgf_doc_d2 / jsgf_doc_d3 / jsgf_doc_other ) [ jsgf_doc_close ]
+  jsgf_doc_item = jsgf_doc_open jsgf_doc_region
+
+  # ---- example state (safe: every consumed char is guarded by !(stop)) ----
+  jsgf_x_lit_import = ( !( jsgf_stop ) "i" !( jsgf_stop ) "m" !( jsgf_stop ) "p" !( jsgf_stop ) "o" !( jsgf_stop ) "r" !( jsgf_stop ) "t" )
+  jsgf_x_lit_public = ( !( jsgf_stop ) "p" !( jsgf_stop ) "u" !( jsgf_stop ) "b" !( jsgf_stop ) "l" !( jsgf_stop ) "i" !( jsgf_stop ) "c" )
+  jsgf_x_lit_grammar = ( !( jsgf_stop ) "g" !( jsgf_stop ) "r" !( jsgf_stop ) "a" !( jsgf_stop ) "m" !( jsgf_stop ) "m" !( jsgf_stop ) "a" !( jsgf_stop ) "r" )
+  jsgf_x_lit_null = ( !( jsgf_stop ) "N" !( jsgf_stop ) "U" !( jsgf_stop ) "L" !( jsgf_stop ) "L" )
+  jsgf_x_lit_void = ( !( jsgf_stop ) "V" !( jsgf_stop ) "O" !( jsgf_stop ) "I" !( jsgf_stop ) "D" )
+  jsgf_x_wb = ( !( !( jsgf_stop ) word ) )
+
+  jsgf_x_ws = ( 1*( !( jsgf_stop ) ws ) ) as jsgf_x_ws
+  jsgf_x_semicolon = ( !( jsgf_stop ) ";" ) as jsgf_x_semicolon
+  jsgf_x_operator = ( !( jsgf_stop ) ( "=" / "|" / "(" / ")" / "[" / "]" / "*" / "+" ) ) as jsgf_x_operator
+  jsgf_x_float = ( !( jsgf_stop ) "/" 1*( !( jsgf_stop ) !( "/" ) ANY ) !( jsgf_stop ) "/" ) as jsgf_x_float
+
+  jsgf_x_str_open = ( !( jsgf_stop ) %x22 ) as jsgf_x_str_open
+  jsgf_x_str_text = ( 1*( !( jsgf_stop ) !( "\\" / %x22 ) ANY ) ) as jsgf_x_str_text
+  jsgf_x_str_escape = ( !( jsgf_stop ) "\\" !( jsgf_stop ) !( nl ) ANY ) as jsgf_x_str_escape
+  jsgf_x_str_err = ( !( jsgf_stop ) "\\" ) as jsgf_x_str_err
+  jsgf_x_str_close = ( !( jsgf_stop ) %x22 ) as jsgf_x_str_close
+  jsgf_x_string_region = *( jsgf_x_str_text / jsgf_x_str_escape / jsgf_x_str_err ) [ jsgf_x_str_close ]
+  jsgf_x_string_item = jsgf_x_str_open jsgf_x_string_region
+
+  jsgf_x_tag_open = ( !( jsgf_stop ) "{" ) as jsgf_x_tag_open
+  jsgf_x_tag_text = ( 1*( !( jsgf_stop ) !( "\\" / "}" ) ANY ) ) as jsgf_x_tag_text
+  jsgf_x_tag_escape = ( !( jsgf_stop ) "\\" !( jsgf_stop ) !( nl ) ANY ) as jsgf_x_tag_escape
+  jsgf_x_tag_err = ( !( jsgf_stop ) "\\" ) as jsgf_x_tag_err
+  jsgf_x_tag_close = ( !( jsgf_stop ) "}" ) as jsgf_x_tag_close
+  jsgf_x_tag_region = *( jsgf_x_tag_text / jsgf_x_tag_escape / jsgf_x_tag_err ) [ jsgf_x_tag_close ]
+  jsgf_x_tag_item = jsgf_x_tag_open jsgf_x_tag_region
+
+  jsgf_x_keyword = ( ( jsgf_x_lit_import / jsgf_x_lit_public ) jsgf_x_wb ) as jsgf_x_keyword
+  jsgf_x_grammar_kw = ( jsgf_x_lit_grammar jsgf_x_wb ) as jsgf_x_grammar_kw
+  jsgf_x_gname_ws = ( 1*( !( jsgf_stop ) ws ) ) as jsgf_x_gname_ws
+  jsgf_x_gname_dot = ( !( jsgf_stop ) "." ) as jsgf_x_gname_dot
+  jsgf_x_gname_text = ( 1*( !( jsgf_stop ) !( ";" / ws / "." ) ANY ) ) as jsgf_x_gname_text
+  jsgf_x_gname_semi = ( !( jsgf_stop ) ";" ) as jsgf_x_gname_semi
+  jsgf_x_gname_region = *( jsgf_x_gname_ws / jsgf_x_gname_dot / jsgf_x_gname_text ) [ jsgf_x_gname_semi ]
+  jsgf_x_grammar_item = jsgf_x_grammar_kw jsgf_x_gname_region
+
+  jsgf_x_null_lt = ( !( jsgf_stop ) "<" ) as jsgf_x_null_lt
+  jsgf_x_null_word = ( jsgf_x_lit_null / jsgf_x_lit_void )
+  jsgf_x_null_kw = ( jsgf_x_null_word ) as jsgf_x_null_kw
+  jsgf_x_null_gt = ( !( jsgf_stop ) ">" ) as jsgf_x_null_gt
+  jsgf_x_null_item = jsgf_x_null_lt jsgf_x_null_kw jsgf_x_null_gt
+
+  jsgf_x_rulename_lt = ( !( jsgf_stop ) "<" ) as jsgf_x_rulename_lt
+  jsgf_x_rn_gt = ( !( jsgf_stop ) ">" ) as jsgf_x_rn_gt
+  jsgf_x_rn_star = ( !( jsgf_stop ) "*" ) as jsgf_x_rn_star
+  jsgf_x_rn_ws = ( 1*( !( jsgf_stop ) ws ) ) as jsgf_x_rn_ws
+  jsgf_x_rn_ns = ( 1*( !( jsgf_stop ) !( "." / ">" ) ANY ) ) as jsgf_x_rn_ns
+  jsgf_x_rn_dot = ( !( jsgf_stop ) "." ) as jsgf_x_rn_dot
+  jsgf_x_rn_dotted = jsgf_x_rn_ns jsgf_x_rn_dot
+  jsgf_x_rn_const = ( 1*( !( jsgf_stop ) !( "." / ">" ) ANY ) ) as jsgf_x_rn_const
+  jsgf_x_rn_err = ( !( jsgf_stop ) !( ">" ) !( nl ) ANY ) as jsgf_x_rn_err
+  jsgf_x_rulename_region = *( jsgf_x_rn_star / jsgf_x_rn_ws / jsgf_x_rn_dotted / jsgf_x_rn_const / jsgf_x_rn_err ) [ jsgf_x_rn_gt ]
+  jsgf_x_rulename_item = jsgf_x_rulename_lt jsgf_x_rulename_region
+
+  jsgf_x_text_word = ( 1*( !( jsgf_stop ) word ) ) as jsgf_x_text_word
+  jsgf_x_text_other = ( 1*( !( jsgf_stop ) !( jsgf_excl ) !( word ) ANY ) ) as jsgf_x_text_other
+
+  jsgf_x_e1_ws = ( !( jsgf_stop ) nl *( !( jsgf_stop ) ws ) ) as jsgf_x_e1_ws
+  jsgf_x_e1_star = ( !( jsgf_stop ) "*" ) as jsgf_x_e1_star
+  jsgf_x_e1 = jsgf_x_e1_ws jsgf_x_e1_star
+  jsgf_x_e3 = ( !( jsgf_stop ) !( nl ) ANY ) as jsgf_x_e3
+
+  jsgf_example_region = *( jsgf_x_e1 / jsgf_x_ws / jsgf_x_semicolon / jsgf_x_operator / jsgf_x_float / jsgf_x_string_item / jsgf_x_tag_item / jsgf_x_keyword / jsgf_x_grammar_item / jsgf_x_null_item / jsgf_x_rulename_item / jsgf_x_text_word / jsgf_x_text_other / jsgf_x_e3 )
+
+  # ---- root dispatch ----
+  jsgf_fallback_nl = ( nl ) as jsgf_fallback_nl
+  jsgf_error = ( !( nl ) ANY ) as jsgf_error
+  jsgf_root_item = jsgf_doc_item / jsgf_block_comment / jsgf_line_comment / jsgf_preproc / jsgf_ws / jsgf_semicolon / jsgf_operator / jsgf_float / jsgf_string_item / jsgf_tag_item / jsgf_keyword / jsgf_grammar_item / jsgf_null_item / jsgf_rulename_item / jsgf_text_word / jsgf_text_other / jsgf_fallback_nl / jsgf_error
+  document = *( jsgf_root_item )
+
+  entry main: document
+  test main {
+    accept "#JSGF V1.0;\ngrammar test;\npublic <rule> = hello | world;\n"
+    accept "/** @example hello <a> = b; */\n"
+    accept "/**\n * doc\n * @see <x>\n * more\n */\n"
+    accept ""
+  }
+}

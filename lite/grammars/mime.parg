@@ -1,0 +1,740 @@
+# MIME grammar for Semalume.
+# Port of Pygments 2.20.0 MIMELexer (pygments/lexers/mime.py).
+# Header state, content-type / content-transfer-encoding sublexers and the
+# multipart body splitter are modeled with per-recursion-depth state slots;
+# body content-type dispatch is inlined (text/plain, multipart/*, unknown).
+grammar Mime version "1.0.0" edition 2 {
+  state ms0_bdr: string
+  state ms0_bdrok: string
+  state ms0_cte: string
+  state ms0_mode: string
+  state ms1_bdr: string
+  state ms1_bdrok: string
+  state ms1_cte: string
+  state ms1_mode: string
+  state ms2_bdr: string
+  state ms2_bdrok: string
+  state ms2_cte: string
+  state ms2_mode: string
+  state ms3_bdr: string
+  state ms3_bdrok: string
+  state ms3_cte: string
+  state ms3_mode: string
+  state ms4_bdr: string
+  state ms4_bdrok: string
+  state ms4_cte: string
+  state ms4_mode: string
+  mime_line_start = ( !< ANY / &< %x0A / &< %x0D )
+  mime_space_tab = ( " " / %x09 )
+  mime_nl = %x0A
+  mime_word = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  mime_field_ch = ( mime_word / "-" )
+  mime_field = ( 1*( mime_field_ch ) )
+  mime_hdr_spaces = ( *( " " ) )
+  mime_ws_ch = ( %x09-0D / %x20 / %x1C-1F / %x85 / %p{Z} )
+  mime_never = ( !( ANY ) ANY )
+
+  # generic header continuation-line scanner (d=0 variant; depths add guards)
+  mime_g3_non_nl = ( *( !( %x0A ) ANY ) )
+  mime_g3 = ( *( ( mime_g3_non_nl %x0A &( mime_space_tab ) ) ) mime_g3_non_nl %x0A &( !( mime_space_tab ) ) )
+
+  # content-type parameter value helpers
+  mime_vws = ( %x09 / %x0B / %x0C / %x0D / %x20 / %x1C-1F / %x85 / %p{Z} / ( %x0A ( " " / %x09 ) ) )
+  mime_vstop = ( ";" / ( %x0A !( " " / %x09 ) ) )
+  mime_vstop_ahead = &( mime_vstop )
+  mime_vws_star = ( *( mime_vws ) )
+  mime_vnonws = ( !( mime_vstop ) !( mime_vws ) ANY )
+  mime_plain_core = ( mime_vnonws *( mime_vnonws / ( mime_vws &( *( mime_vws ) mime_vnonws ) ) ) )
+  mime_qclose_pat = ( "\"" *( mime_vws ) mime_vstop_ahead )
+  mime_qinner_char = ( !( mime_vstop ) !( mime_qclose_pat ) ANY )
+  mime_qinner = ( *( mime_qinner_char ) )
+  mime_qinner_nonempty = ( 1*( mime_qinner_char ) )
+  mime_ct_param_ws_pat = ( *( ( " " / %x09 ) / ( %x0A ( " " / %x09 ) ) ) )
+  mime_ct_pop_pat = ( %x0A !( " " / %x09 ) )
+  mime_ct_semi_pop_pat = ( ";" *( " " / %x09 ) %x0A !( " " / %x09 ) )
+  mime_ct_fold_pat = ( %x0A ( " " / %x09 ) )
+  mime_hdr_ct_field_pat = ( %i"content-type" ":" )
+  mime_hdr_cte_field_pat = ( %i"content-transfer-encoding" ":" )
+  mime_main_type = ( "multipart" / "application" / "audio" / "font" / "image" / "model" / "text" / "video" / "message" )
+  mime_subtype = ( 1*( mime_word / "-" ) )
+  mime_attr_pat = ( 1*( mime_word / ":" / "-" ) )
+  json_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  json_ws_char = ( %x20 / %x0A / %x0D / %x09 )
+  json_int_ch = ( "-" / %x30-39 )
+  json_float_ch = ( "." / "e" / "E" / "+" )
+  json_num_ch = ( "-" / %x30-39 / "." / "e" / "E" / "+" )
+
+  m0_init = ( set ms0_mode = "plain" ) ( set ms0_bdr = "~~MIMENONE~~" ) ( set ms0_bdrok = "no" ) ( set ms0_cte = "ok" )
+  mime_bnd_pat_0 = ( mime_line_start "--" ( state ms0_bdr ) [ "--" ] %x0A )
+  m0_anc_pat = mime_never
+  j0_str_char = ( !( %x5C / %x22 ) !( m0_anc_pat ) ANY )
+  j0_esc_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  j0_esc_tail = ( ( "u" 4*4( json_hex ) ) / ( "u" 3*3( json_hex ) !( json_hex ) !( m0_anc_pat ) ANY ) / ( "u" 2*2( json_hex ) !( json_hex ) !( m0_anc_pat ) ANY ) / ( "u" 1*1( json_hex ) !( json_hex ) !( m0_anc_pat ) ANY ) / ( "u" !( json_hex ) !( m0_anc_pat ) ANY ) / ( !( "u" ) !( m0_anc_pat ) ANY ) )
+  j0_str_esc = ( %x5C j0_esc_tail )
+  j0_str_pat = ( %x22 *( j0_str_char / j0_str_esc ) %x22 )
+  j0_comment_single_pat = ( "//" *( !( %x0A ) !( m0_anc_pat ) ANY ) )
+  j0_comment_multi_pat = ( "/*" *( !( "*/" ) !( m0_anc_pat ) ANY ) "*/" )
+  j0_gap_unit = ( ( %x20 / %x0A / %x0D / %x09 ) / j0_comment_single_pat / j0_comment_multi_pat )
+  j0_key_look = &( j0_str_pat *( !( m0_anc_pat ) j0_gap_unit ) ":" )
+  j0_key_tok = j0_key_look ( j0_str_pat ) as json_key
+  j0_val_tok = ( j0_str_pat ) as json_value
+  j0_bad_str = ( %x22 *( !( m0_anc_pat ) ANY ) ) as json_invalid
+  j0_ws_tok = ( 1*( %x20 / %x0A / %x0D / %x09 ) ) as json_ws
+  j0_punct_tok = ( ( "{" / "}" / "[" / "]" / "," / ":" ) ) as json_punct
+  j0_const_tok = ( ( "t" / "f" / "n" ) *( "t" / "r" / "u" / "e" / "f" / "a" / "l" / "s" / "n" ) ) as json_const
+  j0_num_float = ( ( "-" / %x30-39 ) *( json_int_ch ) json_float_ch *( json_num_ch ) ) as json_num_float
+  j0_num_int = ( ( ( "-" / %x30-39 ) *( json_int_ch ) ) !( json_num_ch ) ) as json_num_integer
+  j0_bad_comment = ( "/*" *( !( m0_anc_pat ) ANY ) ) as json_invalid
+  j0_comment_single_tok = ( j0_comment_single_pat ) as json_comment_single
+  j0_comment_multi_tok = ( j0_comment_multi_pat ) as json_comment_multi
+  j0_invalid = ( !( m0_anc_pat ) ANY ) as json_invalid
+  j0_json_item = ( j0_ws_tok / j0_comment_single_tok / j0_comment_multi_tok / j0_key_tok / j0_val_tok / j0_bad_str / j0_bad_comment / j0_punct_tok / j0_const_tok / j0_num_float / j0_num_int / j0_invalid )
+  j0_json_region = *( !( m0_anc_pat ) j0_json_item )
+  h0_text = ( 1*( !( "<" / "&" ) !( m0_anc_pat ) ANY ) ) as html_text
+  h0_entity = ( "&" *( !( ";" / mime_ws_ch ) !( m0_anc_pat ) ANY ) ";" ) as html_entity
+  h0_cdata = ( %i"<![CDATA[" *( !( %i"]]>" ) !( m0_anc_pat ) ANY ) %i"]]>" ) as html_cdata
+  h0_comment = ( "<!--" *( !( "-->" ) !( m0_anc_pat ) ANY ) "-->" ) as html_comment
+  h0_pi = ( "<?" *( !( "?>" ) !( m0_anc_pat ) ANY ) "?>" ) as html_pi
+  h0_decl = ( "<!" *( !( ">" ) !( m0_anc_pat ) ANY ) ">" ) as html_decl
+  h0_tag_name_pat = ( 1*( mime_word / ":" / "." / "-" ) )
+  h0_open_lt = ( "<" ) as html_open_lt
+  h0_open_ws1 = ( *( mime_ws_ch ) ) as html_open_ws1
+  h0_open_name = ( h0_tag_name_pat ) as html_tag_name
+  h0_tag_ws = ( 1*( mime_ws_ch ) ) as html_tag_ws
+  h0_attr_name = ( ( 1*( mime_word / ":" / "-" ) ) *( mime_ws_ch ) ) as html_attr_name
+  h0_attr_eq = ( "=" ) as html_attr_eq
+  h0_attr_ws_after = ( *( mime_ws_ch ) ) as html_attr_ws_after
+  h0_attr_dq_pat = ( %x22 *( !( %x22 ) !( m0_anc_pat ) ANY ) %x22 )
+  h0_attr_sq_pat = ( %x27 *( !( %x27 ) !( m0_anc_pat ) ANY ) %x27 )
+  h0_attr_uq_pat = ( 1*( !( mime_ws_ch / ">" ) !( m0_anc_pat ) ANY ) )
+  h0_attr_item_pat = ( h0_attr_dq_pat / h0_attr_sq_pat / h0_attr_uq_pat )
+  h0_attr_dq = ( h0_attr_dq_pat ) as html_attr_string
+  h0_attr_sq = ( h0_attr_sq_pat ) as html_attr_string
+  h0_attr_uq = ( h0_attr_uq_pat ) as html_attr_string
+  h0_attr_item = ( h0_attr_dq / h0_attr_sq / h0_attr_uq )
+  h0_attr_err = ( !( h0_attr_item_pat ) !( m0_anc_pat ) !( %x0A ) ANY ) as html_attr_invalid
+  h0_attr_nl = ( %x0A ) as html_attr_nl_ws
+  h0_attr_region = *( h0_attr_err ) [ h0_attr_item / h0_attr_nl ]
+  h0_tag_assign = h0_attr_name h0_attr_eq h0_attr_ws_after h0_attr_region
+  h0_tag_bare = ( 1*( mime_word / ":" / "-" ) ) as html_attr_bare
+  h0_tag_end_pat = ( [ "/" ] *( mime_ws_ch ) ">" )
+  h0_tag_slash = ( "/" ) as html_tag_slash
+  h0_tag_end_ws = ( *( mime_ws_ch ) ) as html_tag_end_ws
+  h0_tag_end_gt = ( ">" ) as html_tag_end_gt
+  h0_tag_end = [ h0_tag_slash ] h0_tag_end_ws h0_tag_end_gt
+  h0_tag_err = ( !( h0_tag_end_pat ) !( m0_anc_pat ) ANY ) as html_tag_invalid
+  h0_tag_attrs = *( !( m0_anc_pat ) ( h0_tag_ws / h0_tag_assign / h0_tag_bare / h0_tag_err ) ) [ h0_tag_end ]
+  h0_open_tag = h0_open_lt h0_open_ws1 h0_open_name h0_tag_attrs
+  h0_close_lt = ( "<" ) as html_close_lt
+  h0_close_ws1 = ( *( mime_ws_ch ) ) as html_close_ws1
+  h0_close_slash = ( "/" ) as html_close_slash
+  h0_close_ws2 = ( *( mime_ws_ch ) ) as html_close_ws2
+  h0_close_name = ( h0_tag_name_pat ) as html_close_name
+  h0_close_ws3 = ( *( mime_ws_ch ) ) as html_close_ws3
+  h0_close_gt = ( ">" ) as html_close_gt
+  h0_close_tag = h0_close_lt h0_close_ws1 h0_close_slash h0_close_ws2 !( m0_anc_pat ) h0_close_name h0_close_ws3 h0_close_gt
+  h0_root_invalid = ( !( m0_anc_pat ) ANY ) as html_invalid
+  h0_root_item = ( h0_text / h0_entity / h0_cdata / h0_comment / h0_pi / h0_decl / h0_open_tag / h0_close_tag / h0_root_invalid )
+  h0_html_region = *( !( m0_anc_pat ) h0_root_item )
+  m0_nonnl = ( *( !( %x0A ) !( m0_anc_pat ) ANY ) )
+  m0_hdr_g3 = ( *( ( m0_nonnl %x0A &( mime_space_tab ) ) ) m0_nonnl %x0A &( !( mime_space_tab ) ) )
+  m0_ct_val_b = ( m0_ct_val_quoted_nz / m0_ct_val_quoted_empty / m0_ct_val_quoted_single / m0_ct_val_plain_core / m0_ct_val_plain_empty )
+  m0_ct_val_quoted_nz = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( set ms0_bdr = ( 1*( mime_qinner_char ) ) ) as mime_val_mid ) ( ( "\"" ) as mime_val_q2 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms0_bdrok = "yes" )
+  m0_ct_val_quoted_empty = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( "\"" ) as mime_val_q2 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms0_bdr = "~~MIMENONE~~" ) ( set ms0_bdrok = "no" )
+  m0_ct_val_quoted_single = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms0_bdr = "~~MIMENONE~~" ) ( set ms0_bdrok = "no" )
+  m0_ct_val_plain_core = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( set ms0_bdr = ( mime_vnonws *( mime_vnonws / ( mime_vws &( *( mime_vws ) mime_vnonws ) ) ) ) ) as mime_val_mid ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms0_bdrok = "yes" )
+  m0_ct_val_plain_empty = ( ( mime_vws_star ) as mime_val_ws_lead ) ( set ms0_bdr = "~~MIMENONE~~" ) ( set ms0_bdrok = "no" )
+  m0_ct_type_start = ( !( %x0A ) ( ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( ("mixed" / "related" / "alternative") ) as mime_ct_sub !( mime_word / "-" ) ( set ms0_mode = "multipart_known" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms0_mode = "multipart_other" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "plain" ) as mime_ct_sub !( mime_word / "-" ) ( set ms0_mode = "plain" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "html" ) as mime_ct_sub !( mime_word / "-" ) ( set ms0_mode = "html" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "application" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "json" ) as mime_ct_sub !( mime_word / "-" ) ( set ms0_mode = "json" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( mime_main_type ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms0_mode = "other" ) ) )
+  m0_ct_type_norm = ( mime_line_start ( ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( ("mixed" / "related" / "alternative") ) as mime_ct_sub !( mime_word / "-" ) ( set ms0_mode = "multipart_known" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms0_mode = "multipart_other" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "plain" ) as mime_ct_sub !( mime_word / "-" ) ( set ms0_mode = "plain" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "html" ) as mime_ct_sub !( mime_word / "-" ) ( set ms0_mode = "html" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "application" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "json" ) as mime_ct_sub !( mime_word / "-" ) ( set ms0_mode = "json" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( mime_main_type ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms0_mode = "other" ) ) )
+  m0_ct_param_b = ( ";" ) as mime_ct_semi ( mime_ct_param_ws_pat ) as mime_ct_param_ws ( ( %i"boundary" ) as mime_ct_attr ) &( "=" ) ( "=" ) as mime_ct_eq m0_ct_val_b mime_vstop_ahead
+  m0_ct_param_g = ( ";" ) as mime_ct_semi ( mime_ct_param_ws_pat ) as mime_ct_param_ws ( mime_attr_pat ) as mime_ct_attr ( "=" ) as mime_ct_eq ( *( !( mime_vstop ) ANY ) ) as mime_ct_value mime_vstop_ahead
+  m0_ct_fold = ( mime_ct_fold_pat ) as mime_whitespace
+  m0_ct_pop = ( mime_ct_pop_pat ) as mime_whitespace
+  m0_ct_semi_pop = ( mime_ct_semi_pop_pat ) as mime_text
+  m0_ct_err = ( !( mime_ct_semi_pop_pat ) !( %x0A ) !( m0_anc_pat ) ANY ) as mime_error
+  m0_ct_region = [ m0_ct_type_start ] *( m0_ct_fold / m0_ct_type_norm / m0_ct_param_b / m0_ct_param_g / m0_ct_err ) ( m0_ct_pop / m0_ct_semi_pop )
+  m0_cte_fold = ( mime_ct_fold_pat ) as mime_whitespace
+  m0_cte_pop = ( mime_ct_pop_pat ) as mime_whitespace
+  m0_cte_ok = ( ( ( %i"8bit" / %i"7bit" / %i"quoted-printable" ) !( mime_word / "-" ) ) as mime_cte_const ) ( set ms0_cte = "ok" )
+  m0_cte_bad = ( ( 1*( mime_word / "-" ) ) as mime_cte_const ) ( set ms0_cte = "bad" )
+  m0_cte_err = ( !( %x0A ) !( m0_anc_pat ) ANY ) as mime_error
+  m0_cte_region = *( m0_cte_fold / m0_cte_ok / m0_cte_bad / m0_cte_err ) m0_cte_pop
+  m0_hdr_ct = mime_line_start !( m0_anc_pat ) ( mime_hdr_ct_field_pat ) as mime_header_tag ( mime_hdr_spaces ) as mime_header_ws m0_ct_region
+  m0_hdr_cte = mime_line_start !( m0_anc_pat ) ( mime_hdr_cte_field_pat ) as mime_header_tag ( mime_hdr_spaces ) as mime_header_ws m0_cte_region
+  m0_hdr_other = mime_line_start !( m0_anc_pat ) ( mime_field ":" mime_hdr_spaces m0_hdr_g3 ) as mime_header_comment
+  m0_body_nl = ( mime_line_start %x0A ) as mime_whitespace
+  m0_body = m0_body_nl m0_body_rest
+  m0_body_rest = switch ms0_bdrok { "yes" -> m0_body_yes _ -> m0_whole_bodypart }
+  m0_body_yes = switch ms0_mode { "multipart_known" -> m0_split_known_full "multipart_other" -> m0_split_other_full _ -> m0_whole_bodypart }
+  m0_whole_chunk_other = ( *( !( m0_anc_pat ) ANY ) ) as mime_other
+  m0_whole_chunk_text = ( *( !( m0_anc_pat ) ANY ) ) as mime_text
+  m0_whole_allws_pat = ( *( mime_ws_ch ) &( m0_anc_pat / !( ANY ) ) )
+  m0_whole_allws_la = &( m0_whole_allws_pat )
+  m0_whole_plain = m0_whole_chunk_text
+  m0_whole_other = m0_whole_chunk_other
+  m0_whole_mp = m1_doc
+  m0_whole_json = j0_json_region
+  m0_whole_html = h0_html_region
+  m0_whole_bodypart = ( m0_whole_allws_la m0_whole_chunk_other ) / ( eq ms0_cte = "bad" ) m0_whole_chunk_other / switch ms0_mode { "plain" -> m0_whole_plain "html" -> m0_whole_html "json" -> m0_whole_json "multipart_known" -> m0_whole_mp _ -> m0_whole_other }
+  m0_sstop = ( mime_bnd_pat_0 / m0_anc_pat )
+  m0_split_prefix = ( *( !( mime_bnd_pat_0 ) !( m0_anc_pat ) ANY ) ) as mime_split_prefix_tok
+  m0_split_suffix = ( *( !( m0_anc_pat ) ANY ) ) as mime_split_suffix_tok
+  m0_bnd_tok = ( !( m0_anc_pat ) mime_bnd_pat_0 ) as mime_delim
+  m0_scan_to_bnd = ( *( !( mime_bnd_pat_0 ) !( m0_anc_pat ) ANY ) ) !( m0_anc_pat ) mime_bnd_pat_0
+  m0_split_stop_ahead = &( m0_sstop / !( ANY ) )
+  m0_split_allws_pat = ( *( mime_ws_ch ) m0_split_stop_ahead )
+  m0_split_allws_la = &( m0_split_allws_pat )
+  m0_part_chunk_other = ( *( !( m0_sstop ) ANY ) ) as mime_other
+  m0_part_chunk_text = ( *( !( m0_sstop ) ANY ) ) as mime_text
+  m0_part_known = ( m0_split_allws_la m0_part_chunk_other ) / ( eq ms0_cte = "bad" ) m0_part_chunk_other / m1_doc
+  m0_part_other = m0_part_chunk_other
+  m0_split_item_known = m0_bnd_tok [ &( m0_scan_to_bnd ) m0_part_known ]
+  m0_split_known_full = m0_split_prefix *( m0_split_item_known ) m0_split_suffix
+  m0_split_item_other = m0_bnd_tok [ &( m0_scan_to_bnd ) m0_part_other ]
+  m0_split_other_full = m0_split_prefix *( m0_split_item_other ) m0_split_suffix
+  m0_fallback_err = ( !( m0_anc_pat ) !( %x0A ) ANY ) as mime_error
+  m0_fallback_nl = ( !( m0_anc_pat ) %x0A ) as mime_whitespace
+  m0_root_item = !( m0_anc_pat ) ( m0_hdr_ct / m0_hdr_cte / m0_hdr_other / m0_body / m0_fallback_err / m0_fallback_nl )
+  m0_root_loop = *( m0_root_item )
+  m0_doc = m0_init m0_root_loop
+  m1_init = ( set ms1_mode = "plain" ) ( set ms1_bdr = "~~MIMENONE~~" ) ( set ms1_bdrok = "no" ) ( set ms1_cte = "ok" )
+  mime_bnd_pat_1 = ( mime_line_start "--" ( state ms1_bdr ) [ "--" ] %x0A )
+  m1_anc_pat = ( mime_bnd_pat_0 )
+  j1_str_char = ( !( %x5C / %x22 ) !( m1_anc_pat ) ANY )
+  j1_esc_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  j1_esc_tail = ( ( "u" 4*4( json_hex ) ) / ( "u" 3*3( json_hex ) !( json_hex ) !( m1_anc_pat ) ANY ) / ( "u" 2*2( json_hex ) !( json_hex ) !( m1_anc_pat ) ANY ) / ( "u" 1*1( json_hex ) !( json_hex ) !( m1_anc_pat ) ANY ) / ( "u" !( json_hex ) !( m1_anc_pat ) ANY ) / ( !( "u" ) !( m1_anc_pat ) ANY ) )
+  j1_str_esc = ( %x5C j1_esc_tail )
+  j1_str_pat = ( %x22 *( j1_str_char / j1_str_esc ) %x22 )
+  j1_comment_single_pat = ( "//" *( !( %x0A ) !( m1_anc_pat ) ANY ) )
+  j1_comment_multi_pat = ( "/*" *( !( "*/" ) !( m1_anc_pat ) ANY ) "*/" )
+  j1_gap_unit = ( ( %x20 / %x0A / %x0D / %x09 ) / j1_comment_single_pat / j1_comment_multi_pat )
+  j1_key_look = &( j1_str_pat *( !( m1_anc_pat ) j1_gap_unit ) ":" )
+  j1_key_tok = j1_key_look ( j1_str_pat ) as json_key
+  j1_val_tok = ( j1_str_pat ) as json_value
+  j1_bad_str = ( %x22 *( !( m1_anc_pat ) ANY ) ) as json_invalid
+  j1_ws_tok = ( 1*( %x20 / %x0A / %x0D / %x09 ) ) as json_ws
+  j1_punct_tok = ( ( "{" / "}" / "[" / "]" / "," / ":" ) ) as json_punct
+  j1_const_tok = ( ( "t" / "f" / "n" ) *( "t" / "r" / "u" / "e" / "f" / "a" / "l" / "s" / "n" ) ) as json_const
+  j1_num_float = ( ( "-" / %x30-39 ) *( json_int_ch ) json_float_ch *( json_num_ch ) ) as json_num_float
+  j1_num_int = ( ( ( "-" / %x30-39 ) *( json_int_ch ) ) !( json_num_ch ) ) as json_num_integer
+  j1_bad_comment = ( "/*" *( !( m1_anc_pat ) ANY ) ) as json_invalid
+  j1_comment_single_tok = ( j1_comment_single_pat ) as json_comment_single
+  j1_comment_multi_tok = ( j1_comment_multi_pat ) as json_comment_multi
+  j1_invalid = ( !( m1_anc_pat ) ANY ) as json_invalid
+  j1_json_item = ( j1_ws_tok / j1_comment_single_tok / j1_comment_multi_tok / j1_key_tok / j1_val_tok / j1_bad_str / j1_bad_comment / j1_punct_tok / j1_const_tok / j1_num_float / j1_num_int / j1_invalid )
+  j1_json_region = *( !( m1_anc_pat ) j1_json_item )
+  h1_text = ( 1*( !( "<" / "&" ) !( m1_anc_pat ) ANY ) ) as html_text
+  h1_entity = ( "&" *( !( ";" / mime_ws_ch ) !( m1_anc_pat ) ANY ) ";" ) as html_entity
+  h1_cdata = ( %i"<![CDATA[" *( !( %i"]]>" ) !( m1_anc_pat ) ANY ) %i"]]>" ) as html_cdata
+  h1_comment = ( "<!--" *( !( "-->" ) !( m1_anc_pat ) ANY ) "-->" ) as html_comment
+  h1_pi = ( "<?" *( !( "?>" ) !( m1_anc_pat ) ANY ) "?>" ) as html_pi
+  h1_decl = ( "<!" *( !( ">" ) !( m1_anc_pat ) ANY ) ">" ) as html_decl
+  h1_tag_name_pat = ( 1*( mime_word / ":" / "." / "-" ) )
+  h1_open_lt = ( "<" ) as html_open_lt
+  h1_open_ws1 = ( *( mime_ws_ch ) ) as html_open_ws1
+  h1_open_name = ( h1_tag_name_pat ) as html_tag_name
+  h1_tag_ws = ( 1*( mime_ws_ch ) ) as html_tag_ws
+  h1_attr_name = ( ( 1*( mime_word / ":" / "-" ) ) *( mime_ws_ch ) ) as html_attr_name
+  h1_attr_eq = ( "=" ) as html_attr_eq
+  h1_attr_ws_after = ( *( mime_ws_ch ) ) as html_attr_ws_after
+  h1_attr_dq_pat = ( %x22 *( !( %x22 ) !( m1_anc_pat ) ANY ) %x22 )
+  h1_attr_sq_pat = ( %x27 *( !( %x27 ) !( m1_anc_pat ) ANY ) %x27 )
+  h1_attr_uq_pat = ( 1*( !( mime_ws_ch / ">" ) !( m1_anc_pat ) ANY ) )
+  h1_attr_item_pat = ( h1_attr_dq_pat / h1_attr_sq_pat / h1_attr_uq_pat )
+  h1_attr_dq = ( h1_attr_dq_pat ) as html_attr_string
+  h1_attr_sq = ( h1_attr_sq_pat ) as html_attr_string
+  h1_attr_uq = ( h1_attr_uq_pat ) as html_attr_string
+  h1_attr_item = ( h1_attr_dq / h1_attr_sq / h1_attr_uq )
+  h1_attr_err = ( !( h1_attr_item_pat ) !( m1_anc_pat ) !( %x0A ) ANY ) as html_attr_invalid
+  h1_attr_nl = ( %x0A ) as html_attr_nl_ws
+  h1_attr_region = *( h1_attr_err ) [ h1_attr_item / h1_attr_nl ]
+  h1_tag_assign = h1_attr_name h1_attr_eq h1_attr_ws_after h1_attr_region
+  h1_tag_bare = ( 1*( mime_word / ":" / "-" ) ) as html_attr_bare
+  h1_tag_end_pat = ( [ "/" ] *( mime_ws_ch ) ">" )
+  h1_tag_slash = ( "/" ) as html_tag_slash
+  h1_tag_end_ws = ( *( mime_ws_ch ) ) as html_tag_end_ws
+  h1_tag_end_gt = ( ">" ) as html_tag_end_gt
+  h1_tag_end = [ h1_tag_slash ] h1_tag_end_ws h1_tag_end_gt
+  h1_tag_err = ( !( h1_tag_end_pat ) !( m1_anc_pat ) ANY ) as html_tag_invalid
+  h1_tag_attrs = *( !( m1_anc_pat ) ( h1_tag_ws / h1_tag_assign / h1_tag_bare / h1_tag_err ) ) [ h1_tag_end ]
+  h1_open_tag = h1_open_lt h1_open_ws1 h1_open_name h1_tag_attrs
+  h1_close_lt = ( "<" ) as html_close_lt
+  h1_close_ws1 = ( *( mime_ws_ch ) ) as html_close_ws1
+  h1_close_slash = ( "/" ) as html_close_slash
+  h1_close_ws2 = ( *( mime_ws_ch ) ) as html_close_ws2
+  h1_close_name = ( h1_tag_name_pat ) as html_close_name
+  h1_close_ws3 = ( *( mime_ws_ch ) ) as html_close_ws3
+  h1_close_gt = ( ">" ) as html_close_gt
+  h1_close_tag = h1_close_lt h1_close_ws1 h1_close_slash h1_close_ws2 !( m1_anc_pat ) h1_close_name h1_close_ws3 h1_close_gt
+  h1_root_invalid = ( !( m1_anc_pat ) ANY ) as html_invalid
+  h1_root_item = ( h1_text / h1_entity / h1_cdata / h1_comment / h1_pi / h1_decl / h1_open_tag / h1_close_tag / h1_root_invalid )
+  h1_html_region = *( !( m1_anc_pat ) h1_root_item )
+  m1_nonnl = ( *( !( %x0A ) !( m1_anc_pat ) ANY ) )
+  m1_hdr_g3 = ( *( ( m1_nonnl %x0A &( mime_space_tab ) ) ) m1_nonnl %x0A &( !( mime_space_tab ) ) )
+  m1_ct_val_b = ( m1_ct_val_quoted_nz / m1_ct_val_quoted_empty / m1_ct_val_quoted_single / m1_ct_val_plain_core / m1_ct_val_plain_empty )
+  m1_ct_val_quoted_nz = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( set ms1_bdr = ( 1*( mime_qinner_char ) ) ) as mime_val_mid ) ( ( "\"" ) as mime_val_q2 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms1_bdrok = "yes" )
+  m1_ct_val_quoted_empty = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( "\"" ) as mime_val_q2 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms1_bdr = "~~MIMENONE~~" ) ( set ms1_bdrok = "no" )
+  m1_ct_val_quoted_single = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms1_bdr = "~~MIMENONE~~" ) ( set ms1_bdrok = "no" )
+  m1_ct_val_plain_core = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( set ms1_bdr = ( mime_vnonws *( mime_vnonws / ( mime_vws &( *( mime_vws ) mime_vnonws ) ) ) ) ) as mime_val_mid ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms1_bdrok = "yes" )
+  m1_ct_val_plain_empty = ( ( mime_vws_star ) as mime_val_ws_lead ) ( set ms1_bdr = "~~MIMENONE~~" ) ( set ms1_bdrok = "no" )
+  m1_ct_type_start = ( !( %x0A ) ( ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( ("mixed" / "related" / "alternative") ) as mime_ct_sub !( mime_word / "-" ) ( set ms1_mode = "multipart_known" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms1_mode = "multipart_other" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "plain" ) as mime_ct_sub !( mime_word / "-" ) ( set ms1_mode = "plain" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "html" ) as mime_ct_sub !( mime_word / "-" ) ( set ms1_mode = "html" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "application" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "json" ) as mime_ct_sub !( mime_word / "-" ) ( set ms1_mode = "json" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( mime_main_type ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms1_mode = "other" ) ) )
+  m1_ct_type_norm = ( mime_line_start ( ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( ("mixed" / "related" / "alternative") ) as mime_ct_sub !( mime_word / "-" ) ( set ms1_mode = "multipart_known" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms1_mode = "multipart_other" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "plain" ) as mime_ct_sub !( mime_word / "-" ) ( set ms1_mode = "plain" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "html" ) as mime_ct_sub !( mime_word / "-" ) ( set ms1_mode = "html" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "application" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "json" ) as mime_ct_sub !( mime_word / "-" ) ( set ms1_mode = "json" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( mime_main_type ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms1_mode = "other" ) ) )
+  m1_ct_param_b = ( ";" ) as mime_ct_semi ( mime_ct_param_ws_pat ) as mime_ct_param_ws ( ( %i"boundary" ) as mime_ct_attr ) &( "=" ) ( "=" ) as mime_ct_eq m1_ct_val_b mime_vstop_ahead
+  m1_ct_param_g = ( ";" ) as mime_ct_semi ( mime_ct_param_ws_pat ) as mime_ct_param_ws ( mime_attr_pat ) as mime_ct_attr ( "=" ) as mime_ct_eq ( *( !( mime_vstop ) ANY ) ) as mime_ct_value mime_vstop_ahead
+  m1_ct_fold = ( mime_ct_fold_pat ) as mime_whitespace
+  m1_ct_pop = ( mime_ct_pop_pat ) as mime_whitespace
+  m1_ct_semi_pop = ( mime_ct_semi_pop_pat ) as mime_text
+  m1_ct_err = ( !( mime_ct_semi_pop_pat ) !( %x0A ) !( m1_anc_pat ) ANY ) as mime_error
+  m1_ct_region = [ m1_ct_type_start ] *( m1_ct_fold / m1_ct_type_norm / m1_ct_param_b / m1_ct_param_g / m1_ct_err ) ( m1_ct_pop / m1_ct_semi_pop )
+  m1_cte_fold = ( mime_ct_fold_pat ) as mime_whitespace
+  m1_cte_pop = ( mime_ct_pop_pat ) as mime_whitespace
+  m1_cte_ok = ( ( ( %i"8bit" / %i"7bit" / %i"quoted-printable" ) !( mime_word / "-" ) ) as mime_cte_const ) ( set ms1_cte = "ok" )
+  m1_cte_bad = ( ( 1*( mime_word / "-" ) ) as mime_cte_const ) ( set ms1_cte = "bad" )
+  m1_cte_err = ( !( %x0A ) !( m1_anc_pat ) ANY ) as mime_error
+  m1_cte_region = *( m1_cte_fold / m1_cte_ok / m1_cte_bad / m1_cte_err ) m1_cte_pop
+  m1_hdr_ct = mime_line_start !( m1_anc_pat ) ( mime_hdr_ct_field_pat ) as mime_header_tag ( mime_hdr_spaces ) as mime_header_ws m1_ct_region
+  m1_hdr_cte = mime_line_start !( m1_anc_pat ) ( mime_hdr_cte_field_pat ) as mime_header_tag ( mime_hdr_spaces ) as mime_header_ws m1_cte_region
+  m1_hdr_other = mime_line_start !( m1_anc_pat ) ( mime_field ":" mime_hdr_spaces m1_hdr_g3 ) as mime_header_comment
+  m1_body_nl = ( mime_line_start %x0A ) as mime_whitespace
+  m1_body = m1_body_nl m1_body_rest
+  m1_body_rest = switch ms1_bdrok { "yes" -> m1_body_yes _ -> m1_whole_bodypart }
+  m1_body_yes = switch ms1_mode { "multipart_known" -> m1_split_known_full "multipart_other" -> m1_split_other_full _ -> m1_whole_bodypart }
+  m1_whole_chunk_other = ( *( !( m1_anc_pat ) ANY ) ) as mime_other
+  m1_whole_chunk_text = ( *( !( m1_anc_pat ) ANY ) ) as mime_text
+  m1_whole_allws_pat = ( *( mime_ws_ch ) &( m1_anc_pat / !( ANY ) ) )
+  m1_whole_allws_la = &( m1_whole_allws_pat )
+  m1_whole_plain = m1_whole_chunk_text
+  m1_whole_other = m1_whole_chunk_other
+  m1_whole_mp = m2_doc
+  m1_whole_json = j1_json_region
+  m1_whole_html = h1_html_region
+  m1_whole_bodypart = ( m1_whole_allws_la m1_whole_chunk_other ) / ( eq ms1_cte = "bad" ) m1_whole_chunk_other / switch ms1_mode { "plain" -> m1_whole_plain "html" -> m1_whole_html "json" -> m1_whole_json "multipart_known" -> m1_whole_mp _ -> m1_whole_other }
+  m1_sstop = ( mime_bnd_pat_1 / m1_anc_pat )
+  m1_split_prefix = ( *( !( mime_bnd_pat_1 ) !( m1_anc_pat ) ANY ) ) as mime_split_prefix_tok
+  m1_split_suffix = ( *( !( m1_anc_pat ) ANY ) ) as mime_split_suffix_tok
+  m1_bnd_tok = ( !( m1_anc_pat ) mime_bnd_pat_1 ) as mime_delim
+  m1_scan_to_bnd = ( *( !( mime_bnd_pat_1 ) !( m1_anc_pat ) ANY ) ) !( m1_anc_pat ) mime_bnd_pat_1
+  m1_split_stop_ahead = &( m1_sstop / !( ANY ) )
+  m1_split_allws_pat = ( *( mime_ws_ch ) m1_split_stop_ahead )
+  m1_split_allws_la = &( m1_split_allws_pat )
+  m1_part_chunk_other = ( *( !( m1_sstop ) ANY ) ) as mime_other
+  m1_part_chunk_text = ( *( !( m1_sstop ) ANY ) ) as mime_text
+  m1_part_known = ( m1_split_allws_la m1_part_chunk_other ) / ( eq ms1_cte = "bad" ) m1_part_chunk_other / m2_doc
+  m1_part_other = m1_part_chunk_other
+  m1_split_item_known = m1_bnd_tok [ &( m1_scan_to_bnd ) m1_part_known ]
+  m1_split_known_full = m1_split_prefix *( m1_split_item_known ) m1_split_suffix
+  m1_split_item_other = m1_bnd_tok [ &( m1_scan_to_bnd ) m1_part_other ]
+  m1_split_other_full = m1_split_prefix *( m1_split_item_other ) m1_split_suffix
+  m1_fallback_err = ( !( m1_anc_pat ) !( %x0A ) ANY ) as mime_error
+  m1_fallback_nl = ( !( m1_anc_pat ) %x0A ) as mime_whitespace
+  m1_root_item = !( m1_anc_pat ) ( m1_hdr_ct / m1_hdr_cte / m1_hdr_other / m1_body / m1_fallback_err / m1_fallback_nl )
+  m1_root_loop = *( m1_root_item )
+  m1_doc = m1_init m1_root_loop
+  m2_init = ( set ms2_mode = "plain" ) ( set ms2_bdr = "~~MIMENONE~~" ) ( set ms2_bdrok = "no" ) ( set ms2_cte = "ok" )
+  mime_bnd_pat_2 = ( mime_line_start "--" ( state ms2_bdr ) [ "--" ] %x0A )
+  m2_anc_pat = ( mime_bnd_pat_0 / mime_bnd_pat_1 )
+  j2_str_char = ( !( %x5C / %x22 ) !( m2_anc_pat ) ANY )
+  j2_esc_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  j2_esc_tail = ( ( "u" 4*4( json_hex ) ) / ( "u" 3*3( json_hex ) !( json_hex ) !( m2_anc_pat ) ANY ) / ( "u" 2*2( json_hex ) !( json_hex ) !( m2_anc_pat ) ANY ) / ( "u" 1*1( json_hex ) !( json_hex ) !( m2_anc_pat ) ANY ) / ( "u" !( json_hex ) !( m2_anc_pat ) ANY ) / ( !( "u" ) !( m2_anc_pat ) ANY ) )
+  j2_str_esc = ( %x5C j2_esc_tail )
+  j2_str_pat = ( %x22 *( j2_str_char / j2_str_esc ) %x22 )
+  j2_comment_single_pat = ( "//" *( !( %x0A ) !( m2_anc_pat ) ANY ) )
+  j2_comment_multi_pat = ( "/*" *( !( "*/" ) !( m2_anc_pat ) ANY ) "*/" )
+  j2_gap_unit = ( ( %x20 / %x0A / %x0D / %x09 ) / j2_comment_single_pat / j2_comment_multi_pat )
+  j2_key_look = &( j2_str_pat *( !( m2_anc_pat ) j2_gap_unit ) ":" )
+  j2_key_tok = j2_key_look ( j2_str_pat ) as json_key
+  j2_val_tok = ( j2_str_pat ) as json_value
+  j2_bad_str = ( %x22 *( !( m2_anc_pat ) ANY ) ) as json_invalid
+  j2_ws_tok = ( 1*( %x20 / %x0A / %x0D / %x09 ) ) as json_ws
+  j2_punct_tok = ( ( "{" / "}" / "[" / "]" / "," / ":" ) ) as json_punct
+  j2_const_tok = ( ( "t" / "f" / "n" ) *( "t" / "r" / "u" / "e" / "f" / "a" / "l" / "s" / "n" ) ) as json_const
+  j2_num_float = ( ( "-" / %x30-39 ) *( json_int_ch ) json_float_ch *( json_num_ch ) ) as json_num_float
+  j2_num_int = ( ( ( "-" / %x30-39 ) *( json_int_ch ) ) !( json_num_ch ) ) as json_num_integer
+  j2_bad_comment = ( "/*" *( !( m2_anc_pat ) ANY ) ) as json_invalid
+  j2_comment_single_tok = ( j2_comment_single_pat ) as json_comment_single
+  j2_comment_multi_tok = ( j2_comment_multi_pat ) as json_comment_multi
+  j2_invalid = ( !( m2_anc_pat ) ANY ) as json_invalid
+  j2_json_item = ( j2_ws_tok / j2_comment_single_tok / j2_comment_multi_tok / j2_key_tok / j2_val_tok / j2_bad_str / j2_bad_comment / j2_punct_tok / j2_const_tok / j2_num_float / j2_num_int / j2_invalid )
+  j2_json_region = *( !( m2_anc_pat ) j2_json_item )
+  h2_text = ( 1*( !( "<" / "&" ) !( m2_anc_pat ) ANY ) ) as html_text
+  h2_entity = ( "&" *( !( ";" / mime_ws_ch ) !( m2_anc_pat ) ANY ) ";" ) as html_entity
+  h2_cdata = ( %i"<![CDATA[" *( !( %i"]]>" ) !( m2_anc_pat ) ANY ) %i"]]>" ) as html_cdata
+  h2_comment = ( "<!--" *( !( "-->" ) !( m2_anc_pat ) ANY ) "-->" ) as html_comment
+  h2_pi = ( "<?" *( !( "?>" ) !( m2_anc_pat ) ANY ) "?>" ) as html_pi
+  h2_decl = ( "<!" *( !( ">" ) !( m2_anc_pat ) ANY ) ">" ) as html_decl
+  h2_tag_name_pat = ( 1*( mime_word / ":" / "." / "-" ) )
+  h2_open_lt = ( "<" ) as html_open_lt
+  h2_open_ws1 = ( *( mime_ws_ch ) ) as html_open_ws1
+  h2_open_name = ( h2_tag_name_pat ) as html_tag_name
+  h2_tag_ws = ( 1*( mime_ws_ch ) ) as html_tag_ws
+  h2_attr_name = ( ( 1*( mime_word / ":" / "-" ) ) *( mime_ws_ch ) ) as html_attr_name
+  h2_attr_eq = ( "=" ) as html_attr_eq
+  h2_attr_ws_after = ( *( mime_ws_ch ) ) as html_attr_ws_after
+  h2_attr_dq_pat = ( %x22 *( !( %x22 ) !( m2_anc_pat ) ANY ) %x22 )
+  h2_attr_sq_pat = ( %x27 *( !( %x27 ) !( m2_anc_pat ) ANY ) %x27 )
+  h2_attr_uq_pat = ( 1*( !( mime_ws_ch / ">" ) !( m2_anc_pat ) ANY ) )
+  h2_attr_item_pat = ( h2_attr_dq_pat / h2_attr_sq_pat / h2_attr_uq_pat )
+  h2_attr_dq = ( h2_attr_dq_pat ) as html_attr_string
+  h2_attr_sq = ( h2_attr_sq_pat ) as html_attr_string
+  h2_attr_uq = ( h2_attr_uq_pat ) as html_attr_string
+  h2_attr_item = ( h2_attr_dq / h2_attr_sq / h2_attr_uq )
+  h2_attr_err = ( !( h2_attr_item_pat ) !( m2_anc_pat ) !( %x0A ) ANY ) as html_attr_invalid
+  h2_attr_nl = ( %x0A ) as html_attr_nl_ws
+  h2_attr_region = *( h2_attr_err ) [ h2_attr_item / h2_attr_nl ]
+  h2_tag_assign = h2_attr_name h2_attr_eq h2_attr_ws_after h2_attr_region
+  h2_tag_bare = ( 1*( mime_word / ":" / "-" ) ) as html_attr_bare
+  h2_tag_end_pat = ( [ "/" ] *( mime_ws_ch ) ">" )
+  h2_tag_slash = ( "/" ) as html_tag_slash
+  h2_tag_end_ws = ( *( mime_ws_ch ) ) as html_tag_end_ws
+  h2_tag_end_gt = ( ">" ) as html_tag_end_gt
+  h2_tag_end = [ h2_tag_slash ] h2_tag_end_ws h2_tag_end_gt
+  h2_tag_err = ( !( h2_tag_end_pat ) !( m2_anc_pat ) ANY ) as html_tag_invalid
+  h2_tag_attrs = *( !( m2_anc_pat ) ( h2_tag_ws / h2_tag_assign / h2_tag_bare / h2_tag_err ) ) [ h2_tag_end ]
+  h2_open_tag = h2_open_lt h2_open_ws1 h2_open_name h2_tag_attrs
+  h2_close_lt = ( "<" ) as html_close_lt
+  h2_close_ws1 = ( *( mime_ws_ch ) ) as html_close_ws1
+  h2_close_slash = ( "/" ) as html_close_slash
+  h2_close_ws2 = ( *( mime_ws_ch ) ) as html_close_ws2
+  h2_close_name = ( h2_tag_name_pat ) as html_close_name
+  h2_close_ws3 = ( *( mime_ws_ch ) ) as html_close_ws3
+  h2_close_gt = ( ">" ) as html_close_gt
+  h2_close_tag = h2_close_lt h2_close_ws1 h2_close_slash h2_close_ws2 !( m2_anc_pat ) h2_close_name h2_close_ws3 h2_close_gt
+  h2_root_invalid = ( !( m2_anc_pat ) ANY ) as html_invalid
+  h2_root_item = ( h2_text / h2_entity / h2_cdata / h2_comment / h2_pi / h2_decl / h2_open_tag / h2_close_tag / h2_root_invalid )
+  h2_html_region = *( !( m2_anc_pat ) h2_root_item )
+  m2_nonnl = ( *( !( %x0A ) !( m2_anc_pat ) ANY ) )
+  m2_hdr_g3 = ( *( ( m2_nonnl %x0A &( mime_space_tab ) ) ) m2_nonnl %x0A &( !( mime_space_tab ) ) )
+  m2_ct_val_b = ( m2_ct_val_quoted_nz / m2_ct_val_quoted_empty / m2_ct_val_quoted_single / m2_ct_val_plain_core / m2_ct_val_plain_empty )
+  m2_ct_val_quoted_nz = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( set ms2_bdr = ( 1*( mime_qinner_char ) ) ) as mime_val_mid ) ( ( "\"" ) as mime_val_q2 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms2_bdrok = "yes" )
+  m2_ct_val_quoted_empty = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( "\"" ) as mime_val_q2 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms2_bdr = "~~MIMENONE~~" ) ( set ms2_bdrok = "no" )
+  m2_ct_val_quoted_single = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms2_bdr = "~~MIMENONE~~" ) ( set ms2_bdrok = "no" )
+  m2_ct_val_plain_core = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( set ms2_bdr = ( mime_vnonws *( mime_vnonws / ( mime_vws &( *( mime_vws ) mime_vnonws ) ) ) ) ) as mime_val_mid ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms2_bdrok = "yes" )
+  m2_ct_val_plain_empty = ( ( mime_vws_star ) as mime_val_ws_lead ) ( set ms2_bdr = "~~MIMENONE~~" ) ( set ms2_bdrok = "no" )
+  m2_ct_type_start = ( !( %x0A ) ( ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( ("mixed" / "related" / "alternative") ) as mime_ct_sub !( mime_word / "-" ) ( set ms2_mode = "multipart_known" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms2_mode = "multipart_other" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "plain" ) as mime_ct_sub !( mime_word / "-" ) ( set ms2_mode = "plain" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "html" ) as mime_ct_sub !( mime_word / "-" ) ( set ms2_mode = "html" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "application" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "json" ) as mime_ct_sub !( mime_word / "-" ) ( set ms2_mode = "json" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( mime_main_type ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms2_mode = "other" ) ) )
+  m2_ct_type_norm = ( mime_line_start ( ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( ("mixed" / "related" / "alternative") ) as mime_ct_sub !( mime_word / "-" ) ( set ms2_mode = "multipart_known" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms2_mode = "multipart_other" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "plain" ) as mime_ct_sub !( mime_word / "-" ) ( set ms2_mode = "plain" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "html" ) as mime_ct_sub !( mime_word / "-" ) ( set ms2_mode = "html" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "application" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "json" ) as mime_ct_sub !( mime_word / "-" ) ( set ms2_mode = "json" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( mime_main_type ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms2_mode = "other" ) ) )
+  m2_ct_param_b = ( ";" ) as mime_ct_semi ( mime_ct_param_ws_pat ) as mime_ct_param_ws ( ( %i"boundary" ) as mime_ct_attr ) &( "=" ) ( "=" ) as mime_ct_eq m2_ct_val_b mime_vstop_ahead
+  m2_ct_param_g = ( ";" ) as mime_ct_semi ( mime_ct_param_ws_pat ) as mime_ct_param_ws ( mime_attr_pat ) as mime_ct_attr ( "=" ) as mime_ct_eq ( *( !( mime_vstop ) ANY ) ) as mime_ct_value mime_vstop_ahead
+  m2_ct_fold = ( mime_ct_fold_pat ) as mime_whitespace
+  m2_ct_pop = ( mime_ct_pop_pat ) as mime_whitespace
+  m2_ct_semi_pop = ( mime_ct_semi_pop_pat ) as mime_text
+  m2_ct_err = ( !( mime_ct_semi_pop_pat ) !( %x0A ) !( m2_anc_pat ) ANY ) as mime_error
+  m2_ct_region = [ m2_ct_type_start ] *( m2_ct_fold / m2_ct_type_norm / m2_ct_param_b / m2_ct_param_g / m2_ct_err ) ( m2_ct_pop / m2_ct_semi_pop )
+  m2_cte_fold = ( mime_ct_fold_pat ) as mime_whitespace
+  m2_cte_pop = ( mime_ct_pop_pat ) as mime_whitespace
+  m2_cte_ok = ( ( ( %i"8bit" / %i"7bit" / %i"quoted-printable" ) !( mime_word / "-" ) ) as mime_cte_const ) ( set ms2_cte = "ok" )
+  m2_cte_bad = ( ( 1*( mime_word / "-" ) ) as mime_cte_const ) ( set ms2_cte = "bad" )
+  m2_cte_err = ( !( %x0A ) !( m2_anc_pat ) ANY ) as mime_error
+  m2_cte_region = *( m2_cte_fold / m2_cte_ok / m2_cte_bad / m2_cte_err ) m2_cte_pop
+  m2_hdr_ct = mime_line_start !( m2_anc_pat ) ( mime_hdr_ct_field_pat ) as mime_header_tag ( mime_hdr_spaces ) as mime_header_ws m2_ct_region
+  m2_hdr_cte = mime_line_start !( m2_anc_pat ) ( mime_hdr_cte_field_pat ) as mime_header_tag ( mime_hdr_spaces ) as mime_header_ws m2_cte_region
+  m2_hdr_other = mime_line_start !( m2_anc_pat ) ( mime_field ":" mime_hdr_spaces m2_hdr_g3 ) as mime_header_comment
+  m2_body_nl = ( mime_line_start %x0A ) as mime_whitespace
+  m2_body = m2_body_nl m2_body_rest
+  m2_body_rest = switch ms2_bdrok { "yes" -> m2_body_yes _ -> m2_whole_bodypart }
+  m2_body_yes = switch ms2_mode { "multipart_known" -> m2_split_known_full "multipart_other" -> m2_split_other_full _ -> m2_whole_bodypart }
+  m2_whole_chunk_other = ( *( !( m2_anc_pat ) ANY ) ) as mime_other
+  m2_whole_chunk_text = ( *( !( m2_anc_pat ) ANY ) ) as mime_text
+  m2_whole_allws_pat = ( *( mime_ws_ch ) &( m2_anc_pat / !( ANY ) ) )
+  m2_whole_allws_la = &( m2_whole_allws_pat )
+  m2_whole_plain = m2_whole_chunk_text
+  m2_whole_other = m2_whole_chunk_other
+  m2_whole_mp = m3_doc
+  m2_whole_json = j2_json_region
+  m2_whole_html = h2_html_region
+  m2_whole_bodypart = ( m2_whole_allws_la m2_whole_chunk_other ) / ( eq ms2_cte = "bad" ) m2_whole_chunk_other / switch ms2_mode { "plain" -> m2_whole_plain "html" -> m2_whole_html "json" -> m2_whole_json "multipart_known" -> m2_whole_mp _ -> m2_whole_other }
+  m2_sstop = ( mime_bnd_pat_2 / m2_anc_pat )
+  m2_split_prefix = ( *( !( mime_bnd_pat_2 ) !( m2_anc_pat ) ANY ) ) as mime_split_prefix_tok
+  m2_split_suffix = ( *( !( m2_anc_pat ) ANY ) ) as mime_split_suffix_tok
+  m2_bnd_tok = ( !( m2_anc_pat ) mime_bnd_pat_2 ) as mime_delim
+  m2_scan_to_bnd = ( *( !( mime_bnd_pat_2 ) !( m2_anc_pat ) ANY ) ) !( m2_anc_pat ) mime_bnd_pat_2
+  m2_split_stop_ahead = &( m2_sstop / !( ANY ) )
+  m2_split_allws_pat = ( *( mime_ws_ch ) m2_split_stop_ahead )
+  m2_split_allws_la = &( m2_split_allws_pat )
+  m2_part_chunk_other = ( *( !( m2_sstop ) ANY ) ) as mime_other
+  m2_part_chunk_text = ( *( !( m2_sstop ) ANY ) ) as mime_text
+  m2_part_known = ( m2_split_allws_la m2_part_chunk_other ) / ( eq ms2_cte = "bad" ) m2_part_chunk_other / m3_doc
+  m2_part_other = m2_part_chunk_other
+  m2_split_item_known = m2_bnd_tok [ &( m2_scan_to_bnd ) m2_part_known ]
+  m2_split_known_full = m2_split_prefix *( m2_split_item_known ) m2_split_suffix
+  m2_split_item_other = m2_bnd_tok [ &( m2_scan_to_bnd ) m2_part_other ]
+  m2_split_other_full = m2_split_prefix *( m2_split_item_other ) m2_split_suffix
+  m2_fallback_err = ( !( m2_anc_pat ) !( %x0A ) ANY ) as mime_error
+  m2_fallback_nl = ( !( m2_anc_pat ) %x0A ) as mime_whitespace
+  m2_root_item = !( m2_anc_pat ) ( m2_hdr_ct / m2_hdr_cte / m2_hdr_other / m2_body / m2_fallback_err / m2_fallback_nl )
+  m2_root_loop = *( m2_root_item )
+  m2_doc = m2_init m2_root_loop
+  m3_init = ( set ms3_mode = "plain" ) ( set ms3_bdr = "~~MIMENONE~~" ) ( set ms3_bdrok = "no" ) ( set ms3_cte = "ok" )
+  mime_bnd_pat_3 = ( mime_line_start "--" ( state ms3_bdr ) [ "--" ] %x0A )
+  m3_anc_pat = ( mime_bnd_pat_0 / mime_bnd_pat_1 / mime_bnd_pat_2 )
+  j3_str_char = ( !( %x5C / %x22 ) !( m3_anc_pat ) ANY )
+  j3_esc_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  j3_esc_tail = ( ( "u" 4*4( json_hex ) ) / ( "u" 3*3( json_hex ) !( json_hex ) !( m3_anc_pat ) ANY ) / ( "u" 2*2( json_hex ) !( json_hex ) !( m3_anc_pat ) ANY ) / ( "u" 1*1( json_hex ) !( json_hex ) !( m3_anc_pat ) ANY ) / ( "u" !( json_hex ) !( m3_anc_pat ) ANY ) / ( !( "u" ) !( m3_anc_pat ) ANY ) )
+  j3_str_esc = ( %x5C j3_esc_tail )
+  j3_str_pat = ( %x22 *( j3_str_char / j3_str_esc ) %x22 )
+  j3_comment_single_pat = ( "//" *( !( %x0A ) !( m3_anc_pat ) ANY ) )
+  j3_comment_multi_pat = ( "/*" *( !( "*/" ) !( m3_anc_pat ) ANY ) "*/" )
+  j3_gap_unit = ( ( %x20 / %x0A / %x0D / %x09 ) / j3_comment_single_pat / j3_comment_multi_pat )
+  j3_key_look = &( j3_str_pat *( !( m3_anc_pat ) j3_gap_unit ) ":" )
+  j3_key_tok = j3_key_look ( j3_str_pat ) as json_key
+  j3_val_tok = ( j3_str_pat ) as json_value
+  j3_bad_str = ( %x22 *( !( m3_anc_pat ) ANY ) ) as json_invalid
+  j3_ws_tok = ( 1*( %x20 / %x0A / %x0D / %x09 ) ) as json_ws
+  j3_punct_tok = ( ( "{" / "}" / "[" / "]" / "," / ":" ) ) as json_punct
+  j3_const_tok = ( ( "t" / "f" / "n" ) *( "t" / "r" / "u" / "e" / "f" / "a" / "l" / "s" / "n" ) ) as json_const
+  j3_num_float = ( ( "-" / %x30-39 ) *( json_int_ch ) json_float_ch *( json_num_ch ) ) as json_num_float
+  j3_num_int = ( ( ( "-" / %x30-39 ) *( json_int_ch ) ) !( json_num_ch ) ) as json_num_integer
+  j3_bad_comment = ( "/*" *( !( m3_anc_pat ) ANY ) ) as json_invalid
+  j3_comment_single_tok = ( j3_comment_single_pat ) as json_comment_single
+  j3_comment_multi_tok = ( j3_comment_multi_pat ) as json_comment_multi
+  j3_invalid = ( !( m3_anc_pat ) ANY ) as json_invalid
+  j3_json_item = ( j3_ws_tok / j3_comment_single_tok / j3_comment_multi_tok / j3_key_tok / j3_val_tok / j3_bad_str / j3_bad_comment / j3_punct_tok / j3_const_tok / j3_num_float / j3_num_int / j3_invalid )
+  j3_json_region = *( !( m3_anc_pat ) j3_json_item )
+  h3_text = ( 1*( !( "<" / "&" ) !( m3_anc_pat ) ANY ) ) as html_text
+  h3_entity = ( "&" *( !( ";" / mime_ws_ch ) !( m3_anc_pat ) ANY ) ";" ) as html_entity
+  h3_cdata = ( %i"<![CDATA[" *( !( %i"]]>" ) !( m3_anc_pat ) ANY ) %i"]]>" ) as html_cdata
+  h3_comment = ( "<!--" *( !( "-->" ) !( m3_anc_pat ) ANY ) "-->" ) as html_comment
+  h3_pi = ( "<?" *( !( "?>" ) !( m3_anc_pat ) ANY ) "?>" ) as html_pi
+  h3_decl = ( "<!" *( !( ">" ) !( m3_anc_pat ) ANY ) ">" ) as html_decl
+  h3_tag_name_pat = ( 1*( mime_word / ":" / "." / "-" ) )
+  h3_open_lt = ( "<" ) as html_open_lt
+  h3_open_ws1 = ( *( mime_ws_ch ) ) as html_open_ws1
+  h3_open_name = ( h3_tag_name_pat ) as html_tag_name
+  h3_tag_ws = ( 1*( mime_ws_ch ) ) as html_tag_ws
+  h3_attr_name = ( ( 1*( mime_word / ":" / "-" ) ) *( mime_ws_ch ) ) as html_attr_name
+  h3_attr_eq = ( "=" ) as html_attr_eq
+  h3_attr_ws_after = ( *( mime_ws_ch ) ) as html_attr_ws_after
+  h3_attr_dq_pat = ( %x22 *( !( %x22 ) !( m3_anc_pat ) ANY ) %x22 )
+  h3_attr_sq_pat = ( %x27 *( !( %x27 ) !( m3_anc_pat ) ANY ) %x27 )
+  h3_attr_uq_pat = ( 1*( !( mime_ws_ch / ">" ) !( m3_anc_pat ) ANY ) )
+  h3_attr_item_pat = ( h3_attr_dq_pat / h3_attr_sq_pat / h3_attr_uq_pat )
+  h3_attr_dq = ( h3_attr_dq_pat ) as html_attr_string
+  h3_attr_sq = ( h3_attr_sq_pat ) as html_attr_string
+  h3_attr_uq = ( h3_attr_uq_pat ) as html_attr_string
+  h3_attr_item = ( h3_attr_dq / h3_attr_sq / h3_attr_uq )
+  h3_attr_err = ( !( h3_attr_item_pat ) !( m3_anc_pat ) !( %x0A ) ANY ) as html_attr_invalid
+  h3_attr_nl = ( %x0A ) as html_attr_nl_ws
+  h3_attr_region = *( h3_attr_err ) [ h3_attr_item / h3_attr_nl ]
+  h3_tag_assign = h3_attr_name h3_attr_eq h3_attr_ws_after h3_attr_region
+  h3_tag_bare = ( 1*( mime_word / ":" / "-" ) ) as html_attr_bare
+  h3_tag_end_pat = ( [ "/" ] *( mime_ws_ch ) ">" )
+  h3_tag_slash = ( "/" ) as html_tag_slash
+  h3_tag_end_ws = ( *( mime_ws_ch ) ) as html_tag_end_ws
+  h3_tag_end_gt = ( ">" ) as html_tag_end_gt
+  h3_tag_end = [ h3_tag_slash ] h3_tag_end_ws h3_tag_end_gt
+  h3_tag_err = ( !( h3_tag_end_pat ) !( m3_anc_pat ) ANY ) as html_tag_invalid
+  h3_tag_attrs = *( !( m3_anc_pat ) ( h3_tag_ws / h3_tag_assign / h3_tag_bare / h3_tag_err ) ) [ h3_tag_end ]
+  h3_open_tag = h3_open_lt h3_open_ws1 h3_open_name h3_tag_attrs
+  h3_close_lt = ( "<" ) as html_close_lt
+  h3_close_ws1 = ( *( mime_ws_ch ) ) as html_close_ws1
+  h3_close_slash = ( "/" ) as html_close_slash
+  h3_close_ws2 = ( *( mime_ws_ch ) ) as html_close_ws2
+  h3_close_name = ( h3_tag_name_pat ) as html_close_name
+  h3_close_ws3 = ( *( mime_ws_ch ) ) as html_close_ws3
+  h3_close_gt = ( ">" ) as html_close_gt
+  h3_close_tag = h3_close_lt h3_close_ws1 h3_close_slash h3_close_ws2 !( m3_anc_pat ) h3_close_name h3_close_ws3 h3_close_gt
+  h3_root_invalid = ( !( m3_anc_pat ) ANY ) as html_invalid
+  h3_root_item = ( h3_text / h3_entity / h3_cdata / h3_comment / h3_pi / h3_decl / h3_open_tag / h3_close_tag / h3_root_invalid )
+  h3_html_region = *( !( m3_anc_pat ) h3_root_item )
+  m3_nonnl = ( *( !( %x0A ) !( m3_anc_pat ) ANY ) )
+  m3_hdr_g3 = ( *( ( m3_nonnl %x0A &( mime_space_tab ) ) ) m3_nonnl %x0A &( !( mime_space_tab ) ) )
+  m3_ct_val_b = ( m3_ct_val_quoted_nz / m3_ct_val_quoted_empty / m3_ct_val_quoted_single / m3_ct_val_plain_core / m3_ct_val_plain_empty )
+  m3_ct_val_quoted_nz = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( set ms3_bdr = ( 1*( mime_qinner_char ) ) ) as mime_val_mid ) ( ( "\"" ) as mime_val_q2 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms3_bdrok = "yes" )
+  m3_ct_val_quoted_empty = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( "\"" ) as mime_val_q2 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms3_bdr = "~~MIMENONE~~" ) ( set ms3_bdrok = "no" )
+  m3_ct_val_quoted_single = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms3_bdr = "~~MIMENONE~~" ) ( set ms3_bdrok = "no" )
+  m3_ct_val_plain_core = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( set ms3_bdr = ( mime_vnonws *( mime_vnonws / ( mime_vws &( *( mime_vws ) mime_vnonws ) ) ) ) ) as mime_val_mid ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms3_bdrok = "yes" )
+  m3_ct_val_plain_empty = ( ( mime_vws_star ) as mime_val_ws_lead ) ( set ms3_bdr = "~~MIMENONE~~" ) ( set ms3_bdrok = "no" )
+  m3_ct_type_start = ( !( %x0A ) ( ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( ("mixed" / "related" / "alternative") ) as mime_ct_sub !( mime_word / "-" ) ( set ms3_mode = "multipart_known" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms3_mode = "multipart_other" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "plain" ) as mime_ct_sub !( mime_word / "-" ) ( set ms3_mode = "plain" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "html" ) as mime_ct_sub !( mime_word / "-" ) ( set ms3_mode = "html" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "application" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "json" ) as mime_ct_sub !( mime_word / "-" ) ( set ms3_mode = "json" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( mime_main_type ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms3_mode = "other" ) ) )
+  m3_ct_type_norm = ( mime_line_start ( ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( ("mixed" / "related" / "alternative") ) as mime_ct_sub !( mime_word / "-" ) ( set ms3_mode = "multipart_known" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms3_mode = "multipart_other" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "plain" ) as mime_ct_sub !( mime_word / "-" ) ( set ms3_mode = "plain" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "html" ) as mime_ct_sub !( mime_word / "-" ) ( set ms3_mode = "html" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "application" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "json" ) as mime_ct_sub !( mime_word / "-" ) ( set ms3_mode = "json" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( mime_main_type ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms3_mode = "other" ) ) )
+  m3_ct_param_b = ( ";" ) as mime_ct_semi ( mime_ct_param_ws_pat ) as mime_ct_param_ws ( ( %i"boundary" ) as mime_ct_attr ) &( "=" ) ( "=" ) as mime_ct_eq m3_ct_val_b mime_vstop_ahead
+  m3_ct_param_g = ( ";" ) as mime_ct_semi ( mime_ct_param_ws_pat ) as mime_ct_param_ws ( mime_attr_pat ) as mime_ct_attr ( "=" ) as mime_ct_eq ( *( !( mime_vstop ) ANY ) ) as mime_ct_value mime_vstop_ahead
+  m3_ct_fold = ( mime_ct_fold_pat ) as mime_whitespace
+  m3_ct_pop = ( mime_ct_pop_pat ) as mime_whitespace
+  m3_ct_semi_pop = ( mime_ct_semi_pop_pat ) as mime_text
+  m3_ct_err = ( !( mime_ct_semi_pop_pat ) !( %x0A ) !( m3_anc_pat ) ANY ) as mime_error
+  m3_ct_region = [ m3_ct_type_start ] *( m3_ct_fold / m3_ct_type_norm / m3_ct_param_b / m3_ct_param_g / m3_ct_err ) ( m3_ct_pop / m3_ct_semi_pop )
+  m3_cte_fold = ( mime_ct_fold_pat ) as mime_whitespace
+  m3_cte_pop = ( mime_ct_pop_pat ) as mime_whitespace
+  m3_cte_ok = ( ( ( %i"8bit" / %i"7bit" / %i"quoted-printable" ) !( mime_word / "-" ) ) as mime_cte_const ) ( set ms3_cte = "ok" )
+  m3_cte_bad = ( ( 1*( mime_word / "-" ) ) as mime_cte_const ) ( set ms3_cte = "bad" )
+  m3_cte_err = ( !( %x0A ) !( m3_anc_pat ) ANY ) as mime_error
+  m3_cte_region = *( m3_cte_fold / m3_cte_ok / m3_cte_bad / m3_cte_err ) m3_cte_pop
+  m3_hdr_ct = mime_line_start !( m3_anc_pat ) ( mime_hdr_ct_field_pat ) as mime_header_tag ( mime_hdr_spaces ) as mime_header_ws m3_ct_region
+  m3_hdr_cte = mime_line_start !( m3_anc_pat ) ( mime_hdr_cte_field_pat ) as mime_header_tag ( mime_hdr_spaces ) as mime_header_ws m3_cte_region
+  m3_hdr_other = mime_line_start !( m3_anc_pat ) ( mime_field ":" mime_hdr_spaces m3_hdr_g3 ) as mime_header_comment
+  m3_body_nl = ( mime_line_start %x0A ) as mime_whitespace
+  m3_body = m3_body_nl m3_body_rest
+  m3_body_rest = switch ms3_bdrok { "yes" -> m3_body_yes _ -> m3_whole_bodypart }
+  m3_body_yes = switch ms3_mode { "multipart_known" -> m3_split_known_full "multipart_other" -> m3_split_other_full _ -> m3_whole_bodypart }
+  m3_whole_chunk_other = ( *( !( m3_anc_pat ) ANY ) ) as mime_other
+  m3_whole_chunk_text = ( *( !( m3_anc_pat ) ANY ) ) as mime_text
+  m3_whole_allws_pat = ( *( mime_ws_ch ) &( m3_anc_pat / !( ANY ) ) )
+  m3_whole_allws_la = &( m3_whole_allws_pat )
+  m3_whole_plain = m3_whole_chunk_text
+  m3_whole_other = m3_whole_chunk_other
+  m3_whole_mp = m4_doc
+  m3_whole_json = j3_json_region
+  m3_whole_html = h3_html_region
+  m3_whole_bodypart = ( m3_whole_allws_la m3_whole_chunk_other ) / ( eq ms3_cte = "bad" ) m3_whole_chunk_other / switch ms3_mode { "plain" -> m3_whole_plain "html" -> m3_whole_html "json" -> m3_whole_json "multipart_known" -> m3_whole_mp _ -> m3_whole_other }
+  m3_sstop = ( mime_bnd_pat_3 / m3_anc_pat )
+  m3_split_prefix = ( *( !( mime_bnd_pat_3 ) !( m3_anc_pat ) ANY ) ) as mime_split_prefix_tok
+  m3_split_suffix = ( *( !( m3_anc_pat ) ANY ) ) as mime_split_suffix_tok
+  m3_bnd_tok = ( !( m3_anc_pat ) mime_bnd_pat_3 ) as mime_delim
+  m3_scan_to_bnd = ( *( !( mime_bnd_pat_3 ) !( m3_anc_pat ) ANY ) ) !( m3_anc_pat ) mime_bnd_pat_3
+  m3_split_stop_ahead = &( m3_sstop / !( ANY ) )
+  m3_split_allws_pat = ( *( mime_ws_ch ) m3_split_stop_ahead )
+  m3_split_allws_la = &( m3_split_allws_pat )
+  m3_part_chunk_other = ( *( !( m3_sstop ) ANY ) ) as mime_other
+  m3_part_chunk_text = ( *( !( m3_sstop ) ANY ) ) as mime_text
+  m3_part_known = ( m3_split_allws_la m3_part_chunk_other ) / ( eq ms3_cte = "bad" ) m3_part_chunk_other / m4_doc
+  m3_part_other = m3_part_chunk_other
+  m3_split_item_known = m3_bnd_tok [ &( m3_scan_to_bnd ) m3_part_known ]
+  m3_split_known_full = m3_split_prefix *( m3_split_item_known ) m3_split_suffix
+  m3_split_item_other = m3_bnd_tok [ &( m3_scan_to_bnd ) m3_part_other ]
+  m3_split_other_full = m3_split_prefix *( m3_split_item_other ) m3_split_suffix
+  m3_fallback_err = ( !( m3_anc_pat ) !( %x0A ) ANY ) as mime_error
+  m3_fallback_nl = ( !( m3_anc_pat ) %x0A ) as mime_whitespace
+  m3_root_item = !( m3_anc_pat ) ( m3_hdr_ct / m3_hdr_cte / m3_hdr_other / m3_body / m3_fallback_err / m3_fallback_nl )
+  m3_root_loop = *( m3_root_item )
+  m3_doc = m3_init m3_root_loop
+  m4_init = ( set ms4_mode = "plain" ) ( set ms4_bdr = "~~MIMENONE~~" ) ( set ms4_bdrok = "no" ) ( set ms4_cte = "ok" )
+  mime_bnd_pat_4 = ( mime_line_start "--" ( state ms4_bdr ) [ "--" ] %x0A )
+  m4_anc_pat = ( mime_bnd_pat_0 / mime_bnd_pat_1 / mime_bnd_pat_2 / mime_bnd_pat_3 )
+  j4_str_char = ( !( %x5C / %x22 ) !( m4_anc_pat ) ANY )
+  j4_esc_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  j4_esc_tail = ( ( "u" 4*4( json_hex ) ) / ( "u" 3*3( json_hex ) !( json_hex ) !( m4_anc_pat ) ANY ) / ( "u" 2*2( json_hex ) !( json_hex ) !( m4_anc_pat ) ANY ) / ( "u" 1*1( json_hex ) !( json_hex ) !( m4_anc_pat ) ANY ) / ( "u" !( json_hex ) !( m4_anc_pat ) ANY ) / ( !( "u" ) !( m4_anc_pat ) ANY ) )
+  j4_str_esc = ( %x5C j4_esc_tail )
+  j4_str_pat = ( %x22 *( j4_str_char / j4_str_esc ) %x22 )
+  j4_comment_single_pat = ( "//" *( !( %x0A ) !( m4_anc_pat ) ANY ) )
+  j4_comment_multi_pat = ( "/*" *( !( "*/" ) !( m4_anc_pat ) ANY ) "*/" )
+  j4_gap_unit = ( ( %x20 / %x0A / %x0D / %x09 ) / j4_comment_single_pat / j4_comment_multi_pat )
+  j4_key_look = &( j4_str_pat *( !( m4_anc_pat ) j4_gap_unit ) ":" )
+  j4_key_tok = j4_key_look ( j4_str_pat ) as json_key
+  j4_val_tok = ( j4_str_pat ) as json_value
+  j4_bad_str = ( %x22 *( !( m4_anc_pat ) ANY ) ) as json_invalid
+  j4_ws_tok = ( 1*( %x20 / %x0A / %x0D / %x09 ) ) as json_ws
+  j4_punct_tok = ( ( "{" / "}" / "[" / "]" / "," / ":" ) ) as json_punct
+  j4_const_tok = ( ( "t" / "f" / "n" ) *( "t" / "r" / "u" / "e" / "f" / "a" / "l" / "s" / "n" ) ) as json_const
+  j4_num_float = ( ( "-" / %x30-39 ) *( json_int_ch ) json_float_ch *( json_num_ch ) ) as json_num_float
+  j4_num_int = ( ( ( "-" / %x30-39 ) *( json_int_ch ) ) !( json_num_ch ) ) as json_num_integer
+  j4_bad_comment = ( "/*" *( !( m4_anc_pat ) ANY ) ) as json_invalid
+  j4_comment_single_tok = ( j4_comment_single_pat ) as json_comment_single
+  j4_comment_multi_tok = ( j4_comment_multi_pat ) as json_comment_multi
+  j4_invalid = ( !( m4_anc_pat ) ANY ) as json_invalid
+  j4_json_item = ( j4_ws_tok / j4_comment_single_tok / j4_comment_multi_tok / j4_key_tok / j4_val_tok / j4_bad_str / j4_bad_comment / j4_punct_tok / j4_const_tok / j4_num_float / j4_num_int / j4_invalid )
+  j4_json_region = *( !( m4_anc_pat ) j4_json_item )
+  h4_text = ( 1*( !( "<" / "&" ) !( m4_anc_pat ) ANY ) ) as html_text
+  h4_entity = ( "&" *( !( ";" / mime_ws_ch ) !( m4_anc_pat ) ANY ) ";" ) as html_entity
+  h4_cdata = ( %i"<![CDATA[" *( !( %i"]]>" ) !( m4_anc_pat ) ANY ) %i"]]>" ) as html_cdata
+  h4_comment = ( "<!--" *( !( "-->" ) !( m4_anc_pat ) ANY ) "-->" ) as html_comment
+  h4_pi = ( "<?" *( !( "?>" ) !( m4_anc_pat ) ANY ) "?>" ) as html_pi
+  h4_decl = ( "<!" *( !( ">" ) !( m4_anc_pat ) ANY ) ">" ) as html_decl
+  h4_tag_name_pat = ( 1*( mime_word / ":" / "." / "-" ) )
+  h4_open_lt = ( "<" ) as html_open_lt
+  h4_open_ws1 = ( *( mime_ws_ch ) ) as html_open_ws1
+  h4_open_name = ( h4_tag_name_pat ) as html_tag_name
+  h4_tag_ws = ( 1*( mime_ws_ch ) ) as html_tag_ws
+  h4_attr_name = ( ( 1*( mime_word / ":" / "-" ) ) *( mime_ws_ch ) ) as html_attr_name
+  h4_attr_eq = ( "=" ) as html_attr_eq
+  h4_attr_ws_after = ( *( mime_ws_ch ) ) as html_attr_ws_after
+  h4_attr_dq_pat = ( %x22 *( !( %x22 ) !( m4_anc_pat ) ANY ) %x22 )
+  h4_attr_sq_pat = ( %x27 *( !( %x27 ) !( m4_anc_pat ) ANY ) %x27 )
+  h4_attr_uq_pat = ( 1*( !( mime_ws_ch / ">" ) !( m4_anc_pat ) ANY ) )
+  h4_attr_item_pat = ( h4_attr_dq_pat / h4_attr_sq_pat / h4_attr_uq_pat )
+  h4_attr_dq = ( h4_attr_dq_pat ) as html_attr_string
+  h4_attr_sq = ( h4_attr_sq_pat ) as html_attr_string
+  h4_attr_uq = ( h4_attr_uq_pat ) as html_attr_string
+  h4_attr_item = ( h4_attr_dq / h4_attr_sq / h4_attr_uq )
+  h4_attr_err = ( !( h4_attr_item_pat ) !( m4_anc_pat ) !( %x0A ) ANY ) as html_attr_invalid
+  h4_attr_nl = ( %x0A ) as html_attr_nl_ws
+  h4_attr_region = *( h4_attr_err ) [ h4_attr_item / h4_attr_nl ]
+  h4_tag_assign = h4_attr_name h4_attr_eq h4_attr_ws_after h4_attr_region
+  h4_tag_bare = ( 1*( mime_word / ":" / "-" ) ) as html_attr_bare
+  h4_tag_end_pat = ( [ "/" ] *( mime_ws_ch ) ">" )
+  h4_tag_slash = ( "/" ) as html_tag_slash
+  h4_tag_end_ws = ( *( mime_ws_ch ) ) as html_tag_end_ws
+  h4_tag_end_gt = ( ">" ) as html_tag_end_gt
+  h4_tag_end = [ h4_tag_slash ] h4_tag_end_ws h4_tag_end_gt
+  h4_tag_err = ( !( h4_tag_end_pat ) !( m4_anc_pat ) ANY ) as html_tag_invalid
+  h4_tag_attrs = *( !( m4_anc_pat ) ( h4_tag_ws / h4_tag_assign / h4_tag_bare / h4_tag_err ) ) [ h4_tag_end ]
+  h4_open_tag = h4_open_lt h4_open_ws1 h4_open_name h4_tag_attrs
+  h4_close_lt = ( "<" ) as html_close_lt
+  h4_close_ws1 = ( *( mime_ws_ch ) ) as html_close_ws1
+  h4_close_slash = ( "/" ) as html_close_slash
+  h4_close_ws2 = ( *( mime_ws_ch ) ) as html_close_ws2
+  h4_close_name = ( h4_tag_name_pat ) as html_close_name
+  h4_close_ws3 = ( *( mime_ws_ch ) ) as html_close_ws3
+  h4_close_gt = ( ">" ) as html_close_gt
+  h4_close_tag = h4_close_lt h4_close_ws1 h4_close_slash h4_close_ws2 !( m4_anc_pat ) h4_close_name h4_close_ws3 h4_close_gt
+  h4_root_invalid = ( !( m4_anc_pat ) ANY ) as html_invalid
+  h4_root_item = ( h4_text / h4_entity / h4_cdata / h4_comment / h4_pi / h4_decl / h4_open_tag / h4_close_tag / h4_root_invalid )
+  h4_html_region = *( !( m4_anc_pat ) h4_root_item )
+  m4_nonnl = ( *( !( %x0A ) !( m4_anc_pat ) ANY ) )
+  m4_hdr_g3 = ( *( ( m4_nonnl %x0A &( mime_space_tab ) ) ) m4_nonnl %x0A &( !( mime_space_tab ) ) )
+  m4_ct_val_b = ( m4_ct_val_quoted_nz / m4_ct_val_quoted_empty / m4_ct_val_quoted_single / m4_ct_val_plain_core / m4_ct_val_plain_empty )
+  m4_ct_val_quoted_nz = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( set ms4_bdr = ( 1*( mime_qinner_char ) ) ) as mime_val_mid ) ( ( "\"" ) as mime_val_q2 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms4_bdrok = "yes" )
+  m4_ct_val_quoted_empty = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( "\"" ) as mime_val_q2 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms4_bdr = "~~MIMENONE~~" ) ( set ms4_bdrok = "no" )
+  m4_ct_val_quoted_single = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( "\"" ) as mime_val_q1 ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms4_bdr = "~~MIMENONE~~" ) ( set ms4_bdrok = "no" )
+  m4_ct_val_plain_core = ( ( mime_vws_star ) as mime_val_ws_lead ) ( ( set ms4_bdr = ( mime_vnonws *( mime_vnonws / ( mime_vws &( *( mime_vws ) mime_vnonws ) ) ) ) ) as mime_val_mid ) ( ( mime_vws_star ) as mime_val_ws_trail ) ( set ms4_bdrok = "yes" )
+  m4_ct_val_plain_empty = ( ( mime_vws_star ) as mime_val_ws_lead ) ( set ms4_bdr = "~~MIMENONE~~" ) ( set ms4_bdrok = "no" )
+  m4_ct_type_start = ( !( %x0A ) ( ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( ("mixed" / "related" / "alternative") ) as mime_ct_sub !( mime_word / "-" ) ( set ms4_mode = "multipart_known" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms4_mode = "multipart_other" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "plain" ) as mime_ct_sub !( mime_word / "-" ) ( set ms4_mode = "plain" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "html" ) as mime_ct_sub !( mime_word / "-" ) ( set ms4_mode = "html" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "application" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "json" ) as mime_ct_sub !( mime_word / "-" ) ( set ms4_mode = "json" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( mime_main_type ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms4_mode = "other" ) ) )
+  m4_ct_type_norm = ( mime_line_start ( ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( ("mixed" / "related" / "alternative") ) as mime_ct_sub !( mime_word / "-" ) ( set ms4_mode = "multipart_known" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "multipart" ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms4_mode = "multipart_other" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "plain" ) as mime_ct_sub !( mime_word / "-" ) ( set ms4_mode = "plain" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "text" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "html" ) as mime_ct_sub !( mime_word / "-" ) ( set ms4_mode = "html" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( "application" ) as mime_ct_main ( "/" ) as mime_ct_slash ( "json" ) as mime_ct_sub !( mime_word / "-" ) ( set ms4_mode = "json" ) / ( *( mime_ws_ch ) ) as mime_ct_prefix ( mime_main_type ) as mime_ct_main ( "/" ) as mime_ct_slash ( mime_subtype ) as mime_ct_sub  ( set ms4_mode = "other" ) ) )
+  m4_ct_param_b = ( ";" ) as mime_ct_semi ( mime_ct_param_ws_pat ) as mime_ct_param_ws ( ( %i"boundary" ) as mime_ct_attr ) &( "=" ) ( "=" ) as mime_ct_eq m4_ct_val_b mime_vstop_ahead
+  m4_ct_param_g = ( ";" ) as mime_ct_semi ( mime_ct_param_ws_pat ) as mime_ct_param_ws ( mime_attr_pat ) as mime_ct_attr ( "=" ) as mime_ct_eq ( *( !( mime_vstop ) ANY ) ) as mime_ct_value mime_vstop_ahead
+  m4_ct_fold = ( mime_ct_fold_pat ) as mime_whitespace
+  m4_ct_pop = ( mime_ct_pop_pat ) as mime_whitespace
+  m4_ct_semi_pop = ( mime_ct_semi_pop_pat ) as mime_text
+  m4_ct_err = ( !( mime_ct_semi_pop_pat ) !( %x0A ) !( m4_anc_pat ) ANY ) as mime_error
+  m4_ct_region = [ m4_ct_type_start ] *( m4_ct_fold / m4_ct_type_norm / m4_ct_param_b / m4_ct_param_g / m4_ct_err ) ( m4_ct_pop / m4_ct_semi_pop )
+  m4_cte_fold = ( mime_ct_fold_pat ) as mime_whitespace
+  m4_cte_pop = ( mime_ct_pop_pat ) as mime_whitespace
+  m4_cte_ok = ( ( ( %i"8bit" / %i"7bit" / %i"quoted-printable" ) !( mime_word / "-" ) ) as mime_cte_const ) ( set ms4_cte = "ok" )
+  m4_cte_bad = ( ( 1*( mime_word / "-" ) ) as mime_cte_const ) ( set ms4_cte = "bad" )
+  m4_cte_err = ( !( %x0A ) !( m4_anc_pat ) ANY ) as mime_error
+  m4_cte_region = *( m4_cte_fold / m4_cte_ok / m4_cte_bad / m4_cte_err ) m4_cte_pop
+  m4_hdr_ct = mime_line_start !( m4_anc_pat ) ( mime_hdr_ct_field_pat ) as mime_header_tag ( mime_hdr_spaces ) as mime_header_ws m4_ct_region
+  m4_hdr_cte = mime_line_start !( m4_anc_pat ) ( mime_hdr_cte_field_pat ) as mime_header_tag ( mime_hdr_spaces ) as mime_header_ws m4_cte_region
+  m4_hdr_other = mime_line_start !( m4_anc_pat ) ( mime_field ":" mime_hdr_spaces m4_hdr_g3 ) as mime_header_comment
+  m4_body_nl = ( mime_line_start %x0A ) as mime_whitespace
+  m4_body = m4_body_nl m4_body_rest
+  m4_body_rest = switch ms4_bdrok { "yes" -> m4_body_yes _ -> m4_whole_bodypart }
+  m4_body_yes = switch ms4_mode { "multipart_known" -> m4_split_known_full "multipart_other" -> m4_split_other_full _ -> m4_whole_bodypart }
+  m4_whole_chunk_other = ( *( !( m4_anc_pat ) ANY ) ) as mime_other
+  m4_whole_chunk_text = ( *( !( m4_anc_pat ) ANY ) ) as mime_text
+  m4_whole_allws_pat = ( *( mime_ws_ch ) &( m4_anc_pat / !( ANY ) ) )
+  m4_whole_allws_la = &( m4_whole_allws_pat )
+  m4_whole_plain = m4_whole_chunk_text
+  m4_whole_other = m4_whole_chunk_other
+  m4_whole_mp = m4_whole_chunk_other
+  m4_whole_json = j4_json_region
+  m4_whole_html = h4_html_region
+  m4_whole_bodypart = ( m4_whole_allws_la m4_whole_chunk_other ) / ( eq ms4_cte = "bad" ) m4_whole_chunk_other / switch ms4_mode { "plain" -> m4_whole_plain "html" -> m4_whole_html "json" -> m4_whole_json "multipart_known" -> m4_whole_mp _ -> m4_whole_other }
+  m4_sstop = ( mime_bnd_pat_4 / m4_anc_pat )
+  m4_split_prefix = ( *( !( mime_bnd_pat_4 ) !( m4_anc_pat ) ANY ) ) as mime_split_prefix_tok
+  m4_split_suffix = ( *( !( m4_anc_pat ) ANY ) ) as mime_split_suffix_tok
+  m4_bnd_tok = ( !( m4_anc_pat ) mime_bnd_pat_4 ) as mime_delim
+  m4_scan_to_bnd = ( *( !( mime_bnd_pat_4 ) !( m4_anc_pat ) ANY ) ) !( m4_anc_pat ) mime_bnd_pat_4
+  m4_split_stop_ahead = &( m4_sstop / !( ANY ) )
+  m4_split_allws_pat = ( *( mime_ws_ch ) m4_split_stop_ahead )
+  m4_split_allws_la = &( m4_split_allws_pat )
+  m4_part_chunk_other = ( *( !( m4_sstop ) ANY ) ) as mime_other
+  m4_part_chunk_text = ( *( !( m4_sstop ) ANY ) ) as mime_text
+  m4_part_known = m4_part_chunk_other
+  m4_part_other = m4_part_chunk_other
+  m4_split_item_known = m4_bnd_tok [ &( m4_scan_to_bnd ) m4_part_known ]
+  m4_split_known_full = m4_split_prefix *( m4_split_item_known ) m4_split_suffix
+  m4_split_item_other = m4_bnd_tok [ &( m4_scan_to_bnd ) m4_part_other ]
+  m4_split_other_full = m4_split_prefix *( m4_split_item_other ) m4_split_suffix
+  m4_fallback_err = ( !( m4_anc_pat ) !( %x0A ) ANY ) as mime_error
+  m4_fallback_nl = ( !( m4_anc_pat ) %x0A ) as mime_whitespace
+  m4_root_item = !( m4_anc_pat ) ( m4_hdr_ct / m4_hdr_cte / m4_hdr_other / m4_body / m4_fallback_err / m4_fallback_nl )
+  m4_root_loop = *( m4_root_item )
+  m4_doc = m4_init m4_root_loop
+
+  entry main: m0_doc
+  test main {
+    accept "Subject: hi\n\nHello world\n"
+    accept "Content-Type: text/plain\n\nHi\n"
+    accept "Content-Type: multipart/mixed; boundary=B\n\n--B\nContent-Type: text/plain\n\nx\n--B--\n"
+    accept ""
+  }
+}

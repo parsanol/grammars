@@ -1,0 +1,83 @@
+# Modula-2 grammar for Semalume.
+# Port of Pygments 2.20.0 Modula2Lexer (pygments/lexers/modula2.py),
+# default dialect ("unknown": combined PIM/ISO/M2R10/R10-ObjM2 lexemes).
+#
+# Deviation: Pygments switches dialect when a dialect tag such as
+# "(*!m2pim*)" is seen (a stateful side effect of the default "unknown"
+# mode, which changes the reserved-word/builtin sets and the lexemes
+# rejected for later tokens).  This port recognizes dialect tags as
+# Comment.Special but always classifies tokens with the "unknown"-
+# dialect tables that Pygments applies before any tag.
+
+grammar Modula2 version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = %x30-39
+  hexupper = ( %x30-39 / %x41-46 )
+  ub = ( %p{L} / %p{N} / "_" )
+  ident_start = ( %x41-5A / %x5F / %x24 / %x61-7A )
+  ident_cont = ( ub / "$" )
+  line_start = ( !< ANY / &< %x0A )
+
+  ## Whitespace: "\n+|\s+" -> Text
+  m2_ws = ( 1*( ws ) ) as m2_ws
+
+  ## Dialect tags: Comment.Special
+  m2_dialect_tag = ( "(*!m2pim*)" / "(*!m2iso*)" / "(*!m2r10*)" / "(*!objm2*)" / "(*!m2iso+aglet*)" / "(*!m2pim+gm2*)" / "(*!m2iso+p1*)" / "(*!m2iso+xds*)" ) as m2_dialect_tag
+
+  ## Pragmas: Comment.Preproc (ISO style then PIM style)
+  m2_pragma_iso = ( "<*" *( !( "*>" ) ANY ) "*>" ) as m2_pragma_iso
+  m2_pragma_pim = ( "(*$" *( !( "*)" ) ANY ) "*)" ) as m2_pragma_pim
+
+  ## Comments: line comment at line start, "(* ... *)" block, "/* ... */"
+  m2_comment_line = ( line_start "//" *( !( %x0A ) ANY ) %x0A ) as m2_comment_line
+  m2_comment_block = ( "(*" ( !( "$" ) ANY ) *( !( "*)" ) ANY ) "*)" ) as m2_comment_block
+  m2_comment_slash = ( "/*" *( !( "*/" ) ANY ) "*/" ) as m2_comment_slash
+
+  ## Identifiers: reserved words (Keyword.Reserved), builtins
+  ## (Name.Builtin), pseudo-module builtins (Name.Builtin.Pseudo), plain.
+  m2_kw_reserved = ( ( "IMPLEMENTATION" !( ident_cont ) ) / ( "INDETERMINATE" !( ident_cont ) ) / ( "UNSAFEGUARDED" !( ident_cont ) ) / ( "REFERENTIAL" !( ident_cont ) ) / ( "DEFINITION" !( ident_cont ) ) / ( "BLUEPRINT" !( ident_cont ) ) / ( "PACKEDSET" !( ident_cont ) ) / ( "PROCEDURE" !( ident_cont ) ) / ( "QUALIFIED" !( ident_cont ) ) / ( "ABSTRACT" !( ident_cont ) ) / ( "OVERRIDE" !( ident_cont ) ) / ( "READONLY" !( ident_cont ) ) / ( "ARGLIST" !( ident_cont ) ) / ( "FINALLY" !( ident_cont ) ) / ( "FORWARD" !( ident_cont ) ) / ( "INHERIT" !( ident_cont ) ) / ( "POINTER" !( ident_cont ) ) / ( "RELEASE" !( ident_cont ) ) / ( "EXCEPT" !( ident_cont ) ) / ( "EXPORT" !( ident_cont ) ) / ( "GENLIB" !( ident_cont ) ) / ( "IMPORT" !( ident_cont ) ) / ( "MODULE" !( ident_cont ) ) / ( "OPAQUE" !( ident_cont ) ) / ( "RECORD" !( ident_cont ) ) / ( "REPEAT" !( ident_cont ) ) / ( "RETAIN" !( ident_cont ) ) / ( "RETURN" !( ident_cont ) ) / ( "REVEAL" !( ident_cont ) ) / ( "TRACED" !( ident_cont ) ) / ( "ALIAS" !( ident_cont ) ) / ( "ARRAY" !( ident_cont ) ) / ( "BEGIN" !( ident_cont ) ) / ( "CLASS" !( ident_cont ) ) / ( "CONST" !( ident_cont ) ) / ( "ELSIF" !( ident_cont ) ) / ( "GUARD" !( ident_cont ) ) / ( "RETRY" !( ident_cont ) ) / ( "UNTIL" !( ident_cont ) ) / ( "WHILE" !( ident_cont ) ) / ( "CASE" !( ident_cont ) ) / ( "COPY" !( ident_cont ) ) / ( "ELSE" !( ident_cont ) ) / ( "EXIT" !( ident_cont ) ) / ( "FROM" !( ident_cont ) ) / ( "LOOP" !( ident_cont ) ) / ( "NONE" !( ident_cont ) ) / ( "THEN" !( ident_cont ) ) / ( "TYPE" !( ident_cont ) ) / ( "WITH" !( ident_cont ) ) / ( "AND" !( ident_cont ) ) / ( "ASM" !( ident_cont ) ) / ( "DIV" !( ident_cont ) ) / ( "END" !( ident_cont ) ) / ( "FOR" !( ident_cont ) ) / ( "MOD" !( ident_cont ) ) / ( "NEW" !( ident_cont ) ) / ( "NOT" !( ident_cont ) ) / ( "REG" !( ident_cont ) ) / ( "REM" !( ident_cont ) ) / ( "SET" !( ident_cont ) ) / ( "VAR" !( ident_cont ) ) / ( "AS" !( ident_cont ) ) / ( "BY" !( ident_cont ) ) / ( "DO" !( ident_cont ) ) / ( "IF" !( ident_cont ) ) / ( "IN" !( ident_cont ) ) / ( "OF" !( ident_cont ) ) / ( "OR" !( ident_cont ) ) / ( "TO" !( ident_cont ) ) ) as m2_kw_reserved
+
+  m2_kw_builtin = ( ( "UNINTERRUBTIBLE" !( ident_cont ) ) / ( "INTERRUPTIBLE" !( ident_cont ) ) / ( "LONGCOMPLEX" !( ident_cont ) ) / ( "PROTECTION" !( ident_cont ) ) / ( "CARDINAL" !( ident_cont ) ) / ( "ISMEMBER" !( ident_cont ) ) / ( "LONGCARD" !( ident_cont ) ) / ( "LONGREAL" !( ident_cont ) ) / ( "RETRIEVE" !( ident_cont ) ) / ( "BOOLEAN" !( ident_cont ) ) / ( "COMPLEX" !( ident_cont ) ) / ( "DESTROY" !( ident_cont ) ) / ( "DISPOSE" !( ident_cont ) ) / ( "INTEGER" !( ident_cont ) ) / ( "LONGINT" !( ident_cont ) ) / ( "READNEW" !( ident_cont ) ) / ( "UNICHAR" !( ident_cont ) ) / ( "BITSET" !( ident_cont ) ) / ( "CREATE" !( ident_cont ) ) / ( "EXISTS" !( ident_cont ) ) / ( "INSERT" !( ident_cont ) ) / ( "LENGTH" !( ident_cont ) ) / ( "LFLOAT" !( ident_cont ) ) / ( "REMOVE" !( ident_cont ) ) / ( "SUBSET" !( ident_cont ) ) / ( "TLIMIT" !( ident_cont ) ) / ( "WRITEF" !( ident_cont ) ) / ( "CMPLX" !( ident_cont ) ) / ( "COUNT" !( ident_cont ) ) / ( "EMPTY" !( ident_cont ) ) / ( "FALSE" !( ident_cont ) ) / ( "FLOAT" !( ident_cont ) ) / ( "OCTET" !( ident_cont ) ) / ( "STORE" !( ident_cont ) ) / ( "TRUNC" !( ident_cont ) ) / ( "TSIZE" !( ident_cont ) ) / ( "WRITE" !( ident_cont ) ) / ( "CHAR" !( ident_cont ) ) / ( "EXCL" !( ident_cont ) ) / ( "HALT" !( ident_cont ) ) / ( "HIGH" !( ident_cont ) ) / ( "INCL" !( ident_cont ) ) / ( "PRED" !( ident_cont ) ) / ( "PROC" !( ident_cont ) ) / ( "READ" !( ident_cont ) ) / ( "REAL" !( ident_cont ) ) / ( "SELF" !( ident_cont ) ) / ( "SIZE" !( ident_cont ) ) / ( "SORT" !( ident_cont ) ) / ( "SUCC" !( ident_cont ) ) / ( "TMAX" !( ident_cont ) ) / ( "TMIN" !( ident_cont ) ) / ( "TRUE" !( ident_cont ) ) / ( "ABS" !( ident_cont ) ) / ( "CAP" !( ident_cont ) ) / ( "CHR" !( ident_cont ) ) / ( "DEC" !( ident_cont ) ) / ( "INC" !( ident_cont ) ) / ( "INT" !( ident_cont ) ) / ( "MAX" !( ident_cont ) ) / ( "MIN" !( ident_cont ) ) / ( "NIL" !( ident_cont ) ) / ( "ODD" !( ident_cont ) ) / ( "ORD" !( ident_cont ) ) / ( "PTR" !( ident_cont ) ) / ( "VAL" !( ident_cont ) ) / ( "IM" !( ident_cont ) ) / ( "RE" !( ident_cont ) ) ) as m2_kw_builtin
+
+  m2_kw_pseudo = ( ( "IsExceptionalExecution" !( ident_cont ) ) / ( "complexValueException" !( ident_cont ) ) / ( "caseSelectException" !( ident_cont ) ) / ( "complexDivException" !( ident_cont ) ) / ( "wholeValueException" !( ident_cont ) ) / ( "realValueException" !( ident_cont ) ) / ( "functionException" !( ident_cont ) ) / ( "wholeDivException" !( ident_cont ) ) / ( "realDivException" !( ident_cont ) ) / ( "ExceptionNumber" !( ident_cont ) ) / ( "ExceptionSource" !( ident_cont ) ) / ( "INTERRUPTSOURCE" !( ident_cont ) ) / ( "IsCurrentSource" !( ident_cont ) ) / ( "invalidLocation" !( ident_cont ) ) / ( "AllocateSource" !( ident_cont ) ) / ( "indexException" !( ident_cont ) ) / ( "rangeException" !( ident_cont ) ) / ( "CurrentNumber" !( ident_cont ) ) / ( "IsM2Exception" !( ident_cont ) ) / ( "IsTerminating" !( ident_cont ) ) / ( "protException" !( ident_cont ) ) / ( "M2Exceptions" !( ident_cont ) ) / ( "NEWCOROUTINE" !( ident_cont ) ) / ( "sysException" !( ident_cont ) ) / ( "LOCSPERBYTE" !( ident_cont ) ) / ( "LOCSPERWORD" !( ident_cont ) ) / ( "M2EXCEPTION" !( ident_cont ) ) / ( "M2Exception" !( ident_cont ) ) / ( "TERMINATION" !( ident_cont ) ) / ( "TPROPERTIES" !( ident_cont ) ) / ( "coException" !( ident_cont ) ) / ( "exException" !( ident_cont ) ) / ( "BITSPERLOC" !( ident_cont ) ) / ( "CONVERSION" !( ident_cont ) ) / ( "COROUTINES" !( ident_cont ) ) / ( "EXCEPTIONS" !( ident_cont ) ) / ( "GetMessage" !( ident_cont ) ) / ( "IOTRANSFER" !( ident_cont ) ) / ( "IsATTACHED" !( ident_cont ) ) / ( "NEWPROCESS" !( ident_cont ) ) / ( "TPRECISION" !( ident_cont ) ) / ( "ASSEMBLER" !( ident_cont ) ) / ( "COROUTINE" !( ident_cont ) ) / ( "HasHalted" !( ident_cont ) ) / ( "INTRINSIC" !( ident_cont ) ) / ( "TPROPERTY" !( ident_cont ) ) / ( "COMPILER" !( ident_cont ) ) / ( "FETCHADD" !( ident_cont ) ) / ( "FETCHSUB" !( ident_cont ) ) / ( "PROCNAME" !( ident_cont ) ) / ( "PROPERTY" !( ident_cont ) ) / ( "REGISTER" !( ident_cont ) ) / ( "TBUILTIN" !( ident_cont ) ) / ( "TLITERAL" !( ident_cont ) ) / ( "TRANSFER" !( ident_cont ) ) / ( "TSXFSIZE" !( ident_cont ) ) / ( "VARGLIST" !( ident_cont ) ) / ( "ADDRESS" !( ident_cont ) ) / ( "CURRENT" !( ident_cont ) ) / ( "DEFAULT" !( ident_cont ) ) / ( "HANDLER" !( ident_cont ) ) / ( "LINENUM" !( ident_cont ) ) / ( "LITERAL" !( ident_cont ) ) / ( "MAKEADR" !( ident_cont ) ) / ( "MODNAME" !( ident_cont ) ) / ( "PROCESS" !( ident_cont ) ) / ( "TESTBIT" !( ident_cont ) ) / ( "TMAXEXP" !( ident_cont ) ) / ( "TMINEXP" !( ident_cont ) ) / ( "ADDADR" !( ident_cont ) ) / ( "ATOMIC" !( ident_cont ) ) / ( "ATTACH" !( ident_cont ) ) / ( "BWNAND" !( ident_cont ) ) / ( "CSBITS" !( ident_cont ) ) / ( "DETACH" !( ident_cont ) ) / ( "DIFADR" !( ident_cont ) ) / ( "GETREG" !( ident_cont ) ) / ( "LISTEN" !( ident_cont ) ) / ( "ROTATE" !( ident_cont ) ) / ( "SETBIT" !( ident_cont ) ) / ( "SETREG" !( ident_cont ) ) / ( "SUBADR" !( ident_cont ) ) / ( "SYSTEM" !( ident_cont ) ) / ( "UNSAFE" !( ident_cont ) ) / ( "AVAIL" !( ident_cont ) ) / ( "BWAND" !( ident_cont ) ) / ( "BWNOR" !( ident_cont ) ) / ( "BWNOT" !( ident_cont ) ) / ( "BWXOR" !( ident_cont ) ) / ( "DEBUG" !( ident_cont ) ) / ( "LSBIT" !( ident_cont ) ) / ( "MSBIT" !( ident_cont ) ) / ( "RAISE" !( ident_cont ) ) / ( "ROTLC" !( ident_cont ) ) / ( "ROTRC" !( ident_cont ) ) / ( "SHIFT" !( ident_cont ) ) / ( "TBASE" !( ident_cont ) ) / ( "TREFC" !( ident_cont ) ) / ( "VARGC" !( ident_cont ) ) / ( "ADDC" !( ident_cont ) ) / ( "ADDR" !( ident_cont ) ) / ( "ASHR" !( ident_cont ) ) / ( "BAIL" !( ident_cont ) ) / ( "BWOR" !( ident_cont ) ) / ( "BYTE" !( ident_cont ) ) / ( "CAST" !( ident_cont ) ) / ( "CODE" !( ident_cont ) ) / ( "HASH" !( ident_cont ) ) / ( "PROT" !( ident_cont ) ) / ( "ROTL" !( ident_cont ) ) / ( "ROTR" !( ident_cont ) ) / ( "SUBC" !( ident_cont ) ) / ( "SWAP" !( ident_cont ) ) / ( "TDYN" !( ident_cont ) ) / ( "TNIL" !( ident_cont ) ) / ( "TODO" !( ident_cont ) ) / ( "WORD" !( ident_cont ) ) / ( "ADD" !( ident_cont ) ) / ( "ADR" !( ident_cont ) ) / ( "CAS" !( ident_cont ) ) / ( "FFI" !( ident_cont ) ) / ( "LOC" !( ident_cont ) ) / ( "SHL" !( ident_cont ) ) / ( "SHR" !( ident_cont ) ) / ( "SUB" !( ident_cont ) ) / ( "SXF" !( ident_cont ) ) ) as m2_kw_pseudo
+
+  m2_ident = ( ident_start *( ident_cont ) ) as m2_ident
+
+  ## Suffixed number literals
+  m2_num_oct_b = ( 1*( %x30-37 ) "B" ) as m2_num_oct_b
+  m2_num_oct_c = ( 1*( %x30-37 ) "C" ) as m2_num_oct_c
+  m2_num_hex_suffix = ( 1*( hexupper ) "H" ) as m2_num_hex_suffix
+
+  ## Prefixed number literals
+  m2_num_bin = ( "0b" 1*( %x30 / %x31 ) *( ( "'" 1*( %x30 / %x31 ) ) ) ) as m2_num_bin
+  m2_num_hex_prefixed = ( "0" ( "u" / "x" ) 1*( hexupper ) *( ( "'" 1*( hexupper ) ) ) ) as m2_num_hex_prefixed
+
+  ## Plain number literals
+  m2_digits = ( 1*( digit ) *( ( "'" 1*( digit ) ) ) )
+  m2_num_float_exp = ( m2_digits "." m2_digits ( "e" / "E" ) [ ( "+" / "-" ) ] m2_digits ) as m2_num_float_exp
+  m2_num_float = ( m2_digits "." m2_digits ) as m2_num_float
+  m2_num_int = ( m2_digits ) as m2_num_int
+
+  ## String literals
+  m2_str_dq = ( %x22 *( ( %x5C ANY ) / ( !( %x22 / %x5C ) ANY ) ) %x22 ) as m2_str_dq
+  m2_str_sq = ( %x27 *( ( %x5C ANY ) / ( !( %x27 / %x5C ) ANY ) ) %x27 ) as m2_str_sq
+
+  ## Digraph punctuation, digraph operators, unigraph punctuation/operators
+  m2_dpunct = ( ".." / "<<" / ">>" / "->" / "|#" / "##" / "|*" ) as m2_dpunct
+  m2_dop = ( "*." / "+>" / "<>" / "<=" / ">=" / "==" / "::" / ":=" / "++" / "--" ) as m2_dop
+  m2_upunct = ( "(" / ")" / "[" / "]" / "{" / "}" / "," / "." / ":" / ";" / "|" / "!" / "?" ) as m2_upunct
+  m2_uop = ( "+" / "-" / "*" / "/" / %x5C / "=" / "#" / "<" / ">" / "^" / "@" / "&" / "~" / "`" ) as m2_uop
+
+  m2_error = ( ANY ) as m2_error
+
+  root_item = m2_ws / m2_dialect_tag / m2_pragma_iso / m2_pragma_pim / m2_comment_line / m2_comment_block / m2_comment_slash / m2_kw_reserved / m2_kw_builtin / m2_kw_pseudo / m2_ident / m2_num_oct_b / m2_num_oct_c / m2_num_hex_suffix / m2_num_bin / m2_num_hex_prefixed / m2_num_float_exp / m2_num_float / m2_num_int / m2_str_dq / m2_str_sq / m2_dpunct / m2_dop / m2_upunct / m2_uop / m2_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "MODULE Foo;\nVAR x: INTEGER;\nBEGIN\n  x := 1 + 2;\nEND Foo.\n"
+    accept "(* c *) // line\n"
+    accept "0b101 0x1F 12B 1.5e3 \"str\" 'c'\n"
+    accept ""
+  }
+}

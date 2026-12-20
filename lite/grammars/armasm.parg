@@ -1,0 +1,173 @@
+# ArmAsm (ARM assembly) grammar for Semalume.
+# Port of Rouge::Lexers::ArmAsm (Rouge 5.1.0).
+# The Rouge lexer is a line-oriented state machine (:root -> :command ->
+# :args, with :singlequoted/:doublequoted/:filespec sub-states). It is
+# modelled as a root loop with a command region, an args region, and
+# recursive quoted-string / filespec regions.
+grammar ArmAsm version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_flat = ( " " / %x09 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  bword = ( %p{L} / %p{M} / %p{N} / %p{Pc} )
+  id_start_i = ( %x41-5A / %x5F / %x61-7A )
+  letter_i = ( %x41-5A / %x61-7A )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  digit = ( %x30-39 )
+  e_letter = ( "e" / "E" )
+  p_letter = ( "p" / "P" )
+  bol = ( !< ANY / &< %x0A )
+
+  # ---- whitespace and comments ----
+  newline_text = ( %x0A ) as text_newline
+  spacing_text = ( 1*( ws_flat ) ) as text_spacing
+  semicolon_comment = ( ";" *( !( %x0A ) ANY ) ) as comment_tok
+  error_tok = ( ANY ) as error_tok
+
+  # ---- root preprocessor line: ^[ \t]*#[ \t]*kw... \n ----
+  preproc_kw = ( "include" / "warning" / "define" / "ifndef" / "pragma" / "endif" / "error" / "ifdef" / "undef" / "elif" / "else" / "line" / "if" )
+  preproc_kw_tail = ( preproc_kw ( ( ws_flat *( !( %x0A ) ANY ) ) / &( %x0A ) ) )
+  preproc_head = ( "#" *( ws_flat ) [ preproc_kw_tail ] )
+  preproc_line = ( bol [ ( 1*( ws_flat ) ) as text_spacing ] ( preproc_head ) as comment_preproc ( %x0A ) as text_newline )
+
+  # ---- shared namespace / labels ----
+  namespace_root = ( "$" ( letter_i / %x5F ) *( ascii_word ) [ "." ] ) as namespace_tok
+  namespace_dollar = ( "$" letter_i *( ascii_word ) [ "." ] ) as namespace_tok
+  root_label = ( ( 1*( ascii_word ) ) / ( "|" 1*( !( "|" / %x0A ) ANY ) "|" ) ) as label_tok
+  function_name = ( ( id_start_i *( ascii_word ) ) / ( "|" 1*( !( "|" / %x0A ) ANY ) "|" ) ) as function_tok
+  variable_name = ( ( id_start_i *( ascii_word ) ) / ( "|" 1*( !( "|" / %x0A ) ANY ) "|" ) ) as variable_tok
+
+  # ---- directives ----
+  file_core = ( "INCLUDE" / "INCBIN" / "BIN" / "GET" / "LNK" )
+  file_look = ( file_core !( bword ) )
+  file_kw = ( file_core !( bword ) ) as keyword_tok
+  general_core = ( "PRESERVE8" / "EXPORTAS" / "FUNCTION" / "REQUIRE8" / "ENDFUNC" / "REQUIRE" / "ASSERT" / "CODE16" / "CODE32" / "COMMON" / "EXPORT" / "EXTERN" / "GLOBAL" / "IMPORT" / "STRONG" / "THUMBX" / "ALIAS" / "ALIGN" / "DCFDU" / "DCFHU" / "DCFSU" / "DCI.N" / "DCI.W" / "ENDIF" / "ENTRY" / "FIELD" / "FRAME" / "LEADR" / "LTORG" / "MACRO" / "MEXIT" / "RELOC" / "RLIST" / "SPACE" / "THUMB" / "WHILE" / "AOUT" / "AREA" / "ATTR" / "DATA" / "DCDO" / "DCDU" / "DCFD" / "DCFH" / "DCFS" / "DCQU" / "DCWU" / "ELIF" / "ELSE" / "ENDP" / "FILL" / "GBLA" / "GBLL" / "GBLS" / "INFO" / "KEEP" / "LCLA" / "LCLL" / "LCLS" / "LEAF" / "MEND" / "NOFP" / "PROC" / "ROUT" / "SETA" / "SETL" / "SETS" / "SUBT" / "WEND" / "AOF" / "ARM" / "DCB" / "DCD" / "DCI" / "DCQ" / "DCW" / "END" / "EQU" / "MAP" / "OPT" / "ORG" / "TTL" / "CN" / "CP" / "DN" / "FN" / "IF" / "QN" / "RN" / "SN" / "[" / "]" / "|" / "!" / "#" / "*" / "=" / "%" / "&" / "^" )
+  general_kw = ( general_core &( ";" / " " / %x09 / %x0A ) ) as keyword_tok
+
+  # ---- opcode / builtin regex ----
+  op_first = ( ( %x41-5A *( %x30-39 / %x41-5A ) ) / ( %x61-7A *( %x30-39 / %x61-7A ) ) )
+  op_o = ( "." ( "N" / "W" / "n" / "w" ) )
+  op_l = ( %x44 / %x46 / %x49 / %x50 / %x53 / %x55 / %x64 / %x66 / %x69 / %x70 / %x73 / %x75 )
+  op_size = ( "8" / "16" / "32" / "64" )
+  op_rep_any = "." [ op_l ] [ op_size ]
+  op_rep_final = ( "." op_l [ op_size ] !( bword ) ) / ( "." op_l !( bword ) ) / ( "." op_size !( bword ) ) / ( "." &( bword ) )
+  op_rep_n1 = op_rep_final
+  op_rep_n2 = op_rep_any op_rep_final
+  op_rep_n3 = op_rep_any op_rep_any op_rep_final
+  op_reps_guarded = op_rep_n3 / op_rep_n2 / op_rep_n1 / !( bword )
+  op_with_o = op_o op_reps_guarded
+  op_after_first = op_with_o / op_reps_guarded
+  opcode_builtin = ( op_first op_after_first ) as builtin_tok
+
+  # ---- filespec region ----
+  file_inner = ( "$$" ) as string_other / namespace_dollar / ( "$" ) as error_tok / ( 1*( !( "$" / %x0A ) ANY ) ) as string_other
+  filespec_region = *( file_inner ) ( newline_text / !( ANY ) )
+  file_region = file_kw filespec_region
+
+  # ---- args numbers ----
+  hex_prefix = ( "&" / ( "0" ( "x" / "X" ) ) )
+  hex_rest = ( hex_digit hex_rest ) / &( hex_digit )
+  hex_minus_one = hex_digit hex_rest
+  hex_body = ( ( &( hex_digit 1*( hex_digit ) p_letter ) hex_minus_one ) / ( 1*( hex_digit ) !( p_letter ) ) )
+  num_hex = ( hex_prefix hex_body ) as number_hex
+  num_hex_float = ( hex_prefix 1*( "." / hex_digit ) [ ( p_letter [ ( "+" / "-" ) ] 1*( digit ) ) ] ) as number_float
+  num_0f_0d = ( ( "0" ( "f" / "F" ) "_" 8*8( hex_digit ) ) / ( "0" ( "d" / "D" ) "_" 16*16( hex_digit ) ) ) as number_float
+
+  c2 = ( "0" / "1" )
+  c3 = ( "0" / "1" / "2" )
+  c4 = ( "0" / "1" / "2" / "3" )
+  c5 = ( "0" / "1" / "2" / "3" / "4" )
+  c6 = ( "0" / "1" / "2" / "3" / "4" / "5" )
+  c7 = ( "0" / "1" / "2" / "3" / "4" / "5" / "6" )
+  c8 = ( "0" / "1" / "2" / "3" / "4" / "5" / "6" / "7" )
+  c9 = ( "0" / "1" / "2" / "3" / "4" / "5" / "6" / "7" / "8" )
+  c2_rest = ( c2 c2_rest ) / &( c2 )
+  c3_rest = ( c3 c3_rest ) / &( c3 )
+  c4_rest = ( c4 c4_rest ) / &( c4 )
+  c5_rest = ( c5 c5_rest ) / &( c5 )
+  c6_rest = ( c6 c6_rest ) / &( c6 )
+  c7_rest = ( c7 c7_rest ) / &( c7 )
+  c8_rest = ( c8 c8_rest ) / &( c8 )
+  c9_rest = ( c9 c9_rest ) / &( c9 )
+  d_rest = ( digit d_rest ) / &( digit )
+  minus_one_2 = c2 c2_rest
+  minus_one_3 = c3 c3_rest
+  minus_one_4 = c4 c4_rest
+  minus_one_5 = c5 c5_rest
+  minus_one_6 = c6 c6_rest
+  minus_one_7 = c7 c7_rest
+  minus_one_8 = c8 c8_rest
+  minus_one_9 = c9 c9_rest
+  minus_one_d = digit d_rest
+  base2_i = ( "2_" ( ( &( c2 1*( c2 ) e_letter ) minus_one_2 ) / ( 1*( c2 ) !( e_letter ) ) ) )
+  base3_i = ( "3_" ( ( &( c3 1*( c3 ) e_letter ) minus_one_3 ) / ( 1*( c3 ) !( e_letter ) ) ) )
+  base4_i = ( "4_" ( ( &( c4 1*( c4 ) e_letter ) minus_one_4 ) / ( 1*( c4 ) !( e_letter ) ) ) )
+  base5_i = ( "5_" ( ( &( c5 1*( c5 ) e_letter ) minus_one_5 ) / ( 1*( c5 ) !( e_letter ) ) ) )
+  base6_i = ( "6_" ( ( &( c6 1*( c6 ) e_letter ) minus_one_6 ) / ( 1*( c6 ) !( e_letter ) ) ) )
+  base7_i = ( "7_" ( ( &( c7 1*( c7 ) e_letter ) minus_one_7 ) / ( 1*( c7 ) !( e_letter ) ) ) )
+  base8_i = ( "8_" ( ( &( c8 1*( c8 ) e_letter ) minus_one_8 ) / ( 1*( c8 ) !( e_letter ) ) ) )
+  base9_i = ( "9_" ( ( &( c9 1*( c9 ) e_letter ) minus_one_9 ) / ( 1*( c9 ) !( e_letter ) ) ) )
+  digit_i = ( ( &( digit 1*( digit ) e_letter ) minus_one_d ) / ( 1*( digit ) !( e_letter ) ) )
+  num_integer = ( base2_i / base3_i / base4_i / base5_i / base6_i / base7_i / base8_i / base9_i / digit_i ) as number_integer
+
+  exp_part = ( e_letter [ ( "+" / "-" ) ] 1*( digit ) )
+  base2_f = ( "2_" 1*( "." / c2 ) )
+  base3_f = ( "3_" 1*( "." / c3 ) )
+  base4_f = ( "4_" 1*( "." / c4 ) )
+  base5_f = ( "5_" 1*( "." / c5 ) )
+  base6_f = ( "6_" 1*( "." / c6 ) )
+  base7_f = ( "7_" 1*( "." / c7 ) )
+  base8_f = ( "8_" 1*( "." / c8 ) )
+  base9_f = ( "9_" 1*( "." / c9 ) )
+  float_core = ( base2_f / base3_f / base4_f / base5_f / base6_f / base7_f / base8_f / base9_f / ( 1*( "." / digit ) ) )
+  num_float = ( float_core [ exp_part ] ) as number_float
+
+  shift_builtin = ( shift_core !( bword ) ) as builtin_tok
+  shift_core = ( ( %i"a" ( %i"sr" / %i"l" ) ) / ( %i"c" ( %i"c" / %i"s" ) ) / %i"eq" / ( %i"g" ( %i"e" / %i"t" ) ) / ( %i"h" ( %i"i" / %i"s" ) ) / ( %i"l" ( %i"sl" / %i"sr" / %i"e" / %i"o" / %i"s" / %i"t" ) ) / %i"mi" / %i"ne" / %i"pl" / ( %i"r" ( %i"or" / %i"rx" ) ) / ( %i"v" ( %i"c" / %i"s" ) ) )
+
+  percent_label = ( "%" [ ( "b" / "B" / "f" / "F" ) ] [ ( "a" / "A" / "t" / "T" ) ] 1*( digit ) [ ( id_start_i *( ascii_word ) ) ] ) as label_tok
+
+  align_op = ( ( "@" / ":" ) &( *( ws_flat ) ( "8" / "16" / "32" / "64" / "128" / "256" ) !( digit ) ANY ) ) as operator_tok
+
+  builtin_curly = ( "ARMASM_VERSION" / "OBJASM_VERSION" / "PCSTOREOFFSET" / "ARCHITECTURE" / "LINENUMUPPER" / "COMMANDLINE" / "INPUTFILE" / "LINENUMUP" / "REENTRANT" / "AREANAME" / "CODESIZE" / "LINENUM" / "CONFIG" / "ENDIAN" / "FALSE" / "INTER" / "FPIC" / "ROPI" / "RWPI" / "TRUE" / "CPU" / "FPU" / "OPT" / "VAR" / "PC" )
+  const_tok = ( ( "." / "@" ) / ( "{" builtin_curly "}" ) ) as constant_tok
+
+  conditional_op = ( ( "CC_ENCODING" / "REVERSE_CC" / "LOWERCASE" / "UPPERCASE" / "RCONST" / "FATTR" / "FEXEC" / "FLOAD" / "FSIZE" / "INDEX" / "RIGHT" / "BASE" / "LAND" / "LEFT" / "LEOR" / "LNOT" / "AND" / "CHR" / "DEF" / "EOR" / "LEN" / "LOR" / "MOD" / "NOT" / "ROL" / "ROR" / "SHL" / "SHR" / "STR" / "UAL" / "CC" / "OR" ) / ( "TARGET_ARCH_" 1*( %x30-39 / %x41-5A / %x5F ) ) / ( "TARGET_FEATURE_" 1*( %x30-39 / %x41-5A / %x5F ) ) / ( "TARGET_FPU_" ( %x41-5A / %x5F ) ) / ( "TARGET_PROFILE_" ( "A" / "R" / "M" ) ) )
+  operator_tok = ( ( %x2D / %x21 / %x23 / %x25 / %x26 / %x28 / %x29 / %x2A / %x2B / %x2C / %x2F / %x3C / %x3D / %x3E / %x3F / %x5E / %x7B / %x7C / %x7D ) / "[" / "]" / ( ":" conditional_op ":" ) ) as operator_tok
+
+  # ---- quoted regions (entered from args; close returns to args) ----
+  single_quote_char = ( %x27 ) as string_char
+  single_close_char = ( %x27 ) as string_char
+  single_inner = ( "$$" ) as string_char / namespace_dollar / ( "$" ) as error_tok / ( 1*( !( "$" / %x27 / %x0A ) ANY ) ) as string_char
+  double_quote_char = ( %x22 ) as string_double
+  double_close_char = ( %x22 ) as string_double
+  double_inner = ( "$$" ) as string_double / namespace_dollar / ( "$" ) as error_tok / ( 1*( !( "$" / %x22 / %x0A ) ANY ) ) as string_double
+
+  # ---- args region ----
+  args_error = ( !( %x0A / ";" / %x27 / %x22 ) ANY ) as error_tok
+  args_plain = spacing_text / shift_builtin / variable_name / percent_label / num_hex / num_hex_float / num_0f_0d / num_integer / num_float / align_op / const_tok / operator_tok / namespace_dollar / args_error
+  args_stop = newline_text / semicolon_comment / args_single_open / args_double_open / !( ANY )
+  args_single_open = single_quote_char *( single_inner ) ( ( single_close_char ( args_region ) as args_tail ) / newline_text / !( ANY ) )
+  args_double_open = double_quote_char *( double_inner ) ( ( double_close_char ( args_region ) as args_tail ) / newline_text / !( ANY ) )
+  args_region = *( args_plain ) args_stop
+
+  # ---- command region ----
+  spacing_args = spacing_text args_region
+  command_finish = newline_text / spacing_args / semicolon_comment / file_region
+  command_token = general_kw / opcode_builtin / function_name / namespace_dollar / error_tok
+  command_stop_look = &( %x0A / 1*( ws_flat ) / ";" / file_look )
+  command_region = *( !( command_stop_look ) command_token ) ( command_finish / !( ANY ) )
+
+  # ---- root document ----
+  spacing_command = spacing_text command_region
+  root_item = newline_text / preproc_line / spacing_command / semicolon_comment / namespace_root / root_label / error_tok
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "  MOV r0, r1\n"
+    accept "  AREA foo, CODE\n  INCLUDE bar.s\n  END\n"
+    accept "* comment\n; semi\nfoo LDR r0, =label\n  MOV r0, #&ff\n"
+    accept "  MOV r0, 'a'\n  MOV r1, \"hi $x\"\n"
+    accept ""
+  }
+}

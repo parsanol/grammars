@@ -1,0 +1,142 @@
+# Monkey grammar for Semalume.
+# Port of Pygments 2.20.0 MonkeyLexer (pygments/lexers/basic.py).
+# RegexLexer states are modelled as recursive regions.
+
+grammar Monkey version "1.0.0" edition 2 {
+  # ---- character classes ----
+  mk_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  mk_word = ( %p{L} / %p{N} / "_" )
+  mk_nd = %p{Nd}
+  mk_digit = ( %x30-39 )
+  mk_line_start = ( !< ANY / &< %x0A / &< %x0D )
+  mk_wstart = ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A )
+
+  # ---- helper tokens ----
+  mk_ws_run = ( 1*( mk_ws ) ) as mk_ws_tok
+  mk_root_error = ( !( %x0A ) ANY ) as mk_err_tok
+
+  # ---- single-line comment ('...) ----
+  mk_sq_comment = ( "'" *( !( %x0A ) ANY ) ) as mk_comment_tok
+
+  # ---- block comment state (#rem ... #end) ----
+  mk_line_is_end = ( mk_line_start &( %i"#end" ) )
+  mk_comment_rem = ( mk_line_start ( %i"#rem" ) as mk_comment_rem_tok ) mk_comment_region
+  mk_comment_end = ( mk_line_start ( %i"#end" ) as mk_comment_end_tok )
+  mk_comment_nl = ( %x0A ) as mk_comment_nl_tok
+  mk_comment_text = ( !( mk_line_is_end ) 1*( !( %x0A ) ANY ) ) as mk_comment_text_tok
+  mk_comment_region = *( mk_comment_rem / mk_comment_nl / mk_comment_text ) [ mk_comment_end ]
+
+  # ---- string state ----
+  mk_string_text = ( 1*( !( "\"" / "~" ) ANY ) ) as mk_string_dq_tok
+  mk_string_escape = ( "~q" / "~n" / "~r" / "~t" / "~z" / "~~" ) as mk_string_escape_tok
+  mk_string_error = ( !( "\"" ) ANY ) as mk_err_tok
+  mk_string_close = ( "\"" ) as mk_string_close_tok
+  mk_string_region = *( mk_string_text / mk_string_escape / mk_string_error ) [ mk_string_close ]
+
+  # ---- numbers ----
+  mk_float1_a = ( 1*( mk_digit ) "." *( mk_digit ) !( "." ) ) as mk_float_a_tok
+  mk_float1_b = ( 1*( mk_digit ) "." *( ( &( mk_digit mk_digit ) ) mk_digit ) &( mk_digit ) ) as mk_float_b_tok
+  mk_float1 = ( mk_float1_a / mk_float1_b )
+  mk_float2_a = ( "." 1*( mk_digit ) !( "." ) ) as mk_float_c_tok
+  mk_float2_b = ( "." 1*( ( &( mk_digit mk_digit ) ) mk_digit ) ) as mk_float_d_tok
+  mk_float2 = ( mk_float2_a / mk_float2_b )
+  mk_int = ( 1*( mk_digit ) ) as mk_number_int_tok
+  mk_hex = ( "$" 1*( mk_digit / %x61-66 / %x41-5A ) ) as mk_number_hex_tok
+  mk_bin = ( "%" 1*( %x30-31 ) ) as mk_number_bin_tok
+
+  # ---- word-keyword rules ----
+  mk_kw_type = ( mk_wstart ( ( "Int" / "Float" / "String" / "Bool" / "Object" / "Array" / "Void" ) !( mk_word ) ) ) as mk_kw_type_tok
+  mk_kw_reserved_23 = ( ( ( %i"end" !( mk_word ) ) / ( %i"return" !( mk_word ) ) / ( %i"public" !( mk_word ) ) / ( %i"private" !( mk_word ) ) / ( %i"extern" !( mk_word ) ) / ( %i"property" !( mk_word ) ) / ( %i"final" !( mk_word ) ) / ( %i"abstract" !( mk_word ) ) ) ) as mk_kw_res_k_tok
+  mk_kw_flow = ( ( ( %i"if" &( mk_ws ) ) / ( %i"then" &( mk_ws ) ) / ( %i"else" &( mk_ws ) ) / ( %i"elseif" &( mk_ws ) ) / ( %i"endif" &( mk_ws ) ) / ( %i"select" &( mk_ws ) ) / ( %i"case" &( mk_ws ) ) / ( %i"default" &( mk_ws ) ) / ( %i"while" &( mk_ws ) ) / ( %i"wend" &( mk_ws ) ) / ( %i"repeat" &( mk_ws ) ) / ( %i"until" &( mk_ws ) ) / ( %i"forever" &( mk_ws ) ) / ( %i"for" &( mk_ws ) ) / ( %i"to" &( mk_ws ) ) / ( %i"until" &( mk_ws ) ) / ( %i"step" &( mk_ws ) ) / ( %i"eachin" &( mk_ws ) ) / ( %i"next" &( mk_ws ) ) / ( %i"exit" &( mk_ws ) ) / ( %i"continue" &( mk_ws ) ) ) ) as mk_kw_flow_tok
+  mk_kw_module = ( mk_wstart ( ( %i"module" !( mk_word ) ) / ( %i"inline" !( mk_word ) ) ) ) as mk_kw_mod_tok
+  mk_kw_try = ( mk_wstart ( ( %i"try" !( mk_word ) ) / ( %i"catch" !( mk_word ) ) / ( %i"throw" !( mk_word ) ) ) ) as mk_kw_try_tok
+  mk_name_throwable = ( "Throwable" ) as mk_name_exc_tok
+  mk_kw_builtin = ( mk_wstart ( ( %i"null" !( mk_word ) ) / ( %i"true" !( mk_word ) ) / ( %i"false" !( mk_word ) ) ) ) as mk_name_builtin_tok
+  mk_kw_pseudo = ( mk_wstart ( ( %i"self" !( mk_word ) ) / ( %i"super" !( mk_word ) ) ) ) as mk_name_pseudo_tok
+  mk_kw_host = ( mk_wstart ( ( "HOST" / "LANG" / "TARGET" / "CONFIG" ) !( mk_word ) ) ) as mk_name_const_tok
+
+  # ---- line-start rules ----
+  mk_root_rem = mk_line_start ( %i"#rem" !( mk_word ) ) as mk_comment_rem2_tok mk_comment_region
+  mk_root_hash = mk_line_start ( "#" ) as mk_preproc_tok mk_variables_region
+
+  # ---- Import ----
+  mk_import_kw = ( %i"import" ) as mk_kw_ns_tok
+  mk_ws_scan_nl = ( %x0A / ( mk_ws mk_ws_scan_nl ) )
+  mk_case2_step = ( ( mk_ws ) &( mk_ws_scan_nl ) )
+  mk_import_case1 = ( mk_import_kw ( 1*( mk_ws ) ) as mk_imp_ws_a_tok [ ( 1*( !( %x0A ) ANY ) ) as mk_imp_ns_tok ] ( %x0A ) as mk_imp_ws_b_tok )
+  mk_import_case2 = ( mk_import_kw ( 1*( mk_case2_step ) ) as mk_imp_ws_c_tok ( %x0A ) as mk_imp_ws_d_tok )
+  mk_import_construct = ( ( mk_line_start mk_import_case1 ) / ( mk_line_start mk_import_case2 ) )
+
+  # ---- Strict ----
+  mk_strict_tok = ( mk_line_start %i"strict" !( mk_word ) *( !( %x0A ) ANY ) %x0A ) as mk_kw_strict_tok
+
+  # ---- declaration / class / function heads ----
+  mk_decl_kw = ( %i"const" / %i"local" / %i"global" / %i"field" ) as mk_kw_decl_tok
+  mk_decl_head = mk_decl_kw ( 1*( mk_ws ) ) as mk_ws_decl_tok mk_variables_region
+  mk_class_kw = ( %i"new" / %i"class" / %i"interface" / %i"extends" / %i"implements" ) as mk_kw_new_tok
+  mk_class_head = mk_class_kw ( 1*( mk_ws ) ) as mk_ws_class_tok mk_classname_region
+  mk_func_kw = ( %i"function" / %i"method" ) as mk_kw_func_tok
+  mk_func_head = mk_func_kw ( 1*( mk_ws ) ) as mk_ws_func_tok mk_funcname_region
+
+  # ---- operators / punctuation ----
+  mk_operator = ( ( "<=" / ">=" / "<>" / "*=" / "/=" / "+=" / "-=" / "&=" / "~=" / "|=" / ( "-" / "&" / "*" / "/" / "^" / "+" / "=" / "<" / ">" / "|" / "~" ) ) ) as mk_operator_tok
+  mk_operator_word = ( %i"not" / %i"mod" / %i"shl" / %i"shr" / %i"and" / %i"or" ) as mk_operator_word_tok
+  mk_bracket = ( "[" / "]" ) as mk_punct_bracket_tok
+  mk_punct = ( "(" / ")" / "{" / "}" / "!" / "#" / "," / "." / ":" ) as mk_punct_tok
+
+  # ---- names ----
+  mk_name_const = ( ( %x41-5A / "_" ) *( %x41-5A / mk_digit / "_" ) !( mk_word ) ) as mk_name_const_tok
+  mk_name_func = ( %x41-5A *( mk_word ) ) as mk_name_func_tok
+  mk_name_var = ( ( %x61-7A / "_" ) *( mk_word ) ) as mk_name_var_tok
+
+  # ---- classname state ----
+  mk_cn_name_module = ( *( %x61-7A / mk_digit / "_" ) "." ) as mk_namespace_tok
+  mk_cn_keyword_type = ( ( "Int" / "Float" / "String" / "Bool" / "Object" / "Array" / "Void" ) !( mk_word ) ) as mk_kw_type_b_tok
+  mk_cn_name_class = ( %x41-5A *( mk_word ) ) as mk_class_tok
+  mk_cn_array = ( ( "[" ) as mk_punct_la_tok [ ( 1*( mk_ws ) ) as mk_ws_a_tok ] [ ( 1*( mk_nd ) ) as mk_number_int_b_tok ] [ ( 1*( mk_ws ) ) as mk_ws_b_tok ] ( "]" ) as mk_punct_ra_tok )
+  mk_cn_lt = ( ( "<" ) as mk_punct_lt_tok ) mk_classname_region
+  mk_cn_stop_ws_notlt = ( 1*( mk_ws ) &( !( "<" ) ) ) as mk_cn_ws_tok
+  mk_cn_stop_ws_keepone = ( 1*( ( &( mk_ws mk_ws ) ) mk_ws ) ) as mk_cn_ws2_tok
+  mk_cn_stop_nl = ( %x0A ) as mk_cn_ws3_tok
+  mk_cn_stop_gt = ( ">" ) as mk_punct_gt_tok
+  mk_classname_item = ( mk_cn_name_module / mk_cn_keyword_type / mk_cn_name_class / mk_cn_array / mk_cn_lt )
+  mk_classname_stop = ( mk_cn_stop_ws_notlt / mk_cn_stop_ws_keepone / mk_cn_stop_nl / mk_cn_stop_gt )
+  mk_classname_region = *( mk_classname_item ) [ mk_classname_stop ]
+
+  # ---- variables state ----
+  mk_var_const = ( ( %x41-5A / "_" ) *( %x41-5A / mk_digit / "_" ) !( mk_word ) ) as mk_name_const_b_tok
+  mk_var_var = ( ( %x61-7A / "_" ) *( mk_word ) ) as mk_name_var_b_tok
+  mk_var_special = ( "?" / "%" / "#" / "$" ) as mk_kw_type_c_tok
+  mk_var_ws = ( 1*( mk_ws ) ) as mk_ws_var_tok
+  mk_var_colon = ( ( ":" ) as mk_punct_colon_tok ) mk_classname_region
+  mk_var_comma = ( ( "," ) as mk_punct_comma_tok ) mk_variables_region
+  mk_variables_item = ( mk_var_const / mk_var_var / mk_var_special / mk_var_ws / mk_var_colon / mk_var_comma )
+  mk_variables_region = *( mk_variables_item )
+
+  # ---- funcname state ----
+  mk_fn_name = ( ( %x41-5A / %x61-7A ) *( mk_word ) ) as mk_funcname_tok
+  mk_fn_colon = ( ( ":" ) as mk_punct_fcolon_tok ) mk_classname_region
+  mk_fn_ws = ( 1*( mk_ws ) ) as mk_ws_fn_tok
+  mk_fn_paren = ( ( "(" ) as mk_punct_fparen_tok ) mk_variables_region
+  mk_fn_close = ( ")" ) as mk_punct_fclose_tok
+  mk_fn_error = ( !( ")" / %x0A ) ANY ) as mk_err_tok
+  mk_funcname_item = ( mk_fn_name / mk_fn_colon / mk_fn_ws / mk_fn_paren / mk_fn_error )
+  mk_funcname_region = *( mk_funcname_item ) [ mk_fn_close ]
+
+  # ---- root ----
+  mk_directive_preproc = mk_line_start ( ( %i"#if" !( mk_word ) ) / ( %i"#elseif" !( mk_word ) ) / ( %i"#else" !( mk_word ) ) / ( %i"#endif" !( mk_word ) ) / ( %i"#end" !( mk_word ) ) / ( %i"#print" !( mk_word ) ) / ( %i"#error" !( mk_word ) ) ) as mk_preproc_b_tok
+
+  mk_root_item = ( mk_ws_run / mk_sq_comment / mk_root_rem / mk_directive_preproc / mk_root_hash / ( ( "\"" ) as mk_string_dq_open_tok mk_string_region ) / mk_float1 / mk_float2 / mk_int / mk_hex / mk_bin / mk_kw_type / mk_kw_try / mk_name_throwable / mk_kw_builtin / mk_kw_pseudo / mk_kw_host / mk_import_construct / mk_strict_tok / mk_decl_head / mk_class_head / mk_func_head / mk_kw_reserved_23 / mk_kw_flow / mk_kw_module / mk_bracket / mk_operator / mk_operator_word / mk_punct / mk_name_const / mk_name_func / mk_name_var )
+  mk_root_item_noboundary = ( mk_ws_run / mk_sq_comment / mk_root_rem / mk_directive_preproc / mk_root_hash / ( ( "\"" ) as mk_string_dq_open_tok mk_string_region ) / mk_float1 / mk_float2 / mk_int / mk_hex / mk_bin / mk_name_throwable / mk_import_construct / mk_strict_tok / mk_decl_head / mk_class_head / mk_func_head / mk_kw_reserved_23 / mk_kw_flow / mk_kw_module / mk_bracket / mk_operator / mk_operator_word / mk_punct / mk_name_const / mk_name_func / mk_name_var )
+  mk_uniword_char = ( &( %p{L} / %p{N} / %p{M} / "_" ) !( %x30-39 / %x41-5A / %x61-7A / "_" ) ANY )
+  mk_uniword_run = ( 1*( mk_uniword_char ) ) as mk_err_tok
+  document = *( mk_root_item / ( mk_uniword_run [ mk_root_item_noboundary ] ) / mk_root_error )
+
+  entry main: document
+  test main {
+    accept "Function Foo(a, b)\n  Const x = 1\n  Return x\nEnd\n"
+    accept "' comment\n#rem block\n#end\n"
+    accept "x = 1.5 + $FF + %101\n"
+    accept ""
+  }
+}

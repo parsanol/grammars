@@ -1,0 +1,146 @@
+# TOML configuration grammar for Semalume.
+# Port of Rouge::Lexers::TOML (Rouge 5.1.0).
+#
+# Rouge's TOML lexer is a state machine with root, key, table_key, value,
+# dq, mdq, sq, msq, esc_str, array, inline and whitespace states. Here each
+# state is a recursive grammar region: strings, arrays and inline tables nest
+# recursively and return to their enclosing context. Every leaf token carries
+# an explicit capture so classification is exact per byte.
+
+grammar Toml version "1.0.0" edition 2 {
+  ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  hws = ( %x09 / %x20 )
+  digit = ( %x30-39 )
+  hexdigit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  name_char = ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A )
+
+  ## Whitespace runs from Rouge's Text rule (root and array states).
+  spacing = ( 1*( ws ) ) as spacing
+  ## Whitespace runs from Rouge's Text::Whitespace groups.
+  eq_ws = ( 1*( ws ) ) as eq_ws
+  table_ws = ( 1*( hws ) ) as table_ws
+  inline_ws = ( 1*( hws ) ) as inline_ws
+
+  ## # comment to end of line (newline is glue/Text outside).
+  comment_line = ( %x23 *( !( %x0A ) ANY ) ) as comment_line
+
+  ## Key name / table key name / inline key name.
+  name = ( 1*( name_char ) ) as name
+  dot = ( "." ) as dot
+  table_dot = ( "." ) as table_dot
+
+  ## ---- Double-quoted string state (dq) ----
+  string_dq_open = ( %x22 ) as string_dq_open
+  string_dq_close = ( %x22 ) as string_dq_close
+  string_dq_text = ( 1*( !( %x5C / %x22 / %x0A ) ANY ) ) as string_dq_text
+  string_dq_escape = ( %x5C ( %x09 / %x0A / %x20 / %x22 / %x30 / %x5C / %x6E / %x72 / %x74 ) ) as string_dq_escape
+  string_dq_backslash = ( %x5C ) as string_dq_backslash
+  string_dq_nl = ( %x0A ) as string_dq_nl
+  string_double = string_dq_open *( string_dq_escape / string_dq_text / string_dq_backslash ) [ string_dq_close / string_dq_nl ]
+
+  ## ---- Single-quoted string state (sq) ----
+  string_sq_open = ( %x27 ) as string_sq_open
+  string_sq_close = ( %x27 ) as string_sq_close
+  string_sq_text = ( 1*( !( %x27 / %x0A ) ANY ) ) as string_sq_text
+  string_sq_nl = ( %x0A ) as string_sq_nl
+  string_single = string_sq_open *( string_sq_text ) [ string_sq_close / string_sq_nl ]
+
+  ## ---- Multiline double-quoted string state (mdq) ----
+  string_mdq_open = ( %x22.22.22 ) as string_mdq_open
+  string_mdq_close = ( %x22.22.22 ) as string_mdq_close
+  string_mdq_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as string_mdq_text
+  string_mdq_quote = ( ( %x22 !%x22 ) / ( %x22 %x22 !%x22 ) ) as string_mdq_quote
+  string_mdq_escape = ( %x5C ( %x09 / %x0A / %x20 / %x22 / %x30 / %x5C / %x6E / %x72 / %x74 ) ) as string_mdq_escape
+  string_mdq_backslash = ( %x5C ) as string_mdq_backslash
+  string_triple_double = string_mdq_open *( string_mdq_escape / string_mdq_text / string_mdq_quote / string_mdq_backslash ) [ string_mdq_close ]
+
+  ## ---- Multiline single-quoted string state (msq) ----
+  string_msq_open = ( %x27.27.27 ) as string_msq_open
+  string_msq_close = ( %x27.27.27 ) as string_msq_close
+  string_msq_text = ( 1*( !( %x27 ) ANY ) ) as string_msq_text
+  string_msq_quote = ( ( %x27 !%x27 ) / ( %x27 %x27 !%x27 ) ) as string_msq_quote
+  string_triple_single = string_msq_open *( string_msq_text / string_msq_quote ) [ string_msq_close ]
+
+  ## ---- Numeric literals (value state, in Rouge rule order) ----
+  sign = ( "+" / "-" )
+  digit_run = ( 1*( digit ) *( ( "_" 1*( digit ) ) ) )
+  hexdigit_run = ( 1*( hexdigit ) *( ( "_" 1*( hexdigit ) ) ) )
+  octdigit_run = ( 1*( %x30-37 ) *( ( "_" 1*( %x30-37 ) ) ) )
+  bindigit_run = ( 1*( %x30-31 ) *( ( "_" 1*( %x30-31 ) ) ) )
+
+  date_datetime = ( 4*( digit ) "-" 2*( digit ) "-" 2*( digit ) "T" 2*( digit ) ":" 2*( digit ) ":" 2*( digit ) "Z" ) as date_literal
+  time_literal = ( 2*( digit ) ":" 2*( digit ) ":" 2*( digit ) [ "." 1*( digit ) ] ) as date_literal
+  number_float = ( [ sign ] digit_run "." digit_run [ ( "e" / "E" ) [ sign ] digit_run ] ) as number_float
+  number_float_exp = ( [ sign ] digit_run ( "e" / "E" ) [ sign ] digit_run ) as number_float
+  number_special = ( [ sign ] ( "nan" / "inf" ) ) as number_float
+  number_hex = ( "0x" hexdigit_run ) as number_hex
+  number_octal = ( "0o" octdigit_run ) as number_octal
+  number_binary = ( "0b" bindigit_run ) as number_binary
+  number_integer = ( [ sign ] digit_run ) as number_integer
+
+  keyword_constant = ( "true" / "false" ) as keyword_constant
+
+  ## ---- Punctuation and operators ----
+  eq = ( "=" ) as eq
+  inline_eq = ( "=" ) as inline_eq
+  array_open = ( "[" ) as array_open
+  array_close = ( "]" ) as array_close
+  array_comma = ( "," ) as array_comma
+  inline_open = ( "{" ) as inline_open
+  inline_close = ( "}" ) as inline_close
+  inline_comma = ( "," ) as inline_comma
+  table_open = ( "[[" / "[" ) as table_open
+  table_close = ( "]]" / "]" ) as table_close
+
+  ## Any character that Rouge leaves to Error in a given state.
+  error_char = ( ANY ) as error_char
+
+  ## ---- Value state ----
+  ## Ordered exactly as Rouge's :value rules so prefixes resolve identically.
+  value_item = date_datetime / time_literal / number_float / number_float_exp / number_special / number_hex / number_octal / number_binary / number_integer / string_triple_double / string_double / string_triple_single / string_single / keyword_constant / array_literal / inline_literal
+
+  ## Unmatched characters in :value stay in :value and emit Error until a
+  ## value token matches (which popped the state) or EOF.
+  value_region = *( !( value_item ) error_char ) [ value_item ]
+
+  ## ---- Array state ----
+  ## Whitespace/comment/comma are consumed by :array; anything else enters
+  ## :value (zero-width push in Rouge).
+  array_literal = array_open *( spacing / comment_line / array_comma / ( !( "]" ) &( ANY ) value_region ) ) [ array_close ]
+
+  ## ---- Inline table state ----
+  inline_item = inline_ws / name / string_double / string_single / dot / inline_eq_value / inline_comma / ( !( "}" ) error_char )
+  inline_eq_value = inline_eq [ eq_ws ] value_region
+  inline_literal = inline_open *( inline_item ) [ inline_close ]
+
+  ## ---- Table key state ----
+  table_key_item = name / string_double / string_single / table_dot / table_ws / ( !( "]" ) error_char )
+  table_header = table_open *( table_key_item ) [ table_close ]
+
+  ## ---- Value entry from root/inline: "=" + whitespace + value state ----
+  eq_value = eq [ eq_ws ] value_region
+
+  ## ---- Root state ----
+  root_item = spacing / comment_line / name / string_double / string_single / dot / eq_value / table_header / error_char
+  document = *( root_item )
+
+  entry main: document
+
+  test main {
+    accept ""
+    accept "title = \"TOML Example\"\n"
+    accept "[owner]\nname = \"Tom\"\norganization = \"GitHub\"\nbio = \"line\\nlike\"\n"
+    accept "dob = 1979-05-27T07:32:00Z # date\n"
+    accept "arr = [1, 2, 3]\nnested = [[1, 2], [3]]\n"
+    accept "inline = { x = 1, y = \"z\", w = [true, false] }\n"
+    accept "[[products]]\nname = 'Hammer'\n"
+    accept "k = \"\"\"multi\nline \"quoted\" text\"\"\"\n"
+    accept "k = '''multi\nline '' two'''\n"
+    accept "flags = [0x1F, 0o755, 0b1010, 1_000, -2.5e-3, nan]\n"
+    accept "t = 12:34:56.789\n"
+    accept "bad = \"a\\qb\"\n"
+    accept "[unterminated\n"
+    accept "a = [1, 2"
+  }
+}

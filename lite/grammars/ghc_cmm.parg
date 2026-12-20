@@ -1,0 +1,200 @@
+# GHC Cmm (C--) grammar for Semalume.
+# Port of Rouge::Lexers::GHCCmm (Rouge 5.1.0).
+# Root token loop plus recursive regions for :section, :info_tbls_body,
+# :label, :namespace_name, :function and the string literal state.
+grammar GHCCmm version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_non_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  letter = ( %x41-5A / %x61-7A )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  idchar = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x23 / %x24 / %x25 / %x27 )
+  bol = ( !< ANY / &< %x0A )
+  eol_guard = &( %x0A / !( ANY ) )
+  id_re = ( !( "#" letter ) 1*( idchar ) )
+
+  # ---- complex_id: atoms ending in a word char ----
+  cid_atom = idchar / "()" / "(,)" / "[]"
+  cid_core = ( cid_atom cid_core ) / idchar
+
+  # ---- ws regex and tokenized ws sequences ----
+  ws_block_match = ( "/*" *( !( "*/" ) ANY ) "*/" )
+  ws_line_match = ( "//" *( !( %x0A ) ANY ) %x0A )
+  ws_atom_match = ( 1*( ws_char ) ) / ws_line_match / ws_block_match
+  ws_match = *( ws_atom_match )
+
+  ws_space_tok = ( 1*( ws_char ) ) as ws_text_tok
+  ws_line_comment_tok = ( "//" *( !( %x0A ) ANY ) ) as comment_line_ws
+  ws_line_nl_tok = ( %x0A ) as ws_nl_tok
+  ws_line_atom = ws_line_comment_tok ws_line_nl_tok
+  ws_block_tok = ( ws_block_match ) as comment_block_ws
+  ws_atom_tok = ws_space_tok / ws_line_atom / ws_block_tok
+  ws_seq = *( ws_atom_tok )
+  ws_seq1 = 1*( ws_atom_tok )
+
+  # ---- heading / timestamp ----
+  heading_tail = ( !( %x0A ) ANY heading_tail ) / ( "=====" eol_guard )
+  heading_tok = ( bol "=====" heading_tail ) as markup_heading
+
+  timestamp_tok = ( bol 4*4( digit ) "-" 2*2( digit ) "-" 2*2( digit ) " " 2*2( digit ) ":" 2*2( digit ) ":" 2*2( digit ) "." 1*( digit ) " " "UTC" eol_guard ) as comment_line_ts
+
+  # ---- comments ----
+  line_comment_root_tok = ( "//" *( !( %x0A ) ANY ) ) as comment_line_root
+  likely_comment_tok = ( "(likely" *( !( %x0A / ")" ) ANY ) ")" ) as comment_likely_tok
+  block_comment_root_tok = ( ws_block_match ) as comment_block_root
+
+  # ---- literal_string state region ----
+  str_open_tok = ( %x22 ) as string_delim_open
+  str_close_tok = ( %x22 ) as string_delim_close
+  str_escape_tok = ( %x5C !( %x0A ) ANY ) as string_escape_tok
+  str_symbol_tok = ( "%" !( %x0A ) ANY ) as string_symbol_tok
+  str_text_tok = ( !( %x0A / %x22 ) ANY ) as string_text_tok
+  str_nl_err_tok = ( %x0A ) as invalid_str_tok
+  str_item = str_escape_tok / str_symbol_tok / str_text_tok / str_nl_err_tok
+  string_literal = str_open_tok *( str_item ) [ str_close_tok ]
+
+  # ---- literals mixin ----
+  literal_float = ( [ "-" ] 1*( digit ) "." 1*( digit ) ) as number_float_tok
+  literal_int = ( [ "-" ] 1*( digit ) ) as number_integer_tok
+
+  # ---- infos mixin ----
+  info_prop_rule = ( ( "args" / "res" / "updfr_space" / "upd" / "label" / "rep" / "srt" / "arity" / "fun_type" / "arg_space" ) as property_info_tok ( ":" ) as punct_info_colon_tok )
+  stack_info_rule = ( "stack_info" ) as entity_stack_tok ( ":" ) as punct_stack_colon_tok
+
+  # ---- operators mixin ----
+  op_dotdot_tok = ( ".." ) as operator_dotdot_tok
+  op_single_tok = ( %x2B / %x2D / %x2A / %x2F / %x3C / %x3E / %x3D / %x21 / %x26 / %x7C / %x7E ) as operator_single_tok
+  punct_single_tok = ( %x5B / %x5D / %x2E / %x7B / %x7D / %x3A / %x3B / %x2C / %x28 / %x29 ) as punctuation_single_tok
+
+  # ---- keywords mixin ----
+  keyword_const_rule = ( "const" ) as keyword_constant_tok ( 1*( ws_char ) ) as text_const_ws_tok
+  string_double_tok = ( %x22 ) as string_double_tok
+  keyword_switch_rule = ( "switch" ) as keyword_switch_tok switch_middle ( "{" ) as punctuation_switch_tok
+  keyword_hints_rule = ( ( "arg" / "result" ) as property_arg_tok ) ws_seq1 ( "hints" ) as property_hints_tok ( ":" ) as punctuation_hints_tok
+  keyword_returns_rule = ( "returns" ) as keyword_returns_tok ws_seq ( "to" ) as keyword_to_tok
+  keyword_never_returns_rule = ( "never" ) as keyword_never_tok ws_seq ( "returns" ) as keyword_returns2_tok
+  keyword_return_paren_rule = ( "return" ) as keyword_return_tok ws_seq ( "(" ) as punctuation_return_tok
+  keyword_general_rule = ( ( "if" / "else" / "goto" / "call" / "offset" / "import" / "jump" / "ccall" / "foreign" / "prim" / "case" / "unwind" / "export" / "reserve" / "push" ) as keyword_general_tok ) ws_seq1
+  keyword_default_rule = ( "default" ) as keyword_default_tok ws_seq ( ":" ) as punctuation_default_tok
+
+  # ---- types mixin ----
+  type_mem_rule = ( id_re &( "[" !( "]" ) ANY ) ) as keyword_type_mem_tok
+  type_arr_rule = ( id_re "[]" ) as keyword_type_arr_tok
+  type_macro_rule = ( bol id_re ) as label_type_macro_tok ws_seq1 ( id_re ) as function_type_macro_tok ws_seq ( "(" ) as punctuation_type_macro_tok
+  type_decl_rule = ( id_re ) as keyword_type_decl_tok ws_seq1 ( id_re ) as label_type_decl_tok
+
+  # ---- namespace_name state ----
+  nn_ns_pair = ( ( %x41-5A id_re ) as namespace_nn_tok ( "." ) as punctuation_nn_tok )
+  nn_func_pop = ( cid_core ) as function_nn_tok ws_seq ( "{" / "(" ) as punctuation_nn_pop_tok
+  nn_label_pop = ( cid_core ) as label_nn_tok
+  namespace_construct = 1*( nn_ns_pair ) [ ( nn_func_pop / nn_label_pop ) ]
+
+  # ---- names mixin ----
+  ns_colon_rule = ( "::" ) as operator_ns_colon_tok ws_seq ( ( %x41-5A ) 1*( ascii_word ) ) as keyword_type_ns_tok
+  builtin_angle_rule = ( "<" id_re ">" ) as builtin_angle_tok
+  global_var_rule = ( ( "CurrentNursery" !( id_re ) ) / ( "CurrentTSO" !( id_re ) ) / ( "HpAlloc" !( id_re ) ) / ( "BaseReg" !( id_re ) ) / ( "gcptr" !( id_re ) ) / ( "SpLim" !( id_re ) ) / ( "HpLim" !( id_re ) ) / ( "Sp" !( id_re ) ) / ( "Hp" !( id_re ) ) / ( "R" digit digit !( id_re ) ) / ( "R" digit !( id_re ) ) ) as global_var_tok
+  backtick_rule = ( "`" ) as punctuation_bt_open ( id_re ) as function_bt_tok ( "`" ) as punctuation_bt_close
+  fl_after_word = &( ws_match ( "(" / "{" ) )
+  fl_scan = ( idchar fl_after_word ) / ( idchar fl_scan ) / ( "()" fl_scan ) / ( "(,)" fl_scan ) / ( "[]" fl_scan )
+  function_look = &( fl_scan )
+  function_construct = function_look function_region_nonempty
+  closure_tok = ( "CLOSURE" ) as keyword_type_closure_tok
+  label_complex_rule = ( cid_core ) as label_any_tok
+
+  # ---- function state ----
+  function_info_tok = ( ( "INFO_TABLE_FUN" / "INFO_TABLE_CONSTR" / "INFO_TABLE_SELECTOR" / "INFO_TABLE_RET" / "INFO_TABLE" ) ) as builtin_info_table_tok
+  function_percent_tok = ( "%" id_re ) as builtin_percent_tok
+  function_cid_tok = ( cid_core ) as function_state_tok
+  function_ws_tok = ( 1*( ws_char ) ) as text_function_ws_tok
+  function_line_comment_tok = ( "//" *( !( %x0A ) ANY ) ) as comment_line_func_tok
+  function_likely_tok = ( "(likely" *( !( %x0A / ")" ) ANY ) ")" ) as comment_func_likely_tok
+  function_block_comment_tok = ( ws_block_match ) as comment_block_func_tok
+  function_delim_tok = ( "(" / "{" ) as punctuation_func_delim_tok
+  function_head_tok = function_info_tok / function_percent_tok / function_cid_tok / function_ws_tok
+  function_comment_tok = function_line_comment_tok / function_likely_tok / function_block_comment_tok
+  function_error_tok = ( ANY ) as invalid_func_tok
+  function_region_nonempty = ( function_head_tok ( function_region ) as function_tail ) / function_delim_tok / ( function_comment_tok ( function_region ) as function_tail ) / ( function_error_tok ( function_region ) as function_error_tail )
+  function_region = function_region_nonempty / !( ANY )
+
+  # ---- info_tbls_body and label states ----
+  label_ws_tok = ( 1*( ws_non_nl ) ) as text_label_ws_tok
+  label_newline_tok = ( %x0A ) as text_label_newline_tok
+  label_error_tok = ( !( %x0A ) ANY ) as invalid_label_tok
+  label_item = info_prop_rule / stack_info_rule / ns_colon_rule / builtin_angle_rule / global_var_rule / namespace_construct / backtick_rule / function_construct / closure_tok / label_complex_rule / keyword_const_rule / string_double_tok / keyword_switch_rule / keyword_hints_rule / keyword_returns_rule / keyword_never_returns_rule / keyword_return_paren_rule / keyword_general_rule / keyword_default_rule / op_dotdot_tok / op_single_tok / punct_single_tok / label_ws_tok / label_error_tok
+  label_region = *( label_item ) [ label_newline_tok ]
+  label_entry = &( "label:" ) label_item *( label_item ) [ label_newline_tok ]
+
+  info_body_open_tok = ( "{" ) as punctuation_ib_open_tok
+  info_body_close_tok = ( "}" ) as punctuation_ib_close_tok
+  info_pair_rule = ( "(" ) as punctuation_pair_open_tok ( cid_core ) as label_pair_tok ( "," ) as punctuation_pair_comma_tok
+  punct_info_tok = ( %x5B / %x5D / %x2E / %x3A / %x3B / %x2C / %x28 / %x29 ) as punctuation_info_tok
+  info_operators_item = op_dotdot_tok / op_single_tok / punct_info_tok
+  info_id_text_tok = ( id_re ) as text_info_id_tok
+  info_ws_text_tok = ( 1*( ws_char ) ) as text_info_ws_tok
+  info_error_tok = ( !( "}" / "{" ) ANY ) as invalid_info_tok
+  info_nested = info_body_open_tok info_body_region
+  info_body_item = info_nested / label_entry / info_pair_rule / literal_float / literal_int / string_literal / info_prop_rule / stack_info_rule / keyword_const_rule / string_double_tok / keyword_switch_rule / keyword_hints_rule / keyword_returns_rule / keyword_never_returns_rule / keyword_return_paren_rule / keyword_general_rule / keyword_default_rule / info_operators_item / info_id_text_tok / info_ws_text_tok / info_error_tok
+  info_body_region = *( info_body_item ) [ info_body_close_tok ]
+  info_tbls_rule = ( "{ " ) as punctuation_info_head_open_tok ( "info_tbls" ) as entity_info_tbls_tok ( ":" ) as punctuation_info_head_colon_tok info_body_region
+
+  # ---- section state ----
+  section_builtin_tok = ( ( "\"data\"" / "\"cstring\"" / "\"text\"" / "\"rodata\"" / "\"relrodata\"" / "\"bss\"" ) ) as builtin_section_tok
+  punct_section_tok = ( %x5B / %x5D / %x2E / %x7D / %x3A / %x3B / %x2C / %x28 / %x29 ) as punctuation_section_tok
+  section_operators_item = op_dotdot_tok / op_single_tok / punct_section_tok
+  section_ws_tok = ( 1*( ws_char ) ) as text_section_ws_tok
+  section_error_tok = ( !( "{" ) ANY ) as invalid_section_tok
+  section_close_tok = ( "{" ) as punctuation_section_close_tok
+  section_item = section_builtin_tok / ns_colon_rule / builtin_angle_rule / global_var_rule / namespace_construct / backtick_rule / function_construct / closure_tok / label_complex_rule / section_operators_item / keyword_const_rule / string_double_tok / keyword_switch_rule / keyword_hints_rule / keyword_returns_rule / keyword_never_returns_rule / keyword_return_paren_rule / keyword_general_rule / keyword_default_rule / section_ws_tok / section_error_tok
+  section_region = *( section_item ) [ section_close_tok ]
+  section_rule = ( "section" ) as keyword_section_tok ( 1*( ws_char ) ) as text_section_head_ws_tok section_region
+
+  # ---- preprocessor rules ----
+  preproc_inc_rule = ( "#" ( "include" / "endif" / "else" / "if" ) ) as comment_preproc_tok
+  define_rule = ( "#define" ) as comment_define_tok ws_seq ( id_re ) as label_define_tok
+
+  # ---- switch middle (root lexing up to the first '{') ----
+  punct_switch_tok = ( %x5B / %x5D / %x2E / %x7D / %x3A / %x3B / %x2C / %x28 / %x29 ) as punctuation_switch_tok
+  switch_operators_item = op_dotdot_tok / op_single_tok / punct_switch_tok
+  switch_ws_tok = ( 1*( ws_char ) ) as text_switch_ws_tok
+  switch_text_tok = ( !( %x0A / "{" ) ANY ) as text_switch_char_tok
+  switch_nn_func_pop = ( cid_core ) as function_nn_tok ws_seq ( "(" ) as punctuation_nn_pop_tok
+  switch_namespace_construct = 1*( nn_ns_pair ) [ ( switch_nn_func_pop / nn_label_pop ) ]
+  switch_fl_after_word = &( ws_match "(" )
+  switch_fl_scan = ( idchar switch_fl_after_word ) / ( idchar switch_fl_scan ) / ( "()" switch_fl_scan ) / ( "(,)" switch_fl_scan ) / ( "[]" switch_fl_scan )
+  switch_function_look = &( switch_fl_scan )
+  switch_function_construct = switch_function_look function_region_nonempty
+  switch_line_comment_tok = ( "//" *( !( %x0A / "{" ) ANY ) ) as comment_line_switch_tok
+  switch_likely_tok = ( "(likely" *( !( %x0A / ")" / "{" ) ANY ) ")" ) as comment_switch_likely_tok
+  switch_block_match = ( "/*" *( !( "*/" / "{" ) ANY ) "*/" )
+  switch_block_comment_tok = ( switch_block_match ) as comment_block_switch_tok
+  switch_str_open_tok = ( %x22 ) as switch_string_open_tok
+  switch_str_close_tok = ( %x22 ) as switch_string_close_tok
+  switch_str_escape_tok = ( %x5C !( %x0A / "{" ) ANY ) as switch_string_escape_tok
+  switch_str_symbol_tok = ( "%" !( %x0A / "{" ) ANY ) as switch_string_symbol_tok
+  switch_str_text_tok = ( !( %x0A / "{" / %x22 ) ANY ) as switch_string_text_tok
+  switch_str_nl_tok = ( %x0A ) as switch_string_nl_tok
+  switch_str_item = switch_str_escape_tok / switch_str_symbol_tok / switch_str_text_tok / switch_str_nl_tok
+  switch_string_literal = switch_str_open_tok *( switch_str_item ) [ switch_str_close_tok ]
+  switch_section_ws_tok = ( 1*( ws_char ) ) as switch_section_ws_tok
+  switch_section_error_tok = ( !( "{" ) ANY ) as switch_section_error_tok
+  switch_section_item = section_builtin_tok / ns_colon_rule / builtin_angle_rule / global_var_rule / switch_namespace_construct / backtick_rule / switch_function_construct / closure_tok / label_complex_rule / section_operators_item / keyword_const_rule / string_double_tok / keyword_hints_rule / keyword_returns_rule / keyword_never_returns_rule / keyword_return_paren_rule / keyword_general_rule / keyword_default_rule / switch_section_ws_tok / switch_section_error_tok
+  switch_section_rule = ( "section" ) as keyword_section_tok ( 1*( ws_char ) ) as switch_section_head_ws_tok *( switch_section_item )
+  switch_item = !( "{" ) ( switch_ws_tok / heading_tok / timestamp_tok / switch_section_rule / preproc_inc_rule / define_rule / switch_line_comment_tok / switch_likely_tok / switch_block_comment_tok / literal_float / literal_int / switch_string_literal / keyword_const_rule / string_double_tok / keyword_hints_rule / keyword_returns_rule / keyword_never_returns_rule / keyword_return_paren_rule / keyword_general_rule / keyword_default_rule / type_mem_rule / type_arr_rule / type_macro_rule / type_decl_rule / info_prop_rule / stack_info_rule / ns_colon_rule / builtin_angle_rule / global_var_rule / switch_namespace_construct / backtick_rule / switch_function_construct / closure_tok / label_complex_rule / switch_operators_item / escaped_newline_tok / switch_text_tok )
+  switch_middle = *( switch_item )
+
+  escaped_newline_tok = ( %x5C %x0A ) as text_escaped_newline_tok
+  root_ws_tok = ( 1*( ws_char ) ) as root_ws_text_tok
+  root_char_text_tok = ( !( %x0A ) ANY ) as text_root_char_tok
+  root_item = root_ws_tok / heading_tok / timestamp_tok / section_rule / preproc_inc_rule / define_rule / info_tbls_rule / line_comment_root_tok / likely_comment_tok / block_comment_root_tok / literal_float / literal_int / string_literal / keyword_const_rule / string_double_tok / keyword_switch_rule / keyword_hints_rule / keyword_returns_rule / keyword_never_returns_rule / keyword_return_paren_rule / keyword_general_rule / keyword_default_rule / type_mem_rule / type_arr_rule / type_macro_rule / type_decl_rule / info_prop_rule / stack_info_rule / ns_colon_rule / builtin_angle_rule / global_var_rule / namespace_construct / backtick_rule / function_construct / closure_tok / label_complex_rule / op_dotdot_tok / op_single_tok / punct_single_tok / escaped_newline_tok / root_char_text_tok
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "section \"data\" {\n  x = 1;\n}\n"
+    accept "  switch (x) {\n"
+    accept "  info_tbls: { label: foo args: 1 }\n"
+    accept "  f = \"hello\";\n"
+    accept ""
+  }
+}

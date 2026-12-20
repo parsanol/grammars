@@ -1,0 +1,199 @@
+# HLSL shader language grammar for Semalume.
+# Port of Rouge::Lexers::HLSL (Rouge 5.1.0), inheriting Rouge::Lexers::C
+# with HLSL keyword tables and the HLSL root function-signature rule.
+grammar Hlsl version "1.0.0" edition 2 {
+  ws_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  nl = %x0A
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_start = ( %x41-5A / %x5F / %x61-7A )
+  id_raw = ( id_start *( ascii_word ) )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  bol_guard = ( !< ANY / &< %x0A )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = ( %x30-37 )
+
+  ## Whitespace, line breaks, comments.
+  spacing = ( 1*( %x20 / %x09 / %x0D ) ) as spacing
+  line_continuation = ( "\\" nl ) as line_continuation
+  newline = ( 1*( nl ) ) as newline
+  line_comment = ( "//" *( !( nl ) ANY ) ) as line_comment
+  block_comment_raw = ( "/" [ ( "\\" nl ) ] "*" *( !( "*" [ ( "\\" nl ) ] "/" ) ANY ) "*" [ ( "\\" nl ) ] "/" )
+  block_comment = ( block_comment_raw ) as block_comment
+  error_fv = ( %x0B / %x0C ) as error_fv
+  error_char = ( ANY ) as error_char
+  inline_ws_item = spacing / line_continuation / block_comment
+
+  ## Preprocessor macro state.
+  macro_hash = ( "#" ) as macro_hash
+  macro_include_kw = ( "include" ) as macro_include_kw
+  macro_include_ws = ( 1*( ws_all ) ) as macro_include_ws
+  macro_angle_file = ( "<" 1*( !( ">" ) ANY ) ">" ) as macro_preproc_file_angle
+  macro_quote_file = ( %x22 1*( !( %x22 ) ANY ) %x22 ) as macro_preproc_file_quote
+  macro_include_rest = ( 1*( !( nl ) ANY ) ) as macro_include_rest
+  macro_include_angle = macro_include_kw [ macro_include_ws ] macro_angle_file [ macro_include_rest ]
+  macro_include_quote = macro_include_kw [ macro_include_ws ] macro_quote_file [ macro_include_rest ]
+  macro_include = macro_include_angle / macro_include_quote
+  macro_preproc_run = ( 1*( !( "/" / nl / "\\" ) ANY ) ) as macro_preproc_run
+  macro_escape = ( "\\" ANY ) as macro_escape
+  macro_slash = ( "/" ) as macro_slash
+  macro_newline = ( nl ) as macro_newline
+  macro_error = ( !( nl ) ANY ) as macro_error
+  macro_item = macro_include / macro_preproc_run / macro_escape / block_comment / macro_slash / macro_error
+  macro_body = *( macro_item ) [ macro_newline ]
+  macro_push = macro_hash macro_body
+
+  ## #if 0 skipped-block state.
+  if0_nested_raw = ( bol_guard *( ws_all ) "#if" )
+  if0_else_raw = ( bol_guard *( ws_all ) "#" *( ws_all ) "el" ( "se" / "if" ) )
+  unescaped_nl = ( !< %x5C nl )
+  if0_endif_tail = ( *( !( unescaped_nl ) ANY ) unescaped_nl )
+  if0_endif_raw = ( bol_guard *( ws_all ) "#" *( ws_all ) "endif" !( boundary_char ) if0_endif_tail )
+  if0_line_raw = ( *( !( nl ) ANY ) nl )
+  if0_pop_raw = ( if0_else_raw / if0_endif_raw )
+  comment_if0_start = ( "#if" ws_all "0" ) as comment_if0_start
+  comment_if0_nested = ( if0_nested_raw ) as comment_if0_nested
+  comment_if0_else = ( if0_else_raw ) as comment_if0_else
+  comment_if0_endif = ( if0_endif_raw ) as comment_if0_endif
+  comment_if0_line = ( !( if0_pop_raw ) if0_line_raw ) as comment_if0_line
+  if0_error = ( !( if0_pop_raw ) ANY ) as if0_error
+  if0_pop = comment_if0_else / comment_if0_endif
+  if0_body = *( if0_nested_push / comment_if0_line / if0_error ) [ if0_pop ]
+  if0_nested_push = comment_if0_nested if0_body
+  if0_start_push = comment_if0_start if0_body
+
+  ## Labels.
+  label = ( id_raw ":" !( ":" ) ) as label
+
+  ## Functions, variables and lexical values.
+  char_prefix = [ ( %i"u8" / %i"u" / %i"l" ) ]
+  char_any_closed = ( "\\" !( nl ) ANY %x27 )
+  char_oct3_closed = ( "\\" oct_digit oct_digit oct_digit %x27 )
+  char_oct2_closed = ( "\\" oct_digit oct_digit %x27 )
+  char_oct1_closed = ( "\\" oct_digit %x27 )
+  char_hex2_closed = ( "\\" ( "x" / "X" ) hex_digit hex_digit %x27 )
+  char_hex1_closed = ( "\\" ( "x" / "X" ) hex_digit %x27 )
+  char_plain_closed = ( !( "\\" / %x27 / nl ) ANY %x27 )
+  char_lit = ( char_prefix %x27 ( char_any_closed / char_oct3_closed / char_oct2_closed / char_oct1_closed / char_hex2_closed / char_hex1_closed / char_plain_closed ) ) as char_lit
+
+  string_open = ( [ ( "u8" / "u" / "U" / "L" ) ] %x22 ) as string_open
+  string_escape = ( "\\" ( ( %x5C / %x61 / %x62 / %x66 / %x6E / %x72 / %x74 / %x76 / %x22 / %x27 ) / ( "x" hex_digit hex_digit [ hex_digit [ hex_digit ] ] ) / ( oct_digit [ oct_digit [ oct_digit ] ] ) ) ) as string_escape
+  string_text = ( 1*( !( "\\" / %x22 / nl ) ANY ) ) as string_text
+  string_cont = ( "\\" nl ) as string_cont
+  string_backslash = ( "\\" ) as string_backslash
+  string_newline = ( nl ) as string_newline
+  string_close = ( %x22 ) as string_close
+  string_inner = string_escape / string_text / string_cont / string_backslash / string_newline
+  string_state = *( string_inner ) [ string_close ]
+  string_open_with_state = string_open string_state
+
+  float_num = ( ( ( 1*( digit ) "." *( digit ) ) / ( [ "." ] 1*( digit ) ) ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as float_num
+  hex_num = ( "0" ( "x" / "X" ) 1*( hex_digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as hex_num
+  oct_num = ( "0" 1*( oct_digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as oct_num
+  int_num = ( 1*( digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as int_num
+  error_comment_close = ( "*" "/" ) as error_comment_close
+
+  operator = ( ( %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x2B / %x3D / %x7C / %x3A / %x3F / %x3C / %x3E / %x2F / %x2D ) ) as operator
+  punctuation = ( ( %x28 / %x29 / %x5B / %x5D / %x2C / %x2E / %x3B ) ) as punctuation
+  sig_punctuation = ( ( %x28 / %x29 / %x5B / %x5D / %x2C / %x2E ) ) as sig_punctuation
+  case_operator = ( ( %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x2B / %x3D / %x7C / %x3F / %x3C / %x3E / %x2F / %x2D ) ) as case_operator
+
+  case_keyword = ( !< WORD "case" !( boundary_char ) ) as case_keyword
+  builtin_word = ( ( "true" / "false" / "NULL" / "nullptr" ) !( boundary_char ) ) as builtin_word
+
+  keyword_core = ( "compile_fragment" / "globallycoherent" / "stateblock_state" / "nointerpolation" / "vertexfragment" / "noperspective" / "pixelfragment" / "asm_fragment" / "column_major" / "groupshared" / "technique10" / "technique11" / "packoffset" / "stateblock" / "interface" / "namespace" / "row_major" / "technique" / "centroid" / "continue" / "register" / "triangle" / "volatile" / "cbuffer" / "compile" / "default" / "discard" / "fxgroup" / "lineadj" / "precise" / "sampler" / "tbuffer" / "texture" / "typedef" / "uniform" / "export" / "extern" / "inline" / "linear" / "return" / "sample" / "shared" / "static" / "struct" / "switch" / "break" / "class" / "const" / "inout" / "point" / "while" / "NULL" / "case" / "else" / "line" / "pass" / "asm" / "for" / "out" / "do" / "if" / "in" )
+  keyword_word = ( keyword_core !( ascii_word ) ) as keyword_word
+  keyword_type_core = ( "RasterizerOrderedByteAddressBuffer" / "RasterizerOrderedStructuredBuffer" / "RasterizerOrderedTexture1DArray" / "RasterizerOrderedTexture2DArray" / "RasterizerOrderedTexture1D" / "RasterizerOrderedTexture2D" / "RasterizerOrderedTexture3D" / "RasterizerOrderedBuffer" / "SamplerComparisonState" / "RWByteAddressBuffer" / "RWStructuredBuffer" / "ByteAddressBuffer" / "DepthStencilState" / "DepthStencilView" / "RWTexture1DArray" / "RWTexture2DArray" / "RenderTargetView" / "StructuredBuffer" / "Texture2DMSArray" / "TextureCubeArray" / "RasterizerState" / "GeometryShader" / "Texture1DArray" / "Texture2DArray" / "TriangleStream" / "ComputeShader" / "DomainShader" / "SamplerState" / "VertexShader" / "OutputPatch" / "PixelShader" / "PointStream" / "RWTexture1D" / "RWTexture2D" / "RWTexture3D" / "Texture2DMS" / "TextureCube" / "BlendState" / "HullShader" / "InputPatch" / "LineStream" / "Texture1D" / "Texture2D" / "Texture3D" / "double1x1" / "double1x2" / "double1x3" / "double1x4" / "double2x1" / "double2x2" / "double2x3" / "double2x4" / "double3x1" / "double3x2" / "double3x3" / "double3x4" / "double4x1" / "double4x2" / "double4x3" / "double4x4" / "RWBuffer" / "float1x1" / "float1x2" / "float1x3" / "float1x4" / "float2x1" / "float2x2" / "float2x3" / "float2x4" / "float3x1" / "float3x2" / "float3x3" / "float3x4" / "float4x1" / "float4x2" / "float4x3" / "float4x4" / "unsigned" / "BOOL1x1" / "BOOL1x2" / "BOOL1x3" / "BOOL1x4" / "BOOL2x1" / "BOOL2x2" / "BOOL2x3" / "BOOL2x4" / "BOOL3x1" / "BOOL3x2" / "BOOL3x3" / "BOOL3x4" / "BOOL4x1" / "BOOL4x2" / "BOOL4x3" / "BOOL4x4" / "bool1x1" / "bool1x2" / "bool1x3" / "bool1x4" / "bool2x1" / "bool2x2" / "bool2x3" / "bool2x4" / "bool3x1" / "bool3x2" / "bool3x3" / "bool3x4" / "bool4x1" / "bool4x2" / "bool4x3" / "bool4x4" / "double1" / "double2" / "double3" / "double4" / "half1x1" / "half1x2" / "half1x3" / "half1x4" / "half2x1" / "half2x2" / "half2x3" / "half2x4" / "half3x1" / "half3x2" / "half3x3" / "half3x4" / "half4x1" / "half4x2" / "half4x3" / "half4x4" / "Buffer" / "float1" / "float2" / "float3" / "float4" / "int1x1" / "int1x2" / "int1x3" / "int1x4" / "int2x1" / "int2x2" / "int2x3" / "int2x4" / "int3x1" / "int3x2" / "int3x3" / "int3x4" / "int4x1" / "int4x2" / "int4x3" / "int4x4" / "matrix" / "string" / "vector" / "BOOL1" / "BOOL2" / "BOOL3" / "BOOL4" / "bool1" / "bool2" / "bool3" / "bool4" / "dword" / "half1" / "half2" / "half3" / "half4" / "snorm" / "unorm" / "int1" / "int2" / "int3" / "int4" / "void" )
+  keyword_type_word = ( keyword_type_core !( ascii_word ) ) as keyword_type_word
+  reserved_core = ( "reinterpret_cast" / "dynamic_cast" / "static_cast" / "const_cast" / "protected" / "explicit" / "operator" / "template" / "typename" / "unsigned" / "mutable" / "private" / "virtual" / "delete" / "friend" / "public" / "signed" / "sizeof" / "catch" / "short" / "throw" / "union" / "using" / "auto" / "char" / "enum" / "goto" / "long" / "this" / "new" / "try" )
+  reserved_word = ( reserved_core !( ascii_word ) ) as reserved_word
+  hlsl_builtin_core = ( "DeviceMemoryBarrierWithGroupSync" / "GroupMemoryBarrierWithGroupSync" / "AllMemoryBarrierWithGroupSync" / "GetRenderTargetSamplePosition" / "EvaluateAttributeAtCentroid" / "GlobalOrderedCountIncrement" / "Process2DQuadTessFactorsAvg" / "Process2DQuadTessFactorsMax" / "Process2DQuadTessFactorsMin" / "GetRenderTargetSampleCount" / "InterlockedCompareExchange" / "EvaluateAttributeAtSample" / "ProcessIsolineTessFactors" / "ProcessQuadTessFactorsAvg" / "ProcessQuadTessFactorsMax" / "ProcessQuadTessFactorsMin" / "SV_RENDERTARGETARRAYINDEX" / "EvaluateAttributeSnapped" / "ProcessTriTessFactorsAvg" / "ProcessTriTessFactorsMax" / "ProcessTriTessFactorsMin" / "ConsumeStructuredBuffer" / "InterlockedCompareStore" / "SV_OUTPUTCONTROLPOINTID" / "AppendStructuredBuffer" / "CheckAccessFullyMapped" / "SV_VIEWPORTARRAYINDEX" / "SV_DEPTHGREATEREQUAL" / "DeviceMemoryBarrier" / "InterlockedExchange" / "SV_DISPATCHTHREADID" / "SV_INSIDETESSFACTOR" / "WaveGetOrderedIndex" / "allow_uav_condition" / "outputcontrolpoints" / "GroupMemoryBarrier" / "SV_DEPTHLESSEQUAL" / "SV_DOMAINLOCATION" / "WavePrefixProduct" / "WaveReadFirstLane" / "earlydepthstencil" / "patchconstantfunc" / "AllMemoryBarrier" / "D3DCOLORtoUBYTE4" / "SV_CLIPDISTANCE0" / "SV_CLIPDISTANCE1" / "SV_CULLDISTANCE0" / "SV_CULLDISTANCE1" / "SV_GROUPTHREADID" / "SV_INNERCOVERAGE" / "WaveGetLaneCount" / "WaveGetLaneIndex" / "WaveIsHelperLane" / "SV_CLIPDISTANCE" / "SV_CULLDISTANCE" / "SV_GSINSTANCEID" / "InterlockedAdd" / "InterlockedAnd" / "InterlockedMax" / "InterlockedMin" / "InterlockedXor" / "QuadReadLaneAt" / "SV_ISFRONTFACE" / "SV_PRIMITIVEID" / "SV_SAMPLEINDEX" / "WaveAllProduct" / "WaveReadLaneAt" / "outputtopology" / "BLENDINDICES0" / "BLENDINDICES1" / "BLENDINDICES2" / "BLENDINDICES3" / "BLENDINDICES4" / "CompileShader" / "InterlockedOr" / "SV_GROUPINDEX" / "SV_INSTANCEID" / "SV_STENCILREF" / "SV_TESSFACTOR" / "WaveAllBitAnd" / "WaveAllBitXor" / "WavePrefixSum" / "maxtessfactor" / "BLENDWEIGHT0" / "BLENDWEIGHT1" / "BLENDWEIGHT2" / "BLENDWEIGHT3" / "BLENDWEIGHT4" / "WaveAllBitOr" / "WaveAllEqual" / "firstbithigh" / "partitioning" / "SV_COVERAGE" / "SV_POSITION" / "SV_VERTEXID" / "TESSFACTOR0" / "TESSFACTOR1" / "TESSFACTOR2" / "TESSFACTOR3" / "TESSFACTOR4" / "WaveAllTrue" / "WaveAnyTrue" / "determinant" / "faceforward" / "firstbitlow" / "reversebits" / "texCUBEbias" / "texCUBEgrad" / "texCUBEproj" / "SV_GROUPID" / "WaveAllMax" / "WaveAllMin" / "WaveAllSum" / "WaveBallot" / "ddx_coarse" / "ddy_coarse" / "numthreads" / "smoothstep" / "texCUBElod" / "BINORMAL0" / "BINORMAL1" / "BINORMAL2" / "BINORMAL3" / "BINORMAL4" / "POSITION0" / "POSITION1" / "POSITION2" / "POSITION3" / "POSITION4" / "POSITIONT" / "QuadSwapX" / "QuadSwapY" / "TEXCOORD0" / "TEXCOORD1" / "TEXCOORD2" / "TEXCOORD3" / "TEXCOORD4" / "countbits" / "forcecase" / "normalize" / "tex1Dbias" / "tex1Dgrad" / "tex1Dproj" / "tex2Dbias" / "tex2Dgrad" / "tex2Dproj" / "tex3Dbias" / "tex3Dgrad" / "tex3Dproj" / "transpose" / "BINORMAL" / "POSITION" / "SV_DEPTH" / "TANGENT0" / "TANGENT1" / "TANGENT2" / "TANGENT3" / "TANGENT4" / "WaveOnce" / "asdouble" / "ddx_fine" / "ddy_fine" / "distance" / "f16tof32" / "f32tof16" / "instance" / "isfinite" / "saturate" / "tex1Dlod" / "tex2Dlod" / "tex3Dlod" / "NORMAL0" / "NORMAL1" / "NORMAL2" / "NORMAL3" / "NORMAL4" / "TANGENT" / "asfloat" / "degrees" / "fastopt" / "flatten" / "radians" / "reflect" / "refract" / "texCUBE" / "COLOR0" / "COLOR1" / "COLOR2" / "COLOR3" / "COLOR4" / "DEPTH0" / "DEPTH1" / "DEPTH2" / "DEPTH3" / "DEPTH4" / "NORMAL" / "PSIZE0" / "PSIZE1" / "PSIZE2" / "PSIZE3" / "PSIZE4" / "asuint" / "branch" / "domain" / "errorf" / "fwidth" / "length" / "printf" / "sincos" / "unroll" / "COLOR" / "PSIZE" / "VFACE" / "abort" / "asint" / "atan2" / "clamp" / "cross" / "floor" / "frexp" / "isinf" / "isnan" / "ldexp" / "log10" / "msad4" / "noise" / "round" / "rsqrt" / "tex1D" / "tex2D" / "tex3D" / "trunc" / "VPOS" / "acos" / "asin" / "atan" / "call" / "ceil" / "clip" / "cosh" / "exp2" / "fmod" / "frac" / "lerp" / "log2" / "loop" / "modf" / "sign" / "sinh" / "sqrt" / "step" / "tanh" / "FOG" / "abs" / "all" / "any" / "cos" / "ddx" / "ddy" / "dot" / "dst" / "exp" / "fma" / "lit" / "log" / "mad" / "max" / "min" / "mul" / "pow" / "rcp" / "sin" / "tan" )
+  hlsl_builtin_word = ( hlsl_builtin_core !( ascii_word ) ) as hlsl_builtin_word
+  ident = ( id_raw ) as ident
+
+  ## Braces, function bodies and case statements.
+  brace_open_token = ( "{" ) as punctuation_open
+  brace_close_token = ( "}" ) as punctuation_close
+  func_error = ( !( "}" ) ANY ) as func_error
+  function_pre_item = newline_bol / line_comment_bol / inline_ws_item / statements_core / brace_open_block / func_error
+  function_state = *( function_pre_item ) [ brace_close_token ]
+  brace_open_block = brace_open_token function_state
+
+  case_colon_close = ( ":" ) as case_colon
+  case_error = ( !( ":" ) ANY ) as case_error
+  case_push = case_keyword case_state
+  case_statements_core = string_open_with_state / char_lit / float_num / hex_num / oct_num / int_num / error_comment_close / case_operator / punctuation / case_push / builtin_word / keyword_word / keyword_type_word / reserved_word / hlsl_builtin_word / ident
+  case_pre_item = newline_bol / line_comment_bol / inline_ws_item / case_statements_core / case_error
+  case_state = *( case_pre_item ) [ case_colon_close ]
+
+  statements_core = string_open_with_state / char_lit / float_num / hex_num / oct_num / int_num / error_comment_close / operator / punctuation / case_push / builtin_word / keyword_word / keyword_type_word / reserved_word / hlsl_builtin_word / ident
+
+  ## Bol / expression-bol states.
+  bol_item = label / spacing / line_continuation / block_comment / if0_start_push / macro_push
+  bol_prefix = *( bol_item )
+  expr_bol_item = spacing / line_continuation / block_comment / if0_start_push / macro_push
+  expr_bol_prefix = *( expr_bol_item )
+  newline_expr = newline expr_bol_prefix
+  newline_bol = newline bol_prefix
+  line_comment_bol = line_comment bol_prefix
+
+  ## Function-header rule (root state). Its leading capture is re-lexed
+  ## by Rouge; tokenize that segment with head_* rules restricted to the
+  ## regex's [\w*\s] character set.
+  head_star = ( "*" ) as head_star
+  head_float = ( 1*( digit ) ( "e" / "E" ) 1*( digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as head_float
+  head_nonfinal_token = head_float / hex_num / oct_num / int_num / case_keyword / builtin_word / keyword_word / keyword_type_word / reserved_word / hlsl_builtin_word / ident
+  spacing_raw = ( 1*( %x20 / %x09 / %x0D ) )
+  newline_raw = ( 1*( nl ) )
+  head_final_raw = spacing_raw / newline_raw / "*" / ( %x0B / %x0C )
+  head_final_token = spacing / newline / head_star / error_fv
+  func_rest_raw = ( id_raw raw_func_sig )
+  raw_close_paren = ( ")" [ hlsl_suffix_raw ] *( func_ws_unit_raw ) ( "{" / ";" ) )
+  raw_sig_after_open = ( raw_close_paren / ( !( ";" ) ANY raw_sig_after_open ) )
+  raw_func_sig = ( *( ws_all ) "(" raw_sig_after_open )
+  head_other = !( head_final_raw func_rest_raw ) ( head_final_token / head_nonfinal_token )
+  func_head = 1*( head_other ) head_final_token
+
+  func_ws_unit_raw = ( ws_all / ( "//" *( !( nl ) ANY ) nl ) / ( "/" "*" *( !( nl ) !( "*" "/" ) ANY ) "*" "/" ) )
+  func_ws_then_open_raw = ( *( func_ws_unit_raw ) ( "{" / ";" ) )
+
+  func_id = ( id_raw ) as func_name
+  sig_leading = *( spacing / newline / error_fv )
+  sig_lparen = ( "(" ) as sig_lparen
+  hlsl_suffix_raw = ( *( ws_all ) ":" 1*( ws_all ) id_raw )
+  sig_close_peek_raw = ( ")" ( func_ws_then_open_raw / hlsl_suffix_raw func_ws_then_open_raw ) )
+  sig_close_candidate = ( ")" ) as sig_rparen
+  sig_inner_guarded = !( sig_close_peek_raw ) sig_inner_token
+  sig_error = ( !( ";" ) ANY ) as sig_error
+  sig_statements_core = string_open_with_state / char_lit / float_num / hex_num / oct_num / int_num / error_comment_close / operator / sig_punctuation / case_push / builtin_word / keyword_word / keyword_type_word / reserved_word / hlsl_builtin_word / ident
+  sig_inner_token = expr_ws_item / sig_statements_core / sig_error
+  sig_after_open = *( sig_inner_guarded ) sig_close_candidate
+  hlsl_suffix_ws = *( spacing / newline / error_fv )
+  hlsl_suffix_ws_plus = 1*( spacing / newline / error_fv )
+  hlsl_suffix_colon = ( ":" ) as operator
+  hlsl_suffix_id = builtin_word / keyword_word / keyword_type_word / reserved_word / hlsl_builtin_word / ident
+  hlsl_sig_tail = hlsl_suffix_ws hlsl_suffix_colon hlsl_suffix_ws_plus hlsl_suffix_id
+  func_sig = sig_leading sig_lparen sig_after_open [ hlsl_sig_tail ]
+  func_ws_item = line_comment / block_comment / spacing / newline / error_fv
+  func_ws_region = *( func_ws_item )
+  func_open_semi_token = ( ";" ) as func_open_semi
+  func_open = brace_open_block / func_open_semi_token
+  func_header = func_head func_id func_sig func_ws_region func_open
+
+  ## Root and document.
+  expr_ws_item = newline_expr / line_comment_bol / inline_ws_item
+  root_error = ( ANY ) as root_error
+  root_item = newline_expr / line_comment_bol / inline_ws_item / func_header / brace_open_block / statements_core / root_error
+  root_body = *( root_item )
+  document = bol_prefix root_body
+
+  entry main: document
+  test main {
+    accept "float4 main(float2 uv) : SV_Position { return tex2D(tex, uv); }\n"
+    accept "cbuffer Params : register(b0) { float4 color; }\n"
+    accept "Texture2D tex; SamplerState samp;\n"
+    accept "struct VSOut { float4 pos : SV_POSITION; };\n"
+    accept "float4 f(float4 a) : COLOR { return a; }\n"
+    accept ""
+  }
+}

@@ -1,0 +1,36 @@
+# Redcode grammar for Semalume.
+# Port of Pygments 2.20.0 RedcodeLexer (pygments/lexers/esoteric.py).
+
+grammar Redcode version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  word_behind = ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" )
+
+  rc_ws = ( 1*( ws ) ) as rc_ws
+  rc_comment = ( ";" *( !( %x0A ) ANY ) ) as rc_comment
+
+  opcode_alt = ( "DAT" / "MOV" / "ADD" / "SUB" / "MUL" / "DIV" / "MOD" / "JMP" / "JMZ" / "JMN" / "DJN" / "CMP" / "SLT" / "SPL" / "ORG" / "EQU" / "END" )
+  rc_opcode = ( word_behind ( opcode_alt ) !( word ) ) as rc_opcode
+
+  modifier_alt = ( "AB" / "BA" / "A" / "B" / "F" / "X" / "I" )
+  rc_modifier = ( word_behind ( modifier_alt ) !( word ) ) as rc_modifier
+
+  rc_name = ( ( %x41-5A / %x61-7A / "_" ) 1*( word ) ) as rc_name
+
+  rc_op_math = ( %x2D / "+" / "*" / "/" / "%" ) as rc_op_math
+  rc_op_mode = ( "#" / "$" / "@" / "<" / ">" ) as rc_op_mode
+  rc_punct = ( "." / "," ) as rc_punct
+  rc_number = ( [ ( "+" / "-" ) ] 1*( digit ) ) as rc_number
+  rc_error = ( ANY ) as rc_error
+
+  root_item = rc_ws / rc_comment / rc_opcode / rc_modifier / rc_name / rc_op_math / rc_op_mode / rc_punct / rc_number / rc_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "MOV.I $0, $1 ; copy\nDAT.F #0, #0\n"
+    accept "JMZ AB, -5\n"
+    accept ""
+  }
+}

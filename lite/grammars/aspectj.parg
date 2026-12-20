@@ -1,0 +1,258 @@
+# AspectJ grammar for Semalume.
+# Port of Pygments 2.20.0 AspectJLexer (pygments/lexers/jvm.py), which is
+# JavaLexer's RegexLexer states plus a post-processing pass over Name /
+# Name.Decorator / Name.Label tokens. The post-processing is folded into the
+# token rules: AspectJ keywords and inter-type annotations are captured with
+# keyword roles. The JavaLexer states (root, class, module, var, import,
+# multiline_string, string) are modelled declaratively; the method-signature
+# rule reproduces the JavaLexer lazy return-argument backtracking and its
+# recursive using(this) re-lex of the return-argument prefix.
+
+grammar AspectJ version "1.0.0" edition 2 {
+  state aj_bol: string
+  state aj_ph: string
+  state aj_pre: string
+  # ---- character classes ----
+  ws_all = ( %x09-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  ws_non_nl = ( %x09 / %x0B-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  aj_word = ( %p{L} / %p{N} / "_" )
+  aj_alpha_start = ( %p{L} / %p{Nl} / %p{No} / "_" )
+  aj_ident_start = ( %p{L} / %p{Nl} / %p{No} / "_" / "$" )
+  aj_ident_char = ( aj_word / "$" )
+  aj_m_char = ( aj_word / "." / "[" / "]" / "$" / "<" / ">" / "?" )
+  aj_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  aj_digit = %x30-39
+  aj_dec = ( aj_digit *( aj_digit / "_" ) )
+  aj_hexrun = ( aj_hex *( aj_hex / "_" ) )
+  aj_exp = ( ( "e" / "E" ) [ "+" / "-" ] aj_dec )
+  aj_exp_p = ( ( "p" / "P" ) [ "+" / "-" ] aj_dec )
+  aj_suffix = ( "f" / "F" / "d" / "D" )
+  aj_ident_raw = ( aj_ident_start *( aj_ident_char ) )
+  apos = %x27
+  bslash = "\\"
+
+  glue ws_all ws_non_nl aj_word aj_alpha_start aj_ident_start aj_ident_char aj_m_char aj_hex aj_digit aj_dec aj_hexrun aj_exp aj_exp_p aj_suffix aj_ident_raw apos bslash
+
+  # ---- anchors and virtual start-of-string for using(this) re-lexing ----
+  aj_line_start = ( !< ANY / &< %x0A / ( eq aj_bol = "1" ) )
+  aj_sig_at = ( ( eq aj_ph = "W" ) &( aj_sig_tail ) )
+  aj_prefix_end = ( ( eq aj_pre = "1" ) &( aj_sig_at ) )
+  glue aj_line_start aj_sig_at aj_prefix_end
+
+  # ---- AspectJ name / decorator remapping ----
+  aj_keyword_ident = ( "adviceexecution" !( aj_ident_char ) / "after" !( aj_ident_char ) / "annotation" !( aj_ident_char ) / "args" !( aj_ident_char ) / "around" !( aj_ident_char ) / "aspect" !( aj_ident_char ) / "before" !( aj_ident_char ) / "call" !( aj_ident_char ) / "cflow" !( aj_ident_char ) / "cflowbelow" !( aj_ident_char ) / "declare" !( aj_ident_char ) / "error" !( aj_ident_char ) / "execution" !( aj_ident_char ) / "get" !( aj_ident_char ) / "handler" !( aj_ident_char ) / "initialization" !( aj_ident_char ) / "issingleton" !( aj_ident_char ) / "lock" !( aj_ident_char ) / "parents" !( aj_ident_char ) / "percflow" !( aj_ident_char ) / "percflowbelow" !( aj_ident_char ) / "pertarget" !( aj_ident_char ) / "perthis" !( aj_ident_char ) / "pertypewithin" !( aj_ident_char ) / "pointcut" !( aj_ident_char ) / "precedence" !( aj_ident_char ) / "preinitialization" !( aj_ident_char ) / "privileged" !( aj_ident_char ) / "proceed" !( aj_ident_char ) / "returning" !( aj_ident_char ) / "set" !( aj_ident_char ) / "soft" !( aj_ident_char ) / "staticinitialization" !( aj_ident_char ) / "target" !( aj_ident_char ) / "thisAspectInstance" !( aj_ident_char ) / "thisEnclosingJoinPointStaticPart" !( aj_ident_char ) / "thisJoinPointStaticPart" !( aj_ident_char ) / "thisJoinPoint" !( aj_ident_char ) / "throwing" !( aj_ident_char ) / "unlock" !( aj_ident_char ) / "warning" !( aj_ident_char ) / "within" !( aj_ident_char ) / "withincode" !( aj_ident_char ) )
+  glue aj_keyword_ident
+  aj_ident_kw = ( aj_keyword_ident ) as aj_keyword_name
+  aj_ident_plain = ( aj_ident_raw ) as aj_name
+  aj_ident_rule = aj_ident_kw / aj_ident_plain
+
+  # ---- rule 1: record declaration ----
+  aj_rec_mod_item = ( ( "public" / "private" / "protected" / "static" / "strictfp" ) ) as aj_kw_decl_rec ( 1*( ws_all ) ) as aj_ws_rec
+  aj_record_rule = aj_line_start ( *( ws_all ) ) as aj_ws_record *( aj_rec_mod_item ) ( "record" !( aj_word ) ) as aj_kw_decl_record aj_class_region
+
+  # ---- rule 2: horizontal whitespace ----
+  aj_ws_rule = ( 1*( ws_non_nl ) ) as aj_ws
+
+  # ---- rules 3-4: comments ----
+  aj_comment_line = ( "//" *( !( %x0A ) ANY ) ) as aj_comment_line
+  aj_ws_after_line_comment = ( %x0A ) as aj_ws_after_line_comment
+  aj_comment_line_rule = aj_comment_line aj_ws_after_line_comment
+  glue aj_comment_line_rule
+  aj_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as aj_comment_block
+
+  # ---- rule 5: control keywords ----
+  aj_keyword_rule = ( "assert" !( aj_word ) / "break" !( aj_word ) / "case" !( aj_word ) / "catch" !( aj_word ) / "continue" !( aj_word ) / "default" !( aj_word ) / "do" !( aj_word ) / "else" !( aj_word ) / "finally" !( aj_word ) / "for" !( aj_word ) / "if" !( aj_word ) / "goto" !( aj_word ) / "instanceof" !( aj_word ) / "new" !( aj_word ) / "return" !( aj_word ) / "switch" !( aj_word ) / "this" !( aj_word ) / "throw" !( aj_word ) / "try" !( aj_word ) / "while" !( aj_word ) ) as aj_keyword
+
+  # ---- rule 6: method signature ----
+  aj_unit = ( aj_ident_start *( aj_m_char ) 1*( ws_all ) )
+  aj_sig_name = ( aj_ident_raw ) as aj_method_name
+  aj_sig_ws = ( *( ws_all ) ) as aj_sig_whitespace
+  aj_sig_paren = ( "(" ) as aj_sig_punct
+  aj_sig_tail = aj_sig_name aj_sig_ws aj_sig_paren
+  aj_ms_first = ( aj_prefix_token ( set aj_bol = "0" ) )
+  aj_ms_prefix = aj_ms_first *( !( aj_sig_at ) aj_prefix_token )
+  aj_method_sig = ( set aj_bol = "1" ) ( set aj_pre = "1" ) ( set aj_ph = "B" ) aj_ms_prefix ( set aj_pre = "0" ) aj_sig_tail
+  glue aj_unit aj_sig_tail aj_ms_first aj_ms_prefix aj_method_sig
+
+  # ---- rule 7: decorators (with AspectJ inter-type annotation remap) ----
+  aj_deco_ann_kw = ( ( "@type" / "@method" / "@constructor" / "@field" ) !( ( aj_word / "." ) ) ) as aj_keyword_ann
+  aj_decorator_plain = ( "@" aj_alpha_start *( aj_word / "." ) ) as aj_decorator
+  aj_decorator_rule = aj_deco_ann_kw / aj_decorator_plain
+
+  # ---- rule 8: declaration keywords ----
+  aj_decl_rule = ( "abstract" !( aj_word ) / "const" !( aj_word ) / "enum" !( aj_word ) / "exports" !( aj_word ) / "extends" !( aj_word ) / "final" !( aj_word ) / "implements" !( aj_word ) / "native" !( aj_word ) / "non-sealed" !( aj_word ) / "open" !( aj_word ) / "opens" !( aj_word ) / "permits" !( aj_word ) / "private" !( aj_word ) / "protected" !( aj_word ) / "provides" !( aj_word ) / "public" !( aj_word ) / "requires" !( aj_word ) / "sealed" !( aj_word ) / "static" !( aj_word ) / "strictfp" !( aj_word ) / "super" !( aj_word ) / "synchronized" !( aj_word ) / "throws" !( aj_word ) / "to" !( aj_word ) / "transient" !( aj_word ) / "transitive" !( aj_word ) / "uses" !( aj_word ) / "volatile" !( aj_word ) / "with" !( aj_word ) / "yield" !( aj_word ) ) as aj_kw_declaration
+
+  # ---- rule 9: primitive types ----
+  aj_type_rule = ( "boolean" !( aj_word ) / "byte" !( aj_word ) / "char" !( aj_word ) / "double" !( aj_word ) / "float" !( aj_word ) / "int" !( aj_word ) / "long" !( aj_word ) / "short" !( aj_word ) / "void" !( aj_word ) ) as aj_kw_type
+
+  # ---- rule 10: package ----
+  aj_package_rule = ( "package" ) as aj_kw_ns_pkg ( 1*( ws_all ) ) as aj_ws_pkg aj_import_region
+
+  # ---- rule 11: constants ----
+  aj_constant_rule = ( ( "true" / "false" / "null" ) !( aj_word ) ) as aj_kw_constant
+
+  # ---- rule 12: class / interface ----
+  aj_class_rule = ( ( "class" / "interface" ) !( aj_word ) ) as aj_kw_decl_class aj_class_region
+
+  # ---- rule 13: module ----
+  aj_module_rule = ( ( "module" ) !( aj_word ) ) as aj_kw_decl_module aj_class_region
+
+  # ---- rule 14: var ----
+  aj_var_rule = ( "var" ) as aj_kw_decl_var ( 1*( ws_all ) ) as aj_ws_var aj_var_region
+
+  # ---- rule 15: import ----
+  aj_import_head_a = ( "import" 1*( ws_all ) ( "static" / "module" ) ) as aj_kw_ns_imp_a ( 1*( ws_all ) ) as aj_ws_imp_a
+  aj_import_head_b = ( "import" ) as aj_kw_ns_imp_b ( 1*( ws_all ) ) as aj_ws_imp_b
+  aj_import_rule = ( aj_import_head_a / aj_import_head_b ) aj_import_region
+
+  # ---- rules 16-17: strings ----
+  aj_triple_open = ( %x22 %x22 %x22 %x0A ) as aj_string_triple
+  aj_string_open = ( %x22 ) as aj_string_open
+  aj_string_rule = aj_string_open aj_string_region
+  aj_triple_rule = aj_triple_open aj_multiline_region
+
+  # ---- rule 18: character literals ----
+  aj_char_rule = aj_char_esc_any / aj_char_plain / aj_char_unicode
+  aj_char_esc_any = ( apos "\\" ANY apos ) as aj_string_char1
+  aj_char_plain = ( apos !( "\\" ) ANY apos ) as aj_string_char2
+  aj_char_unicode = ( apos "\\u" 4( aj_hex ) apos ) as aj_string_char3
+
+  # ---- rule 19: dot attribute ----
+  aj_dot_attr = ( "." ) as aj_punct_dot ( aj_ident_raw ) as aj_attribute_name
+
+  # ---- rules 20-21: labels ----
+  aj_label_default = aj_line_start ( *( ws_all ) ) as aj_ws_lbl1 ( "default" ) as aj_keyword_lbl ( ":" ) as aj_punct_lbl1
+  aj_label_ident = aj_line_start ( *( ws_all ) ) as aj_ws_lbl2 ( aj_ident_raw ) as aj_label_name ( ":" ) as aj_punct_lbl2
+
+  # ---- rules 23-27: numbers ----
+  aj_float_a1 = ( aj_dec "." [ aj_dec ] )
+  aj_float_a2 = ( "." aj_dec )
+  aj_float_a = ( ( aj_float_a1 / aj_float_a2 ) [ aj_exp ] [ aj_suffix ] )
+  aj_float_b = ( aj_digit aj_exp [ aj_suffix ] )
+  aj_float_c = ( aj_digit [ aj_exp ] aj_suffix )
+  aj_hex_p1 = ( aj_hexrun [ "." ] )
+  aj_hex_p2 = ( [ aj_hexrun ] "." aj_hexrun )
+  aj_float_d = ( "0" ( "x" / "X" ) ( ( aj_hex_p1 aj_exp_p [ aj_suffix ] ) / ( aj_hex_p2 aj_exp_p [ aj_suffix ] ) ) )
+  aj_float_rule = ( aj_float_a / aj_float_b / aj_float_c / aj_float_d )
+  glue aj_float_a1 aj_float_a2 aj_float_a aj_float_b aj_float_c aj_hex_p1 aj_hex_p2 aj_float_d aj_float_rule aj_char_rule aj_rec_mod_item aj_ident_rule aj_ident_kw aj_ident_plain aj_decorator_rule aj_import_rule aj_string_rule aj_triple_rule aj_package_rule aj_class_rule aj_module_rule aj_var_rule aj_record_rule aj_label_default aj_label_ident aj_comment_line aj_keyword_rule aj_decl_rule aj_type_rule aj_constant_rule aj_decorator_plain aj_deco_ann_kw aj_sig_name aj_sig_ws aj_sig_paren aj_ws_rule aj_ws_newline aj_operator aj_punctuation aj_error_char aj_dot_attr aj_number_float aj_number_hex aj_number_bin aj_number_oct aj_number_int aj_char_esc_any aj_char_plain aj_char_unicode aj_ident_kw
+  aj_number_float = ( aj_float_rule ) as aj_number_float
+  aj_number_hex = ( "0" ( "x" / "X" ) aj_hexrun [ "l" / "L" ] ) as aj_number_hex
+  aj_number_bin = ( "0" ( "b" / "B" ) ( %x30-31 ) *( %x30-31 / "_" ) [ "l" / "L" ] ) as aj_number_bin
+  aj_number_oct = ( "0" 1*( ( %x30-37 ) / "_" ) [ "l" / "L" ] ) as aj_number_oct
+  aj_number_int = ( ( "0" ) / ( %x31-39 *( %x30-39 / "_" ) [ "l" / "L" ] ) ) as aj_number_int
+
+  # ---- rules 28-30: operators, punctuation, newline ----
+  aj_operator = ( "~" / "^" / "*" / "!" / "%" / "&" / "[" / "]" / "<" / ">" / "|" / "+" / "=" / "/" / "?" / "-" ) as aj_operator
+  aj_punctuation = ( "{" / "}" / "(" / ")" / ";" / ":" / "." / "," ) as aj_punctuation
+  aj_ws_newline = ( %x0A ) as aj_ws_newline
+  aj_error_char = ( ANY ) as aj_error_char
+
+  # ---- class / module state ----
+  aj_cls_text = ( 1*( ws_all ) ) as aj_text_cls
+  aj_cls_err = ( !( ws_all ) !( aj_ident_start ) ANY ) as aj_error_cls
+  aj_cls_name = ( aj_ident_raw ) as aj_class_name
+  aj_class_region = *( !( aj_prefix_end ) ( aj_cls_text / aj_cls_err ) ) [ !( aj_prefix_end ) aj_cls_name ]
+  glue aj_cls_text aj_cls_err aj_cls_name aj_class_region
+
+  # ---- var state ----
+  aj_var_err = ( !( %x0A ) !( aj_ident_start ) ANY ) as aj_error_var
+  aj_var_nl_reset = ( %x0A ) as aj_ws_var_reset
+  aj_var_region = *( !( aj_prefix_end ) aj_var_err ) [ !( aj_prefix_end ) ( aj_ident_rule / aj_var_nl_reset ) ]
+  glue aj_var_err aj_var_nl_reset aj_var_region
+
+  # ---- import state ----
+  aj_import_char = ( aj_word / "." )
+  aj_import_err = ( !( %x0A ) !( aj_import_char ) ANY ) as aj_error_import
+  aj_import_tok = ( 1*( aj_import_char ) [ "*" ] ) as aj_namespace
+  aj_import_nl_reset = ( %x0A ) as aj_ws_import_reset
+  aj_import_region = *( !( aj_prefix_end ) aj_import_err ) [ !( aj_prefix_end ) ( aj_import_tok / aj_import_nl_reset ) ]
+  glue aj_import_char aj_import_err aj_import_tok aj_import_nl_reset aj_import_region
+
+  # ---- string / multiline_string states ----
+  aj_str_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as aj_string_text
+  aj_str_bs2 = ( bslash bslash ) as aj_string_bs2
+  aj_str_bsq = ( bslash %x22 ) as aj_string_bsq
+  aj_str_bs1 = ( bslash ) as aj_string_bs1
+  aj_str_close = ( %x22 ) as aj_string_close
+  aj_string_region = *( aj_str_text / aj_str_bs2 / aj_str_bsq / aj_str_bs1 ) [ aj_str_close ]
+  aj_mlt_close = ( %x22 %x22 %x22 ) as aj_mlt_close_tok
+  aj_mlt_quote = ( %x22 ) as aj_mlt_quote_tok
+  aj_multiline_region = *( !( aj_mlt_close ) ( aj_mlt_quote / aj_str_text / aj_str_bs2 / aj_str_bsq / aj_str_bs1 ) ) [ aj_mlt_close ]
+  glue aj_str_text aj_str_bs2 aj_str_bsq aj_str_bs1 aj_str_close aj_string_region aj_mlt_close aj_mlt_quote aj_multiline_region
+
+
+  # ---- prefix re-lex rules (using(this) over the return-argument units) ----
+  # The return-argument prefix must be a concatenation of units
+  # (U M* ws+); aj_ph tracks the unit DFA: B = boundary (expect U),
+  # A = inside the M run after U, W = inside the trailing ws run.
+  aj_p_ws_star_rec = [ !( eq aj_ph = "B" ) ( 1*( ws_all ) ) as aj_ws_record ( set aj_ph = "W" ) ]
+  aj_p_rec_mod_item = ( ( "public" / "private" / "protected" / "static" / "strictfp" ) ) as aj_kw_decl_rec ( set aj_ph = "A" ) ( 1*( ws_all ) ) as aj_ws_rec ( set aj_ph = "W" )
+  aj_p_record_rule = aj_line_start aj_p_ws_star_rec *( aj_p_rec_mod_item ) ( "record" !( aj_word ) ) as aj_kw_decl_record ( set aj_ph = "A" ) aj_p_class_region
+  aj_p_ws_rule = ( !( eq aj_ph = "B" ) aj_ws_rule ( set aj_ph = "W" ) )
+  aj_p_nl_rule = ( !( eq aj_ph = "B" ) aj_ws_newline ( set aj_ph = "W" ) )
+  aj_p_keyword = aj_keyword_rule ( set aj_ph = "A" )
+  aj_decl_prefix_rule = ( "abstract" !( aj_word ) / "const" !( aj_word ) / "enum" !( aj_word ) / "exports" !( aj_word ) / "extends" !( aj_word ) / "final" !( aj_word ) / "implements" !( aj_word ) / "native" !( aj_word ) / "open" !( aj_word ) / "opens" !( aj_word ) / "permits" !( aj_word ) / "private" !( aj_word ) / "protected" !( aj_word ) / "provides" !( aj_word ) / "public" !( aj_word ) / "requires" !( aj_word ) / "sealed" !( aj_word ) / "static" !( aj_word ) / "strictfp" !( aj_word ) / "super" !( aj_word ) / "synchronized" !( aj_word ) / "throws" !( aj_word ) / "to" !( aj_word ) / "transient" !( aj_word ) / "transitive" !( aj_word ) / "uses" !( aj_word ) / "volatile" !( aj_word ) / "with" !( aj_word ) / "yield" !( aj_word ) ) as aj_kw_declaration
+  aj_p_decl = aj_decl_prefix_rule ( set aj_ph = "A" )
+  aj_p_type = aj_type_rule ( set aj_ph = "A" )
+  aj_p_constant = aj_constant_rule ( set aj_ph = "A" )
+  aj_p_package_rule = ( "package" ) as aj_kw_ns_pkg ( set aj_ph = "A" ) ( 1*( ws_all ) ) as aj_ws_pkg ( set aj_ph = "W" ) aj_p_import_region
+  aj_p_class_rule = ( ( "class" / "interface" ) !( aj_word ) ) as aj_kw_decl_class ( set aj_ph = "A" ) aj_p_class_region
+  aj_p_module_rule = ( ( "module" ) !( aj_word ) ) as aj_kw_decl_module ( set aj_ph = "A" ) aj_p_class_region
+  aj_p_var_rule = ( "var" ) as aj_kw_decl_var ( set aj_ph = "A" ) ( 1*( ws_all ) ) as aj_ws_var ( set aj_ph = "W" ) aj_p_var_region
+  aj_p_import_head_a = ( "import" ( set aj_ph = "A" ) 1*( ws_all ) ( set aj_ph = "W" ) ( "static" / "module" ) ( set aj_ph = "A" ) ) as aj_kw_ns_imp_a ( 1*( ws_all ) ) as aj_ws_imp_a ( set aj_ph = "W" ) aj_p_import_region
+  aj_p_import_head_b = ( "import" ) as aj_kw_ns_imp_b ( set aj_ph = "A" ) ( 1*( ws_all ) ) as aj_ws_imp_b ( set aj_ph = "W" ) aj_p_import_region
+  aj_p_import_rule = aj_p_import_head_a / aj_p_import_head_b
+  aj_p_dot_attr = ( eq aj_ph = "A" ) ( "." ) as aj_punct_dot ( aj_ident_raw ) as aj_attribute_name ( set aj_ph = "A" )
+  aj_p_ident = aj_ident_rule ( set aj_ph = "A" )
+  aj_p_exp = ( ( "e" / "E" ) aj_dec )
+  aj_p_exp_p = ( ( "p" / "P" ) aj_dec )
+  aj_p_float_a1 = ( aj_dec "." [ aj_dec ] )
+  aj_p_float_a2 = ( "." aj_dec )
+  aj_p_float_a = ( ( aj_p_float_a1 / aj_p_float_a2 ) [ aj_p_exp ] [ aj_suffix ] )
+  aj_p_float_b = ( aj_digit aj_p_exp [ aj_suffix ] )
+  aj_p_float_c = ( aj_digit [ aj_p_exp ] aj_suffix )
+  aj_p_hex_p1 = ( aj_hexrun [ "." ] )
+  aj_p_hex_p2 = ( [ aj_hexrun ] "." aj_hexrun )
+  aj_p_float_d = ( "0" ( "x" / "X" ) ( ( aj_p_hex_p1 aj_p_exp_p [ aj_suffix ] ) / ( aj_p_hex_p2 aj_p_exp_p [ aj_suffix ] ) ) )
+  aj_p_float_rule = ( aj_p_float_a / aj_p_float_b / aj_p_float_c / aj_p_float_d )
+  aj_p_number_float = ( eq aj_ph = "A" ) ( aj_p_float_rule ) as aj_number_float ( set aj_ph = "A" )
+  aj_p_number_hex = ( eq aj_ph = "A" ) ( "0" ( "x" / "X" ) aj_hexrun [ "l" / "L" ] ) as aj_number_hex ( set aj_ph = "A" )
+  aj_p_number_bin = ( eq aj_ph = "A" ) ( "0" ( "b" / "B" ) ( %x30-31 ) *( %x30-31 / "_" ) [ "l" / "L" ] ) as aj_number_bin ( set aj_ph = "A" )
+  aj_p_number_oct = ( eq aj_ph = "A" ) ( "0" 1*( ( %x30-37 ) / "_" ) [ "l" / "L" ] ) as aj_number_oct ( set aj_ph = "A" )
+  aj_p_number_int = ( eq aj_ph = "A" ) ( ( "0" ) / ( %x31-39 *( %x30-39 / "_" ) [ "l" / "L" ] ) ) as aj_number_int ( set aj_ph = "A" )
+  aj_p_operator = ( eq aj_ph = "A" ) ( "<" / ">" / "[" / "]" / "?" ) as aj_operator ( set aj_ph = "A" )
+  aj_p_punct = ( eq aj_ph = "A" ) ( "." ) as aj_punctuation ( set aj_ph = "A" )
+  aj_p_cls_text = ( !( eq aj_ph = "B" ) ( 1*( ws_all ) ) ) as aj_text_cls ( set aj_ph = "W" )
+  aj_p_cls_err = ( eq aj_ph = "A" ) ( !( ws_all ) !( aj_ident_start ) aj_m_char ) as aj_error_cls
+  aj_p_cls_name = aj_cls_name ( set aj_ph = "A" )
+  aj_p_class_region = *( !( aj_prefix_end ) ( aj_p_cls_text / aj_p_cls_err ) ) [ !( aj_prefix_end ) aj_p_cls_name ]
+  aj_p_var_err = ( !( %x0A ) !( aj_ident_start ) ws_non_nl ) as aj_error_var
+  aj_p_var_nl_reset = ( %x0A ) as aj_ws_var_reset
+  aj_p_var_ident = aj_ident_rule ( set aj_ph = "A" )
+  aj_p_var_region = *( !( aj_prefix_end ) aj_p_var_err ) [ !( aj_prefix_end ) ( aj_p_var_ident / aj_p_var_nl_reset ) ]
+  aj_p_import_err = ( eq aj_ph = "A" ) ( !( %x0A ) !( aj_import_char ) aj_m_char ) as aj_error_import
+  aj_p_import_tok_u = ( ( aj_alpha_start *( aj_import_char ) ) ) as aj_namespace ( set aj_ph = "A" )
+  aj_p_import_tok_m = ( eq aj_ph = "A" ) ( ( ( aj_digit / "." ) *( aj_import_char ) ) ) as aj_namespace ( set aj_ph = "A" )
+  aj_p_import_nl_reset = ( %x0A ) as aj_ws_import_reset
+  aj_p_import_region = *( !( aj_prefix_end ) aj_p_import_err ) [ !( aj_prefix_end ) ( aj_p_import_tok_u / aj_p_import_tok_m / aj_p_import_nl_reset ) ]
+  aj_p_token = aj_p_record_rule / aj_p_ws_rule / aj_p_keyword / aj_p_decl / aj_p_type / aj_p_package_rule / aj_p_constant / aj_p_class_rule / aj_p_module_rule / aj_p_var_rule / aj_p_import_rule / aj_p_dot_attr / aj_p_ident / aj_p_number_float / aj_p_number_hex / aj_p_number_bin / aj_p_number_oct / aj_p_number_int / aj_p_operator / aj_p_punct / aj_p_nl_rule
+  glue aj_p_ws_star_rec aj_p_rec_mod_item aj_p_record_rule aj_p_ws_rule aj_p_nl_rule aj_p_keyword aj_decl_prefix_rule aj_p_decl aj_p_type aj_p_constant aj_p_package_rule aj_p_class_rule aj_p_module_rule aj_p_var_rule aj_p_import_head_a aj_p_import_head_b aj_p_import_rule aj_p_dot_attr aj_p_ident aj_p_exp aj_p_exp_p aj_p_float_a1 aj_p_float_a2 aj_p_float_a aj_p_float_b aj_p_float_c aj_p_hex_p1 aj_p_hex_p2 aj_p_float_d aj_p_float_rule aj_p_number_float aj_p_number_hex aj_p_number_bin aj_p_number_oct aj_p_number_int aj_p_operator aj_p_punct aj_p_cls_text aj_p_cls_err aj_p_cls_name aj_p_class_region aj_p_var_err aj_p_var_nl_reset aj_p_var_ident aj_p_var_region aj_p_import_err aj_p_import_tok_u aj_p_import_tok_m aj_p_import_nl_reset aj_p_import_region aj_p_token aj_p_keyword aj_p_decl aj_p_type aj_p_constant
+
+  # ---- token order ----
+  aj_pre_sig = aj_record_rule / aj_ws_rule / aj_comment_line_rule / aj_comment_block / aj_keyword_rule
+  aj_post_sig = aj_decorator_rule / aj_decl_rule / aj_type_rule / aj_package_rule / aj_constant_rule / aj_class_rule / aj_module_rule / aj_var_rule / aj_import_rule / aj_triple_rule / aj_string_rule / aj_char_rule / aj_dot_attr / aj_label_default / aj_label_ident / aj_ident_rule / aj_number_float / aj_number_hex / aj_number_bin / aj_number_oct / aj_number_int / aj_operator / aj_punctuation / aj_ws_newline / aj_error_char
+  glue aj_pre_sig aj_post_sig
+  aj_token = aj_pre_sig / aj_method_sig / aj_post_sig
+  aj_prefix_token = aj_p_token
+  glue aj_token aj_prefix_token
+
+  document = ( set aj_bol = "0" ) ( set aj_pre = "0" ) *( aj_token )
+
+  entry main: document
+  test main {
+    accept "package com.example;\npublic aspect Logging {\n  pointcut logged(): execution(* *(..));\n  before(): logged() { System.out.println(\"hi\"); }\n}\n"
+    accept "public class Hello { public static void main(String[] args) { int x = 0x1F + 42; } }\n"
+    accept "@type @method @constructor @field @Override\naspect A {}\n"
+    accept ""
+  }
+}

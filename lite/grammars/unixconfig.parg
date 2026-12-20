@@ -1,0 +1,27 @@
+# Unix/Linux colon-separated config grammar for Semalume.
+# Port of Pygments 2.20.0 UnixConfigLexer (pygments/lexers/configs.py).
+
+grammar Unixconfig version "1.0.0" edition 2 {
+  ws_no_nl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  uc_comment = ( line_start "#" *( !( %x0A ) ANY ) ) as uc_comment
+  uc_nl = ( %x0D %x0A / %x0A ) as uc_ws
+  uc_colon = ( ":" ) as uc_punct
+  uc_number = ( 1*( %x30-39 ) ) as uc_number
+
+  uc_text_char = ( %x41-5A / %x61-7A / %x30-39 / "_" / "-" / %x28 / %x29 / "," / ws_no_nl )
+  uc_text = ( uc_text_char uc_text_char *( uc_text_char ) ) as uc_text
+  uc_string = ( 1*( !( ":" / %x0A ) ANY ) ) as uc_string
+
+  root_item = uc_comment / uc_nl / uc_colon / uc_number / uc_text / uc_string
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "root:x:0:0:root:/root:/bin/bash\n"
+    accept "# comment\nab:cd:1\n"
+    accept "a:b\n"
+    accept ""
+  }
+}

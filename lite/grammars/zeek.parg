@@ -1,0 +1,207 @@
+# Zeek grammar for Semalume.
+# Port of Pygments 2.20.0 ZeekLexer (pygments/lexers/dsls.py).
+#
+# Flags: re.MULTILINE (Unicode).  Root, string and regex states.  A
+# RegexLexer fallback on an unmatched newline yields Whitespace and resets
+# the state stack to root; only the string/regex states have unmatched
+# newlines and are modelled with the zeek_abort state slot.  Numeric
+# backtracking (float, IPv4, IPv6) is encoded as continuation rule chains
+# mirroring Python re's greedy backtracking order.
+
+grammar Zeek version "1.0.0" edition 2 {
+  state zeek_abort: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  nd = %p{Nd}
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  nl_any = ( !( %x0A ) ANY )
+
+  zeek_eof = &( !( ANY ) )
+  zeek_stop = ( "" ) as zeek_stop
+  zeek_abort_clear = ( "" ) as zeek_abort_clear set zeek_abort = "N"
+
+  # ---- shared identifier pieces (uncaptured) ----
+  zeek_ident_nc = ( %x41-5A / %x61-7A / "_" ) *( word )
+  zeek_qual_nc = ( zeek_ident_nc *( "::" zeek_ident_nc ) )
+  zeek_hchar = ( %x30-39 / %x41-5A / %x61-7A )
+  zeek_h = ( zeek_hchar *( zeek_hchar / "-" ) )
+
+  # ---- whitespace / line continuation ----
+  zeek_ws = ( ( 1*( ws ) ) as zeek_ws )
+  zeek_line_cont = ( ( "\\" ) as zeek_line_cont_bs ( %x0A ) as zeek_line_cont_nl )
+
+  # ---- comments / directives ----
+  zeek_comment = ( ( "#" *( !( %x0A ) ANY ) ) as zeek_comment )
+  zeek_dir1 = ( ( "@" ( "load-plugin" !( word ) / "load-sigs" !( word ) / "load" !( word ) / "unload" !( word ) ) *( !( %x0A ) ANY ) ) as zeek_dir1_pp )
+  zeek_dir2 = ( ( "@" ( "FILENAME" !( word ) / "deprecated" !( word ) / "ifndef" !( word ) / "ifdef" !( word ) / "DEBUG" !( word ) / "endif" !( word ) / "else" !( word ) / "DIR" !( word ) / "if" !( word ) ) ) as zeek_dir2_pp )
+  zeek_prefixes_kw = ( "@prefixes" ) as zeek_prefixes_kw
+  zeek_prefixes_ws = ( ( *( ws ) ) as zeek_prefixes_ws )
+  zeek_prefixes_val = ( ( [ "+" ] "=" *( !( %x0A ) ANY ) ) as zeek_prefixes_val )
+  zeek_prefixes = ( zeek_prefixes_kw zeek_prefixes_ws zeek_prefixes_val )
+
+  # ---- attributes ----
+  zeek_attribute = ( ( "&" ( "rotate_interval" !( word ) / "create_expire" !( word ) / "error_handler" !( word ) / "synchronized" !( word ) / "write_expire" !( word ) / "delete_func" !( word ) / "expire_func" !( word ) / "read_expire" !( word ) / "rotate_size" !( word ) / "type_column" !( word ) / "deprecated" !( word ) / "persistent" !( word ) / "raw_output" !( word ) / "mergeable" !( word ) / "add_func" !( word ) / "optional" !( word ) / "priority" !( word ) / "default" !( word ) / "encrypt" !( word ) / "redef" !( word ) / "log" !( word ) ) ) as zeek_attribute )
+
+  # ---- types ----
+  zeek_type_kw = ( ( "function" !( word ) / "interval" !( word ) / "pattern" !( word ) / "double" !( word ) / "record" !( word ) / "string" !( word ) / "subnet" !( word ) / "vector" !( word ) / "count" !( word ) / "event" !( word ) / "table" !( word ) / "addr" !( word ) / "bool" !( word ) / "enum" !( word ) / "file" !( word ) / "hook" !( word ) / "port" !( word ) / "time" !( word ) / "any" !( word ) / "int" !( word ) / "set" !( word ) ) as zeek_type_kw )
+  zeek_opaque_kw = ( "opaque" ) as zeek_opaque_kw
+  zeek_opaque_ws1 = ( 1*( ws ) ) as zeek_opaque_ws1
+  zeek_opaque_of = ( "of" ) as zeek_opaque_of
+  zeek_opaque_ws2 = ( 1*( ws ) ) as zeek_opaque_ws2
+  zeek_opaque_name = ( ( zeek_qual_nc ) !( word ) ) as zeek_opaque_name
+  zeek_opaque = ( zeek_opaque_kw zeek_opaque_ws1 zeek_opaque_of zeek_opaque_ws2 zeek_opaque_name )
+  zeek_type_rec_kw = ( "type" ) as zeek_type_rec_kw
+  zeek_type_rec_ws1 = ( 1*( ws ) ) as zeek_type_rec_ws1
+  zeek_type_rec_name = ( ( zeek_qual_nc ) !( word ) ) as zeek_type_rec_name
+  zeek_type_rec_ws2 = ( *( ws ) ) as zeek_type_rec_ws2
+  zeek_type_rec_colon = ( ":" ) as zeek_type_rec_colon
+  zeek_type_rec_ws3 = ( *( ws ) ) as zeek_type_rec_ws3
+  zeek_type_rec_kind = ( ( "record" !( word ) / "enum" !( word ) ) as zeek_type_rec_kind )
+  zeek_type_rec = ( zeek_type_rec_kw zeek_type_rec_ws1 zeek_type_rec_name zeek_type_rec_ws2 zeek_type_rec_colon zeek_type_rec_ws3 zeek_type_rec_kind )
+  zeek_type12_kw = ( "type" ) as zeek_type12_kw
+  zeek_type12_ws1 = ( 1*( ws ) ) as zeek_type12_ws1
+  zeek_type12a_name = ( zeek_qual_nc ) as zeek_type12a_name
+  zeek_type12a_ws2 = ( *( ws ) ) as zeek_type12a_ws2
+  zeek_type12a_colon = ( ":" ) as zeek_type12a_colon
+  zeek_type12_full = ( zeek_type12_kw zeek_type12_ws1 zeek_type12a_name zeek_type12a_ws2 zeek_type12a_colon )
+  zeek_type12b_name = ( ( zeek_ident_nc *( "::" zeek_ident_nc &( "::" zeek_ident_nc ) ) ) as zeek_type12b_name )
+  zeek_type12b_colon = ( ":" ) as zeek_type12b_colon
+  zeek_type12_back = ( zeek_type12_kw zeek_type12_ws1 zeek_type12b_name zeek_type12b_colon )
+  zeek_type12 = ( zeek_type12_full / zeek_type12_back )
+  zeek_redef_kw = ( "redef" ) as zeek_redef_kw
+  zeek_redef_ws1 = ( 1*( ws ) ) as zeek_redef_ws1
+  zeek_redef_kind = ( ( "record" / "enum" ) as zeek_redef_kind )
+  zeek_redef_ws2 = ( 1*( ws ) ) as zeek_redef_ws2
+  zeek_redef_name = ( ( zeek_qual_nc ) !( word ) ) as zeek_redef_name
+  zeek_redef = ( zeek_redef_kw zeek_redef_ws1 zeek_redef_kind zeek_redef_ws2 zeek_redef_name )
+
+  # ---- keywords ----
+  zeek_keyword = ( ( "fallthrough" !( word ) / "continue" !( word ) / "schedule" !( word ) / "default" !( word ) / "timeout" !( word ) / "delete" !( word ) / "export" !( word ) / "return" !( word ) / "switch" !( word ) / "break" !( word ) / "redef" !( word ) / "while" !( word ) / "when" !( word ) / "case" !( word ) / "else" !( word ) / "next" !( word ) / "add" !( word ) / "for" !( word ) / "if" !( word ) ) as zeek_keyword )
+  zeek_keyword_print = ( ( "print" !( word ) ) as zeek_keyword_print )
+  zeek_keyword_decl = ( ( "global" !( word ) / "option" !( word ) / "local" !( word ) / "const" !( word ) ) as zeek_keyword_decl )
+  zeek_module_kw = ( "module" ) as zeek_module_kw
+  zeek_module_ws = ( 1*( ws ) ) as zeek_module_ws
+  zeek_module_name = ( ( zeek_qual_nc ) !( word ) ) as zeek_module_name
+  zeek_module = ( zeek_module_kw zeek_module_ws zeek_module_name )
+
+  # ---- string state ----
+  zeek_string_open = ( %x22 ) as zeek_string_open
+  zeek_str_esc = ( ( %x5C nl_any ) as zeek_str_esc )
+  zeek_str_fmt = ( ( "%" [ "-" ] *( %x30-39 ) [ ( "." 1*( %x30-39 ) ) ] ( "D" / "T" / "d" / "e" / "f" / "g" / "s" / "x" ) ) as zeek_str_fmt )
+  zeek_str_close = ( %x22 ) as zeek_str_close
+  zeek_str_bs_plain = ( %x5C ) as zeek_str_bs_plain
+  zeek_str_percent_plain = ( "%" ) as zeek_str_percent_plain
+  zeek_str_text = ( ( 1*( !( %x0A / %x5C / %x22 / "%" ) ANY ) ) as zeek_str_text )
+  zeek_str_reset = ( ( %x0A ) as zeek_str_reset_ws set zeek_abort = "R" )
+  zeek_str_step = switch zeek_abort { "R" -> zeek_stop _ -> zeek_str_body }
+  zeek_str_body = ( zeek_str_esc ( zeek_str_step ) as zeek_zz_str_tail ) / ( zeek_str_fmt ( zeek_str_step ) as zeek_zz_str_tail ) / zeek_str_close / ( zeek_str_bs_plain ( zeek_str_step ) as zeek_zz_str_tail ) / ( zeek_str_percent_plain ( zeek_str_step ) as zeek_zz_str_tail ) / ( zeek_str_text ( zeek_str_step ) as zeek_zz_str_tail ) / zeek_str_reset / zeek_eof
+  zeek_string_construct = ( zeek_string_open zeek_str_step )
+
+  # ---- regex state ----
+  zeek_slash_ahead = ( "/" / ( !( %x0A ) ANY zeek_slash_ahead ) )
+  zeek_regex_open = ( ( "/" &( zeek_slash_ahead ) ) as zeek_regex_open )
+  zeek_regex_esc = ( ( %x5C nl_any ) as zeek_regex_esc )
+  zeek_regex_close = ( "/" ) as zeek_regex_close
+  zeek_regex_bs_plain = ( %x5C ) as zeek_regex_bs_plain
+  zeek_regex_text = ( ( 1*( !( %x0A / %x5C / "/" ) ANY ) ) as zeek_regex_text )
+  zeek_regex_reset = ( ( %x0A ) as zeek_regex_reset_ws set zeek_abort = "R" )
+  zeek_rex_step = switch zeek_abort { "R" -> zeek_stop _ -> zeek_rex_body }
+  zeek_rex_body = ( zeek_regex_esc ( zeek_rex_step ) as zeek_zz_rex_tail ) / zeek_regex_close / ( zeek_regex_bs_plain ( zeek_rex_step ) as zeek_zz_rex_tail ) / ( zeek_regex_text ( zeek_rex_step ) as zeek_zz_rex_tail ) / zeek_regex_reset / zeek_eof
+  zeek_regex_construct = ( zeek_regex_open zeek_rex_step )
+
+  # ---- literals: constants, ports, addresses, numbers ----
+  zeek_keyword_constant = ( ( "T" !( word ) / "F" !( word ) ) as zeek_keyword_constant )
+  zeek_port_digits = ( nd [ nd [ nd [ nd [ nd ] ] ] ] )
+  zeek_port_unit = ( "unknown" !( word ) / "icmp" !( word ) / "udp" !( word ) / "tcp" !( word ) )
+  zeek_number_port = ( ( zeek_port_digits "/" zeek_port_unit ) as zeek_number_port )
+
+  # IPv4: (\d{1,3}.){3}(\d{1,3})\b
+  zeek_ipv4_h = ( nd nd nd !( word ) / nd nd !( word ) / nd !( word ) )
+  zeek_ip_g3 = ( nd nd nd nl_any zeek_ipv4_h / nd nd nl_any zeek_ipv4_h / nd nl_any zeek_ipv4_h )
+  zeek_ip_g2 = ( nd nd nd nl_any zeek_ip_g3 / nd nd nl_any zeek_ip_g3 / nd nl_any zeek_ip_g3 )
+  zeek_ip_g1 = ( nd nd nd nl_any zeek_ip_g2 / nd nd nl_any zeek_ip_g2 / nd nl_any zeek_ip_g2 )
+  zeek_number_ipv4 = ( zeek_ip_g1 ) as zeek_number_ipv4
+
+  # IPv6: \[([0-9a-fA-F]{0,4}:){2,7}([0-9a-fA-F]{0,4})?((\d{1,3}.){3}(\d{1,3}))?\]
+  zeek_v6_p = ( [ hexd [ hexd [ hexd [ hexd ] ] ] ] ":" )
+  zeek_v6_h = ( nd nd nd "]" / nd nd "]" / nd "]" )
+  zeek_v6_g3 = ( nd nd nd nl_any zeek_v6_h / nd nd nl_any zeek_v6_h / nd nl_any zeek_v6_h )
+  zeek_v6_g2 = ( nd nd nd nl_any zeek_v6_g3 / nd nd nl_any zeek_v6_g3 / nd nl_any zeek_v6_g3 )
+  zeek_v6_g1 = ( nd nd nd nl_any zeek_v6_g2 / nd nd nl_any zeek_v6_g2 / nd nl_any zeek_v6_g2 )
+  zeek_v6_tail = ( zeek_v6_g1 / "]" )
+  zeek_v6_q_0 = ( zeek_v6_tail )
+  zeek_v6_q_1 = ( hexd zeek_v6_q_0 / zeek_v6_tail )
+  zeek_v6_q_2 = ( hexd zeek_v6_q_1 / zeek_v6_tail )
+  zeek_v6_q_3 = ( hexd zeek_v6_q_2 / zeek_v6_tail )
+  zeek_v6_q_4 = ( hexd zeek_v6_q_3 / zeek_v6_tail )
+  zeek_v6_s7 = ( zeek_v6_q_4 )
+  zeek_v6_s6 = ( zeek_v6_p zeek_v6_s7 / zeek_v6_q_4 )
+  zeek_v6_s5 = ( zeek_v6_p zeek_v6_s6 / zeek_v6_q_4 )
+  zeek_v6_s4 = ( zeek_v6_p zeek_v6_s5 / zeek_v6_q_4 )
+  zeek_v6_s3 = ( zeek_v6_p zeek_v6_s4 / zeek_v6_q_4 )
+  zeek_v6_s2 = ( zeek_v6_p zeek_v6_s3 / zeek_v6_q_4 )
+  zeek_number_ipv6 = ( ( "[" zeek_v6_p zeek_v6_p zeek_v6_s2 ) as zeek_number_ipv6 )
+
+  zeek_number_hex = ( ( "0" ( "x" / "X" ) 1*( hexd ) !( word ) ) as zeek_number_hex )
+
+  # timed float: _float\s*(day|hr|min|sec|msec|usec)s?\b
+  zeek_tf_unit = ( "msec" / "usec" / "day" / "min" / "sec" / "hr" )
+  zeek_tf_end = ( *( ws ) zeek_tf_unit [ "s" ] !( word ) )
+  zeek_tf_exp_more = ( nd zeek_tf_exp_more / zeek_tf_end )
+  zeek_tf_exp_body = ( ( "e" / "E" ) [ ( "+" / "-" ) ] nd zeek_tf_exp_more )
+  zeek_tf_after = ( zeek_tf_exp_body / zeek_tf_end )
+  zeek_tf_f1_dmore = ( nd zeek_tf_f1_dmore / zeek_tf_after )
+  zeek_tf_f1_dplus = ( nd zeek_tf_f1_dmore )
+  zeek_tf_f1_optdot = ( "." zeek_tf_f1_dplus / zeek_tf_f1_dplus )
+  zeek_tf_f1_ast = ( nd zeek_tf_f1_ast / zeek_tf_f1_optdot )
+  zeek_tf_f2_dstar = ( nd zeek_tf_f2_dstar / zeek_tf_after )
+  zeek_tf_f2_optdot = ( "." zeek_tf_f2_dstar / zeek_tf_f2_dstar )
+  zeek_tf_f2_dmore = ( nd zeek_tf_f2_dmore / zeek_tf_f2_optdot )
+  zeek_tf_f2 = ( nd zeek_tf_f2_dmore )
+  zeek_number_float_timed = ( ( zeek_tf_f1_ast / zeek_tf_f2 ) as zeek_number_float_timed )
+
+  # plain float: _float\b
+  zeek_pf_end = ( !( word ) )
+  zeek_pf_exp_more = ( nd zeek_pf_exp_more / zeek_pf_end )
+  zeek_pf_exp_body = ( ( "e" / "E" ) [ ( "+" / "-" ) ] nd zeek_pf_exp_more )
+  zeek_pf_after = ( zeek_pf_exp_body / zeek_pf_end )
+  zeek_pf_f1_dmore = ( nd zeek_pf_f1_dmore / zeek_pf_after )
+  zeek_pf_f1_dplus = ( nd zeek_pf_f1_dmore )
+  zeek_pf_f1_optdot = ( "." zeek_pf_f1_dplus / zeek_pf_f1_dplus )
+  zeek_pf_f1_ast = ( nd zeek_pf_f1_ast / zeek_pf_f1_optdot )
+  zeek_pf_f2_dstar = ( nd zeek_pf_f2_dstar / zeek_pf_after )
+  zeek_pf_f2_optdot = ( "." zeek_pf_f2_dstar / zeek_pf_f2_dstar )
+  zeek_pf_f2_dmore = ( nd zeek_pf_f2_dmore / zeek_pf_f2_optdot )
+  zeek_pf_f2 = ( nd zeek_pf_f2_dmore )
+  zeek_number_float_plain = ( ( zeek_pf_f1_ast / zeek_pf_f2 ) as zeek_number_float_plain )
+
+  zeek_number_integer = ( ( 1*( nd ) !( word ) ) as zeek_number_integer )
+  zeek_hostname = ( ( zeek_h 1*( "." zeek_h ) ) as zeek_hostname )
+
+  # ---- operators / punctuation ----
+  zeek_operator_char = ( ( "!" / "%" / "*" / "/" / "+" / "<" / "=" / ">" / "~" / "|" / "&" / "^" / "-" ) as zeek_operator_char )
+  zeek_operator_double = ( ( ( ( "+" / "-" / "=" / "&" / "|" ) ( "+" / "-" / "=" / "&" / "|" ) ) / ( ( "+" / "=" / "!" / ">" / "<" / "-" ) "=" ) ) as zeek_operator_double )
+  zeek_operator_word = ( ( "in" !( word ) / "as" !( word ) / "is" !( word ) / "of" !( word ) ) as zeek_operator_word )
+  zeek_operator_dollar = ( ( [ "?" ] "$" ) as zeek_operator_dollar )
+  zeek_punctuation = ( ( "{" / "}" / "(" / ")" / "[" / "]" / "," / ";" / "." / "?" / ":" ) as zeek_punctuation )
+
+  # ---- function names and identifiers ----
+  zeek_function_name = ( ( zeek_qual_nc &( *( ws ) "(" ) ) as zeek_function_name )
+  zeek_identifier_ns = ( ( zeek_ident_nc ) as zeek_identifier_ns ( "::" ) as zeek_identifier_colon )
+  zeek_identifier = ( ( zeek_ident_nc ) as zeek_identifier )
+  zeek_error = ( ( !( %x0A ) ANY ) as zeek_error )
+
+  # ---- root state ----
+  zeek_root_normal = zeek_ws / zeek_line_cont / zeek_comment / zeek_dir1 / zeek_dir2 / zeek_prefixes / zeek_attribute / zeek_type_kw / zeek_opaque / zeek_type_rec / zeek_type12 / zeek_redef / zeek_keyword / zeek_keyword_print / zeek_keyword_decl / zeek_module / zeek_string_construct / zeek_regex_construct / zeek_keyword_constant / zeek_number_port / zeek_number_ipv4 / zeek_number_ipv6 / zeek_number_hex / zeek_number_float_timed / zeek_number_float_plain / zeek_number_integer / zeek_hostname / zeek_operator_char / zeek_operator_double / zeek_operator_word / zeek_operator_dollar / zeek_punctuation / zeek_function_name / zeek_identifier_ns / zeek_identifier / zeek_error
+  zeek_root_after_abort = ( zeek_abort_clear zeek_root_normal )
+  zeek_root_step = switch zeek_abort { "R" -> zeek_root_after_abort _ -> zeek_root_normal }
+  document = ( set zeek_abort = "N" ) *( zeek_root_step )
+
+  entry main: document
+  test main {
+    accept "# comment\nmodule A::B;\nglobal x = 1.5day;\nevent foo(a: count) { print T; }\n"
+    accept "type Foo : record;\nredef enum A::B += { X };\nopaque of A::B\n"
+    accept "x = /abc/; y = \"hi\\td\"; z = 1.2.3.4; w = [::1];\n"
+    accept ""
+  }
+}

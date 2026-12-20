@@ -1,0 +1,121 @@
+# Slurm grammar for Semalume.
+# Port of Pygments 2.20.0 SlurmBashLexer (pygments/lexers/shell.py), which
+# wraps BashLexer.get_tokens_unprocessed: an exact Text token "srun" becomes
+# Name.Builtin and a Comment.Single token containing "SBATCH" becomes
+# Keyword.Pseudo.  The BashLexer RegexLexer states (root, backticks, string,
+# curly, paren, math) are modelled as recursive regions; the lexer's \b
+# boundaries use a previous-character wordness slot (slurm_pw).
+
+grammar Slurm version "1.0.0" edition 2 {
+  state slurm_hd_delim: string
+  state slurm_pw: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  nd = %p{Nd}
+
+  slurm_never = !( ANY ) ANY
+  slurm_eof = &( !( ANY ) )
+  slurm_at_start = !< ANY
+
+  # ---- root primitives ----
+  slurm_ws = ( ( 1*( ws ) ) as slurm_ws ) set slurm_pw = "B"
+  slurm_builtin_ahead = &( ws / ")" / %x60 )
+  slurm_keyword = ( ( "continue" !( word ) / "function" !( word ) / "return" !( word ) / "select" !( word ) / "break" !( word ) / "until" !( word ) / "while" !( word ) / "case" !( word ) / "done" !( word ) / "elif" !( word ) / "else" !( word ) / "esac" !( word ) / "then" !( word ) / "for" !( word ) / "do" !( word ) / "fi" !( word ) / "if" !( word ) / "in" !( word ) ) as slurm_keyword ) set slurm_pw = "W"
+  slurm_builtin = ( ( ( "complete" slurm_builtin_ahead ) / ( "readonly" slurm_builtin_ahead ) / ( "builtin" slurm_builtin_ahead ) / ( "command" slurm_builtin_ahead ) / ( "compgen" slurm_builtin_ahead ) / ( "declare" slurm_builtin_ahead ) / ( "getopts" slurm_builtin_ahead ) / ( "history" slurm_builtin_ahead ) / ( "suspend" slurm_builtin_ahead ) / ( "typeset" slurm_builtin_ahead ) / ( "unalias" slurm_builtin_ahead ) / ( "caller" slurm_builtin_ahead ) / ( "disown" slurm_builtin_ahead ) / ( "enable" slurm_builtin_ahead ) / ( "export" slurm_builtin_ahead ) / ( "logout" slurm_builtin_ahead ) / ( "printf" slurm_builtin_ahead ) / ( "source" slurm_builtin_ahead ) / ( "ulimit" slurm_builtin_ahead ) / ( "alias" slurm_builtin_ahead ) / ( "false" slurm_builtin_ahead ) / ( "local" slurm_builtin_ahead ) / ( "pushd" slurm_builtin_ahead ) / ( "shift" slurm_builtin_ahead ) / ( "shopt" slurm_builtin_ahead ) / ( "times" slurm_builtin_ahead ) / ( "umask" slurm_builtin_ahead ) / ( "unset" slurm_builtin_ahead ) / ( "bind" slurm_builtin_ahead ) / ( "dirs" slurm_builtin_ahead ) / ( "echo" slurm_builtin_ahead ) / ( "eval" slurm_builtin_ahead ) / ( "exec" slurm_builtin_ahead ) / ( "exit" slurm_builtin_ahead ) / ( "hash" slurm_builtin_ahead ) / ( "help" slurm_builtin_ahead ) / ( "jobs" slurm_builtin_ahead ) / ( "kill" slurm_builtin_ahead ) / ( "popd" slurm_builtin_ahead ) / ( "read" slurm_builtin_ahead ) / ( "test" slurm_builtin_ahead ) / ( "time" slurm_builtin_ahead ) / ( "trap" slurm_builtin_ahead ) / ( "true" slurm_builtin_ahead ) / ( "type" slurm_builtin_ahead ) / ( "wait" slurm_builtin_ahead ) / ( "let" slurm_builtin_ahead ) / ( "pwd" slurm_builtin_ahead ) / ( "set" slurm_builtin_ahead ) / ( "bg" slurm_builtin_ahead ) / ( "cd" slurm_builtin_ahead ) / ( "fc" slurm_builtin_ahead ) / ( "fg" slurm_builtin_ahead ) ) as slurm_builtin ) set slurm_pw = "W"
+  slurm_hashbang = slurm_at_start ( ( "#!" 1*( !( %x0A ) ANY ) %x0A ) as slurm_hashbang ) set slurm_pw = "B"
+  slurm_comment_sbatch = ( ( "#" *( !( %x0A / "SBATCH" ) ANY ) "SBATCH" *( !( %x0A ) ANY ) %x0A ) as slurm_comment_sbatch ) set slurm_pw = "B"
+  slurm_comment_line = ( ( "#" *( !( %x0A ) ANY ) %x0A ) as slurm_comment_line ) set slurm_pw = "B"
+  slurm_esc_w = ( ( %x5C word ) as slurm_escape_w ) set slurm_pw = "W"
+  slurm_esc_b = ( ( %x5C !( word ) ANY ) as slurm_escape_b ) set slurm_pw = "B"
+  slurm_assign_var = ( ( 1*( word ) ) as slurm_assign_var )
+  slurm_assign_ws = ( ( *( ws ) ) as slurm_assign_ws )
+  slurm_assign_op = ( ( [ "+" ] "=" ) as slurm_assign_op )
+  slurm_assignment = ( slurm_assign_var slurm_assign_ws slurm_assign_op ) set slurm_pw = "B"
+  slurm_op_single = ( ( "[" / "]" / "{" / "}" / "(" / ")" / "=" ) as slurm_op_single ) set slurm_pw = "B"
+  slurm_op_here = ( ( "<<<" ) as slurm_op_here ) set slurm_pw = "B"
+  slurm_heredoc = ( ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] set slurm_hd_delim = ( 1*( word ) ) ANY *( !( state slurm_hd_delim ) ANY ) state slurm_hd_delim ) as slurm_heredoc ) set slurm_pw = "W"
+  slurm_op_andor = ( ( "&&" / "||" ) as slurm_op_andor ) set slurm_pw = "B"
+
+  # ---- backticks ----
+  slurm_backtick_open = ( ( %x60 ) as slurm_backtick_open ) set slurm_pw = "B"
+  slurm_backtick_close = ( ( %x60 ) as slurm_backtick_close ) set slurm_pw = "B"
+  slurm_backtick_construct = slurm_backtick_open *( !( %x60 ) slurm_root_any ) [ slurm_backtick_close ]
+
+  # ---- double-quoted strings ----
+  slurm_dq_closed = ( ( [ "$" ] %x22 *( ( %x5C ANY ) / !( %x22 / %x5C / "$" ) ANY ) %x22 ) as slurm_dq_closed ) set slurm_pw = "B"
+  slurm_dq_open = ( ( %x22 ) as slurm_dq_open ) set slurm_pw = "B"
+  slurm_dq_close = ( ( %x22 ) as slurm_dq_close ) set slurm_pw = "B"
+  slurm_dq_text = ( ( %x5C ANY / !( %x22 / %x5C / "$" ) ANY ) as slurm_dq_text )
+  slurm_dq_err = ( ( %x5C ) as slurm_dq_err ) set slurm_pw = "B"
+  slurm_dq_region = *( slurm_dq_text / slurm_interp_math / slurm_interp_paren / slurm_interp_curly / slurm_interp_var_name / slurm_interp_var_digits / slurm_interp_var_special / slurm_interp_dollar / slurm_dq_err ) [ slurm_dq_close ]
+  slurm_dq_construct = slurm_dq_open slurm_dq_region
+
+  # ---- single-quoted / ANSI-C strings ----
+  slurm_ansi_string = ( ( "$" %x27 *( ( %x5C ANY ) / !( %x27 / %x5C ) ANY ) %x27 ) as slurm_ansi_string ) set slurm_pw = "B"
+  slurm_sq_string = ( ( %x27 *( !( %x27 ) ANY ) %x27 ) as slurm_sq_string ) set slurm_pw = "B"
+
+  # ---- data punctuation / whitespace / numbers / text ----
+  slurm_punct_semi = ( ( ";" / "&" / "|" ) as slurm_punct_semi ) set slurm_pw = "B"
+  slurm_number = ( ( 1*( nd ) !( word ) ) as slurm_number ) set slurm_pw = "W"
+  slurm_text_char = ( !( "=" / ws / "[" / "]" / "{" / "}" / "(" / ")" / "$" / %x22 / %x27 / %x60 / %x5C / "<" / "&" / "|" / ";" ) ANY )
+  slurm_text_cw = ( ( word ) set slurm_pw = "W" )
+  slurm_text_cb = ( ( !( word ) !( "=" / ws / "[" / "]" / "{" / "}" / "(" / ")" / "$" / %x22 / %x27 / %x60 / %x5C / "<" / "&" / "|" / ";" ) ANY ) set slurm_pw = "B" )
+  slurm_text = ( ( 1*( slurm_text_cw / slurm_text_cb ) ) as slurm_text )
+  slurm_srun = ( ( "srun" !( slurm_text_char ) ) as slurm_builtin_srun ) set slurm_pw = "W"
+  slurm_lt = ( ( "<" ) as slurm_text_lt ) set slurm_pw = "B"
+
+  # ---- interpolation ----
+  slurm_interp_math_open = ( ( "$((" ) as slurm_interp_math_open ) set slurm_pw = "B"
+  slurm_interp_paren_open = ( ( "$(" ) as slurm_interp_paren_open ) set slurm_pw = "B"
+  slurm_interp_curly_open = ( ( "$" "{" [ "#" ] ) as slurm_interp_curly_open ) set slurm_pw = "B"
+  slurm_interp_var_name = ( ( "$" ( %x41-5A / %x61-7A / "_" ) *( word ) ) as slurm_var_name ) set slurm_pw = "W"
+  slurm_interp_var_digits = ( ( "$" 1*( nd ) ) as slurm_var_digits ) set slurm_pw = "W"
+  slurm_interp_var_special = ( ( "$" ( "#" / "$" / "?" / "!" / "*" / "@" / "-" ) ) as slurm_var_special ) set slurm_pw = "B"
+  slurm_interp_dollar = ( ( "$" ) as slurm_interp_dollar ) set slurm_pw = "B"
+
+  # ---- paren state ----
+  slurm_paren_close = ( ( ")" ) as slurm_paren_close ) set slurm_pw = "B"
+  slurm_paren_region = *( ( !( ")" ) slurm_root_any ) ) [ slurm_paren_close ]
+  slurm_interp_paren = slurm_interp_paren_open slurm_paren_region
+
+  # ---- math state ----
+  slurm_math_close = ( ( "))" ) as slurm_math_close ) set slurm_pw = "B"
+  slurm_math_op = ( ( "**" / "||" / "<<" / ">>" / ( "-" / "+" / "*" / "/" / "%" / "^" / "|" / "&" / "<" / ">" ) ) as slurm_math_op ) set slurm_pw = "B"
+  slurm_math_base = ( ( 1*( nd ) "#" 1*( nd / %x41-5A / %x61-7A ) ) as slurm_math_base ) set slurm_pw = "W"
+  slurm_math_hash = ( ( 1*( nd ) "#" !( " " ) ) as slurm_math_hash ) set slurm_pw = "B"
+  slurm_math_hex = ( ( "0" ( "x" / "X" ) 1*( nd / %x41-46 / %x61-66 ) ) as slurm_math_hex ) set slurm_pw = "W"
+  slurm_math_int = ( ( 1*( nd ) ) as slurm_math_int ) set slurm_pw = "W"
+  slurm_math_var = ( ( ( %x41-5A / %x61-7A / "_" ) *( word ) ) as slurm_math_var ) set slurm_pw = "W"
+  slurm_math_region = *( slurm_math_op / slurm_math_base / slurm_math_hash / slurm_math_hex / slurm_math_int / slurm_math_var / ( !( "))" ) slurm_root_any ) ) [ slurm_math_close ]
+  slurm_interp_math = slurm_interp_math_open slurm_math_region
+
+  # ---- curly state ----
+  slurm_curly_close = ( ( "}" ) as slurm_curly_close ) set slurm_pw = "B"
+  slurm_curly_dash = ( ( ":" "-" ) as slurm_curly_dash ) set slurm_pw = "B"
+  slurm_curly_var = ( ( 1*( word ) ) as slurm_curly_var ) set slurm_pw = "W"
+  slurm_curl_pw = ( ( word ) set slurm_pw = "W" )
+  slurm_curl_pb = ( ( !( word ) !( "}" / ":" / %x22 / %x27 / %x60 / "$" / %x5C ) ANY ) set slurm_pw = "B" )
+  slurm_curly_punct = ( ( 1*( slurm_curl_pw / slurm_curl_pb ) ) as slurm_curly_punct )
+  slurm_curly_colon = ( ( ":" ) as slurm_curly_colon ) set slurm_pw = "B"
+  slurm_curly_region = *( slurm_curly_dash / slurm_curly_var / slurm_curly_punct / slurm_curly_colon / ( !( "}" ) slurm_root_any ) ) [ slurm_curly_close ]
+  slurm_interp_curly = slurm_interp_curly_open slurm_curly_region
+
+  # ---- error fallback ----
+  slurm_error = ( ( !( %x0A ) ANY ) as slurm_error ) set slurm_pw = "B"
+
+  # ---- mode-gated word-boundary rules ----
+  slurm_b_rules = slurm_keyword / slurm_builtin / slurm_assignment
+  slurm_b_gated = switch slurm_pw { "B" -> slurm_b_rules _ -> slurm_never }
+
+  slurm_root_any = slurm_b_gated / slurm_hashbang / slurm_comment_sbatch / slurm_comment_line / slurm_esc_w / slurm_esc_b / slurm_op_single / slurm_op_here / slurm_heredoc / slurm_op_andor / slurm_backtick_construct / slurm_dq_closed / slurm_dq_construct / slurm_ansi_string / slurm_sq_string / slurm_punct_semi / slurm_ws / slurm_number / slurm_srun / slurm_text / slurm_lt / slurm_interp_math / slurm_interp_paren / slurm_interp_curly / slurm_interp_var_name / slurm_interp_var_digits / slurm_interp_var_special / slurm_interp_dollar / slurm_error
+  document = ( set slurm_pw = "B" ) *( slurm_root_any )
+
+  entry main: document
+  test main {
+    accept "#!/bin/bash\n#SBATCH --job-name=test\n#SBATCH --ntasks=4\nsrun ./app\n"
+    accept "if [ $x -eq 1 ]; then echo \"hi $USER\"; fi\n"
+    accept "x=$(date +%Y) y=$((1+2)) z=${FOO:-bar}\n"
+    accept "cat <<EOF\nhello\nEOF\n"
+    accept ""
+  }
+}

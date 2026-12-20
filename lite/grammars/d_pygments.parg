@@ -1,0 +1,179 @@
+# D (Pygments) grammar for Semalume.
+# Port of Pygments 2.20.0 DLexer (pygments/lexers/d.py).
+#
+# RegexLexer states (root, nested_comment, token_string, token_string_nest,
+# and the four delimited-string state pairs) are modelled as recursive
+# regions; ordered regex rules, bygroups, push/pop stacks, the regex_opt word
+# tables (longest word plus word boundary), backreferences via PARG state
+# slots, and the RegexLexer unmatched-character Error fallback are reproduced
+# exactly.
+
+grammar DPygments version "1.0.0" edition 2 {
+  state d_q_char: string
+  state d_q_ident: string
+  # ---- character classes ----
+  d_digit = %x30-39
+  d_oct_digit = %x30-37
+  d_hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  d_ident_start = ( %x41-5A / %x5F / %x61-7A )
+  d_word_char = ( %p{L} / %p{N} / "_" )
+  d_ident = ( d_ident_start *( d_word_char ) )
+  d_ws = ( %x09-0D / %x20 / %x1C-1F / %x85 / %p{Z} )
+  d_non_nl = !( %x0A ) ANY
+  d_cwd = [ ( "c" / "w" / "d" ) ]
+  d_esc_char = ( %x27 / %x22 / "?" / %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" )
+
+  # ---- whitespace, line comments, block comments ----
+  d_newline = ( %x0A ) as d_whitespace
+  d_spacing = ( 1*( d_ws ) ) as d_whitespace
+
+  d_line_comment_text = ( "//" *( !( %x0A ) ANY ) ) as d_comment_line
+  d_comment_line_rule = d_line_comment_text d_newline
+
+  d_block_close = ( "*" [ ( "\\" %x0A ) ] "/" )
+  d_comment_block_rule = ( "/" [ ( "\\" %x0A ) ] "*" *( !( d_block_close ) ANY ) d_block_close ) as d_comment_block
+
+  # ---- nested comments: /+ ... +/ (recursive #push/#pop region) ----
+  d_nested_open = ( "/+" ) as d_comment_block_open
+  d_nested_close = ( "+/" ) as d_comment_block_close
+  d_nested_plain = ( 1*( !( "/" / "+" ) ANY ) ) as d_comment_block_plain
+  d_nested_lone = ( "/" / "+" ) as d_comment_block_lone
+  d_nested_lone_g = !( "+/" ) d_nested_lone
+  d_nested_region = *( d_nested_comment / d_nested_lone_g / d_nested_plain )
+  d_nested_comment = d_nested_open d_nested_region [ d_nested_close ]
+
+  # ---- keyword tables (Pygments words(..., suffix=r'\b')) ----
+  d_keyword = ( ( "foreach_reverse" !( d_word_char ) ) / ( "__parameters" !( d_word_char ) ) / ( "synchronized" !( d_word_char ) ) / ( "deprecated" !( d_word_char ) ) / ( "__gshared" !( d_word_char ) ) / ( "immutable" !( d_word_char ) ) / ( "interface" !( d_word_char ) ) / ( "invariant" !( d_word_char ) ) / ( "protected" !( d_word_char ) ) / ( "__traits" !( d_word_char ) ) / ( "__vector" !( d_word_char ) ) / ( "abstract" !( d_word_char ) ) / ( "continue" !( d_word_char ) ) / ( "delegate" !( d_word_char ) ) / ( "function" !( d_word_char ) ) / ( "override" !( d_word_char ) ) / ( "template" !( d_word_char ) ) / ( "unittest" !( d_word_char ) ) / ( "volatile" !( d_word_char ) ) / ( "default" !( d_word_char ) ) / ( "finally" !( d_word_char ) ) / ( "foreach" !( d_word_char ) ) / ( "nothrow" !( d_word_char ) ) / ( "package" !( d_word_char ) ) / ( "private" !( d_word_char ) ) / ( "version" !( d_word_char ) ) / ( "assert" !( d_word_char ) ) / ( "delete" !( d_word_char ) ) / ( "export" !( d_word_char ) ) / ( "extern" !( d_word_char ) ) / ( "import" !( d_word_char ) ) / ( "module" !( d_word_char ) ) / ( "pragma" !( d_word_char ) ) / ( "public" !( d_word_char ) ) / ( "return" !( d_word_char ) ) / ( "shared" !( d_word_char ) ) / ( "static" !( d_word_char ) ) / ( "struct" !( d_word_char ) ) / ( "switch" !( d_word_char ) ) / ( "typeid" !( d_word_char ) ) / ( "typeof" !( d_word_char ) ) / ( "alias" !( d_word_char ) ) / ( "align" !( d_word_char ) ) / ( "break" !( d_word_char ) ) / ( "catch" !( d_word_char ) ) / ( "class" !( d_word_char ) ) / ( "const" !( d_word_char ) ) / ( "debug" !( d_word_char ) ) / ( "final" !( d_word_char ) ) / ( "inout" !( d_word_char ) ) / ( "mixin" !( d_word_char ) ) / ( "scope" !( d_word_char ) ) / ( "super" !( d_word_char ) ) / ( "throw" !( d_word_char ) ) / ( "union" !( d_word_char ) ) / ( "while" !( d_word_char ) ) / ( "auto" !( d_word_char ) ) / ( "body" !( d_word_char ) ) / ( "case" !( d_word_char ) ) / ( "cast" !( d_word_char ) ) / ( "else" !( d_word_char ) ) / ( "enum" !( d_word_char ) ) / ( "goto" !( d_word_char ) ) / ( "lazy" !( d_word_char ) ) / ( "pure" !( d_word_char ) ) / ( "this" !( d_word_char ) ) / ( "with" !( d_word_char ) ) / ( "asm" !( d_word_char ) ) / ( "for" !( d_word_char ) ) / ( "new" !( d_word_char ) ) / ( "out" !( d_word_char ) ) / ( "ref" !( d_word_char ) ) / ( "try" !( d_word_char ) ) / ( "do" !( d_word_char ) ) / ( "if" !( d_word_char ) ) / ( "in" !( d_word_char ) ) / ( "is" !( d_word_char ) ) ) as d_keyword
+  d_keyword_removed = ( "typedef" !( d_word_char ) ) as d_keyword_removed
+  d_keyword_type = ( ( "cdouble" !( d_word_char ) ) / ( "idouble" !( d_word_char ) ) / ( "cfloat" !( d_word_char ) ) / ( "double" !( d_word_char ) ) / ( "ifloat" !( d_word_char ) ) / ( "ushort" !( d_word_char ) ) / ( "creal" !( d_word_char ) ) / ( "dchar" !( d_word_char ) ) / ( "float" !( d_word_char ) ) / ( "ireal" !( d_word_char ) ) / ( "short" !( d_word_char ) ) / ( "ubyte" !( d_word_char ) ) / ( "ucent" !( d_word_char ) ) / ( "ulong" !( d_word_char ) ) / ( "wchar" !( d_word_char ) ) / ( "bool" !( d_word_char ) ) / ( "byte" !( d_word_char ) ) / ( "cent" !( d_word_char ) ) / ( "char" !( d_word_char ) ) / ( "long" !( d_word_char ) ) / ( "real" !( d_word_char ) ) / ( "uint" !( d_word_char ) ) / ( "void" !( d_word_char ) ) / ( "int" !( d_word_char ) ) ) as d_keyword_type
+  d_keyword_constant = ( ( "false" !( d_word_char ) ) / ( "null" !( d_word_char ) ) / ( "true" !( d_word_char ) ) ) as d_keyword_constant
+  d_keyword_pseudo = ( ( "__PRETTY_FUNCTION__" !( d_word_char ) ) / ( "__FILE_FULL_PATH__" !( d_word_char ) ) / ( "__TIMESTAMP__" !( d_word_char ) ) / ( "__FUNCTION__" !( d_word_char ) ) / ( "__VERSION__" !( d_word_char ) ) / ( "__MODULE__" !( d_word_char ) ) / ( "__VENDOR__" !( d_word_char ) ) / ( "__DATE__" !( d_word_char ) ) / ( "__FILE__" !( d_word_char ) ) / ( "__LINE__" !( d_word_char ) ) / ( "__TIME__" !( d_word_char ) ) / ( "__EOF__" !( d_word_char ) ) ) as d_keyword_pseudo
+  d_keyword_reserved = ( "macro" !( d_word_char ) ) as d_keyword_reserved
+  d_builtin = ( ( "ptrdiff_t" !( d_word_char ) ) / ( "dstring" !( d_word_char ) ) / ( "wstring" !( d_word_char ) ) / ( "size_t" !( d_word_char ) ) / ( "string" !( d_word_char ) ) ) as d_builtin
+
+  # ---- numeric literals ----
+  d_hexu = ( d_hex_digit / "_" )
+  d_hex_float = ( "0" ( "x" / "X" ) ( ( *( d_hexu ) "." 1*( d_hexu ) ) / ( 1*( d_hexu ) ) ) ( "p" / "P" ) [ ( "+" / "-" ) ] 1*( d_digit / "_" ) [ ( "f" / "F" / "L" ) ] [ "i" ] ) as d_number_float
+  d_decimal_float_alt = ( ( 1*( d_digit / "_" ) "." 1*( d_digit / "_" ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( d_digit / "_" ) ) / ( 1*( d_digit / "_" ) "." *( d_digit / "_" ) ) / ( 1*( d_digit / "_" ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( d_digit / "_" ) ) )
+  d_decimal_float = ( d_decimal_float_alt [ ( "f" / "F" / "L" ) ] [ "i" ] ) as d_number_float
+  d_dot_float = ( "." ( "0" / ( %x31-39 *( d_digit / "_" ) ) ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( d_digit / "_" ) ] [ ( "f" / "F" / "L" ) ] [ "i" ] ) as d_number_float
+  d_bin_num = ( "0" ( "B" / "b" ) 1*( "0" / "1" / "_" ) ) as d_number_binary
+  d_oct_num = ( "0" 1*( d_oct_digit / "_" ) ) as d_number_octal
+  d_hex_num = ( "0" ( "x" / "X" ) 1*( d_hexu ) ) as d_number_hex
+  d_dec_int = ( ( "0" / ( %x31-39 *( d_digit / "_" ) ) ) [ ( ( "L" / "U" / "u" ) / "Lu" / "LU" / "uL" / "UL" ) ] ) as d_number_integer
+
+  # ---- character literals (each branch carries its closing quote so the
+  # ordered choice retries alternatives like the regex backtracking) ----
+  d_char_esc_basic = ( %x5C d_esc_char )
+  d_char_esc_x = ( %x5C "x" 2*2( d_hex_digit ) )
+  d_char_esc_oct = ( %x5C 1*3( d_oct_digit ) )
+  d_char_esc_u = ( %x5C "u" 4*4( d_hex_digit ) )
+  d_char_esc_U = ( %x5C "U" 8*8( d_hex_digit ) )
+  d_char_esc_entity = ( %x5C "&" 1*( d_word_char ) ";" )
+  d_char_esc_any = d_non_nl
+  d_char_lit = ( ( ( %x27 d_char_esc_basic %x27 ) / ( %x27 d_char_esc_x %x27 ) / ( %x27 d_char_esc_oct %x27 ) / ( %x27 d_char_esc_u %x27 ) / ( %x27 d_char_esc_U %x27 ) / ( %x27 d_char_esc_entity %x27 ) / ( %x27 d_char_esc_any %x27 ) ) ) as d_string_char
+
+  # ---- strings ----
+  d_raw_string = ( "r" %x22 *( !( %x22 ) ANY ) %x22 d_cwd ) as d_string
+  d_backtick_string = ( %x60 *( !( %x60 ) ANY ) %x60 d_cwd ) as d_string
+  d_string_dq = ( %x22 *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) ) %x22 d_cwd ) as d_string
+  d_escape_seq = ( %x5C ( d_esc_char / ( "x" 2*2( d_hex_digit ) ) / ( 1*3( d_oct_digit ) ) / ( "u" 4*4( d_hex_digit ) ) / ( "U" 8*8( d_hex_digit ) ) / ( "&" 1*( d_word_char ) ";" ) ) ) as d_string
+  d_hex_string = ( "x" %x22 *( d_hex_digit / "_" / d_ws ) %x22 d_cwd ) as d_string
+
+  # ---- delimited q"..." strings: bracket pair ----
+  d_q_open_bracket = ( "q" %x22 "[" ) as d_string_open
+  d_db_lb = ( "[" ) as d_string_open
+  d_db_rb = ( "]" ) as d_string_close
+  d_db_plain = ( 1*( !( "[" / "]" ) ANY ) ) as d_string
+  d_db_err = ( "]" !( %x22 ) ) as d_invalid
+  d_db_close = ( "]" %x22 ) as d_string_close
+  d_db_in_nested = d_db_lb d_db_in_region
+  d_db_in_region = *( d_db_in_nested / d_db_plain ) [ d_db_rb ]
+  d_db_nested = d_db_lb d_db_in_region
+  d_db_region = *( d_db_nested / d_db_plain / d_db_err ) [ d_db_close ]
+  d_q_bracket_rule = d_q_open_bracket d_db_region
+
+  # ---- delimited q"..." strings: parenthesis pair ----
+  d_q_open_paren = ( "q" %x22 "(" ) as d_string_open
+  d_dp_lp = ( "(" ) as d_string_open
+  d_dp_rp = ( ")" ) as d_string_close
+  d_dp_plain = ( 1*( !( "(" / ")" ) ANY ) ) as d_string
+  d_dp_err = ( ")" !( %x22 ) ) as d_invalid
+  d_dp_close = ( ")" %x22 ) as d_string_close
+  d_dp_in_nested = d_dp_lp d_dp_in_region
+  d_dp_in_region = *( d_dp_in_nested / d_dp_plain ) [ d_dp_rp ]
+  d_dp_nested = d_dp_lp d_dp_in_region
+  d_dp_region = *( d_dp_nested / d_dp_plain / d_dp_err ) [ d_dp_close ]
+  d_q_paren_rule = d_q_open_paren d_dp_region
+
+  # ---- delimited q"..." strings: angle pair ----
+  d_q_open_angle = ( "q" %x22 "<" ) as d_string_open
+  d_da_lt = ( "<" ) as d_string_open
+  d_da_gt = ( ">" ) as d_string_close
+  d_da_plain = ( 1*( !( "<" / ">" ) ANY ) ) as d_string
+  d_da_err = ( ">" !( %x22 ) ) as d_invalid
+  d_da_close = ( ">" %x22 ) as d_string_close
+  d_da_in_nested = d_da_lt d_da_in_region
+  d_da_in_region = *( d_da_in_nested / d_da_plain ) [ d_da_gt ]
+  d_da_nested = d_da_lt d_da_in_region
+  d_da_region = *( d_da_nested / d_da_plain / d_da_err ) [ d_da_close ]
+  d_q_angle_rule = d_q_open_angle d_da_region
+
+  # ---- delimited q"..." strings: curly pair ----
+  d_q_open_curly = ( "q" %x22 "{" ) as d_string_open
+  d_dc_lb = ( "{" ) as d_string_open
+  d_dc_rb = ( "}" ) as d_string_close
+  d_dc_plain = ( 1*( !( "{" / "}" ) ANY ) ) as d_string
+  d_dc_err = ( "}" !( %x22 ) ) as d_invalid
+  d_dc_close = ( "}" %x22 ) as d_string_close
+  d_dc_in_nested = d_dc_lb d_dc_in_region
+  d_dc_in_region = *( d_dc_in_nested / d_dc_plain ) [ d_dc_rb ]
+  d_dc_nested = d_dc_lb d_dc_in_region
+  d_dc_region = *( d_dc_nested / d_dc_plain / d_dc_err ) [ d_dc_close ]
+  d_q_curly_rule = d_q_open_curly d_dc_region
+
+  # ---- q"IDENT\n...\nIDENT" and q"CHAR...CHAR" backreference strings ----
+  d_q_ident_rule = ( "q" %x22 set d_q_ident = ( d_ident ) %x0A *( !( %x0A ) ANY ) %x0A &( state d_q_ident %x22 ) d_ident %x22 ) as d_string
+  d_q_char_delim = d_non_nl
+  d_q_char_rule = ( "q" %x22 set d_q_char = ( d_q_char_delim ) *( !( &( state d_q_char %x22 ) ) !( %x0A ) ANY ) &( state d_q_char ) ANY %x22 ) as d_string
+
+  # ---- token strings: q{ ... } with brace nesting and root include ----
+  d_ts_open = ( "q{" ) as d_string_open
+  d_ts_lbrace = ( "{" ) as d_punctuation_open
+  d_ts_rbrace_nest = ( "}" ) as d_punctuation_close
+  d_ts_close = ( "}" ) as d_string_close
+  d_ts_nest_item = !( "{" / "}" ) d_root_item
+  d_ts_nest_region = d_ts_lbrace *( d_ts_nest_region / d_ts_nest_item ) [ d_ts_rbrace_nest ]
+  d_ts_top_guard = !( "{" / "}" )
+  d_ts_top_item = d_ts_nest_region / ( d_ts_top_guard d_root_item )
+  d_ts_region = *( d_ts_top_item ) [ d_ts_close ]
+  d_token_string_rule = d_ts_open d_ts_region
+
+  # ---- attributes, punctuation, identifiers ----
+  d_decorator = ( "@" [ d_ident ] ) as d_decorator
+  d_punct_multi = ( "~=" / "^=" / "%=" / "*=" / "==" / "!>=" / "!<=" / "!<>=" / "!<>" / "!<" / "!>" / "!=" / ">>>=" / ">>>" / ">>=" / ">>" / ">=" / "<>=" / "<>" / "<<=" / "<<" / "<=" / "++" / "+=" / "--" / "-=" / "||" / "|=" / "&&" / "&=" / "..." / ".." / "/=" )
+  d_punct_single = ( "/" / "." / "&" / "|" / "-" / "+" / "<" / ">" / "!" / "(" / ")" / "[" / "]" / "{" / "}" / "?" / "," / ";" / ":" / "$" / "=" / "*" / "%" / "^" / "~" )
+  d_punctuation = ( d_punct_multi / d_punct_single ) as d_punctuation
+  d_name_tok = ( d_ident ) as d_name
+
+  # ---- #line directive (bygroups: Comment.Special, Whitespace, Comment.Special, Whitespace) ----
+  d_line_hash = ( "#line" ) as d_comment_special
+  d_line_ws = ( d_ws ) as d_whitespace_line
+  d_line_rest = ( *( !( %x0A ) ANY ) ) as d_comment_special_rest
+  d_line_rule = d_line_hash d_line_ws d_line_rest d_newline
+
+  # ---- unmatched-character fallback (RegexLexer Error) ----
+  d_error_char = ( ANY ) as d_invalid
+
+  # ---- root rules in exact Pygments DLexer order ----
+  d_root_item = d_newline / d_spacing / d_comment_line_rule / d_comment_block_rule / d_nested_comment / d_keyword / d_keyword_removed / d_keyword_type / d_keyword_constant / d_keyword_pseudo / d_keyword_reserved / d_builtin / d_hex_float / d_decimal_float / d_dot_float / d_bin_num / d_oct_num / d_hex_num / d_dec_int / d_char_lit / d_raw_string / d_backtick_string / d_string_dq / d_escape_seq / d_hex_string / d_q_bracket_rule / d_q_paren_rule / d_q_angle_rule / d_q_curly_rule / d_q_ident_rule / d_q_char_rule / d_token_string_rule / d_decorator / d_punctuation / d_name_tok / d_line_rule / d_error_char
+  document = *( d_root_item )
+
+  entry main: document
+  test main {
+    accept "module demo;\nimport std.stdio;\nvoid main() {\n  auto x = 0x1p3 + 0b1010 + 077 + 42UL;\n  writeln(\"hi\\n\");\n  /* block /+ nested +/ comment */\n  auto s = q\"[a[b]c]\";\n}\n"
+    accept "alias T = int;\nimmutable string name = r\"raw\"c;\nchar c = '\\x41';\nauto h = x\"0f a\";\n#line 5 \"file.d\"\n"
+    accept "auto t = q{ nested { braces } and /* comment */ };\n@safe\n/+ outer /+ inner +/ outer +/\n"
+    accept ""
+  }
+}

@@ -1,0 +1,216 @@
+# Org Mode grammar for Semalume.
+# Port of Pygments 2.20.0 OrgLexer (pygments/lexers/markup.py).
+# The RegexLexer states (root, dateline) are modelled declaratively; the
+# `using(this)` recursive content of dynamic blocks is a recursive document
+# region. Regex backtracking for headings, list labels, tables and the
+# dateline pop rule is reproduced explicitly.
+
+grammar Org version "1.0.0" edition 2 {
+  state org_bol: string
+  state org_dyn_depth: counter
+  # ---- character classes ----
+  ws_py = ( %x09-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  ws_non_nl = ( %x09 / %x0B-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  org_word = ( %p{L} / %p{N} / "_" )
+  org_tag_char = ( %x30-39 / %x41-5A / %x61-7A / "_" / "@" / ":" )
+  org_special = ( "#" / "*" / "+" / "-" / %x30-39 / ":" / "\\" / "/" / "=" / "~" / "_" / "<" / "{" / "[" / "|" / %x0A )
+
+  glue ws_py ws_non_nl org_word org_tag_char org_special
+
+  # ---- anchors and boundaries ----
+  org_line_start_strict = ( !< ANY / &< %x0A / &< %x0D )
+  org_line_start = ( org_line_start_strict / ( eq org_bol = "1" ) )
+  org_eol_strict = &( %x0A / !( ANY ) )
+  org_end_line_rest = ( *( " " ) %i"#+end:" *( " " ) org_eol_strict )
+  org_dyn_boundary = ( !( count org_dyn_depth = 0 ) org_line_start_strict org_end_line_rest )
+  org_eol = &( %x0A / !( ANY ) / org_dyn_boundary )
+  org_nw_lead = ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A )
+  org_dyn_end_at = ( org_line_start_strict org_end_line_rest )
+  glue org_line_start_strict org_line_start org_eol_strict org_end_line_rest org_dyn_boundary org_eol org_nw_lead org_dyn_end_at
+
+  ws_member = !( org_dyn_boundary ) ws_py
+  ws_non_nl_member = !( org_dyn_boundary ) ws_non_nl
+  glue ws_member ws_non_nl_member
+
+  # ---- rule 1: line comments ----
+  org_comment_line = ( org_line_start "# " *( !( %x0A ) ANY ) ) as org_comment_line
+
+  # ---- rules 2-7: COMMENT / DONE / TODO headings ----
+  org_h_comment1 = org_line_start ( "* " ) as org_heading ( "COMMENT" ) as org_comment_preproc ( " " *( !( %x0A ) ANY ) ) as org_heading_tail
+  org_h_comment2 = org_line_start ( 2*( "*" ) " " ) as org_subheading ( "COMMENT" ) as org_comment_preproc ( " " *( !( %x0A ) ANY ) ) as org_subheading_tail
+  org_h_done1 = org_line_start ( "* " ) as org_heading ( "DONE" ) as org_markup_deleted ( " " *( !( %x0A ) ANY ) ) as org_heading_tail2
+  org_h_done2 = org_line_start ( 2*( "*" ) " " ) as org_subheading ( "DONE" ) as org_markup_deleted ( " " *( !( %x0A ) ANY ) ) as org_subheading_tail2
+  org_h_todo1 = org_line_start ( "* " ) as org_heading ( "TODO" ) as org_markup_error ( " " *( !( %x0A ) ANY ) ) as org_heading_tail3
+  org_h_todo2 = org_line_start ( 2*( "*" ) " " ) as org_subheading ( "TODO" ) as org_markup_error ( " " *( !( %x0A ) ANY ) ) as org_subheading_tail3
+
+  # ---- rules 8-9: headings with optional trailing tag ----
+  org_colon_eol = ( ":" org_eol )
+  org_head_tag_mid = 1*( !( org_colon_eol ) org_tag_char )
+  org_head_tag = ( " :" org_head_tag_mid ":" ) as org_markup_emph_tag
+  org_head_stop = ( org_head_tag org_eol ) / org_eol
+  glue org_colon_eol org_head_tag_mid org_head_tag org_head_stop
+  org_h_title1 = org_line_start ( "* " ( !( %x0A ) ANY ) *( !( org_head_stop ) !( %x0A ) ANY ) ) as org_heading [ org_head_tag ] org_eol
+  org_h_title2 = org_line_start ( 2*( "*" ) " " ( !( %x0A ) ANY ) *( !( org_head_stop ) !( %x0A ) ANY ) ) as org_subheading [ org_head_tag ] org_eol
+
+  # ---- rule 10: unordered list items ----
+  org_list_ws1 = ( *( " " ) ) as org_ws
+  org_list_kw1 = ( ( "+ " / "- " ) ) as org_keyword_list
+  org_list_ws2 = ( 1*( " " ) ) as org_ws2
+  org_list_kw2 = ( "* " ) as org_keyword_list2
+  org_list_alt1 = org_list_ws1 org_list_kw1
+  org_list_alt2 = org_list_ws2 org_list_kw2
+  org_has_label_later = *( !( " ::" ) !( %x0A ) ANY ) " ::"
+  org_label_last = ( " ::" !( org_has_label_later ) )
+  glue org_list_alt1 org_list_alt2 org_has_label_later org_label_last
+  org_list_label = ( ( !( %x0A ) ANY ) *( !( org_label_last ) !( %x0A ) ANY ) org_label_last ) as org_name_label
+  org_prompt = ( "[" ( " " / "X" / "-" ) "]" ) as org_markup_prompt
+  org_list_item = org_line_start ( org_list_alt1 / org_list_alt2 ) [ org_prompt ] [ org_list_label ]
+
+  # ---- rule 11: ordered list items ----
+  org_olist = org_line_start ( *( " " ) ) as org_ws3 ( 1*( %x30-39 ) ( "." / ")" ) ) as org_keyword_olist [ ( " [@" 1*( %x30-39 ) "]" ) as org_markup_emph_list ]
+
+  # ---- rule 12: dynamic blocks (recursive using(this) content) ----
+  org_dyn_begin = ( org_line_start *( " " ) %i"#+begin:" *( " " ) ) as org_operator_word_begin
+  org_dyn_end = ( org_line_start_strict *( " " ) %i"#+end:" *( " " ) org_eol_strict ) as org_operator_word_end
+  org_dyn_content = [ ( org_token ( set org_bol = "0" ) ) ] *( !( org_dyn_end_at ) org_token )
+  org_dyn_block = ( count org_dyn_depth = 0 ) org_dyn_begin ( inc org_dyn_depth ) ( set org_bol = "1" ) org_dyn_content ( set org_bol = "0" ) ( dec org_dyn_depth ) org_dyn_end
+  glue org_dyn_begin org_dyn_end org_dyn_content org_dyn_block
+
+  # ---- rule 13: comment blocks ----
+  org_cb_begin = ( org_line_start *( " " ) %i"#+begin_comment" *( " " ) %x0A ) as org_operator_word_cb
+  org_cb_end_at = ( org_line_start_strict *( " " ) %i"#+end_comment" *( " " ) org_eol )
+  org_cb_body = ( *( !( org_cb_end_at / org_dyn_boundary ) ANY ) ) as org_comment_block
+  org_cb_end = ( org_line_start_strict *( " " ) %i"#+end_comment" *( " " ) org_eol ) as org_operator_word_cb_end
+  org_comment_block_rule = org_cb_begin org_cb_body org_cb_end
+  glue org_cb_begin org_cb_end_at org_cb_body org_cb_end org_comment_block_rule
+
+  # ---- rule 14: source blocks ----
+  org_sb_begin = ( org_line_start *( " " ) %i"#+begin_src" " " *( !( %x0A ) ANY ) ) as org_operator_word_sb
+  org_sb_end_at = ( org_line_start_strict *( " " ) %i"#+end_src" *( " " ) org_eol )
+  org_sb_body = ( *( !( org_sb_end_at / org_dyn_boundary ) ANY ) ) as org_src_block
+  org_sb_end = ( org_line_start_strict *( " " ) %i"#+end_src" *( " " ) org_eol ) as org_operator_word_sb_end
+  org_src_block_rule = org_sb_begin org_sb_body org_sb_end
+  glue org_sb_begin org_sb_end_at org_sb_body org_sb_end org_src_block_rule
+
+  # ---- rule 15: other blocks ----
+  org_ob_begin = ( org_line_start *( " " ) %i"#+begin_" 1*( org_word ) ) as org_operator_word_ob
+  org_ob_ws1 = ( *( " " ) %x0A ) as org_whitespace_ob
+  org_ob_end_at = ( org_line_start_strict *( " " ) %i"#+end_" 1*( org_word ) *( " " ) org_eol_strict )
+  org_ob_body = ( *( !( org_ob_end_at / org_dyn_boundary ) ANY ) ) as org_other_block
+  org_ob_end = ( org_line_start_strict *( " " ) %i"#+end_" 1*( org_word ) ) as org_operator_word_ob_end [ ( *( " " ) ) as org_whitespace_ob_end ] org_eol
+  org_other_block_rule = org_ob_begin org_ob_ws1 org_ob_body org_ob_end
+  glue org_ob_begin org_ob_ws1 org_ob_end_at org_ob_body org_ob_end org_other_block_rule
+
+  # ---- rule 16: keywords ----
+  org_keyword_rule = ( org_line_start "#+" 1*( org_word ) ":" ) as org_namespace ( *( !( %x0A ) ANY ) ) as org_keyword_text
+
+  # ---- rule 17: properties and drawers ----
+  org_prop_begin = ( org_line_start *( " " ) ":" 1*( org_word ) ":" *( " " ) %x0A ) as org_name_decorator
+  org_prop_end_at = ( org_line_start_strict *( " " ) %i":end:" *( " " ) org_eol )
+  org_prop_body = ( *( !( org_prop_end_at / org_dyn_boundary ) ANY ) ) as org_comment_special
+  org_prop_end_tok = ( org_line_start_strict *( " " ) %i":end:" *( " " ) org_eol ) as org_name_decorator2
+  org_property_rule = org_prop_begin org_prop_body org_prop_end_tok
+  glue org_prop_begin org_prop_end_at org_prop_body org_prop_end_tok org_property_rule
+
+  # ---- rule 18: line break operator ----
+  org_linebreak = ( "\\\\" org_eol ) as org_operator
+
+  # ---- rules 19-20 + dateline state ----
+  org_dl_prefix_closed = ( org_line_start *( ws_member ) "CLOSED:" 1*( ws_member ) ) as org_markup_deleted_dl
+  org_dl_prefix_sched = ( org_line_start *( ws_member ) ( "DEADLINE:" / "SCHEDULED:" ) 1*( ws_member ) ) as org_markup_error_dl
+  org_dl_eof = ( !( ANY ) / org_dyn_boundary )
+  org_dl_last_nl = ( %x0A *( ws_non_nl_member ) &( !( ws_py ) / org_dyn_boundary ) )
+  glue org_dl_eof org_dl_last_nl
+  org_dl5_a = ( ( 1*( ws_member ) ) as org_dateline_ws ) &( org_dl_eof )
+  org_dl5_b = ( ( 1*( !( org_dl_last_nl ) ws_member ) ) as org_dateline_ws ) &( org_dl_last_nl )
+  org_dl5_empty = &( org_dl_last_nl / org_dl_eof )
+  org_dl5_tok = org_dl5_a / org_dl5_b / org_dl5_empty
+  glue org_dl5_a org_dl5_b org_dl5_empty org_dl5_tok
+  org_dl_d1 = ( *( ws_member ) "CLOSED:" 1*( ws_member ) ) as org_markup_deleted_dl2
+  org_dl_d2 = ( *( ws_member ) ( "DEADLINE:" / "SCHEDULED:" ) 1*( ws_member ) ) as org_markup_error_dl2
+  org_dl_d3 = ( "[" ( !( %x0A ) ANY ) *( !( "]" / %x0A ) ANY ) "]" ) as org_literal_date_dl
+  org_dl_d4 = ( "<" 1*( !( ">" ) ANY ) ">" ) as org_literal_date_dl2
+  org_dl_d6 = ( !( %x0A ) ANY ) as org_text_dl_char
+  glue org_dl_d1 org_dl_d2 org_dl_d3 org_dl_d4 org_dl_d6
+  org_dateline_region = *( org_dl_d1 / org_dl_d2 / org_dl_d3 / org_dl_d4 / !( org_dl5_tok ) org_dl_d6 ) [ org_dl5_tok ]
+  glue org_dateline_region
+  org_dl_construct = ( org_dl_prefix_closed / org_dl_prefix_sched ) org_dateline_region
+  glue org_dl_construct
+
+  # ---- rules 21-26: inline markup ----
+  org_inline_char = !( org_dyn_boundary ) ( ( !( %x0A ) ANY ) / ( %x0A !( %x0A ) ) )
+  glue org_inline_char
+  org_star_close = ( 1*( "*" ) !( org_word ) ) / ( 1*( !( ( "*" org_word ) ) "*" ) )
+  org_und_close = ( 1*( "_" ) !( org_word ) ) / ( 1*( !( ( "_" org_word ) ) "_" ) )
+  org_slash_close = ( "/" !( org_word ) )
+  org_eq_close = ( "=" !( org_word ) )
+  org_tilde_close = ( "~" !( org_word ) )
+  org_plus_close = ( "+" !( org_word ) )
+  glue org_star_close org_und_close org_slash_close org_eq_close org_tilde_close org_plus_close
+  org_lazy_star_body = org_inline_char *( !( org_star_close ) org_inline_char ) org_star_close
+  org_lazy_und_body = org_inline_char *( !( org_und_close ) org_inline_char ) org_und_close
+  org_lazy_slash_body = org_inline_char *( !( org_slash_close ) org_inline_char ) org_slash_close
+  org_lazy_eq_body = org_inline_char *( !( org_eq_close ) org_inline_char ) org_eq_close
+  org_lazy_tilde_body = org_inline_char *( !( org_tilde_close ) org_inline_char ) org_tilde_close
+  org_lazy_plus_body = org_inline_char *( !( org_plus_close ) org_inline_char ) org_plus_close
+  glue org_lazy_star_body org_lazy_und_body org_lazy_slash_body org_lazy_eq_body org_lazy_tilde_body org_lazy_plus_body
+  org_strong = ( org_nw_lead "*" org_lazy_star_body ) as org_markup_strong
+  org_emph = ( org_nw_lead "/" org_lazy_slash_body ) as org_markup_emphasis
+  org_verbatim_eq = ( org_nw_lead "=" org_lazy_eq_body ) as org_string_eq
+  org_verbatim_tilde = ( org_nw_lead "~" org_lazy_tilde_body ) as org_string_tilde
+  org_del_plus = ( org_nw_lead "+" org_lazy_plus_body ) as org_markup_deleted2
+  org_underline = ( org_nw_lead "_" org_lazy_und_body ) as org_markup_emphstrong
+
+  # ---- rules 27-29: dates, macros, footnotes ----
+  org_date = ( "<" ( !( %x0A ) ANY ) *( !( ">" / %x0A ) ANY ) ">" ) as org_literal_date
+  org_preproc = ( "{{{" ( !( %x0A ) ANY ) *( !( "}}}" / %x0A ) ANY ) "}}}" ) as org_preproc_macro
+  org_footnote = ( !< "[" "[fn:" ( !( %x0A ) ANY ) *( !( "]" / %x0A ) ANY ) "]" ) as org_name_tag
+
+  # ---- rules 30-32: links ----
+  org_link1_p1 = ( "[[" ) as org_link_punct1
+  org_link1_scan1 = *( !( "][" / org_dyn_boundary ) ANY )
+  org_link1_attr = ( org_link1_scan1 ) as org_link_attr_name
+  org_link1_p2 = ( "][" ) as org_link_punct2
+  org_link1_scan2 = *( !( "]]" / org_dyn_boundary ) ANY )
+  org_link1_tag = ( org_link1_scan2 ) as org_link_tag_name
+  org_link1_p3 = ( "]]" ) as org_link_punct3
+  org_link_rule = org_link1_p1 org_link1_attr org_link1_p2 org_link1_tag org_link1_p3
+  org_link2_p1 = ( "[[" ) as org_link2_punct1
+  org_link2_scan = *( !( "]]" / org_dyn_boundary ) ANY )
+  org_link2_attr = ( ( !( org_dyn_boundary ) ANY ) org_link2_scan ) as org_link2_attr_name
+  org_link2_p2 = ( "]]" ) as org_link2_punct2
+  org_link2_rule = org_link2_p1 org_link2_attr org_link2_p2
+  org_angle_p1 = ( "<<" ) as org_angle_punct1
+  org_angle_scan = *( !( ">>" / %x0A ) ANY )
+  org_angle_attr = ( ( !( %x0A ) ANY ) org_angle_scan ) as org_angle_attr_name
+  org_angle_p2 = ( ">>" ) as org_angle_punct2
+  org_angle_rule = org_angle_p1 org_angle_attr org_angle_p2
+  glue org_link1_scan1 org_link1_scan2 org_link_rule org_link2_scan org_link2_rule org_angle_scan org_angle_rule
+
+  # ---- rule 33: tables ----
+  org_table_close = ( ( " " / "-" ) "|" org_eol )
+  glue org_table_close
+  org_table_ws = ( *( " " ) ) as org_table_ws_tok
+  org_table_body = ( "|" ( " " / "-" ) *( !( org_table_close ) !( %x0A ) ANY ) org_table_close ) as org_table_string
+  org_table_rule = org_line_start org_table_ws org_table_body
+  glue org_table_rule
+
+  # ---- rules 34-35: plain text ----
+  org_text_run = ( 1*( !( org_special ) ANY ) ) as org_text_run_tok
+  org_text_single = ( org_special ) as org_text_single_tok
+
+  # ---- root token stream ----
+  org_token = org_comment_line / org_h_comment1 / org_h_comment2 / org_h_done1 / org_h_done2 / org_h_todo1 / org_h_todo2 / org_h_title1 / org_h_title2 / org_list_item / org_olist / org_dyn_block / org_comment_block_rule / org_src_block_rule / org_other_block_rule / org_keyword_rule / org_property_rule / org_linebreak / org_dl_construct / org_strong / org_emph / org_verbatim_eq / org_verbatim_tilde / org_del_plus / org_underline / org_date / org_preproc / org_footnote / org_link_rule / org_link2_rule / org_angle_rule / org_table_rule / org_text_run / org_text_single
+
+  document = ( set org_bol = "0" ) *( org_token )
+  glue org_token
+
+  entry main: document
+  test main {
+    accept "* Heading\n** TODO sub :tag:\n- item :: label\n1. ordered\n"
+    accept "#+begin_src sh\necho hi\n#+end_src\n"
+    accept "Text with *bold* and /italic/ and [[https://x][link]].\n"
+    accept "CLOSED: [2025-01-01] done\n"
+    accept ""
+  }
+}

@@ -1,0 +1,104 @@
+# Monte grammar for Semalume.
+# Port of Pygments 2.20.0 MonteLexer (pygments/lexers/monte.py).
+
+grammar Monte version "1.0.0" edition 2 {
+  state mn_esc: string
+  word = ( %p{L} / %p{N} / "_" )
+  wb = ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" )
+  ident_start = ( %x41-5A / %x61-7A / "_" )
+  ident = ( ident_start *( word ) )
+  hexdig = ( %x30-39 / %x41-46 / %x61-66 )
+  ascii_digit = ( %x30-39 )
+
+  # Pygments _escape_pattern
+  mn_escape_pat = ( "\\" ( ( "x" hexdig hexdig ) / ( "u" hexdig hexdig hexdig hexdig ) / ( "U" hexdig hexdig hexdig hexdig hexdig hexdig hexdig hexdig ) / ( %x22 / "'" / "\\" / "b" / "f" / "t" / "n" / "r" ) ) )
+
+  ## ---- root rules ----
+  mn_comment = ( "#" *( !( %x0A ) ANY ) %x0A ) as comment
+
+  mn_doc = ( "/**" *( !( "*/" / %x0A ) ANY ) "*/" ) as string_doc
+
+  mn_var_kw = ( wb "var" !( word ) ) as keyword_decl_var
+  mn_iface_kw = ( wb "interface" !( word ) ) as keyword_decl_iface
+  mn_method_kw = ( wb ( "method" !( word ) / "to" !( word ) ) ) as keyword_method
+  mn_decl_kw = ( wb ( "object" !( word ) / "bind" !( word ) / "def" !( word ) / "fn" !( word ) ) ) as keyword_decl
+  mn_keywords = ( wb ( "implements" !( word ) / "continue" !( word ) / "exports" !( word ) / "extends" !( word ) / "finally" !( word ) / "escape" !( word ) / "guards" !( word ) / "import" !( word ) / "return" !( word ) / "switch" !( word ) / "break" !( word ) / "catch" !( word ) / "match" !( word ) / "while" !( word ) / "else" !( word ) / "exit" !( word ) / "meta" !( word ) / "pass" !( word ) / "when" !( word ) / "for" !( word ) / "try" !( word ) / "via" !( word ) / "as" !( word ) / "if" !( word ) / "in" !( word ) ) ) as keyword
+
+  mn_hex = ( [ "+" / "-" ] "0x" 1*( "_" / ascii_digit / %x61-66 / %x41-46 ) ) as number_hex
+  mn_float = ( [ "+" / "-" ] 1*( "_" / ascii_digit ) "." *( "_" / ascii_digit ) [ ( ( "e" / "E" ) [ "+" / "-" ] 1*( "_" / ascii_digit ) ) ] ) as number_float
+  mn_int = ( [ "+" / "-" ] 1*( "_" / ascii_digit ) ) as number_integer
+
+  mn_operator = ( "**=" / "<<=" / "<=>" / ">>=" / "!=" / "!~" / "%=" / "&=" / "**" / "*=" / "+=" / "-=" / "->" / "/=" / ":=" / "<-" / "<<" / "<=" / "==" / "=>" / "=~" / ">=" / ">>" / "^=" / "|=" / "!" / "%" / "&" / "*" / "+" / "-" / "." / "/" / "<" / ">" / "?" / "^" / "|" / "~" ) as operator
+  mn_opword = ( ident "=" ) as operator_word
+
+  mn_constants = ( wb ( "Infinity" !( word ) / "traceln" !( word ) / "false" !( word ) / "throw" !( word ) / "null" !( word ) / "true" !( word ) / "NaN" !( word ) / "Ref" !( word ) / "M" !( word ) ) ) as keyword_pseudo
+  mn_guards = ( wb ( "SubrangeGuard" !( word ) / "Transparent" !( word ) / "DeepFrozen" !( word ) / "Selfless" !( word ) / "Binding" !( word ) / "Double" !( word ) / "NullOk" !( word ) / "Bytes" !( word ) / "Empty" !( word ) / "Bool" !( word ) / "Char" !( word ) / "List" !( word ) / "Near" !( word ) / "Same" !( word ) / "Void" !( word ) / "Any" !( word ) / "Int" !( word ) / "Map" !( word ) / "Set" !( word ) / "Str" !( word ) ) ) as keyword_type
+  mn_safescope = ( wb ( "simple__quasiParser" !( word ) / "_makeOrderedSpace" !( word ) / "_makeProtocolDesc" !( word ) / "_makeMessageDesc" !( word ) / "_accumulateList" !( word ) / "_makeSourceSpan" !( word ) / "_accumulateMap" !( word ) / "_makeFinalSlot" !( word ) / "_makeParamDesc" !( word ) / "_makeVerbFacet" !( word ) / "_slotToBinding" !( word ) / "b__quasiParser" !( word ) / "m__quasiParser" !( word ) / "_quasiMatcher" !( word ) / "_switchFailed" !( word ) / "makeBrandPair" !( word ) / "_booleanFlow" !( word ) / "_iterForever" !( word ) / "_makeVarSlot" !( word ) / "_validateFor" !( word ) / "makeLazySlot" !( word ) / "_makeDouble" !( word ) / "_makeString" !( word ) / "_mapExtract" !( word ) / "_auditedBy" !( word ) / "_equalizer" !( word ) / "_makeBytes" !( word ) / "_matchSame" !( word ) / "_splitList" !( word ) / "_comparer" !( word ) / "_makeList" !( word ) / "_suchThat" !( word ) / "safeScope" !( word ) / "_makeInt" !( word ) / "_makeMap" !( word ) / "import" !( word ) / "_bind" !( word ) / "_loop" !( word ) / "eval" !( word ) ) ) as name_builtin
+
+  mn_ident = ( ident ) as name
+  mn_punct = ( "(" / ")" / "{" / "}" / "[" / "]" / ":" / "," ) as punctuation
+  mn_ws_spaces = ( 1*( " " ) ) as ws_spaces
+  mn_eq_error = ( "=" ) as error_eq
+
+  ## ---- char state ----
+  mn_char_end_err = ( !( "'" / %x0A ) ANY ) as error_char_end
+  mn_char_end_quote = ( "'" ) as string_char_close
+  mn_char_end_stop = &( %x0A / !( ANY ) )
+  mn_char_end_region = *( mn_char_end_err ) ( mn_char_end_quote / mn_char_end_stop )
+  mn_char_region = ( "'" as error_char_open ( set mn_esc = "1" ) ) / ( ( mn_escape_pat ) as string_escape_char mn_char_end_region ) / ( ( !( "'" / %x0A ) ANY ) as string_char mn_char_end_region ) / &( %x0A / !( ANY ) )
+  mn_char_step = ( "'" as string_double_open mn_char_region )
+
+  ## ---- string state ----
+  mn_string_stay = ( mn_escape_pat as string_escape_dq ) / ( %x0A as string_double_nl ) / ( !( %x22 / %x0A ) ANY as string_double_text )
+  mn_string_close = ( %x22 as string_double_close ( set mn_esc = "1" ) )
+  mn_string_region = *( mn_string_stay ) [ mn_string_close ]
+  mn_dq_step = ( %x22 as string_double_open mn_string_region )
+
+  ## ---- ql state ----
+  mn_qlnest_err = ( !( %x0A ) !( "}" ) ANY ) as error_qlnest
+  mn_qlnest_close = ( "}" ) as string_interpol_close
+  mn_qlnest_region = *( !( eq mn_esc = "1" ) !( "}" ) ( mn_root_rule / mn_qlnest_err ) ) [ !( eq mn_esc = "1" ) mn_qlnest_close ]
+  mn_ql_escape_dollar = ( "$" mn_escape_pat ) as string_escape_ql
+  mn_ql_dollardollar = ( "$$" ) as string_escape_ql2
+  mn_ql_atat = ( "@@" ) as string_escape_ql3
+  mn_ql_interp_dollar = ( "${" as string_interpol_open_dollar mn_qlnest_region )
+  mn_ql_interp_at = ( "@{" as string_interpol_open_at mn_qlnest_region )
+  mn_ql_name_dollar = ( "$" ident ) as name_ql_dollar
+  mn_ql_name_at = ( "@" ident ) as name_ql_at
+  mn_ql_text = ( !( %x0A / "`" ) ANY ) as string_backtick_text
+  mn_ql_stay = mn_ql_escape_dollar / mn_ql_dollardollar / mn_ql_atat / mn_ql_interp_dollar / mn_ql_interp_at / mn_ql_name_dollar / mn_ql_name_at / mn_ql_text
+  mn_ql_close = ( "`" as string_backtick_close ( set mn_esc = "1" ) )
+  mn_ql_region = *( !( eq mn_esc = "1" ) mn_ql_stay ) [ !( eq mn_esc = "1" ) mn_ql_close ]
+  mn_ql_step = ( "`" as string_backtick_open mn_ql_region )
+
+  ## ---- root rule order ----
+  mn_root_rule = mn_comment / mn_doc / mn_var_step / mn_iface_step / mn_method_step / mn_decl_kw / mn_keywords / mn_hex / mn_float / mn_int / mn_char_step / mn_dq_step / mn_ql_step / mn_operator / mn_opword / mn_constants / mn_guards / mn_safescope / mn_ident / mn_punct / mn_ws_spaces / mn_eq_error
+
+  ## ---- var / interface / method states (include root, ident pops) ----
+  mn_state_err = ( !( %x0A ) ANY ) as error_state
+  mn_state_stop = &( %x0A / !( ANY ) )
+  mn_nl_ws = ( %x0A ) as ws_nl
+
+  mn_var_stay = !( eq mn_esc = "1" ) !( ident_start ) !( %x0A ) ( mn_ws_spaces / mn_root_rule / mn_state_err )
+  mn_var_region = *( mn_var_stay ) ( ( eq mn_esc = "1" ) / ( ident ) as name_variable / mn_nl_ws / mn_state_stop )
+  mn_var_step = mn_var_kw mn_var_region
+
+  mn_iface_stay = !( eq mn_esc = "1" ) !( ident_start ) !( %x0A ) ( mn_ws_spaces / mn_root_rule / mn_state_err )
+  mn_iface_region = *( mn_iface_stay ) ( ( eq mn_esc = "1" ) / ( ident ) as name_class / mn_nl_ws / mn_state_stop )
+  mn_iface_step = mn_iface_kw mn_iface_region
+
+  mn_method_stay = !( eq mn_esc = "1" ) !( ident_start ) !( %x0A ) ( mn_ws_spaces / mn_root_rule / mn_state_err )
+  mn_method_region = *( mn_method_stay ) ( ( eq mn_esc = "1" ) / ( ident ) as name_function / mn_nl_ws / mn_state_stop )
+  mn_method_step = mn_method_kw mn_method_region
+
+  mn_top_step = mn_root_rule [ ( set mn_esc = "0" ) ] / mn_nl_ws / mn_state_err
+  document = ( set mn_esc = "0" ) *( mn_top_step )
+
+  entry main: document
+  test main {
+    accept "def foo(x) :Int { return x + 1 }\n"
+    accept "var x := 1 + 2.5\ninterface Bar {}\nmethod baz() { \"hi\" }\n"
+    accept "# comment\n/** doc */\n`hello $name ${x} @y`\n"
+    accept ""
+  }
+}

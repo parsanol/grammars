@@ -1,0 +1,168 @@
+# Rust programming language grammar for Semalume.
+# Port of Rouge::Lexers::Rust (Rouge 5.1.0).
+# Rouge's state machine is modelled as recursive regions: the document root,
+# the doc-comment bol state, the attribute state, macro/macro_rules bodies,
+# nested block comments, and the string state.
+grammar Rust version "1.0.0" edition 2 {
+
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_char = ( %p{L} / %p{M} / %p{Nl} / %p{Nd} / %p{Pc} / %x200C / %x200D )
+  xid_start_char = ( %p{L} / %p{Nl} )
+  xid_cont = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+  ident = ( ( xid_start_char / "_" ) *( xid_cont ) )
+
+  # ---- escapes ----
+  escape_simple = ( "n" / "r" / "t" / %x27 / %x22 / %x5C / "0" )
+  u_group = ( hex_digit *( "_" ) )
+  u_braced = ( "u{" 1*6( u_group ) "}" )
+  escape_seq = ( %x5C ( escape_simple / ( "x" hex_digit hex_digit ) / u_braced ) )
+
+  # ---- strings ----
+  string_open_token = ( [ "b" ] %x22 ) as string_open_token_tok
+  string_close_token = ( %x22 ) as string_close_token_tok
+  string_escape_token = ( escape_seq ) as string_escape_token_tok
+  string_cont_token = ( %x5C %x0A *( %x20 / %x09 / %x0D / %x0A ) ) as string_cont_token_tok
+  string_chunk_token = ( 1*( !( %x22 / %x5C ) ANY ) ) as string_chunk_token_tok
+  string_bad_backslash_token = ( %x5C ) as string_bad_backslash_token_tok
+  string_dq = string_open_token *( string_escape_token / string_cont_token / string_chunk_token / string_bad_backslash_token ) [ string_close_token ]
+
+  raw_0 = ( [ "b" ] "r" %x22 *( !( %x22 ) ANY ) %x22 )
+    raw_1 = ( [ "b" ] "r" "#" %x22 *( !( %x22 "#"  ) ANY ) %x22 "#" )
+  raw_2 = ( [ "b" ] "r" "#" "#" %x22 *( !( %x22 "#" "#"  ) ANY ) %x22 "#" "#" )
+  raw_3 = ( [ "b" ] "r" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" )
+  raw_4 = ( [ "b" ] "r" "#" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" "#" )
+  raw_5 = ( [ "b" ] "r" "#" "#" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" "#" "#" )
+  raw_6 = ( [ "b" ] "r" "#" "#" "#" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#" "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" "#" "#" "#" )
+  raw_7 = ( [ "b" ] "r" "#" "#" "#" "#" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#" "#" "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" "#" "#" "#" "#" )
+  raw_8 = ( [ "b" ] "r" "#" "#" "#" "#" "#" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#" "#" "#" "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" "#" "#" "#" "#" "#" )
+  raw_9 = ( [ "b" ] "r" "#" "#" "#" "#" "#" "#" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" )
+  raw_10 = ( [ "b" ] "r" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" )
+  raw_11 = ( [ "b" ] "r" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" )
+  raw_12 = ( [ "b" ] "r" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" )
+  raw_13 = ( [ "b" ] "r" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" )
+  raw_14 = ( [ "b" ] "r" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" )
+  raw_15 = ( [ "b" ] "r" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" )
+  raw_16 = ( [ "b" ] "r" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" %x22 *( !( %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#"  ) ANY ) %x22 "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" "#" )
+  raw_string_token = ( raw_0 / raw_1 / raw_2 / raw_3 / raw_4 / raw_5 / raw_6 / raw_7 / raw_8 / raw_9 / raw_10 / raw_11 / raw_12 / raw_13 / raw_14 / raw_15 / raw_16 ) as raw_string_token_tok
+
+  # ---- character and byte literals ----
+  char_lit_token = ( [ "b" ] %x27 ( escape_seq / ( !( %x5C ) ANY ) ) %x27 ) as char_lit_token_tok
+
+  # ---- numbers ----
+  digits_us = ( digit *( digit / "_" ) )
+  dot_part = ( "." digit *( digit / "_" ) )
+  exp_part = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit / "_" ) )
+  float_part = ( "f32" / "f64" )
+  float_tail = ( dot_part [ exp_part ] [ float_part ] / [ dot_part ] exp_part [ float_part ] / [ dot_part ] [ exp_part ] float_part / "." !( "." / "_" / xid_start_char ) )
+  float_num_token = ( digits_us float_tail ) as float_num_token_tok
+  int_part = ( ( "0b" 1*( %x30 / %x31 / "_" ) ) / ( "0x" 1*( hex_digit / "_" ) ) / ( "0o" 1*( %x30-37 / "_" ) ) / digits_us )
+  size_part = ( "8" / "16" / "32" / "64" / "128" / "size" )
+  int_suffix = ( ( "u" [ size_part ] ) / ( "i" size_part ) )
+  int_num_token = ( int_part [ int_suffix ] ) as int_num_token_tok
+
+  # ---- keyword, constant, builtin tables ----
+  keyword_core = ( ( ( "abstract" !( word_char ) ) / ( "async" !( word_char ) ) / ( "await" !( word_char ) ) / ( "as" !( word_char ) ) ) / ( ( "become" !( word_char ) ) / ( "break" !( word_char ) ) / ( "box" !( word_char ) ) ) / ( ( "continue" !( word_char ) ) / ( "const" !( word_char ) ) / ( "crate" !( word_char ) ) ) / ( ( "dyn" !( word_char ) ) / ( "do" !( word_char ) ) ) / ( ( "extern" !( word_char ) ) / ( "else" !( word_char ) ) / ( "enum" !( word_char ) ) ) / ( ( "false" !( word_char ) ) / ( "final" !( word_char ) ) / ( "for" !( word_char ) ) / ( "fn" !( word_char ) ) ) / ( ( "impl" !( word_char ) ) / ( "if" !( word_char ) ) / ( "in" !( word_char ) ) ) / ( ( "loop" !( word_char ) ) / ( "let" !( word_char ) ) / ( "log" !( word_char ) ) ) / ( ( "macro" !( word_char ) ) / ( "match" !( word_char ) ) / ( "move" !( word_char ) ) / ( "mod" !( word_char ) ) / ( "mut" !( word_char ) ) ) / ( ( "override" !( word_char ) ) ) / ( ( "priv" !( word_char ) ) / ( "pub" !( word_char ) ) ) / ( ( "return" !( word_char ) ) / ( "ref" !( word_char ) ) ) / ( ( "static" !( word_char ) ) / ( "struct" !( word_char ) ) / ( "super" !( word_char ) ) / ( "Self" !( word_char ) ) / ( "self" !( word_char ) ) ) / ( ( "typeof" !( word_char ) ) / ( "trait" !( word_char ) ) / ( "true" !( word_char ) ) / ( "type" !( word_char ) ) / ( "try" !( word_char ) ) ) / ( ( "unsized" !( word_char ) ) / ( "unsafe" !( word_char ) ) / ( "union" !( word_char ) ) / ( "use" !( word_char ) ) ) / ( ( "virtual" !( word_char ) ) ) / ( ( "where" !( word_char ) ) / ( "while" !( word_char ) ) ) / ( ( "yield" !( word_char ) ) ) )
+  keyword_token = ( !< WORD keyword_core ) as keyword_token_tok
+  literal_const_core = ( ( "true" !( word_char ) ) / ( "false" !( word_char ) ) )
+  literal_const_token = ( !< WORD literal_const_core ) as literal_const_token_tok
+  builtin_core = ( ( ( "AsMut" !( xid_cont ) ) / ( "AsRef" !( xid_cont ) ) / ( "Add" !( xid_cont ) ) / ( "Arc" !( xid_cont ) ) ) / ( ( "BitAnd" !( xid_cont ) ) / ( "BitXor" !( xid_cont ) ) / ( "BitOr" !( xid_cont ) ) / ( "bool" !( xid_cont ) ) / ( "Box" !( xid_cont ) ) ) / ( ( "c_ulonglong" !( xid_cont ) ) / ( "c_longlong" !( xid_cont ) ) / ( "c_double" !( xid_cont ) ) / ( "c_ushort" !( xid_cont ) ) / ( "c_float" !( xid_cont ) ) / ( "c_schar" !( xid_cont ) ) / ( "c_short" !( xid_cont ) ) / ( "c_uchar" !( xid_cont ) ) / ( "c_ulong" !( xid_cont ) ) / ( "clock_t" !( xid_cont ) ) / ( "c_char" !( xid_cont ) ) / ( "c_long" !( xid_cont ) ) / ( "c_uint" !( xid_cont ) ) / ( "c_void" !( xid_cont ) ) / ( "Clone" !( xid_cont ) ) / ( "c_int" !( xid_cont ) ) / ( "Copy" !( xid_cont ) ) / ( "char" !( xid_cont ) ) ) / ( ( "DoubleEndedIterator" !( xid_cont ) ) / ( "Default" !( xid_cont ) ) / ( "dirent" !( xid_cont ) ) / ( "dev_t" !( xid_cont ) ) / ( "Drop" !( xid_cont ) ) / ( "drop" !( xid_cont ) ) / ( "DIR" !( xid_cont ) ) / ( "Div" !( xid_cont ) ) ) / ( ( "ExactSizeIterator" !( xid_cont ) ) / ( "Extend" !( xid_cont ) ) / ( "Err" !( xid_cont ) ) / ( "Eq" !( xid_cont ) ) ) / ( ( "FromIterator" !( xid_cont ) ) / ( "FnOnce" !( xid_cont ) ) / ( "fpos_t" !( xid_cont ) ) / ( "FnMut" !( xid_cont ) ) / ( "float" !( xid_cont ) ) / ( "FILE" !( xid_cont ) ) / ( "From" !( xid_cont ) ) / ( "f32" !( xid_cont ) ) / ( "f64" !( xid_cont ) ) / ( "Fn" !( xid_cont ) ) ) / ( ( "IntoIterator" !( xid_cont ) ) / ( "Iterator" !( xid_cont ) ) / ( "intptr_t" !( xid_cont ) ) / ( "Index" !( xid_cont ) ) / ( "ino_t" !( xid_cont ) ) / ( "isize" !( xid_cont ) ) / ( "Into" !( xid_cont ) ) / ( "i128" !( xid_cont ) ) / ( "i16" !( xid_cont ) ) / ( "i32" !( xid_cont ) ) / ( "i64" !( xid_cont ) ) / ( "int" !( xid_cont ) ) / ( "i8" !( xid_cont ) ) ) / ( ( "mode_t" !( xid_cont ) ) / ( "Mul" !( xid_cont ) ) ) / ( ( "None" !( xid_cont ) ) / ( "Neg" !( xid_cont ) ) ) / ( ( "Option" !( xid_cont ) ) / ( "Owned" !( xid_cont ) ) / ( "off_t" !( xid_cont ) ) / ( "Ord" !( xid_cont ) ) / ( "Ok" !( xid_cont ) ) ) / ( ( "PartialOrd" !( xid_cont ) ) / ( "PartialEq" !( xid_cont ) ) / ( "ptrdiff_t" !( xid_cont ) ) / ( "pid_t" !( xid_cont ) ) / ( "Pin" !( xid_cont ) ) ) / ( ( "Result" !( xid_cont ) ) / ( "Rc" !( xid_cont ) ) ) / ( ( "ssize_t" !( xid_cont ) ) / ( "String" !( xid_cont ) ) / ( "size_t" !( xid_cont ) ) / ( "Sized" !( xid_cont ) ) / ( "Send" !( xid_cont ) ) / ( "Some" !( xid_cont ) ) / ( "Sync" !( xid_cont ) ) / ( "Shl" !( xid_cont ) ) / ( "Shr" !( xid_cont ) ) / ( "Sub" !( xid_cont ) ) / ( "str" !( xid_cont ) ) ) / ( ( "ToString" !( xid_cont ) ) / ( "ToOwned" !( xid_cont ) ) / ( "TryFrom" !( xid_cont ) ) / ( "TryInto" !( xid_cont ) ) / ( "time_t" !( xid_cont ) ) ) / ( ( "uintptr_t" !( xid_cont ) ) / ( "Unpin" !( xid_cont ) ) / ( "usize" !( xid_cont ) ) / ( "u128" !( xid_cont ) ) / ( "uint" !( xid_cont ) ) / ( "u16" !( xid_cont ) ) / ( "u32" !( xid_cont ) ) / ( "u64" !( xid_cont ) ) / ( "u8" !( xid_cont ) ) ) / ( ( "Vec" !( xid_cont ) ) ) )
+  builtin_name_token = ( builtin_core ) as builtin_name_token_tok
+  ident_name_token = ( ident ) as ident_name_token_tok
+
+  # ---- comments ----
+  comment_slash4_token = ( "////" *( !( %x0A ) ANY ) ) as comment_slash4_token_tok
+  comment_doc_line_token = ( "//" ( "/" / "!" ) *( !( %x0A ) ANY ) ) as comment_doc_line_token_tok
+  comment_simple_line_token = ( "//" *( !( %x0A ) ANY ) ) as comment_simple_line_token_tok
+  comment_self_block_token = ( "/***/" / "/**/" ) as comment_self_block_token_tok
+  comment_stars_block_token = ( ( "/***" *( "*" ) ) comment_nested_body [ "*/" ] ) as comment_stars_block_token_tok
+  comment_doc_block_token = ( ( "/**" / "/*!" ) comment_nested_body [ "*/" ] ) as comment_doc_block_token_tok
+  comment_plain_block_token = ( "/*" comment_nested_body [ "*/" ] ) as comment_plain_block_token_tok
+  comment_nested_open = ( "/*" comment_nested_body [ "*/" ] )
+  comment_nested_body = *( comment_nested_open / ( !( "*/" / "/*" ) ANY ) )
+  bol_special_token = ( "#" ws_char *( !( %x0A ) ANY ) ) as bol_special_token_tok
+
+  # ---- whitespace and bo- line state ----
+  ws_token = ( 1*( ws_char ) ) as ws_token_tok
+  newline_token = ( %x0A ) as newline_token_tok
+  bol_item = ( ws_token / comment_slash4_token / comment_doc_line_token / comment_simple_line_token / comment_self_block_token / comment_stars_block_token / comment_doc_block_token / comment_plain_block_token / bol_special_token )
+  bol_region = *( bol_item )
+  root_newline = newline_token bol_region
+
+  # ---- attribute state ----
+  attr_open_token = ( "#" [ "!" ] "[" ) as attr_open_token_tok
+  attr_close_token = ( "]" ) as attr_close_token_tok
+  attr_punct_token = ( %x28 / %x2C / %x29 / %x3D / %x3A ) as attr_punct_token_tok
+  attr_ident_token = ( ident ) as attr_ident_token_tok
+  attr_error_token = ( !( "]" ) ANY ) as attr_error_token_tok
+  attribute_item = ( ws_token / comment_slash4_token / comment_doc_line_token / comment_simple_line_token / comment_self_block_token / comment_stars_block_token / comment_doc_block_token / comment_plain_block_token / literal_const_token / char_lit_token / string_dq / raw_string_token / float_num_token / int_num_token / attr_punct_token / attr_ident_token / attr_error_token )
+  attribute_region = *( attribute_item ) [ attr_close_token ]
+  root_attribute = attr_open_token attribute_region
+
+  # ---- punctuation, operators, arrows ----
+  punctuation_token = ( %x28 / %x29 / %x5B / %x5D / %x7B / %x7D / %x7C / %x2C / %x3A / %x3B ) as punctuation_token_tok
+  macro_punct_token = ( %x5D / %x7D / %x29 / %x7C / %x2C / %x3A / %x3B ) as macro_punct_token_tok
+  operator_token = ( ( "..." / ".." ) / ( %x2A / %x2F / %x21 / %x40 / %x7E / %x26 / %x2B / %x25 / %x5E / %x3C / %x3E / %x3D / %x3F / %x2D ) ) as operator_token_tok
+  arrow_fat_token = ( "=>" / "->" ) as arrow_fat_token_tok
+  arrow_bidi_token = ( "<->" ) as arrow_bidi_token_tok
+
+  # ---- dot-driven names ----
+  function_name_token = ( [ "." *( ws_char ) ] ident &( *( ws_char ) %x28 ) ) as function_name_token_tok
+  dot_await_token = ( "." *( ws_char ) "await" !( word_char ) ) as dot_await_token_tok
+  dot_property_token = ( "." *( ws_char ) ident ) as dot_property_token_tok
+  dot_number_token = ( "." *( ws_char ) 1*( digit ) ) as dot_number_token_tok
+  namespace_name_token = ( ident ) as namespace_name_token_tok
+  namespace_colon_token = ( "::" ) as namespace_colon_token_tok
+  namespace_item = namespace_name_token namespace_colon_token
+
+  # ---- macro and macro_rules ----
+  macro_rules_token = ( !< WORD "macro_rules!" ) as macro_rules_token_tok
+  macro_id_token = ( ident "!" ) as macro_id_token_tok
+  macro_bracket_open_token = ( "[" ) as macro_bracket_open_token_tok
+  macro_bracket_close_token = ( "]" ) as macro_bracket_close_token_tok
+  macro_paren_open_token = ( "(" ) as macro_paren_open_token_tok
+  macro_paren_close_token = ( ")" ) as macro_paren_close_token_tok
+  macro_brace_open_token = ( "{" ) as macro_brace_open_token_tok
+  macro_brace_close_token = ( "}" ) as macro_brace_close_token_tok
+
+  macro_common_token = ( literal_const_token / char_lit_token / string_dq / raw_string_token / float_num_token / int_num_token / macro_id_token / root_newline / ws_token / comment_slash4_token / comment_doc_line_token / comment_simple_line_token / comment_self_block_token / comment_stars_block_token / comment_doc_block_token / comment_plain_block_token / root_attribute / keyword_token / arrow_fat_token / arrow_bidi_token / macro_punct_token / operator_token / function_name_token / dot_await_token / dot_property_token / dot_number_token / namespace_item / static_lifetime_token / lifetime_token / builtin_name_token / ident_name_token / macro_text_token )
+  macro_text_token = ( !( %x0A / %x5B / %x28 / %x7B ) ANY ) as macro_text_token_tok
+  macro_open_any_token = ( macro_bracket_open_token / macro_paren_open_token / macro_brace_open_token )
+  macro_token = ( macro_group / macro_open_any_token / macro_common_token )
+  macro_group = ( macro_group_bracket / macro_group_paren / macro_group_brace )
+  macro_group_bracket = macro_bracket_open_token *( !( "]" ) macro_token ) macro_bracket_close_token
+  macro_group_paren = macro_paren_open_token *( !( ")" ) macro_token ) macro_paren_close_token
+  macro_group_brace = macro_brace_open_token *( !( "}" ) macro_token ) macro_brace_close_token
+  macro_region = ( *( macro_common_token ) macro_group / *( macro_common_token ) macro_open_any_token *( macro_token ) / *( macro_common_token ) )
+  root_macro = macro_id_token macro_region
+
+  dollar_var_token = ( "$" ident [ ( ":" ident ) ] ) as dollar_var_token_tok
+  dollar_token = ( "$" ) as dollar_token_tok
+  mr_common_token = ( dollar_var_token / dollar_token / macro_common_token )
+  mr_token = ( mr_group / macro_open_any_token / mr_common_token )
+  mr_group = ( mr_group_bracket / mr_group_paren / mr_group_brace )
+  mr_group_bracket = macro_bracket_open_token *( !( "]" ) mr_token ) macro_bracket_close_token
+  mr_group_paren = macro_paren_open_token *( !( ")" ) mr_token ) macro_paren_close_token
+  mr_group_brace = macro_brace_open_token *( !( "}" ) mr_token ) macro_brace_close_token
+  macro_rules_region = ( *( mr_common_token ) mr_group / *( mr_common_token ) macro_open_any_token *( mr_token ) / *( mr_common_token ) )
+  root_macro_rules = macro_rules_token macro_rules_region
+
+  # ---- lifetimes ----
+  static_lifetime_token = ( %x27 "static" !( word_char ) ) as static_lifetime_token_tok
+  lifetime_token = ( %x27 ident ) as lifetime_token_tok
+
+  # ---- root state ----
+  root_error_token = ( ANY ) as root_error_token_tok
+  root_token = ( root_newline / ws_token / comment_slash4_token / comment_doc_line_token / comment_simple_line_token / comment_self_block_token / comment_stars_block_token / comment_doc_block_token / comment_plain_block_token / root_attribute / keyword_token / literal_const_token / char_lit_token / string_dq / raw_string_token / float_num_token / int_num_token / arrow_fat_token / arrow_bidi_token / punctuation_token / operator_token / function_name_token / dot_await_token / dot_property_token / dot_number_token / namespace_item / root_macro_rules / root_macro / static_lifetime_token / lifetime_token / builtin_name_token / ident_name_token / root_error_token )
+  document = bol_region *( root_token )
+
+  entry main: document
+  test main {
+    accept "fn main() {\n    let x: i32 = 42;\n    println!(\"hi {}\", x);\n}\n"
+    accept "/// doc comment\n//! inner\n/* block /* nested */ */\n#[derive(Debug)]\nstruct Foo;\n"
+    accept "macro_rules! m { ($x:expr) => { $x }; }\nlet v = vec![1, 2, 3];\n"
+    accept ""
+  }
+}

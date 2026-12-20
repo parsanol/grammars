@@ -1,0 +1,398 @@
+# ERB grammar for Semalume.
+# Port of Pygments 2.20.0 ErbLexer (pygments/lexers/templates.py).
+# ErbLexer splits template text on the ERB delimiter regex and lexes the
+# non-delimiter chunks with Pygments' RubyLexer.  The split/state machine is
+# modeled as declarative regions; the Ruby chunks are tokenized by an inlined
+# Pygments RubyLexer subset (pygments/lexers/ruby.py).  Heredoc callbacks,
+# multiline-regex lookbehind rules and arbitrary-delimiter percent-literal
+# callbacks are not modeled (documented in the manifest deviations).
+
+grammar ErbPygments version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  rb_id_start = ( %x41-5A / %x61-7A / "_" )
+  rb_ident = ( rb_id_start *( word ) )
+  rb_word = word
+  digit = %x30-39
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  rb_nd = %p{Nd}
+
+  state erb_mode: string
+  zero_ok = &( ANY / !( ANY ) )
+  never_ok = ( !( ANY ) ANY )
+
+  # ---- ERB delimiter recognition (Python _block_re, ordered alternation) ----
+  erb_line_start = ( !< ANY / &< %x0A )
+  erb_not_pct = ( !( "%" ) ANY )
+  erb_d_esc_open = ( "<%%" )
+  erb_d_esc_close = ( "%%>" )
+  erb_d_code_eq = ( "<%=" )
+  erb_d_code_hash = ( "<%#" )
+  erb_d_code_dash = ( "<%-" )
+  erb_d_code = ( "<%" )
+  erb_d_close_dash = ( "-%>" )
+  erb_d_close = ( "%>" )
+  erb_d_line = ( erb_line_start "%" erb_not_pct *( !( %x0A ) ANY ) )
+  erb_delim_span = erb_d_esc_open / erb_d_esc_close / erb_d_code_eq / erb_d_code_hash / erb_d_code_dash / erb_d_code / erb_d_close_dash / erb_d_close / erb_d_line
+
+  # boundary predicate: code chunks stop at a delimiter, line chunks at EOL
+  erb_line_end_span = ( %x0A / !( ANY ) )
+  rb_end = switch erb_mode { "l" -> erb_line_end_span _ -> erb_delim_span }
+  rb_b = !( rb_end )
+
+  # ---- outer ERB structure ----
+  erb_text_other = ( 1*( !( erb_delim_span ) ANY ) ) as erb_text_other
+  erb_esc_open_tok = ( "<%%" ) as erb_esc_open_tok
+  erb_esc_close_tok = ( "%%>" ) as erb_esc_close_tok
+  erb_open_eq_tok = ( "<%=" ) as erb_open_eq_tok
+  erb_open_dash_tok = ( "<%-" ) as erb_open_dash_tok
+  erb_open_plain_tok = ( "<%" ) as erb_open_plain_tok
+  erb_open_hash_tok = ( "<%#" ) as erb_open_hash_tok
+  erb_s2_close_tok = ( ( "-%>" / "%>" ) ) as erb_s2_close_tok
+  erb_s2_other_tok = ( erb_delim_span ) as erb_s2_other_tok
+  erb_close_dash_tok = ( "-" "%>" ) as erb_close_dash_tok
+  erb_close_plain_tok = ( "%>" ) as erb_close_plain_tok
+  erb_comment_body = ( ( 1*( !( erb_delim_span ) ANY ) ) ) as erb_comment_body
+  erb_line_pct_tok = ( "%" ) as erb_line_pct_tok
+  rb_line_nl_first = ( %x0A ) as rb_line_nl_first
+  erb_state2_tok = erb_s2_close_tok / erb_s2_other_tok
+
+  # ---- Ruby chunk regions (bounded by rb_end) ----
+  erb_ruby_items = *( rb_b rb_item )
+  erb_ruby_data = [ rb_hashbang_tok ] erb_ruby_items
+  erb_h_code_eq = erb_open_eq_tok ( set erb_mode = "c" ) erb_ruby_data [ erb_state2_tok ]
+  erb_h_code_dash = erb_open_dash_tok ( set erb_mode = "c" ) erb_ruby_data [ erb_state2_tok ]
+  erb_h_code_plain = erb_open_plain_tok ( set erb_mode = "c" ) erb_ruby_data [ erb_state2_tok ]
+  erb_h_comment = erb_open_hash_tok [ erb_comment_body ] [ erb_state2_tok ]
+  erb_h_esc_open = erb_esc_open_tok
+  erb_h_esc_close = erb_esc_close_tok
+  erb_h_close_dash = erb_close_dash_tok
+  erb_h_close = erb_close_plain_tok
+  erb_line_body = ( rb_line_nl_first erb_ruby_items ) / erb_ruby_data
+  erb_h_line = erb_line_start erb_line_pct_tok &( erb_not_pct ) ( set erb_mode = "l" ) erb_line_body ( set erb_mode = "c" )
+  erb_handle = erb_h_esc_open / erb_h_esc_close / erb_h_code_eq / erb_h_comment / erb_h_code_dash / erb_h_code_plain / erb_h_close_dash / erb_h_close / erb_h_line
+  document = *( erb_text_other / erb_handle )
+
+  rb_keyword_alts = ( "BEGIN" !( rb_word ) ) / ( "END" !( rb_word ) ) / ( "alias" !( rb_word ) ) / ( "begin" !( rb_word ) ) / ( "break" !( rb_word ) ) / ( "case" !( rb_word ) ) / ( "defined?" &( rb_word ) ) / ( "do" !( rb_word ) ) / ( "else" !( rb_word ) ) / ( "elsif" !( rb_word ) ) / ( "end" !( rb_word ) ) / ( "ensure" !( rb_word ) ) / ( "for" !( rb_word ) ) / ( "if" !( rb_word ) ) / ( "in" !( rb_word ) ) / ( "next" !( rb_word ) ) / ( "redo" !( rb_word ) ) / ( "rescue" !( rb_word ) ) / ( "raise" !( rb_word ) ) / ( "retry" !( rb_word ) ) / ( "return" !( rb_word ) ) / ( "super" !( rb_word ) ) / ( "then" !( rb_word ) ) / ( "undef" !( rb_word ) ) / ( "unless" !( rb_word ) ) / ( "until" !( rb_word ) ) / ( "when" !( rb_word ) ) / ( "while" !( rb_word ) ) / ( "yield" !( rb_word ) )
+  rb_keyword_tok = ( rb_keyword_alts ) as rb_keyword_tok
+  rb_pseudo_alts = ( "initialize" !( rb_word ) ) / ( "new" !( rb_word ) ) / ( "loop" !( rb_word ) ) / ( "include" !( rb_word ) ) / ( "extend" !( rb_word ) ) / ( "raise" !( rb_word ) ) / ( "attr_reader" !( rb_word ) ) / ( "attr_writer" !( rb_word ) ) / ( "attr_accessor" !( rb_word ) ) / ( "attr" !( rb_word ) ) / ( "catch" !( rb_word ) ) / ( "throw" !( rb_word ) ) / ( "private" !( rb_word ) ) / ( "module_function" !( rb_word ) ) / ( "public" !( rb_word ) ) / ( "protected" !( rb_word ) ) / ( "true" !( rb_word ) ) / ( "false" !( rb_word ) ) / ( "nil" !( rb_word ) )
+  rb_pseudo_keyword_tok = ( rb_pseudo_alts ) as rb_pseudo_keyword_tok
+  rb_operator_word_alts = ( "not" !( rb_word ) ) / ( "and" !( rb_word ) ) / ( "or" !( rb_word ) )
+  rb_operator_word_tok = ( rb_operator_word_alts ) as rb_operator_word_tok
+  rb_builtin_q_alts = ( "autoload" ) / ( "block_given" ) / ( "const_defined" ) / ( "eql" ) / ( "equal" ) / ( "frozen" ) / ( "include" ) / ( "instance_of" ) / ( "is_a" ) / ( "iterator" ) / ( "kind_of" ) / ( "method_defined" ) / ( "nil" ) / ( "private_method_defined" ) / ( "protected_method_defined" ) / ( "public_method_defined" ) / ( "respond_to" ) / ( "tainted" )
+  rb_builtin_q_tok = ( ( rb_builtin_q_alts "?" ) ) as rb_builtin_q_tok
+  rb_builtin_bang_alts = ( "chomp" ) / ( "chop" ) / ( "exit" ) / ( "gsub" ) / ( "sub" )
+  rb_builtin_bang_tok = ( ( rb_builtin_bang_alts "!" ) ) as rb_builtin_bang_tok
+  rb_builtin_big_alts = ( "Array" !( rb_word ) ) / ( "Float" !( rb_word ) ) / ( "Integer" !( rb_word ) ) / ( "String" !( rb_word ) ) / ( "__id__" !( rb_word ) ) / ( "__send__" !( rb_word ) ) / ( "abort" !( rb_word ) ) / ( "ancestors" !( rb_word ) ) / ( "at_exit" !( rb_word ) ) / ( "autoload" !( rb_word ) ) / ( "binding" !( rb_word ) ) / ( "callcc" !( rb_word ) ) / ( "caller" !( rb_word ) ) / ( "catch" !( rb_word ) ) / ( "chomp" !( rb_word ) ) / ( "chop" !( rb_word ) ) / ( "class_eval" !( rb_word ) ) / ( "class_variables" !( rb_word ) ) / ( "clone" !( rb_word ) ) / ( "const_defined?" &( rb_word ) ) / ( "const_get" !( rb_word ) ) / ( "const_missing" !( rb_word ) ) / ( "const_set" !( rb_word ) ) / ( "constants" !( rb_word ) ) / ( "display" !( rb_word ) ) / ( "dup" !( rb_word ) ) / ( "eval" !( rb_word ) ) / ( "exec" !( rb_word ) ) / ( "exit" !( rb_word ) ) / ( "extend" !( rb_word ) ) / ( "fail" !( rb_word ) ) / ( "fork" !( rb_word ) ) / ( "format" !( rb_word ) ) / ( "freeze" !( rb_word ) ) / ( "getc" !( rb_word ) ) / ( "gets" !( rb_word ) ) / ( "global_variables" !( rb_word ) ) / ( "gsub" !( rb_word ) ) / ( "hash" !( rb_word ) ) / ( "id" !( rb_word ) ) / ( "included_modules" !( rb_word ) ) / ( "inspect" !( rb_word ) ) / ( "instance_eval" !( rb_word ) ) / ( "instance_method" !( rb_word ) ) / ( "instance_methods" !( rb_word ) ) / ( "instance_variable_get" !( rb_word ) ) / ( "instance_variable_set" !( rb_word ) ) / ( "instance_variables" !( rb_word ) ) / ( "lambda" !( rb_word ) ) / ( "load" !( rb_word ) ) / ( "local_variables" !( rb_word ) ) / ( "loop" !( rb_word ) ) / ( "method" !( rb_word ) ) / ( "method_missing" !( rb_word ) ) / ( "methods" !( rb_word ) ) / ( "module_eval" !( rb_word ) ) / ( "name" !( rb_word ) ) / ( "object_id" !( rb_word ) ) / ( "open" !( rb_word ) ) / ( "p" !( rb_word ) ) / ( "print" !( rb_word ) ) / ( "printf" !( rb_word ) ) / ( "private_class_method" !( rb_word ) ) / ( "private_instance_methods" !( rb_word ) ) / ( "private_methods" !( rb_word ) ) / ( "proc" !( rb_word ) ) / ( "protected_instance_methods" !( rb_word ) ) / ( "protected_methods" !( rb_word ) ) / ( "public_class_method" !( rb_word ) ) / ( "public_instance_methods" !( rb_word ) ) / ( "public_methods" !( rb_word ) ) / ( "putc" !( rb_word ) ) / ( "puts" !( rb_word ) ) / ( "raise" !( rb_word ) ) / ( "rand" !( rb_word ) ) / ( "readline" !( rb_word ) ) / ( "readlines" !( rb_word ) ) / ( "require" !( rb_word ) ) / ( "scan" !( rb_word ) ) / ( "select" !( rb_word ) ) / ( "self" !( rb_word ) ) / ( "send" !( rb_word ) ) / ( "set_trace_func" !( rb_word ) ) / ( "singleton_methods" !( rb_word ) ) / ( "sleep" !( rb_word ) ) / ( "split" !( rb_word ) ) / ( "sprintf" !( rb_word ) ) / ( "srand" !( rb_word ) ) / ( "sub" !( rb_word ) ) / ( "syscall" !( rb_word ) ) / ( "system" !( rb_word ) ) / ( "taint" !( rb_word ) ) / ( "test" !( rb_word ) ) / ( "throw" !( rb_word ) ) / ( "to_a" !( rb_word ) ) / ( "to_s" !( rb_word ) ) / ( "trace_var" !( rb_word ) ) / ( "trap" !( rb_word ) ) / ( "untaint" !( rb_word ) ) / ( "untrace_var" !( rb_word ) ) / ( "warn" !( rb_word ) )
+  rb_builtin_big_tok = ( ( !< "." rb_builtin_big_alts ) ) as rb_builtin_big_tok
+  rb_builtin_pseudo_tok = ( ( "__" ( "FILE" / "LINE" ) "__" !( rb_word ) ) ) as rb_builtin_pseudo_tok
+  rb_ws_tok = ( ( 1*( rb_b ws ) ) ) as rb_ws_tok
+  rb_hashbang_tok = ( ( "#!" rb_b ( !( %x0A ) ANY / %x0A ) *( rb_b !( %x0A ) ANY ) ) ) as rb_hashbang_tok
+  rb_comment_tok = ( ( "#" *( rb_b !( %x0A ) ANY ) ) ) as rb_comment_tok
+  rb_mlc_tok = ( ( "=begin" rb_b ws rb_b *( !( "\n=end" ) !( rb_end ) ANY ) rb_b "\n=end" *( rb_b !( %x0A ) ANY ) ) ) as rb_mlc_tok
+  rb_module_kw = ( "module" ) as rb_module_kw
+  rb_module_ws = ( ( 1*( rb_b ws ) ) ) as rb_module_ws
+  rb_module_ns = ( ( rb_ident *( "::" rb_ident ) ) ) as rb_module_ns
+  rb_module_rule = rb_module_kw rb_module_ws rb_module_ns
+  rb_def_kw = ( "def" ) as rb_def_kw
+  rb_def_ws = ( ( 1*( rb_b ws ) ) ) as rb_def_ws
+  rb_fn_paren_tok = ( rb_b "(" ) as rb_fn_paren_tok
+  rb_fn_scope_ident = ( rb_ident ) as rb_fn_scope_ident
+  rb_fn_scope_dot = ( rb_b "." ) as rb_fn_scope_dot
+  rb_fn_scope = rb_fn_scope_ident rb_fn_scope_dot
+  rb_fn_name = ( ( ( ( %x41-5A / %x61-7A / %x80-FFFF ) *( %x30-39 / %x41-5A / %x5F / %x61-7A / %x80-FFFF ) [ ( "!" / "?" / "=" ) ] ) / ( "!" "=" ) / ( "!" "~" ) / ( "=" "~" ) / ( "**" / "*" ) / ( ( "-" / "+" / "!" / "~" ) [ "@" ] ) / ( "/" / "%" / "&" / "|" / "^" ) / ( "<" "=" ">" ) / ( "<" [ "<" / "=" ] ) / ( ">" [ ">" / "=" ] ) / ( "===" / "==" ) / ( "[]" [ "=" ] ) / ( "`" ) ) ) as rb_fn_name
+  rb_fn_name_branch = [ rb_fn_scope ] rb_fn_name
+  rb_defexpr_open_tok = ( rb_b "(" ) as rb_defexpr_open_tok
+  rb_defexpr_nested = rb_defexpr_open_tok rb_defexpr_region
+  rb_defexpr_close_tok = ( rb_b ")" ) as rb_defexpr_close_tok
+  rb_defexpr_close_op_tok = ( rb_b ( "." / "::" ) ) as rb_defexpr_close_op_tok
+  rb_defexpr_close = rb_defexpr_close_tok [ rb_defexpr_close_op_tok ]
+  rb_defexpr_item = rb_defexpr_nested / rb_item
+  rb_defexpr_region = *( !( rb_end ) !( ")" ) rb_defexpr_item ) [ rb_defexpr_close ]
+  rb_fn_paren_expr = rb_fn_paren_tok rb_defexpr_region
+  rb_fn_paren_branch = rb_fn_paren_expr
+  rb_funcname_region = *( rb_fn_paren_branch ) ( rb_fn_name_branch / zero_ok )
+  rb_def_rule = rb_def_kw rb_def_ws rb_funcname_region
+  rb_def_op_kw = ( ( "def" &( "*" / "%" / "&" / "^" / "`" / "~" / "+" / "-" / "/" / "[" / "<" / ">" / "=" ) ) ) as rb_def_op_kw
+  rb_def_op_rule = rb_def_op_kw rb_funcname_region
+  rb_class_kw = ( "class" ) as rb_class_kw
+  rb_class_ws = ( ( 1*( rb_b ws ) ) ) as rb_class_ws
+  rb_classname_paren_tok = ( rb_b "(" ) as rb_classname_paren_tok
+  rb_classname_paren = rb_classname_paren_tok rb_defexpr_region
+  rb_classname_ltlt = ( ( rb_b "<" rb_b "<" ) ) as rb_classname_ltlt
+  rb_classname_name = ( ( ( %x41-5A / "_" ) *( rb_word ) ) ) as rb_classname_name
+  rb_classname_region = *( rb_classname_paren ) ( rb_classname_ltlt / rb_classname_name / zero_ok )
+  rb_class_rule = rb_class_kw rb_class_ws rb_classname_region
+  rb_num_oct_tok = ( "0" [ "_" ] 1*( %x30-37 ) *( "_" 1*( %x30-37 ) ) ) as rb_num_oct_tok
+  rb_num_oct_ws = ( ( 1*( rb_b ws ) ) ) as rb_num_oct_ws
+  rb_num_oct_op = ( ( "/" / "?" ) ) as rb_num_oct_op
+  rb_num_oct_rule = rb_num_oct_tok [ rb_num_oct_ws ] [ rb_num_oct_op ]
+  rb_num_hex_tok = ( "0x" 1*( hexd ) *( "_" 1*( hexd ) ) ) as rb_num_hex_tok
+  rb_num_hex_ws = ( ( 1*( rb_b ws ) ) ) as rb_num_hex_ws
+  rb_num_hex_op = ( ( "/" / "?" ) ) as rb_num_hex_op
+  rb_num_hex_rule = rb_num_hex_tok [ rb_num_hex_ws ] [ rb_num_hex_op ]
+  rb_num_bin_tok = ( "0b" 1*( "0" / "1" ) *( "_" 1*( "0" / "1" ) ) ) as rb_num_bin_tok
+  rb_num_bin_ws = ( ( 1*( rb_b ws ) ) ) as rb_num_bin_ws
+  rb_num_bin_op = ( ( "/" / "?" ) ) as rb_num_bin_op
+  rb_num_bin_rule = rb_num_bin_tok [ rb_num_bin_ws ] [ rb_num_bin_op ]
+  rb_num_int_tok = ( 1*( rb_nd ) *( "_" 1*( rb_nd ) ) ) as rb_num_int_tok
+  rb_num_int_ws = ( ( 1*( rb_b ws ) ) ) as rb_num_int_ws
+  rb_num_int_op = ( ( "/" / "?" ) ) as rb_num_int_op
+  rb_num_int_rule = rb_num_int_tok [ rb_num_int_ws ] [ rb_num_int_op ]
+  rb_var_class_tok = ( ( "@@" rb_ident ) ) as rb_var_class_tok
+  rb_var_instance_tok = ( ( "@" rb_ident ) ) as rb_var_instance_tok
+  rb_var_global_word_tok = ( ( "$" 1*( rb_word ) ) ) as rb_var_global_word_tok
+  rb_var_global_special_tok = ( ( "$" ( "!" / "@" / "&" / "`" / "'" / "+" / "~" / "=" / "/" / "\\" / "," / ";" / "." / "<" / ">" / "_" / "*" / "$" / "?" / ":" / "\"" / "^" / "-" ) ) ) as rb_var_global_special_tok
+  rb_var_global_dash_tok = ( ( "$-" ( "0" / "a" / "d" / "F" / "i" / "I" / "l" / "p" / "v" / "w" ) ) ) as rb_var_global_dash_tok
+  rb_coloncolon_tok = ( "::" ) as rb_coloncolon_tok
+  rb_op_ovr = "**" / "+@" / "-@" / "<=>" / "<<" / "<>" / ( "==" [ "=" ] ) / ( ">=" / ">>" ) / ( "[]" [ "=" ] ) / ( "%" / "&" / "*" / "+" / "-" / "/" / "<" / ">" / "^" / "`" / "|" / "~" )
+  rb_symbol_ident_tok = ( ( ":" [ "@" ] [ "@" ] rb_ident [ ( "!" / "?" ) ] ) ) as rb_symbol_ident_tok
+  rb_symbol_op_tok = ( ( ":" [ "@" ] [ "@" ] rb_b rb_op_ovr ) ) as rb_symbol_op_tok
+  rb_sym_sq_bs2 = ( rb_b %x5C %x5C )
+  rb_sym_sq_bsx = ( rb_b %x5C rb_b !( %x5C ) ANY )
+  rb_sym_sq_other = ( rb_b !( %x27 / %x5C ) ANY )
+  rb_symbol_sq_tok = ( ( ":'" *( rb_sym_sq_bs2 / rb_sym_sq_bsx / rb_sym_sq_other ) "'" ) ) as rb_symbol_sq_tok
+  rb_label_symbol_tok = ( rb_ident ) as rb_label_symbol_tok
+  rb_label_punct_tok = ( ":" ) as rb_label_punct_tok
+  rb_label_rule = rb_label_symbol_tok rb_label_punct_tok !( ":" )
+  rb_str_escape_pat = ( %x5C ( ( %x5C / "a" / "b" / "e" / "f" / "n" / "r" / "s" / "t" / "v" / "#" / %x22 / %x27 ) / ( "x" hexd [ hexd ] ) / ( %x30-37 [ %x30-37 [ %x30-37 ] ] ) ) )
+  rb_in_intp_open_tok = ( rb_b "{" ) as rb_in_intp_open_tok
+  rb_in_intp_close_tok = ( rb_b "}" ) as rb_in_intp_close_tok
+  rb_in_intp_nested = rb_in_intp_open_tok rb_in_intp_region
+  rb_in_intp_item = rb_in_intp_nested / rb_item
+  rb_in_intp_region = *( rb_b !( "}" ) rb_in_intp_item ) [ rb_in_intp_close_tok ]
+  rb_dq_open_tok = ( %x22 ) as rb_dq_open_tok
+  rb_dq_esc_tok = ( rb_str_escape_pat ) as rb_dq_esc_tok
+  rb_dq_interp_hash_tok = ( "#{" ) as rb_dq_interp_hash_tok
+  rb_dq_interp_hash_expr = rb_dq_interp_hash_tok rb_in_intp_region
+  rb_dq_interp_at_tok = ( ( "#" "@" [ "@" ] rb_ident ) ) as rb_dq_interp_at_tok
+  rb_dq_interp_g_tok = ( ( "#$" rb_ident ) ) as rb_dq_interp_g_tok
+  rb_dq_run_tok = ( ( 1*( rb_b !( %x5C / %x22 / "#" ) ANY ) ) ) as rb_dq_run_tok
+  rb_dq_single_tok = ( ( rb_b ( %x5C / "#" ) ) ) as rb_dq_single_tok
+  rb_dq_close_tok = ( ( rb_b %x22 ) ) as rb_dq_close_tok
+  rb_dq_body = rb_dq_interp_hash_expr / rb_dq_interp_at_tok / rb_dq_interp_g_tok / rb_dq_esc_tok / rb_dq_run_tok / rb_dq_single_tok
+  rb_dq_region = rb_dq_open_tok *( rb_b rb_dq_body ) [ rb_dq_close_tok ]
+  rb_sq_open_tok = ( %x27 ) as rb_sq_open_tok
+  rb_sq_esc_tok = ( rb_str_escape_pat ) as rb_sq_esc_tok
+  rb_sq_interp_hash_tok = ( "#{" ) as rb_sq_interp_hash_tok
+  rb_sq_interp_hash_expr = rb_sq_interp_hash_tok rb_in_intp_region
+  rb_sq_interp_at_tok = ( ( "#" "@" [ "@" ] rb_ident ) ) as rb_sq_interp_at_tok
+  rb_sq_interp_g_tok = ( ( "#$" rb_ident ) ) as rb_sq_interp_g_tok
+  rb_sq_run_tok = ( ( 1*( rb_b !( %x5C / %x27 / "#" ) ANY ) ) ) as rb_sq_run_tok
+  rb_sq_single_tok = ( ( rb_b ( %x5C / "#" ) ) ) as rb_sq_single_tok
+  rb_sq_close_tok = ( ( rb_b %x27 ) ) as rb_sq_close_tok
+  rb_sq_body = rb_sq_interp_hash_expr / rb_sq_interp_at_tok / rb_sq_interp_g_tok / rb_sq_esc_tok / rb_sq_run_tok / rb_sq_single_tok
+  rb_sq_region = rb_sq_open_tok *( rb_b rb_sq_body ) [ rb_sq_close_tok ]
+  rb_bt_open_tok = ( "`" ) as rb_bt_open_tok
+  rb_bt_esc_tok = ( rb_str_escape_pat ) as rb_bt_esc_tok
+  rb_bt_interp_hash_tok = ( "#{" ) as rb_bt_interp_hash_tok
+  rb_bt_interp_hash_expr = rb_bt_interp_hash_tok rb_in_intp_region
+  rb_bt_interp_at_tok = ( ( "#" "@" [ "@" ] rb_ident ) ) as rb_bt_interp_at_tok
+  rb_bt_interp_g_tok = ( ( "#$" rb_ident ) ) as rb_bt_interp_g_tok
+  rb_bt_run_tok = ( ( 1*( rb_b !( %x5C / "`" / "#" ) ANY ) ) ) as rb_bt_run_tok
+  rb_bt_single_tok = ( ( rb_b ( %x5C / "#" ) ) ) as rb_bt_single_tok
+  rb_bt_close_tok = ( ( rb_b "`" ) ) as rb_bt_close_tok
+  rb_bt_body = rb_bt_interp_hash_expr / rb_bt_interp_at_tok / rb_bt_interp_g_tok / rb_bt_esc_tok / rb_bt_run_tok / rb_bt_single_tok
+  rb_bt_region = rb_bt_open_tok *( rb_b rb_bt_body ) [ rb_bt_close_tok ]
+  rb_symdq_open_tok = ( ( ":" %x22 ) ) as rb_symdq_open_tok
+  rb_symdq_esc_tok = ( rb_str_escape_pat ) as rb_symdq_esc_tok
+  rb_symdq_interp_hash_tok = ( "#{" ) as rb_symdq_interp_hash_tok
+  rb_symdq_interp_hash_expr = rb_symdq_interp_hash_tok rb_in_intp_region
+  rb_symdq_interp_at_tok = ( ( "#" "@" [ "@" ] rb_ident ) ) as rb_symdq_interp_at_tok
+  rb_symdq_interp_g_tok = ( ( "#$" rb_ident ) ) as rb_symdq_interp_g_tok
+  rb_symdq_run_tok = ( ( 1*( rb_b !( %x5C / %x22 / "#" ) ANY ) ) ) as rb_symdq_run_tok
+  rb_symdq_single_tok = ( ( rb_b ( %x5C / "#" ) ) ) as rb_symdq_single_tok
+  rb_symdq_close_tok = ( ( rb_b %x22 ) ) as rb_symdq_close_tok
+  rb_symdq_body = rb_symdq_interp_hash_expr / rb_symdq_interp_at_tok / rb_symdq_interp_g_tok / rb_symdq_esc_tok / rb_symdq_run_tok / rb_symdq_single_tok
+  rb_symdq_region = rb_symdq_open_tok *( rb_b rb_symdq_body ) [ rb_symdq_close_tok ]
+  rb_backtick_rule = !< "." rb_bt_region
+  rb_pct_curly_i_open_tok = ( ( "%" [ ( "Q" / "W" / "x" ) ] "{" ) ) as rb_pct_curly_i_open_tok
+  rb_pct_curly_i_close_tok = ( ( rb_b "}" ) ) as rb_pct_curly_i_close_tok
+  rb_pct_curly_i_nest_open_tok = ( ( rb_b "{" ) ) as rb_pct_curly_i_nest_open_tok
+  rb_pct_curly_i_nested = rb_pct_curly_i_nest_open_tok rb_pct_curly_i_inner
+  rb_pct_curly_i_escdelim_tok = ( ( rb_b %x5C ( %x5C / "{" / "}" ) ) ) as rb_pct_curly_i_escdelim_tok
+  rb_pct_curly_i_single_tok = ( ( ( %x5C / "#" / "{" / "}" ) ) ) as rb_pct_curly_i_single_tok
+  rb_pct_curly_i_run_tok = ( ( 1*( rb_b !( %x5C / "#" / "{" / "}" ) ANY ) ) ) as rb_pct_curly_i_run_tok
+  rb_pct_curly_i_interp_hash_tok = ( "#{" ) as rb_pct_curly_i_interp_hash_tok
+  rb_pct_curly_i_interp_hash_expr = rb_pct_curly_i_interp_hash_tok rb_in_intp_region
+  rb_pct_curly_i_interp_at_tok = ( ( "#" "@" [ "@" ] rb_ident ) ) as rb_pct_curly_i_interp_at_tok
+  rb_pct_curly_i_interp_g_tok = ( ( "#$" rb_ident ) ) as rb_pct_curly_i_interp_g_tok
+  rb_pct_curly_i_esc_tok = ( rb_str_escape_pat ) as rb_pct_curly_i_esc_tok
+  rb_pct_curly_i_item = rb_pct_curly_i_escdelim_tok / rb_pct_curly_i_nested / rb_pct_curly_i_interp_hash_expr / rb_pct_curly_i_interp_at_tok / rb_pct_curly_i_interp_g_tok / rb_pct_curly_i_esc_tok / rb_pct_curly_i_single_tok / rb_pct_curly_i_run_tok
+  rb_pct_curly_i_inner = *( rb_b !( "}" ) rb_pct_curly_i_item ) [ rb_pct_curly_i_close_tok ]
+  rb_pct_curly_i_construct = rb_pct_curly_i_open_tok rb_pct_curly_i_inner
+  rb_pct_curly_s_open_tok = ( ( "%" ( "q" / "s" / "w" ) "{" ) ) as rb_pct_curly_s_open_tok
+  rb_pct_curly_s_close_tok = ( ( rb_b "}" ) ) as rb_pct_curly_s_close_tok
+  rb_pct_curly_s_nest_open_tok = ( ( rb_b "{" ) ) as rb_pct_curly_s_nest_open_tok
+  rb_pct_curly_s_nested = rb_pct_curly_s_nest_open_tok rb_pct_curly_s_inner
+  rb_pct_curly_s_escdelim_tok = ( ( rb_b %x5C ( %x5C / "{" / "}" ) ) ) as rb_pct_curly_s_escdelim_tok
+  rb_pct_curly_s_single_tok = ( ( ( %x5C / "#" / "{" / "}" ) ) ) as rb_pct_curly_s_single_tok
+  rb_pct_curly_s_run_tok = ( ( 1*( rb_b !( %x5C / "#" / "{" / "}" ) ANY ) ) ) as rb_pct_curly_s_run_tok
+  rb_pct_curly_s_item = rb_pct_curly_s_escdelim_tok / rb_pct_curly_s_nested / rb_pct_curly_s_single_tok / rb_pct_curly_s_run_tok
+  rb_pct_curly_s_inner = *( rb_b !( "}" ) rb_pct_curly_s_item ) [ rb_pct_curly_s_close_tok ]
+  rb_pct_curly_s_construct = rb_pct_curly_s_open_tok rb_pct_curly_s_inner
+  rb_pct_curly_r_open_tok = ( ( "%r" "{" ) ) as rb_pct_curly_r_open_tok
+  rb_pct_curly_r_close_tok = ( ( rb_b "}" *( "m" / "i" / "x" / "o" / "u" / "n" / "s" / "e" ) ) ) as rb_pct_curly_r_close_tok
+  rb_pct_curly_r_nest_open_tok = ( ( rb_b "{" ) ) as rb_pct_curly_r_nest_open_tok
+  rb_pct_curly_r_nested = rb_pct_curly_r_nest_open_tok rb_pct_curly_r_inner
+  rb_pct_curly_r_escdelim_tok = ( ( rb_b %x5C ( %x5C / "{" / "}" ) ) ) as rb_pct_curly_r_escdelim_tok
+  rb_pct_curly_r_single_tok = ( ( ( %x5C / "#" / "{" / "}" ) ) ) as rb_pct_curly_r_single_tok
+  rb_pct_curly_r_run_tok = ( ( 1*( rb_b !( %x5C / "#" / "{" / "}" ) ANY ) ) ) as rb_pct_curly_r_run_tok
+  rb_pct_curly_r_interp_hash_tok = ( "#{" ) as rb_pct_curly_r_interp_hash_tok
+  rb_pct_curly_r_interp_hash_expr = rb_pct_curly_r_interp_hash_tok rb_in_intp_region
+  rb_pct_curly_r_interp_at_tok = ( ( "#" "@" [ "@" ] rb_ident ) ) as rb_pct_curly_r_interp_at_tok
+  rb_pct_curly_r_interp_g_tok = ( ( "#$" rb_ident ) ) as rb_pct_curly_r_interp_g_tok
+  rb_pct_curly_r_item = rb_pct_curly_r_escdelim_tok / rb_pct_curly_r_nested / rb_pct_curly_r_interp_hash_expr / rb_pct_curly_r_interp_at_tok / rb_pct_curly_r_interp_g_tok / rb_pct_curly_r_single_tok / rb_pct_curly_r_run_tok
+  rb_pct_curly_r_inner = *( rb_b !( "}" ) rb_pct_curly_r_item ) [ rb_pct_curly_r_close_tok ]
+  rb_pct_curly_r_construct = rb_pct_curly_r_open_tok rb_pct_curly_r_inner
+  rb_pct_square_i_open_tok = ( ( "%" [ ( "Q" / "W" / "x" ) ] "[" ) ) as rb_pct_square_i_open_tok
+  rb_pct_square_i_close_tok = ( ( rb_b "]" ) ) as rb_pct_square_i_close_tok
+  rb_pct_square_i_nest_open_tok = ( ( rb_b "[" ) ) as rb_pct_square_i_nest_open_tok
+  rb_pct_square_i_nested = rb_pct_square_i_nest_open_tok rb_pct_square_i_inner
+  rb_pct_square_i_escdelim_tok = ( ( rb_b %x5C ( %x5C / "[" / "]" ) ) ) as rb_pct_square_i_escdelim_tok
+  rb_pct_square_i_single_tok = ( ( ( %x5C / "#" / "[" / "]" ) ) ) as rb_pct_square_i_single_tok
+  rb_pct_square_i_run_tok = ( ( 1*( rb_b !( %x5C / "#" / "[" / "]" ) ANY ) ) ) as rb_pct_square_i_run_tok
+  rb_pct_square_i_interp_hash_tok = ( "#{" ) as rb_pct_square_i_interp_hash_tok
+  rb_pct_square_i_interp_hash_expr = rb_pct_square_i_interp_hash_tok rb_in_intp_region
+  rb_pct_square_i_interp_at_tok = ( ( "#" "@" [ "@" ] rb_ident ) ) as rb_pct_square_i_interp_at_tok
+  rb_pct_square_i_interp_g_tok = ( ( "#$" rb_ident ) ) as rb_pct_square_i_interp_g_tok
+  rb_pct_square_i_esc_tok = ( rb_str_escape_pat ) as rb_pct_square_i_esc_tok
+  rb_pct_square_i_item = rb_pct_square_i_escdelim_tok / rb_pct_square_i_nested / rb_pct_square_i_interp_hash_expr / rb_pct_square_i_interp_at_tok / rb_pct_square_i_interp_g_tok / rb_pct_square_i_esc_tok / rb_pct_square_i_single_tok / rb_pct_square_i_run_tok
+  rb_pct_square_i_inner = *( rb_b !( "]" ) rb_pct_square_i_item ) [ rb_pct_square_i_close_tok ]
+  rb_pct_square_i_construct = rb_pct_square_i_open_tok rb_pct_square_i_inner
+  rb_pct_square_s_open_tok = ( ( "%" ( "q" / "s" / "w" ) "[" ) ) as rb_pct_square_s_open_tok
+  rb_pct_square_s_close_tok = ( ( rb_b "]" ) ) as rb_pct_square_s_close_tok
+  rb_pct_square_s_nest_open_tok = ( ( rb_b "[" ) ) as rb_pct_square_s_nest_open_tok
+  rb_pct_square_s_nested = rb_pct_square_s_nest_open_tok rb_pct_square_s_inner
+  rb_pct_square_s_escdelim_tok = ( ( rb_b %x5C ( %x5C / "[" / "]" ) ) ) as rb_pct_square_s_escdelim_tok
+  rb_pct_square_s_single_tok = ( ( ( %x5C / "#" / "[" / "]" ) ) ) as rb_pct_square_s_single_tok
+  rb_pct_square_s_run_tok = ( ( 1*( rb_b !( %x5C / "#" / "[" / "]" ) ANY ) ) ) as rb_pct_square_s_run_tok
+  rb_pct_square_s_item = rb_pct_square_s_escdelim_tok / rb_pct_square_s_nested / rb_pct_square_s_single_tok / rb_pct_square_s_run_tok
+  rb_pct_square_s_inner = *( rb_b !( "]" ) rb_pct_square_s_item ) [ rb_pct_square_s_close_tok ]
+  rb_pct_square_s_construct = rb_pct_square_s_open_tok rb_pct_square_s_inner
+  rb_pct_square_r_open_tok = ( ( "%r" "[" ) ) as rb_pct_square_r_open_tok
+  rb_pct_square_r_close_tok = ( ( rb_b "]" *( "m" / "i" / "x" / "o" / "u" / "n" / "s" / "e" ) ) ) as rb_pct_square_r_close_tok
+  rb_pct_square_r_nest_open_tok = ( ( rb_b "[" ) ) as rb_pct_square_r_nest_open_tok
+  rb_pct_square_r_nested = rb_pct_square_r_nest_open_tok rb_pct_square_r_inner
+  rb_pct_square_r_escdelim_tok = ( ( rb_b %x5C ( %x5C / "[" / "]" ) ) ) as rb_pct_square_r_escdelim_tok
+  rb_pct_square_r_single_tok = ( ( ( %x5C / "#" / "[" / "]" ) ) ) as rb_pct_square_r_single_tok
+  rb_pct_square_r_run_tok = ( ( 1*( rb_b !( %x5C / "#" / "[" / "]" ) ANY ) ) ) as rb_pct_square_r_run_tok
+  rb_pct_square_r_interp_hash_tok = ( "#{" ) as rb_pct_square_r_interp_hash_tok
+  rb_pct_square_r_interp_hash_expr = rb_pct_square_r_interp_hash_tok rb_in_intp_region
+  rb_pct_square_r_interp_at_tok = ( ( "#" "@" [ "@" ] rb_ident ) ) as rb_pct_square_r_interp_at_tok
+  rb_pct_square_r_interp_g_tok = ( ( "#$" rb_ident ) ) as rb_pct_square_r_interp_g_tok
+  rb_pct_square_r_item = rb_pct_square_r_escdelim_tok / rb_pct_square_r_nested / rb_pct_square_r_interp_hash_expr / rb_pct_square_r_interp_at_tok / rb_pct_square_r_interp_g_tok / rb_pct_square_r_single_tok / rb_pct_square_r_run_tok
+  rb_pct_square_r_inner = *( rb_b !( "]" ) rb_pct_square_r_item ) [ rb_pct_square_r_close_tok ]
+  rb_pct_square_r_construct = rb_pct_square_r_open_tok rb_pct_square_r_inner
+  rb_pct_paren_i_open_tok = ( ( "%" [ ( "Q" / "W" / "x" ) ] "(" ) ) as rb_pct_paren_i_open_tok
+  rb_pct_paren_i_close_tok = ( ( rb_b ")" ) ) as rb_pct_paren_i_close_tok
+  rb_pct_paren_i_nest_open_tok = ( ( rb_b "(" ) ) as rb_pct_paren_i_nest_open_tok
+  rb_pct_paren_i_nested = rb_pct_paren_i_nest_open_tok rb_pct_paren_i_inner
+  rb_pct_paren_i_escdelim_tok = ( ( rb_b %x5C ( %x5C / "(" / ")" ) ) ) as rb_pct_paren_i_escdelim_tok
+  rb_pct_paren_i_single_tok = ( ( ( %x5C / "#" / "(" / ")" ) ) ) as rb_pct_paren_i_single_tok
+  rb_pct_paren_i_run_tok = ( ( 1*( rb_b !( %x5C / "#" / "(" / ")" ) ANY ) ) ) as rb_pct_paren_i_run_tok
+  rb_pct_paren_i_interp_hash_tok = ( "#{" ) as rb_pct_paren_i_interp_hash_tok
+  rb_pct_paren_i_interp_hash_expr = rb_pct_paren_i_interp_hash_tok rb_in_intp_region
+  rb_pct_paren_i_interp_at_tok = ( ( "#" "@" [ "@" ] rb_ident ) ) as rb_pct_paren_i_interp_at_tok
+  rb_pct_paren_i_interp_g_tok = ( ( "#$" rb_ident ) ) as rb_pct_paren_i_interp_g_tok
+  rb_pct_paren_i_esc_tok = ( rb_str_escape_pat ) as rb_pct_paren_i_esc_tok
+  rb_pct_paren_i_item = rb_pct_paren_i_escdelim_tok / rb_pct_paren_i_nested / rb_pct_paren_i_interp_hash_expr / rb_pct_paren_i_interp_at_tok / rb_pct_paren_i_interp_g_tok / rb_pct_paren_i_esc_tok / rb_pct_paren_i_single_tok / rb_pct_paren_i_run_tok
+  rb_pct_paren_i_inner = *( rb_b !( ")" ) rb_pct_paren_i_item ) [ rb_pct_paren_i_close_tok ]
+  rb_pct_paren_i_construct = rb_pct_paren_i_open_tok rb_pct_paren_i_inner
+  rb_pct_paren_s_open_tok = ( ( "%" ( "q" / "s" / "w" ) "(" ) ) as rb_pct_paren_s_open_tok
+  rb_pct_paren_s_close_tok = ( ( rb_b ")" ) ) as rb_pct_paren_s_close_tok
+  rb_pct_paren_s_nest_open_tok = ( ( rb_b "(" ) ) as rb_pct_paren_s_nest_open_tok
+  rb_pct_paren_s_nested = rb_pct_paren_s_nest_open_tok rb_pct_paren_s_inner
+  rb_pct_paren_s_escdelim_tok = ( ( rb_b %x5C ( %x5C / "(" / ")" ) ) ) as rb_pct_paren_s_escdelim_tok
+  rb_pct_paren_s_single_tok = ( ( ( %x5C / "#" / "(" / ")" ) ) ) as rb_pct_paren_s_single_tok
+  rb_pct_paren_s_run_tok = ( ( 1*( rb_b !( %x5C / "#" / "(" / ")" ) ANY ) ) ) as rb_pct_paren_s_run_tok
+  rb_pct_paren_s_item = rb_pct_paren_s_escdelim_tok / rb_pct_paren_s_nested / rb_pct_paren_s_single_tok / rb_pct_paren_s_run_tok
+  rb_pct_paren_s_inner = *( rb_b !( ")" ) rb_pct_paren_s_item ) [ rb_pct_paren_s_close_tok ]
+  rb_pct_paren_s_construct = rb_pct_paren_s_open_tok rb_pct_paren_s_inner
+  rb_pct_paren_r_open_tok = ( ( "%r" "(" ) ) as rb_pct_paren_r_open_tok
+  rb_pct_paren_r_close_tok = ( ( rb_b ")" *( "m" / "i" / "x" / "o" / "u" / "n" / "s" / "e" ) ) ) as rb_pct_paren_r_close_tok
+  rb_pct_paren_r_nest_open_tok = ( ( rb_b "(" ) ) as rb_pct_paren_r_nest_open_tok
+  rb_pct_paren_r_nested = rb_pct_paren_r_nest_open_tok rb_pct_paren_r_inner
+  rb_pct_paren_r_escdelim_tok = ( ( rb_b %x5C ( %x5C / "(" / ")" ) ) ) as rb_pct_paren_r_escdelim_tok
+  rb_pct_paren_r_single_tok = ( ( ( %x5C / "#" / "(" / ")" ) ) ) as rb_pct_paren_r_single_tok
+  rb_pct_paren_r_run_tok = ( ( 1*( rb_b !( %x5C / "#" / "(" / ")" ) ANY ) ) ) as rb_pct_paren_r_run_tok
+  rb_pct_paren_r_interp_hash_tok = ( "#{" ) as rb_pct_paren_r_interp_hash_tok
+  rb_pct_paren_r_interp_hash_expr = rb_pct_paren_r_interp_hash_tok rb_in_intp_region
+  rb_pct_paren_r_interp_at_tok = ( ( "#" "@" [ "@" ] rb_ident ) ) as rb_pct_paren_r_interp_at_tok
+  rb_pct_paren_r_interp_g_tok = ( ( "#$" rb_ident ) ) as rb_pct_paren_r_interp_g_tok
+  rb_pct_paren_r_item = rb_pct_paren_r_escdelim_tok / rb_pct_paren_r_nested / rb_pct_paren_r_interp_hash_expr / rb_pct_paren_r_interp_at_tok / rb_pct_paren_r_interp_g_tok / rb_pct_paren_r_single_tok / rb_pct_paren_r_run_tok
+  rb_pct_paren_r_inner = *( rb_b !( ")" ) rb_pct_paren_r_item ) [ rb_pct_paren_r_close_tok ]
+  rb_pct_paren_r_construct = rb_pct_paren_r_open_tok rb_pct_paren_r_inner
+  rb_pct_angle_i_open_tok = ( ( "%" [ ( "Q" / "W" / "x" ) ] rb_b "<" ) ) as rb_pct_angle_i_open_tok
+  rb_pct_angle_i_close_tok = ( ( rb_b ">" ) ) as rb_pct_angle_i_close_tok
+  rb_pct_angle_i_nest_open_tok = ( ( rb_b "<" ) ) as rb_pct_angle_i_nest_open_tok
+  rb_pct_angle_i_nested = rb_pct_angle_i_nest_open_tok rb_pct_angle_i_inner
+  rb_pct_angle_i_escdelim_tok = ( ( rb_b %x5C rb_b ( %x5C / "<" / ">" ) ) ) as rb_pct_angle_i_escdelim_tok
+  rb_pct_angle_i_single_tok = ( ( ( %x5C / "#" / "<" / ">" ) ) ) as rb_pct_angle_i_single_tok
+  rb_pct_angle_i_run_tok = ( ( 1*( rb_b !( %x5C / "#" / "<" / ">" ) ANY ) ) ) as rb_pct_angle_i_run_tok
+  rb_pct_angle_i_interp_hash_tok = ( "#{" ) as rb_pct_angle_i_interp_hash_tok
+  rb_pct_angle_i_interp_hash_expr = rb_pct_angle_i_interp_hash_tok rb_in_intp_region
+  rb_pct_angle_i_interp_at_tok = ( ( "#" "@" [ "@" ] rb_ident ) ) as rb_pct_angle_i_interp_at_tok
+  rb_pct_angle_i_interp_g_tok = ( ( "#$" rb_ident ) ) as rb_pct_angle_i_interp_g_tok
+  rb_pct_angle_i_esc_tok = ( rb_str_escape_pat ) as rb_pct_angle_i_esc_tok
+  rb_pct_angle_i_item = rb_pct_angle_i_escdelim_tok / rb_pct_angle_i_nested / rb_pct_angle_i_interp_hash_expr / rb_pct_angle_i_interp_at_tok / rb_pct_angle_i_interp_g_tok / rb_pct_angle_i_esc_tok / rb_pct_angle_i_single_tok / rb_pct_angle_i_run_tok
+  rb_pct_angle_i_inner = *( rb_b !( ">" ) rb_pct_angle_i_item ) [ rb_pct_angle_i_close_tok ]
+  rb_pct_angle_i_construct = rb_pct_angle_i_open_tok rb_pct_angle_i_inner
+  rb_pct_angle_s_open_tok = ( ( "%" ( "q" / "s" / "w" ) rb_b "<" ) ) as rb_pct_angle_s_open_tok
+  rb_pct_angle_s_close_tok = ( ( rb_b ">" ) ) as rb_pct_angle_s_close_tok
+  rb_pct_angle_s_nest_open_tok = ( ( rb_b "<" ) ) as rb_pct_angle_s_nest_open_tok
+  rb_pct_angle_s_nested = rb_pct_angle_s_nest_open_tok rb_pct_angle_s_inner
+  rb_pct_angle_s_escdelim_tok = ( ( rb_b %x5C rb_b ( %x5C / "<" / ">" ) ) ) as rb_pct_angle_s_escdelim_tok
+  rb_pct_angle_s_single_tok = ( ( ( %x5C / "#" / "<" / ">" ) ) ) as rb_pct_angle_s_single_tok
+  rb_pct_angle_s_run_tok = ( ( 1*( rb_b !( %x5C / "#" / "<" / ">" ) ANY ) ) ) as rb_pct_angle_s_run_tok
+  rb_pct_angle_s_item = rb_pct_angle_s_escdelim_tok / rb_pct_angle_s_nested / rb_pct_angle_s_single_tok / rb_pct_angle_s_run_tok
+  rb_pct_angle_s_inner = *( rb_b !( ">" ) rb_pct_angle_s_item ) [ rb_pct_angle_s_close_tok ]
+  rb_pct_angle_s_construct = rb_pct_angle_s_open_tok rb_pct_angle_s_inner
+  rb_pct_angle_r_open_tok = ( ( "%r" rb_b "<" ) ) as rb_pct_angle_r_open_tok
+  rb_pct_angle_r_close_tok = ( ( rb_b ">" *( "m" / "i" / "x" / "o" / "u" / "n" / "s" / "e" ) ) ) as rb_pct_angle_r_close_tok
+  rb_pct_angle_r_nest_open_tok = ( ( rb_b "<" ) ) as rb_pct_angle_r_nest_open_tok
+  rb_pct_angle_r_nested = rb_pct_angle_r_nest_open_tok rb_pct_angle_r_inner
+  rb_pct_angle_r_escdelim_tok = ( ( rb_b %x5C rb_b ( %x5C / "<" / ">" ) ) ) as rb_pct_angle_r_escdelim_tok
+  rb_pct_angle_r_single_tok = ( ( ( %x5C / "#" / "<" / ">" ) ) ) as rb_pct_angle_r_single_tok
+  rb_pct_angle_r_run_tok = ( ( 1*( rb_b !( %x5C / "#" / "<" / ">" ) ANY ) ) ) as rb_pct_angle_r_run_tok
+  rb_pct_angle_r_interp_hash_tok = ( "#{" ) as rb_pct_angle_r_interp_hash_tok
+  rb_pct_angle_r_interp_hash_expr = rb_pct_angle_r_interp_hash_tok rb_in_intp_region
+  rb_pct_angle_r_interp_at_tok = ( ( "#" "@" [ "@" ] rb_ident ) ) as rb_pct_angle_r_interp_at_tok
+  rb_pct_angle_r_interp_g_tok = ( ( "#$" rb_ident ) ) as rb_pct_angle_r_interp_g_tok
+  rb_pct_angle_r_item = rb_pct_angle_r_escdelim_tok / rb_pct_angle_r_nested / rb_pct_angle_r_interp_hash_expr / rb_pct_angle_r_interp_at_tok / rb_pct_angle_r_interp_g_tok / rb_pct_angle_r_single_tok / rb_pct_angle_r_run_tok
+  rb_pct_angle_r_inner = *( rb_b !( ">" ) rb_pct_angle_r_item ) [ rb_pct_angle_r_close_tok ]
+  rb_pct_angle_r_construct = rb_pct_angle_r_open_tok rb_pct_angle_r_inner
+  rb_pct_dispatch = rb_pct_curly_i_construct / rb_pct_curly_s_construct / rb_pct_curly_r_construct / rb_pct_square_i_construct / rb_pct_square_s_construct / rb_pct_square_r_construct / rb_pct_paren_i_construct / rb_pct_paren_s_construct / rb_pct_paren_r_construct / rb_pct_angle_i_construct / rb_pct_angle_s_construct / rb_pct_angle_r_construct
+  rb_char_mod = ( rb_b %x5C rb_b ( "M" / "C" ) rb_b "-" )
+  rb_char_escape = ( rb_b %x5C rb_b ( ( %x5C / "a" / "b" / "e" / "f" / "n" / "r" / "s" / "t" / "v" / "#" / %x22 / %x27 ) / ( "x" hexd [ hexd ] ) / ( %x30-37 [ %x30-37 [ %x30-37 ] ] ) ) )
+  rb_char_nonws = ( rb_b !( ws ) ANY )
+  rb_char_tok = ( ( "?" *( rb_char_mod ) ( rb_char_escape / rb_char_nonws ) !( rb_word ) ) ) as rb_char_tok
+  rb_constant_tok = ( ( %x41-5A 1*( rb_word ) ) ) as rb_constant_tok
+  rb_dotop_scope_tok = ( ( "." / "::" ) ) as rb_dotop_scope_tok
+  rb_dotop_name_tok = ( ( rb_b rb_op_ovr ) ) as rb_dotop_name_tok
+  rb_dot_operator_rule = rb_dotop_scope_tok rb_dotop_name_tok
+  rb_dotname_scope_tok = ( ( "::" / "." ) ) as rb_dotname_scope_tok
+  rb_dotname_name_tok = ( ( rb_b ( ( rb_ident [ ( "!" / "?" ) ] ) / ( "*" / "%" / "&" / "^" / "`" / "~" / "+" / "-" / "/" / "[" / "<" / ">" / "=" ) ) ) ) as rb_dotname_name_tok
+  rb_dot_name_rule = rb_dotname_scope_tok rb_dotname_name_tok
+  rb_name_tok = ( ( rb_ident [ ( "!" / "?" ) ] ) ) as rb_name_tok
+  rb_operator1_tok = ( ( "[" / "]" / "**" / ( "<" [ rb_b "<" ] ) / ( ">" [ ">" ] ) / ">=" / "<=" / "<=>" / "=~" / "===" / "!~" / ( "&" [ rb_b "&" ] ) / "||" / ( "." [ "." [ "." ] ] ) ) ) as rb_operator1_tok
+  rb_operator2_tok = ( ( ( "-" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "!" / "^" / "|" / "~" ) [ "=" ] ) ) as rb_operator2_tok
+  rb_punct_tok = ( ( "(" / ")" / "{" / "}" / ";" / "," / "/" / "?" / ":" / "\\" ) ) as rb_punct_tok
+  rb_error_tok = ( rb_b ANY ) as rb_error_tok
+  rb_end_kw = ( "__END__" ) as rb_end_kw
+  rb_end_rest = ( ( 1*( rb_b ANY ) ) ) as rb_end_rest
+  rb_end_construct = rb_end_kw [ rb_end_rest ]
+  rb_item = rb_comment_tok / rb_mlc_tok / rb_keyword_tok / rb_module_rule / rb_def_rule / rb_def_op_rule / rb_class_rule / rb_pseudo_keyword_tok / rb_operator_word_tok / rb_builtin_q_tok / rb_builtin_bang_tok / rb_builtin_big_tok / rb_builtin_pseudo_tok / rb_end_construct / rb_num_oct_rule / rb_num_hex_rule / rb_num_bin_rule / rb_num_int_rule / rb_var_class_tok / rb_var_instance_tok / rb_var_global_word_tok / rb_var_global_special_tok / rb_var_global_dash_tok / rb_coloncolon_tok / rb_symbol_ident_tok / rb_symbol_op_tok / rb_symbol_sq_tok / rb_symdq_region / rb_label_rule / rb_dq_region / rb_sq_region / rb_backtick_rule / rb_pct_dispatch / rb_char_tok / rb_constant_tok / rb_dot_operator_rule / rb_dot_name_rule / rb_name_tok / rb_operator1_tok / rb_operator2_tok / rb_punct_tok / rb_ws_tok / rb_error_tok
+
+  entry main: document
+  test main {
+    accept "Hello <%= name %>!\n"
+    accept "<% if x %>yes<% end %>\n"
+    accept "<%# comment %>\n"
+    accept "<%% literal %%>\n"
+    accept "% ruby_line\n"
+    accept "<%= foo(1, \"a\") %>\n"
+    accept "<%= \"str #{y}\" %>\n"
+    accept ""
+  }
+}

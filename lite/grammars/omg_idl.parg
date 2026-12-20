@@ -1,0 +1,205 @@
+# OMG IDL grammar for Semalume.
+# Port of Pygments 2.20.0 OmgIdlLexer (pygments/lexers/c_like.py).
+#
+# OmgIdlLexer's merged token table takes the CFamilyLexer whitespace state
+# (preprocessor if0/macro states, labels, comments, whitespace) and the
+# CLexer get_tokens_unprocessed hook that rewrites Name tokens naming the
+# C stdlib/C99/C11/Linux type sets to Keyword.Type.  Both are inlined here.
+# RegexLexer fallback: unmatched non-newline -> Error, unmatched newline ->
+# Whitespace with the state stack reset to root (string unescaped newline);
+# the reset is modelled by continuing with the root document tail.
+
+grammar OmgIdl version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit_nd = %p{Nd}
+  nl = %x0A
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  oi_i = ( "i" / "I" / %x130 / %x131 )
+
+  # ---- CFamily _ident (UCN-aware) ----
+  oi_ident_unit = ( word / "$" / ( "\\" "u" hex hex hex hex ) / ( "\\" "U" hex hex hex hex hex hex hex hex ) )
+  oi_ident = ( !( digit_nd ) 1*( oi_ident_unit ) )
+
+  # ---- shared low-level pieces ----
+  oi_ws_newline = ( nl ) as oi_ws_newline
+  oi_ws_spaces = ( 1*( !( nl ) ws ) ) as oi_ws_spaces
+  oi_line_cont = ( "\\" %x0A ) as oi_line_cont
+
+  # ---- if0 state ----
+  oi_nl_unescaped = ( !< "\\" %x0A )
+  oi_if0_nested_raw = ( line_start *( ws ) "#if" *( !( nl ) ANY ) oi_nl_unescaped )
+  oi_if0_else_raw = ( line_start *( ws ) "#el" ( "se" / "if" ) *( !( nl ) ANY ) nl )
+  oi_if0_endif_raw = ( line_start *( ws ) "#endif" *( !( nl ) ANY ) oi_nl_unescaped )
+  oi_if0_pop_raw = ( oi_if0_else_raw / oi_if0_endif_raw )
+  oi_if0_nested_pre = ( oi_if0_nested_raw ) as oi_if0_nested_pre
+  oi_if0_else_pre = ( oi_if0_else_raw ) as oi_if0_else_pre
+  oi_if0_endif_pre = ( oi_if0_endif_raw ) as oi_if0_endif_pre
+  oi_if0_pop = ( oi_if0_else_pre / oi_if0_endif_pre )
+  oi_if0_other = ( !( oi_if0_pop_raw ) *( !( nl ) ANY ) nl ) as oi_if0_other
+  oi_if0_error = ( !( oi_if0_pop_raw ) !( nl ) ANY ) as oi_if0_error
+  oi_if0_nested_item = oi_if0_nested_pre oi_if0_region
+  oi_if0_region = *( oi_if0_nested_item / oi_if0_other / oi_if0_error ) [ oi_if0_pop ]
+
+  # ---- preprocessor prefix _ws1 tokens ----
+  oi_pre_ws_l = ( 1*( ws ) ) as oi_pre_ws_l
+  oi_pre_ws_c = ( "/" "*" *( !( nl / "*/" ) ANY ) "*/" ) as oi_pre_ws_c
+  oi_pre_ws_r = ( 1*( ws ) ) as oi_pre_ws_r
+  oi_pre_ws = [ oi_pre_ws_l ] [ oi_pre_ws_c [ oi_pre_ws_r ] ]
+  oi_preproc_if0 = ( line_start "#if" 1*( ws ) "0" ) as oi_preproc_if0
+  oi_preproc_hash = ( line_start "#" ) as oi_preproc_hash
+  oi_preproc_if0_grp = ( "#if" 1*( ws ) "0" ) as oi_preproc_if0_grp
+  oi_preproc_hash_grp = ( "#" ) as oi_preproc_hash_grp
+
+  # ---- macro state ----
+  oi_inc_kw = ( "include" ) as oi_inc_kw
+  oi_inc1_lws = ( 1*( ws ) ) as oi_inc1_lws
+  oi_inc1_cmt = ( "/" "*" *( !( nl / "*/" ) ANY ) "*/" ) as oi_inc1_cmt
+  oi_inc1_rws = ( 1*( ws ) ) as oi_inc1_rws
+  oi_include_arg1 = [ oi_inc1_lws ] [ oi_inc1_cmt [ oi_inc1_rws ] ]
+  oi_inc3_lws = ( 1*( ws ) ) as oi_inc3_lws
+  oi_inc3_cmt = ( "/" "*" *( !( nl / "*/" ) ANY ) "*/" ) as oi_inc3_cmt
+  oi_inc3_rws = ( 1*( ws ) ) as oi_inc3_rws
+  oi_include_arg3 = [ oi_inc3_lws ] [ oi_inc3_cmt [ oi_inc3_rws ] ]
+  oi_inc_file_dq = ( %x22 1*( !( %x22 ) ANY ) %x22 ) as oi_inc_file_dq
+  oi_inc_file_an = ( "<" 1*( !( ">" ) ANY ) ">" ) as oi_inc_file_an
+  oi_inc_rest_dq = ( 1*( !( nl ) ANY ) ) as oi_inc_rest_dq
+  oi_inc_rest_an = ( 1*( !( nl ) ANY ) ) as oi_inc_rest_an
+  oi_include_dq = oi_include_arg1 oi_inc_kw oi_include_arg3 oi_inc_file_dq [ oi_inc_rest_dq ]
+  oi_include_an = oi_include_arg1 oi_inc_kw oi_include_arg3 oi_inc_file_an [ oi_inc_rest_an ]
+  oi_macro_text = ( 1*( !( "/" / nl ) ANY ) ) as oi_macro_text
+  oi_macro_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as oi_macro_block
+  oi_macro_line_comment_raw = ( "//" *( !( nl ) ANY ) nl )
+  oi_macro_line_comment = ( oi_macro_line_comment_raw ) as oi_macro_line_comment
+  oi_macro_slash = ( !( oi_macro_line_comment_raw ) "/" ) as oi_macro_slash
+  oi_macro_esc_nl = ( &< "\\" nl ) as oi_macro_esc_nl
+  oi_macro_nl = ( nl ) as oi_macro_nl
+  oi_macro_continue = oi_include_dq / oi_include_an / oi_macro_text / oi_macro_block / oi_macro_slash / oi_macro_esc_nl
+  oi_macro_end = oi_macro_line_comment / oi_macro_nl
+  oi_macro_region = *( oi_macro_continue ) [ oi_macro_end ]
+
+  # ---- CFamily whitespace comments ----
+  oi_unescaped_nl = ( !< "\\" %x0A )
+  oi_no_nl_to_eof = ( *( !( nl ) ANY ) !( ANY ) )
+  oi_last_nl = ( &< "\\" %x0A &( oi_no_nl_to_eof ) )
+  oi_line_comment_a = ( "//" *( !( oi_unescaped_nl ) ANY ) oi_unescaped_nl )
+  oi_line_comment_b = ( "//" *( !( oi_last_nl ) ANY ) oi_last_nl )
+  oi_line_comment = ( ( oi_line_comment_a / oi_line_comment_b ) ) as oi_line_comment
+  oi_block_open = ( "/" [ "\\" %x0A ] "*" )
+  oi_block_close = ( "*" [ "\\" %x0A ] "/" )
+  oi_block_comment = ( oi_block_open *( !( oi_block_close ) ANY ) oi_block_close ) as oi_block_comment
+  oi_unclosed_comment = ( "/" [ "\\" %x0A ] "*" *( ANY ) ) as oi_unclosed_comment
+
+  # ---- CFamily label rule ----
+  oi_label_indent = ( 1*( %x20 / %x09 ) ) as oi_label_indent
+  oi_label_bad = ( ( "public" / "private" / "protected" / "default" ) !( word ) )
+  oi_label_ident = ( oi_ident ) as oi_label_ident
+  oi_label_ws = ( 1*( ws ) ) as oi_label_ws
+  oi_label_colon = ( ":" !( ":" ) ) as oi_label_colon
+  oi_ws_label = line_start [ oi_label_indent ] !( oi_label_bad ) oi_label_ident [ oi_label_ws ] oi_label_colon
+
+  # ---- whitespace item dispatch (CFamily whitespace state) ----
+  oi_ws_direct_if0 = oi_preproc_if0 oi_if0_region
+  oi_ws_direct_hash = oi_preproc_hash oi_macro_region
+  oi_ws_prefix_if0 = line_start oi_pre_ws oi_preproc_if0_grp oi_if0_region
+  oi_ws_prefix_hash = line_start oi_pre_ws oi_preproc_hash_grp oi_macro_region
+  oi_ws_item = oi_ws_direct_if0 / oi_ws_direct_hash / oi_ws_prefix_if0 / oi_ws_prefix_hash / oi_ws_label / oi_ws_newline / oi_ws_spaces / oi_line_cont / oi_line_comment / oi_block_comment / oi_unclosed_comment
+
+  # ---- values state ----
+  oi_truefalse = ( ( %i"false" / %i"true" ) !( word ) ) as oi_truefalse
+  oi_affix = ( "L" / "l" ) as oi_affix
+  oi_str_quote = ( %x22 ) as oi_str_quote
+  oi_str_escape = ( "\\" ( ( "\\" / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / ( "x" hex hex [ hex [ hex ] ] ) / ( "u" hex hex hex hex ) / ( "U" hex hex hex hex hex hex hex hex ) / ( %x30-37 [ %x30-37 [ %x30-37 ] ] ) ) ) as oi_str_escape
+  oi_str_text = ( 1*( !( "\\" / %x22 / nl ) ANY ) ) as oi_str_text
+  oi_str_linecont = ( "\\" nl ) as oi_str_linecont
+  oi_str_stray = ( "\\" ) as oi_str_stray
+  oi_str_close = ( %x22 ) as oi_str_close
+  oi_str_reset_nl = ( nl ) as oi_str_reset_nl
+  oi_str_reset = oi_str_reset_nl oi_document_tail
+  oi_string_region = *( oi_str_escape / oi_str_text / oi_str_linecont / oi_str_stray / oi_str_reset ) [ oi_str_close ]
+  oi_string_rule = [ oi_affix ] oi_str_quote oi_string_region
+
+  oi_char1_open = ( %x27 ) as oi_char1_open
+  oi_char1_esc = ( "\\" 1*( !( %x27 ) ANY ) ) as oi_char1_esc
+  oi_char1_close = ( %x27 ) as oi_char1_close
+  oi_char_esc1_rule = [ oi_affix ] oi_char1_open oi_char1_esc oi_char1_close
+  oi_char2_open = ( %x27 ) as oi_char2_open
+  oi_char2_esc = ( "\\" %x27 ) as oi_char2_esc
+  oi_char2_close = ( %x27 ) as oi_char2_close
+  oi_char_esc2_rule = [ oi_affix ] oi_char2_open oi_char2_esc oi_char2_close
+  oi_char3_body = ( %x27 !( nl ) ANY %x27 ) as oi_char3_body
+  oi_char_simple_rule = [ oi_affix ] oi_char3_body
+
+  oi_float_exp = ( [ ( "+" / "-" ) ] 1*( digit_nd ) [ "." *( digit_nd ) ] ( "E" / "e" ) [ ( "+" / "-" ) ] 1*( digit_nd ) ) as oi_float_exp
+  oi_float_plain_b1 = [ ( "+" / "-" ) ] 1*( digit_nd ) "." *( digit_nd )
+  oi_float_plain_b2 = *( digit_nd ) "." 1*( digit_nd ) [ ( "E" / "e" ) [ ( "+" / "-" ) ] 1*( digit_nd ) ]
+  oi_float_plain = ( oi_float_plain_b1 / oi_float_plain_b2 ) as oi_float_plain
+  oi_hex_num = ( [ ( "+" / "-" ) ] "0" ( "x" / "X" ) 1*( hex ) ) as oi_hex_num
+  oi_int_num = ( [ ( "+" / "-" ) ] ( %x31-39 ) *( digit_nd ) ) as oi_int_num
+  oi_oct_num = ( [ ( "+" / "-" ) ] "0" *( %x30-37 ) ) as oi_oct_num
+  oi_operator_single = ( "+" / "-" / "*" / "/" / "%" / "^" / "&" / "|" / "~" ) as oi_operator_single
+  oi_operator_shift = ( "<<" / ">>" ) as oi_operator_shift
+  oi_scoped_name_raw = ( [ "::" ] 1*( word ) *( "::" 1*( word ) ) )
+  oi_known_type_alt = ( ( ( "DIR" !( word ) !( "::" 1*( word ) ) ) / ( "FILE" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_bool" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_char" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_char16_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_char32_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_int" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_int_fast16_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_int_fast32_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_int_fast64_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_int_fast8_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_int_least16_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_int_least32_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_int_least64_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_int_least8_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_intmax_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_intptr_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_llong" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_long" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_ptrdiff_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_schar" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_short" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_size_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_uchar" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_uint" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_uint_fast16_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_uint_fast32_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_uint_fast64_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_uint_fast8_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_uint_least16_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_uint_least32_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_uint_least64_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_uint_least8_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_uintmax_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_uintptr_t" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_ullong" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_ulong" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_ushort" !( word ) !( "::" 1*( word ) ) ) / ( "atomic_wchar_t" !( word ) !( "::" 1*( word ) ) ) / ( "clock_t" !( word ) !( "::" 1*( word ) ) ) / ( "clockid_t" !( word ) !( "::" 1*( word ) ) ) / ( "cpu_set_t" !( word ) !( "::" 1*( word ) ) ) / ( "cpumask_t" !( word ) !( "::" 1*( word ) ) ) / ( "dev_t" !( word ) !( "::" 1*( word ) ) ) / ( "div_t" !( word ) !( "::" 1*( word ) ) ) / ( "fpos_t" !( word ) !( "::" 1*( word ) ) ) / ( "gid_t" !( word ) !( "::" 1*( word ) ) ) / ( "id_t" !( word ) !( "::" 1*( word ) ) ) / ( "ino_t" !( word ) !( "::" 1*( word ) ) ) / ( "int16_t" !( word ) !( "::" 1*( word ) ) ) / ( "int32_t" !( word ) !( "::" 1*( word ) ) ) / ( "int64_t" !( word ) !( "::" 1*( word ) ) ) / ( "int8_t" !( word ) !( "::" 1*( word ) ) ) / ( "int_fast16_t" !( word ) !( "::" 1*( word ) ) ) / ( "int_fast32_t" !( word ) !( "::" 1*( word ) ) ) / ( "int_fast64_t" !( word ) !( "::" 1*( word ) ) ) / ( "int_fast8_t" !( word ) !( "::" 1*( word ) ) ) / ( "int_least16_t" !( word ) !( "::" 1*( word ) ) ) / ( "int_least32_t" !( word ) !( "::" 1*( word ) ) ) / ( "int_least64_t" !( word ) !( "::" 1*( word ) ) ) / ( "int_least8_t" !( word ) !( "::" 1*( word ) ) ) / ( "intmax_t" !( word ) !( "::" 1*( word ) ) ) / ( "intptr_t" !( word ) !( "::" 1*( word ) ) ) / ( "jmp_buf" !( word ) !( "::" 1*( word ) ) ) / ( "key_t" !( word ) !( "::" 1*( word ) ) ) / ( "ldiv_t" !( word ) !( "::" 1*( word ) ) ) / ( "mbstate_t" !( word ) !( "::" 1*( word ) ) ) / ( "mode_t" !( word ) !( "::" 1*( word ) ) ) / ( "nfds_t" !( word ) !( "::" 1*( word ) ) ) / ( "off_t" !( word ) !( "::" 1*( word ) ) ) / ( "pid_t" !( word ) !( "::" 1*( word ) ) ) / ( "ptrdiff_t" !( word ) !( "::" 1*( word ) ) ) / ( "rlim_t" !( word ) !( "::" 1*( word ) ) ) / ( "sig_atomic_t" !( word ) !( "::" 1*( word ) ) ) / ( "sig_t" !( word ) !( "::" 1*( word ) ) ) / ( "sighandler_t" !( word ) !( "::" 1*( word ) ) ) / ( "siginfo_t" !( word ) !( "::" 1*( word ) ) ) / ( "sigset_t" !( word ) !( "::" 1*( word ) ) ) / ( "sigval_t" !( word ) !( "::" 1*( word ) ) ) / ( "size_t" !( word ) !( "::" 1*( word ) ) ) / ( "socklen_t" !( word ) !( "::" 1*( word ) ) ) / ( "ssize_t" !( word ) !( "::" 1*( word ) ) ) / ( "time_t" !( word ) !( "::" 1*( word ) ) ) / ( "timer_t" !( word ) !( "::" 1*( word ) ) ) / ( "uid_t" !( word ) !( "::" 1*( word ) ) ) / ( "uint16_t" !( word ) !( "::" 1*( word ) ) ) / ( "uint32_t" !( word ) !( "::" 1*( word ) ) ) / ( "uint64_t" !( word ) !( "::" 1*( word ) ) ) / ( "uint8_t" !( word ) !( "::" 1*( word ) ) ) / ( "uint_fast16_t" !( word ) !( "::" 1*( word ) ) ) / ( "uint_fast32_t" !( word ) !( "::" 1*( word ) ) ) / ( "uint_fast64_t" !( word ) !( "::" 1*( word ) ) ) / ( "uint_fast8_t" !( word ) !( "::" 1*( word ) ) ) / ( "uint_least16_t" !( word ) !( "::" 1*( word ) ) ) / ( "uint_least32_t" !( word ) !( "::" 1*( word ) ) ) / ( "uint_least64_t" !( word ) !( "::" 1*( word ) ) ) / ( "uint_least8_t" !( word ) !( "::" 1*( word ) ) ) / ( "uintmax_t" !( word ) !( "::" 1*( word ) ) ) / ( "uintptr_t" !( word ) !( "::" 1*( word ) ) ) / ( "va_list" !( word ) !( "::" 1*( word ) ) ) / ( "wchar_t" !( word ) !( "::" 1*( word ) ) ) / ( "wctrans_t" !( word ) !( "::" 1*( word ) ) ) / ( "wctype_t" !( word ) !( "::" 1*( word ) ) ) / ( "wint_t" !( word ) !( "::" 1*( word ) ) ) ) )
+  oi_known_type = ( oi_known_type_alt ) as oi_known_type
+  oi_scoped_name = ( oi_scoped_name_raw ) as oi_scoped_name
+  oi_values_punct = ( "{" / "}" / ";" / ":" / "," / "<" / ">" / "[" / "]" ) as oi_values_punct
+  oi_values_item = oi_truefalse / oi_string_rule / oi_char_esc1_rule / oi_char_esc2_rule / oi_char_simple_rule / oi_float_exp / oi_float_plain / oi_hex_num / oi_int_num / oi_oct_num / oi_operator_single / oi_operator_shift / oi_known_type / oi_scoped_name / oi_values_punct
+
+  # ---- annotation params / maybe states ----
+  oi_params_lparen = ( "(" ) as oi_params_lparen
+  oi_params_rparen = ( ")" ) as oi_params_rparen
+  oi_params_eq = ( "=" ) as oi_params_eq
+  oi_params_error = ( !( ")" ) !( nl ) ANY ) as oi_params_error
+  oi_params_lparen_item = oi_params_lparen oi_annotation_params_region
+  oi_annotation_params_region = *( oi_ws_item / oi_params_lparen_item / oi_values_item / oi_params_eq / oi_params_error ) [ oi_params_rparen ]
+  oi_decorator = ( "@" oi_scoped_name_raw ) as oi_decorator
+  oi_maybe_lparen_item = oi_params_lparen oi_annotation_params_region
+  oi_annotation_maybe_region = *( oi_maybe_lparen_item / oi_ws_item )
+  oi_annotation_appl = oi_decorator oi_annotation_maybe_region
+
+  # ---- enum state ----
+  oi_enum_kw = ( ( %i"enum" ) / ( ( %i"b" oi_i %i"tmask" ) ) ) as oi_enum_kw
+  oi_enum_ws = ( 1*( ws ) ) as oi_enum_ws
+  oi_enum_name = ( 1*( word ) ) as oi_enum_name
+  oi_enum_punct = ( "{" / "," ) as oi_enum_punct
+  oi_enum_word = ( 1*( word ) ) as oi_enum_word
+  oi_enum_close = ( "}" ) as oi_enum_close
+  oi_enum_error = ( !( "}" ) !( nl ) ANY ) as oi_enum_error
+  oi_enum_region = *( oi_ws_item / oi_enum_punct / oi_enum_word / oi_annotation_appl / oi_enum_error ) [ oi_enum_close ]
+  oi_enum_rule = oi_enum_kw oi_enum_ws oi_enum_name oi_enum_region
+
+  # ---- root keyword rules ----
+  oi_decl_kw = ( ( ( %i"const" ) !( word ) ) / ( ( ( oi_i %i"n" ) ) !( word ) ) / ( ( ( oi_i %i"nout" ) ) !( word ) ) / ( ( %i"local" ) !( word ) ) / ( ( %i"out" ) !( word ) ) / ( ( %i"typedef" ) !( word ) ) ) as oi_decl_kw
+  oi_type_kw = ( ( ( %i"any" ) !( word ) ) / ( ( ( %i"b" oi_i %i"tf" oi_i %i"eld" ) ) !( word ) ) / ( ( %i"boolean" ) !( word ) ) / ( ( %i"char" ) !( word ) ) / ( ( %i"double" ) !( word ) ) / ( ( ( %i"f" oi_i %i"xed" ) ) !( word ) ) / ( ( %i"float" ) !( word ) ) / ( ( ( oi_i %i"nt16" ) ) !( word ) ) / ( ( ( oi_i %i"nt32" ) ) !( word ) ) / ( ( ( oi_i %i"nt64" ) ) !( word ) ) / ( ( ( oi_i %i"nt8" ) ) !( word ) ) / ( ( %i"long" ) !( word ) ) / ( ( %i"map" ) !( word ) ) / ( ( ( %i"nat" oi_i %i"ve" ) ) !( word ) ) / ( ( %i"octet" ) !( word ) ) / ( ( %i"sequence" ) !( word ) ) / ( ( %i"short" ) !( word ) ) / ( ( ( %i"str" oi_i %i"ng" ) ) !( word ) ) / ( ( ( %i"u" oi_i %i"nt16" ) ) !( word ) ) / ( ( ( %i"u" oi_i %i"nt32" ) ) !( word ) ) / ( ( ( %i"u" oi_i %i"nt64" ) ) !( word ) ) / ( ( ( %i"u" oi_i %i"nt8" ) ) !( word ) ) / ( ( ( %i"uns" oi_i %i"gned" ) ) !( word ) ) / ( ( ( %i"vo" oi_i %i"d" ) ) !( word ) ) / ( ( %i"wchar" ) !( word ) ) / ( ( ( %i"wstr" oi_i %i"ng" ) ) !( word ) ) ) as oi_type_kw
+  oi_class_kw = ( ( ( %i"@annotat" oi_i %i"on" ) ) / ( ( %i"b" oi_i %i"tset" ) ) / ( %i"component" ) / ( %i"eventtype" ) / ( ( %i"except" oi_i %i"on" ) ) / ( ( oi_i %i"nterface" ) ) / ( %i"struct" ) / ( ( %i"un" oi_i %i"on" ) ) / ( %i"valuetype" ) ) as oi_class_kw
+  oi_class_ws = ( 1*( ws ) ) as oi_class_ws
+  oi_class_name = ( 1*( word ) ) as oi_class_name
+  oi_class_rule = oi_class_kw oi_class_ws oi_class_name
+  oi_keyword = ( ( ( %i"Object" ) !( word ) ) / ( ( %i"ValueBase" ) !( word ) ) / ( ( %i"abstract" ) !( word ) ) / ( ( ( %i"al" oi_i %i"as" ) ) !( word ) ) / ( ( ( %i"attr" oi_i %i"bute" ) ) !( word ) ) / ( ( %i"case" ) !( word ) ) / ( ( %i"connector" ) !( word ) ) / ( ( %i"consumes" ) !( word ) ) / ( ( %i"context" ) !( word ) ) / ( ( %i"custom" ) !( word ) ) / ( ( %i"default" ) !( word ) ) / ( ( ( %i"em" oi_i %i"ts" ) ) !( word ) ) / ( ( %i"factory" ) !( word ) ) / ( ( ( %i"f" oi_i %i"nder" ) ) !( word ) ) / ( ( ( %i"getra" oi_i %i"ses" ) ) !( word ) ) / ( ( %i"home" ) !( word ) ) / ( ( ( oi_i %i"mport" ) ) !( word ) ) / ( ( %i"manages" ) !( word ) ) / ( ( ( %i"m" oi_i %i"rrorport" ) ) !( word ) ) / ( ( ( %i"mult" oi_i %i"ple" ) ) !( word ) ) / ( ( %i"oneway" ) !( word ) ) / ( ( %i"port" ) !( word ) ) / ( ( %i"porttype" ) !( word ) ) / ( ( ( %i"pr" oi_i %i"marykey" ) ) !( word ) ) / ( ( ( %i"pr" oi_i %i"vate" ) ) !( word ) ) / ( ( ( %i"prov" oi_i %i"des" ) ) !( word ) ) / ( ( ( %i"publ" oi_i %i"c" ) ) !( word ) ) / ( ( ( %i"publ" oi_i %i"shes" ) ) !( word ) ) / ( ( ( %i"ra" oi_i %i"ses" ) ) !( word ) ) / ( ( %i"readonly" ) !( word ) ) / ( ( ( %i"setra" oi_i %i"ses" ) ) !( word ) ) / ( ( %i"supports" ) !( word ) ) / ( ( ( %i"sw" oi_i %i"tch" ) ) !( word ) ) / ( ( %i"truncatable" ) !( word ) ) / ( ( ( %i"type" oi_i %i"d" ) ) !( word ) ) / ( ( %i"typename" ) !( word ) ) / ( ( ( %i"typepref" oi_i %i"x" ) ) !( word ) ) / ( ( %i"uses" ) !( word ) ) ) as oi_keyword
+  oi_module_kw = ( %i"module" ) as oi_module_kw
+  oi_module_ws = ( 1*( ws ) ) as oi_module_ws
+  oi_module_name = ( 1*( word ) ) as oi_module_name
+  oi_module_rule = oi_module_kw oi_module_ws oi_module_name
+  oi_assign_name = ( 1*( word ) ) as oi_assign_name
+  oi_assign_ws = ( 1*( ws ) ) as oi_assign_ws
+  oi_assign_eq = ( "=" ) as oi_assign_eq
+  oi_assign_rule = oi_assign_name [ oi_assign_ws ] oi_assign_eq
+  oi_root_paren = ( "(" / ")" ) as oi_root_paren
+  oi_root_fallback_nl = ( nl ) as oi_root_fallback_nl
+  oi_root_error = ( !( nl ) ANY ) as oi_root_error
+
+  oi_root_item = oi_ws_item / oi_decl_kw / oi_type_kw / oi_class_rule / oi_keyword / oi_enum_rule / oi_module_rule / oi_assign_rule / oi_root_paren / oi_values_item / oi_annotation_appl / oi_root_fallback_nl / oi_root_error
+  oi_document_tail = *( oi_root_item )
+  document = oi_document_tail
+
+  entry main: document
+  test main {
+    accept "module M { typedef sequence<int32> S; };\n"
+    accept "interface I : Base { readonly attribute size_t x; };\n"
+    accept "#include <a.idl>\n#ifndef X\n#define Y 1\n#endif\n"
+    accept "@annotation Foo @bar(1, \"s\") enum E { A, B };\n"
+    accept ""
+  }
+}

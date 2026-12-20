@@ -1,0 +1,256 @@
+# Java grammar for Semalume.
+# Port of Pygments 2.20.0 JavaLexer (pygments/lexers/jvm.py).
+# The RegexLexer states (root, class, module, var, import, multiline_string,
+# string) are modelled declaratively. The record declaration and
+# method-signature rules reproduce JavaLexer's bygroups(using(this), ...)
+# recursive re-lexing of their captured spans, including nested root state
+# pushes and virtual start-of-string line anchors; state slots track the
+# nested-lexer unit phase and anchor state.
+grammar Java_Pygments version "1.0.0" edition 2 {
+  state j_bol: string
+  state j_ph: string
+  state j_pre: string
+  # ---- character classes ----
+  ws_all = ( %x09-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  ws_non_nl = ( %x09 / %x0B-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  j_word = ( %p{L} / %p{N} / "_" )
+  j_alpha_start = ( %p{L} / %p{Nl} / %p{No} / "_" )
+  j_ident_start = ( %p{L} / %p{Nl} / %p{No} / "_" / "$" )
+  j_ident_char = ( j_word / "$" )
+  j_m_char = ( j_word / "." / "[" / "]" / "$" / "<" / ">" / "?" )
+  j_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  j_digit = %x30-39
+  j_dec = ( j_digit *( j_digit / "_" ) )
+  j_hexrun = ( j_hex *( j_hex / "_" ) )
+  j_exp = ( ( "e" / "E" ) [ "+" / "-" ] j_dec )
+  j_exp_p = ( ( "p" / "P" ) [ "+" / "-" ] j_dec )
+  j_suffix = ( "f" / "F" / "d" / "D" )
+  j_ident_raw = ( j_ident_start *( j_ident_char ) )
+  apos = %x27
+  bslash = "\\"
+
+  glue ws_all ws_non_nl j_word j_alpha_start j_ident_start j_ident_char j_m_char j_hex j_digit j_dec j_hexrun j_exp j_exp_p j_suffix j_ident_raw apos bslash
+
+  # ---- anchors and virtual start-of-string for using(this) re-lexing ----
+  j_line_start = ( !< ANY / &< %x0A / ( eq j_bol = "1" ) )
+  j_sig_at = ( ( eq j_ph = "W" ) &( j_sig_tail ) )
+  j_prefix_end = ( ( eq j_pre = "1" ) &( j_sig_at ) )
+  glue j_line_start j_sig_at j_prefix_end
+
+  # ---- identifier remapping-free name rule ----
+  j_ident_rule = ( j_ident_raw ) as j_name
+
+  # ---- rule 1: record declaration ----
+  j_rec_mod_item = ( ( "public" / "private" / "protected" / "static" / "strictfp" ) ) as j_kw_decl_rec ( 1*( ws_all ) ) as j_ws_rec
+  j_record_rule = j_line_start ( *( ws_all ) ) as j_ws_record *( j_rec_mod_item ) ( "record" !( j_word ) ) as j_kw_decl_record j_class_region
+
+  # ---- rule 2: horizontal whitespace ----
+  j_ws_rule = ( 1*( ws_non_nl ) ) as j_ws
+
+  # ---- rules 3-4: comments ----
+  j_comment_line = ( "//" *( !( %x0A ) ANY ) ) as j_comment_line
+  j_ws_after_line_comment = ( %x0A ) as j_ws_after_line_comment
+  j_comment_line_rule = j_comment_line j_ws_after_line_comment
+  glue j_comment_line_rule
+  j_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as j_comment_block
+
+  # ---- rule 5: control keywords ----
+  j_keyword_rule = ( "assert" !( j_word ) / "break" !( j_word ) / "case" !( j_word ) / "catch" !( j_word ) / "continue" !( j_word ) / "default" !( j_word ) / "do" !( j_word ) / "else" !( j_word ) / "finally" !( j_word ) / "for" !( j_word ) / "if" !( j_word ) / "goto" !( j_word ) / "instanceof" !( j_word ) / "new" !( j_word ) / "return" !( j_word ) / "switch" !( j_word ) / "this" !( j_word ) / "throw" !( j_word ) / "try" !( j_word ) / "while" !( j_word ) ) as j_keyword
+
+  # ---- rule 6: method signature ----
+  j_unit = ( j_ident_start *( j_m_char ) 1*( ws_all ) )
+  j_sig_name = ( j_ident_raw ) as j_method_name
+  j_sig_ws = ( *( ws_all ) ) as j_sig_whitespace
+  j_sig_paren = ( "(" ) as j_sig_punct
+  j_sig_tail = j_sig_name j_sig_ws j_sig_paren
+  j_ms_first = ( j_prefix_token ( set j_bol = "0" ) )
+  j_ms_prefix = j_ms_first *( !( j_sig_at ) j_prefix_token )
+  j_method_sig = ( set j_bol = "1" ) ( set j_pre = "1" ) ( set j_ph = "B" ) j_ms_prefix ( set j_pre = "0" ) j_sig_tail
+  glue j_unit j_sig_tail j_ms_first j_ms_prefix j_method_sig
+
+  # ---- rule 7: decorators ----
+  j_decorator_rule = ( "@" j_alpha_start *( j_word / "." ) ) as j_decorator
+
+  # ---- rule 8: declaration keywords ----
+  j_decl_rule = ( "abstract" !( j_word ) / "const" !( j_word ) / "enum" !( j_word ) / "exports" !( j_word ) / "extends" !( j_word ) / "final" !( j_word ) / "implements" !( j_word ) / "native" !( j_word ) / "non-sealed" !( j_word ) / "open" !( j_word ) / "opens" !( j_word ) / "permits" !( j_word ) / "private" !( j_word ) / "protected" !( j_word ) / "provides" !( j_word ) / "public" !( j_word ) / "requires" !( j_word ) / "sealed" !( j_word ) / "static" !( j_word ) / "strictfp" !( j_word ) / "super" !( j_word ) / "synchronized" !( j_word ) / "throws" !( j_word ) / "to" !( j_word ) / "transient" !( j_word ) / "transitive" !( j_word ) / "uses" !( j_word ) / "volatile" !( j_word ) / "with" !( j_word ) / "yield" !( j_word ) ) as j_kw_declaration
+
+  # ---- rule 9: primitive types ----
+  j_type_rule = ( "boolean" !( j_word ) / "byte" !( j_word ) / "char" !( j_word ) / "double" !( j_word ) / "float" !( j_word ) / "int" !( j_word ) / "long" !( j_word ) / "short" !( j_word ) / "void" !( j_word ) ) as j_kw_type
+
+  # ---- rule 10: package ----
+  j_package_rule = ( "package" ) as j_kw_ns_pkg ( 1*( ws_all ) ) as j_ws_pkg j_import_region
+
+  # ---- rule 11: constants ----
+  j_constant_rule = ( ( "true" / "false" / "null" ) !( j_word ) ) as j_kw_constant
+
+  # ---- rule 12: class / interface ----
+  j_class_rule = ( ( "class" / "interface" ) !( j_word ) ) as j_kw_decl_class j_class_region
+
+  # ---- rule 13: module ----
+  j_module_rule = ( ( "module" ) !( j_word ) ) as j_kw_decl_module j_class_region
+
+  # ---- rule 14: var ----
+  j_var_rule = ( "var" ) as j_kw_decl_var ( 1*( ws_all ) ) as j_ws_var j_var_region
+
+  # ---- rule 15: import ----
+  j_import_head_a = ( "import" 1*( ws_all ) ( "static" / "module" ) ) as j_kw_ns_imp_a ( 1*( ws_all ) ) as j_ws_imp_a
+  j_import_head_b = ( "import" ) as j_kw_ns_imp_b ( 1*( ws_all ) ) as j_ws_imp_b
+  j_import_rule = ( j_import_head_a / j_import_head_b ) j_import_region
+
+  # ---- rules 16-17: strings ----
+  j_triple_open = ( %x22 %x22 %x22 %x0A ) as j_string_triple
+  j_string_open = ( %x22 ) as j_string_open
+  j_string_rule = j_string_open j_string_region
+  j_triple_rule = j_triple_open j_multiline_region
+
+  # ---- rule 18: character literals ----
+  j_char_rule = j_char_esc_any / j_char_plain / j_char_unicode
+  j_char_esc_any = ( apos "\\" ANY apos ) as j_string_char1
+  j_char_plain = ( apos !( "\\" ) ANY apos ) as j_string_char2
+  j_char_unicode = ( apos "\\u" 4( j_hex ) apos ) as j_string_char3
+
+  # ---- rule 19: dot attribute ----
+  j_dot_attr = ( "." ) as j_punct_dot ( j_ident_raw ) as j_attribute_name
+
+  # ---- rules 20-21: labels ----
+  j_label_default = j_line_start ( *( ws_all ) ) as j_ws_lbl1 ( "default" ) as j_keyword_lbl ( ":" ) as j_punct_lbl1
+  j_label_ident = j_line_start ( *( ws_all ) ) as j_ws_lbl2 ( j_ident_raw ) as j_label_name ( ":" ) as j_punct_lbl2
+
+  # ---- rules 23-27: numbers ----
+  j_float_a1 = ( j_dec "." [ j_dec ] )
+  j_float_a2 = ( "." j_dec )
+  j_float_a = ( ( j_float_a1 / j_float_a2 ) [ j_exp ] [ j_suffix ] )
+  j_float_b = ( j_digit j_exp [ j_suffix ] )
+  j_float_c = ( j_digit [ j_exp ] j_suffix )
+  j_hex_p1 = ( j_hexrun [ "." ] )
+  j_hex_p2 = ( [ j_hexrun ] "." j_hexrun )
+  j_float_d = ( "0" ( "x" / "X" ) ( ( j_hex_p1 j_exp_p [ j_suffix ] ) / ( j_hex_p2 j_exp_p [ j_suffix ] ) ) )
+  j_float_rule = ( j_float_a / j_float_b / j_float_c / j_float_d )
+  glue j_float_a1 j_float_a2 j_float_a j_float_b j_float_c j_hex_p1 j_hex_p2 j_float_d j_float_rule j_char_rule j_rec_mod_item j_ident_rule j_decorator_rule j_import_rule j_string_rule j_triple_rule j_package_rule j_class_rule j_module_rule j_var_rule j_record_rule j_label_default j_label_ident j_comment_line j_keyword_rule j_decl_rule j_type_rule j_constant_rule j_sig_name j_sig_ws j_sig_paren j_ws_rule j_ws_newline j_operator j_punctuation j_error_char j_dot_attr j_number_float j_number_hex j_number_bin j_number_oct j_number_int j_char_esc_any j_char_plain j_char_unicode
+  j_number_float = ( j_float_rule ) as j_number_float
+  j_number_hex = ( "0" ( "x" / "X" ) j_hexrun [ "l" / "L" ] ) as j_number_hex
+  j_number_bin = ( "0" ( "b" / "B" ) ( %x30-31 ) *( %x30-31 / "_" ) [ "l" / "L" ] ) as j_number_bin
+  j_number_oct = ( "0" 1*( ( %x30-37 ) / "_" ) [ "l" / "L" ] ) as j_number_oct
+  j_number_int = ( ( "0" ) / ( %x31-39 *( %x30-39 / "_" ) [ "l" / "L" ] ) ) as j_number_int
+
+  # ---- rules 28-30: operators, punctuation, newline ----
+  j_operator = ( "~" / "^" / "*" / "!" / "%" / "&" / "[" / "]" / "<" / ">" / "|" / "+" / "=" / "/" / "?" / "-" ) as j_operator
+  j_punctuation = ( "{" / "}" / "(" / ")" / ";" / ":" / "." / "," ) as j_punctuation
+  j_ws_newline = ( %x0A ) as j_ws_newline
+  j_error_char = ( ANY ) as j_error_char
+
+  # ---- class / module state ----
+  j_cls_text = ( 1*( ws_all ) ) as j_text_cls
+  j_cls_err = ( !( ws_all ) !( j_ident_start ) ANY ) as j_error_cls
+  j_cls_name = ( j_ident_raw ) as j_class_name
+  j_class_region = *( !( j_prefix_end ) ( j_cls_text / j_cls_err ) ) [ !( j_prefix_end ) j_cls_name ]
+  glue j_cls_text j_cls_err j_cls_name j_class_region
+
+  # ---- var state ----
+  j_var_err = ( !( %x0A ) !( j_ident_start ) ANY ) as j_error_var
+  j_var_nl_reset = ( %x0A ) as j_ws_var_reset
+  j_var_region = *( !( j_prefix_end ) j_var_err ) [ !( j_prefix_end ) ( j_ident_rule / j_var_nl_reset ) ]
+  glue j_var_err j_var_nl_reset j_var_region
+
+  # ---- import state ----
+  j_import_char = ( j_word / "." )
+  j_import_err = ( !( %x0A ) !( j_import_char ) ANY ) as j_error_import
+  j_import_tok = ( 1*( j_import_char ) [ "*" ] ) as j_namespace
+  j_import_nl_reset = ( %x0A ) as j_ws_import_reset
+  j_import_region = *( !( j_prefix_end ) j_import_err ) [ !( j_prefix_end ) ( j_import_tok / j_import_nl_reset ) ]
+  glue j_import_char j_import_err j_import_tok j_import_nl_reset j_import_region
+
+  # ---- string / multiline_string states ----
+  j_str_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as j_string_text
+  j_str_bs2 = ( bslash bslash ) as j_string_bs2
+  j_str_bsq = ( bslash %x22 ) as j_string_bsq
+  j_str_bs1 = ( bslash ) as j_string_bs1
+  j_str_close = ( %x22 ) as j_string_close
+  j_string_region = *( j_str_text / j_str_bs2 / j_str_bsq / j_str_bs1 ) [ j_str_close ]
+  j_mlt_close = ( %x22 %x22 %x22 ) as j_mlt_close_tok
+  j_mlt_quote = ( %x22 ) as j_mlt_quote_tok
+  j_multiline_region = *( !( j_mlt_close ) ( j_mlt_quote / j_str_text / j_str_bs2 / j_str_bsq / j_str_bs1 ) ) [ j_mlt_close ]
+  glue j_str_text j_str_bs2 j_str_bsq j_str_bs1 j_str_close j_string_region j_mlt_close j_mlt_quote j_multiline_region
+
+
+  # ---- prefix re-lex rules (using(this) over the return-argument units) ----
+  # The return-argument prefix must be a concatenation of units
+  # (U M* ws+); j_ph tracks the unit DFA: B = boundary (expect U),
+  # A = inside the M run after U, W = inside the trailing ws run.
+  j_p_ws_star_rec = [ !( eq j_ph = "B" ) ( 1*( ws_all ) ) as j_ws_record ( set j_ph = "W" ) ]
+  j_p_rec_mod_item = ( ( "public" / "private" / "protected" / "static" / "strictfp" ) ) as j_kw_decl_rec ( set j_ph = "A" ) ( 1*( ws_all ) ) as j_ws_rec ( set j_ph = "W" )
+  j_p_record_rule = j_line_start j_p_ws_star_rec *( j_p_rec_mod_item ) ( "record" !( j_word ) ) as j_kw_decl_record ( set j_ph = "A" ) j_p_class_region
+  j_p_ws_rule = ( !( eq j_ph = "B" ) j_ws_rule ( set j_ph = "W" ) )
+  j_p_nl_rule = ( !( eq j_ph = "B" ) j_ws_newline ( set j_ph = "W" ) )
+  j_p_keyword = j_keyword_rule ( set j_ph = "A" )
+  j_decl_prefix_rule = ( "abstract" !( j_word ) / "const" !( j_word ) / "enum" !( j_word ) / "exports" !( j_word ) / "extends" !( j_word ) / "final" !( j_word ) / "implements" !( j_word ) / "native" !( j_word ) / "open" !( j_word ) / "opens" !( j_word ) / "permits" !( j_word ) / "private" !( j_word ) / "protected" !( j_word ) / "provides" !( j_word ) / "public" !( j_word ) / "requires" !( j_word ) / "sealed" !( j_word ) / "static" !( j_word ) / "strictfp" !( j_word ) / "super" !( j_word ) / "synchronized" !( j_word ) / "throws" !( j_word ) / "to" !( j_word ) / "transient" !( j_word ) / "transitive" !( j_word ) / "uses" !( j_word ) / "volatile" !( j_word ) / "with" !( j_word ) / "yield" !( j_word ) ) as j_kw_declaration
+  j_p_decl = j_decl_prefix_rule ( set j_ph = "A" )
+  j_p_type = j_type_rule ( set j_ph = "A" )
+  j_p_constant = j_constant_rule ( set j_ph = "A" )
+  j_p_package_rule = ( "package" ) as j_kw_ns_pkg ( set j_ph = "A" ) ( 1*( ws_all ) ) as j_ws_pkg ( set j_ph = "W" ) j_p_import_region
+  j_p_class_rule = ( ( "class" / "interface" ) !( j_word ) ) as j_kw_decl_class ( set j_ph = "A" ) j_p_class_region
+  j_p_module_rule = ( ( "module" ) !( j_word ) ) as j_kw_decl_module ( set j_ph = "A" ) j_p_class_region
+  j_p_var_rule = ( "var" ) as j_kw_decl_var ( set j_ph = "A" ) ( 1*( ws_all ) ) as j_ws_var ( set j_ph = "W" ) j_p_var_region
+  j_p_import_head_a = ( "import" ( set j_ph = "A" ) 1*( ws_all ) ( set j_ph = "W" ) ( "static" / "module" ) ( set j_ph = "A" ) ) as j_kw_ns_imp_a ( 1*( ws_all ) ) as j_ws_imp_a ( set j_ph = "W" ) j_p_import_region
+  j_p_import_head_b = ( "import" ) as j_kw_ns_imp_b ( set j_ph = "A" ) ( 1*( ws_all ) ) as j_ws_imp_b ( set j_ph = "W" ) j_p_import_region
+  j_p_import_rule = j_p_import_head_a / j_p_import_head_b
+  j_p_dot_attr = ( eq j_ph = "A" ) ( "." ) as j_punct_dot ( j_ident_raw ) as j_attribute_name ( set j_ph = "A" )
+  j_p_ident = j_ident_rule ( set j_ph = "A" )
+  j_p_exp = ( ( "e" / "E" ) j_dec )
+  j_p_exp_p = ( ( "p" / "P" ) j_dec )
+  j_p_float_a1 = ( j_dec "." [ j_dec ] )
+  j_p_float_a2 = ( "." j_dec )
+  j_p_float_a = ( ( j_p_float_a1 / j_p_float_a2 ) [ j_p_exp ] [ j_suffix ] )
+  j_p_float_b = ( j_digit j_p_exp [ j_suffix ] )
+  j_p_float_c = ( j_digit [ j_p_exp ] j_suffix )
+  j_p_hex_p1 = ( j_hexrun [ "." ] )
+  j_p_hex_p2 = ( [ j_hexrun ] "." j_hexrun )
+  j_p_float_d = ( "0" ( "x" / "X" ) ( ( j_p_hex_p1 j_p_exp_p [ j_suffix ] ) / ( j_p_hex_p2 j_p_exp_p [ j_suffix ] ) ) )
+  j_p_float_rule = ( j_p_float_a / j_p_float_b / j_p_float_c / j_p_float_d )
+  j_p_number_float = ( eq j_ph = "A" ) ( j_p_float_rule ) as j_number_float ( set j_ph = "A" )
+  j_p_number_hex = ( eq j_ph = "A" ) ( "0" ( "x" / "X" ) j_hexrun [ "l" / "L" ] ) as j_number_hex ( set j_ph = "A" )
+  j_p_number_bin = ( eq j_ph = "A" ) ( "0" ( "b" / "B" ) ( %x30-31 ) *( %x30-31 / "_" ) [ "l" / "L" ] ) as j_number_bin ( set j_ph = "A" )
+  j_p_number_oct = ( eq j_ph = "A" ) ( "0" 1*( ( %x30-37 ) / "_" ) [ "l" / "L" ] ) as j_number_oct ( set j_ph = "A" )
+  j_p_number_int = ( eq j_ph = "A" ) ( ( "0" ) / ( %x31-39 *( %x30-39 / "_" ) [ "l" / "L" ] ) ) as j_number_int ( set j_ph = "A" )
+  j_p_operator = ( eq j_ph = "A" ) ( "<" / ">" / "[" / "]" / "?" ) as j_operator ( set j_ph = "A" )
+  j_p_punct = ( eq j_ph = "A" ) ( "." ) as j_punctuation ( set j_ph = "A" )
+  j_p_cls_text = ( !( eq j_ph = "B" ) ( 1*( ws_all ) ) ) as j_text_cls ( set j_ph = "W" )
+  j_p_cls_err = ( eq j_ph = "A" ) ( !( ws_all ) !( j_ident_start ) j_m_char ) as j_error_cls
+  j_p_cls_name = j_cls_name ( set j_ph = "A" )
+  j_p_class_region = *( !( j_prefix_end ) ( j_p_cls_text / j_p_cls_err ) ) [ !( j_prefix_end ) j_p_cls_name ]
+  j_p_var_err = ( !( %x0A ) !( j_ident_start ) ws_non_nl ) as j_error_var
+  j_p_var_nl_reset = ( %x0A ) as j_ws_var_reset
+  j_p_var_ident = j_ident_rule ( set j_ph = "A" )
+  j_p_var_region = *( !( j_prefix_end ) j_p_var_err ) [ !( j_prefix_end ) ( j_p_var_ident / j_p_var_nl_reset ) ]
+  # Import-state fallback: whitespace errors are absorbed by the state
+  # (staying in import), non-whitespace M chars too; newline resets to root.
+  # Phase follows whether the consumed char was whitespace (W) or not (A).
+  j_p_import_err_ws = ( !( eq j_ph = "B" ) !( j_import_char ) ws_non_nl ) as j_error_import ( set j_ph = "W" )
+  j_p_import_err_u = ( eq j_ph = "W" ) ( "$" ) as j_error_import ( set j_ph = "A" )
+  j_p_import_err_m = ( eq j_ph = "A" ) ( !( j_import_char ) j_m_char ) as j_error_import ( set j_ph = "A" )
+  j_p_import_tok_u = ( ( j_alpha_start *( j_import_char ) ) ) as j_namespace ( set j_ph = "A" )
+  j_p_import_tok_m = ( eq j_ph = "A" ) ( ( ( j_digit / "." ) *( j_import_char ) ) ) as j_namespace ( set j_ph = "A" )
+  j_p_import_nl_reset = ( %x0A ) as j_ws_import_reset ( set j_ph = "W" )
+  j_p_import_region = *( !( j_prefix_end ) ( j_p_import_err_ws / j_p_import_err_u / j_p_import_err_m ) ) [ !( j_prefix_end ) ( j_p_import_tok_u / j_p_import_tok_m / j_p_import_nl_reset ) ]
+  j_p_token = j_p_record_rule / j_p_ws_rule / j_p_keyword / j_p_decl / j_p_type / j_p_package_rule / j_p_constant / j_p_class_rule / j_p_module_rule / j_p_var_rule / j_p_import_rule / j_p_dot_attr / j_p_ident / j_p_number_float / j_p_number_hex / j_p_number_bin / j_p_number_oct / j_p_number_int / j_p_operator / j_p_punct / j_p_nl_rule
+  glue j_p_ws_star_rec j_p_rec_mod_item j_p_record_rule j_p_ws_rule j_p_nl_rule j_p_keyword j_decl_prefix_rule j_p_decl j_p_type j_p_constant j_p_package_rule j_p_class_rule j_p_module_rule j_p_var_rule j_p_import_head_a j_p_import_head_b j_p_import_rule j_p_dot_attr j_p_ident j_p_exp j_p_exp_p j_p_float_a1 j_p_float_a2 j_p_float_a j_p_float_b j_p_float_c j_p_hex_p1 j_p_hex_p2 j_p_float_d j_p_float_rule j_p_number_float j_p_number_hex j_p_number_bin j_p_number_oct j_p_number_int j_p_operator j_p_punct j_p_cls_text j_p_cls_err j_p_cls_name j_p_class_region j_p_var_err j_p_var_nl_reset j_p_var_ident j_p_var_region j_p_import_err_ws j_p_import_err_m j_p_import_tok_u j_p_import_tok_m j_p_import_nl_reset j_p_import_region j_p_token j_p_keyword j_p_decl j_p_type j_p_constant
+
+  # ---- token order ----
+  j_pre_sig = j_record_rule / j_ws_rule / j_comment_line_rule / j_comment_block / j_keyword_rule
+  j_post_sig = j_decorator_rule / j_decl_rule / j_type_rule / j_package_rule / j_constant_rule / j_class_rule / j_module_rule / j_var_rule / j_import_rule / j_triple_rule / j_string_rule / j_char_rule / j_dot_attr / j_label_default / j_label_ident / j_ident_rule / j_number_float / j_number_hex / j_number_bin / j_number_oct / j_number_int / j_operator / j_punctuation / j_ws_newline / j_error_char
+  glue j_pre_sig j_post_sig
+  j_token = j_pre_sig / j_method_sig / j_post_sig
+  j_prefix_token = j_p_token
+  glue j_token j_prefix_token
+
+  document = ( set j_bol = "0" ) ( set j_pre = "0" ) *( j_token )
+
+  entry main: document
+  test main {
+    accept "package com.example;\nimport java.util.List;\n\n/* block */\npublic class Hello {\n  public static void main(String[] args) {\n    int x = 0x1F + 42;\n    String s = \"hi\\n\";\n    char c = 'a';\n  }\n}\n"
+    accept "public record Point(int x, int y) {}\n"
+    accept "// line\nclass A {\n  void f() {\n    String t = \"\"\"\n      text\n      \"\"\";\n    if (x != null) return;\n  }\n}\n"
+    accept "module com.example { }\nvar x = 1;\nfoo: while (true) { break foo; }\n"
+    accept ""
+  }
+}

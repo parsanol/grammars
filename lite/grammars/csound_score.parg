@@ -1,0 +1,218 @@
+# Csound score grammar for Semalume.
+# Port of Pygments 2.20.0 CsoundScoreLexer (pygments/lexers/csound.py),
+# including the CsoundLexer base states it uses (root, whitespace, macro uses,
+# preprocessor directives, numbers, quoted string, braced string and the
+# macro-definition machinery) plus the score states (mark statement, loop
+# after left brace / repeat count, loop).
+#
+# The RegexLexer state stack is modelled as recursive step regions. The
+# unmatched-newline fallback of the non-root states yields Whitespace and
+# resets the state stack to root; a PARG state slot (cs_reset = "1")
+# propagates the reset out of the nested regions and the document loop clears
+# it after each top-level item.
+
+grammar CsoundScore version "1.0.0" edition 2 {
+  state cs_delim: string
+  state cs_reset: string
+  cs_wschar = ( %x20 / %x09 )
+  cs_word = ( %p{L} / %p{N} / "_" )
+  cs_digit = ( %p{Nd} )
+  cs_hexdigit = ( %x30-39 / %x41-46 / %x61-66 )
+  cs_sign = ( "+" / "-" )
+  cs_alive = ( !( eq cs_reset = "1" ) )
+
+  # ---- whitespace include ----
+  cs_whitespace = ( 1*( cs_wschar ) ) as cs_whitespace
+  cs_whitespace_nl = ( %x0A ) as cs_whitespace_nl
+  cs_comment_multiline = ( "/*" *( !( "*/" ) ANY ) "*/" ) as cs_comment_multiline
+  cs_comment_single = ( ( ";" / "//" ) *( !( %x0A ) ANY ) ) as cs_comment_single
+  cs_text_bslash = ( %x5C ) as cs_text_bslash
+  cs_whitespace_bsnl = ( %x0A ) as cs_whitespace_bsnl
+  cs_bsnl = cs_text_bslash cs_whitespace_bsnl
+  cs_whitespace_reset = ( %x0A ) as cs_whitespace_reset
+  cs_reset_nl = cs_whitespace_reset ( set cs_reset = "1" )
+
+  # ---- numbers ----
+  cs_number_float = ( ( 1*( cs_digit ) ( "e" / "E" ) [ cs_sign ] 1*( cs_digit ) ) / ( ( ( 1*( cs_digit ) "." *( cs_digit ) ) / ( "." 1*( cs_digit ) ) ) [ ( ( "e" / "E" ) [ cs_sign ] 1*( cs_digit ) ) ] ) ) as cs_number_float
+  cs_keyword_type = ( "0" ( "X" / "x" ) ) as cs_keyword_type
+  cs_number_hex_digits = ( 1*( cs_hexdigit ) ) as cs_number_hex
+  cs_number_hex = cs_keyword_type cs_number_hex_digits
+  cs_number_integer = ( 1*( cs_digit ) ) as cs_number_integer
+
+  # ---- macro uses ----
+  cs_macro_call_name = ( "$" ( %x41-5A / "_" / %x61-7A ) *( cs_word ) [ "." ] ) as cs_comment_preproc_mcall
+  cs_macro_call_lparen = ( "(" ) as cs_punct_mcall
+  cs_macro_call_item = cs_macro_call_name cs_macro_call_lparen cs_mvl_region_cap
+  cs_macro_ref = ( "$" ( %x41-5A / "_" / %x61-7A ) *( cs_word ) ( "." / !( cs_word ) ) ) as cs_comment_preproc_macro
+
+  # ---- preprocessor directives ----
+  cs_preproc_a = ( ( "#" ( ( "endif" !( cs_word ) ) / ( "end" !( cs_word ) ) / ( "else" !( cs_word ) ) / ( "##" ) ) ) / ( "@" [ "@" ] *( cs_wschar ) 1*( cs_digit ) ) ) as cs_comment_preproc
+  cs_includestr_kw = ( "#includestr" ) as cs_comment_preproc_includestr
+  cs_include_kw = ( "#include" ) as cs_comment_preproc_include
+  cs_define_kw = ( "#" *( cs_wschar ) "define" ) as cs_comment_preproc_define
+  cs_macro_dir_kw = ( ( "#ifndef" !( cs_word ) ) / ( "#ifdef" !( cs_word ) ) / ( "#undef" !( cs_word ) ) ) as cs_comment_preproc_macro_dir
+
+  # ---- root simple rules ----
+  cs_keyword_single = ( ( "a" / "B" / "b" / "C" / "d" / "e" / "f" / "i" / "q" / "s" / "t" / "v" / "x" / "y" ) ) as cs_keyword
+  cs_keyword_constant = ( "z" ) as cs_keyword_constant
+  cs_keyword_pp = ( ( %x6E / %x4E / %x70 / %x50 ) ( %x50 / %x70 ) ) as cs_keyword_pp
+  cs_pp_num = cs_keyword_pp cs_number_integer
+  cs_keyword_mn = ( ( "m" / "n" ) ) as cs_keyword_mn
+  cs_operator = ( ( "!" / "+" / "-" / "*" / "/" / "^" / "%" / "&" / "|" / "<" / ">" / "#" / "~" / "." ) ) as cs_operator
+  cs_punct = ( ( "(" / ")" / "[" / "]" ) ) as cs_punct
+  cs_loop_open = ( "{" ) as cs_comment_preproc_loopopen
+  cs_keyword_pp_n = cs_keyword_pp
+
+  # ---- quoted string state ----
+  cs_string_open = ( %x22 ) as cs_string_open
+  cs_string_close = ( %x22 ) as cs_string_close
+  cs_string_text = ( 1*( !( %x22 / "$" ) ANY ) ) as cs_string_text
+  cs_string_dollar = ( "$" ) as cs_string_dollar
+  cs_qs_step = ( cs_alive ( cs_string_close ) ) / ( cs_alive ( cs_string_text cs_qs_step_tail ) ) / ( cs_alive ( cs_macro_call_item cs_qs_step_tail ) ) / ( cs_alive ( cs_macro_ref cs_qs_step_tail ) ) / ( cs_alive ( cs_string_dollar cs_qs_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_qs_step_tail = ( cs_qs_step ) as cs_qs_rest
+  cs_qs_region_cap = ( cs_qs_step ) as cs_qs_region
+  cs_string_item = cs_string_open cs_qs_region_cap
+
+  # ---- macro parameter value list state ----
+  cs_mvl_run_unit = ( ( !( %x27 / "#" / %x22 / "{" / "(" / ")" ) ANY ) / ( "{" !( "{" ) ) )
+  cs_mvl_run = ( 1*( cs_mvl_run_unit ) ) as cs_comment_preproc_mvl
+  cs_punct_qh = ( ( %x27 / "#" ) ) as cs_punct_qh
+  cs_mvl_braced_open = ( "{{" ) as cs_string_open_braced
+  cs_mvl_paren_open = ( "(" ) as cs_comment_preproc_mvpopen
+  cs_mvl_close = ( ")" ) as cs_punct_rparen_mvl
+  cs_mvl_step = ( cs_alive ( cs_mvl_run cs_mvl_step_tail ) ) / ( cs_alive ( cs_punct_qh cs_mvl_step_tail ) ) / ( cs_alive ( cs_string_open cs_mvq_region_cap cs_mvl_step_tail ) ) / ( cs_alive ( cs_mvl_braced_open cs_mvb_region_cap cs_mvl_step_tail ) ) / ( cs_alive ( cs_mvl_paren_open cs_mvp_region_cap cs_mvl_step_tail ) ) / ( cs_alive ( cs_mvl_close ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_mvl_step_tail = ( cs_mvl_step ) as cs_mvl_rest
+  cs_mvl_region_cap = ( cs_mvl_step ) as cs_mvl_region
+
+  # ---- macro parameter value quoted string state ----
+  cs_mvq_esc = ( %x5C ( %x23 / %x27 / "(" / ")" ) ) as cs_comment_preproc_mvqesc
+  cs_mvq_err = ( ( %x23 / %x27 / "(" / ")" ) ) as cs_error_mvq
+  cs_mvq_step = ( cs_alive ( cs_mvq_esc cs_mvq_step_tail ) ) / ( cs_alive ( cs_mvq_err cs_mvq_step_tail ) ) / ( cs_alive ( cs_string_close ) ) / ( cs_alive ( cs_string_text cs_mvq_step_tail ) ) / ( cs_alive ( cs_macro_call_item cs_mvq_step_tail ) ) / ( cs_alive ( cs_macro_ref cs_mvq_step_tail ) ) / ( cs_alive ( cs_string_dollar cs_mvq_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_mvq_step_tail = ( cs_mvq_step ) as cs_mvq_rest
+  cs_mvq_region_cap = ( cs_mvq_step ) as cs_mvq_region
+
+  # ---- macro parameter value braced string state ----
+  cs_string_close_braced = ( "}}" ) as cs_string_close_braced
+  cs_mvb_text_unit = ( ( !( %x5C / "#" / %x27 / "(" / ")" / "}" ) ANY ) / ( %x5C !( %x23 / %x27 / "(" / ")" ) ) / ( "}" !( "}" ) ) )
+  cs_string_text_braced = ( 1*( cs_mvb_text_unit ) ) as cs_string_text_braced
+  cs_mvb_step = ( cs_alive ( cs_mvq_esc cs_mvb_step_tail ) ) / ( cs_alive ( cs_mvq_err cs_mvb_step_tail ) ) / ( cs_alive ( cs_string_close_braced ) ) / ( cs_alive ( cs_string_text_braced cs_mvb_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_mvb_step_tail = ( cs_mvb_step ) as cs_mvb_rest
+  cs_mvb_region_cap = ( cs_mvb_step ) as cs_mvb_region
+
+  # ---- macro parameter value parenthetical state ----
+  cs_mvp_run_unit = ( ( !( %x5C / "(" / ")" ) ANY ) / ( %x5C ")" ) )
+  cs_mvp_run = ( 1*( cs_mvp_run_unit ) ) as cs_comment_preproc_mvp
+  cs_mvp_open = ( "(" ) as cs_comment_preproc_mvpopen2
+  cs_mvp_close = ( ")" ) as cs_comment_preproc_mvpclose
+  cs_mvp_error = ( !( %x0A ) ANY ) as cs_error_mvp
+  cs_mvp_step = ( cs_alive ( cs_mvp_run cs_mvp_step_tail ) ) / ( cs_alive ( cs_mvp_open cs_mvp_region_cap cs_mvp_step_tail ) ) / ( cs_alive ( cs_mvp_close ) ) / ( cs_alive ( cs_mvp_error cs_mvp_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_mvp_step_tail = ( cs_mvp_step ) as cs_mvp_rest
+  cs_mvp_region_cap = ( cs_mvp_step ) as cs_mvp_region
+
+  # ---- macro body state ----
+  cs_mb_run_unit = ( ( %x5C !( "#" ) ) / ( !( "#" / %x5C ) ANY ) )
+  cs_mb_run = ( 1*( cs_mb_run_unit ) ) as cs_comment_preproc_body
+  cs_mb_esc_hash = ( %x5C "#" ) as cs_comment_preproc_bshash
+  cs_punct_hash_close = ( !< %x5C "#" ) as cs_punct_hash_close
+  cs_mb_error = ( ANY ) as cs_error_body
+  cs_macrobody_step = ( cs_alive ( cs_mb_run cs_macrobody_step_tail ) ) / ( cs_alive ( cs_mb_esc_hash cs_macrobody_step_tail ) ) / ( cs_alive ( cs_punct_hash_close ) ) / ( cs_alive ( cs_mb_error cs_macrobody_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_macrobody_step_tail = ( cs_macrobody_step ) as cs_macrobody_rest
+  cs_macrobody_region_cap = ( cs_macrobody_step ) as cs_macrobody_region
+
+  # ---- before macro body state ----
+  cs_punct_hash = ( "#" ) as cs_punct_open_hash
+  cs_beforebody_error = ( !( %x0A ) ANY ) as cs_error_before_body
+  cs_beforebody_step = ( cs_alive ( cs_whitespace_nl cs_beforebody_step_tail ) ) / ( cs_alive ( cs_whitespace cs_beforebody_step_tail ) ) / ( cs_alive ( cs_comment_multiline cs_beforebody_step_tail ) ) / ( cs_alive ( cs_comment_single cs_beforebody_step_tail ) ) / ( cs_alive ( cs_bsnl cs_beforebody_step_tail ) ) / ( cs_alive ( cs_punct_hash cs_macrobody_region_cap ) ) / ( cs_alive ( cs_beforebody_error cs_beforebody_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_beforebody_step_tail = ( cs_beforebody_step ) as cs_beforebody_rest
+  cs_beforebody_region_cap = ( cs_beforebody_step ) as cs_beforebody_region
+
+  # ---- macro parameter name list state ----
+  cs_param_name = ( ( %x41-5A / "_" / %x61-7A ) *( cs_word ) ) as cs_comment_preproc_name
+  cs_punct_rparen_macro = ( ")" ) as cs_punct_rparen_macro
+  cs_namelist_error = ( ( !( %x0A ) ANY ) ) as cs_error_namelist
+  cs_namelist_step = ( cs_alive ( cs_whitespace cs_namelist_step_tail ) ) / ( cs_alive ( cs_comment_multiline cs_namelist_step_tail ) ) / ( cs_alive ( cs_comment_single cs_namelist_step_tail ) ) / ( cs_alive ( cs_bsnl cs_namelist_step_tail ) ) / ( cs_alive ( cs_param_name cs_namelist_step_tail ) ) / ( cs_alive ( cs_punct_qh cs_namelist_step_tail ) ) / ( cs_alive ( cs_punct_rparen_macro cs_beforebody_region_cap ) ) / ( cs_alive ( cs_reset_nl ) ) / ( cs_alive ( cs_namelist_error cs_namelist_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_namelist_step_tail = ( cs_namelist_step ) as cs_namelist_rest
+  cs_namelist_region_cap = ( cs_namelist_step ) as cs_namelist_region
+
+  # ---- define directive state ----
+  cs_define_name = ( ( %x41-5A / "_" / %x61-7A ) *( cs_word ) ) as cs_comment_preproc_define_name
+  cs_define_lparen = ( "(" ) as cs_punct_mcall2
+  cs_define_error = ( ( !( %x0A ) !( %x41-5A / %x5F / %x61-7A ) ANY ) ) as cs_error_define
+  cs_define_step = ( cs_alive ( cs_whitespace_nl cs_define_step_tail ) ) / ( cs_alive ( cs_whitespace cs_define_step_tail ) ) / ( cs_alive ( cs_comment_multiline cs_define_step_tail ) ) / ( cs_alive ( cs_comment_single cs_define_step_tail ) ) / ( cs_alive ( cs_bsnl cs_define_step_tail ) ) / ( cs_alive ( cs_define_name cs_define_lparen cs_namelist_region_cap ) ) / ( cs_alive ( cs_define_name cs_beforebody_region_cap ) ) / ( cs_alive ( cs_define_error cs_define_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_define_step_tail = ( cs_define_step ) as cs_define_rest
+  cs_define_region_cap = ( cs_define_step ) as cs_define_region
+
+  # ---- include directive state ----
+  cs_inc_first = ( !( %x20 / %x09 ) ANY )
+  cs_inc_delim = ( state cs_delim )
+  cs_inc_string_cap = ( ( set cs_delim = ( cs_inc_first ) ) *( !( %x0A ) !( state cs_delim ) ANY ) ( state cs_delim ) ) as cs_string_lit
+  cs_inc_string = cs_inc_string_cap
+  cs_include_error = ( !( %x0A ) ANY ) as cs_error_include
+  cs_include_step = ( cs_alive ( cs_whitespace cs_include_step_tail ) ) / ( cs_alive ( cs_comment_multiline cs_include_step_tail ) ) / ( cs_alive ( cs_comment_single cs_include_step_tail ) ) / ( cs_alive ( cs_bsnl cs_include_step_tail ) ) / ( cs_alive ( cs_inc_string ) ) / ( cs_alive ( cs_reset_nl ) ) / ( cs_alive ( cs_include_error cs_include_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_include_step_tail = ( cs_include_step ) as cs_include_rest
+  cs_include_region_cap = ( cs_include_step ) as cs_include_region
+
+  # ---- includestr directive state ----
+  cs_includestr_error = ( !( %x0A ) ANY ) as cs_error_includestr
+  cs_includestr_step = ( cs_alive ( cs_whitespace cs_includestr_step_tail ) ) / ( cs_alive ( cs_comment_multiline cs_includestr_step_tail ) ) / ( cs_alive ( cs_comment_single cs_includestr_step_tail ) ) / ( cs_alive ( cs_bsnl cs_includestr_step_tail ) ) / ( cs_alive ( cs_string_open cs_qs_region_cap ) ) / ( cs_alive ( cs_reset_nl ) ) / ( cs_alive ( cs_includestr_error cs_includestr_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_includestr_step_tail = ( cs_includestr_step ) as cs_includestr_rest
+  cs_includestr_region_cap = ( cs_includestr_step ) as cs_includestr_region
+
+  # ---- macro directive state ----
+  cs_macro_dir_error = ( !( %x0A ) ANY ) as cs_error_macro_dir
+  cs_macro_dir_step = ( cs_alive ( cs_whitespace cs_macro_dir_step_tail ) ) / ( cs_alive ( cs_comment_multiline cs_macro_dir_step_tail ) ) / ( cs_alive ( cs_comment_single cs_macro_dir_step_tail ) ) / ( cs_alive ( cs_bsnl cs_macro_dir_step_tail ) ) / ( cs_alive ( cs_param_name ) ) / ( cs_alive ( cs_reset_nl ) ) / ( cs_alive ( cs_macro_dir_error cs_macro_dir_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_macro_dir_step_tail = ( cs_macro_dir_step ) as cs_macro_dir_rest
+  cs_macro_dir_region_cap = ( cs_macro_dir_step ) as cs_macro_dir_region
+
+  # ---- mark statement state ----
+  cs_label = ( ( %x41-5A / "_" / %x61-7A ) *( cs_word ) ) as cs_label
+  cs_mark_error = ( !( %x0A ) ANY ) as cs_error_mark
+  cs_mark_step = ( cs_alive ( cs_whitespace cs_mark_step_tail ) ) / ( cs_alive ( cs_comment_multiline cs_mark_step_tail ) ) / ( cs_alive ( cs_comment_single cs_mark_step_tail ) ) / ( cs_alive ( cs_bsnl cs_mark_step_tail ) ) / ( cs_alive ( cs_macro_call_item cs_mark_step_tail ) ) / ( cs_alive ( cs_macro_ref cs_mark_step_tail ) ) / ( cs_alive ( cs_label cs_mark_step_tail ) ) / ( cs_alive ( cs_whitespace_nl ) ) / ( cs_alive ( cs_mark_error cs_mark_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_mark_step_tail = ( cs_mark_step ) as cs_mark_rest
+  cs_mark_region_cap = ( cs_mark_step ) as cs_mark_region
+  cs_kw_mn_item = cs_keyword_mn cs_mark_region_cap
+
+  # ---- loop state ----
+  cs_loop_close = ( "}" ) as cs_comment_preproc_loopclose
+  cs_loop_step = ( cs_alive ( cs_loop_close ) ) / ( cs_alive ( cs_root_alt cs_loop_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_loop_step_tail = ( cs_loop_step ) as cs_loop_rest
+  cs_loop_region_cap = ( cs_loop_step ) as cs_loop_region
+
+  # ---- loop after repeat count state ----
+  cs_loop_name = ( ( %x41-5A / "_" / %x61-7A ) *( cs_word ) ) as cs_comment_preproc_loopname
+  cs_lab2_error = ( !( %x0A ) ANY ) as cs_error_lab2
+  cs_lab2_step = ( cs_alive ( cs_whitespace cs_lab2_step_tail ) ) / ( cs_alive ( cs_comment_multiline cs_lab2_step_tail ) ) / ( cs_alive ( cs_comment_single cs_lab2_step_tail ) ) / ( cs_alive ( cs_bsnl cs_lab2_step_tail ) ) / ( cs_alive ( cs_macro_call_item cs_lab2_step_tail ) ) / ( cs_alive ( cs_macro_ref cs_lab2_step_tail ) ) / ( cs_alive ( cs_loop_name cs_loop_region_cap ) ) / ( cs_alive ( cs_reset_nl ) ) / ( cs_alive ( cs_lab2_error cs_lab2_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_lab2_step_tail = ( cs_lab2_step ) as cs_lab2_rest
+  cs_lab2_region_cap = ( cs_lab2_step ) as cs_lab2_region
+
+  # ---- loop after left brace state ----
+  cs_lab1_error = ( !( %x0A ) ANY ) as cs_error_lab1
+  cs_lab1_step = ( cs_alive ( cs_whitespace cs_lab1_step_tail ) ) / ( cs_alive ( cs_comment_multiline cs_lab1_step_tail ) ) / ( cs_alive ( cs_comment_single cs_lab1_step_tail ) ) / ( cs_alive ( cs_bsnl cs_lab1_step_tail ) ) / ( cs_alive ( cs_macro_call_item cs_lab1_step_tail ) ) / ( cs_alive ( cs_macro_ref cs_lab1_step_tail ) ) / ( cs_alive ( cs_number_integer cs_lab2_region_cap ) ) / ( cs_alive ( cs_reset_nl ) ) / ( cs_alive ( cs_lab1_error cs_lab1_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_lab1_step_tail = ( cs_lab1_step ) as cs_lab1_rest
+  cs_lab1_region_cap = ( cs_lab1_step ) as cs_lab1_region
+  cs_loop_brace_item = cs_loop_open cs_lab1_region_cap
+
+  # ---- root rules ----
+  cs_preproc_a_item = cs_preproc_a
+  cs_macro_dir_kw_item = cs_macro_dir_kw cs_macro_dir_region_cap
+  cs_includestr_kw_item = cs_includestr_kw cs_includestr_region_cap
+  cs_include_kw_item = cs_include_kw cs_include_region_cap
+  cs_define_kw_item = cs_define_kw cs_define_region_cap
+  cs_error = ( ANY ) as cs_error
+
+  cs_root_alt = cs_whitespace_nl / cs_whitespace / cs_comment_multiline / cs_comment_single / cs_bsnl / cs_macro_call_item / cs_macro_ref / cs_preproc_a / cs_includestr_kw_item / cs_include_kw_item / cs_define_kw_item / cs_macro_dir_kw_item / cs_keyword_single / cs_keyword_constant / cs_pp_num / cs_kw_mn_item / cs_number_float / cs_number_hex / cs_number_integer / cs_operator / cs_punct / cs_string_item / cs_loop_brace_item / cs_error
+
+  cs_root_step = ( cs_alive ( cs_root_alt cs_root_step_tail ) ) / ( !( cs_alive ) ) / ( !( ANY ) )
+  cs_root_step_tail = ( cs_root_step ) as cs_root_tail
+
+  document = ( set cs_reset = "0" ) *( cs_root_alt cs_root_step_tail ( set cs_reset = "0" ) )
+
+  entry main: document
+  test main {
+    accept "i1 0 1 440 0.5\nf1 0 4096 10 1\n"
+    accept "a 0 60 ; comment\nb 1 2 3\n"
+    accept "#define FOO(x) $FOO(x)\n"
+    accept "m1\n{ 2 loop } x\n"
+    accept ""
+  }
+}

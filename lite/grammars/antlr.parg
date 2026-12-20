@@ -1,0 +1,173 @@
+# ANTLR grammar for Semalume.
+# Port of Pygments 2.20.0 AntlrLexer (pygments/lexers/parsers.py).
+# RegexLexer states and push/pop stacks are modelled as recursive regions;
+# regex backtracking is encoded with ordered-choice suffixes and lookaheads.
+grammar Antlr version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word_ch = ( %p{L} / %p{N} / "_" )
+  ascii_letter = ( %x41-5A / %x61-7A )
+  ascii_digit = ( %x30-39 )
+
+  dq_string_pat = ( %x22 *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) ) %x22 )
+  sq_string_pat = ( %x27 *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x27 / %x5C ) ANY ) ) %x27 )
+  string_lit_pat = ( %x27 ( ( %x5C %x5C %x27 ) / ( %x5C %x27 %x27 ) / ( *( !( %x27 ) ANY ) %x27 ) ) )
+  comment_line_pat = ( "//" *( !( %x0A ) ANY ) )
+  comment_block_pat = ( "/*" *( !( "*/" ) ANY ) "*/" )
+
+  antlr_ws_tok = ( 1*( ws ) ) as antlr_ws_tok
+  antlr_comment_line_tok = ( comment_line_pat ) as antlr_comment_line_tok
+  antlr_comment_block_tok = ( comment_block_pat ) as antlr_comment_block_tok
+  antlr_error_tok = ( ANY ) as antlr_error_tok
+
+  ## Action state.
+  act_chunk = ( 1*( !( "$" / "{" / "}" / %x27 / %x22 / "/" / %x5C ) ANY ) )
+  act_line_comment = ( "//" *( !( %x0A ) ANY ) [ %x0A ] )
+  act_block_comment = ( "/*" *( !( "*/" ) ANY ) "*/" )
+  act_regex = ( "/" !( "*" ) *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( "/" / %x5C ) ANY ) ) )
+  act_backslash_nopercent = ( %x5C !( "%" ) )
+  act_slash = ( "/" )
+  act_other_piece = act_chunk / dq_string_pat / sq_string_pat / act_line_comment / act_block_comment / act_regex / act_backslash_nopercent / act_slash
+  antlr_act_other_tok = ( 1*( act_other_piece ) ) as antlr_act_other_tok
+
+  antlr_act_var_name_tok = ( "$" 1*( ascii_letter ) ) as antlr_act_var_name_tok
+  antlr_act_var_dot_tok = ( "." ) as antlr_act_var_dot_tok
+  antlr_act_var_prop_tok = ( "text" / "value" ) as antlr_act_var_prop_tok
+  act_var_seq = antlr_act_var_name_tok [ antlr_act_var_dot_tok ] [ antlr_act_var_prop_tok ]
+
+  antlr_act_pct_bslash_tok = ( %x5C ) as antlr_act_pct_bslash_tok
+  antlr_act_pct_pct_tok = ( "%" ) as antlr_act_pct_pct_tok
+  act_pct_seq = antlr_act_pct_bslash_tok antlr_act_pct_pct_tok
+
+  antlr_action_open_tok = ( "{" ) as antlr_action_open_tok
+  antlr_action_close_tok = ( "}" ) as antlr_action_close_tok
+  antlr_action_region = antlr_action_open_tok *( !( "}" ) ( antlr_act_other_tok / act_pct_seq / act_var_seq / antlr_action_region / antlr_error_tok ) ) [ antlr_action_close_tok ]
+
+  ## Nested-arg-action state.
+  nest_chunk = ( 1*( !( "$" / "[" / "]" / %x27 / %x22 / "/" ) ANY ) )
+  nest_other_piece = nest_chunk / dq_string_pat / sq_string_pat / act_line_comment / act_block_comment / act_regex / act_slash
+  antlr_nest_other_tok = ( 1*( nest_other_piece ) ) as antlr_nest_other_tok
+  antlr_nest_final_tok = ( 1*( ( %x5C %x5C ) / ( %x5C "]" ) / ( %x5C "[" ) / ( !( "[" / "]" ) ANY ) ) ) as antlr_nest_final_tok
+  antlr_nested_open_tok = ( "[" ) as antlr_nested_open_tok
+  antlr_nested_close_tok = ( "]" ) as antlr_nested_close_tok
+  antlr_nested_region = antlr_nested_open_tok *( !( "]" ) ( antlr_nest_other_tok / antlr_nested_region / act_var_seq / antlr_nest_final_tok ) ) [ antlr_nested_close_tok ]
+
+  ## Grammar declaration.
+  antlr_grammar_prefix_tok = ( "lexer" / "parser" / "tree" ) as antlr_grammar_prefix_tok
+  antlr_grammar_ws1_tok = ( 1*( ws ) ) as antlr_grammar_ws1_tok
+  antlr_grammar_kw_tok = ( "grammar" !( word_ch ) ) as antlr_grammar_kw_tok
+  antlr_grammar_ws2_tok = ( 1*( ws ) ) as antlr_grammar_ws2_tok
+  antlr_grammar_id_tok = ( ascii_letter *( word_ch ) ) as antlr_grammar_id_tok
+  antlr_grammar_semi_tok = ( ";" ) as antlr_grammar_semi_tok
+  antlr_grammar_seq = [ antlr_grammar_prefix_tok ] [ antlr_grammar_ws1_tok ] antlr_grammar_kw_tok [ antlr_grammar_ws2_tok ] antlr_grammar_id_tok antlr_grammar_semi_tok
+
+  ## options state.
+  antlr_options_kw_tok = ( "options" !( word_ch ) ) as antlr_options_kw_tok
+  antlr_options_lbrace_tok = ( "{" ) as antlr_options_lbrace_tok
+  antlr_options_rbrace_tok = ( "}" ) as antlr_options_rbrace_tok
+  antlr_opt_name_tok = ( ascii_letter *( word_ch ) ) as antlr_opt_name_tok
+  antlr_opt_ws1_tok = ( 1*( ws ) ) as antlr_opt_ws1_tok
+  antlr_opt_eq_tok = ( "=" ) as antlr_opt_eq_tok
+  antlr_opt_ws2_tok = ( 1*( ws ) ) as antlr_opt_ws2_tok
+  antlr_opt_val_id_tok = ( ascii_letter *( word_ch ) ) as antlr_opt_val_id_tok
+  antlr_opt_val_str_tok = ( string_lit_pat ) as antlr_opt_val_str_tok
+  antlr_opt_val_int_tok = ( 1*( ascii_digit ) ) as antlr_opt_val_int_tok
+  antlr_opt_val_star_tok = ( "*" ) as antlr_opt_val_star_tok
+  antlr_opt_value = antlr_opt_val_id_tok / antlr_opt_val_str_tok / antlr_opt_val_int_tok / antlr_opt_val_star_tok
+  antlr_opt_ws3_tok = ( 1*( ws ) ) as antlr_opt_ws3_tok
+  antlr_opt_semi_tok = ( ";" ) as antlr_opt_semi_tok
+  antlr_options_decl = antlr_opt_name_tok [ antlr_opt_ws1_tok ] antlr_opt_eq_tok [ antlr_opt_ws2_tok ] antlr_opt_value [ antlr_opt_ws3_tok ] antlr_opt_semi_tok
+  antlr_options_region = antlr_options_kw_tok *( !( "}" ) ( antlr_ws_tok / antlr_comment_line_tok / antlr_comment_block_tok / antlr_options_lbrace_tok / antlr_options_decl / antlr_error_tok ) ) [ antlr_options_rbrace_tok ]
+
+  ## tokens state.
+  antlr_tokens_kw_tok = ( "tokens" !( word_ch ) ) as antlr_tokens_kw_tok
+  antlr_tokens_lbrace_tok = ( "{" ) as antlr_tokens_lbrace_tok
+  antlr_tokens_rbrace_tok = ( "}" ) as antlr_tokens_rbrace_tok
+  antlr_tokens_ref_tok = ( %x41-5A *( word_ch ) ) as antlr_tokens_ref_tok
+  antlr_tokens_ws1_tok = ( 1*( ws ) ) as antlr_tokens_ws1_tok
+  antlr_tokens_eq_tok = ( "=" ) as antlr_tokens_eq_tok
+  antlr_tokens_ws2_tok = ( 1*( ws ) ) as antlr_tokens_ws2_tok
+  antlr_tokens_str_tok = ( string_lit_pat ) as antlr_tokens_str_tok
+  antlr_tokens_ws3_tok = ( 1*( ws ) ) as antlr_tokens_ws3_tok
+  antlr_tokens_semi_tok = ( ";" ) as antlr_tokens_semi_tok
+  antlr_tokens_decl = antlr_tokens_ref_tok [ antlr_tokens_ws1_tok ] [ antlr_tokens_eq_tok ] [ antlr_tokens_ws2_tok ] [ antlr_tokens_str_tok ] [ antlr_tokens_ws3_tok ] antlr_tokens_semi_tok
+  antlr_tokens_region = antlr_tokens_kw_tok *( !( "}" ) ( antlr_ws_tok / antlr_comment_line_tok / antlr_comment_block_tok / antlr_tokens_lbrace_tok / antlr_tokens_decl / antlr_error_tok ) ) [ antlr_tokens_rbrace_tok ]
+
+  ## Attr scope at root: (scope)(\s*)(id)(\s*)(\{) then action state.
+  antlr_scope_kw_tok = ( "scope" ) as antlr_scope_kw_tok
+  antlr_scope_ws1_tok = ( 1*( ws ) ) as antlr_scope_ws1_tok
+  antlr_scope_id_tok = ( ascii_letter *( word_ch ) ) as antlr_scope_id_tok
+  antlr_scope_ws2_tok = ( 1*( ws ) ) as antlr_scope_ws2_tok
+  antlr_attr_scope_seq = antlr_scope_kw_tok [ antlr_scope_ws1_tok ] antlr_scope_id_tok [ antlr_scope_ws2_tok ] antlr_action_region
+
+  ## exception state.
+  antlr_exc_kw_tok = ( ( "catch" / "finally" ) !( word_ch ) ) as antlr_exc_kw_tok
+  antlr_exc_ws_tok = ( 1*( !( %x0A ) ws ) ) as antlr_exc_ws_tok
+  antlr_exc_newline_tok = ( %x0A ) as antlr_exc_newline_tok
+  antlr_exception_region = antlr_exc_kw_tok *( !( %x0A ) ( antlr_exc_ws_tok / antlr_comment_line_tok / antlr_comment_block_tok / antlr_nested_region / antlr_action_region / antlr_error_tok ) ) [ antlr_exc_newline_tok ]
+
+  ## Rule head, prelims and alts.
+  antlr_vis_kw_tok = ( ( "protected" / "private" / "public" / "fragment" ) !( word_ch ) ) as antlr_vis_kw_tok
+  antlr_head_ws_tok = ( 1*( ws ) ) as antlr_head_ws_tok
+  antlr_head_id_tok = ( ascii_letter *( word_ch ) ) as antlr_head_id_tok
+  antlr_head_bang_tok = ( "!" ) as antlr_head_bang_tok
+  antlr_rule_head = ( antlr_vis_kw_tok [ antlr_head_ws_tok ] antlr_head_id_tok [ antlr_head_bang_tok ] ) / ( [ antlr_head_ws_tok ] antlr_head_id_tok [ antlr_head_bang_tok ] )
+
+  antlr_returns_kw_tok = ( "returns" !( word_ch ) ) as antlr_returns_kw_tok
+  antlr_colon_tok = ( ":" ) as antlr_colon_tok
+  antlr_throws_kw_tok = ( "throws" ) as antlr_throws_kw_tok
+  antlr_throws_ws_tok = ( 1*( ws ) ) as antlr_throws_ws_tok
+  antlr_throws_id_tok = ( ascii_letter *( word_ch ) ) as antlr_throws_id_tok
+  antlr_throws_seq = antlr_throws_kw_tok antlr_throws_ws_tok antlr_throws_id_tok
+  antlr_comma_tok = ( "," ) as antlr_comma_tok
+  antlr_comma_ws_tok = ( 1*( ws ) ) as antlr_comma_ws_tok
+  antlr_comma_id_tok = ( ascii_letter *( word_ch ) ) as antlr_comma_id_tok
+  antlr_comma_id_seq = antlr_comma_tok [ antlr_comma_ws_tok ] antlr_comma_id_tok
+  antlr_pscope_kw_tok = ( "scope" ) as antlr_pscope_kw_tok
+  antlr_scope_action_ws_tok = ( 1*( ws ) ) as antlr_scope_action_ws_tok
+  antlr_scope_action_seq = antlr_pscope_kw_tok antlr_scope_action_ws_tok antlr_action_region
+  antlr_scope_label_tok = ( ascii_letter *( word_ch ) ) as antlr_scope_label_tok
+  antlr_scope_id_ws_tok = ( 1*( ws ) ) as antlr_scope_id_ws_tok
+  antlr_scope_semi_tok = ( ";" ) as antlr_scope_semi_tok
+  antlr_scope_id_seq = antlr_pscope_kw_tok antlr_scope_action_ws_tok antlr_scope_label_tok [ antlr_scope_id_ws_tok ] antlr_scope_semi_tok
+  antlr_pact_name_tok = ( "@" ascii_letter *( word_ch ) ) as antlr_pact_name_tok
+  antlr_pact_ws_tok = ( 1*( ws ) ) as antlr_pact_ws_tok
+  antlr_pact_seq = antlr_pact_name_tok [ antlr_pact_ws_tok ] antlr_action_region
+  antlr_prelims_region = *( !( ":" ) ( antlr_ws_tok / antlr_comment_line_tok / antlr_comment_block_tok / antlr_returns_kw_tok / antlr_nested_region / antlr_action_region / antlr_throws_seq / antlr_comma_id_seq / antlr_options_region / antlr_scope_action_seq / antlr_scope_id_seq / antlr_pact_seq / antlr_error_tok ) ) [ antlr_colon_tok ]
+
+  antlr_alts_colon_tok = ( ":" ) as antlr_alts_colon_tok
+  antlr_alts_dq_tok = ( dq_string_pat ) as antlr_alts_dq_tok
+  antlr_alts_sq_tok = ( sq_string_pat ) as antlr_alts_sq_tok
+  antlr_template_tok = ( "<<" ( ( !( ">" ) ANY ) / ( ">" !( ">" ) ANY ) ) ">>" ) as antlr_template_tok
+  antlr_alts_const_tok = ( [ "$" ] ( %x41-5A / "_" ) *( word_ch ) ) as antlr_alts_const_tok
+  antlr_alts_var_tok = ( [ "$" ] ( %x61-7A / "_" ) *( word_ch ) ) as antlr_alts_var_tok
+  antlr_operator_tok = ( "+" / "|" / "->" / "=>" / "=" / "(" / ")" / ".." / "." / "?" / "*" / "^" / "!" / "#" / "~" ) as antlr_operator_tok
+  antlr_alts_comma_tok = ( "," ) as antlr_alts_comma_tok
+  antlr_semi_tok = ( ";" ) as antlr_semi_tok
+  antlr_alts_region = *( !( ";" ) ( antlr_ws_tok / antlr_comment_line_tok / antlr_comment_block_tok / antlr_options_region / antlr_alts_colon_tok / antlr_alts_dq_tok / antlr_alts_sq_tok / antlr_template_tok / antlr_alts_const_tok / antlr_alts_var_tok / antlr_operator_tok / antlr_alts_comma_tok / antlr_nested_region / antlr_action_region / antlr_error_tok ) ) [ antlr_semi_tok ]
+
+  antlr_rule_seq = antlr_rule_head antlr_prelims_region antlr_alts_region
+
+  ## Root action rule: (@id)(\s*)(::)?(\s*)(id)(\s*)(\{) with regex backtracking.
+  antlr_act_name1_tok = ( "@" ascii_letter *( word_ch ) ) as antlr_act_name1_tok
+  antlr_act_ws1_tok = ( 1*( ws ) ) as antlr_act_ws1_tok
+  antlr_act_colons_tok = ( "::" ) as antlr_act_colons_tok
+  antlr_act_ws2_tok = ( 1*( ws ) ) as antlr_act_ws2_tok
+  antlr_act_name2_tok = ( ascii_letter *( word_ch ) ) as antlr_act_name2_tok
+  antlr_act_ws3_tok = ( 1*( ws ) ) as antlr_act_ws3_tok
+  antlr_act_normal_prefix = antlr_act_name1_tok [ antlr_act_ws1_tok ] [ antlr_act_colons_tok ] [ antlr_act_ws2_tok ] antlr_act_name2_tok [ antlr_act_ws3_tok ]
+  antlr_act_split_name1_tok = ( "@" ascii_letter *( &( word_ch *( !( ascii_letter ) word_ch ) ascii_letter ) word_ch ) ) as antlr_act_split_name1_tok
+  antlr_act_split_name2_tok = ( ascii_letter *( word_ch ) ) as antlr_act_split_name2_tok
+  antlr_act_split_ws_tok = ( 1*( ws ) ) as antlr_act_split_ws_tok
+  antlr_act_split_prefix = antlr_act_split_name1_tok antlr_act_split_name2_tok [ antlr_act_split_ws_tok ]
+  antlr_action_seq = ( antlr_act_normal_prefix antlr_action_region ) / ( antlr_act_split_prefix antlr_action_region )
+
+  antlr_root_item = antlr_ws_tok / antlr_comment_line_tok / antlr_comment_block_tok / antlr_grammar_seq / antlr_options_region / antlr_tokens_region / antlr_attr_scope_seq / antlr_exception_region / antlr_action_seq / antlr_rule_seq / antlr_error_tok
+  document = *( antlr_root_item )
+
+  entry main: document
+  test main {
+    accept "grammar X;\nrule: a;\n"
+    accept "options { k = 1; }\n"
+    accept ""
+  }
+}

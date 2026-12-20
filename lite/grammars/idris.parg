@@ -1,0 +1,164 @@
+# Idris programming language grammar for Semalume.
+# Port of Rouge::Lexers::Idris (Rouge 5.1.0).
+grammar Idris version "1.0.0" edition 2 {
+  ## Character classes (Ruby \s, \d, \w are ASCII-only; \b is Unicode-aware).
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ascii_upper = ( %x41-5A )
+  ascii_lower = ( %x61-7A )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = ( %x30-37 )
+  non_nl = ( !( %x0A ) ANY )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x200C / %x200D )
+  word_guard_before = ( !< WORD !< %x00AA !< %x00B2-00B3 !< %x00B5 !< %x00B9-00BA !< %x00BC-00BE !< %x00C0-02FF !< %x0300-036F !< %x0370-052F !< %x0531-0587 !< %x05D0-05EA !< %x0620-064A !< %x0660-0669 !< %x06F0-06F9 !< %x0900-097F !< %x1E00-1FFF !< %x2070-209F !< %x2C60-2C7F !< %x3040-30FF !< %x3400-4DBF !< %x4E00-9FFF !< %xA720-A7FF !< %xAC00-D7AF !< %xFF21-FF3A !< %xFF41-FF5A !< %xFF66-FFDC )
+  word_guard_after = ( !( boundary_char ) )
+  line_start = ( !< ANY / &< %x0A )
+  op_char = ( ":" / "!" / "#" / "$" / "%" / "&" / "*" / "+" / "." / "\\" / "/" / "<" / "=" / ">" / "?" / "@" / "^" / "|" / "~" / "-" )
+  sym_char = ( "!" / "#" / "$" / "%" / "&" / "*" / "+" / "." / "/" / "<" / "=" / ">" / "?" / "@" / "^" / "|" / "_" / "~" )
+
+  ## Basic rule mixin: whitespace, comments.
+  spacing = ( 1*( ws_char ) ) as spacing_text
+  doc_comment = ( line_start "|||" *( non_nl ) ) as comment_doc
+  line_comment = ( "--" !( sym_char ) *( non_nl ) ) as comment_line
+
+  ## Nested comments: {- ... -} and {-# ... #-} (nested inside preproc is block).
+  block_open = ( "{-" ) as comment_block_open
+  block_close = ( "-}" ) as comment_block_close
+  block_text = ( 1*( !( "{-" / "-}" ) ANY ) ) as comment_block_text
+  block_body = ( *( block_text / block_node ) [ block_close ] )
+  block_node = block_open block_body
+  block_comment = block_node
+  preproc_open = ( "{-#" ) as comment_preproc_open
+  preproc_close = ( "-}" ) as comment_preproc_close
+  preproc_text = ( 1*( !( "{-" / "-}" ) ANY ) ) as comment_preproc_text
+  preproc_nested_open = ( "{-" ) as comment_preproc_nested_open
+  preproc_nested = preproc_nested_open block_body
+  preproc_body = ( *( preproc_text / preproc_nested ) [ preproc_close ] )
+  preproc_comment = preproc_open preproc_body
+
+  ## Directive rules (single Keyword tokens with greedy whitespace).
+  directive_default = ( "%default" 1*( ws_char ) ( "total" / "partial" ) ) as keyword_directive_default
+  directive_access = ( "%access" 1*( ws_char ) ( "public" / "abstract" / "private" / "export" ) ) as keyword_directive_access
+  directive_language = ( "%language" 1*( ws_char ) *( non_nl ) ) as keyword_directive_language
+  provide_tail = ( ( non_nl provide_tail ) / ( 1*( ws_char ) "with" 1*( ws_char ) ) )
+  directive_provide = ( "%provide" 1*( ws_char ) provide_tail ) as keyword_directive_provide
+
+  ## Escape state shared by strings and characters.
+  escape_simple_pat = ( "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 / "&" / "\\" )
+  escape_ctrl_pat = ( "^" ( "]" / "[" / %x41-5A / "@" / "^" / "_" ) )
+  escape_ascii_pat = ( ( "ACK" / "BEL" / "CAN" / "DC-" / "DC1" / "DC4" / "DEL" / "DLE" / "ENQ" / "EOT" / "ESC" / "ETB" / "ETX" / "NAK" / "NUL" / "SOH" / "STX" / "SUB" / "SYN" / "BS" / "CR" / "EM" / "FF" / "FS" / "GS" / "HT" / "LF" / "RS" / "SI" / "SO" / "SP" / "US" / "VT" ) )
+  escape_oct_pat = ( %i"o" 1*( oct_digit ) )
+  escape_hex_pat = ( %i"x" 1*( hex_digit ) )
+  escape_dec_pat = ( 1*( digit ) )
+  escape_wsbs_pat = ( 1*( ws_char ) "\\" )
+  escape_simple = ( escape_simple_pat ) as escape_simple
+  escape_ctrl = ( escape_ctrl_pat ) as escape_ctrl
+  escape_ascii = ( escape_ascii_pat ) as escape_ascii
+  escape_oct = ( escape_oct_pat ) as escape_oct
+  escape_hex = ( escape_hex_pat ) as escape_hex
+  escape_dec = ( escape_dec_pat ) as escape_dec
+  escape_wsbs = ( escape_wsbs_pat ) as escape_wsbs
+  escape_valid_rule = escape_simple / escape_ctrl / escape_ascii / escape_oct / escape_hex / escape_dec / escape_wsbs
+  escape_error = ( !( escape_simple_pat / escape_ctrl_pat / escape_ascii_pat / escape_oct_pat / escape_hex_pat / escape_dec_pat / escape_wsbs_pat ) ANY ) as escape_error
+  escape_region = ( *( escape_error ) [ escape_valid_rule ] )
+
+  ## String state (:string).
+  string_quote_open = ( %x22 ) as string_quote_open
+  string_quote_close = ( %x22 ) as string_quote_close
+  string_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as string_text
+  string_escape_backslash = ( "\\" ) as string_escape_backslash
+  string_body = ( *( string_text / ( string_escape_backslash escape_region ) ) )
+  string_region = string_quote_open string_body [ string_quote_close ]
+
+  ## Character state (:character / :character_end).
+  char_open = ( %x27 ) as string_char_open
+  char_nl_state = ( %x0A ) as char_error_state_nl
+  char_nl_end = ( %x0A ) as char_error_end_nl
+  char_pre = ( *( char_nl_state ) )
+  char_any_char = ( non_nl ) as string_char_single
+  char_backslash = ( "\\" ) as string_escape_backslash_char
+  char_body = ( ( char_backslash escape_region ) / char_any_char )
+  char_end_quote = ( %x27 ) as string_char_close
+  char_end_bad = ( non_nl ) as char_error_bad
+  char_end = ( *( char_nl_end ) [ ( char_end_quote / char_end_bad ) ] )
+
+  ## Root word rules.
+  import_keyword = ( word_guard_before "import" word_guard_after ) as keyword_reserved_import
+  module_keyword = ( word_guard_before "module" word_guard_after ) as keyword_reserved_module
+  keyword_reserved = ( word_guard_before ( ( ( "_" word_guard_after ) / ( "data" word_guard_after ) / ( "class" word_guard_after ) / ( "instance" word_guard_after ) / ( "namespace" word_guard_after ) / ( "infix" word_guard_after ) / ( "infixl" word_guard_after ) / ( "infixr" word_guard_after ) / ( "let" word_guard_after ) / ( "where" word_guard_after ) / ( "of" word_guard_after ) / ( "with" word_guard_after ) / ( "type" word_guard_after ) / ( "do" word_guard_after ) / ( "if" word_guard_after ) / ( "then" word_guard_after ) / ( "else" word_guard_after ) / ( "case" word_guard_after ) / ( "in" word_guard_after ) ) ) ) as keyword_reserved
+  keyword_constant = ( word_guard_before ( ( ( "Just" word_guard_after ) / ( "Nothing" word_guard_after ) / ( "Left" word_guard_after ) / ( "Right" word_guard_after ) / ( "True" word_guard_after ) / ( "False" word_guard_after ) / ( "LT" word_guard_after ) / ( "LTE" word_guard_after ) / ( "EQ" word_guard_after ) / ( "GT" word_guard_after ) / ( "GTE" word_guard_after ) ) ) ) as keyword_constant
+  function_signature = ( line_start 1*( ascii_word / "'" ) *( ws_char ) ":" ) as function_signature
+  prelude_type = ( word_guard_before ( ( ( "Type" ws_char ) / ( "Exists" ws_char ) / ( "World" ws_char ) / ( "IO" ws_char ) / ( "IntTy" ws_char ) / ( "FTy" ws_char ) / ( "File" ws_char ) / ( "Mode" ws_char ) / ( "Dec" ws_char ) / ( "Bool" ws_char ) / ( "Ordering" ws_char ) / ( "Either" ws_char ) / ( "IsJust" ws_char ) / ( "List" ws_char ) / ( "Maybe" ws_char ) / ( "Nat" ws_char ) / ( "Stream" ws_char ) / ( "StrM" ws_char ) / ( "Not" ws_char ) / ( "Lazy" ws_char ) / ( "Inf" ws_char ) ) ) ) as keyword_type_prelude
+  prelude_class = ( word_guard_before ( ( ( "Eq" ws_char ) / ( "Ord" ws_char ) / ( "Num" ws_char ) / ( "MinBound" ws_char ) / ( "MaxBound" ws_char ) / ( "Integral" ws_char ) / ( "Applicative" ws_char ) / ( "Alternative" ws_char ) / ( "Cast" ws_char ) / ( "Foldable" ws_char ) / ( "Functor" ws_char ) / ( "Monad" ws_char ) / ( "Traversable" ws_char ) / ( "Uninhabited" ws_char ) / ( "Semigroup" ws_char ) / ( "Monoid" ws_char ) ) ) ) as entity_name_class
+  prelude_builtin = ( word_guard_before ( ( ( "enumFromThenTo" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "enumFromThen" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "encodeFloat" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "fromInteger" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "enumFromTo" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "concatMap" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "dropWhile" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "replicate" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "sequence_" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "takeWhile" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "writeFile" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "enumFrom" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "maxBound" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "minBound" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "putStrLn" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "readFile" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "sequence" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "zipWith3" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "ceiling" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "compare" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "getChar" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "getLine" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "iterate" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "maximum" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "minimum" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "product" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "putChar" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "reverse" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "splitAt" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "uncurry" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "unlines" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "unwords" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "zipWith" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "concat" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "filter" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "foldl1" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "foldr1" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "length" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "lookup" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "negate" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "putStr" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "repeat" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "return" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "scanl1" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "unzip3" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "atan2" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "break" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "const" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "curry" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "cycle" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "floor" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "foldl" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "foldr" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "lines" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "maybe" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "print" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "recip" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "scanl" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "unzip" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "words" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "acos" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "asin" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "atan" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "cosh" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "drop" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "elem" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "fail" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "flip" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "head" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "init" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "last" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "null" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "pred" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "show" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "sinh" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "span" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "sqrt" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "succ" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "tail" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "take" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "tanh" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "zip3" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "abs" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "all" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "and" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "any" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "cos" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "div" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "exp" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "fst" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "gcd" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "lcm" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "log" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "map" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "max" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "min" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "mod" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "not" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "sin" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "snd" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "sum" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "tan" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "zip" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "id" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "or" 1*( %x20 ) !( "=" / ":" / "-" ) ) / ( "pi" 1*( %x20 ) !( "=" / ":" / "-" ) ) ) ) ) as entity_name_builtin
+  lower_name_pat = ( ( "_" / ascii_lower ) *( ascii_word / "'" ) )
+  lower_name = ( lower_name_pat ) as entity_name
+  upper_type = ( ascii_upper *( ascii_word / "'" ) ) as keyword_type_upper
+  lambda_function = ( "\\" !( op_char ) ) as entity_name_function
+  operator_special = ( ( ( "<-" !( op_char ) ) / ( "::" !( op_char ) ) / ( "->" !( op_char ) ) / ( "=>" !( op_char ) ) / ( "=" !( op_char ) ) ) ) as operator_special
+  operator_constructor = ( ":" *( op_char ) ) as operator_constructor
+  operator_other = ( 1*( op_char ) ) as operator_other
+
+  ## Numbers: Rouge's float rule shadows the oct/hex/integer rules.
+  number_float = ( 1*( digit ) [ "." 1*( digit ) ] [ ( %i"e" ) [ "+" / "-" ] 1*( digit ) ] ) as number_float
+
+  ## Brackets, parentheses, quasiquotation, punctuation.
+  bracket_type = ( "[" *( ws_char ) "]" ) as keyword_type_brackets
+  paren_builtin = ( "(" *( ws_char ) ")" ) as entity_name_builtin_paren
+  q_bracket = ( "[" ) as operator_q_bracket
+  q_name = ( lower_name_pat ) as q_name
+  q_bar = ( "|" ) as operator_q_bar
+  q_start = q_bracket q_name q_bar
+  q_text_run = ( 1*( !( "|" ) ANY ) ) as q_text
+  q_single_pipe = ( "|" !( "]" ) ) as q_text_pipe
+  q_close = ( "|]" ) as operator_q_close
+  q_body = ( *( q_text_run / q_single_pipe ) )
+  q_region = q_start q_body [ q_close ]
+  punctuation_char = ( "[" / "]" / "(" / ")" / "," / ";" / "`" / "{" / "}" ) as punctuation_char
+  error_char = ( ANY ) as error_char
+
+  ## Import state (:import) and funclist state (:funclist).
+  import_ws = ( 1*( ws_char ) ) as import_text_ws
+  import_string = string_region
+  import_error = ( !( ascii_word / "." / %x22 ) ANY ) as import_error_invalid
+  import_stay = import_ws / import_string / import_error
+  namespace_upper = ( ascii_upper *( ascii_word / "." ) ) as namespace_name
+  as_space_one = ( 1*( ws_char ) ) as as_space_one
+  as_keyword = ( "as" ) as keyword_as
+  as_space_two = ( 1*( ws_char ) ) as as_space_two
+  as_target = ( ascii_upper *( ascii_word / "." ) ) as as_target_name
+  import_as_rule = namespace_upper as_space_one as_keyword as_space_two as_target
+  fl_open = ( "(" ) as punctuation_fl_open
+  fl_close = ( ")" ) as punctuation_fl_close
+  fl_type = ( ascii_upper *( ascii_word ) ) as keyword_type_fl
+  fl_function = ( ( ( "_" 1*( ascii_word / "'" ) ) / ( ascii_lower *( ascii_word / "'" ) ) ) ) as function_name_fl
+  fl_comma = ( "," ) as punctuation_fl_comma
+  fl_operator = ( 1*( op_char ) ) as operator_fl
+  funclist_region = ( *( !( ")" ) funclist_item ) [ fl_close ] )
+  funclist_item = spacing / preproc_comment / block_comment / doc_comment / line_comment / fl_type / fl_function / fl_comma / fl_operator / ( fl_open funclist_region )
+  paren_open_token = ( "(" ) as punctuation_paren_open
+  import_paren_rule = namespace_upper as_space_one paren_open_token funclist_region
+  import_fallback = ( 1*( ascii_word / "." ) ) as namespace_fallback
+  import_exit = import_as_rule / import_paren_rule / import_fallback
+  import_region = ( *( import_stay ) [ import_exit ] )
+
+  ## Module state (:module).
+  module_ws = ( 1*( ws_char ) ) as module_text_ws
+  module_error = ( !( ascii_upper ) ANY ) as module_error_invalid
+  module_stay = module_ws / module_error
+  module_name_tok = ( ascii_upper *( ascii_word / "." ) ) as module_name
+  module_region = ( *( module_stay ) [ module_name_tok ] )
+
+  ## Root token order mirrors Rouge's :root state (basic + directive mixins first).
+  token = spacing / preproc_comment / block_comment / doc_comment / line_comment / directive_default / directive_access / directive_language / directive_provide / ( import_keyword import_region ) / ( module_keyword module_region ) / keyword_reserved / keyword_constant / function_signature / prelude_type / prelude_class / prelude_builtin / lower_name / upper_type / lambda_function / operator_special / operator_constructor / operator_other / number_float / ( char_open char_pre [ char_body ] char_end ) / string_region / bracket_type / paren_builtin / q_start q_body [ q_close ] / punctuation_char / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "module Main\nimport Data.List\n%default total\nf : Nat -> Nat\nf x = x + 1\n"
+    accept "{- block {- nested -} -} {-# preproc -}\n-- line comment\n||| doc\n"
+    accept "\"str\\n\\x41\" 'c' '\\n' [ ] ( ) [q|text|]\n"
+    accept ""
+  }
+}

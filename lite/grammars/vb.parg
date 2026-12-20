@@ -1,0 +1,109 @@
+# Visual Basic grammar for Semalume.
+# Port of Rouge::Lexers::VisualBasic (Rouge 5.1.0).
+#
+# Rouge's state machine (root/whitespace, dotted, string, dim, funcname,
+# classname, namespace, end) is modeled with recursive region rules; the
+# keyword tables are generated from the Rouge lexer class sets.
+grammar Vb version "1.0.0" edition 2 {
+  ws_char = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  digit = ( %x30-39 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ci_alpha = ( %x41-5A / %x61-7A )
+  id_core = ( ( ci_alpha / %x5F ) *( word_char ) )
+
+  ## Whitespace mixin: spacing, rem/number-sign comments, and %{...%} comments.
+  spacing = ( 1*( ws_char ) ) as spacing
+  rem_comment = ( ( "r" / "R" ) ( "e" / "E" ) ( "m" / "M" ) !WORD *( !%x0A ANY ) ) as rem_comment
+  block_comment = ( "%{" *( !"%}" ANY ) "%}" ) as block_comment
+  quote_comment = ( %x27 *( !%x0A ANY ) ) as quote_comment
+  ws_item = ( spacing / rem_comment / block_comment / quote_comment )
+
+  ## Preprocessor directives.
+  preproc_then_seq = ( !< WORD "Then" )
+  preproc_if = ( "#If" !WORD *( !( preproc_then_seq ) !%x0A ANY ) preproc_then_seq ) as preproc_line
+  preproc_elseif = ( "#ElseIf" !WORD *( !( preproc_then_seq ) !%x0A ANY ) preproc_then_seq ) as preproc_line
+  preproc_endif = ( "#End" 1*( ws_char ) "If" ) as preproc_line
+  preproc_const = ( "#Const" ) as preproc_line
+  preproc_extsource = ( "#ExternalSource" *( !%x0A ANY ) %x0A ) as preproc_line
+  preproc_endext = ( "#End" 1*( ws_char ) "ExternalSource" ) as preproc_line
+  preproc_region = ( "#Region" *( !%x0A ANY ) %x0A ) as preproc_line
+  preproc_endregion = ( "#End" 1*( ws_char ) "Region" ) as preproc_line
+  preproc_checksum = ( "#ExternalChecksum" ) as preproc_line
+  preproc_expr = preproc_if / preproc_elseif / preproc_endif / preproc_const / preproc_extsource / preproc_endext / preproc_region / preproc_endregion / preproc_checksum
+
+  ## Dotted and declaration states: whitespace/comments are trivia while the
+  ## state waits for its identifier; unmatched characters are Error tokens.
+  state_error = ( !( ci_alpha / %x5F ) ANY ) as error_char
+  state_loop = *( ws_item / state_error )
+  dot_punct = ( "." ) as dot_punct
+  dotted_name = ( id_core ) as name_ident
+  dot_expr = dot_punct state_loop [ dotted_name ]
+
+  punctuation = ( %x28 / %x29 / %x7B / %x7D / %x21 / %x23 / %x2C / %x3A ) as punctuation
+
+  option_decl = ( "Option" 1*( ws_char ) ( "Strict" / "Explicit" / "Compare" ) 1*( ws_char ) ( "On" / "Off" / "Binary" / "Text" ) ) as option_decl
+
+  ## End state: keyword plus optional declaration keyword, else pop.
+  end_keyword_core = ( ( "Function" !WORD ) / ( "Sub" !WORD ) / ( "Property" !WORD ) / ( "Class" !WORD ) / ( "Structure" !WORD ) / ( "Enum" !WORD ) / ( "Module" !WORD ) / ( "Namespace" !WORD ) )
+  end_keyword = ( end_keyword_core ) as keyword_word
+  end_start = ( "End" !WORD ) as keyword_word
+  end_expr = end_start *( ws_item ) [ end_keyword ]
+
+  ## Dim/Const state: optional Name::Variable, else pop.
+  dim_start = ( ( "Dim" !WORD ) / ( "Const" !WORD ) ) as keyword_word
+  dim_name = ( id_core ) as var_name
+  dim_expr = dim_start *( ws_item ) [ dim_name ]
+
+  ## Function/Sub/Property state: waits for Name::Function.
+  func_start = ( ( "Function" !WORD ) / ( "Sub" !WORD ) / ( "Property" !WORD ) ) as keyword_word
+  func_name = ( id_core ) as func_name
+  func_expr = func_start state_loop [ func_name ]
+
+  ## Class/Structure/Enum state: waits for Name::Class.
+  class_start = ( ( "Class" !WORD ) / ( "Structure" !WORD ) / ( "Enum" !WORD ) ) as keyword_word
+  class_name_tok = ( id_core ) as class_name
+  class_expr = class_start state_loop [ class_name_tok ]
+
+  ## Module/Namespace/Imports state: waits for a dotted Name::Namespace.
+  ns_start = ( ( "Module" !WORD ) / ( "Namespace" !WORD ) / ( "Imports" !WORD ) ) as keyword_word
+  namespace_name = ( id_core *( "." id_core ) ) as namespace_name
+  namespace_expr = ns_start state_loop [ namespace_name ]
+
+  ## Upper-case identifier classification sets (generated from Rouge).
+  upper_keyword = ( ( ( "NotInheritable" !WORD ) / ( "NotOverridable" !WORD ) / ( "RemoveHandler" !WORD ) / ( "MustOverride" !WORD ) / ( "MustInherit" !WORD ) / ( "Overridable" !WORD ) / ( "AddHandler" !WORD ) / ( "DirectCast" !WORD ) / ( "Implements" !WORD ) / ( "ParamArray" !WORD ) / ( "RaiseEvent" !WORD ) / ( "WithEvents" !WORD ) / ( "Interface" !WORD ) / ( "Namespace" !WORD ) / ( "Narrowing" !WORD ) / ( "Overloads" !WORD ) / ( "Overrides" !WORD ) / ( "Protected" !WORD ) / ( "Structure" !WORD ) / ( "WriteOnly" !WORD ) / ( "Continue" !WORD ) / ( "Delegate" !WORD ) / ( "Function" !WORD ) / ( "Inherits" !WORD ) / ( "Operator" !WORD ) / ( "Optional" !WORD ) / ( "Property" !WORD ) / ( "ReadOnly" !WORD ) / ( "SyncLock" !WORD ) / ( "Widening" !WORD ) / ( "CUShort" !WORD ) / ( "Declare" !WORD ) / ( "Default" !WORD ) / ( "Finally" !WORD ) / ( "Handles" !WORD ) / ( "Imports" !WORD ) / ( "MyClass" !WORD ) / ( "Nothing" !WORD ) / ( "Partial" !WORD ) / ( "Private" !WORD ) / ( "Shadows" !WORD ) / ( "TryCast" !WORD ) / ( "CSByte" !WORD ) / ( "CShort" !WORD ) / ( "ElseIf" !WORD ) / ( "Friend" !WORD ) / ( "Global" !WORD ) / ( "Module" !WORD ) / ( "MyBase" !WORD ) / ( "Option" !WORD ) / ( "Public" !WORD ) / ( "Resume" !WORD ) / ( "Return" !WORD ) / ( "Select" !WORD ) / ( "Shared" !WORD ) / ( "Single" !WORD ) / ( "Static" !WORD ) / ( "Alias" !WORD ) / ( "ByRef" !WORD ) / ( "ByVal" !WORD ) / ( "CBool" !WORD ) / ( "CByte" !WORD ) / ( "CChar" !WORD ) / ( "CDate" !WORD ) / ( "CType" !WORD ) / ( "CUInt" !WORD ) / ( "CULng" !WORD ) / ( "Catch" !WORD ) / ( "Class" !WORD ) / ( "Const" !WORD ) / ( "EndIf" !WORD ) / ( "Erase" !WORD ) / ( "Error" !WORD ) / ( "Event" !WORD ) / ( "False" !WORD ) / ( "GoSub" !WORD ) / ( "ReDim" !WORD ) / ( "Throw" !WORD ) / ( "Using" !WORD ) / ( "While" !WORD ) / ( "CDbl" !WORD ) / ( "CDec" !WORD ) / ( "CInt" !WORD ) / ( "CLng" !WORD ) / ( "CObj" !WORD ) / ( "CSng" !WORD ) / ( "CStr" !WORD ) / ( "Call" !WORD ) / ( "Case" !WORD ) / ( "Each" !WORD ) / ( "Else" !WORD ) / ( "Enum" !WORD ) / ( "Exit" !WORD ) / ( "GoTo" !WORD ) / ( "Loop" !WORD ) / ( "Next" !WORD ) / ( "Step" !WORD ) / ( "Stop" !WORD ) / ( "Then" !WORD ) / ( "True" !WORD ) / ( "Wend" !WORD ) / ( "When" !WORD ) / ( "With" !WORD ) / ( "Dim" !WORD ) / ( "End" !WORD ) / ( "For" !WORD ) / ( "Get" !WORD ) / ( "Let" !WORD ) / ( "Lib" !WORD ) / ( "New" !WORD ) / ( "Not" !WORD ) / ( "Set" !WORD ) / ( "Sub" !WORD ) / ( "Try" !WORD ) / ( "Do" !WORD ) / ( "If" !WORD ) / ( "Me" !WORD ) / ( "Of" !WORD ) / ( "On" !WORD ) / ( "To" !WORD ) ) ) as keyword_word
+  upper_type = ( ( ( "UInteger" !WORD ) / ( "Boolean" !WORD ) / ( "Decimal" !WORD ) / ( "Integer" !WORD ) / ( "Variant" !WORD ) / ( "Double" !WORD ) / ( "Object" !WORD ) / ( "String" !WORD ) / ( "UShort" !WORD ) / ( "SByte" !WORD ) / ( "Short" !WORD ) / ( "ULong" !WORD ) / ( "Byte" !WORD ) / ( "Char" !WORD ) / ( "Date" !WORD ) / ( "Long" !WORD ) ) ) as keyword_type
+  upper_operator = ( ( ( "AddressOf" !WORD ) / ( "AndAlso" !WORD ) / ( "GetType" !WORD ) / ( "OrElse" !WORD ) / ( "TypeOf" !WORD ) / ( "IsNot" !WORD ) / ( "Like" !WORD ) / ( "And" !WORD ) / ( "Mod" !WORD ) / ( "Xor" !WORD ) / ( "As" !WORD ) / ( "In" !WORD ) / ( "Is" !WORD ) / ( "Or" !WORD ) ) ) as operator_word
+  upper_builtin = ( ( ( "ConsoleColor" !WORD ) / ( "Console" !WORD ) ) ) as builtin_name
+  upper_name = ( %x41-5A *( word_char ) ) as name_upper
+
+  operator = ( "&=" / "*=" / "/=" / ( %x5C "=" ) / "^=" / "+=" / "-=" / "<<=" / ">>=" / "<<" / ">>" / ":=" / "<=" / ">=" / "<>" / "-" / "&" / "*" / "/" / %x5C / "^" / "+" / "=" / "<" / ">" / "." ) as operator
+
+  ## Strings: doubled quotes escape; a closing quote may swallow one "C".
+  string_open = ( %x22 ) as string_open
+  string_escape = ( %x22 %x22 ) as string_escape
+  string_close = ( %x22 [ "C" ] ) as string_close
+  string_text = ( 1*( !%x22 ANY ) ) as string_text
+  string_literal = string_open *( string_escape / string_text ) [ string_close ]
+
+  ## Identifier with optional type suffix (% & @ ! # $).
+  id_suffix = ( "%" / "&" / "@" / "!" / "#" / "$" )
+  ident = ( ( ci_alpha / %x5F ) *( word_char ) [ id_suffix ] ) as name_ident
+
+  ## Numeric literals. Leading-dot floats and &H/&O prefixes are unreachable
+  ## in Rouge because earlier rules consume "." and "&"; "_" line continuations
+  ## are consumed as identifiers.
+  float_num = ( 1*( digit ) "." *( digit ) [ ( ( "f" / "F" ) [ ( "+" / "-" ) ] 1*( digit ) ) ] ) as float_num
+  integer_num = ( 1*( digit ) [ ( %x53 / %x49 / %x4C / %x44 / %x46 / %x52 ) / "US" / "UI" / "UL" ] ) as integer_num
+
+  error_char = ( ANY ) as error_char
+
+  token = spacing / rem_comment / block_comment / quote_comment / preproc_expr / dot_expr / punctuation / option_decl / end_expr / dim_expr / func_expr / class_expr / namespace_expr / upper_keyword / upper_type / upper_operator / upper_builtin / upper_name / operator / string_literal / ident / float_num / integer_num / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "Dim x As Integer = 5\nFunction Foo(ByVal a As String) As Integer\n  Return 1\nEnd Function\n"
+    accept "Option Strict On\nrem comment\nx = \"hi\"\"there\"\n"
+    accept ""
+  }
+}

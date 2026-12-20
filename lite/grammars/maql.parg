@@ -1,0 +1,68 @@
+# MAQL grammar for Semalume.
+# Port of Pygments 2.20.0 MaqlLexer (pygments/lexers/business.py).
+# The lexer compiles with re.IGNORECASE, so keywords, the IDENTIFIER builtin
+# and string escapes fold case; identifiers use a case-folded [a-z] start.
+
+grammar Maql version "1.0.0" edition 2 {
+  digit = %x30-39
+  ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word_char = ( %p{L} / %p{N} / "_" )
+  line_char = ( !( %x0A ) ANY )
+  # Python re.IGNORECASE folds [a-z] onto these extra code points as well.
+  ident_start = ( %x41-5A / %x61-7A / %x017F / %x212A / %x0130 )
+
+  # ---- root rules in Pygments order ----
+  # IDENTIFIER -> Name.Builtin
+  maql_builtin = ( %i"identifier" !( word_char ) ) as maql_builtin
+
+  # {variable} -> Name.Variable
+  maql_var = ( "{" 1*( !( "}" ) ANY ) "}" ) as maql_var
+
+  # number -> Number
+  maql_exp_digits = ( digit [ digit [ digit ] ] )
+  maql_number = ( 1*( digit ) [ "." 1*( digit ) ] [ ( "e" / "E" ) [ ( "+" / "-" ) ] maql_exp_digits ] ) as maql_number
+
+  # string-literal state -> String / String.Escape
+  maql_string_open = ( %x22 ) as maql_string
+  maql_string_close = ( %x22 ) as maql_string
+  maql_string_content = ( 1*( !( %x5C / %x22 ) ANY ) ) as maql_string
+  maql_string_escape = ( %x5C ( %i"t" / %i"n" / %i"r" / %i"f" / %i"b" / %i"a" / %i"e" / %x22 / %x5C ) ) as maql_escape
+  maql_string_error = ( %x5C ) as maql_error
+  maql_string = maql_string_open *( maql_string_escape / maql_string_content / maql_string_error ) [ maql_string_close ]
+
+  # operators (rule 5-7: <> != = >= > <= < :=) -> Operator
+  maql_operator = ( "<>" / "!=" / ">=" / "<=" / ":=" / "=" / ">" / "<" ) as maql_operator
+
+  # [object] -> Name.Variable.Class
+  maql_classvar = ( "[" 1*( !( "]" ) ANY ) "]" ) as maql_classvar
+
+  # keywords (case-insensitive, trailing word boundary) -> Keyword
+  maql_keyword_alt = ( ( %i"dimensions" !( word_char ) ) / ( %i"description" !( word_char ) ) / ( %i"synchronize" !( word_char ) ) / ( %i"attributes" !( word_char ) ) / ( %i"attribute" !( word_char ) ) / ( %i"dimension" !( word_char ) ) / ( %i"datatype" !( word_char ) ) / ( %i"hyperlink" !( word_char ) ) / ( %i"template" !( word_char ) ) / ( %i"between" !( word_char ) ) / ( %i"without" !( word_char ) ) / ( %i"dataset" !( word_char ) ) / ( %i"bigint" !( word_char ) ) / ( %i"columns" !( word_char ) ) / ( %i"column" !( word_char ) ) / ( %i"except" !( word_char ) ) / ( %i"folder" !( word_char ) ) / ( %i"labels" !( word_char ) ) / ( %i"parent" !( word_char ) ) / ( %i"report" !( word_char ) ) / ( %i"select" !( word_char ) ) / ( %i"filter" !( word_char ) ) / ( %i"fullset" !( word_char ) ) / ( %i"primary" !( word_char ) ) / ( %i"visual" !( word_char ) ) / ( %i"bottom" !( word_char ) ) / ( %i"metric" !( word_char ) ) / ( %i"create" !( word_char ) ) / ( %i"define" !( word_char ) ) / ( %i"modify" !( word_char ) ) / ( %i"include" !( word_char ) ) / ( %i"default" !( word_char ) ) / ( %i"decimal" !( word_char ) ) / ( %i"varchar" !( word_char ) ) / ( %i"double" !( word_char ) ) / ( %i"other" !( word_char ) ) / ( %i"count" !( word_char ) ) / ( %i"label" !( word_char ) ) / ( %i"title" !( word_char ) ) / ( %i"alter" !( word_char ) ) / ( %i"false" !( word_char ) ) / ( %i"where" !( word_char ) ) / ( %i"limit" !( word_char ) ) / ( %i"table" !( word_char ) ) / ( %i"match" !( word_char ) ) / ( %i"alias" !( word_char ) ) / ( %i"order" !( word_char ) ) / ( %i"int" !( word_char ) ) / ( %i"date" !( word_char ) ) / ( %i"type" !( word_char ) ) / ( %i"true" !( word_char ) ) / ( %i"rows" !( word_char ) ) / ( %i"keys" !( word_char ) ) / ( %i"drop" !( word_char ) ) / ( %i"from" !( word_char ) ) / ( %i"fact" !( word_char ) ) / ( %i"with" !( word_char ) ) / ( %i"when" !( word_char ) ) / ( %i"desc" !( word_char ) ) / ( %i"like" !( word_char ) ) / ( %i"asc" !( word_char ) ) / ( %i"row" !( word_char ) ) / ( %i"all" !( word_char ) ) / ( %i"top" !( word_char ) ) / ( %i"for" !( word_char ) ) / ( %i"and" !( word_char ) ) / ( %i"not" !( word_char ) ) / ( %i"key" !( word_char ) ) / ( %i"add" !( word_char ) ) / ( %i"by" !( word_char ) ) / ( %i"or" !( word_char ) ) / ( %i"as" !( word_char ) ) / ( %i"pf" !( word_char ) ) / ( %i"on" !( word_char ) ) / ( %i"in" !( word_char ) ) / ( %i"int" !( word_char ) ) )
+  maql_keyword = ( maql_keyword_alt ) as maql_keyword
+
+  # FUNCNAME -> Name.Function: [a-z]\w*\b under IGNORECASE
+  maql_function = ( ident_start *( word_char ) !( word_char ) ) as maql_function
+
+  # comment -> Comment.Single
+  maql_comment = ( "#" *( line_char ) ) as maql_comment
+
+  # punctuation -> Punctuation
+  maql_punct = ( "," / ";" / "(" / ")" ) as maql_punct
+
+  # whitespace -> Whitespace
+  maql_ws = ( 1*( ws_char ) ) as maql_ws
+
+  # RegexLexer fallback: unmatched non-newline char -> Error
+  maql_error = ( ANY ) as maql_error
+
+  maql_item = maql_builtin / maql_var / maql_number / maql_string / maql_operator / maql_classvar / maql_keyword / maql_function / maql_comment / maql_punct / maql_ws / maql_error
+  document = *( maql_item )
+
+  entry main: document
+  test main {
+    accept "SELECT SUM(amount) FROM [dataset] WHERE label = \"x\"\n"
+    accept "DEFINE METRIC {m} = SELECT COUNT(1) BY {a}\n# comment\n"
+    accept "IDENTIFIER identifier IdentIFIER\n"
+    accept ""
+  }
+}

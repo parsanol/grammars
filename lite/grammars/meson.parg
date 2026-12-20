@@ -1,0 +1,121 @@
+# Meson specification-language grammar for Semalume.
+# Port of Rouge::Lexers::Meson (Rouge 5.1.0).
+grammar Meson version "1.0.0" edition 2 {
+  # Character classes.
+  ws_s = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )   # Ruby \s (incl. newline)
+  ws_h = ( %x20 / %x09 / %x0B / %x0C / %x0D )           # [^\S\n]
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  # Ruby POSIX [[:alpha:]] additionally matches Other_Alphabetic marks.
+  alpha_extra = ( %x345 / %x363-36F / %x5B0-5BD / %x5BF / %x5C1-5C2 / %x5C4-5C5 / %x5C7 / %x610-61A / %x64B-657 / %x659-65F / %x670 / %x6D6-6DC / %x6E1-6E4 / %x6E7-6E8 / %x6ED / %x711 / %x730-73F / %x7A6-7B0 / %x816-817 / %x81B-823 / %x825-827 / %x829-82C / %x897 / %x8D4-8DF / %x8E3-8E9 / %x8F0-903 / %x93A-93B / %x93E-94C / %x94E-94F / %x955-957 / %x962-963 / %x981-983 / %x9BE-9C4 / %x9C7-9C8 / %x9CB-9CC / %x9D7 / %x9E2-9E3 / %xA01-A03 / %xA3E-A42 / %xA47-A48 / %xA4B-A4C / %xA51 / %xA70-A71 / %xA75 / %xA81-A83 / %xABE-AC5 / %xAC7-AC9 / %xACB-ACC / %xAE2-AE3 / %xAFA-AFC / %xB01-B03 / %xB3E-B44 / %xB47-B48 / %xB4B-B4C / %xB56-B57 / %xB62-B63 / %xB82 / %xBBE-BC2 / %xBC6-BC8 / %xBCA-BCC / %xBD7 / %xC00-C04 / %xC3E-C44 / %xC46-C48 / %xC4A-C4C / %xC55-C56 / %xC62-C63 / %xC81-C83 / %xCBE-CC4 / %xCC6-CC8 / %xCCA-CCC / %xCD5-CD6 / %xCE2-CE3 / %xCF3 / %xD00-D03 / %xD3E-D44 / %xD46-D48 / %xD4A-D4C / %xD57 / %xD62-D63 / %xD81-D83 / %xDCF-DD4 / %xDD6 / %xDD8-DDF / %xDF2-DF3 / %xE31 / %xE34-E3A / %xE4D / %xEB1 / %xEB4-EB9 / %xEBB-EBC / %xECD / %xF71-F83 / %xF8D-F97 / %xF99-FBC / %x102B-1036 / %x1038 / %x103B-103E / %x1056-1059 / %x105E-1060 / %x1062-1064 / %x1067-106D / %x1071-1074 / %x1082-108D / %x108F / %x109A-109D / %x1712-1713 / %x1732-1733 / %x1752-1753 / %x1772-1773 / %x17B6-17C8 / %x1885-1886 / %x18A9 / %x1920-192B / %x1930-1938 / %x1A17-1A1B / %x1A55-1A5E / %x1A61-1A74 / %x1ABF-1AC0 / %x1ACC-1ACE / %x1B00-1B04 / %x1B35-1B43 / %x1B80-1B82 / %x1BA1-1BA9 / %x1BAC-1BAD / %x1BE7-1BF1 / %x1C24-1C36 / %x1DD3-1DF4 / %x24B6-24E9 / %x2DE0-2DFF / %xA674-A67B / %xA69E-A69F / %xA802 / %xA80B / %xA823-A827 / %xA880-A881 / %xA8B4-A8C3 / %xA8C5 / %xA8FF / %xA926-A92A / %xA947-A952 / %xA980-A983 / %xA9B4-A9BF / %xA9E5 / %xAA29-AA36 / %xAA43 / %xAA4C-AA4D / %xAA7B-AA7D / %xAAB0 / %xAAB2-AAB4 / %xAAB7-AAB8 / %xAABE / %xAAEB-AAEF / %xAAF5 / %xABE3-ABEA / %xFB1E / %x10376-1037A / %x10A01-10A03 / %x10A05-10A06 / %x10A0C-10A0F / %x10D24-10D27 / %x10D69 / %x10EAB-10EAC / %x10EFA-10EFC / %x11000-11002 / %x11038-11045 / %x11073-11074 / %x11080-11082 / %x110B0-110B8 / %x110C2 / %x11100-11102 / %x11127-11132 / %x11145-11146 / %x11180-11182 / %x111B3-111BF / %x111CE-111CF / %x1122C-11234 / %x11237 / %x1123E / %x11241 / %x112DF-112E8 / %x11300-11303 / %x1133E-11344 / %x11347-11348 / %x1134B-1134C / %x11357 / %x11362-11363 / %x113B8-113C0 / %x113C2 / %x113C5 / %x113C7-113CA / %x113CC-113CD / %x11435-11441 / %x11443-11445 / %x114B0-114C1 / %x115AF-115B5 / %x115B8-115BE / %x115DC-115DD / %x11630-1163E / %x11640 / %x116AB-116B5 / %x1171D-1172A / %x1182C-11838 / %x11930-11935 / %x11937-11938 / %x1193B-1193C / %x11940 / %x11942 / %x119D1-119D7 / %x119DA-119DF / %x119E4 / %x11A01-11A0A / %x11A35-11A39 / %x11A3B-11A3E / %x11A51-11A5B / %x11A8A-11A97 / %x11B60-11B67 / %x11C2F-11C36 / %x11C38-11C3E / %x11C92-11CA7 / %x11CA9-11CB6 / %x11D31-11D36 / %x11D3A / %x11D3C-11D3D / %x11D3F-11D41 / %x11D43 / %x11D47 / %x11D8A-11D8E / %x11D90-11D91 / %x11D93-11D96 / %x11EF3-11EF6 / %x11F00-11F01 / %x11F03 / %x11F34-11F3A / %x11F3E-11F40 / %x1611E-1612E / %x16F4F / %x16F51-16F87 / %x16F8F-16F92 / %x16FF0-16FF1 / %x1BC9E / %x1E000-1E006 / %x1E008-1E018 / %x1E01B-1E021 / %x1E023-1E024 / %x1E026-1E02A / %x1E08F / %x1E6E3 / %x1E6E6 / %x1E6EE-1E6EF / %x1E6F5 / %x1E947 / %x1F130-1F149 / %x1F150-1F169 / %x1F170-1F189 )
+  alpha_char = ( %p{L} / %p{Nl} / alpha_extra )
+  alnum_char = ( alpha_char / %p{Nd} )
+  ident_start = ( alpha_char / %x5F )
+  ident_rest = ( alnum_char / %x5F )
+  ident_end = !( ident_rest )
+  # Ruby \b word characters (Unicode word boundary).
+  word_char = ( alpha_char / %p{M} / %p{Nd} / %p{Pc} / %x200C / %x200D / %x00B2 / %x00B3 / %x00B9 / %x00BC-00BE )
+  word_end = !( word_char )
+  not_after_dot = !< %x2E
+  ident_core = ( ident_start *( ident_rest ) )
+  colon_ahead = ( *( ws_s ) ":" )
+
+  # Trivia.
+  newline_run = ( 1*( %x0A ) ) as meson_newline
+  spacing = ( 1*( ws_h ) ) as meson_spacing
+  comment_line = ( "#" *( !( %x0A ) ANY ) [ %x0A ] ) as meson_comment
+  punctuation = ( "[" / "]" / "{" / "}" / ":" / "(" / ")" / "," / ";" / "." ) as meson_punctuation
+  backslash_nl = ( %x5C %x0A ) as meson_backslash_nl
+  backslash = ( %x5C ) as meson_backslash
+
+  # Word and symbolic operators.
+  operator_word = ( ( "in" / "and" / "or" / "not" ) word_end ) as meson_operator_word
+  op_char = ( "-" / "+" / "/" / "*" / %x25 / "=" / "<" / ">" )
+  operator = ( ( op_char [ "=" ] ) / "!=" ) as meson_operator
+
+  # Numbers.
+  number_bin = ( "0" %i"b" 1*( [ "_" ] ( "0" / "1" ) ) ) as meson_number_bin
+  number_oct = ( "0" %i"o" 1*( [ "_" ] %x30-37 ) ) as meson_number_oct
+  number_hex = ( "0" %i"x" 1*( [ "_" ] hex_digit ) ) as meson_number_hex
+  number_integer = ( ( %x31-39 *( [ "_" ] %x30-39 ) ) / ( "0" *( [ "_" ] "0" ) ) ) as meson_number_integer
+
+  # Keywords and built-ins (generated from Rouge lists).
+  keyword_core = ( ( "b" "reak" ) / ( "c" "ontinue" ) / ( "e" ( "ndforeach" / "ndif" / "lif" / "lse" ) ) / ( "f" ( "oreach" / "alse" ) ) / ( "i" "f" ) / ( "t" "rue" ) )
+  builtin_variable_core = ( ( "b" "uild_machine" ) / ( "h" "ost_machine" ) / ( "m" "eson" ) / ( "t" "arget_machine" ) )
+  builtin_function_core = ( ( "a" ( "dd_project_link_arguments" / "dd_global_link_arguments" / "dd_project_arguments" / "dd_global_arguments" / "dd_test_setup" / "dd_languages" / "lias_target" / "ssert" ) ) / ( "b" ( "oth_libraries" / "uild_target" / "enchmark" ) ) / ( "c" ( "onfiguration_data" / "onfigure_file" / "ustom_target" ) ) / ( "d" ( "eclare_dependency" / "ependency" / "isabler" ) ) / ( "e" ( "nvironment" / "xecutable" / "rror" ) ) / ( "f" ( "ind_library" / "ind_program" / "iles" ) ) / ( "g" ( "et_variable" / "et_option" / "enerator" / "ettext" ) ) / ( "i" ( "nclude_directories" / "nstall_headers" / "nstall_subdir" / "nstall_data" / "nstall_man" / "s_disabler" / "s_variable" / "mport" ) ) / ( "j" ( "oin_paths" / "ar" ) ) / ( "l" "ibrary" ) / ( "m" "essage" ) / ( "o" "ption" ) / ( "p" "roject" ) / ( "r" ( "un_command" / "un_target" ) ) / ( "s" ( "hared_library" / "tatic_library" / "hared_module" / "et_variable" / "ubdir_done" / "ubproject" / "ummary" / "ubdir" ) ) / ( "t" "est" ) / ( "v" "cs_tag" ) / ( "w" "arning" ) )
+
+  # Function call and name rules (function rules precede variable rules,
+  # matching Rouge's rule order; the matched function token absorbs the
+  # whitespace before "(" just as Rouge's callback match does).
+  builtin_function = ( not_after_dot builtin_function_core word_end &( "(" ) ) as meson_builtin_function
+  function_name = ( not_after_dot ident_core word_end *( ws_s ) &( "(" ) ) as meson_function_name
+  builtin_variable = ( not_after_dot builtin_variable_core ident_end !( colon_ahead ) ) as meson_builtin_variable
+  keyword_word = ( not_after_dot keyword_core ident_end !( colon_ahead ) ) as meson_keyword
+  # Ruby's variable rule (?!\s*?:) backtracks the greedy identifier by one
+  # character when a colon follows; the shortened identifier is classified
+  # by the callback and the final character is re-lexed by later rules.
+  split_rest = ( !( ident_rest colon_ahead ) ident_rest )
+  split_tail_ahead = ( ident_rest colon_ahead )
+  split_builtin_variable = ( not_after_dot builtin_variable_core &( split_tail_ahead ) ) as meson_builtin_variable_split
+  split_keyword_word = ( not_after_dot keyword_core &( split_tail_ahead ) ) as meson_keyword_split
+  split_identifier = ( not_after_dot ident_start *( split_rest ) &( split_tail_ahead ) ) as meson_identifier_split
+  identifier = ( ident_core ) as meson_identifier
+
+  # Strings: quote delimiters and the generic-string body.
+  string_affix = ( %i"f" ) as meson_string_affix
+  quote_single_open = ( %x27 ) as meson_quote_single_open
+  quote_single_close = ( !( %x27 %x27 %x27 ) %x27 ) as meson_quote_single_close
+  quote_single_stay = ( !( %x27 %x27 %x27 ) %x27 ) as meson_quote_single_stay
+  quote_triple_open = ( %x27 %x27 %x27 ) as meson_quote_triple_open
+  quote_triple_close = ( %x27 %x27 %x27 ) as meson_quote_triple_close
+  quote_triple_text = ( %x27 %x27 %x27 ) as meson_quote_triple_text
+
+  string_text = ( 1*( !( %x27 / %x5C / %x40 ) ANY ) ) as meson_string_text
+  string_at_plain = ( %x40 ) as meson_string_at_plain
+  interpol_open = ( %x40 ) as meson_string_interpol_open
+  interpol_close = ( %x40 ) as meson_string_interpol_close
+
+  # Escape sequences accepted in the generic_escape state.
+  n_letter = ( %x41-5A / %x61-7A )
+  n_lchar = ( %x41-5A / %x61-7A / %x20 )
+  n_tail = ( n_lchar n_tail / n_letter )
+  string_escape_valid = ( %x5C ( ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x27 ) / ( "N{" n_letter n_lchar n_tail "}" ) / ( "u" 4*4( hex_digit ) ) / ( "U" 8*8( hex_digit ) ) / ( "x" 2*2( hex_digit ) ) / ( %x30-37 %x30-37 %x30-37 ) / ( %x30-37 %x30-37 ) / %x30-37 ) ) as meson_string_escape
+  string_escape_other = ( %x5C !( %x0A ) ANY ) as meson_string_escape_other
+  # While the lexer is stuck in generic_escape after an error, every
+  # character that does not begin a valid/other escape is consumed as Error.
+  string_escape_error = ( !( %x5C !( %x0A ) ANY ) ANY ) as meson_string_escape_error
+  string_escape_region = ( &( %x5C ) ( string_escape_valid / string_escape_other / ( string_escape_error *( string_escape_error ) [ string_escape_valid / string_escape_other ] ) ) )
+
+  # Root (unbounded) strings.
+  string_triple = quote_triple_open *( string_text / string_escape_region / quote_single_stay / string_at_plain ) [ quote_triple_close ]
+  string_single = quote_single_open *( string_text / string_escape_region / quote_triple_text / string_at_plain ) [ quote_single_close ]
+  fstring_triple = string_affix quote_triple_open *( string_text / string_escape_region / quote_single_stay / string_interp ) [ quote_triple_close ]
+  fstring_single = string_affix quote_single_open *( string_text / string_escape_region / quote_triple_text / string_interp ) [ quote_single_close ]
+
+  # Chunk context: interpolation content is re-lexed as a fresh Meson lexer
+  # over each non-@ run, so strings/comments end at "@" and escapes do not
+  # cross it.
+  chunk_comment = ( "#" *( !( %x0A / %x40 ) ANY ) [ %x0A ] ) as meson_chunk_comment
+  chunk_escape_other = ( %x5C !( %x0A / %x40 ) ANY ) as meson_chunk_escape_other
+  chunk_escape_error = ( !( %x40 ) !( %x5C !( %x0A / %x40 ) ANY ) ANY ) as meson_chunk_escape_error
+  chunk_escape_region = ( &( %x5C ) ( string_escape_valid / chunk_escape_other / ( chunk_escape_error *( chunk_escape_error ) [ string_escape_valid / chunk_escape_other ] ) ) )
+  chunk_string_triple = [ string_affix ] quote_triple_open *( string_text / chunk_escape_region / quote_single_stay ) [ quote_triple_close ]
+  chunk_string_single = [ string_affix ] quote_single_open *( string_text / chunk_escape_region / quote_triple_text ) [ quote_single_close ]
+  chunk_error = ( !( %x40 ) ANY ) as meson_chunk_error
+
+  string_interp = interpol_open *( chunk_token ) [ interpol_close ]
+
+  # Root token stream (Rouge root rule order).
+  token = newline_run / spacing / comment_line / punctuation / backslash_nl / backslash / operator_word / operator / string_triple / string_single / fstring_triple / fstring_single / builtin_function / function_name / builtin_variable / keyword_word / split_builtin_variable / split_keyword_word / split_identifier / identifier / number_bin / number_oct / number_hex / number_integer / error_char
+
+  # Chunk token stream (the same order, with @-bounded comment/string rules).
+  chunk_token = newline_run / spacing / chunk_comment / punctuation / backslash_nl / backslash / operator_word / operator / chunk_string_triple / chunk_string_single / builtin_function / function_name / builtin_variable / keyword_word / split_builtin_variable / split_keyword_word / split_identifier / identifier / number_bin / number_oct / number_hex / number_integer / chunk_error
+
+  error_char = ( ANY ) as meson_error
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "project('demo', 'c', version: '1.0')\nif meson.version().version_compare('>=0.55')\n  message(f'hello @get_variable('x')@')\nendif\n"
+    accept ""
+  }
+}

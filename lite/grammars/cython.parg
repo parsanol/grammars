@@ -1,0 +1,338 @@
+# Cython programming language grammar for Semalume.
+# Port of Rouge::Lexers::Python (Rouge 5.1.0).
+# States are modeled as recursive regions: root/document lexing, :newline
+# line-start prefixes, :from/:import/:from_import flows, :post_dot,
+# :funcname/:classname, :case_pattern, generic strings (raw/f-string and
+# delimiter variants), :generic_string_newline, :doctest, and the f-string
+# :generic_interpol state with isolated recursive chunk lexing.
+grammar Cython version "1.0.0" edition 2 {
+
+  # ---- character classes ----
+  ws_h = ( %x20 / %x09 )
+  ws_ruby = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ruby_word = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+  ident_start = ( %p{L} / %p{Nl} / %x5F )
+  ident_cont = ( %p{L} / %p{Nl} / %p{Nd} / %x5F )
+  ident_pattern = ( ident_start *( ident_cont ) )
+  dotted_ident = ( ( ident_start / "." ) *( ident_cont / "." ) )
+  ascii_word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  chunk_boundary = ( %x7B / %x7D / %x21 / %x3A )
+
+  # ---- whitespace, line continuations, comments ----
+  spacing = ( 1*( ws_h ) ) as text_spacing
+  escaped_newline = ( %x5C %x0A ) as string_escape_token
+  ws_step = spacing / escaped_newline
+  newline_run = ( 1*( %x0A ) ) as text_newline
+  comment_line_doc = ( "#" *( !( %x0A ) ANY ) [ %x0A ] ) as comment_line_token
+  comment_line_chunk = ( "#" *( !( %x0A / chunk_boundary ) ANY ) [ %x0A ] ) as comment_line_token
+
+  # ---- punctuation and operators ----
+  punctuation_doc = ( %x5B / %x5D / %x7B / %x7D / %x3A / %x28 / %x29 / %x2C / %x3B ) as punctuation_token
+  punctuation_chunk = ( %x5B / %x5D / %x28 / %x29 / %x2C / %x3B ) as punctuation_token
+  dot_token = ( "." ) as punctuation_token
+  colon_token = ( ":" ) as punctuation_token
+  operator_primary = ( ( ( "<<" / ">>" / "//" / "**" ) [ "=" ] ) / "!=" / ( ( "-" / "~" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "|" / "@" ) [ "=" ] ) )
+  operator_primary_chunk = ( ( ( "<<" / ">>" / "//" / "**" ) [ "=" ] ) / ( ( "-" / "~" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "|" / "@" ) [ "=" ] ) )
+  operator_token = ( operator_primary ) as operator_token
+  operator_token_chunk = ( operator_primary_chunk ) as operator_token
+  operator_word_core = ( "in" / "is" / "and" / "or" / "not" )
+  operator_word_token = ( operator_word_core !( ruby_word ) ) as operator_word_token
+  operator_word_pattern = ( operator_word_core !( ruby_word ) )
+  if_word_pattern = ( "if" !( ruby_word ) )
+  inline_ws_pattern = ( *( ws_h / ( %x5C %x0A ) ) )
+  inline_ops_pattern = ( operator_word_pattern / if_word_pattern / operator_primary )
+  inline_ops_pattern_chunk = ( operator_word_pattern / if_word_pattern / operator_primary_chunk )
+  inline_content_unit = ( ( !( %x5C / %x0A ) ANY ) / ( %x5C ( %x0A / "." ) ) )
+  inline_colon_search = ( ( ":" inline_ws_pattern ( "#" / %x0A ) ) / ( inline_content_unit inline_colon_search ) )
+
+  # ---- keyword, builtin, exception and pseudo tables from Rouge ----
+  keyword_core = ( ( "a" ( "ssert" / "sync" / "wait" / "s" ) ) / ( "b" ( "reak" / "y" ) ) / ( "c" ( "ontinue" ) ) / ( "d" ( "el" ) ) / ( "e" ( "xcept" / "lif" / "lse" / "xec" ) ) / ( "f" ( "inally" / "rom" / "or" / "used" ) ) / ( "g" ( "lobal" / "il" ) ) / ( "i" ( "mport" / "f" ) ) / ( "l" ( "ambda" ) ) / ( "n" ( "onlocal" / "ogil" ) ) / ( "p" ( "rint" / "ass" ) ) / ( "r" ( "eturn" / "aise" ) ) / ( "t" ( "ry" ) ) / ( "w" ( "hile" / "ith" ) ) / ( "y" ( "ield" ) ) )
+  exception_core = ( ( "A" ( "rithmeticError" / "ssertionError" / "ttributeError" ) ) / ( "B" ( "aseExceptionGroup" / "lockingIOError" / "rokenPipeError" / "aseException" / "ytesWarning" / "ufferError" ) ) / ( "C" ( "onnectionAbortedError" / "onnectionRefusedError" / "onnectionResetError" / "hildProcessError" / "onnectionError" ) ) / ( "D" ( "eprecationWarning" ) ) / ( "E" ( "nvironmentError" / "ncodingWarning" / "xceptionGroup" / "xception" / "OFError" ) ) / ( "F" ( "loatingPointError" / "ileNotFoundError" / "ileExistsError" / "utureWarning" ) ) / ( "G" ( "eneratorExit" ) ) / ( "I" ( "sADirectoryError" / "ndentationError" / "nterruptedError" / "mportWarning" / "mportError" / "ndexError" / "OError" ) ) / ( "K" ( "eyboardInterrupt" / "eyError" ) ) / ( "L" ( "ookupError" ) ) / ( "M" ( "oduleNotFoundError" / "emoryError" ) ) / ( "N" ( "otImplementedError" / "otADirectoryError" / "otImplemented" / "ameError" ) ) / ( "O" ( "verflowWarning" / "verflowError" / "SError" ) ) / ( "P" ( "endingDeprecationWarning" / "ythonFinalizationError" / "rocessLookupError" / "ermissionError" ) ) / ( "R" ( "esourceWarning" / "ecursionError" / "eferenceError" / "untimeWarning" / "untimeError" ) ) / ( "S" ( "topAsyncIteration" / "tandardError" / "topIteration" / "yntaxWarning" / "yntaxError" / "ystemError" / "ystemExit" ) ) / ( "T" ( "imeoutError" / "ypeError" / "abError" ) ) / ( "U" ( "nicodeTranslateError" / "nicodeDecodeError" / "nicodeEncodeError" / "nboundLocalError" / "nicodeWarning" / "nicodeError" / "serWarning" ) ) / ( "V" ( "alueError" / "MSError" ) ) / ( "W" ( "indowsError" / "arning" ) ) / ( "Z" ( "eroDivisionError" ) ) )
+  builtin_core = ( ( "_" ( "_import__" ) ) / ( "a" ( "iter" / "next" / "pply" / "scii" / "bs" / "ll" / "ny" ) ) / ( "b" ( "asestring" / "reakpoint" / "ytearray" / "uffer" / "ytes" / "ool" / "in" ) ) / ( "c" ( "lassmethod" / "allable" / "ompile" / "omplex" / "oerce" / "hr" / "mp" ) ) / ( "d" ( "elattr" / "ivmod" / "ict" / "ir" ) ) / ( "e" ( "numerate" / "xecfile" / "val" / "xec" / "xit" ) ) / ( "f" ( "rozenset" / "ilter" / "ormat" / "loat" / "ile" ) ) / ( "g" ( "etattr" / "lobals" ) ) / ( "h" ( "asattr" / "ash" / "elp" / "ex" ) ) / ( "i" ( "sinstance" / "ssubclass" / "ntern" / "nput" / "ter" / "nt" / "d" ) ) / ( "l" ( "ocals" / "ist" / "ong" / "en" ) ) / ( "m" ( "emoryview" / "ap" / "ax" / "in" ) ) / ( "n" ( "ext" ) ) / ( "o" ( "bject" / "pen" / "ct" / "rd" ) ) / ( "p" ( "roperty" / "rint" / "ow" / "ython_call" ) ) / ( "r" ( "aw_input" / "eversed" / "educe" / "eload" / "ange" / "ound" / "epr" ) ) / ( "s" ( "taticmethod" / "etattr" / "orted" / "lice" / "uper" / "et" / "tr" / "um" ) ) / ( "t" ( "uple" / "ype" ) ) / ( "u" ( "nicode" / "nichr" ) ) / ( "v" ( "ars" ) ) / ( "x" ( "range" ) ) / ( "z" ( "ip" ) ) )
+  pseudo_core = ( ( "E" ( "llipsis" ) ) / ( "F" ( "alse" ) ) / ( "N" ( "otImplemented" / "one" ) ) / ( "T" ( "rue" ) ) )
+  keyword_word_token = ( !< "." keyword_core !( ident_cont ) ) as keyword_token
+  exception_name_token = ( !< "." exception_core !( ident_cont ) ) as exception_name_token
+  builtin_name_token = ( !< "." builtin_core !( ident_cont ) ) as builtin_name_token
+  pseudo_name_token = ( !< "." pseudo_core !( ident_cont ) ) as pseudo_name_token
+  identifier_token = ( ident_pattern ) as identifier_name_token
+  namespace_name_token = ( dotted_ident ) as namespace_name_token
+  function_name_token = ( ident_pattern ) as function_name_token
+  class_name_token = ( ident_pattern ) as class_name_token
+
+  # ---- decorator, backtick, docstring, ellipsis ----
+  decorator_token = ( "@" dotted_ident ) as decorator_token
+  backslash_token = ( %x5C ) as string_escape_token
+  backtick_token_doc = ( %x60 *( !( %x60 / %x0A ) ANY ) %x60 ) as string_backtick_token
+  backtick_token_chunk = ( %x60 *( !( %x60 / %x0A / chunk_boundary ) ANY ) %x60 ) as string_backtick_token
+  line_start_guard = ( !< ANY / &< %x0A )
+  ru_char = ( "r" / "R" / "u" / "U" )
+  triple_double = ( %x22 %x22 %x22 )
+  doc_prefix = [ ( ru_char [ ru_char ] ) ]
+  string_doc_token = ( ( doc_prefix triple_double *( !( triple_double ) ANY ) triple_double ) ) as string_documentation
+  docstring_ws_token = ( 1*( ws_ruby ) ) as text_spacing
+  docstring_line = line_start_guard colon_token [ docstring_ws_token ] string_doc_token
+  ellipsis_pseudo_doc = ( "..." &( %x0A / !( ANY ) ) ) as pseudo_builtin_token
+  ellipsis_pseudo_chunk = ( "..." &( ( %x0A / chunk_boundary ) / !( ANY ) ) ) as pseudo_builtin_token
+
+  # ---- numbers ----
+  digits = ( %x30-39 *( [ "_" ] %x30-39 ) )
+  exp_part = ( ( "e" / "E" ) [ ( "+" / "-" ) ] digits )
+  decimal = ( ( ( [ digits ] "." digits ) / ( digits "." ) ) )
+  float_decimal_token = ( decimal [ exp_part ] [ ( "j" / "J" ) ] ) as float_token
+  float_exp_token = ( digits exp_part [ ( "j" / "J" ) ] ) as float_token
+  float_j_token = ( digits ( "j" / "J" ) ) as float_token
+  bin_token = ( "0" ( "b" / "B" ) 1*( [ "_" ] ( "0" / "1" ) ) ) as bin_token
+  oct_token = ( "0" ( "o" / "O" ) 1*( [ "_" ] %x30-37 ) ) as oct_token
+  hex_token = ( "0" ( "x" / "X" ) 1*( [ "_" ] hex_digit ) ) as hex_token
+  long_int_token = ( 1*( %x30-39 ) "L" ) as long_int_token
+  int_token = ( ( ( %x31-39 *( [ "_" ] %x30-39 ) ) / ( "0" *( [ "_" ] "0" ) ) ) ) as int_token
+
+  # ---- :funcname / :classname states ----
+  def_keyword_token = ( "def" !( ruby_word ) ) as keyword_token
+  class_keyword_token = ( "class" !( ruby_word ) ) as keyword_token
+  funcname_error_doc = ( !( ident_start ) ANY ) as error_char_token
+  funcname_error_chunk = ( !( ident_start / chunk_boundary ) ANY ) as error_char_token
+  funcname_item_doc = spacing / escaped_newline / funcname_error_doc
+  funcname_item_chunk = spacing / escaped_newline / funcname_error_chunk
+  funcname_region_doc = *( funcname_item_doc ) [ function_name_token ]
+  funcname_region_chunk = *( funcname_item_chunk ) [ function_name_token ]
+  classname_item_doc = spacing / escaped_newline / funcname_error_doc
+  classname_item_chunk = spacing / escaped_newline / funcname_error_chunk
+  classname_region_doc = *( classname_item_doc ) [ class_name_token ]
+  classname_region_chunk = *( classname_item_chunk ) [ class_name_token ]
+  def_region_doc = def_keyword_token funcname_region_doc
+  def_region_chunk = def_keyword_token funcname_region_chunk
+  class_region_doc = class_keyword_token classname_region_doc
+  class_region_chunk = class_keyword_token classname_region_chunk
+
+  # ---- :post_dot state ----
+  class_call_token = ( ( %x41-5A *( ascii_word_char ) ) &( inline_ws_pattern "(" ) ) as class_name_token
+  function_call_token = ( ( ident_pattern ) &( inline_ws_pattern "(" ) ) as function_name_token
+  post_dot_region = *( spacing / escaped_newline / class_call_token / function_call_token )
+
+  # ---- escapes ----
+  esc_simple_char = ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 )
+  n_letter = ( %x41-5A / %x61-7A )
+  n_item = ( n_letter / %x20 )
+  n_tail = ( ( n_letter &( "}" ) ) / ( n_item n_tail ) )
+  esc_n_brace = ( "N{" n_letter n_item n_tail "}" )
+  esc_u = ( "u" 4*( hex_digit ) )
+  esc_U = ( "U" 8*( hex_digit ) )
+  esc_x = ( "x" 2*( hex_digit ) )
+  esc_octal = ( ( %x30-37 %x30-37 %x30-37 ) / ( %x30-37 %x30-37 ) / %x30-37 )
+  valid_escape_seq_doc = ( %x5C ( esc_simple_char / %x0A / esc_n_brace / esc_u / esc_U / esc_x / esc_octal ) )
+  valid_escape_seq_chunk = ( %x5C ( esc_simple_char / %x0A / esc_u / esc_U / esc_x / esc_octal ) )
+  string_escape_nonraw_valid_token = ( valid_escape_seq_doc ) as string_escape_token
+  string_escape_raw_valid_token = ( valid_escape_seq_doc ) as string_content
+  string_escape_nonraw_valid_chunk_token = ( valid_escape_seq_chunk ) as string_escape_token
+  string_escape_raw_valid_chunk_token = ( valid_escape_seq_chunk ) as string_content
+  string_fallback_escape_doc_token = ( %x5C !( %x0A ) ANY ) as string_content
+  string_fallback_escape_chunk_token = ( %x5C !( %x0A / chunk_boundary ) ANY ) as string_content
+  string_backslash_eof_doc_token = ( %x5C !( ANY ) ) as error_char_token
+  string_backslash_eof_chunk_token = ( %x5C &( %x7B / %x7D / %x21 / %x3A / !( ANY ) ) ) as error_char_token
+
+  # ---- string delimiters, prefixes, shared tokens ----
+  delim_triple_single = ( %x27 %x27 %x27 ) as string_heredoc_delim
+  delim_triple_double = ( %x22 %x22 %x22 ) as string_heredoc_delim
+  delim_single = ( %x27 ) as string_heredoc_delim
+  delim_double = ( %x22 ) as string_heredoc_delim
+  prefix_both = ( ( "FR" / "Fr" / "RF" / "Rf" / "fR" / "fr" / "rF" / "rf" ) ) as string_affix_token
+  prefix_raw_only = ( ( "BR" / "Br" / "RB" / "RR" / "RT" / "RU" / "Rb" / "Rr" / "Rt" / "Ru" / "TR" / "Tr" / "UR" / "Ur" / "bR" / "br" / "rB" / "rR" / "rT" / "rU" / "rb" / "rr" / "rt" / "ru" / "tR" / "tr" / "uR" / "ur" / "R" / "r" ) ) as string_affix_token
+  prefix_f_only = ( ( "BF" / "Bf" / "FB" / "FF" / "FT" / "FU" / "Fb" / "Ff" / "Ft" / "Fu" / "TF" / "Tf" / "UF" / "Uf" / "bF" / "bf" / "fB" / "fF" / "fT" / "fU" / "fb" / "ff" / "ft" / "fu" / "tF" / "tf" / "uF" / "uf" / "F" / "f" ) ) as string_affix_token
+  prefix_neither_nonempty = ( ( "BB" / "BT" / "BU" / "Bb" / "Bt" / "Bu" / "TB" / "TT" / "TU" / "Tb" / "Tt" / "Tu" / "UB" / "UT" / "UU" / "Ub" / "Ut" / "Uu" / "bB" / "bT" / "bU" / "bb" / "bt" / "bu" / "tB" / "tT" / "tU" / "tb" / "tt" / "tu" / "uB" / "uT" / "uU" / "ub" / "ut" / "uu" / "B" / "T" / "U" / "b" / "t" / "u" ) ) as string_affix_token
+  prefix_neither = [ prefix_neither_nonempty ]
+  chunk_prefix_raw = prefix_both / prefix_raw_only
+  chunk_prefix_nonraw = prefix_f_only / prefix_neither
+
+  # ---- string body shared tokens ----
+  string_newline_content_token = ( %x0A ) as string_newline_char
+  string_indent_token = ( 1*( ws_h ) ) as string_indent_char
+  doctest_prompt_token = ( ( ">>>" / "..." ) !( ruby_word ) ) as doctest_prompt_token
+  string_content_doc_token = ( 1*( !( %x27 / %x22 / %x5C / %x7B / %x0A ) ANY ) ) as string_content
+  string_content_chunk_token = ( 1*( !( %x27 / %x22 / %x5C / %x7B / %x7D / %x21 / %x3A / %x0A ) ANY ) ) as string_content
+  string_double_brace_token = ( "{{" ) as string_content
+  string_brace_content_token = ( "{" ) as string_content
+  string_interp_open_token = ( "{" ) as string_interp_delim
+  string_interp_close_token = ( "}" ) as string_interp_delim
+  string_interp_bang_token = ( "!" ( "a" / "s" / "r" ) ) as string_interp_delim
+  string_interp_colon_token = ( ":" ) as string_interp_delim
+  string_interp_error_token = ( "!" ) as error_char_token
+  doctest_blank_text_token = ( %x0A %x0A ) as text_newline
+  doctest_exit_triple_token = ( ( %x27 %x27 %x27 ) / ( %x22 %x22 %x22 ) ) as string_heredoc_delim
+
+  # ---- :generic_interpol and isolated recursive chunk lexing ----
+  interpol_region = string_interp_open_token ( interpol_body ) as interpol_content
+  interpol_body = *( interpol_nonclose_item ) [ string_interp_close_token ]
+  interpol_chunk_item = ( &( !( chunk_boundary ) ANY ) chunk_region )
+  interpol_nonclose_item = interpol_chunk_item / string_interp_bang_token / string_interp_colon_token / interpol_region / string_interp_error_token
+
+  str_open_doc_00_0 = prefix_neither delim_triple_single ( str_body_doc_00_0 ) as string_body
+  str_open_doc_00_1 = prefix_neither delim_triple_double ( str_body_doc_00_1 ) as string_body
+  str_open_doc_00_2 = prefix_neither delim_single ( str_body_doc_00_2 ) as string_body
+  str_open_doc_00_3 = prefix_neither delim_double ( str_body_doc_00_3 ) as string_body
+  str_open_doc_01_0 = prefix_f_only delim_triple_single ( str_body_doc_01_0 ) as string_body
+  str_open_doc_01_1 = prefix_f_only delim_triple_double ( str_body_doc_01_1 ) as string_body
+  str_open_doc_01_2 = prefix_f_only delim_single ( str_body_doc_01_2 ) as string_body
+  str_open_doc_01_3 = prefix_f_only delim_double ( str_body_doc_01_3 ) as string_body
+  str_open_doc_10_0 = prefix_raw_only delim_triple_single ( str_body_doc_10_0 ) as string_body
+  str_open_doc_10_1 = prefix_raw_only delim_triple_double ( str_body_doc_10_1 ) as string_body
+  str_open_doc_10_2 = prefix_raw_only delim_single ( str_body_doc_10_2 ) as string_body
+  str_open_doc_10_3 = prefix_raw_only delim_double ( str_body_doc_10_3 ) as string_body
+  str_open_doc_11_0 = prefix_both delim_triple_single ( str_body_doc_11_0 ) as string_body
+  str_open_doc_11_1 = prefix_both delim_triple_double ( str_body_doc_11_1 ) as string_body
+  str_open_doc_11_2 = prefix_both delim_single ( str_body_doc_11_2 ) as string_body
+  str_open_doc_11_3 = prefix_both delim_double ( str_body_doc_11_3 ) as string_body
+  doctest_doc_00_0 = ( doctest_blank_text_token ( str_body_doc_00_0 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_00_0 ) as doctest_tail ) / !( ANY )
+  str_body_doc_00_0 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_00_0 ) as doctest_body ) / ( ( str_body_doc_00_0 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_00_0 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_00_0 ) as body_tail ) / delim_triple_single / ( delim_triple_double ( str_body_doc_00_0 ) as body_tail ) / ( delim_single ( str_body_doc_00_0 ) as body_tail ) / ( delim_double ( str_body_doc_00_0 ) as body_tail ) / ( string_escape_nonraw_valid_token ( str_body_doc_00_0 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_00_0 ) as body_tail ) / string_backslash_eof_doc_token / ( string_brace_content_token ( str_body_doc_00_0 ) as body_tail ) / !( ANY )
+  doctest_doc_00_1 = ( doctest_blank_text_token ( str_body_doc_00_1 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_00_1 ) as doctest_tail ) / !( ANY )
+  str_body_doc_00_1 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_00_1 ) as doctest_body ) / ( ( str_body_doc_00_1 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_00_1 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_00_1 ) as body_tail ) / ( delim_triple_single ( str_body_doc_00_1 ) as body_tail ) / delim_triple_double / ( delim_single ( str_body_doc_00_1 ) as body_tail ) / ( delim_double ( str_body_doc_00_1 ) as body_tail ) / ( string_escape_nonraw_valid_token ( str_body_doc_00_1 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_00_1 ) as body_tail ) / string_backslash_eof_doc_token / ( string_brace_content_token ( str_body_doc_00_1 ) as body_tail ) / !( ANY )
+  doctest_doc_00_2 = ( doctest_blank_text_token ( str_body_doc_00_2 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_00_2 ) as doctest_tail ) / !( ANY )
+  str_body_doc_00_2 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_00_2 ) as doctest_body ) / ( ( str_body_doc_00_2 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_00_2 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_00_2 ) as body_tail ) / ( delim_triple_single ( str_body_doc_00_2 ) as body_tail ) / ( delim_triple_double ( str_body_doc_00_2 ) as body_tail ) / delim_single / ( delim_double ( str_body_doc_00_2 ) as body_tail ) / ( string_escape_nonraw_valid_token ( str_body_doc_00_2 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_00_2 ) as body_tail ) / string_backslash_eof_doc_token / ( string_brace_content_token ( str_body_doc_00_2 ) as body_tail ) / !( ANY )
+  doctest_doc_00_3 = ( doctest_blank_text_token ( str_body_doc_00_3 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_00_3 ) as doctest_tail ) / !( ANY )
+  str_body_doc_00_3 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_00_3 ) as doctest_body ) / ( ( str_body_doc_00_3 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_00_3 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_00_3 ) as body_tail ) / ( delim_triple_single ( str_body_doc_00_3 ) as body_tail ) / ( delim_triple_double ( str_body_doc_00_3 ) as body_tail ) / ( delim_single ( str_body_doc_00_3 ) as body_tail ) / delim_double / ( string_escape_nonraw_valid_token ( str_body_doc_00_3 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_00_3 ) as body_tail ) / string_backslash_eof_doc_token / ( string_brace_content_token ( str_body_doc_00_3 ) as body_tail ) / !( ANY )
+  doctest_doc_01_0 = ( doctest_blank_text_token ( str_body_doc_01_0 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_01_0 ) as doctest_tail ) / !( ANY )
+  str_body_doc_01_0 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_01_0 ) as doctest_body ) / ( ( str_body_doc_01_0 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_01_0 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_01_0 ) as body_tail ) / delim_triple_single / ( delim_triple_double ( str_body_doc_01_0 ) as body_tail ) / ( delim_single ( str_body_doc_01_0 ) as body_tail ) / ( delim_double ( str_body_doc_01_0 ) as body_tail ) / ( string_escape_nonraw_valid_token ( str_body_doc_01_0 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_01_0 ) as body_tail ) / string_backslash_eof_doc_token / ( interpol_region ( str_body_doc_01_0 ) as body_tail ) / !( ANY )
+  doctest_doc_01_1 = ( doctest_blank_text_token ( str_body_doc_01_1 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_01_1 ) as doctest_tail ) / !( ANY )
+  str_body_doc_01_1 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_01_1 ) as doctest_body ) / ( ( str_body_doc_01_1 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_01_1 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_01_1 ) as body_tail ) / ( delim_triple_single ( str_body_doc_01_1 ) as body_tail ) / delim_triple_double / ( delim_single ( str_body_doc_01_1 ) as body_tail ) / ( delim_double ( str_body_doc_01_1 ) as body_tail ) / ( string_escape_nonraw_valid_token ( str_body_doc_01_1 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_01_1 ) as body_tail ) / string_backslash_eof_doc_token / ( interpol_region ( str_body_doc_01_1 ) as body_tail ) / !( ANY )
+  doctest_doc_01_2 = ( doctest_blank_text_token ( str_body_doc_01_2 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_01_2 ) as doctest_tail ) / !( ANY )
+  str_body_doc_01_2 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_01_2 ) as doctest_body ) / ( ( str_body_doc_01_2 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_01_2 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_01_2 ) as body_tail ) / ( delim_triple_single ( str_body_doc_01_2 ) as body_tail ) / ( delim_triple_double ( str_body_doc_01_2 ) as body_tail ) / delim_single / ( delim_double ( str_body_doc_01_2 ) as body_tail ) / ( string_escape_nonraw_valid_token ( str_body_doc_01_2 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_01_2 ) as body_tail ) / string_backslash_eof_doc_token / ( interpol_region ( str_body_doc_01_2 ) as body_tail ) / !( ANY )
+  doctest_doc_01_3 = ( doctest_blank_text_token ( str_body_doc_01_3 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_01_3 ) as doctest_tail ) / !( ANY )
+  str_body_doc_01_3 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_01_3 ) as doctest_body ) / ( ( str_body_doc_01_3 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_01_3 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_01_3 ) as body_tail ) / ( delim_triple_single ( str_body_doc_01_3 ) as body_tail ) / ( delim_triple_double ( str_body_doc_01_3 ) as body_tail ) / ( delim_single ( str_body_doc_01_3 ) as body_tail ) / delim_double / ( string_escape_nonraw_valid_token ( str_body_doc_01_3 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_01_3 ) as body_tail ) / string_backslash_eof_doc_token / ( interpol_region ( str_body_doc_01_3 ) as body_tail ) / !( ANY )
+  doctest_doc_10_0 = ( doctest_blank_text_token ( str_body_doc_10_0 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_10_0 ) as doctest_tail ) / !( ANY )
+  str_body_doc_10_0 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_10_0 ) as doctest_body ) / ( ( str_body_doc_10_0 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_10_0 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_10_0 ) as body_tail ) / delim_triple_single / ( delim_triple_double ( str_body_doc_10_0 ) as body_tail ) / ( delim_single ( str_body_doc_10_0 ) as body_tail ) / ( delim_double ( str_body_doc_10_0 ) as body_tail ) / ( string_escape_raw_valid_token ( str_body_doc_10_0 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_10_0 ) as body_tail ) / string_backslash_eof_doc_token / ( string_brace_content_token ( str_body_doc_10_0 ) as body_tail ) / !( ANY )
+  doctest_doc_10_1 = ( doctest_blank_text_token ( str_body_doc_10_1 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_10_1 ) as doctest_tail ) / !( ANY )
+  str_body_doc_10_1 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_10_1 ) as doctest_body ) / ( ( str_body_doc_10_1 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_10_1 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_10_1 ) as body_tail ) / ( delim_triple_single ( str_body_doc_10_1 ) as body_tail ) / delim_triple_double / ( delim_single ( str_body_doc_10_1 ) as body_tail ) / ( delim_double ( str_body_doc_10_1 ) as body_tail ) / ( string_escape_raw_valid_token ( str_body_doc_10_1 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_10_1 ) as body_tail ) / string_backslash_eof_doc_token / ( string_brace_content_token ( str_body_doc_10_1 ) as body_tail ) / !( ANY )
+  doctest_doc_10_2 = ( doctest_blank_text_token ( str_body_doc_10_2 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_10_2 ) as doctest_tail ) / !( ANY )
+  str_body_doc_10_2 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_10_2 ) as doctest_body ) / ( ( str_body_doc_10_2 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_10_2 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_10_2 ) as body_tail ) / ( delim_triple_single ( str_body_doc_10_2 ) as body_tail ) / ( delim_triple_double ( str_body_doc_10_2 ) as body_tail ) / delim_single / ( delim_double ( str_body_doc_10_2 ) as body_tail ) / ( string_escape_raw_valid_token ( str_body_doc_10_2 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_10_2 ) as body_tail ) / string_backslash_eof_doc_token / ( string_brace_content_token ( str_body_doc_10_2 ) as body_tail ) / !( ANY )
+  doctest_doc_10_3 = ( doctest_blank_text_token ( str_body_doc_10_3 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_10_3 ) as doctest_tail ) / !( ANY )
+  str_body_doc_10_3 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_10_3 ) as doctest_body ) / ( ( str_body_doc_10_3 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_10_3 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_10_3 ) as body_tail ) / ( delim_triple_single ( str_body_doc_10_3 ) as body_tail ) / ( delim_triple_double ( str_body_doc_10_3 ) as body_tail ) / ( delim_single ( str_body_doc_10_3 ) as body_tail ) / delim_double / ( string_escape_raw_valid_token ( str_body_doc_10_3 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_10_3 ) as body_tail ) / string_backslash_eof_doc_token / ( string_brace_content_token ( str_body_doc_10_3 ) as body_tail ) / !( ANY )
+  doctest_doc_11_0 = ( doctest_blank_text_token ( str_body_doc_11_0 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_11_0 ) as doctest_tail ) / !( ANY )
+  str_body_doc_11_0 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_11_0 ) as doctest_body ) / ( ( str_body_doc_11_0 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_11_0 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_11_0 ) as body_tail ) / delim_triple_single / ( delim_triple_double ( str_body_doc_11_0 ) as body_tail ) / ( delim_single ( str_body_doc_11_0 ) as body_tail ) / ( delim_double ( str_body_doc_11_0 ) as body_tail ) / ( string_escape_raw_valid_token ( str_body_doc_11_0 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_11_0 ) as body_tail ) / string_backslash_eof_doc_token / ( interpol_region ( str_body_doc_11_0 ) as body_tail ) / !( ANY )
+  doctest_doc_11_1 = ( doctest_blank_text_token ( str_body_doc_11_1 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_11_1 ) as doctest_tail ) / !( ANY )
+  str_body_doc_11_1 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_11_1 ) as doctest_body ) / ( ( str_body_doc_11_1 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_11_1 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_11_1 ) as body_tail ) / ( delim_triple_single ( str_body_doc_11_1 ) as body_tail ) / delim_triple_double / ( delim_single ( str_body_doc_11_1 ) as body_tail ) / ( delim_double ( str_body_doc_11_1 ) as body_tail ) / ( string_escape_raw_valid_token ( str_body_doc_11_1 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_11_1 ) as body_tail ) / string_backslash_eof_doc_token / ( interpol_region ( str_body_doc_11_1 ) as body_tail ) / !( ANY )
+  doctest_doc_11_2 = ( doctest_blank_text_token ( str_body_doc_11_2 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_11_2 ) as doctest_tail ) / !( ANY )
+  str_body_doc_11_2 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_11_2 ) as doctest_body ) / ( ( str_body_doc_11_2 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_11_2 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_11_2 ) as body_tail ) / ( delim_triple_single ( str_body_doc_11_2 ) as body_tail ) / ( delim_triple_double ( str_body_doc_11_2 ) as body_tail ) / delim_single / ( delim_double ( str_body_doc_11_2 ) as body_tail ) / ( string_escape_raw_valid_token ( str_body_doc_11_2 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_11_2 ) as body_tail ) / string_backslash_eof_doc_token / ( interpol_region ( str_body_doc_11_2 ) as body_tail ) / !( ANY )
+  doctest_doc_11_3 = ( doctest_blank_text_token ( str_body_doc_11_3 ) as body_tail ) / doctest_exit_triple_token / ( doc_root_token ( doctest_doc_11_3 ) as doctest_tail ) / !( ANY )
+  str_body_doc_11_3 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_doc_11_3 ) as doctest_body ) / ( ( str_body_doc_11_3 ) as body_tail ) ) ) / ( string_content_doc_token ( str_body_doc_11_3 ) as body_tail ) / ( string_double_brace_token ( str_body_doc_11_3 ) as body_tail ) / ( delim_triple_single ( str_body_doc_11_3 ) as body_tail ) / ( delim_triple_double ( str_body_doc_11_3 ) as body_tail ) / ( delim_single ( str_body_doc_11_3 ) as body_tail ) / delim_double / ( string_escape_raw_valid_token ( str_body_doc_11_3 ) as body_tail ) / ( string_fallback_escape_doc_token ( str_body_doc_11_3 ) as body_tail ) / string_backslash_eof_doc_token / ( interpol_region ( str_body_doc_11_3 ) as body_tail ) / !( ANY )
+  doc_string_token = str_open_doc_00_0 / str_open_doc_00_1 / str_open_doc_00_2 / str_open_doc_00_3 / str_open_doc_01_0 / str_open_doc_01_1 / str_open_doc_01_2 / str_open_doc_01_3 / str_open_doc_10_0 / str_open_doc_10_1 / str_open_doc_10_2 / str_open_doc_10_3 / str_open_doc_11_0 / str_open_doc_11_1 / str_open_doc_11_2 / str_open_doc_11_3
+
+  str_open_chunk_0_0 = chunk_prefix_nonraw delim_triple_single ( str_body_chunk_0_0 ) as string_body
+  str_open_chunk_0_1 = chunk_prefix_nonraw delim_triple_double ( str_body_chunk_0_1 ) as string_body
+  str_open_chunk_0_2 = chunk_prefix_nonraw delim_single ( str_body_chunk_0_2 ) as string_body
+  str_open_chunk_0_3 = chunk_prefix_nonraw delim_double ( str_body_chunk_0_3 ) as string_body
+  str_open_chunk_1_0 = chunk_prefix_raw delim_triple_single ( str_body_chunk_1_0 ) as string_body
+  str_open_chunk_1_1 = chunk_prefix_raw delim_triple_double ( str_body_chunk_1_1 ) as string_body
+  str_open_chunk_1_2 = chunk_prefix_raw delim_single ( str_body_chunk_1_2 ) as string_body
+  str_open_chunk_1_3 = chunk_prefix_raw delim_double ( str_body_chunk_1_3 ) as string_body
+  doctest_chunk_0_0 = ( doctest_blank_text_token ( str_body_chunk_0_0 ) as body_tail ) / doctest_exit_triple_token / ( chunk_root_token ( doctest_chunk_0_0 ) as doctest_tail ) / &( chunk_boundary / !( ANY ) )
+  str_body_chunk_0_0 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_chunk_0_0 ) as doctest_body ) / ( ( str_body_chunk_0_0 ) as body_tail ) ) ) / ( string_content_chunk_token ( str_body_chunk_0_0 ) as body_tail ) / delim_triple_single / ( delim_triple_double ( str_body_chunk_0_0 ) as body_tail ) / ( delim_single ( str_body_chunk_0_0 ) as body_tail ) / ( delim_double ( str_body_chunk_0_0 ) as body_tail ) / ( string_escape_nonraw_valid_chunk_token ( str_body_chunk_0_0 ) as body_tail ) / ( string_fallback_escape_chunk_token ( str_body_chunk_0_0 ) as body_tail ) / string_backslash_eof_chunk_token / &( chunk_boundary / !( ANY ) )
+  doctest_chunk_0_1 = ( doctest_blank_text_token ( str_body_chunk_0_1 ) as body_tail ) / doctest_exit_triple_token / ( chunk_root_token ( doctest_chunk_0_1 ) as doctest_tail ) / &( chunk_boundary / !( ANY ) )
+  str_body_chunk_0_1 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_chunk_0_1 ) as doctest_body ) / ( ( str_body_chunk_0_1 ) as body_tail ) ) ) / ( string_content_chunk_token ( str_body_chunk_0_1 ) as body_tail ) / ( delim_triple_single ( str_body_chunk_0_1 ) as body_tail ) / delim_triple_double / ( delim_single ( str_body_chunk_0_1 ) as body_tail ) / ( delim_double ( str_body_chunk_0_1 ) as body_tail ) / ( string_escape_nonraw_valid_chunk_token ( str_body_chunk_0_1 ) as body_tail ) / ( string_fallback_escape_chunk_token ( str_body_chunk_0_1 ) as body_tail ) / string_backslash_eof_chunk_token / &( chunk_boundary / !( ANY ) )
+  doctest_chunk_0_2 = ( doctest_blank_text_token ( str_body_chunk_0_2 ) as body_tail ) / doctest_exit_triple_token / ( chunk_root_token ( doctest_chunk_0_2 ) as doctest_tail ) / &( chunk_boundary / !( ANY ) )
+  str_body_chunk_0_2 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_chunk_0_2 ) as doctest_body ) / ( ( str_body_chunk_0_2 ) as body_tail ) ) ) / ( string_content_chunk_token ( str_body_chunk_0_2 ) as body_tail ) / ( delim_triple_single ( str_body_chunk_0_2 ) as body_tail ) / ( delim_triple_double ( str_body_chunk_0_2 ) as body_tail ) / delim_single / ( delim_double ( str_body_chunk_0_2 ) as body_tail ) / ( string_escape_nonraw_valid_chunk_token ( str_body_chunk_0_2 ) as body_tail ) / ( string_fallback_escape_chunk_token ( str_body_chunk_0_2 ) as body_tail ) / string_backslash_eof_chunk_token / &( chunk_boundary / !( ANY ) )
+  doctest_chunk_0_3 = ( doctest_blank_text_token ( str_body_chunk_0_3 ) as body_tail ) / doctest_exit_triple_token / ( chunk_root_token ( doctest_chunk_0_3 ) as doctest_tail ) / &( chunk_boundary / !( ANY ) )
+  str_body_chunk_0_3 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_chunk_0_3 ) as doctest_body ) / ( ( str_body_chunk_0_3 ) as body_tail ) ) ) / ( string_content_chunk_token ( str_body_chunk_0_3 ) as body_tail ) / ( delim_triple_single ( str_body_chunk_0_3 ) as body_tail ) / ( delim_triple_double ( str_body_chunk_0_3 ) as body_tail ) / ( delim_single ( str_body_chunk_0_3 ) as body_tail ) / delim_double / ( string_escape_nonraw_valid_chunk_token ( str_body_chunk_0_3 ) as body_tail ) / ( string_fallback_escape_chunk_token ( str_body_chunk_0_3 ) as body_tail ) / string_backslash_eof_chunk_token / &( chunk_boundary / !( ANY ) )
+  doctest_chunk_1_0 = ( doctest_blank_text_token ( str_body_chunk_1_0 ) as body_tail ) / doctest_exit_triple_token / ( chunk_root_token ( doctest_chunk_1_0 ) as doctest_tail ) / &( chunk_boundary / !( ANY ) )
+  str_body_chunk_1_0 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_chunk_1_0 ) as doctest_body ) / ( ( str_body_chunk_1_0 ) as body_tail ) ) ) / ( string_content_chunk_token ( str_body_chunk_1_0 ) as body_tail ) / delim_triple_single / ( delim_triple_double ( str_body_chunk_1_0 ) as body_tail ) / ( delim_single ( str_body_chunk_1_0 ) as body_tail ) / ( delim_double ( str_body_chunk_1_0 ) as body_tail ) / ( string_escape_raw_valid_chunk_token ( str_body_chunk_1_0 ) as body_tail ) / ( string_fallback_escape_chunk_token ( str_body_chunk_1_0 ) as body_tail ) / string_backslash_eof_chunk_token / &( chunk_boundary / !( ANY ) )
+  doctest_chunk_1_1 = ( doctest_blank_text_token ( str_body_chunk_1_1 ) as body_tail ) / doctest_exit_triple_token / ( chunk_root_token ( doctest_chunk_1_1 ) as doctest_tail ) / &( chunk_boundary / !( ANY ) )
+  str_body_chunk_1_1 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_chunk_1_1 ) as doctest_body ) / ( ( str_body_chunk_1_1 ) as body_tail ) ) ) / ( string_content_chunk_token ( str_body_chunk_1_1 ) as body_tail ) / ( delim_triple_single ( str_body_chunk_1_1 ) as body_tail ) / delim_triple_double / ( delim_single ( str_body_chunk_1_1 ) as body_tail ) / ( delim_double ( str_body_chunk_1_1 ) as body_tail ) / ( string_escape_raw_valid_chunk_token ( str_body_chunk_1_1 ) as body_tail ) / ( string_fallback_escape_chunk_token ( str_body_chunk_1_1 ) as body_tail ) / string_backslash_eof_chunk_token / &( chunk_boundary / !( ANY ) )
+  doctest_chunk_1_2 = ( doctest_blank_text_token ( str_body_chunk_1_2 ) as body_tail ) / doctest_exit_triple_token / ( chunk_root_token ( doctest_chunk_1_2 ) as doctest_tail ) / &( chunk_boundary / !( ANY ) )
+  str_body_chunk_1_2 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_chunk_1_2 ) as doctest_body ) / ( ( str_body_chunk_1_2 ) as body_tail ) ) ) / ( string_content_chunk_token ( str_body_chunk_1_2 ) as body_tail ) / ( delim_triple_single ( str_body_chunk_1_2 ) as body_tail ) / ( delim_triple_double ( str_body_chunk_1_2 ) as body_tail ) / delim_single / ( delim_double ( str_body_chunk_1_2 ) as body_tail ) / ( string_escape_raw_valid_chunk_token ( str_body_chunk_1_2 ) as body_tail ) / ( string_fallback_escape_chunk_token ( str_body_chunk_1_2 ) as body_tail ) / string_backslash_eof_chunk_token / &( chunk_boundary / !( ANY ) )
+  doctest_chunk_1_3 = ( doctest_blank_text_token ( str_body_chunk_1_3 ) as body_tail ) / doctest_exit_triple_token / ( chunk_root_token ( doctest_chunk_1_3 ) as doctest_tail ) / &( chunk_boundary / !( ANY ) )
+  str_body_chunk_1_3 = ( string_newline_content_token [ string_indent_token ] ( ( doctest_prompt_token ( doctest_chunk_1_3 ) as doctest_body ) / ( ( str_body_chunk_1_3 ) as body_tail ) ) ) / ( string_content_chunk_token ( str_body_chunk_1_3 ) as body_tail ) / ( delim_triple_single ( str_body_chunk_1_3 ) as body_tail ) / ( delim_triple_double ( str_body_chunk_1_3 ) as body_tail ) / ( delim_single ( str_body_chunk_1_3 ) as body_tail ) / delim_double / ( string_escape_raw_valid_chunk_token ( str_body_chunk_1_3 ) as body_tail ) / ( string_fallback_escape_chunk_token ( str_body_chunk_1_3 ) as body_tail ) / string_backslash_eof_chunk_token / &( chunk_boundary / !( ANY ) )
+  chunk_string_token = str_open_chunk_1_0 / str_open_chunk_1_1 / str_open_chunk_1_2 / str_open_chunk_1_3 / str_open_chunk_0_0 / str_open_chunk_0_1 / str_open_chunk_0_2 / str_open_chunk_0_3
+
+  # ---- :newline state (line-start prefix) ----
+  from_keyword_token = ( "from" !( ruby_word ) ) as keyword_namespace_token
+  from_import_keyword_token = ( "import" !( ruby_word ) ) as keyword_namespace_token
+  import_keyword_token = ( "import" !( ruby_word ) ) as keyword_namespace_token
+  soft_op_token_doc = ( ( "case" / "match" ) &( inline_ws_pattern inline_ops_pattern ) ) as name_other_token
+  soft_op_token_chunk = ( ( "case" / "match" ) &( inline_ws_pattern inline_ops_pattern_chunk ) ) as name_other_token
+  soft_match_colon_token = ( "match" &( inline_colon_search ) ) as keyword_token
+  soft_case_colon_token = ( "case" &( inline_colon_search ) ) as keyword_token
+  case_underscore_token = ( "_" !( ruby_word ) ) as keyword_token
+  case_newline_token = ( %x0A ) as text_newline
+
+  line_start_doc = *( ws_step ) [ line_start_doc_branch ]
+  line_start_doc_branch = from_branch_doc / import_branch_doc / soft_op_branch_doc / soft_match_branch_doc / soft_case_branch_doc
+  from_branch_doc = from_keyword_token ( from_state_doc ) as from_tail
+  from_state_doc = ( *( ws_step ) from_state_after_ws_doc )
+  from_state_after_ws_doc = ( namespace_name_token *( ws_step ) [ ( from_import_keyword_token / cy_cimport_keyword ) ] ( line_start_doc ) as line_start_tail ) / line_start_doc
+  import_branch_doc = import_keyword_token ( import_state_doc ) as import_tail
+  import_state_doc = *( ws_step ) [ namespace_name_token ] ( line_start_doc ) as line_start_tail
+  soft_op_branch_doc = soft_op_token_doc
+  soft_match_branch_doc = soft_match_colon_token
+  soft_case_branch_doc = soft_case_colon_token ( case_pattern_region ) as case_pattern_tail
+
+  line_start_chunk = *( ws_step ) [ line_start_chunk_branch ]
+  line_start_chunk_branch = from_branch_chunk / import_branch_chunk / soft_op_branch_chunk
+  from_branch_chunk = from_keyword_token ( from_state_chunk ) as from_tail
+  from_state_chunk = ( *( ws_step ) ( ( namespace_name_token *( ws_step ) [ ( from_import_keyword_token / cy_cimport_keyword ) ] line_start_chunk ) / line_start_chunk ) )
+  import_branch_chunk = import_keyword_token ( import_state_chunk ) as import_tail
+  import_state_chunk = *( ws_step ) [ namespace_name_token ] line_start_chunk
+  soft_op_branch_chunk = soft_op_token_chunk
+
+  # ---- root state token stream ----
+  doc_root_token = ( cy_root_prepend / doc_newline_handler / doc_nonnewline_token )
+  doc_newline_handler = newline_run ( line_start_doc ) as line_start_tail
+  doc_nonnewline_token = docstring_line / ellipsis_pseudo_doc / spacing / escaped_newline / ( comment_line_doc ( line_start_doc ) as line_start_tail ) / punctuation_doc / ( dot_token post_dot_region ) / backslash_token / decorator_token / operator_word_token / operator_token / def_region_doc / class_region_doc / backtick_token_doc / doc_string_token / keyword_word_token / exception_name_token / builtin_name_token / pseudo_name_token / identifier_token / float_decimal_token / float_exp_token / float_j_token / bin_token / oct_token / hex_token / long_int_token / int_token / error_char_doc
+  error_char_doc = ( ANY ) as error_char_token
+  error_char_chunk = ( !( chunk_boundary ) ANY ) as error_char_token
+  error_char_cp = ( !( %x0A ) ANY ) as error_char_token
+
+  # case_pattern state: its own newline rule precedes root mixin
+  cp_nonnewline_token = cy_root_prepend / docstring_line / ellipsis_pseudo_doc / spacing / escaped_newline / ( comment_line_doc ( line_start_doc ) as line_start_tail ) / punctuation_doc / ( dot_token post_dot_region ) / backslash_token / decorator_token / operator_word_token / operator_token / def_region_doc / class_region_doc / backtick_token_doc / doc_string_token / keyword_word_token / exception_name_token / builtin_name_token / pseudo_name_token / identifier_token / float_decimal_token / float_exp_token / float_j_token / bin_token / oct_token / hex_token / long_int_token / int_token / error_char_cp
+  case_pattern_item = case_underscore_token / cp_nonnewline_token
+  case_pattern_region = *( case_pattern_item ) [ ( case_newline_token ( line_start_doc ) as line_start_tail ) ]
+
+  chunk_root_token = ( chunk_newline_handler / chunk_nonnewline_token )
+  chunk_newline_handler = newline_run ( line_start_chunk ) as line_start_tail
+  chunk_nonnewline_token = ellipsis_pseudo_chunk / spacing / escaped_newline / ( comment_line_chunk ( line_start_chunk ) as line_start_tail ) / punctuation_chunk / ( dot_token post_dot_region ) / backslash_token / decorator_token / operator_word_token / operator_token_chunk / def_region_chunk / class_region_chunk / backtick_token_chunk / chunk_string_token / keyword_word_token / exception_name_token / builtin_name_token / pseudo_name_token / identifier_token / float_decimal_token / float_exp_token / float_j_token / bin_token / oct_token / hex_token / long_int_token / int_token / error_char_chunk
+
+  chunk_region = line_start_chunk *( chunk_root_token )
+  document = line_start_doc *( doc_root_token )
+
+
+  # ---- Cython lexer additions (Rouge::Lexers::Cython) ----
+  cy_word_char = ( %x30-39 / %x41-5A / %x61-7A / "_" )
+  cy_ident_first = ( %x41-5A / %x61-7A / "_" )
+  cy_ident_word = ( cy_ident_first *( cy_word_char ) )
+  cy_ident_lookahead = ( 1*( "*" ) / *( %x20 / %x09 ) "[" / 1*( %x20 / %x09 ) cy_word_char )
+
+  cy_keyword_id = ( ( "assert" / "async" / "await" / "break" / "by" / "continue" / "del" / "elif" / "else" / "except" / "exec" / "finally" / "for" / "from" / "fused" / "gil" / "global" / "if" / "import" / "lambda" / "nogil" / "nonlocal" / "pass" / "print" / "raise" / "return" / "try" / "while" / "with" / "yield" / "as" ) !( cy_word_char ) ) &( cy_ident_lookahead )
+  cy_cstart_keyword_match = ( cy_keyword_id ) as keyword_token
+  cy_cstart_def_match = ( ( "def" !( cy_word_char ) ) &( cy_ident_lookahead ) ) as keyword_token
+  cy_cstart_struct_match = ( ( ( "struct" / "class" ) !( cy_word_char ) ) &( cy_ident_lookahead ) ) as keyword_token
+  cy_cstart_type_match = ( ( cy_ident_word ) &( cy_ident_lookahead ) ) as keyword_type_token
+  cy_cstart_reserved = ( ( ( "public" / "readonly" / "extern" / "api" / "inline" / "enum" / "union" ) !( cy_word_char ) ) &( cy_ident_lookahead ) ) as keyword_reserved_token
+
+  cy_cstart_cdef_word = ( ( "cpdef" / "cdef" / "ctypedef" ) ) as keyword_token
+  cy_cstart_signed = ( ( "unsigned" / "signed" ) ) as keyword_type_token
+  cy_cstart_stay = ( spacing / escaped_newline / cy_cstart_cdef_word / cy_cstart_signed / cy_cstart_reserved )
+  cy_cstart_exit = ( cy_cstart_keyword_match / cy_cstart_def_goto / cy_cstart_struct_goto / cy_cstart_type_match )
+  cy_cstart_def_goto = cy_cstart_def_match funcname_region_doc
+  cy_cstart_struct_goto = cy_cstart_struct_match classname_region_doc
+  cy_cstart_segment = *( cy_cstart_stay ) [ cy_cstart_exit ]
+
+  cy_cimport_keyword = ( "cimport" !( ruby_word ) ) as keyword_namespace_token
+  cy_cimport_region = cy_cimport_keyword *( ws_step ) [ namespace_name_token ]
+  cy_struct_region = ( "struct" ) as keyword_token ( 1*( ( %x5C ws_ruby ) / ws_ruby ) ) as text_spacing classname_region_doc
+  cy_paren_cstart = ( "(" / "," ) as punctuation_token cy_cstart_segment
+
+  cy_cdef_nl = ( %x0A ) as text_newline
+  cy_indent_text = ( 1*( %x20 / %x09 ) ) as cy_indent_text
+  cy_cdef_plain_item = ( cy_cdef_construct / cy_cimport_region / cy_struct_region / cy_paren_cstart / doc_nonnewline_token )
+  cy_cdef_plain_stream = *( !( %x0A ) cy_cdef_plain_item )
+  cy_cdef_line_from_cstart = *( cy_cstart_stay ) [ cy_cstart_exit ] cy_cdef_plain_stream
+  cy_cdef_construct = cy_cstart_cdef_word cy_cdef_line_from_cstart cy_cdef_nl *( cy_indent_text cy_cdef_line_from_cstart cy_cdef_nl ) line_start_doc
+  cy_root_prepend = ( cy_cdef_construct / cy_cimport_region / cy_struct_region / cy_paren_cstart )
+
+  entry main: document
+  test main {
+    accept "cdef int foo(int x):\n    cdef int y = x\n    return y\n\ncpdef public int bar(unsigned int n) nogil:\n    # note\n    x = foo(n)\n    return x\n"
+    accept "ctypedef struct Point:\n    double x\n    double y\n"
+    accept "from libc.stdio cimport printf\ncimport numpy as np\n"
+    accept ""
+  }
+}

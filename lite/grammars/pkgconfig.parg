@@ -1,0 +1,83 @@
+# PkgConfig grammar for Semalume.
+# Port of Pygments 2.20.0 PkgConfigLexer (pygments/lexers/configs.py).
+#
+# States: root, curly (entered by "${" from root or spvalue) and spvalue
+# (entered after a keyword line's ":").  A RegexLexer fallback on an
+# unmatched newline is Whitespace and resets the state stack to root; in
+# curly state other unmatched characters are Error.  In spvalue the "\n"
+# rule precedes "\s+", so a whitespace run that starts with a space may
+# also swallow the following newline and stay in spvalue.
+#
+# The spvalue continuation is right-recursive; the recursive result is
+# wrapped in a dedicated pc_sp_tail capture so nested parses do not merge
+# duplicate capture keys at the same sequence level.
+
+grammar PkgConfig version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eof_guard = &( !( ANY ) )
+
+  # #.*$
+  pc_comment = ( "#" *( !( %x0A ) ANY ) ) as pc_comment
+
+  # root: ^(\w+)(=) -> Name.Attribute, Operator
+  pc_var_name = ( 1*( word ) ) as pc_attr
+  pc_var_eq = ( "=" ) as pc_operator
+  pc_var_def = line_start pc_var_name pc_var_eq
+
+  # root: ^([\w.]+)(:) -> Name.Tag, Punctuation, then the spvalue state
+  pc_kw_name = ( 1*( word / "." ) ) as pc_tag
+  pc_kw_colon = ( ":" ) as pc_punct
+
+  # \s+
+  pc_ws = ( 1*( ws ) ) as pc_ws
+
+  # root text: [^${}#=:\n.]+ and the final "." fallback (Text)
+  pc_root_text = ( 1*( !( "$" / "{" / "}" / "#" / "=" / ":" / %x0A / "." ) ANY ) ) as pc_text
+  pc_root_dot = ( !( %x0A ) ANY ) as pc_text
+
+  # interpolation primitives
+  pc_interp_text = ( "$$" ) as pc_interp_text
+  pc_interp_open = ( "${" ) as pc_interp_open
+  pc_interp_close = ( "}" ) as pc_interp_close
+  pc_curly_word = ( 1*( word ) ) as pc_curly_attr
+  pc_curly_error = ( !( "}" / %x0A ) ANY ) as pc_curly_error
+  pc_curly_loop = *( pc_curly_word / pc_curly_error )
+  pc_curly_nl = ( %x0A ) as pc_ws
+
+  # root-level interpolation: "${" ... "}" closes back to root; a newline
+  # inside curly is Whitespace and resets to root; EOF ends the region.
+  pc_root_curly = pc_interp_open pc_curly_loop [ pc_interp_close / pc_curly_nl ]
+
+  # spvalue state pieces
+  pc_sp_ws = ( !( %x0A ) 1*( ws ) ) as pc_ws
+  pc_sp_text = ( 1*( !( "$" / "{" / "}" / "#" / ws ) ANY ) ) as pc_text
+  pc_sp_lone_dollar = ( "$" !( "$" / "{" ) ) as pc_text
+  pc_sp_dot = ( !( "#" / %x0A ) ANY ) as pc_text
+  pc_sp_nl = ( %x0A ) as pc_ws
+
+  pc_sp_curly_closed = pc_interp_open pc_curly_loop pc_interp_close
+  pc_sp_curly_reset = pc_interp_open pc_curly_loop pc_curly_nl
+  pc_sp_curly_eof = pc_interp_open pc_curly_loop eof_guard
+
+  pc_spvalue_item = pc_interp_text / pc_sp_curly_closed / pc_sp_ws / pc_sp_text / pc_sp_lone_dollar / pc_sp_dot
+  pc_spvalue_terminal = pc_comment / pc_sp_nl / pc_sp_curly_reset / pc_sp_curly_eof
+  pc_spvalue_region = {
+      eof_guard
+    / pc_spvalue_terminal
+    / ( pc_spvalue_item ( pc_spvalue_region ) as pc_sp_tail )
+  }
+
+  pc_kw_def = line_start pc_kw_name pc_kw_colon pc_spvalue_region
+
+  root_item = pc_comment / pc_var_def / pc_kw_def / pc_interp_text / pc_root_curly / pc_ws / pc_root_text / pc_root_dot
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "prefix=/usr\nName: ${prefix}/lib\nVersion: 1.0\n"
+    accept "Name: foo # comment\nRequires: glib >= 1.0\n"
+    accept ""
+  }
+}

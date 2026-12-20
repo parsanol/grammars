@@ -1,0 +1,134 @@
+# Puppet programming language grammar for Semalume.
+# Port of Rouge::Lexers::Puppet (Rouge 5.1.0).
+#
+# Rouge's Puppet lexer is a RegexLexer with root, whitespace,
+# regex_allowed, regex, regex_class and dquotes states. Here regex and
+# regex_class are recursive regions, the regex_allowed state is a tail
+# consumed after the tokens that enter it, and dquotes is a recursive
+# string region. Every leaf token carries an explicit, unique capture.
+
+grammar Puppet version "1.0.0" edition 2 {
+  # Ruby \s is ASCII-only; \w is ASCII [A-Za-z0-9_]; \b is Unicode-aware.
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  digit = %x30-39
+
+  # Identifiers from Rouge: id = /[a-z]\w*/, cap_id = /[A-Z]\w*/,
+  # qualname = /(::)?(id::)*\w+/. The guarded repetition reproduces
+  # Ruby's backtracking over a trailing "id::" whose \w+ suffix fails.
+  id_raw = ( %x61-7A *( word_char ) )
+  cap_id_raw = ( %x41-5A *( word_char ) )
+  word_plus = ( 1*( word_char ) )
+  qualname_piece = ( id_raw "::" &( word_char ) )
+  qualname_raw = [ "::" ] *( qualname_piece ) word_plus
+  # Extension that would make a qualname longer than a bare keyword.
+  qualname_extend = ( word_char / ( "::" &( word_char ) ) )
+
+  # Whitespace and comments.
+  spacing = ( 1*( ws_char ) ) as spacing
+  # Rouge /\#.*?\n/m requires the terminating newline; a trailing
+  # comment without a newline falls through to Error characters.
+  comment_line = ( "#" *( !( %x0A ) ANY ) %x0A ) as comment_line
+
+  # Variables and names.
+  variable = ( "$" qualname_raw ) as variable
+  metaparam_look = &( *( ws_char ) ( "=>" / "+>" ) )
+  metaparam_core = ( "subscribe" / "require" / "notify" / "before" )
+  metaparam = ( metaparam_core ) as keyword_pseudo metaparam_look
+  property = ( id_raw ) as property metaparam_look
+  ws_paren_look = &( *( ws_char ) "(" )
+  function = ( qualname_raw ) as function ws_paren_look
+  cap_class = ( cap_id_raw ) as cap_class_name
+
+  # Punctuation and operators (Rouge rule order preserved).
+  punct_arrow = ( ( ( "+" / "=" / "|" / "~" / "-" ) ">" ) / ( "<" ( "|" / "~" / "-" ) ) ) as punct_arrow
+  punct_char = ( "|" / ":" / "}" / "(" / ")" / ";" / "[" / "]" ) as punct_char
+  operator_word = ( ( "in" / "and" / "or" ) !( boundary_char ) ) as operator_word
+  operator_eq = ( ( "=" / "!" / "<" / ">" ) "=" ) as operator_eq
+  regex_op_token = ( ( "=" / "!" ) "~" ) as regex_op_token
+  operator_single = ( "." / "=" / "<" / ">" / "!" / "+" / "*" / "/" / "-" ) as operator_single
+
+  # class / include declaration: (class|include)(\s*)(qualname), with no
+  # word boundary on the keyword (matching Rouge's group regex).
+  decl_keyword = ( "class" / "include" ) as decl_keyword
+  decl_space = ( 1*( ws_char ) ) as class_decl_space
+  decl_name = ( qualname_raw ) as decl_name
+  class_include_decl = decl_keyword [ decl_space ] decl_name
+
+  # ---- regex_allowed / regex / regex_class states ----
+  regex_open = ( "/" ) as regex_open
+  regex_close = ( "/" ) as regex_close
+  regex_escape = ( "\\" !( %x0A ) ANY ) as regex_escape
+  regex_interpol = ( ( "(" / ")" / "{" / "}" ) ) as regex_interpol
+  regex_text = ( !( "/" / %x0A ) ANY ) as regex_text
+  regex_error = ( %x0A ) as regex_error
+
+  regex_class_open = ( "[" ) as regex_class_open
+  regex_class_close = ( "]" ) as regex_class_close
+  # (?<!\[)-(?=\]) : dash before "]" but not immediately after "[".
+  regex_class_dash_guard = ( !< "[" "-" &( "]" ) ) as regex_class_dash_guard
+  regex_class_dash = ( "-" ) as regex_class_dash
+  regex_class_escape = ( "\\" !( %x0A ) ANY ) as regex_class_escape
+  regex_class_text = ( 1*( !( "\\" / "]" / "-" ) ANY ) ) as regex_class_text
+  regex_class_error = ( !( "]" ) ANY ) as regex_class_error
+  regex_class_region = regex_class_open *( regex_class_dash_guard / regex_class_dash / regex_class_escape / regex_class_text / regex_class_error ) [ regex_class_close ]
+
+  regex_literal = regex_open *( regex_escape / regex_interpol / regex_class_region / regex_text / regex_error ) [ regex_close ]
+
+  # State :regex_allowed: whitespace/comments and slash-regex literals
+  # repeat until a character that is neither pops the state.
+  regex_allowed_tail = *( spacing / comment_line / regex_literal )
+  brace_regex = ( "{" ) as brace_punct regex_allowed_tail
+  comma_regex = ( "," ) as comma_punct regex_allowed_tail
+  regex_op = regex_op_token regex_allowed_tail
+  node_keyword = ( "node" !( boundary_char ) ) as node_keyword
+  node_regex = node_keyword regex_allowed_tail
+
+  # ---- single-quoted strings ----
+  # Rouge /'(\\[\\']|[^'])*'/m with Ruby backtracking: when no
+  # unescaped closing quote exists, the last escaped quote is
+  # reinterpreted as the closing delimiter (a backslash consumed by
+  # [^']), leaving the rest of the input untouched.
+  sq_escape_pair = ( "\\" ( "\\" / "'" ) )
+  sq_nonquote = ( !( "'" ) ANY )
+  sq_quote_later = ( *( !( "'" ) ANY ) "'" )
+  sq_standard = ( "'" *( sq_escape_pair / sq_nonquote ) "'" )
+  sq_fb_escape_pair = ( "\\" ( "\\" / "'" ) &( sq_quote_later ) )
+  sq_fb_item = ( sq_fb_escape_pair / sq_nonquote )
+  sq_fallback = ( "'" *( sq_fb_item ) "'" )
+  string_single = ( sq_standard / sq_fallback ) as string_single
+
+  # ---- double-quoted string state ----
+  dquote_open = ( %x22 ) as dquote_open
+  dquote_close = ( %x22 ) as dquote_close
+  dquote_text = ( 1*( !( %x22 / "$" / "\\" ) ANY ) ) as dquote_text
+  dquote_escape = ( "\\" ANY ) as dquote_escape
+  dquote_var = ( "$" qualname_raw ) as dquote_var
+  dquote_var_braced = ( "$" "{" qualname_raw "}" ) as dquote_var_braced
+  dquote_error = ( !( %x22 ) ANY ) as dquote_error
+  dquote_region = dquote_open *( dquote_escape / dquote_var / dquote_var_braced / dquote_text / dquote_error ) [ dquote_close ]
+
+  # Numeric literals.
+  number = ( 1*( digit ) [ "." 1*( digit ) ] [ "e" ( "+" / "-" ) 1*( digit ) ] ) as number
+
+  # Keyword and constant tables generated from Rouge's lists
+  # (longest-first so ordered choice matches full-word membership).
+  keyword_core = ( "inherits" / "default" / "define" / "unless" / "import" / "elsif" / "class" / "case" / "node" / "else" / "and" / "in" / "if" )
+  keyword = ( keyword_core !( qualname_extend ) ) as keyword
+  constant_core = ( "false" / "undef" / "true" )
+  keyword_constant = ( constant_core !( qualname_extend ) ) as keyword_constant
+  name = ( qualname_raw ) as name
+
+  error_char = ( ANY ) as error_char
+
+  token = spacing / comment_line / variable / metaparam / property / function / cap_class / punct_arrow / punct_char / brace_regex / comma_regex / operator_word / operator_eq / regex_op / operator_single / class_include_decl / node_regex / string_single / dquote_region / number / keyword / keyword_constant / name / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "class { 'nginx':\n  ensure => present,\n  require => Package['nginx'],\n}\nnode 'web' {\n  $x = 42 + 3.5\n  if $x =~ /^[a-z]+$/ { notify { 'ok': } }\n}\n"
+    accept "include ::foo::bar\n$foo::bar = 'hi'\nnotify { \"hello ${name}\\n\": }\n"
+    accept ""
+  }
+}

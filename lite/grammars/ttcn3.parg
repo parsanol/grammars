@@ -1,0 +1,98 @@
+# TTCN3 grammar for Semalume.
+# Port of Rouge::Lexers::TTCN3 (Rouge 5.1.0).
+# The five Rouge states map to recursive regions: root (module/import
+# prefixes), statements, string, module and import. Keyword tables are
+# generated from Rouge's TTCN3.keywords / reserved / types sets (longest
+# suffix first inside each first-letter group).
+grammar TTCN3 version "1.0.0" edition 2 {
+
+  # ---- character classes ----
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_start = ( %x41-5A / %x5F / %x61-7A )
+  id_pattern = ( id_start *( ascii_word ) )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x200C / %x200D )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  lower_hex = ( %x30-39 / %x61-66 )
+  ws_run = ( 1*( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 ) )
+
+  # ---- whitespace, line continuation, comments ----
+  text_newline = ( 1*( %x0A ) ) as text_newline
+  text_spacing = ( 1*( %x09 / %x0D / %x20 ) ) as text_spacing
+  text_continuation = ( %x5C %x0A ) as text_spacing
+  comment_single = ( "//" *( !( %x0A ) ANY ) ) as comment_single
+  bs_nl = ( %x5C %x0A )
+  block_close = ( "*" [ bs_nl ] "/" )
+  comment_multi = ( "/" [ bs_nl ] "*" *( !( block_close ) ANY ) "*" [ bs_nl ] "/" ) as comment_multi
+
+  # ---- strings (:string state) ----
+  string_text = ( 1*( !( %x5C / %x22 / %x0A ) ANY ) ) as string_content
+  escape_char_simple = ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 )
+  escape_x = ( "x" hex_digit hex_digit [ hex_digit [ hex_digit ] ] )
+  escape_octal = ( %x30-37 [ %x30-37 [ %x30-37 ] ] )
+  string_escape = ( %x5C ( escape_char_simple / escape_x / escape_octal ) ) as string_escape
+  string_continuation = ( %x5C %x0A ) as string_content
+  string_backslash = ( %x5C ) as string_content
+  string_raw_newline = ( %x0A ) as error_char
+  string_open = ( %x22 ) as string_content
+  string_close = ( %x22 ) as string_content
+  string_region = string_open *( string_escape / string_text / string_continuation / string_backslash / string_raw_newline ) [ string_close ]
+
+  # ---- character literal ----
+  char_u = ( %x5C "u" 4*( lower_hex ) )
+  char_esc = ( %x5C !( %x0A ) ANY )
+  char_plain = ( !( %x5C ) ANY )
+  char_literal = ( %x27 ( char_u / char_esc / char_plain ) &( %x27 ) %x27 ) as string_char
+
+  # ---- numbers ----
+  digit_unit = ( ( %x30-39 1*( %x5F ) %x30-39 ) / ( %x30-39 ) )
+  digit_plus = 1*( digit_unit )
+  exp_part = ( ( "e" / "E" ) digit_plus )
+  float_token = ( digit_plus "." digit_plus [ exp_part ] [ ( "f" / "d" / "F" / "D" ) ] ) as float_token
+  bin_unit = ( ( %x30-31 1*( %x5F ) %x30-31 ) / ( %x30-31 ) )
+  bin_token = ( %x27 1*( bin_unit ) %x27 ( "B" / "b" ) ) as bin_token
+  hex_unit = ( ( hex_digit 1*( %x5F ) hex_digit ) / ( hex_digit ) )
+  hex_token = ( %x27 1*( hex_unit ) %x27 ( "H" / "h" ) ) as hex_token
+  oct_unit = ( ( %x30-37 1*( %x5F ) %x30-37 ) / ( %x30-37 ) )
+  oct_token = ( %x27 1*( oct_unit ) %x27 ( "O" / "o" ) ) as oct_token
+  integer_token = ( digit_plus ) as integer_token
+
+  # ---- operators and punctuation ----
+  operator_token = ( %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x2B / %x3A / %x3D / %x7C / %x3F / %x3C / %x3E / %x2F / %x2D ) as operator_token
+  punctuation_token = ( %x28 / %x29 / %x5B / %x5D / %x7B / %x7D / %x2C / %x2E / %x3B / %x3A ) as punctuation_token
+
+  # ---- keyword tables from Rouge ----
+  keywords_core = ( ( "a" ( "ny2unistr" / "ltstep" ) ) / ( "b" ( "it2hex" / "it2int" / "it2oct" / "it2str" / "reak" ) ) / ( "c" ( "omponent" / "har2int" / "har2oct" / "onst" / "ase" ) ) / ( "d" ( "ecvalue_unichar" / "ecvalue_o" / "ecvalue" / "o" ) ) / ( "e" ( "ncvalue_unichar" / "ncvalue_o" / "ncvalue" / "num2int" / "xternal" / "xecute" / "lse" ) ) / ( "f" ( "loat2int" / "unction" / "or" ) ) / ( "g" ( "et_stringencoding" / "roup" / "oto" ) ) / ( "h" ( "ex2bit" / "ex2int" / "ex2oct" / "ex2str" / "ostid" ) ) / ( "i" ( "stemplatekind" / "nt2unichar" / "nt2float" / "spresent" / "nt2char" / "nt2enum" / "schosen" / "nt2bit" / "nt2hex" / "nt2oct" / "nt2str" / "sbound" / "svalue" / "mport" / "f" ) ) / ( "l" ( "engthof" / "abel" ) ) / ( "m" ( "odule" ) ) / ( "o" ( "ct2unichar" / "ct2char" / "ct2bit" / "ct2hex" / "ct2int" / "ct2str" ) ) / ( "p" ( "ort" ) ) / ( "r" ( "emove_bom" / "eceive" / "eplace" / "egexp" / "eturn" / "nd" ) ) / ( "s" ( "etverdict" / "ignature" / "tr2float" / "tr2hex" / "tr2int" / "tr2oct" / "elect" / "izeof" / "ubstr" / "tart" / "end" / "top" ) ) / ( "t" ( "emplate" / "estcase" / "imer" / "ype" ) ) / ( "u" ( "nichar2int" / "nichar2oct" ) ) / ( "v" ( "ar" ) ) / ( "w" ( "hile" ) ) )
+  reserved_core = ( ( "a" ( "ssert" / "pply" / "ll" / "lt" / "t" ) ) / ( "c" ( "onfiguration" / "onjunct" / "ontrol" / "onst" ) ) / ( "d" ( "eterministic" / "isjunct" / "uration" / "elta" ) ) / ( "f" ( "inished" / "uzzy" / "ail" / "rom" ) ) / ( "h" ( "istory" ) ) / ( "i" ( "mplies" / "nconc" / "nv" ) ) / ( "l" ( "azy" ) ) / ( "m" ( "ode" / "od" ) ) / ( "n" ( "otinv" / "ow" ) ) / ( "o" ( "nentry" / "nexit" / "mit" ) ) / ( "p" ( "ass" / "rev" / "ar" ) ) / ( "r" ( "ealtime" ) ) / ( "s" ( "etstate" / "tepsize" / "tatic" / "tream" / "eq" ) ) / ( "t" ( "imestamp" ) ) / ( "u" ( "ntil" ) ) / ( "v" ( "alues" ) ) / ( "w" ( "ait" ) ) )
+  types_core = ( ( "a" ( "ddress" / "nytype" ) ) / ( "b" ( "itstring" / "oolean" ) ) / ( "c" ( "harstring" / "omponent" ) ) / ( "e" ( "numerated" ) ) / ( "f" ( "loat" ) ) / ( "h" ( "exstring" ) ) / ( "i" ( "nteger" ) ) / ( "o" ( "ctetstring" / "f" ) ) / ( "p" ( "ort" ) ) / ( "r" ( "ecord" ) ) / ( "s" ( "et" ) ) / ( "u" ( "niversal" / "nion" ) ) )
+  keyword_token = ( keywords_core !( ascii_word ) ) as keyword_token
+  type_token = ( types_core !( ascii_word ) ) as type_token
+  reserved_token = ( reserved_core !( ascii_word ) ) as reserved_token
+  builtin_token = ( ( "true" / "false" / "null" ) !( boundary_char ) ) as builtin_token
+  identifier_token = ( id_pattern ) as identifier_token
+
+  # ---- root-level module / import prefixes ----
+  module_keyword = ( "module" !( boundary_char ) ) as keyword_declaration
+  import_keyword = ( "import" !( boundary_char ) ) as keyword_namespace
+  module_ws = ( ws_run ) as text_spacing
+  module_error = ( !( id_start ) ANY ) as error_char
+  module_id = ( id_pattern ) as class_name_token
+  module_region = module_keyword *( module_ws / module_error ) [ module_id ]
+  import_name_char = ( ascii_word / "." )
+  import_name = ( 1*( import_name_char ) [ "*" ] ) as namespace_name_token
+  import_error = ( !( import_name_char ) ANY ) as error_char
+  import_region = import_keyword *( module_ws / import_error ) [ import_name ]
+
+  # ---- statements state ----
+  error_char = ( ANY ) as error_char
+  statements_item = text_newline / text_spacing / text_continuation / comment_single / comment_multi / string_region / char_literal / float_token / bin_token / hex_token / oct_token / integer_token / operator_token / punctuation_token / builtin_token / keyword_token / type_token / reserved_token / identifier_token / error_char
+
+  root_item = module_region / import_region / statements_item
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "module MyTest {\n  import from Other all;\n  const integer c := 42;\n  // comment\n}\n"
+    accept "function f(integer x) \"str\\n\" 'a' '1A'H 1.5e3 { return x; }"
+    accept ""
+  }
+}

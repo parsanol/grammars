@@ -1,0 +1,310 @@
+# TableGen grammar for Semalume.
+# Port of Pygments 2.20.0 TableGenLexer (pygments/lexers/tablegen.py).
+# The codeblock state delegates to Pygments CppLexer via using(CppLexer);
+# the C++ lexer states are inlined below.
+grammar Tablegen version "1.0.0" edition 2 {
+  state cpp_pop: string
+  state cpp_raw_delim: string
+  state cpp_reset: string
+  state cpp_stop: string
+  state cpp_sub: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  nl = %x0A
+  tg_word = ( %p{L} / %p{N} / "_" )
+
+  # ---- TableGen root rules ----
+  tg_ws = ( 1*( ws ) ) as tg_ws
+  tg_cmt_nested = "/*" *( tg_cmt_nested / ( !( "*/" ) ANY ) ) [ "*/" ]
+  tg_comment_block = ( tg_cmt_nested ) as tg_comment_block
+  tg_comment_line = ( "//" *( !( nl ) ANY ) ) as tg_comment_line
+  tg_preproc = ( "#" ( "define" / "ifdef" / "ifndef" / "else" / "endif" ) ) as tg_preproc
+  tg_bin = ( "0b" 1*( "0" / "1" ) ) as tg_bin
+  tg_hex = ( "0x" 1*( %x30-39 / %x41-46 / %x61-66 ) ) as tg_hex
+  tg_keyword = ( ( "multiclass" !( cpp_word ) ) / ( "foreach" !( cpp_word ) ) / ( "include" !( cpp_word ) ) / ( "assert" !( cpp_word ) ) / ( "defset" !( cpp_word ) ) / ( "defvar" !( cpp_word ) ) / ( "class" !( cpp_word ) ) / ( "field" !( cpp_word ) ) / ( "code" !( cpp_word ) ) / ( "defm" !( cpp_word ) ) / ( "dump" !( cpp_word ) ) / ( "else" !( cpp_word ) ) / ( "then" !( cpp_word ) ) / ( "def" !( cpp_word ) ) / ( "let" !( cpp_word ) ) / ( "if" !( cpp_word ) ) / ( "in" !( cpp_word ) ) ) as tg_keyword
+  tg_keyword_const = ( ( "false" !( cpp_word ) ) / ( "true" !( cpp_word ) ) ) as tg_keyword_const
+  tg_keyword_type = ( ( "string" !( cpp_word ) ) / ( "bits" !( cpp_word ) ) / ( "list" !( cpp_word ) ) / ( "bit" !( cpp_word ) ) / ( "dag" !( cpp_word ) ) / ( "int" !( cpp_word ) ) ) as tg_keyword_type
+  tg_bang_op = ( ( "!" "getdagname" !( tg_word ) ) / ( "!" "interleave" !( tg_word ) ) / ( "!" "listconcat" !( tg_word ) ) / ( "!" "listremove" !( tg_word ) ) / ( "!" "setdagname" !( tg_word ) ) / ( "!" "getdagarg" !( tg_word ) ) / ( "!" "listsplat" !( tg_word ) ) / ( "!" "setdagarg" !( tg_word ) ) / ( "!" "strconcat" !( tg_word ) ) / ( "!" "getdagop" !( tg_word ) ) / ( "!" "setdagop" !( tg_word ) ) / ( "!" "foreach" !( tg_word ) ) / ( "!" "tolower" !( tg_word ) ) / ( "!" "toupper" !( tg_word ) ) / ( "!" "exists" !( tg_word ) ) / ( "!" "filter" !( tg_word ) ) / ( "!" "logtwo" !( tg_word ) ) / ( "!" "substr" !( tg_word ) ) / ( "!" "empty" !( tg_word ) ) / ( "!" "foldl" !( tg_word ) ) / ( "!" "range" !( tg_word ) ) / ( "!" "subst" !( tg_word ) ) / ( "!" "cast" !( tg_word ) ) / ( "!" "cond" !( tg_word ) ) / ( "!" "find" !( tg_word ) ) / ( "!" "head" !( tg_word ) ) / ( "!" "repr" !( tg_word ) ) / ( "!" "size" !( tg_word ) ) / ( "!" "tail" !( tg_word ) ) / ( "!" "add" !( tg_word ) ) / ( "!" "and" !( tg_word ) ) / ( "!" "con" !( tg_word ) ) / ( "!" "dag" !( tg_word ) ) / ( "!" "div" !( tg_word ) ) / ( "!" "isa" !( tg_word ) ) / ( "!" "mul" !( tg_word ) ) / ( "!" "not" !( tg_word ) ) / ( "!" "shl" !( tg_word ) ) / ( "!" "sra" !( tg_word ) ) / ( "!" "srl" !( tg_word ) ) / ( "!" "sub" !( tg_word ) ) / ( "!" "xor" !( tg_word ) ) / ( "!" "eq" !( tg_word ) ) / ( "!" "ge" !( tg_word ) ) / ( "!" "gt" !( tg_word ) ) / ( "!" "if" !( tg_word ) ) / ( "!" "le" !( tg_word ) ) / ( "!" "lt" !( tg_word ) ) / ( "!" "ne" !( tg_word ) ) / ( "!" "or" !( tg_word ) ) ) as tg_bang_op
+  tg_bang_err = ( "!" 1*( %x41-5A / %x61-7A ) ) as tg_bang_err
+  tg_name = ( *( %x30-39 ) ( %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as tg_name
+  tg_var = ( "$" ( %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as tg_var
+  tg_int = ( [ ( "-" / "+" ) ] 1*( %x30-39 ) ) as tg_int
+  tg_string_open = ( %x22 ) as tg_string_open
+  tg_string_close = ( %x22 ) as tg_string_close
+  tg_string_escape = ( %x5C ( %x5C / %x27 / %x22 / "t" / "n" ) ) as tg_string_escape
+  tg_string_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as tg_string_text
+  tg_dqs_error = ( !( %x22 ) ANY ) as tg_dqs_error
+  tg_dqs_region = *( tg_string_escape / tg_string_text / tg_dqs_error ) [ tg_string_close ]
+  tg_string_rule = tg_string_open tg_dqs_region
+  tg_codeblock_open = ( "[" "{" ) as tg_codeblock_punct
+  tg_punct = ( 1*( "-" / "+" / "[" / "]" / "{" / "}" / "(" / ")" / "<" / ">" / "." / "," / ";" / ":" / "=" / "?" / "#" ) ) as tg_punct
+  tg_error = ( ANY ) as tg_error
+
+  # ---- codeblock C++ lexer (Pygments CppLexer / CFamilyLexer) ----
+  cpp_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  cpp_word = ( %p{L} / %p{N} / "_" )
+  cpp_word_ascii = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  cpp_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  cpp_nl = %x0A
+  cpp_line_start = ( !< ANY / &< %x0A / &< %x0D )
+  cpp_ident_atom = ( cpp_word / "$" / ( %x5C "u" 4( cpp_hex ) ) / ( %x5C "U" 8( cpp_hex ) ) )
+  cpp_ident_raw = ( !( %p{Nd} ) 1*( cpp_ident_atom ) )
+  cpp_ns_atom = ( cpp_word / "$" / ( %x5C "u" 4( cpp_hex ) ) / ( %x5C "U" 8( cpp_hex ) ) / "::" )
+  cpp_ns_raw = ( !( %p{Nd} ) 1*( cpp_ns_atom ) )
+  cpp_hexpart = ( cpp_hex *( !( cpp_forbid ) [ "'" ] cpp_hex ) )
+  cpp_decpart = ( %p{Nd} *( !( cpp_forbid ) [ "'" ] %p{Nd} ) )
+  cpp_intsuffix_raw = ( ( [ ( "u" / "U" ) ] ( "z" / "Z" ) ) / ( ( "z" / "Z" ) ( "u" / "U" ) ) / ( ( "u" / "U" ) 0*2( "l" / "L" ) ) / ( 1*2( "l" / "L" ) [ ( "u" / "U" ) ] ) )
+  cpp_noop = ( &( ANY ) / !( ANY ) )
+  cpp_fail = !( cpp_noop )
+  cpp_forbid_g5 = ( ";" / %x22 / %x27 )
+  cpp_forbid_g7d = ( ";" / "{" / "/" / %x22 / %x27 )
+  cpp_forbid_g7c = ( ";" / "/" / %x22 / %x27 )
+  cpp_forbid = switch cpp_sub { "G5" -> cpp_forbid_g5 "G7D" -> cpp_forbid_g7d "G7C" -> cpp_forbid_g7c _ -> cpp_fail }
+  cpp_avail = switch cpp_reset { "R" -> cpp_fail _ -> cpp_noop } !( state cpp_stop ) &( ANY ) !( cpp_forbid )
+
+  # ---- C++ whitespace-state rules ----
+  cpp_ws_nl_tok = ( cpp_nl ) as cpp_ws_nl
+  cpp_ws_space_tok = ( 1*( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} ) ) as cpp_ws_space
+  cpp_ws_cont_tok = ( %x5C cpp_nl ) as cpp_ws_cont
+  cpp_cmt_single_raw = "//" *( !( state cpp_stop ) !( cpp_forbid ) ( ( %x5C cpp_nl ) / ( !( cpp_nl ) ANY ) ) ) cpp_nl
+  cpp_comment_single_tok = ( cpp_cmt_single_raw ) as cpp_comment_single
+  cpp_cmt_multi_close = ( "*" [ ( %x5C cpp_nl ) ] "/" )
+  cpp_cmt_multi_open = ( "/" [ ( %x5C cpp_nl ) ] "*" )
+  cpp_cmt_multi_body_raw = *( !( state cpp_stop ) !( cpp_forbid ) !( cpp_cmt_multi_close ) ANY )
+  cpp_cmt_multi_raw = cpp_cmt_multi_open cpp_cmt_multi_body_raw cpp_cmt_multi_close
+  cpp_comment_multi_tok = ( cpp_cmt_multi_raw ) as cpp_comment_multi
+  cpp_cmt_unclosed_raw = ( "/" [ ( %x5C cpp_nl ) ] "*" *( !( state cpp_stop ) !( cpp_forbid ) ANY ) )
+  cpp_cmt_unclosed_tok = ( cpp_cmt_unclosed_raw ) as cpp_cmt_unclosed
+  cpp_ws1_comment_raw = ( "/" "*" *( !( state cpp_stop ) !( cpp_forbid ) !( cpp_nl ) !( "*/" ) ANY ) "*/" )
+  cpp_ws1_comment_tok = ( cpp_ws1_comment_raw ) as cpp_preproc_comment
+  cpp_ws1_lead_tok = ( 1*( cpp_ws ) ) as cpp_preproc_ws_lead
+  cpp_ws1_trail_tok = ( 1*( cpp_ws ) ) as cpp_preproc_ws_trail
+  cpp_ws1_group = [ cpp_ws1_lead_tok ] [ ( cpp_ws1_comment_tok [ cpp_ws1_trail_tok ] ) ]
+
+  # ---- C++ if0 state ----
+  cpp_if0_ws_run = ( *( cpp_ws ) )
+  cpp_if0_nonl_run = ( *( !( state cpp_stop ) !( cpp_forbid ) !( cpp_nl ) ANY ) )
+  cpp_if0_unescaped_nl = ( !< %x5C cpp_nl )
+  cpp_if0_if_line = ( cpp_line_start cpp_if0_ws_run "#if" cpp_if0_nonl_run cpp_if0_unescaped_nl ) as cpp_if0_if_nested_line
+  cpp_if0_else_line = ( cpp_line_start cpp_if0_ws_run ( "#else" / "#elif" ) cpp_if0_nonl_run cpp_nl ) as cpp_if0_else_line
+  cpp_if0_endif_line = ( cpp_line_start cpp_if0_ws_run "#endif" cpp_if0_nonl_run cpp_if0_unescaped_nl ) as cpp_if0_endif_line
+  cpp_if0_plain_line = ( cpp_if0_nonl_run cpp_nl ) as cpp_if0_plain_line
+  cpp_if0_error = ( ANY ) as cpp_if0_error
+  cpp_if0_step = ( cpp_if0_if_line cpp_if0_region ( set cpp_pop = "N" ) ) / ( cpp_if0_else_line ( set cpp_pop = "P" ) ) / ( cpp_if0_endif_line ( set cpp_pop = "P" ) ) / cpp_if0_plain_line / cpp_if0_error
+  cpp_if0_region = ( set cpp_pop = "N" ) *( switch cpp_pop { "P" -> cpp_fail _ -> cpp_noop } cpp_avail cpp_if0_step )
+
+  # ---- C++ macro state ----
+  cpp_macro_text = ( 1*( !( state cpp_stop ) !( cpp_forbid ) !( "/" / cpp_nl ) ANY ) ) as cpp_macro_text
+  cpp_macro_comment = ( "/" "*" *( !( state cpp_stop ) !( cpp_forbid ) !( "*/" ) ANY ) "*/" ) as cpp_macro_comment
+  cpp_macro_line_comment_end = ( "//" *( !( state cpp_stop ) !( cpp_forbid ) !( cpp_nl ) ANY ) cpp_nl ) as cpp_macro_line_comment_end
+  cpp_macro_slash = ( "/" ) as cpp_macro_slash
+  cpp_macro_bs_nl = ( &< %x5C cpp_nl ) as cpp_macro_bs_nl
+  cpp_macro_nl = ( cpp_nl ) as cpp_macro_nl
+  cpp_m1_ws_lead = ( 1*( cpp_ws ) ) as cpp_m1_ws_lead
+  cpp_m1_cmt = ( cpp_ws1_comment_raw ) as cpp_m1_cmt
+  cpp_m1_ws_trail = ( 1*( cpp_ws ) ) as cpp_m1_ws_trail
+  cpp_m1_include = ( "include" ) as cpp_m1_include
+  cpp_m1_ws3_lead = ( 1*( cpp_ws ) ) as cpp_m1_ws3_lead
+  cpp_m1_ws3_cmt = ( cpp_ws1_comment_raw ) as cpp_m1_ws3_cmt
+  cpp_m1_ws3_trail = ( 1*( cpp_ws ) ) as cpp_m1_ws3_trail
+  cpp_m1_file_quote = ( !( cpp_forbid ) %x22 1*( !( state cpp_stop ) !( cpp_forbid ) !( %x22 ) ANY ) %x22 ) as cpp_m1_file_quote
+  cpp_m1_tail = ( 1*( !( state cpp_stop ) !( cpp_forbid ) !( cpp_nl ) ANY ) ) as cpp_m1_tail
+  cpp_m1 = [ cpp_m1_ws_lead ] [ ( cpp_m1_cmt [ cpp_m1_ws_trail ] ) ] cpp_m1_include [ cpp_m1_ws3_lead ] [ ( cpp_m1_ws3_cmt [ cpp_m1_ws3_trail ] ) ] cpp_m1_file_quote [ cpp_m1_tail ]
+  cpp_m2_ws_lead = ( 1*( cpp_ws ) ) as cpp_m2_ws_lead
+  cpp_m2_cmt = ( cpp_ws1_comment_raw ) as cpp_m2_cmt
+  cpp_m2_ws_trail = ( 1*( cpp_ws ) ) as cpp_m2_ws_trail
+  cpp_m2_include = ( "include" ) as cpp_m2_include
+  cpp_m2_ws3_lead = ( 1*( cpp_ws ) ) as cpp_m2_ws3_lead
+  cpp_m2_ws3_cmt = ( cpp_ws1_comment_raw ) as cpp_m2_ws3_cmt
+  cpp_m2_ws3_trail = ( 1*( cpp_ws ) ) as cpp_m2_ws3_trail
+  cpp_m2_file_angle = ( "<" 1*( !( state cpp_stop ) !( cpp_forbid ) !( ">" ) ANY ) ">" ) as cpp_m2_file_angle
+  cpp_m2_tail = ( 1*( !( state cpp_stop ) !( cpp_forbid ) !( cpp_nl ) ANY ) ) as cpp_m2_tail
+  cpp_m2 = [ cpp_m2_ws_lead ] [ ( cpp_m2_cmt [ cpp_m2_ws_trail ] ) ] cpp_m2_include [ cpp_m2_ws3_lead ] [ ( cpp_m2_ws3_cmt [ cpp_m2_ws3_trail ] ) ] cpp_m2_file_angle [ cpp_m2_tail ]
+  cpp_macro_step = cpp_m1 / cpp_m2 / cpp_macro_text / cpp_macro_comment / ( cpp_macro_line_comment_end ( set cpp_pop = "P" ) ) / cpp_macro_slash / cpp_macro_bs_nl / ( cpp_macro_nl ( set cpp_pop = "P" ) )
+  cpp_macro_region = ( set cpp_pop = "N" ) *( switch cpp_pop { "P" -> cpp_fail _ -> cpp_noop } cpp_avail cpp_macro_step )
+
+  # ---- C++ preprocessor head / label ----
+  cpp_preproc_if0_head_tok = ( "#if" 1*( cpp_ws ) "0" ) as cpp_preproc_if0_head
+  cpp_preproc_hash_tok = ( "#" ) as cpp_preproc_hash
+  cpp_label_ws1 = ( 1*( %x20 / %x09 ) ) as cpp_label_ws1
+  cpp_label_name = ( cpp_ident_raw ) as cpp_label_name
+  cpp_label_ws2 = ( 1*( cpp_ws ) ) as cpp_label_ws2
+  cpp_label_colon = ( ":" !( ":" ) ) as cpp_label_colon
+  cpp_w_if0_head = cpp_line_start cpp_preproc_if0_head_tok cpp_if0_region
+  cpp_w_macro_head = cpp_line_start cpp_preproc_hash_tok cpp_macro_region
+  cpp_w_if0_ws1 = cpp_line_start cpp_ws1_group cpp_preproc_if0_head_tok cpp_if0_region
+  cpp_w_macro_ws1 = cpp_line_start cpp_ws1_group cpp_preproc_hash_tok cpp_macro_region
+  cpp_w_label = cpp_line_start [ cpp_label_ws1 ] !( ( "public" / "private" / "protected" / "default" ) !( cpp_word ) ) cpp_label_name [ cpp_label_ws2 ] cpp_label_colon
+  cpp_ws_item = cpp_w_if0_head / cpp_w_macro_head / cpp_w_if0_ws1 / cpp_w_macro_ws1 / cpp_w_label / cpp_ws_nl_tok / cpp_ws_space_tok / cpp_ws_cont_tok / cpp_comment_single_tok / cpp_comment_multi_tok / cpp_cmt_unclosed_tok
+
+  # ---- C++ keywords and types ----
+  cpp_kw_class_word = ( "class" / "concept" / "typename" ) as cpp_kw_class_word
+  cpp_kw_class_ws = ( 1*( cpp_ws ) ) as cpp_kw_class_ws
+  cpp_kw_word = ( ( "reinterpret_cast" !( cpp_word ) ) / ( "contract_assert" !( cpp_word ) ) / ( "dynamic_cast" !( cpp_word ) ) / ( "static_cast" !( cpp_word ) ) / ( "__restrict" !( cpp_word ) ) / ( "const_cast" !( cpp_word ) ) / ( "co_return" !( cpp_word ) ) / ( "consteval" !( cpp_word ) ) / ( "constinit" !( cpp_word ) ) / ( "protected" !( cpp_word ) ) / ( "co_await" !( cpp_word ) ) / ( "co_yield" !( cpp_word ) ) / ( "decltype" !( cpp_word ) ) / ( "explicit" !( cpp_word ) ) / ( "noexcept" !( cpp_word ) ) / ( "operator" !( cpp_word ) ) / ( "override" !( cpp_word ) ) / ( "requires" !( cpp_word ) ) / ( "template" !( cpp_word ) ) / ( "typename" !( cpp_word ) ) / ( "concept" !( cpp_word ) ) / ( "mutable" !( cpp_word ) ) / ( "private" !( cpp_word ) ) / ( "virtual" !( cpp_word ) ) / ( "and_eq" !( cpp_word ) ) / ( "bitand" !( cpp_word ) ) / ( "delete" !( cpp_word ) ) / ( "export" !( cpp_word ) ) / ( "friend" !( cpp_word ) ) / ( "import" !( cpp_word ) ) / ( "module" !( cpp_word ) ) / ( "not_eq" !( cpp_word ) ) / ( "public" !( cpp_word ) ) / ( "throws" !( cpp_word ) ) / ( "typeid" !( cpp_word ) ) / ( "xor_eq" !( cpp_word ) ) / ( "bitor" !( cpp_word ) ) / ( "catch" !( cpp_word ) ) / ( "class" !( cpp_word ) ) / ( "compl" !( cpp_word ) ) / ( "final" !( cpp_word ) ) / ( "or_eq" !( cpp_word ) ) / ( "throw" !( cpp_word ) ) / ( "using" !( cpp_word ) ) / ( "post" !( cpp_word ) ) / ( "this" !( cpp_word ) ) / ( "and" !( cpp_word ) ) / ( "new" !( cpp_word ) ) / ( "not" !( cpp_word ) ) / ( "pre" !( cpp_word ) ) / ( "try" !( cpp_word ) ) / ( "xor" !( cpp_word ) ) / ( "or" !( cpp_word ) ) ) as cpp_kw_word
+  cpp_kw_namespace_word = ( "namespace" !( cpp_word ) ) as cpp_kw_namespace
+  cpp_kw_enum_word = ( "enum" ) as cpp_kw_enum_word
+  cpp_kw_enum_ws = ( 1*( cpp_ws ) ) as cpp_kw_enum_ws
+  cpp_kw_struct_word = ( "struct" / "union" ) as cpp_kw_struct_word
+  cpp_kw_struct_ws = ( 1*( cpp_ws ) ) as cpp_kw_struct_ws
+  cpp_kw_case_word = ( "case" !( cpp_word ) ) as cpp_kw_case
+  cpp_kw_p3 = ( ( "static_assert" !( cpp_word ) ) / ( "typeof_unqual" !( cpp_word ) ) / ( "thread_local" !( cpp_word ) ) / ( "restricted" !( cpp_word ) ) / ( "constexpr" !( cpp_word ) ) / ( "continue" !( cpp_word ) ) / ( "register" !( cpp_word ) ) / ( "volatile" !( cpp_word ) ) / ( "_Pragma" !( cpp_word ) ) / ( "alignas" !( cpp_word ) ) / ( "alignof" !( cpp_word ) ) / ( "default" !( cpp_word ) ) / ( "fortran" !( cpp_word ) ) / ( "typedef" !( cpp_word ) ) / ( "extern" !( cpp_word ) ) / ( "return" !( cpp_word ) ) / ( "sizeof" !( cpp_word ) ) / ( "static" !( cpp_word ) ) / ( "struct" !( cpp_word ) ) / ( "switch" !( cpp_word ) ) / ( "typeof" !( cpp_word ) ) / ( "break" !( cpp_word ) ) / ( "const" !( cpp_word ) ) / ( "union" !( cpp_word ) ) / ( "while" !( cpp_word ) ) / ( "auto" !( cpp_word ) ) / ( "else" !( cpp_word ) ) / ( "enum" !( cpp_word ) ) / ( "goto" !( cpp_word ) ) / ( "asm" !( cpp_word ) ) / ( "for" !( cpp_word ) ) / ( "do" !( cpp_word ) ) / ( "if" !( cpp_word ) ) ) as cpp_kw_word_p3
+  cpp_kw_reserved = ( ( "__inline" !( cpp_word ) ) / ( "restrict" !( cpp_word ) ) / ( "_inline" !( cpp_word ) ) / ( "inline" !( cpp_word ) ) / ( "thread" !( cpp_word ) ) / ( "naked" !( cpp_word ) ) ) as cpp_kw_reserved
+  cpp_kw_intrinsic = ( ( "__m128i" / "__m128d" / "__m128" / "__m64" ) !( cpp_word ) ) as cpp_kw_intrinsic
+  cpp_kw_ms = ( ( "__forceinline" !( cpp_word ) ) / ( "__identifier" !( cpp_word ) ) / ( "__unaligned" !( cpp_word ) ) / ( "__declspec" !( cpp_word ) ) / ( "__fastcall" !( cpp_word ) ) / ( "__finally" !( cpp_word ) ) / ( "__stdcall" !( cpp_word ) ) / ( "__assume" !( cpp_word ) ) / ( "__except" !( cpp_word ) ) / ( "__based" !( cpp_word ) ) / ( "__cdecl" !( cpp_word ) ) / ( "__leave" !( cpp_word ) ) / ( "__raise" !( cpp_word ) ) / ( "__noop" !( cpp_word ) ) / ( "__null" !( cpp_word ) ) / ( "__asm" !( cpp_word ) ) / ( "__try" !( cpp_word ) ) / ( "__w64" !( cpp_word ) ) ) as cpp_kw_ms
+  cpp_type_char = ( ( "char16_t" !( cpp_word ) ) / ( "char32_t" !( cpp_word ) ) / ( "char8_t" !( cpp_word ) ) ) as cpp_type_char
+  cpp_type_reserved = ( ( "__wchar_t" !( cpp_word ) ) / ( "__int16" !( cpp_word ) ) / ( "__int32" !( cpp_word ) ) / ( "__int64" !( cpp_word ) ) / ( "__int8" !( cpp_word ) ) ) as cpp_type_reserved
+  cpp_type_word = ( ( "__int128" !( cpp_word ) ) / ( "unsigned" !( cpp_word ) ) / ( "_BitInt" !( cpp_word ) ) / ( "double" !( cpp_word ) ) / ( "signed" !( cpp_word ) ) / ( "float" !( cpp_word ) ) / ( "short" !( cpp_word ) ) / ( "bool" !( cpp_word ) ) / ( "char" !( cpp_word ) ) / ( "long" !( cpp_word ) ) / ( "void" !( cpp_word ) ) / ( "int" !( cpp_word ) ) ) as cpp_type_word
+  cpp_type_item = cpp_type_char / cpp_type_reserved / cpp_type_word
+  cpp_kw_class_rule = cpp_kw_class_word cpp_kw_class_ws cpp_classname_region
+  cpp_kw_namespace_rule = cpp_kw_namespace_word cpp_namespace_region
+  cpp_kw_enum_rule = cpp_kw_enum_word cpp_kw_enum_ws cpp_enumname_region
+  cpp_kw_struct_rule = cpp_kw_struct_word cpp_kw_struct_ws cpp_classname_region
+  cpp_kw_case_rule = cpp_kw_case_word cpp_casevalue_region
+  cpp_kw_item = cpp_kw_class_rule / cpp_kw_word / cpp_kw_namespace_rule / cpp_kw_enum_rule / cpp_kw_struct_rule / cpp_kw_case_rule / cpp_kw_p3 / cpp_kw_reserved / cpp_kw_intrinsic / cpp_kw_ms
+
+  # ---- C++ classname / enumname / namespace / case-value states ----
+  cpp_classname_ident = ( cpp_ident_raw ) as cpp_classname_name
+  cpp_classname_ws = ( 1*( cpp_ws ) &( ">" ) ) as cpp_classname_text
+  cpp_classname_region = cpp_classname_ident / cpp_classname_ws / cpp_noop
+  cpp_enumname_class = ( ( "class" / "struct" ) !( cpp_word ) ) as cpp_enumname_class
+  cpp_enumname_ident = ( cpp_ident_raw ) as cpp_enumname_name
+  cpp_enumname_ws = ( 1*( cpp_ws ) &( ">" ) ) as cpp_enumname_text
+  cpp_enumname_star = *( cpp_avail ( cpp_ws_item / cpp_enumname_class ) )
+  cpp_enumname_region = cpp_enumname_star ( cpp_avail cpp_enumname_ident / cpp_avail cpp_enumname_ws / cpp_noop )
+  cpp_ns_end = ( ";" / "{" ) as cpp_ns_end
+  cpp_ns_inline = ( "inline" !( cpp_word ) ) as cpp_ns_inline
+  cpp_ns_ident = ( cpp_ident_raw ) as cpp_ns_ident
+  cpp_ns_err = ( !( ";" / "{" ) ANY ) as cpp_ns_error
+  cpp_ns_stay = cpp_ns_inline / cpp_ns_ident / cpp_ws_item / cpp_statements_item / cpp_rbrace_tok / cpp_ns_err
+  cpp_namespace_region = *( cpp_avail cpp_ns_stay ) [ cpp_avail cpp_ns_end ]
+  cpp_cv_colon_look = ( !< ":" ":" !( ":" ) )
+  cpp_cv_colon = ( !< ":" ":" !( ":" ) ) as cpp_cv_colon
+  cpp_cv_ident = ( cpp_ident_raw ) as cpp_cv_ident
+  cpp_cv_err = ( ANY ) as cpp_cv_error
+  cpp_cv_stay = cpp_cv_ident / cpp_ws_item / cpp_statements_item / cpp_cv_err
+  cpp_cv_stay_item = !( cpp_cv_colon_look ) cpp_cv_stay
+  cpp_casevalue_region = *( cpp_avail cpp_cv_stay_item ) [ cpp_avail cpp_cv_colon ]
+
+  # ---- C++ statements state ----
+  cpp_affix_tok = ( "u8" / "L" / "u" / "U" ) as cpp_string_affix
+  cpp_raw_prefix = ( [ ( "u8" / "L" / "u" / "U" ) ] "R" ) as cpp_raw_affix
+  cpp_raw_open_quote = ( !( cpp_forbid ) %x22 ) as cpp_raw_open_quote
+  cpp_raw_delim_nonempty = ( ( set cpp_raw_delim = ( 1*16( !( %x5C / "(" / ")" / cpp_ws ) ANY ) ) ) ) as cpp_raw_delim_tok
+  cpp_raw_delim_empty = ( set cpp_raw_delim = "" )
+  cpp_raw_delim_part = cpp_raw_delim_nonempty / cpp_raw_delim_empty
+  cpp_raw_lparen = ( "(" ) as cpp_raw_lparen
+  cpp_raw_close_full = ( ")" state cpp_raw_delim %x22 )
+  cpp_raw_body = ( *( !( state cpp_stop ) !( cpp_forbid ) !( cpp_raw_close_full ) ANY ) ) as cpp_raw_body
+  cpp_raw_close = ( ")" state cpp_raw_delim ) as cpp_raw_close
+  cpp_raw_close_quote = ( %x22 ) as cpp_raw_close_quote
+  cpp_raw_string_rule = cpp_raw_prefix cpp_raw_open_quote cpp_raw_delim_part cpp_raw_lparen cpp_raw_body cpp_raw_close cpp_raw_close_quote
+  cpp_string_open = ( !( cpp_forbid ) %x22 ) as cpp_string_open
+  cpp_string_escape = ( %x5C ( ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / ( "x" 2*4( cpp_hex ) ) / ( "u" 4( cpp_hex ) ) / ( "U" 8( cpp_hex ) ) / ( 1*3( %x30-37 ) ) ) ) as cpp_string_escape
+  cpp_string_text = ( 1*( !( state cpp_stop ) !( cpp_forbid ) !( %x5C / %x22 / cpp_nl ) ANY ) ) as cpp_string_text
+  cpp_string_cont = ( %x5C cpp_nl ) as cpp_string_cont
+  cpp_string_backslash = ( %x5C ) as cpp_string_backslash
+  cpp_string_newline = ( cpp_nl ) as cpp_string_newline
+  cpp_string_newline_reset = cpp_string_newline ( set cpp_reset = "R" )
+  cpp_string_close = ( %x22 ) as cpp_string_close
+  cpp_string_item = cpp_string_escape / cpp_string_cont / cpp_string_backslash / cpp_string_text / cpp_string_newline_reset
+  cpp_string_region = *( cpp_avail cpp_string_item ) [ cpp_avail cpp_string_close ]
+  cpp_string_rule = [ cpp_affix_tok ] cpp_string_open cpp_string_region
+  cpp_char_alt1 = ( %x27 ( %x5C !( cpp_nl ) ANY ) %x27 )
+  cpp_char_alt2 = ( %x27 ( %x5C 1*3( %x30-37 ) ) %x27 )
+  cpp_char_alt3 = ( %x27 ( %x5C "x" 1*2( cpp_hex ) ) %x27 )
+  cpp_char_alt4 = ( %x27 ( !( %x5C / %x27 / cpp_nl ) ANY ) %x27 )
+  cpp_char_val = ( !( cpp_forbid ) ( cpp_char_alt1 / cpp_char_alt2 / cpp_char_alt3 / cpp_char_alt4 ) ) as cpp_char_val
+  cpp_char_rule = [ cpp_affix_tok ] cpp_char_val
+  cpp_num_hexfloat = ( [ ( "-" ) ] "0" ( "x" / "X" ) ( ( cpp_hexpart "." cpp_hexpart ) / ( "." cpp_hexpart ) / cpp_hexpart ) ( "p" / "P" ) [ ( "+" / "-" ) ] cpp_hexpart [ ( "l" / "L" ) ] ) as cpp_num_hexfloat
+  cpp_num_decfloat1 = ( [ ( "-" ) ] ( ( cpp_decpart "." cpp_decpart ) / ( "." cpp_decpart ) / cpp_decpart ) ( "e" / "E" ) [ ( "+" / "-" ) ] cpp_decpart [ ( "f" / "F" / "l" / "L" ) ] ) as cpp_num_decfloat1
+  cpp_num_decfloat2 = ( ( [ ( "-" ) ] ( ( cpp_decpart "." [ cpp_decpart ] ) / ( "." cpp_decpart ) ) [ ( "f" / "F" / "l" / "L" ) ] ) / ( cpp_decpart ( "f" / "F" / "l" / "L" ) ) ) as cpp_num_decfloat2
+  cpp_num_hex = ( [ ( "-" ) ] "0" ( "x" / "X" ) cpp_hexpart [ cpp_intsuffix_raw ] ) as cpp_num_hex
+  cpp_num_bin = ( [ ( "-" ) ] "0" ( "b" / "B" ) ( "0" / "1" ) *( !( cpp_forbid ) [ "'" ] ( "0" / "1" ) ) [ cpp_intsuffix_raw ] ) as cpp_num_bin
+  cpp_num_oct = ( [ ( "-" ) ] "0" 1*( !( cpp_forbid ) [ "'" ] ( %x30-37 ) ) [ cpp_intsuffix_raw ] ) as cpp_num_oct
+  cpp_num_int = ( [ ( "-" ) ] cpp_decpart [ cpp_intsuffix_raw ] ) as cpp_num_int
+  cpp_operator_tok = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) as cpp_operator_tok
+  cpp_punct_tok = ( "(" / ")" / "[" / "]" / "," / "." ) as cpp_punct_tok
+  cpp_builtin_tok = ( ( "true" / "false" / "NULL" / "nullptr" ) !( cpp_word ) ) as cpp_builtin_tok
+  cpp_stdlib_tok = ( ( ( "atomic_uint_least16_t" ) / ( "atomic_uint_least32_t" ) / ( "atomic_uint_least64_t" ) / ( "atomic_int_least16_t" ) / ( "atomic_int_least32_t" ) / ( "atomic_int_least64_t" ) / ( "atomic_uint_fast16_t" ) / ( "atomic_uint_fast32_t" ) / ( "atomic_uint_fast64_t" ) / ( "atomic_uint_least8_t" ) / ( "atomic_int_fast16_t" ) / ( "atomic_int_fast32_t" ) / ( "atomic_int_fast64_t" ) / ( "atomic_int_least8_t" ) / ( "atomic_uint_fast8_t" ) / ( "atomic_int_fast8_t" ) / ( "atomic_ptrdiff_t" ) / ( "atomic_uintmax_t" ) / ( "atomic_uintptr_t" ) / ( "atomic_char16_t" ) / ( "atomic_char32_t" ) / ( "atomic_intmax_t" ) / ( "atomic_intptr_t" ) / ( "atomic_wchar_t" ) / ( "uint_least16_t" ) / ( "uint_least32_t" ) / ( "uint_least64_t" ) / ( "atomic_size_t" ) / ( "atomic_ullong" ) / ( "atomic_ushort" ) / ( "int_least16_t" ) / ( "int_least32_t" ) / ( "int_least64_t" ) / ( "uint_fast16_t" ) / ( "uint_fast32_t" ) / ( "uint_fast64_t" ) / ( "uint_least8_t" ) / ( "atomic_llong" ) / ( "atomic_schar" ) / ( "atomic_short" ) / ( "atomic_uchar" ) / ( "atomic_ulong" ) / ( "int_fast16_t" ) / ( "int_fast32_t" ) / ( "int_fast64_t" ) / ( "int_least8_t" ) / ( "sig_atomic_t" ) / ( "sighandler_t" ) / ( "uint_fast8_t" ) / ( "atomic_bool" ) / ( "atomic_char" ) / ( "atomic_long" ) / ( "atomic_uint" ) / ( "int_fast8_t" ) / ( "atomic_int" ) / ( "clockid_t" ) / ( "cpu_set_t" ) / ( "cpumask_t" ) / ( "mbstate_t" ) / ( "ptrdiff_t" ) / ( "siginfo_t" ) / ( "socklen_t" ) / ( "uintmax_t" ) / ( "uintptr_t" ) / ( "wctrans_t" ) / ( "intmax_t" ) / ( "intptr_t" ) / ( "sigset_t" ) / ( "sigval_t" ) / ( "uint16_t" ) / ( "uint32_t" ) / ( "uint64_t" ) / ( "wctype_t" ) / ( "clock_t" ) / ( "int16_t" ) / ( "int32_t" ) / ( "int64_t" ) / ( "jmp_buf" ) / ( "ssize_t" ) / ( "timer_t" ) / ( "uint8_t" ) / ( "va_list" ) / ( "wchar_t" ) / ( "fpos_t" ) / ( "int8_t" ) / ( "ldiv_t" ) / ( "mode_t" ) / ( "nfds_t" ) / ( "rlim_t" ) / ( "size_t" ) / ( "time_t" ) / ( "wint_t" ) / ( "dev_t" ) / ( "div_t" ) / ( "gid_t" ) / ( "ino_t" ) / ( "key_t" ) / ( "off_t" ) / ( "pid_t" ) / ( "sig_t" ) / ( "uid_t" ) / ( "FILE" ) / ( "id_t" ) / ( "DIR" ) ) !( cpp_ident_atom ) ) as cpp_stdlib_tok
+  cpp_ident_tok = ( cpp_ident_raw ) as cpp_ident_tok
+  cpp_statements_item = cpp_raw_string_rule / cpp_kw_item / cpp_type_item / cpp_string_rule / cpp_char_rule / cpp_num_hexfloat / cpp_num_decfloat1 / cpp_num_decfloat2 / cpp_num_hex / cpp_num_bin / cpp_num_oct / cpp_num_int / cpp_operator_tok / cpp_punct_tok / cpp_builtin_tok / cpp_stdlib_tok / cpp_ident_tok
+
+  # ---- C++ function-header sublex groups and function/root states ----
+  cpp_g1_kw_word = ( ( "reinterpret_cast" !( cpp_word ) ) / ( "contract_assert" !( cpp_word ) ) / ( "dynamic_cast" !( cpp_word ) ) / ( "static_cast" !( cpp_word ) ) / ( "__restrict" !( cpp_word ) ) / ( "const_cast" !( cpp_word ) ) / ( "co_return" !( cpp_word ) ) / ( "consteval" !( cpp_word ) ) / ( "constinit" !( cpp_word ) ) / ( "protected" !( cpp_word ) ) / ( "co_await" !( cpp_word ) ) / ( "co_yield" !( cpp_word ) ) / ( "decltype" !( cpp_word ) ) / ( "explicit" !( cpp_word ) ) / ( "noexcept" !( cpp_word ) ) / ( "operator" !( cpp_word ) ) / ( "override" !( cpp_word ) ) / ( "requires" !( cpp_word ) ) / ( "template" !( cpp_word ) ) / ( "typename" !( cpp_word ) ) / ( "concept" !( cpp_word ) ) / ( "mutable" !( cpp_word ) ) / ( "private" !( cpp_word ) ) / ( "virtual" !( cpp_word ) ) / ( "and_eq" !( cpp_word ) ) / ( "bitand" !( cpp_word ) ) / ( "delete" !( cpp_word ) ) / ( "export" !( cpp_word ) ) / ( "friend" !( cpp_word ) ) / ( "import" !( cpp_word ) ) / ( "module" !( cpp_word ) ) / ( "not_eq" !( cpp_word ) ) / ( "public" !( cpp_word ) ) / ( "throws" !( cpp_word ) ) / ( "typeid" !( cpp_word ) ) / ( "xor_eq" !( cpp_word ) ) / ( "bitor" !( cpp_word ) ) / ( "catch" !( cpp_word ) ) / ( "class" !( cpp_word ) ) / ( "compl" !( cpp_word ) ) / ( "final" !( cpp_word ) ) / ( "or_eq" !( cpp_word ) ) / ( "throw" !( cpp_word ) ) / ( "using" !( cpp_word ) ) / ( "post" !( cpp_word ) ) / ( "this" !( cpp_word ) ) / ( "and" !( cpp_word ) ) / ( "new" !( cpp_word ) ) / ( "not" !( cpp_word ) ) / ( "pre" !( cpp_word ) ) / ( "try" !( cpp_word ) ) / ( "xor" !( cpp_word ) ) / ( "or" !( cpp_word ) ) ) as cpp_g1_kw_word
+  cpp_g1_kw_ns = ( "namespace" !( cpp_word ) ) as cpp_g1_kw_ns
+  cpp_g1_kw_case = ( "case" !( cpp_word ) ) as cpp_g1_kw_case
+  cpp_g1_kw_p3 = ( ( "static_assert" !( cpp_word ) ) / ( "typeof_unqual" !( cpp_word ) ) / ( "thread_local" !( cpp_word ) ) / ( "restricted" !( cpp_word ) ) / ( "constexpr" !( cpp_word ) ) / ( "continue" !( cpp_word ) ) / ( "register" !( cpp_word ) ) / ( "volatile" !( cpp_word ) ) / ( "_Pragma" !( cpp_word ) ) / ( "alignas" !( cpp_word ) ) / ( "alignof" !( cpp_word ) ) / ( "default" !( cpp_word ) ) / ( "fortran" !( cpp_word ) ) / ( "typedef" !( cpp_word ) ) / ( "extern" !( cpp_word ) ) / ( "return" !( cpp_word ) ) / ( "sizeof" !( cpp_word ) ) / ( "static" !( cpp_word ) ) / ( "struct" !( cpp_word ) ) / ( "switch" !( cpp_word ) ) / ( "typeof" !( cpp_word ) ) / ( "break" !( cpp_word ) ) / ( "const" !( cpp_word ) ) / ( "union" !( cpp_word ) ) / ( "while" !( cpp_word ) ) / ( "auto" !( cpp_word ) ) / ( "else" !( cpp_word ) ) / ( "enum" !( cpp_word ) ) / ( "goto" !( cpp_word ) ) / ( "asm" !( cpp_word ) ) / ( "for" !( cpp_word ) ) / ( "do" !( cpp_word ) ) / ( "if" !( cpp_word ) ) ) as cpp_g1_kw_p3
+  cpp_g1_kw_p4 = ( ( "__inline" !( cpp_word ) ) / ( "restrict" !( cpp_word ) ) / ( "_inline" !( cpp_word ) ) / ( "inline" !( cpp_word ) ) / ( "thread" !( cpp_word ) ) / ( "naked" !( cpp_word ) ) ) as cpp_g1_kw_p4
+  cpp_g1_kw_p5 = ( ( "__m128i" / "__m128d" / "__m128" / "__m64" ) !( cpp_word ) ) as cpp_g1_kw_p5
+  cpp_g1_kw_p6 = ( ( "__forceinline" !( cpp_word ) ) / ( "__identifier" !( cpp_word ) ) / ( "__unaligned" !( cpp_word ) ) / ( "__declspec" !( cpp_word ) ) / ( "__fastcall" !( cpp_word ) ) / ( "__finally" !( cpp_word ) ) / ( "__stdcall" !( cpp_word ) ) / ( "__assume" !( cpp_word ) ) / ( "__except" !( cpp_word ) ) / ( "__based" !( cpp_word ) ) / ( "__cdecl" !( cpp_word ) ) / ( "__leave" !( cpp_word ) ) / ( "__raise" !( cpp_word ) ) / ( "__noop" !( cpp_word ) ) / ( "__null" !( cpp_word ) ) / ( "__asm" !( cpp_word ) ) / ( "__try" !( cpp_word ) ) / ( "__w64" !( cpp_word ) ) ) as cpp_g1_kw_p6
+  cpp_g1_type_char = ( ( "char16_t" !( cpp_word ) ) / ( "char32_t" !( cpp_word ) ) / ( "char8_t" !( cpp_word ) ) ) as cpp_g1_type_char
+  cpp_g1_type_reserved = ( ( "__wchar_t" !( cpp_word ) ) / ( "__int16" !( cpp_word ) ) / ( "__int32" !( cpp_word ) ) / ( "__int64" !( cpp_word ) ) / ( "__int8" !( cpp_word ) ) ) as cpp_g1_type_reserved
+  cpp_g1_type_word = ( ( "__int128" !( cpp_word ) ) / ( "unsigned" !( cpp_word ) ) / ( "_BitInt" !( cpp_word ) ) / ( "double" !( cpp_word ) ) / ( "signed" !( cpp_word ) ) / ( "float" !( cpp_word ) ) / ( "short" !( cpp_word ) ) / ( "bool" !( cpp_word ) ) / ( "char" !( cpp_word ) ) / ( "long" !( cpp_word ) ) / ( "void" !( cpp_word ) ) / ( "int" !( cpp_word ) ) ) as cpp_g1_type_word
+  cpp_g1_builtin = ( ( "true" / "false" / "NULL" / "nullptr" ) !( cpp_word ) ) as cpp_g1_builtin
+  cpp_g1_stdlib = ( ( ( "atomic_uint_least16_t" ) / ( "atomic_uint_least32_t" ) / ( "atomic_uint_least64_t" ) / ( "atomic_int_least16_t" ) / ( "atomic_int_least32_t" ) / ( "atomic_int_least64_t" ) / ( "atomic_uint_fast16_t" ) / ( "atomic_uint_fast32_t" ) / ( "atomic_uint_fast64_t" ) / ( "atomic_uint_least8_t" ) / ( "atomic_int_fast16_t" ) / ( "atomic_int_fast32_t" ) / ( "atomic_int_fast64_t" ) / ( "atomic_int_least8_t" ) / ( "atomic_uint_fast8_t" ) / ( "atomic_int_fast8_t" ) / ( "atomic_ptrdiff_t" ) / ( "atomic_uintmax_t" ) / ( "atomic_uintptr_t" ) / ( "atomic_char16_t" ) / ( "atomic_char32_t" ) / ( "atomic_intmax_t" ) / ( "atomic_intptr_t" ) / ( "atomic_wchar_t" ) / ( "uint_least16_t" ) / ( "uint_least32_t" ) / ( "uint_least64_t" ) / ( "atomic_size_t" ) / ( "atomic_ullong" ) / ( "atomic_ushort" ) / ( "int_least16_t" ) / ( "int_least32_t" ) / ( "int_least64_t" ) / ( "uint_fast16_t" ) / ( "uint_fast32_t" ) / ( "uint_fast64_t" ) / ( "uint_least8_t" ) / ( "atomic_llong" ) / ( "atomic_schar" ) / ( "atomic_short" ) / ( "atomic_uchar" ) / ( "atomic_ulong" ) / ( "int_fast16_t" ) / ( "int_fast32_t" ) / ( "int_fast64_t" ) / ( "int_least8_t" ) / ( "sig_atomic_t" ) / ( "sighandler_t" ) / ( "uint_fast8_t" ) / ( "atomic_bool" ) / ( "atomic_char" ) / ( "atomic_long" ) / ( "atomic_uint" ) / ( "int_fast8_t" ) / ( "atomic_int" ) / ( "clockid_t" ) / ( "cpu_set_t" ) / ( "cpumask_t" ) / ( "mbstate_t" ) / ( "ptrdiff_t" ) / ( "siginfo_t" ) / ( "socklen_t" ) / ( "uintmax_t" ) / ( "uintptr_t" ) / ( "wctrans_t" ) / ( "intmax_t" ) / ( "intptr_t" ) / ( "sigset_t" ) / ( "sigval_t" ) / ( "uint16_t" ) / ( "uint32_t" ) / ( "uint64_t" ) / ( "wctype_t" ) / ( "clock_t" ) / ( "int16_t" ) / ( "int32_t" ) / ( "int64_t" ) / ( "jmp_buf" ) / ( "ssize_t" ) / ( "timer_t" ) / ( "uint8_t" ) / ( "va_list" ) / ( "wchar_t" ) / ( "fpos_t" ) / ( "int8_t" ) / ( "ldiv_t" ) / ( "mode_t" ) / ( "nfds_t" ) / ( "rlim_t" ) / ( "size_t" ) / ( "time_t" ) / ( "wint_t" ) / ( "dev_t" ) / ( "div_t" ) / ( "gid_t" ) / ( "ino_t" ) / ( "key_t" ) / ( "off_t" ) / ( "pid_t" ) / ( "sig_t" ) / ( "uid_t" ) / ( "FILE" ) / ( "id_t" ) / ( "DIR" ) ) !( cpp_ident_atom ) ) as cpp_g1_stdlib
+  cpp_g1_ident = ( cpp_ident_raw ) as cpp_g1_ident
+  cpp_g1_colon = ( ":" ) as cpp_g1_colon
+  cpp_g1_ns_item = cpp_g1_kw_word / cpp_g1_kw_ns / cpp_g1_kw_case / cpp_g1_kw_p3 / cpp_g1_kw_p4 / cpp_g1_kw_p5 / cpp_g1_kw_p6 / cpp_g1_type_char / cpp_g1_type_reserved / cpp_g1_type_word / cpp_num_hexfloat / cpp_num_decfloat1 / cpp_num_decfloat2 / cpp_num_hex / cpp_num_bin / cpp_num_oct / cpp_num_int / cpp_g1_colon / cpp_g1_builtin / cpp_g1_stdlib / cpp_g1_ident
+  cpp_g1_ns = 1*( cpp_g1_ns_item )
+  cpp_g1_ws = ( 1*( cpp_ws ) ) as cpp_g1_ws
+  cpp_g1_op = ( "&" / "*" ) as cpp_g1_op
+  cpp_g1_tail = 1*( cpp_g1_ws / cpp_g1_op )
+  cpp_g1 = cpp_g1_ns cpp_g1_tail
+  cpp_pc_ws = ( 1*( cpp_ws ) ) as cpp_pc_ws
+  cpp_pc = *( cpp_pc_ws / cpp_comment_single_tok / cpp_comment_multi_tok )
+  cpp_function_name = ( cpp_ns_raw ) as cpp_function_name
+  cpp_g5_lparen = ( "(" ) as cpp_g5_lparen
+  cpp_g5_rparen = ( ")" ) as cpp_g5_rparen
+  cpp_flat_item = cpp_ws_item / cpp_kw_item / cpp_type_item / cpp_statement_run
+  cpp_g5_guard = !( ";" / %x22 / %x27 )
+  cpp_g5_content = *( cpp_avail cpp_g5_guard cpp_flat_item )
+  cpp_g5 = ( set cpp_stop = ")" ) ( set cpp_sub = "G5" ) cpp_g5_lparen cpp_g5_content cpp_g5_rparen ( set cpp_stop = "}]" ) ( set cpp_sub = "N" )
+  cpp_g7_def_guard = !( ";" / "/" / %x22 / %x27 )
+  cpp_g7_def_content = *( cpp_avail cpp_g7_def_guard cpp_flat_item )
+  cpp_g7_def = ( set cpp_stop = "{" ) ( set cpp_sub = "G7D" ) cpp_g7_def_content ( set cpp_stop = "}]" ) ( set cpp_sub = "N" )
+  cpp_g7_decl_guard = !( "/" / %x22 / %x27 )
+  cpp_g7_decl_content = *( cpp_avail cpp_g7_decl_guard cpp_flat_item )
+  cpp_g7_decl = ( set cpp_stop = ";" ) ( set cpp_sub = "G7C" ) cpp_g7_decl_content ( set cpp_stop = "}]" ) ( set cpp_sub = "N" )
+  cpp_lbrace_punct = ( "{" ) as cpp_lbrace_punct
+  cpp_f2_semicolon = ( ";" ) as cpp_f2_semicolon
+  cpp_f1 = cpp_g1 cpp_pc cpp_function_name cpp_pc cpp_g5 cpp_pc cpp_g7_def cpp_lbrace_punct cpp_function_region
+  cpp_f2 = cpp_g1 cpp_pc cpp_function_name cpp_pc cpp_g5 cpp_pc cpp_g7_decl cpp_f2_semicolon
+  cpp_func_def = cpp_f1
+  cpp_func_decl = cpp_f2
+  cpp_semi_tok = ( ";" ) as cpp_semi_tok
+  cpp_lbrace_tok = ( "{" ) as cpp_lbrace_tok
+  cpp_rbrace_tok = ( "}" ) as cpp_rbrace_tok
+  cpp_rbrace_func_tok = ( "}" ) as cpp_rbrace_func_tok
+  cpp_func_error = ( !( "}" ) ANY ) as cpp_func_error
+  cpp_function_item = cpp_ws_item / cpp_statements_item / cpp_semi_tok / ( cpp_lbrace_tok cpp_function_region ) / cpp_func_error
+  cpp_function_region = *( cpp_avail cpp_function_item ) [ cpp_avail cpp_rbrace_func_tok ]
+  cpp_stmt_pop_tok = ( "{" / ";" ) as cpp_stmt_pop_tok
+  cpp_stmt_error = ( !( "{" / ";" ) ANY ) as cpp_stmt_error
+  cpp_stmt_item = cpp_ws_item / cpp_statements_item / cpp_rbrace_tok / cpp_stmt_error
+  cpp_statement_run = *( cpp_avail cpp_stmt_item ) [ cpp_avail cpp_stmt_pop_tok ]
+  cpp_root_item = cpp_ws_item / cpp_kw_item / cpp_func_def / cpp_func_decl / cpp_type_item / cpp_statement_run
+  # ---- chunk-start line-anchor variants (Pygments ^ matches at chunk start) ----
+  cpp_bol_w1 = cpp_preproc_if0_head_tok cpp_if0_region
+  cpp_bol_w2 = cpp_preproc_hash_tok cpp_macro_region
+  cpp_bol_w3 = cpp_ws1_group cpp_preproc_if0_head_tok cpp_if0_region
+  cpp_bol_w4 = cpp_ws1_group cpp_preproc_hash_tok cpp_macro_region
+  cpp_bol_w5 = [ cpp_label_ws1 ] !( ( "public" / "private" / "protected" / "default" ) !( cpp_word ) ) cpp_label_name [ cpp_label_ws2 ] cpp_label_colon
+  # ---- codeblock top-level (delegated C++ lexing) ----
+  tg_cb_reset_flag = switch cpp_reset { "R" -> cpp_noop _ -> cpp_fail }
+  tg_cb_normal_flag = switch cpp_reset { "R" -> cpp_fail _ -> cpp_noop }
+  tg_cb_step = ( tg_cb_reset_flag ( set cpp_reset = "N" ) / tg_cb_normal_flag ) cpp_avail cpp_root_item
+  tg_cb_first = cpp_avail ( cpp_bol_w1 / cpp_bol_w2 / cpp_bol_w3 / cpp_bol_w4 / cpp_bol_w5 / cpp_root_item )
+  tg_codeblock_content = ( set cpp_stop = "}]" ) ( set cpp_reset = "N" ) ( set cpp_sub = "N" ) tg_cb_first *( tg_cb_step )
+  tg_codeblock_rule = tg_codeblock_open tg_codeblock_content
+
+  # ---- TableGen root ----
+  tg_root_item = tg_ws / tg_comment_block / tg_comment_line / tg_preproc / tg_bin / tg_hex / tg_keyword / tg_keyword_const / tg_keyword_type / tg_bang_op / tg_bang_err / tg_name / tg_var / tg_int / tg_string_rule / tg_codeblock_rule / tg_punct / tg_error
+  document = *( tg_root_item )
+
+  entry main: document
+  test main {
+    accept "def Foo : Bar<int> {\n  let x = !add(1, 2);\n  string s = \"a\\nb\";\n  code c = [{ int x = 1; }];\n}\n"
+    accept "class X {\n  bits<4> op;\n}\n# define Y\n0b101 0x1F -42\n"
+    accept ""
+  }
+}

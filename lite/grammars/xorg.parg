@@ -1,0 +1,39 @@
+# Xorg configuration grammar for Semalume.
+# Port of Pygments 2.20.0 XorgLexer (pygments/lexers/xorg.py).
+
+grammar Xorg version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  xo_ws_all = ( 1*( ws ) ) as xo_ws_all_text
+  xo_comment = ( "#" *( !( %x0A ) ANY ) ) as xo_comment
+
+  xo_sec_word = ( "SubSection" / "Section" ) as xo_kw_section
+  xo_ws3 = ( 1*( ws ) ) as xo_ws3
+  xo_sec_name = ( %x22 1*( word ) %x22 ) as xo_sec_name
+  xo_section = xo_sec_word xo_ws3 xo_sec_name
+
+  xo_end = ( "EndSubSection" / "EndSection" ) as xo_end
+
+  xo_attr = ( 1*( word ) ) as xo_attr
+  xo_ws5 = ( 1*( ws ) ) as xo_ws5
+  xo_val = ( 1*( !( %x0A / "#" ) ANY ) ) as xo_val
+  xo_kv_normal = xo_attr xo_ws5 xo_val
+  xo_kv_marker = ( ( " " / %x09 / %x0D ) *( %x0A ) &( "#" / !( ANY ) ) )
+  xo_ws5b = ( 1*( !( xo_kv_marker ) ws ) ) as xo_ws5b
+  xo_valb = ( " " / %x09 / %x0D ) as xo_valb
+  xo_kv_split = xo_attr xo_ws5b xo_valb
+  xo_kv = xo_kv_normal / xo_kv_split
+
+  xo_error = ( ANY ) as xo_error
+
+  root_item = xo_ws_all / xo_comment / xo_section / xo_end / xo_kv / xo_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "Section \"Device\"\nDriver \"nvidia\"\nEndSection\n"
+    accept "# comment\nSubSection \"InputClass\"\nIdentifier \"x\"\nEndSubSection\n"
+    accept ""
+  }
+}

@@ -1,0 +1,29 @@
+# Lighttpd configuration grammar for Semalume.
+# Port of Pygments 2.20.0 LighttpdConfLexer (pygments/lexers/configs.py).
+
+grammar Lighttpd version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %p{Nd} )
+
+  lt_comment = ( "#" *( !( %x0A ) ANY ) %x0A ) as lt_comment
+  lt_path = ( "/" *( !( ws ) ANY ) ) as lt_name
+  lt_keyword = ( 1*( %x41-5A / %x61-7A / "." / "_" / "-" ) ) as lt_keyword
+  lt_number_ip = ( 1*( digit ) "." 1*( digit ) "." 1*( digit ) "." 1*( digit ) [ "/" 1*( digit ) ] ) as lt_number_ip
+  lt_number_plain = ( 1*( %x30-39 ) ) as lt_number_plain
+  lt_operator = ( "=>" / "=~" / "+=" / "==" / "=" / "+" ) as lt_operator
+  lt_var = ( "$" 1*( %x41-5A ) ) as lt_var
+  lt_punct = ( "(" / ")" / "{" / "}" / "[" / "]" / "," ) as lt_punct
+  lt_string = ( %x22 *( ( %x5C !( %x0A ) ANY ) / ( !( %x22 / %x5C ) ANY ) ) %x22 ) as lt_string
+  lt_ws = ( 1*( ws ) ) as lt_ws
+  lt_error = ( ANY ) as lt_error
+
+  root_item = lt_comment / lt_path / lt_keyword / lt_number_ip / lt_number_plain / lt_operator / lt_var / lt_punct / lt_string / lt_ws / lt_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "# comment\nserver.document-root = \"/var/www\"\n$HTTP[\"host\"] == \"x\" => 1\n"
+    accept "server.port = 80\n127.0.0.1/24\n"
+    accept ""
+  }
+}

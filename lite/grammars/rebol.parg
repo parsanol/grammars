@@ -1,0 +1,255 @@
+# REBOL grammar for Semalume.
+# Port of Pygments 2.20.0 RebolLexer (pygments/lexers/rebol.py).
+# The RegexLexer states (char, string, string2, stringFile, tag, tagString,
+# bin2, commentString1, commentString2, commentBlock) are modelled as nested
+# regions. Root regex backtracking for the word rule (lookahead set or split
+# before the last colon of the maximal run) is encoded explicitly.
+
+grammar Rebol version "1.0.0" edition 2 {
+  rb_wschar = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  rb_digit = %p{Nd}
+  rb_wordchar = ( %p{L} / %p{N} / "_" )
+  rb_alpha = ( %x41-5A / %x61-7A )
+  rb_hex_ci = ( %x30-39 / %x41-46 / %x61-66 )
+  rb_caret = %x5E
+  rb_escape_re = ( %x5E "(" 1*4( rb_hex_ci ) 0*( ")" ) )
+
+  # ---- word-rule character classes / backtracking ----
+  rb_root_excl = ( "(" / rb_caret / "{" / %x22 / ")" / rb_wschar / "/" / "[" / "]" )
+  rb_a = ( !( rb_root_excl ) ANY )
+  rb_a_nc = ( !( rb_root_excl ) !( ":" ) ANY )
+  rb_lexcl = ( "(" / "{" / %x22 / rb_wschar / "/" / "[" / "]" )
+  rb_direct_b = &( rb_lexcl )
+  rb_backtrack_b = &( ":" 0*( rb_a_nc ) !( rb_a ) !( rb_lexcl ) )
+  rb_word_boundary = ( rb_direct_b / rb_backtrack_b )
+  rb_w_rest = ( rb_a rb_w_rest ) / rb_word_boundary
+  rb_w_span = ( rb_a rb_w_rest )
+
+  rb_file_excl = ( "(" / rb_caret / "{" / %x22 / ")" / rb_wschar / "[" / "]" )
+  rb_url_e1 = ( "(" / rb_caret / "{" / %x22 / rb_wschar / ":" / ")" )
+  rb_url_e2 = ( "(" / rb_caret / "{" / %x22 / rb_wschar / ")" )
+  rb_email_e = ( "(" / rb_caret / "{" / %x22 / "@" / rb_wschar / ")" )
+  rb_cw_excl = ( "(" / rb_wschar / "{" / %x22 / "[" )
+  rb_attr_excl = ( "(" / rb_caret / "{" / %x22 / ")" / rb_wschar / "/" / "[" / "]" )
+  rb_tagopen_excl = ( "(" / "<" / ">" / rb_wschar / %x22 / ")" )
+  rb_text_excl = ( "(" / rb_caret / "{" / %x22 / ")" / rb_wschar )
+  rb_tag_content_excl = ( "(" / "<" / ">" / %x0D / %x0A / %x22 / ")" )
+  rb_cb_content_excl = ( "(" / "[" / "]" / %x22 / "{" / ")" )
+
+  # ---- root simple tokens ----
+  rb_ws_text = ( 1*( rb_wschar ) ) as rb_ws_cap
+  rb_char_open = ( "#" %x22 ) as rb_char_open_cap
+  rb_hex_brace = ( "#" "{" 0*( rb_hex_ci ) "}" ) as rb_hex_brace_cap
+  rb_bin_open = ( "2#{" ) as rb_bin_open_cap
+  rb_hex64 = ( "64#{" 0*( rb_digit / rb_alpha / "+" / "/" / "=" / rb_wschar ) "}" ) as rb_hex64_cap
+  rb_string_open = ( %x22 ) as rb_string_open_cap
+  rb_string2_open = ( "{" ) as rb_string2_open_cap
+  rb_comment_special = ( ";" 1*( "#" ) *( !( %x0A ) ANY ) %x0A ) as rb_comment_special_cap
+  rb_comment_preproc = ( ";" 1*( "*" ) *( !( %x0A ) ANY ) %x0A ) as rb_comment_preproc_cap
+  rb_comment_line = ( ";" *( !( %x0A ) ANY ) %x0A ) as rb_comment_line_cap
+  rb_file_open = ( "%" %x22 ) as rb_file_open_cap
+  rb_file = ( "%" 1*( !( rb_file_excl ) ANY ) ) as rb_file_cap
+
+  rb_money_cur = ( ( rb_alpha rb_alpha rb_alpha &( "$" ) ) / ( rb_alpha rb_alpha &( "$" ) ) / ( rb_alpha &( "$" ) ) )
+  rb_money = ( [ ( "+" / "-" ) ] [ rb_money_cur ] "$" 1*( rb_digit ) [ ( "." 1*( rb_digit ) ) ] ) as rb_money_cap
+  rb_time = ( [ ( "+" / "-" ) ] 1*( rb_digit ) ":" 1*( rb_digit ) [ ( ":" 1*( rb_digit ) ) ] [ ( "." 1*( rb_digit ) ) ] ) as rb_time_cap
+  rb_date_sep = ( "-" / "/" )
+  rb_date_mon = ( rb_digit / rb_alpha )
+  rb_date = ( 1*( rb_digit ) rb_date_sep 1*( rb_date_mon ) rb_date_sep 1*( rb_digit ) [ ( "/" 1*( rb_digit ) ":" 1*( rb_digit ) [ ( ":" 1*( rb_digit ) ) ] [ ( "." / "+" / rb_digit ) ] [ ( [ ( "+" / "-" ) ] 1*( rb_digit ) ":" 1*( rb_digit ) ) ] ) ] ) as rb_date_cap
+  rb_tuple = ( 1*( rb_digit ) 2*( "." 1*( rb_digit ) ) ) as rb_tuple_cap
+  rb_pair = ( 1*( rb_digit ) ( "X" / "x" ) 1*( rb_digit ) ) as rb_pair_cap
+  rb_float_exp = ( [ ( "+" / "-" ) ] 1*( rb_digit ) [ ( "'" 1*( rb_digit ) ) ] [ ( ( "." / "," ) *( rb_digit ) ) ] ( "E" / "e" ) [ ( "+" / "-" ) ] 1*( rb_digit ) ) as rb_float_exp_cap
+  rb_float_dec = ( [ ( "+" / "-" ) ] 1*( rb_digit ) [ ( "'" 1*( rb_digit ) ) ] ( "." / "," ) *( rb_digit ) ) as rb_float_dec_cap
+  rb_number = ( [ ( "+" / "-" ) ] 1*( rb_digit ) [ ( "'" 1*( rb_digit ) ) ] ) as rb_number_cap
+  rb_bracket = ( "[" / "]" / "(" / ")" ) as rb_bracket_cap
+  rb_url = ( 1*( rb_alpha ) *( !( rb_url_e1 ) ANY ) "://" *( !( rb_url_e2 ) ANY ) ) as rb_url_cap
+  rb_mailto = ( %i"mailto:" 1*( !( rb_email_e ) ANY ) "@" 1*( !( rb_email_e ) ANY ) ) as rb_mailto_cap
+  rb_email = ( 1*( !( rb_email_e ) ANY ) "@" 1*( !( rb_email_e ) ANY ) ) as rb_email_cap
+  rb_comment_s1_open = ( %i"comment" rb_wschar %x22 ) as rb_comment_s1_open_cap
+  rb_comment_s2_open = ( %i"comment" rb_wschar "{" ) as rb_comment_s2_open_cap
+  rb_comment_b_open = ( %i"comment" rb_wschar "[" ) as rb_comment_b_open_cap
+  rb_comment_word = ( %i"comment" rb_wschar 1*( !( rb_cw_excl ) ANY ) ) as rb_comment_word_cap
+  rb_attribute = ( "/" 0*( !( rb_attr_excl ) ANY ) ) as rb_attribute_cap
+
+  # ---- word categories (word_callback order) ----
+  rb_word_colon = ( rb_w_span &< ":" ) as rb_word_colon_cap
+  rb_word_builtin = ( "dsa-verify-signature" / "dsa-make-signature" / "local-request-file" / "dsa-generate-key" / "rsa-generate-key" / "caret-to-offset" / "crypt-strength?" / "dh-generate-key" / "offset-to-caret" / "dh-compute-key" / "to-local-file" / "to-rebol-file" / "dsa-make-key" / "rsa-make-key" / "create-link" / "dh-make-key" / "remove-each" / "rsa-encrypt" / "square-root" / "arctangent" / "connected?" / "decompress" / "difference" / "do-browser" / "hsv-to-rgb" / "maximum-of" / "minimum-of" / "rgb-to-hsv" / "arccosine" / "as-binary" / "as-string" / "construct" / "get-modes" / "intersect" / "lowercase" / "new-line?" / "set-modes" / "size-text" / "unprotect" / "uppercase" / "checksum" / "compress" / "new-line" / "textinfo" / "write-io" / "arcsine" / "comment" / "compose" / "decloak" / "encloak" / "exclude" / "foreach" / "get-env" / "protect" / "read-io" / "reverse" / "script?" / "tangent" / "bound?" / "browse" / "cosine" / "debase" / "disarm" / "either" / "enbase" / "input?" / "launch" / "log-10" / "native" / "reduce" / "repeat" / "secure" / "switch" / "to-hex" / "unique" / "unless" / "update" / "value?" / "alias" / "bind?" / "catch" / "close" / "dehex" / "detab" / "entab" / "log-2" / "log-e" / "print" / "query" / "shift" / "stats" / "throw" / "trace" / "type?" / "union" / "unset" / "until" / "while" / "write" / "bind" / "case" / "draw" / "else" / "form" / "free" / "hide" / "loop" / "mold" / "open" / "prin" / "read" / "save" / "show" / "sine" / "wait" / "all" / "any" / "exp" / "get" / "not" / "now" / "set" / "try" / "use" / "if" / "in" ) as rb_word_builtin_cap rb_word_boundary
+  rb_word_function = ( "complement" / "remainder" / "absolute" / "multiply" / "subtract" / "maximum" / "minimum" / "seventh" / "change" / "divide" / "eighth" / "fourth" / "insert" / "negate" / "random" / "remove" / "second" / "select" / "clear" / "copy*" / "fifth" / "first" / "ninth" / "power" / "sixth" / "tenth" / "third" / "and~" / "back" / "copy" / "find" / "head" / "last" / "make" / "next" / "path" / "pick" / "poke" / "skip" / "sort" / "tail" / "trim" / "xor~" / "abs" / "add" / "max" / "min" / "or~" / "at" / "cp" / "to" ) as rb_word_function_cap rb_word_boundary
+  rb_word_namespace = ( ( "firs" 1*( "t" ) ) / "link-relative-path" / "build-attach-body" / "insert-event-func" / "parse-email-addrs" / "parse-header-date" / "remove-event-func" / "load-stock-block" / "request-download" / "process-source" / "protect-system" / "throw-on-error" / "find-key-face" / "request-color" / "set-user-name" / "build-markup" / "clear-fields" / "get-net-info" / "hilight-text" / "import-email" / "parse-header" / "request-date" / "request-file" / "request-list" / "request-pass" / "request-text" / "unlight-text" / "center-face" / "cvs-version" / "deflag-face" / "do-face-alt" / "find-window" / "hilight-all" / "launch-thru" / "open-events" / "parse-error" / "request-dir" / "resize-face" / "scroll-drag" / "scroll-face" / "scroll-para" / "change-dir" / "clean-path" / "clear-face" / "decode-cgi" / "decode-url" / "delete-dir" / "hide-popup" / "load-image" / "load-stock" / "reset-face" / "show-popup" / "split-path" / "write-user" / "build-tag" / "do-events" / "dump-face" / "dump-pane" / "flag-face" / "get-style" / "load-thru" / "make-face" / "net-error" / "parse-xml" / "path-thru" / "read-thru" / "save-user" / "set-style" / "uninstall" / "cvs-date" / "dispatch" / "dump-obj" / "function" / "get-face" / "list-dir" / "make-dir" / "read-cgi" / "read-net" / "set-face" / "set-font" / "set-para" / "what-dir" / "as-pair" / "attempt" / "charset" / "confine" / "confirm" / "context" / "desktop" / "do-boot" / "do-face" / "do-thru" / "emailer" / "extract" / "forever" / "forskip" / "install" / "license" / "replace" / "request" / "set-net" / "stylize" / "unfocus" / "upgrade" / "viewtop" / "append" / "choose" / "delete" / "dirize" / "editor" / "forall" / "in-dir" / "inform" / "layout" / "modulo" / "notify" / "reform" / "rejoin" / "remold" / "rename" / "repend" / "resend" / "source" / "Usage" / "about" / "alert" / "alter" / "array" / "error" / "flash" / "focus" / "input" / "probe" / "round" / "also" / "dbug" / "does" / "echo" / "func" / "help" / "join" / "move" / "send" / "take" / "vbug" / "what" / "with" / "for" / "has" / "mod" / "??" ) as rb_word_namespace_cap rb_word_boundary
+  rb_word_exception = ( "recycle" / "return" / "unview" / "break" / "parse" / "call" / "exit" / "halt" / "load" / "quit" / "view" / "ask" / "run" / "do" / "q" ) as rb_word_exception_cap rb_word_boundary
+  rb_word_rebol = ( "REBOL" ) as rb_word_rebol_cap rb_word_boundary
+  rb_word_to = ( "to-" rb_w_rest ) as rb_word_to_cap
+  rb_word_operator = ( "and" / "xor" / "**" / "//" / "<=" / "<>" / "==" / "=?" / ">=" / "or" / "*" / "+" / "-" / "/" / "<" / "=" / ">" ) as rb_word_operator_cap rb_word_boundary
+  rb_word_q = ( rb_w_span &< "?" ) as rb_word_q_cap
+  rb_word_bang = ( rb_w_span &< "!" ) as rb_word_bang_cap
+  rb_word_litword = ( "'" rb_w_rest ) as rb_word_litword_cap
+  rb_word_issue = ( "#" rb_w_rest ) as rb_word_issue_cap
+  rb_word_pct = ( "%" rb_w_rest ) as rb_word_pct_cap
+  rb_word_var = ( rb_w_span ) as rb_word_var_cap
+
+  rb_tag_simple = ( "<" 0*( rb_wordchar / ":" / "." / "-" ) ">" ) as rb_tag_simple_cap
+  rb_tag_open = ( "<" 1*( !( rb_tagopen_excl ) ANY ) ) as rb_tag_open_cap
+  rb_text = ( 1*( !( rb_text_excl ) ANY ) ) as rb_text_cap
+  rb_root_error = ( ANY ) as rb_root_error_cap
+
+  # ---- char state ----
+  rb_char_esc_quote = ( rb_escape_re %x22 ) as rb_char_esc_quote_cap
+  rb_char_caret_quote = ( rb_caret !( %x0A ) ANY %x22 ) as rb_char_caret_quote_cap
+  rb_char_any_quote = ( !( %x0A ) ANY %x22 ) as rb_char_any_quote_cap
+  rb_char_reset_ws = ( %x0A ) as rb_char_reset_ws_cap
+  rb_char_error = ( ANY ) as rb_char_error_cap
+  rb_char_step = rb_char_esc_quote / rb_char_caret_quote / rb_char_any_quote / rb_char_reset_ws / ( rb_char_error rb_char_tail ) / !( ANY )
+  rb_char_tail = ( rb_char_step ) as rb_char_tail_cap
+
+  # ---- string state ----
+  rb_str_escape = ( rb_escape_re ) as rb_str_escape_cap
+  rb_str_caret = ( rb_caret !( %x0A ) ANY ) as rb_str_caret_cap
+  rb_str_close = ( %x22 ) as rb_str_close_cap
+  rb_str_content = ( 1*( !( rb_caret / %x22 ) ANY ) ) as rb_str_content_cap
+  rb_str_error = ( ANY ) as rb_str_error_cap
+  rb_string_step = ( rb_str_escape rb_string_tail ) / ( rb_str_caret rb_string_tail ) / rb_str_close / ( rb_str_content rb_string_tail ) / ( rb_str_error rb_string_tail ) / !( ANY )
+  rb_string_tail = ( rb_string_step ) as rb_string_tail_cap
+
+  # ---- string2 state ----
+  rb_s2_escape = ( rb_escape_re ) as rb_s2_escape_cap
+  rb_s2_caret = ( rb_caret !( %x0A ) ANY ) as rb_s2_caret_cap
+  rb_s2_open = ( "{" ) as rb_s2_open_cap
+  rb_s2_close = ( "}" ) as rb_s2_close_cap
+  rb_s2_content = ( 1*( !( rb_caret / "{" / "}" ) ANY ) ) as rb_s2_content_cap
+  rb_s2_error = ( ANY ) as rb_s2_error_cap
+  rb_string2_step = ( rb_s2_escape rb_string2_tail ) / ( rb_s2_caret rb_string2_tail ) / ( rb_s2_open rb_string2_region rb_string2_tail ) / rb_s2_close / ( rb_s2_content rb_string2_tail ) / ( rb_s2_error rb_string2_tail ) / !( ANY )
+  rb_string2_tail = ( rb_string2_step ) as rb_string2_tail_cap
+  rb_string2_region = ( rb_string2_step ) as rb_string2_region_cap
+
+  # ---- stringFile state ----
+  rb_sf_escape = ( rb_escape_re ) as rb_sf_escape_cap
+  rb_sf_caret = ( rb_caret !( %x0A ) ANY ) as rb_sf_caret_cap
+  rb_sf_close = ( %x22 ) as rb_sf_close_cap
+  rb_sf_content = ( 1*( !( "(" / ")" / rb_caret / %x22 ) ANY ) ) as rb_sf_content_cap
+  rb_sf_error = ( ANY ) as rb_sf_error_cap
+  rb_stringfile_step = ( rb_sf_escape rb_stringfile_tail ) / ( rb_sf_caret rb_stringfile_tail ) / rb_sf_close / ( rb_sf_content rb_stringfile_tail ) / ( rb_sf_error rb_stringfile_tail ) / !( ANY )
+  rb_stringfile_tail = ( rb_stringfile_step ) as rb_stringfile_tail_cap
+
+  # ---- tagString state ----
+  rb_ts_escape = ( rb_escape_re ) as rb_ts_escape_cap
+  rb_ts_caret = ( rb_caret !( %x0A ) ANY ) as rb_ts_caret_cap
+  rb_ts_close = ( %x22 ) as rb_ts_close_cap
+  rb_ts_content = ( 1*( !( rb_caret / %x22 ) ANY ) ) as rb_ts_content_cap
+  rb_ts_error = ( ANY ) as rb_ts_error_cap
+  rb_tagstring_step = ( rb_ts_escape rb_tagstring_tail ) / ( rb_ts_caret rb_tagstring_tail ) / rb_ts_close / ( rb_ts_content rb_tagstring_tail ) / ( rb_ts_error rb_tagstring_tail ) / !( ANY )
+  rb_tagstring_tail = ( rb_tagstring_step ) as rb_tagstring_tail_cap
+  rb_tagstring_region = ( rb_tagstring_step ) as rb_tagstring_region_cap
+
+  # ---- tag state ----
+  rb_tag_escape = ( rb_escape_re ) as rb_tag_escape_cap
+  rb_tag_quote = ( %x22 ) as rb_tag_quote_cap
+  rb_tag_content = ( 1*( !( rb_tag_content_excl ) ANY ) ) as rb_tag_content_cap
+  rb_tag_close = ( ">" ) as rb_tag_close_cap
+  rb_tag_reset_ws = ( %x0A ) as rb_tag_reset_ws_cap
+  rb_tag_error = ( ANY ) as rb_tag_error_cap
+  rb_tag_step = ( rb_tag_escape rb_tag_tail ) / ( rb_tag_quote rb_tagstring_region rb_tag_tail ) / ( rb_tag_content rb_tag_tail ) / rb_tag_close / rb_tag_reset_ws / ( rb_tag_error rb_tag_tail ) / !( ANY )
+  rb_tag_tail = ( rb_tag_step ) as rb_tag_tail_cap
+
+  # ---- bin2 state ----
+  rb_bin2_ws = ( 1*( rb_wschar ) ) as rb_bin2_ws_cap
+  rb_bin2_bits = ( 8*8( ( "0" / "1" ) *( rb_wschar ) ) ) as rb_bin2_bits_cap
+  rb_bin2_close = ( "}" ) as rb_bin2_close_cap
+  rb_bin2_error = ( ANY ) as rb_bin2_error_cap
+  rb_bin2_step = ( rb_bin2_ws rb_bin2_tail ) / ( rb_bin2_bits rb_bin2_tail ) / rb_bin2_close / ( rb_bin2_error rb_bin2_tail ) / !( ANY )
+  rb_bin2_tail = ( rb_bin2_step ) as rb_bin2_tail_cap
+
+  # ---- commentString1 state ----
+  rb_cs1_escape = ( rb_escape_re ) as rb_cs1_escape_cap
+  rb_cs1_caret = ( rb_caret !( %x0A ) ANY ) as rb_cs1_caret_cap
+  rb_cs1_close = ( %x22 ) as rb_cs1_close_cap
+  rb_cs1_content = ( 1*( !( rb_caret / %x22 ) ANY ) ) as rb_cs1_content_cap
+  rb_cs1_error = ( ANY ) as rb_cs1_error_cap
+  rb_commentstring1_step = ( rb_cs1_escape rb_commentstring1_tail ) / ( rb_cs1_caret rb_commentstring1_tail ) / rb_cs1_close / ( rb_cs1_content rb_commentstring1_tail ) / ( rb_cs1_error rb_commentstring1_tail ) / !( ANY )
+  rb_commentstring1_tail = ( rb_commentstring1_step ) as rb_commentstring1_tail_cap
+  rb_commentstring1_region = ( rb_commentstring1_step ) as rb_commentstring1_region_cap
+
+  # ---- commentString2 state ----
+  rb_cs2_escape = ( rb_escape_re ) as rb_cs2_escape_cap
+  rb_cs2_caret = ( rb_caret !( %x0A ) ANY ) as rb_cs2_caret_cap
+  rb_cs2_open = ( "{" ) as rb_cs2_open_cap
+  rb_cs2_close = ( "}" ) as rb_cs2_close_cap
+  rb_cs2_content = ( 1*( !( rb_caret / "{" / "}" ) ANY ) ) as rb_cs2_content_cap
+  rb_cs2_error = ( ANY ) as rb_cs2_error_cap
+  rb_commentstring2_step = ( rb_cs2_escape rb_commentstring2_tail ) / ( rb_cs2_caret rb_commentstring2_tail ) / ( rb_cs2_open rb_commentstring2_region rb_commentstring2_tail ) / rb_cs2_close / ( rb_cs2_content rb_commentstring2_tail ) / ( rb_cs2_error rb_commentstring2_tail ) / !( ANY )
+  rb_commentstring2_tail = ( rb_commentstring2_step ) as rb_commentstring2_tail_cap
+  rb_commentstring2_region = ( rb_commentstring2_step ) as rb_commentstring2_region_cap
+
+  # ---- commentBlock state ----
+  rb_cb_open = ( "[" ) as rb_cb_open_cap
+  rb_cb_close = ( "]" ) as rb_cb_close_cap
+  rb_cb_quote = ( %x22 ) as rb_cb_quote_cap
+  rb_cb_brace = ( "{" ) as rb_cb_brace_cap
+  rb_cb_content = ( 1*( !( rb_cb_content_excl ) ANY ) ) as rb_cb_content_cap
+  rb_cb_error = ( ANY ) as rb_cb_error_cap
+  rb_commentblock_step = ( rb_cb_open rb_commentblock_region rb_commentblock_tail ) / rb_cb_close / ( rb_cb_quote rb_commentstring1_region rb_commentblock_tail ) / ( rb_cb_brace rb_commentstring2_region rb_commentblock_tail ) / ( rb_cb_content rb_commentblock_tail ) / ( rb_cb_error rb_commentblock_tail ) / !( ANY )
+  rb_commentblock_tail = ( rb_commentblock_step ) as rb_commentblock_tail_cap
+  rb_commentblock_region = ( rb_commentblock_step ) as rb_commentblock_region_cap
+
+  # ---- root ----
+  rb_root_item = {
+    rb_ws_text
+    / ( rb_char_open rb_char_step )
+    / rb_hex_brace
+    / ( rb_bin_open rb_bin2_step )
+    / rb_hex64
+    / ( rb_string_open rb_string_step )
+    / ( rb_string2_open rb_string2_step )
+    / rb_comment_special
+    / rb_comment_preproc
+    / rb_comment_line
+    / ( rb_file_open rb_stringfile_step )
+    / rb_file
+    / rb_money
+    / rb_time
+    / rb_date
+    / rb_tuple
+    / rb_pair
+    / rb_float_exp
+    / rb_float_dec
+    / rb_number
+    / rb_bracket
+    / rb_url
+    / rb_mailto
+    / rb_email
+    / ( rb_comment_s1_open rb_commentstring1_step )
+    / ( rb_comment_s2_open rb_commentstring2_step )
+    / ( rb_comment_b_open rb_commentblock_step )
+    / rb_comment_word
+    / rb_attribute
+    / rb_word_colon
+    / rb_word_builtin
+    / rb_word_function
+    / rb_word_namespace
+    / rb_word_exception
+    / rb_word_rebol
+    / rb_word_to
+    / rb_word_operator
+    / rb_word_q
+    / rb_word_bang
+    / rb_word_litword
+    / rb_word_issue
+    / rb_word_pct
+    / rb_word_var
+    / rb_tag_simple
+    / ( rb_tag_open rb_tag_step )
+    / rb_text
+    / rb_root_error
+  }
+
+  rb_document_step = ( rb_root_item rb_document_tail ) / !( ANY )
+  rb_document_tail = ( rb_document_step ) as rb_document_tail_cap
+  document = rb_document_step
+
+  entry main: document
+  test main {
+    accept "REBOL [Title: \"Example\"]\nprint \"hello\"\n"
+    accept "comment {\n  nested {block}\n}\n"
+    accept "x: 1.5 + 2\n"
+    accept ""
+  }
+}

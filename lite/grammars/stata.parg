@@ -1,0 +1,89 @@
+# Stata grammar for Semalume.
+# Port of Rouge::Lexers::Stata (Rouge 5.1.0).
+grammar Stata version "1.0.0" edition 2 {
+  # ---- character classes ----
+  bol = ( !< ANY / &< %x0A )
+  ws_ruby = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  ruby_word = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+  word_boundary = !( ruby_word )
+
+  # ---- line-start comments and keywords ----
+  comment_preproc = ( bol *( ws_ruby ) "#" *( !( %x0A ) ANY ) ) as comment_preproc
+  comment_hashbang = ( bol "*!" *( !( %x0A ) ANY ) ) as comment_hashbang
+  comment_single = ( bol *( ws_ruby ) "*" *( !( %x0A ) ANY ) ) as comment_single
+  kw_core = ( "checkestimationsample" / "signestimationsample" / "locale_functions" / "_datasignature" / "datasignature" / "dissimilarity" / "rowjoinbyname" / "java_heapmax" / "eigenvalues" / "splitsample" / "_estimates" / "duplicates" / "filefilter" / "initialize" / "marksample" / "retokenize" / "svymarkout" / "viewsource" / "classutil" / "delimited" / "estimates" / "existence" / "histogram" / "ivregress" / "labelbook" / "locale_ui" / "sasxport5" / "sasxport8" / "spikeplot" / "summarize" / "uninstall" / "varabbrev" / "varmanage" / "_predict" / "_regress" / "codebook" / "collapse" / "compress" / "contract" / "describe" / "destring" / "drawnorm" / "findfile" / "fvexpand" / "generate" / "gettoken" / "icd10pcs" / "ivprobit" / "javacall" / "kdensity" / "language" / "levelsof" / "logistic" / "matcproc" / "mvencode" / "outsheet" / "postfile" / "preserve" / "rownames" / "separate" / "snapshot" / "symeigen" / "tabulate" / "tempfile" / "tempname" / "tokenize" / "tostring" / "_pctile" / "_return" / "_rmcoll" / "_robust" / "adopath" / "adosize" / "bsample" / "capture" / "compare" / "confirm" / "creturn" / "discard" / "display" / "ereturn" / "generat" / "gr_edit" / "heapmax" / "icd10cm" / "include" / "insheet" / "inspect" / "install" / "ipolate" / "ivtobit" / "lookfor" / "makecns" / "markout" / "matlist" / "missing" / "noisily" / "outfile" / "predict" / "program" / "putmata" / "quietly" / "regress" / "replace" / "reshape" / "restore" / "saveold" / "statsby" / "stopbox" / "tabdisp" / "tempvar" / "unabcmd" / "unicode" / "varname" / "version" / "zipfile" / "append" / "assert" / "bysort" / "decode" / "define" / "displa" / "encode" / "expand" / "export" / "fillin" / "format" / "frlink" / "genera" / "import" / "infile" / "insobs" / "joinby" / "lincom" / "manage" / "markin" / "memory" / "number" / "pctile" / "plugin" / "probit" / "python" / "recast" / "recode" / "regres" / "rename" / "return" / "sample" / "search" / "serset" / "sizeof" / "syntax" / "sysdir" / "sysuse" / "testnl" / "twoway" / "update" / "webuse" / "window" / "accum" / "class" / "clean" / "clear" / "close" / "count" / "cross" / "dbase" / "displ" / "erase" / "error" / "excel" / "fopen" / "frame" / "frget" / "fsave" / "gener" / "graph" / "group" / "gsort" / "haver" / "icd10" / "icd9p" / "infix" / "input" / "label" / "logit" / "macro" / "merge" / "mkdir" / "mkmat" / "nlcom" / "notes" / "order" / "pause" / "posof" / "query" / "range" / "regre" / "rmdir" / "score" / "shell" / "shift" / "sleep" / "split" / "stack" / "stcox" / "stset" / "suest" / "svmat" / "table" / "timer" / "trace" / "tsset" / "using" / "which" / "write" / "xpose" / "xtile" / "xtset" / "call" / "capt" / "cdir" / "char" / "copy" / "desc" / "disp" / "drop" / "dups" / "edit" / "egen" / "exit" / "file" / "fred" / "from" / "gene" / "home" / "icd9" / "isid" / "java" / "keep" / "link" / "list" / "mark" / "mata" / "menu" / "miss" / "more" / "odbc" / "open" / "push" / "read" / "regr" / "rmsg" / "save" / "seek" / "sort" / "spss" / "summ" / "test" / "type" / "unab" / "uniq" / "ado" / "bys" / "cap" / "dir" / "dis" / "end" / "gen" / "get" / "gmm" / "log" / "mem" / "net" / "new" / "noi" / "obs" / "pwd" / "qui" / "reg" / "ren" / "run" / "sas" / "set" / "ssc" / "stb" / "sum" / "svd" / "svy" / "tab" / "use" / "var" / "by" / "cd" / "di" / "do" / "ds" / "ls" / "mi" / "rm" / "sj" / "vl" / "d" )
+  line_keyword = ( bol *( ws_ruby ) kw_core word_boundary ) as keyword_token
+
+  # ---- whitespace and inline comments ----
+  text_whitespace = ( 1*( %x20 / %x09 ) ) as text_whitespace
+  text_newline = ( 1*( %x0A / %x0D ) ) as text_newline
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_single
+
+  # ---- block comment: / (\n)? * .*? * (\n)? / ----
+  bs_nl = ( %x5C %x0A )
+  ml_open = ( "/" [ bs_nl ] "*" )
+  ml_close = ( "*" [ bs_nl ] "/" )
+  ml_scan = ( *( !( ml_close ) ANY ) ml_close )
+  comment_multiline = ( ml_open ml_scan ) as comment_multiline
+
+  # ---- strings (no newline may appear inside) ----
+  bs_any = ( %x5C !( %x0A ) ANY )
+  comp_close = ( %x22 %x27 )
+  comp_unit = bs_any / ( !( %x0A ) !( comp_close ) ANY )
+  comp_string = ( %x60 %x22 *( comp_unit ) comp_close ) as string_double
+  dq_unit = bs_any / ( !( %x0A ) !( %x22 ) ANY )
+  dq_string = ( %x22 *( dq_unit ) %x22 ) as string_double
+  bt_unit = bs_any / ( !( %x0A ) !( %x27 ) ANY )
+  bt_string = ( %x60 *( bt_unit ) %x27 ) as string_double
+  dollar_var = ( !< WORD "$" 1*( WORD ) ) as string_double
+  property_token = ( "%" 1*( !( ws_ruby ) ANY ) ) as property_token
+
+  # ---- str1-str2045 type keywords ----
+  str_n_1 = ( "204" %x30-35 word_boundary )
+  str_n_2 = ( "20" %x30-33 digit word_boundary )
+  str_n_3 = ( ( %x30 / %x31 ) digit digit digit word_boundary )
+  str_n_4 = ( digit digit digit word_boundary )
+  str_n_5 = ( digit digit word_boundary )
+  str_n_6 = ( %x31-39 word_boundary )
+  str_type_token = ( !< WORD "str" ( str_n_1 / str_n_2 / str_n_3 / str_n_4 / str_n_5 / str_n_6 ) ) as str_type_token
+
+  # ---- primitive function calls (followed by '(') ----
+  func_core = ( ( "C" ( "mdyhms" / "dhms" / "lock" / "hms" / "ofc" / "ofd" ) ) / ( "Ftail" / "Fden" / "F" ) / ( "I" ) / ( "J" ) / ( "_" ( "caller" / "frval" ) ) / ( "a" ( "ge_frac" / "utocode" / "bbrev" / "cosh" / "sinh" / "tan2" / "tanh" / "cos" / "sin" / "tan" / "bs" / "ge" ) ) / ( "b" ( "inomialtail" / "inomialp" / "yteorder" / "inomial" / "inormal" / "irthday" / "etaden" / "ofd" ) ) / ( "collatorversion" / "collatorlocale" / "colnfreeparms" / "cauchytail" / "cauchyden" / "clockdiff" / "coleqnumb" / "chi2tail" / "cholesky" / "chi2den" / "cloglog" / "colnumb" / "cauchy" / "colsof" / "clock" / "ceil" / "char" / "chi2" / "chop" / "clip" / "cofC" / "cofd" / "comb" / "cond" / "corr" / "cosh" / "cos" / "c" ) / ( "d" ( "atediff_frac" / "gammapdada" / "gammapdadx" / "gammapdxdx" / "unnettprob" / "gammapda" / "atediff" / "iag0cnt" / "igamma" / "aily" / "ate" / "hms" / "iag" / "ofC" / "ofb" / "ofc" / "ofh" / "ofm" / "ofq" / "ofw" / "ofy" / "ay" / "et" / "ow" / "oy" ) ) / ( "exponentialtail" / "exponentialden" / "exponential" / "epsdouble" / "epsfloat" / "expm1" / "exp" / "el" / "e" ) / ( "f" ( "ilereaderror" / "ileexists" / "ilewrite" / "ammaden" / "ileread" / "mtwidth" / "loat" / "loor" / "rval" ) ) / ( "g" ( "ammaptail" / "ammap" / "et" ) ) / ( "h" ( "ypergeometricp" / "ypergeometric" / "alfyearly" / "as_eprop" / "adamard" / "alfyear" / "ours" / "ofd" / "hC" / "ms" / "h" ) ) / ( "i" ( "nvexponentialtail" / "nvigaussiantail" / "nvnbinomialtail" / "nvweibullphtail" / "nvbinomialtail" / "nvlogistictail" / "nvdunnettprob" / "nvexponential" / "nvlaplacetail" / "nvpoissontail" / "nvweibulltail" / "gaussiantail" / "nvcauchytail" / "nvgammaptail" / "gaussianden" / "nvibetatail" / "nvigaussian" / "nvnbinomial" / "nvnchi2tail" / "nvtukeyprob" / "nvweibullph" / "nvbinomial" / "nvchi2tail" / "nvlogistic" / "ssymmetric" / "nvcloglog" / "nvlaplace" / "nvpoisson" / "nvweibull" / "betatail" / "gaussian" / "nvcauchy" / "nvgammap" / "nvnFtail" / "nvnibeta" / "nvnormal" / "nvnttail" / "slepyear" / "ndexnot" / "nvFtail" / "nvibeta" / "nvlogit" / "nvnchi2" / "nvttail" / "nrange" / "nvchi2" / "recode" / "nlist" / "nvsym" / "beta" / "nvnF" / "nvnt" / "nvF" / "nvt" / "nt" / "nv" ) ) / ( "l" ( "nigaussianden" / "niwishartden" / "nmvnormalden" / "nlaplaceden" / "nwishartden" / "ogistictail" / "aplacetail" / "ncauchyden" / "nfactorial" / "nigammaden" / "nnormalden" / "ogisticden" / "aplaceden" / "nnormal" / "ogistic" / "aplace" / "ngamma" / "og10" / "og1m" / "og1p" / "ogit" / "n1m" / "n1p" / "og" / "n" ) ) / ( "m" ( "sofminutes" / "sofseconds" / "atmissing" / "atuniform" / "axdouble" / "indouble" / "sofhours" / "axfloat" / "infloat" / "axbyte" / "axlong" / "inbyte" / "inlong" / "inutes" / "issing" / "onthly" / "reldif" / "atrix" / "axint" / "dyhms" / "inint" / "onth" / "ofd" / "ax" / "dy" / "in" / "mC" / "od" / "i" / "m" ) ) / ( "n" ( "binomialtail" / "extbirthday" / "extleapyear" / "binomialp" / "binomial" / "chi2tail" / "ormalden" / "betaden" / "chi2den" / "pnchi2" / "ullmat" / "Ftail" / "ibeta" / "ormal" / "ttail" / "Fden" / "chi2" / "tden" / "pnF" / "pnt" / "F" / "t" ) ) / ( "p" ( "reviousbirthday" / "reviousleapyear" / "oissontail" / "oissonp" / "oisson" / "lural" ) ) / ( "q" ( "uarterly" / "uarter" / "ofd" ) ) / ( "rhypergeometric" / "rownfreeparms" / "rexponential" / "runiformint" / "rigaussian" / "rweibullph" / "rbinomial" / "rlogistic" / "roweqnumb" / "rlaplace" / "rpoisson" / "runiform" / "rweibull" / "rcauchy" / "rnormal" / "rownumb" / "recode" / "regexm" / "regexr" / "regexs" / "reldif" / "replay" / "return" / "rgamma" / "rowsof" / "rbeta" / "rchi2" / "round" / "real" / "rt" / "r" ) / ( "smallestdouble" / "soundex_nara" / "strreverse" / "strofreal" / "strproper" / "strtoname" / "subinword" / "stritrim" / "strlower" / "strltrim" / "strmatch" / "strrtrim" / "strupper" / "subinstr" / "seconds" / "soundex" / "strrpos" / "strtrim" / "scalar" / "strcat" / "strdup" / "string" / "strlen" / "strpos" / "substr" / "sweep" / "sign" / "sinh" / "sqrt" / "sin" / "ssC" / "sum" / "ss" / "s" ) / ( "tukeyprob" / "trigamma" / "tobytes" / "twithin" / "trace" / "trunc" / "ttail" / "tanh" / "tden" / "tan" / "tin" / "tC" / "tc" / "td" / "th" / "tm" / "tq" / "tw" / "t" ) / ( "u" ( "strinvalidcnt" / "strcompareex" / "strnormalize" / "strsortkeyex" / "strwordcount" / "strunescape" / "strcompare" / "strregexra" / "strregexrf" / "strreverse" / "strsortkey" / "strregexm" / "strregexs" / "strtoname" / "isletter" / "strlower" / "strltrim" / "strright" / "strrtrim" / "strtitle" / "strtohex" / "strupper" / "subinstr" / "dstrlen" / "dsubstr" / "isdigit" / "strfrom" / "strleft" / "strrpos" / "strtrim" / "strword" / "niform" / "strfix" / "strlen" / "strpos" / "substr" / "strto" / "char" ) ) / ( "v" ( "ecdiag" / "ec" ) ) / ( "w" ( "ordbreaklocale" / "eibullphtail" / "eibullphden" / "eibulltail" / "eibullden" / "eibullph" / "ordcount" / "eibull" / "eekly" / "eek" / "ofd" / "ord" ) ) / ( "y" ( "early" / "ear" / "ofd" / "h" / "m" / "q" / "w" ) ) )
+  function_token = ( !< WORD func_core &( "(" ) ) as function_token
+
+  # ---- matrix operator .. followed by ] on the same line ----
+  matrix_op_token = ( ".." &( *( !( %x0A / "]" ) ANY ) "]" ) ) as operator_token
+
+  # ---- numbers ----
+  number_core = ( ( 1*( digit ) [ "." 1*( digit ) ] ) / ( "." 1*( digit ) ) )
+  number_token = ( [ ( "+" / "-" ) ] number_core [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) ] ) as number_token
+
+  # ---- factor variable / time series operators ----
+  factor_first = ( "I" / "C" / "O" / "i" / "c" / "o" / "L" / "F" / "D" / "S" / "l" / "f" / "d" / "s" )
+  factor_dot_token = ( !< WORD factor_first *( WORD ) "." ) as operator_token
+  factor_call_token = ( !< WORD factor_first *( WORD ) &( "(" *( !( %x0A ) !( ")" "." ) ANY ) ")" "." ) ) as operator_token
+
+  # ---- generic words: reserved, type keywords, names ----
+  reserved_core = ( "forvalues" / "continue" / "forvalue" / "foreach" / "forvalu" / "nobreak" / "forval" / "break" / "forva" / "while" / "else" / "forv" / "if" / "in" / "of" / "to" )
+  reserved_token = ( reserved_core !( WORD ) ) as reserved_token
+  type_core = ( "integer" / "newlist" / "numeric" / "numlist" / "varlist" / "double" / "global" / "matrix" / "scalar" / "string" / "float" / "local" / "byte" / "long" / "strL" / "int" / "str" )
+  type_token = ( type_core !( WORD ) ) as type_token
+  name_token = ( 1*( WORD ) ) as name_token
+
+  # ---- punctuation and operators ----
+  punctuation_token = ( "[" / "]" / "{" / "}" / "(" / ")" / ";" / "," ) as punctuation_token
+  op_char = ( "-" / "<" / ">" / "?" / "*" / "+" / %x27 / "^" / "/" / %x5C / "!" / "#" / "." / "=" / "~" / ":" / "&" / "|" )
+  operator_token = ( op_char ) as operator_token
+  error_char_token = ( ANY ) as error_char_token
+
+  root_item = comment_preproc / comment_hashbang / comment_single / line_keyword / text_whitespace / text_newline / comment_line / comment_multiline / comp_string / dq_string / bt_string / dollar_var / property_token / str_type_token / function_token / matrix_op_token / number_token / factor_dot_token / factor_call_token / reserved_token / type_token / name_token / punctuation_token / operator_token / error_char_token
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "display 1 + 2\n"
+    accept "gen x = 1\nab \"hello\"\n"
+    accept ""
+  }
+}

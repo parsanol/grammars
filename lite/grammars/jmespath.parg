@@ -1,0 +1,91 @@
+# JMESPath grammar for Semalume.
+# Port of Pygments 2.20.0 JMESPathLexer (pygments/lexers/jmespath.py).
+
+grammar Jmespath version "1.0.0" edition 2 {
+  ws_char = ( " " / %x09 / %x0A / %x0D )
+  digit = %p{Nd}
+  alpha = ( %x41-5A / %x61-7A )
+  alnum_us = ( %x41-5A / %x61-7A / %x30-39 / "_" )
+  ident_rest = ( %x41-5A / %x61-7A / %x30-39 / "_" / "-" )
+  word = ( %p{L} / %p{N} / "_" )
+
+  # ---- ws ----
+  jp_ws = ( 1*( ws_char ) ) as jp_ws
+
+  # ---- string ----
+  # '(\\(.|\n)|[^'\\])*'
+  jp_string = ( %x27 *( ( %x5C ANY ) / ( !( %x27 / %x5C ) ANY ) ) %x27 ) as jp_string
+
+  # ---- punctuation: \[\?|[\.\*\[\],:\(\)\{\}\|] ----
+  jp_punct = ( ( "[" "?" ) / ( "." / "*" / "[" / "]" / "," / ":" / "(" / ")" / "{" / "}" / "|" ) ) as jp_punct
+
+  # ---- operator: ==|!=|<=|>=|<|>|&&|\|\||! ----
+  jp_operator = ( "==" / "!=" / "<=" / ">=" / "<" / ">" / "&&" / "||" / "!" ) as jp_operator
+
+  # ---- identifiers and dq-identifier regions ----
+  # dq-identifier state:
+  #   [^\\"]+ -> Name.Variable
+  #   \\"     -> Name.Variable
+  #   .       -> Punctuation, #pop  (any single non-newline char; newline is
+  #                                  consumed by [^\\"]+, so no fallback reset)
+  jp_dq_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as jp_dq_text
+  jp_dq_escquote = ( %x5C %x22 ) as jp_dq_escquote
+  jp_dq_pop = ( %x22 / %x5C ) as jp_dq_pop
+  jp_dq_region = *( jp_dq_text / jp_dq_escquote ) [ jp_dq_pop ]
+
+  jp_id_amp = ( "&" ) as jp_id_amp
+  jp_id_dq_open = ( %x22 ) as jp_id_dq_open
+  jp_ident_dq = [ jp_id_amp ] jp_id_dq_open jp_dq_region
+
+  # (" )?(&?[A-Za-z][A-Za-z0-9_-]*)(")?  (bygroups Punctuation, Name.Variable, Punctuation)
+  jp_ident_lead_quote = ( %x22 ) as jp_ident_lead_quote
+  jp_ident_var = ( [ "&" ] alpha *( ident_rest ) ) as jp_ident_var
+  jp_ident_trail_quote = ( %x22 ) as jp_ident_trail_quote
+  jp_ident_plain = [ jp_ident_lead_quote ] jp_ident_var [ jp_ident_trail_quote ]
+
+  jp_ident_rule = jp_ident_dq / jp_ident_plain
+
+  # ---- @ ----
+  jp_global = ( "@" ) as jp_global
+
+  # ---- function: (&?[A-Za-z][A-Za-z0-9_]*)(\() ----
+  jp_function = ( [ "&" ] alpha *( alnum_us ) ) as jp_function
+  jp_fn_lparen = ( "(" ) as jp_fn_lparen
+  jp_func_rule = jp_function jp_fn_lparen
+
+  # ---- (&)(\() ----
+  jp_amp_name = ( "&" ) as jp_amp_name
+  jp_amp_lparen = ( "(" ) as jp_amp_lparen
+  jp_amp_rule = jp_amp_name jp_amp_lparen
+
+  # ---- root number: -?\d+ ----
+  jp_number_root = ( [ "-" ] 1*( digit ) ) as jp_number_root
+
+  # ---- literal region ----
+  jp_literal_open = ( %x60 ) as jp_literal_open
+  jp_literal_close = ( %x60 ) as jp_literal_close
+  # (false|true|null)\b
+  jp_literal_kw = ( ( "false" / "true" / "null" ) !( word ) ) as jp_literal_kw
+  # -?\d+\.?\d*([eE][-+]\d+)?
+  jp_literal_number = ( [ "-" ] 1*( digit ) [ "." ] *( digit ) [ ( ( "e" / "E" ) ( "-" / "+" ) 1*( digit ) ) ] ) as jp_literal_number
+  jp_literal_escape = ( %x5C %x60 ) as jp_literal_escape
+  jp_literal_error = ( !( %x60 ) ANY ) as jp_literal_error
+
+  jp_literal_item = jp_ws / jp_string / jp_punct / jp_literal_kw / jp_ident_rule / jp_literal_number / jp_literal_escape / jp_literal_error
+  jp_literal_region = *( jp_literal_item ) [ jp_literal_close ]
+  jp_literal_rule = jp_literal_open jp_literal_region
+
+  # ---- root ----
+  jp_error = ( ANY ) as jp_error
+
+  root_item = jp_ws / jp_string / jp_operator / jp_punct / jp_global / jp_func_rule / jp_amp_rule / jp_ident_rule / jp_number_root / jp_literal_rule / jp_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "a.b[?c==`1.5e+2`] && @\n"
+    accept "foo(bar) &baz &(x)\n"
+    accept "'a\\nb' `true` `\"str\"`\n"
+    accept ""
+  }
+}

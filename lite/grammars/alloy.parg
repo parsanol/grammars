@@ -1,0 +1,92 @@
+# Alloy grammar for Semalume.
+# Port of Pygments 2.20.0 AlloyLexer (pygments/lexers/dsls.py).
+
+grammar Alloy version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_non_nl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  iden_start = ( %x41-5A / %x61-7A / "_" )
+  quote = %x22
+
+  # iden_rex = [a-zA-Z_][\w]*"*
+  al_name = ( ( iden_start *( word ) *( quote ) ) ) as al_name
+
+  # --.*?$ and //.*?$ (MULTILINE, lazy up to line end)
+  al_comment_line = ( ( "--" / "//" ) *( !( %x0A ) ANY ) ) as al_comment_line
+  # /\*.*?\*/ (DOTALL, lazy to first close)
+  al_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as al_comment_block
+
+  al_ws = ( 1*( ws_non_nl ) ) as al_ws
+  al_kw_ws = ( 1*( ws ) ) as al_kw_ws
+  al_nl = ( %x0A ) as al_nl
+
+  # string_rex = "\b(\\\\|\\[^\\]|[^"\\])*"
+  al_string = ( quote &( word ) *( ( "\\\\" ) / ( %x5C !( %x5C ) ANY ) / ( !( quote / %x5C ) ANY ) ) quote ) as al_string
+  al_fact_string = ( quote &( word ) *( ( "\\\\" ) / ( %x5C !( %x5C ) ANY ) / ( !( quote / %x5C ) ANY ) ) quote ) as al_string_fact
+
+  # Keywords and operators
+  al_module_kw = ( "module" / "open" ) as al_module_kw
+  al_sig_kw = ( "sig" / "enum" ) as al_sig_kw
+  al_kw_const = ( ( "iden" / "univ" / "none" ) !( word ) ) as al_kw_const
+  al_kw_type = ( ( "int" / "Int" ) !( word ) ) as al_kw_type
+  al_kw1 = ( ( "var" / "this" / "abstract" / "extends" / "set" / "seq" / "one" / "lone" / "let" ) !( word ) ) as al_kw1
+  al_kw2 = ( ( "all" / "some" / "no" / "sum" / "disj" / "when" / "else" ) !( word ) ) as al_kw2
+  al_kw3 = ( ( "run" / "check" / "for" / "but" / "exactly" / "expect" / "as" / "steps" ) !( word ) ) as al_kw3
+  al_kw4 = ( ( "always" / "after" / "eventually" / "until" / "release" ) !( word ) ) as al_kw4
+  al_kw5 = ( ( "historically" / "before" / "once" / "since" / "triggered" ) !( word ) ) as al_kw5
+  al_op_word = ( ( "and" / "or" / "implies" / "iff" / "in" ) !( word ) ) as al_op_word
+  al_fun_kw = ( "fun" / "pred" / "assert" ) as al_fun_kw
+  al_fact_kw = ( "fact" ) as al_fact_kw
+
+  # Operator / punctuation / number
+  al_op = ( ( "!" / "#" / "&" / "+" / "<" / ">" / "=" / "." / "-" / "*" / "/" / "%" / "^" / "|" / "~" / "{" / "}" / "[" / "]" / "(" / ")" / ";" / "'" ) ) as al_op
+  al_punct = ( ":" / "," ) as al_punct
+  al_number = ( 1*( digit ) ) as al_number
+
+  # Fallbacks
+  al_error = ( ANY ) as al_error
+  al_state_error = ( !( %x0A ) ANY ) as al_state_error
+
+  # ---- sig state ----
+  al_sig_extends = ( ( "extends" ) !( word ) ) as al_sig_extends
+  al_sig_comma = ( "," ) as al_sig_comma
+  al_sig_lbrace = ( "{" ) as al_sig_lbrace
+  al_sig_exit = al_sig_extends / al_sig_lbrace / al_nl
+  al_sig_nonpop = al_name / al_ws / al_sig_comma / al_state_error
+  al_sig_region = *( !( al_sig_exit ) al_sig_nonpop ) [ al_sig_exit ]
+
+  # ---- module state ----
+  al_module_exit = al_name / al_nl
+  al_module_nonpop = al_ws / al_state_error
+  al_module_region = *( !( al_module_exit ) al_module_nonpop ) [ al_module_exit ]
+
+  # ---- fun state ----
+  al_fun_lbrace = ( "{" ) as al_fun_lbrace
+  al_fun_exit = al_fun_lbrace / al_name / al_nl
+  al_fun_nonpop = al_ws / al_state_error
+  al_fun_region = *( !( al_fun_exit ) al_fun_nonpop ) [ al_fun_exit ]
+
+  # ---- fact state ----
+  al_fact_exit = al_fun_lbrace / al_name / al_fact_string / al_nl
+  al_fact_nonpop = al_ws / al_state_error
+  al_fact_region = *( !( al_fact_exit ) al_fact_nonpop ) [ al_fact_exit ]
+
+  # Top-level rules that enter a state
+  al_module_open = al_module_kw al_kw_ws al_module_region
+  al_sig_open = al_sig_kw al_kw_ws al_sig_region
+  al_fun_open = al_fun_kw al_kw_ws al_fun_region
+  al_fact_open = al_fact_kw al_kw_ws al_fact_region
+
+  al_root_item = al_comment_line / al_comment_block / al_ws / al_module_open / al_sig_open / al_kw_const / al_kw_type / al_kw1 / al_kw2 / al_kw3 / al_kw4 / al_kw5 / al_op_word / al_fun_open / al_fact_open / al_op / al_name / al_punct / al_number / al_string / al_nl / al_error
+  document = *( al_root_item )
+
+  entry main: document
+  test main {
+    accept "module foo\nsig A { x: set B }\n"
+    accept "fact { all a: A | a in a }\n"
+    accept "fun f { x = \"str\" } run {} for 3\n"
+    accept "-- c\n/* b */\n"
+    accept ""
+  }
+}

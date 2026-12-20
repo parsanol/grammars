@@ -1,0 +1,86 @@
+# Rexx grammar for Semalume.
+# Port of Pygments 2.20.0 RexxLexer (pygments/lexers/scripting.py).
+# RegexLexer flags: re.IGNORECASE | re.MULTILINE.
+
+grammar Rexx version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  # [a-z_] under re.IGNORECASE also matches the four extra case-fold chars.
+  letter = ( %x41-5A / %x61-7A / %x5F / %x017F / %x0130 / %x0131 / %x212A )
+
+  # \s+
+  rexx_ws = ( 1*( ws ) ) as rexx_ws
+
+  # /* ... */ comment state
+  rexx_comment_open = ( "/*" ) as rexx_comment_open_tok
+  rexx_comment_text = ( 1*( !( "*" ) ANY ) ) as rexx_comment_text_tok
+  rexx_comment_star = ( "*" ) as rexx_comment_star_tok
+  rexx_comment_close = ( "*/" ) as rexx_comment_close_tok
+  rexx_comment = rexx_comment_open *( !( "*/" ) ( rexx_comment_text / rexx_comment_star ) ) [ rexx_comment_close ]
+
+  # "..." string state: [^"\n]+, "", " (pop), \n (Text, pop)
+  rexx_dq_open = ( %x22 ) as rexx_dq_open_tok
+  rexx_dq_text = ( 1*( !( %x22 / %x0A ) ANY ) ) as rexx_dq_text_tok
+  rexx_dq_doubled = ( %x22 %x22 ) as rexx_dq_doubled_tok
+  rexx_dq_close = ( %x22 ) as rexx_dq_close_tok
+  rexx_dq_nl = ( %x0A ) as rexx_dq_nl_tok
+  rexx_dq = rexx_dq_open *( rexx_dq_text / rexx_dq_doubled ) [ rexx_dq_close / rexx_dq_nl ]
+
+  # '...' string state: [^'\n]+, '', ' (pop), \n (Text, pop)
+  rexx_sq_open = ( %x27 ) as rexx_sq_open_tok
+  rexx_sq_text = ( 1*( !( %x27 / %x0A ) ANY ) ) as rexx_sq_text_tok
+  rexx_sq_doubled = ( %x27 %x27 ) as rexx_sq_doubled_tok
+  rexx_sq_close = ( %x27 ) as rexx_sq_close_tok
+  rexx_sq_nl = ( %x0A ) as rexx_sq_nl_tok
+  rexx_sq = rexx_sq_open *( rexx_sq_text / rexx_sq_doubled ) [ rexx_sq_close / rexx_sq_nl ]
+
+  # [0-9]+(\.[0-9]+)?(e[+-]?[0-9])?
+  rexx_number = ( 1*( digit ) [ ( "." 1*( digit ) ) ] [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] digit ) ] ) as rexx_number
+
+  # ([a-z_]\w*)(\s*)(:)(\s*)(procedure)\b  bygroups(Name.Function, Whitespace,
+  #   Operator, Whitespace, Keyword.Declaration)
+  rexx_proc_name = ( letter *( word ) ) as rexx_func_name
+  rexx_proc_ws1 = ( 1*( ws ) ) as rexx_proc_ws1_tok
+  rexx_proc_colon = ( ":" ) as rexx_proc_colon_tok
+  rexx_proc_ws2 = ( 1*( ws ) ) as rexx_proc_ws2_tok
+  rexx_proc_kw = ( %i"procedure" !( word ) ) as rexx_keyword_decl
+  rexx_procedure = rexx_proc_name [ rexx_proc_ws1 ] rexx_proc_colon [ rexx_proc_ws2 ] rexx_proc_kw
+
+  # ([a-z_]\w*)(\s*)(:)  bygroups(Name.Label, Whitespace, Operator)
+  rexx_label_name = ( letter *( word ) ) as rexx_label
+  rexx_label_ws = ( 1*( ws ) ) as rexx_label_ws_tok
+  rexx_label_colon = ( ":" ) as rexx_label_colon_tok
+  rexx_label_rule = rexx_label_name [ rexx_label_ws ] rexx_label_colon
+
+  # function words + (\s*)(\()  bygroups(Name.Builtin, Whitespace, Operator)
+  rexx_func_words = ( %i"sourceline" / %i"wordlength" / %i"condition" / %i"errortext" / %i"translate" / %i"wordindex" / %i"datatype" / %i"address" / %i"charout" / %i"compare" / %i"delword" / %i"lastpos" / %i"lineout" / %i"overlay" / %i"reverse" / %i"subword" / %i"wordpos" / %i"abbrev" / %i"bitand" / %i"bitxor" / %i"center" / %i"charin" / %i"copies" / %i"delstr" / %i"digits" / %i"format" / %i"insert" / %i"length" / %i"linein" / %i"queued" / %i"random" / %i"stream" / %i"substr" / %i"symbol" / %i"verify" / %i"xrange" / %i"bitor" / %i"chars" / %i"lines" / %i"right" / %i"space" / %i"strip" / %i"trace" / %i"trunc" / %i"value" / %i"words" / %i"date" / %i"form" / %i"fuzz" / %i"left" / %i"sign" / %i"time" / %i"word" / %i"abs" / %i"arg" / %i"b2x" / %i"c2d" / %i"c2x" / %i"d2c" / %i"d2x" / %i"max" / %i"min" / %i"pos" / %i"x2b" / %i"x2c" / %i"x2d" )
+  rexx_func_name = ( rexx_func_words ) as rexx_builtin
+  rexx_func_ws = ( 1*( ws ) ) as rexx_func_ws_tok
+  rexx_func_lparen = ( "(" ) as rexx_func_lparen_tok
+  rexx_function = rexx_func_name [ rexx_func_ws ] rexx_func_lparen
+
+  # keywords with \b suffix
+  rexx_keyword_words = ( %i"interpret" / %i"address" / %i"forever" / %i"iterate" / %i"numeric" / %i"options" / %i"return" / %i"select" / %i"signal" / %i"leave" / %i"parse" / %i"queue" / %i"trace" / %i"until" / %i"while" / %i"call" / %i"drop" / %i"else" / %i"exit" / %i"pull" / %i"push" / %i"then" / %i"arg" / %i"end" / %i"for" / %i"nop" / %i"off" / %i"say" / %i"by" / %i"do" / %i"if" / %i"on" / %i"to" )
+  rexx_keyword = ( rexx_keyword_words !( word ) ) as rexx_keyword_reserved
+
+  # operator alternation, in Pygments' leftmost-first regex order
+  rexx_operator = ( "-" / "//" / "/" / "(" / ")" / "**" / "*" / ( %x5C "<<" ) / ( %x5C "<" ) / ( %x5C "==" ) / ( %x5C "=" ) / ( %x5C ">>" ) / ( %x5C ">" ) / %x5C / "||" / "|" / "&&" / "&" / "%" / "+" / "<<=" / "<<" / "<=" / "<>" / "<" / "==" / "=" / "><" / ">=" / ">>=" / ">>" / ">" / "¬<<" / "¬<" / "¬==" / "¬=" / "¬>>" / "¬>" / "¬" / "." / "," ) as rexx_operator
+
+  # [a-z_]\w*
+  rexx_ident = ( letter *( word ) ) as rexx_text
+
+  # RegexLexer fallback
+  rexx_error = ( ANY ) as rexx_error
+
+  rexx_token = rexx_ws / rexx_comment / rexx_dq / rexx_sq / rexx_number / rexx_procedure / rexx_label_rule / rexx_function / rexx_keyword / rexx_operator / rexx_ident / rexx_error
+  document = *( rexx_token )
+
+  entry main: document
+  test main {
+    accept "/* comment */ say 'hi'\n"
+    accept "foo: procedure\n  x = 1\n"
+    accept "if x then do\n  y = abs(1)\nend\n"
+    accept ""
+  }
+}

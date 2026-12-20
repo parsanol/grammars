@@ -1,0 +1,407 @@
+# Twig template language grammar for Semalume.
+# Port of Rouge::Lexers::Twig (Rouge 5.1.0).
+# Template states (root, comment, raw, verbatim, statement, expression,
+# filter, function, literal, text) are modeled declaratively. Literal text
+# outside template delimiters delegates to the embedded HTML language; HTML
+# tags/comments interrupted by template delimiters stay inline so parent
+# HTML state follows Rouge's persistent delegation.
+grammar Twig version "1.0.0" edition 2 {
+  # ---- Template lexer character classes ----
+  tpl_ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  tpl_word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+
+  tpl_error = ( ANY ) as tpl_error
+  tpl_state_ws = ( 1*( tpl_ws_char ) ) as tpl_text
+
+  # ---- Root template comments ----
+  tpl_comment_block = ( "{#" *( !( "#}" ) ANY ) [ "#}" ] ) as tpl_comment
+  tpl_line_comment = ( "##" *( !%x0A ANY ) ) as tpl_comment
+
+  # ---- Raw / verbatim blocks (Rouge states :raw and :verbatim) ----
+  tpl_raw_open_preproc_start = ( "{%" [ "-" ] ) as tpl_raw_open_preproc_start
+  tpl_raw_open_ws_a = ( *( tpl_ws_char ) ) as tpl_raw_open_ws_first
+  tpl_raw_keyword_raw = ( "raw" ) as tpl_raw_open_keyword
+  tpl_raw_keyword_verbatim = ( "verbatim" ) as tpl_raw_open_keyword
+  tpl_raw_open_ws_b = ( *( tpl_ws_char ) ) as tpl_raw_open_ws_second
+  tpl_raw_open_preproc_end = ( [ "-" ] "%}" ) as tpl_raw_open_preproc_end
+  tpl_raw_close_preproc_start = ( "{%" [ "-" ] ) as tpl_raw_close_preproc_start
+  tpl_raw_close_ws_a = ( *( tpl_ws_char ) ) as tpl_raw_close_ws_first
+  tpl_raw_keyword_endraw = ( "endraw" ) as tpl_raw_close_keyword
+  tpl_raw_keyword_endverbatim = ( "endverbatim" ) as tpl_raw_close_keyword
+  tpl_raw_close_ws_b = ( *( tpl_ws_char ) ) as tpl_raw_close_ws_second
+  tpl_raw_close_preproc_end = ( [ "-" ] "%}" ) as tpl_raw_close_preproc_end
+
+  tpl_raw_open_raw = tpl_raw_open_preproc_start tpl_raw_open_ws_a tpl_raw_keyword_raw tpl_raw_open_ws_b tpl_raw_open_preproc_end
+  tpl_raw_open_verbatim = tpl_raw_open_preproc_start tpl_raw_open_ws_a tpl_raw_keyword_verbatim tpl_raw_open_ws_b tpl_raw_open_preproc_end
+  tpl_raw_close_raw = tpl_raw_close_preproc_start tpl_raw_close_ws_a tpl_raw_keyword_endraw tpl_raw_close_ws_b tpl_raw_close_preproc_end
+  tpl_raw_close_verbatim = tpl_raw_close_preproc_start tpl_raw_close_ws_a tpl_raw_keyword_endverbatim tpl_raw_close_ws_b tpl_raw_close_preproc_end
+
+  tpl_raw_text_run = ( 1*( !"{" ANY ) ) as tpl_raw_text
+  tpl_raw_brace_raw = !( tpl_raw_close_raw ) ( "{" ) as tpl_raw_brace
+  tpl_raw_brace_verbatim = !( tpl_raw_close_verbatim ) ( "{" ) as tpl_raw_brace
+  tpl_raw_body_raw = *( tpl_raw_text_run / tpl_raw_brace_raw ) [ tpl_raw_close_raw ]
+  tpl_raw_body_verbatim = *( tpl_raw_text_run / tpl_raw_brace_verbatim ) [ tpl_raw_close_verbatim ]
+  tpl_raw_construct = ( tpl_raw_open_raw tpl_raw_body_raw ) / ( tpl_raw_open_verbatim tpl_raw_body_verbatim )
+
+  # ---- Statement state (:statement) ----
+  tpl_stmt_open = ( "{%" ) as tpl_stmt_open_preproc
+  tpl_stmt_close = ( "%}" ) as tpl_stmt_close_preproc
+  tpl_stmt_keyword_core = ( ( "a" ( "utoescape" / "s" ) ) / ( "b" "lock" ) / ( "d" "o" ) / ( "e" ( "ndautoescape" / "ndspaceless" / "ndsandbox" / "ndfilter" / "ndblock" / "ndembed" / "ndmacro" / "xtends" / "ndfor" / "ndset" / "mbed" / "ndif" / "lse" / "nds" ) ) / ( "f" ( "ilter" / "lush" / "rom" / "or" ) ) / ( "i" ( "nclude" / "mport" / "f" ) ) / ( "m" "acro" ) / ( "s" ( "paceless" / "andbox" / "tarts" / "et" ) ) / ( "u" "se" ) / ( "w" ( "ithout" / "ith" ) ) )
+  tpl_stmt_keyword = ( tpl_stmt_keyword_core !( %x30-39 / %x41-5A / %x5F / %x61-7A / "." ) ) as tpl_stmt_keyword
+  tpl_stmt_pseudo_core = ( ( "f" "alse" ) / ( "n" "one" ) / ( "t" "rue" ) )
+  tpl_stmt_pseudo = ( tpl_stmt_pseudo_core !( %x30-39 / %x41-5A / %x5F / %x61-7A / "." ) ) as tpl_stmt_pseudo
+  tpl_stmt_word_operator_core = ( ( "a" "nd" ) / ( "i" ( "n" / "s" ) ) / ( "n" "ot" ) / ( "o" "r" ) )
+  tpl_stmt_word_operator = ( tpl_stmt_word_operator_core !( %x30-39 / %x41-5A / %x5F / %x61-7A / "." ) ) as tpl_stmt_word_operator
+  tpl_stmt_test_core = ( ( "c" "onstant" ) / ( "d" ( "ivisibleby" / "efined" ) ) / ( "e" ( "mpty" / "ven" ) ) / ( "i" "terable" ) / ( "n" "ull" ) / ( "o" "dd" ) / ( "s" "ameas" ) )
+  tpl_stmt_test = ( tpl_stmt_test_core !( %x30-39 / %x41-5A / %x5F / %x61-7A / "." ) ) as tpl_stmt_test
+
+  # ---- Shared expression/statement components ----
+  tpl_variable_word = ( 1*( tpl_word_char ) [ "." ] ) as tpl_variable
+  tpl_filter_operator = ( "|" *( tpl_ws_char ) ) as tpl_filter_operator
+  tpl_filter_function = ( 1*( tpl_word_char ) ) as tpl_filter_function
+  tpl_filter_pair = tpl_filter_operator tpl_filter_function
+  tpl_call_function = ( 1*( tpl_word_char ) ) as tpl_call_function
+  tpl_call_paren = ( "(" ) as tpl_call_paren
+  tpl_function_pair = tpl_call_function tpl_call_paren
+
+  tpl_dq_tail = ( %x22 ) / ( ( "\\" !( %x0A ) ANY ) tpl_dq_tail ) / ( ( !( %x0A / %x22 ) ANY ) tpl_dq_tail )
+  tpl_string_double = ( %x22 tpl_dq_tail ) as tpl_string_double
+  tpl_sq_tail = ( %x27 ) / ( ( "\\" !( %x0A ) ANY ) tpl_sq_tail ) / ( ( !( %x0A / %x27 ) ANY ) tpl_sq_tail )
+  tpl_string_single = ( %x27 tpl_sq_tail ) as tpl_string_single
+  tpl_number = ( 1*( %x30-39 ) &( "}" tpl_ws_char ) ) as tpl_number
+  tpl_op_arith = ( "+" / "-" / "*" / ( "/" [ "/" ] ) / "=" ) as tpl_operator
+  tpl_op_cmp = ( ( "<" [ "=" ] ) / ( ">" [ "=" ] ) / ( "=" "=" [ "=" ] ) / "!=" ) as tpl_operator
+  tpl_punct = ( "," / "[" / "]" / "(" / ")" ) as tpl_punctuation
+  tpl_literal = tpl_string_double / tpl_string_single / tpl_number / tpl_op_arith / tpl_op_cmp / tpl_punct
+
+  tpl_statement_item = tpl_stmt_keyword / tpl_stmt_pseudo / tpl_stmt_word_operator / tpl_stmt_test / tpl_variable_word / tpl_filter_pair / tpl_function_pair / tpl_literal / tpl_state_ws / tpl_error
+  tpl_statement_body = *( !( tpl_stmt_close ) tpl_statement_item ) [ tpl_stmt_close ]
+  tpl_statement_construct = tpl_stmt_open tpl_statement_body
+
+  # ---- Expression state (:expression) ----
+  tpl_expr_open = ( "{{" ) as tpl_expr_open_preproc
+  tpl_expr_close = ( "%}" / "}}" ) as tpl_expr_close_preproc
+  tpl_expression_item = tpl_variable_word / tpl_filter_pair / tpl_function_pair / tpl_literal / tpl_state_ws / tpl_error
+  tpl_expression_body = *( !( tpl_expr_close ) tpl_expression_item ) [ tpl_expr_close ]
+  tpl_expression_construct = tpl_expr_open tpl_expression_body
+
+  # ---- Root template construct dispatch ----
+  tpl_construct = ( tpl_comment_block / tpl_line_comment / tpl_raw_construct / tpl_statement_construct / tpl_expression_construct ) as tpl_construct_group
+
+  # ---- Embedded HTML parent delegation (Rouge delegates text chunks to HTML) ----
+  tpl_start = ( "{{" / "{%" / "{#" / "##" )
+
+  # ---- HTML parent lexer subset (Rouge::Lexers::HTML) ----
+  ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  word_char = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C-200D )
+  word_boundary = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C-200D )
+  hexdigit = ( %x30-39 / %x41-46 / %x61-66 )
+  digit = ( %x30-39 )
+
+  # ---- Character classes from Rouge::Lexers::HTML ----
+  tag_name_start = ( %p{L} / ":" / "_" / "-" )
+  tag_name_rest = ( word_char / %p{Cf} / ":" / "." / %x00B7 / "-" )
+  tag_name = ( tag_name_start *( tag_name_rest ) )
+
+  attr_eq_start = ( %p{L} / ":" / "_" / "[" / "]" / "(" / ")" / "*" / "." / "-" )
+  attr_eq_rest = ( word_char / %p{Cf} / ":" / "." / %x00B7 / "[" / "]" / "(" / ")" / "*" / "-" )
+  attr_eq = ( attr_eq_start *( attr_eq_rest ) *( ws ) "=" *( ws ) ) as attr_name
+
+  attr_bare_start = ( %p{L} / ":" / "_" / "*" / "#" / "-" )
+  attr_bare_rest = ( word_char / %p{Cf} / ":" / "." / %x00B7 / "*" / "#" / "-" )
+  attr_bare = ( attr_bare_start *( attr_bare_rest ) ) as attr_name_bare
+
+  attr_value_dq = ( attr_dq_open *( tpl_construct / attr_dq_text ) [ attr_dq_close ] ) as attr_dq_group
+  attr_dq_open = ( %x22 ) as attr_value_dq_open
+  attr_dq_close = ( %x22 ) as attr_value_dq_close
+  attr_dq_text = ( 1*( !( %x22 / "{{" / "{%" / "{#" / "##" ) ANY ) ) as attr_dq_text_tok
+  attr_value_sq = ( attr_sq_open *( tpl_construct / attr_sq_text ) [ attr_sq_close ] ) as attr_sq_group
+  attr_sq_open = ( %x27 ) as attr_value_sq_open
+  attr_sq_close = ( %x27 ) as attr_value_sq_close
+  attr_sq_text = ( 1*( !( %x27 / "{{" / "{%" / "{#" / "##" ) ANY ) ) as attr_sq_text_tok
+  attr_value_unquoted = ( 1*( !( ws / ">" / "{{" / "{%" / "{#" / "##" ) ANY ) ) as attr_value_unquoted
+  attr_value = ( attr_value_dq / attr_value_sq / attr_value_unquoted )
+  tag_attribute = attr_eq [ attr_value ]
+
+  tag_ws = ( 1*( ws ) ) as tag_ws
+  tag_end = ( [ "/" ] *( ws ) ">" ) as tag_end
+  tag_pre_invalid = ( !( tag_end ) ANY ) as tag_invalid
+  tag_pre_item = ( tpl_construct / tag_ws / tag_attribute / attr_bare / tag_pre_invalid )
+  tag_body = *( tag_pre_item ) [ tag_end ]
+
+  tag_start_ws = ( 1*( ws ) ) as tag_start_ws
+  open_mark = ( "<" ) as open_mark
+  open_name = ( tag_name ) as tag_name_tok
+  open_tag = open_mark [ tag_start_ws ] [ open_name ] tag_body
+
+  close_open = ( "</" ) as close_open
+  close_ws = ( 1*( ws ) ) as close_ws_tok
+  close_name = ( tag_name ) as close_name_tok
+  close_junk_pre = ( !( ws / ">" / tag_name_start ) ANY ) as close_junk_pre
+  close_pre_loop = *( tpl_construct / close_ws / close_junk_pre )
+  close_junk_post = ( !( ws / ">" ) ANY ) as close_junk_post
+  close_post_loop = *( tpl_construct / close_ws / close_junk_post )
+  close_end = ( ">" ) as close_end_tag
+  close_tag = close_open close_pre_loop [ close_name close_post_loop ] [ close_end ]
+
+  # ---- Root-level text / markup tokens ----
+  html_text = ( 1*( !( "<" / "&" / "{{" / "{%" / "{#" / "##" ) ANY ) ) as html_text
+  html_entity = ( "&" *( !( ";" / ws / "{{" / "{%" / "{#" / "##" / "\\" ) ANY ) ";" ) as html_entity
+  html_doctype = ( %i"<!doctype " *( !">" ANY ) ">" ) as html_doctype
+  html_cdata = ( "<![CDATA[" *( !"]]>" ANY ) "]]>" ) as html_cdata
+  html_comment = ( html_comment_open *( tpl_construct / html_comment_text ) [ html_comment_close ] ) as html_comment_group
+  html_comment_open = ( "<!--" ) as html_comment_open_tok
+  html_comment_text = ( 1*( !( "-->" / "{{" / "{%" / "{#" / "##" ) ANY ) ) as html_comment_text_tok
+  html_comment_close = ( "-->" ) as html_comment_close_tok
+  html_pi = ( "<?" *( !"?>" ANY ) "?>" ) as html_pi
+  html_error = ( ANY ) as html_error
+
+  # ---- script/style element boundaries ----
+  script_open_head = ( "<" *( ws ) "script" *( ws ) ) as script_open_tag
+  style_open_head = ( "<" *( ws ) "style" *( ws ) ) as style_open_tag
+  script_close_tag = ( "<" *( ws ) "/" *( ws ) "script" *( ws ) ">" ) as script_close_tag
+  style_close_tag = ( "<" *( ws ) "/" *( ws ) "style" *( ws ) ">" ) as style_close_tag
+
+  # ---- Inlined Javascript subset (HTML script_content delegation) ----
+  js_id_start = ( %p{L} / %p{Nl} / "$" / "_" )
+  js_id_cont = ( word_char )
+  js_id = ( js_id_start *( js_id_cont ) )
+  js_keyword_alt = ( "instanceof" !( js_id_cont ) / "continue" !( js_id_cont ) / "debugger" !( js_id_cont ) / "default" !( js_id_cont ) / "finally" !( js_id_cont ) / "delete" !( js_id_cont ) / "export" !( js_id_cont ) / "import" !( js_id_cont ) / "return" !( js_id_cont ) / "switch" !( js_id_cont ) / "typeof" !( js_id_cont ) / "async" !( js_id_cont ) / "await" !( js_id_cont ) / "break" !( js_id_cont ) / "catch" !( js_id_cont ) / "super" !( js_id_cont ) / "throw" !( js_id_cont ) / "while" !( js_id_cont ) / "yield" !( js_id_cont ) / "case" !( js_id_cont ) / "else" !( js_id_cont ) / "from" !( js_id_cont ) / "this" !( js_id_cont ) / "void" !( js_id_cont ) / "for" !( js_id_cont ) / "new" !( js_id_cont ) / "try" !( js_id_cont ) / "do" !( js_id_cont ) / "if" !( js_id_cont ) / "in" !( js_id_cont ) / "of" !( js_id_cont ) )
+  js_decl_alt = ( "constructor" !( js_id_cont ) / "function" !( js_id_cont ) / "extends" !( js_id_cont ) / "static" !( js_id_cont ) / "class" !( js_id_cont ) / "const" !( js_id_cont ) / "with" !( js_id_cont ) / "get" !( js_id_cont ) / "let" !( js_id_cont ) / "set" !( js_id_cont ) / "var" !( js_id_cont ) )
+  js_reserved_alt = ( "implements" !( js_id_cont ) / "interface" !( js_id_cont ) / "protected" !( js_id_cont ) / "package" !( js_id_cont ) / "private" !( js_id_cont ) / "public" !( js_id_cont ) / "enum" !( js_id_cont ) )
+  js_const_alt = ( "undefined" !( js_id_cont ) / "Infinity" !( js_id_cont ) / "false" !( js_id_cont ) / "null" !( js_id_cont ) / "true" !( js_id_cont ) / "NaN" !( js_id_cont ) )
+  js_builtin_alt = ( "Uint16ClampedArray" !( js_id_cont ) / "Uint32ClampedArray" !( js_id_cont ) / "decodeURIComponent" !( js_id_cont ) / "encodeURIComponent" !( js_id_cont ) / "Uint8ClampedArray" !( js_id_cont ) / "Float32Array" !( js_id_cont ) / "Float64Array" !( js_id_cont ) / "ArrayBuffer" !( js_id_cont ) / "Uint16Array" !( js_id_cont ) / "Uint32Array" !( js_id_cont ) / "Int16Array" !( js_id_cont ) / "Int32Array" !( js_id_cont ) / "Uint8Array" !( js_id_cont ) / "parseFloat" !( js_id_cont ) / "Int8Array" !( js_id_cont ) / "decodeURI" !( js_id_cont ) / "encodeURI" !( js_id_cont ) / "navigator" !( js_id_cont ) / "DataView" !( js_id_cont ) / "Function" !( js_id_cont ) / "Packages" !( js_id_cont ) / "document" !( js_id_cont ) / "isFinite" !( js_id_cont ) / "netscape" !( js_id_cont ) / "parseInt" !( js_id_cont ) / "Boolean" !( js_id_cont ) / "Promise" !( js_id_cont ) / "Reflect" !( js_id_cont ) / "WeakMap" !( js_id_cont ) / "WeakSet" !( js_id_cont ) / "Number" !( js_id_cont ) / "Object" !( js_id_cont ) / "RegExp" !( js_id_cont ) / "String" !( js_id_cont ) / "Symbol" !( js_id_cont ) / "global" !( js_id_cont ) / "window" !( js_id_cont ) / "Array" !( js_id_cont ) / "Error" !( js_id_cont ) / "Error" !( js_id_cont ) / "Proxy" !( js_id_cont ) / "isNaN" !( js_id_cont ) / "Date" !( js_id_cont ) / "Math" !( js_id_cont ) / "eval" !( js_id_cont ) / "self" !( js_id_cont ) / "Map" !( js_id_cont ) / "Set" !( js_id_cont ) / "sun" !( js_id_cont ) )
+
+  js_ws = ( 1*( ws ) ) as js_ws
+  js_comment_line = ( "//" *( !%x0A ANY ) ) as js_comment_line
+  js_comment_block = ( "/*" *( !"*/" ANY ) [ "*/" ] ) as js_comment_block
+  js_comment_html = ( "<!--" ) as js_comment_html
+
+  js_paren_lookahead = &( "(" *( !")" ANY ) ")" )
+  js_call_keyword = ( ( js_keyword_alt ) !( js_id_cont ) *( %x20 / %x09 ) ) &( js_paren_lookahead )
+  js_call_keyword_tok = ( js_call_keyword ) as js_call_keyword_tok
+  js_call_function = ( [ "#" ] js_id *( %x20 / %x09 ) ) &( js_paren_lookahead )
+  js_call_function_tok = ( js_call_function ) as js_call_function_tok
+
+  js_keyword_tok = ( ( js_keyword_alt ) !( js_id_cont ) ) as js_keyword_tok
+  js_decl_tok = ( ( js_decl_alt ) !( js_id_cont ) ) as js_decl_tok
+  js_reserved_tok = ( ( js_reserved_alt ) !( js_id_cont ) ) as js_reserved_tok
+  js_const_tok = ( ( js_const_alt ) !( js_id_cont ) ) as js_const_tok
+  js_builtin_tok = ( ( js_builtin_alt ) !( js_id_cont ) ) as js_builtin_tok
+  js_ident = ( js_id ) as js_ident
+
+  js_operator_multi = ( "++" / "--" / "~" / "??=" / "??" / "&&" / "||" / ( %x5C &( %x0A ) ) / "<<" / ">>>" / ">>" / "===" / "!==" ) as js_operator
+  js_operator_single = ( ( "-" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" / "!" / "=" ) [ "=" ] ) as js_operator_single
+  js_punct = ( "?." / "(" / "[" / "," / ")" / "]" / "." / ";" / "{" / "}" / "?" / ":" ) as js_punct
+  js_dq_open = ( %x22 ) as js_dq_open
+  js_dq_close = ( %x22 ) as js_dq_close
+  js_dq_escape = ( %x5C [ ( %x5C / "n" / "r" / "t" / %x22 ) ] ) as js_dq_escape
+  js_dq_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as js_dq_text
+  js_dq_string = js_dq_open *( js_dq_escape / js_dq_text ) [ js_dq_close ]
+  js_sq_open = ( %x27 ) as js_sq_open
+  js_sq_close = ( %x27 ) as js_sq_close
+  js_sq_escape = ( %x5C [ ( %x5C / "n" / "r" / "t" / %x27 ) ] ) as js_sq_escape
+  js_sq_text = ( 1*( !( %x5C / %x27 ) ANY ) ) as js_sq_text
+  js_sq_string = js_sq_open *( js_sq_escape / js_sq_text ) [ js_sq_close ]
+
+  js_float = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] [ ( "f" / "d" ) ] ) as js_float
+  js_hex = ( "0" ( "x" / "X" ) 1*( hexdigit ) ) as js_hex
+  js_oct = ( "0" ( "o" / "O" ) ( %x30-37 ) *( %x30-37 / "_" ) ) as js_oct
+  js_bin = ( "0" ( "b" / "B" ) ( "0" / "1" ) *( "0" / "1" / "_" ) ) as js_bin
+  js_integer = ( 1*( digit ) ) as js_integer
+
+  js_error = ( ANY ) as js_error
+
+  script_token = {
+      js_ws
+    / js_comment_line
+    / js_comment_block
+    / js_operator_multi
+    / js_operator_single
+    / js_punct
+    / js_call_keyword_tok
+    / js_call_function_tok
+    / js_keyword_tok
+    / js_decl_tok
+    / js_reserved_tok
+    / js_const_tok
+    / js_builtin_tok
+    / js_ident
+    / js_float
+    / js_hex
+    / js_oct
+    / js_bin
+    / js_integer
+    / js_dq_string
+    / js_sq_string
+    / js_error
+  }
+  script_item = !( script_close_tag ) script_token
+  script_content = *( tpl_construct / script_item ) [ script_close_tag ]
+  script_element = script_open_head tag_body script_content
+
+  # ---- Inlined CSS subset (HTML style_content delegation) ----
+  css_ident = ( ( %p{L} / "_" / "-" ) *( word_char / "-" ) )
+  css_ws = ( 1*( ws ) ) as css_ws
+  css_comment = ( "/*" *( !"*/" ANY ) "*/" ) as css_comment
+  css_error = ( ANY ) as css_error
+
+  css_block_open = ( "{" ) as css_block_open
+  css_block_close = ( "}" ) as css_block_close
+  css_semicolon = ( ";" ) as css_semicolon
+  css_prop_colon = ( ":" ) as css_prop_colon
+  css_prop_ws = ( 1*( ws ) ) as css_prop_ws
+
+  css_prop_label_core = ( ( "scroll-padding-inline-start" / "border-bottom-right-radius" / "drop-initial-before-adjust" / "scroll-margin-inline-start" / "scroll-padding-block-start" / "transition-timing-function" / "animation-iteration-count" / "animation-timing-function" / "border-bottom-left-radius" / "drop-initial-after-adjust" / "drop-initial-before-align" / "scroll-margin-block-start" / "scroll-padding-inline-end" / "drop-initial-after-align" / "scroll-margin-inline-end" / "scroll-padding-block-end" / "border-top-right-radius" / "font-variant-alternates" / "font-variant-east-asian" / "scroll-margin-block-end" / "text-combine-horizontal" / "text-underline-position" / "border-top-left-radius" / "font-language-override" / "font-variant-ligatures" / "line-stacking-strategy" / "text-emphasis-position" / "animation-composition" / "background-attachment" / "background-blend-mode" / "font-feature-settings" / "font-variant-position" / "grid-template-columns" / "scroll-padding-bottom" / "scroll-padding-inline" / "shape-image-threshold" / "text-decoration-color" / "text-decoration-style" / "animation-play-state" / "box-decoration-break" / "font-variant-numeric" / "scroll-margin-bottom" / "scroll-margin-inline" / "scroll-padding-block" / "scroll-padding-right" / "text-decoration-line" / "text-decoration-skip" / "animation-direction" / "animation-fill-mode" / "backface-visibility" / "background-position" / "border-bottom-color" / "border-bottom-style" / "border-bottom-width" / "border-image-outset" / "border-image-repeat" / "border-image-source" / "grid-template-areas" / "hanging-punctuation" / "hyphenate-character" / "line-stacking-shift" / "list-style-position" / "scroll-margin-block" / "scroll-margin-right" / "scroll-padding-left" / "text-emphasis-color" / "text-emphasis-style" / "text-space-collapse" / "transition-duration" / "transition-property" / "alignment-baseline" / "animation-duration" / "border-image-slice" / "border-image-width" / "border-right-color" / "border-right-style" / "border-right-width" / "drop-initial-value" / "grid-template-rows" / "hyphenate-resource" / "line-stacking-ruby" / "marquee-play-count" / "perspective-origin" / "presentation-level" / "scroll-margin-left" / "scroll-padding-top" / "background-origin" / "background-repeat" / "border-left-color" / "border-left-style" / "border-left-width" / "box-ordinal-group" / "column-rule-color" / "column-rule-style" / "column-rule-width" / "counter-increment" / "dominant-baseline" / "drop-initial-size" / "font-variant-caps" / "grid-auto-columns" / "grid-column-start" / "image-orientation" / "marquee-direction" / "page-break-before" / "page-break-inside" / "scroll-margin-top" / "scroll-snap-align" / "speak-punctuation" / "voice-pitch-range" / "additive-symbols" / "alignment-adjust" / "background-color" / "background-image" / "border-top-color" / "border-top-style" / "border-top-width" / "font-size-adjust" / "hyphenate-before" / "image-resolution" / "inline-box-align" / "list-style-image" / "page-break-after" / "punctuation-trim" / "rendering-intent" / "scroll-snap-stop" / "scroll-snap-type" / "text-orientation" / "transform-origin" / "transition-delay" / "animation-delay" / "background-clip" / "background-size" / "bookmark-target" / "border-collapse" / "grid-column-end" / "hyphenate-after" / "hyphenate-lines" / "image-rendering" / "justify-content" / "list-style-type" / "object-position" / "offset-distance" / "offset-position" / "scroll-behavior" / "shape-rendering" / "target-position" / "text-align-last" / "text-decoration" / "transform-style" / "animation-name" / "baseline-shift" / "bookmark-label" / "bookmark-level" / "bookmark-state" / "border-spacing" / "box-flex-group" / "container-name" / "container-type" / "flex-direction" / "font-synthesis" / "grid-auto-flow" / "grid-auto-rows" / "grid-row-start" / "letter-spacing" / "mask-composite" / "mix-blend-mode" / "outline-offset" / "overflow-style" / "padding-bottom" / "pointer-events" / "rotation-point" / "scroll-padding" / "text-rendering" / "text-transform" / "vertical-align" / "voice-duration" / "align-content" / "border-bottom" / "border-radius" / "box-direction" / "color-profile" / "counter-reset" / "grid-template" / "initial-value" / "justify-items" / "line-stacking" / "margin-bottom" / "marker-offset" / "marquee-speed" / "marquee-style" / "mask-position" / "offset-anchor" / "offset-rotate" / "outline-color" / "outline-style" / "outline-width" / "overflow-wrap" / "padding-right" / "place-content" / "ruby-overhang" / "ruby-position" / "scroll-margin" / "shape-outside" / "speak-numeral" / "text-emphasis" / "text-overflow" / "voice-balance" / "anchor-point" / "aspect-ratio" / "border-color" / "border-image" / "border-right" / "border-style" / "border-width" / "break-before" / "break-inside" / "caption-side" / "column-count" / "column-width" / "fit-position" / "float-offset" / "font-display" / "font-kerning" / "font-stretch" / "font-variant" / "grid-row-end" / "justify-self" / "margin-right" / "marquee-loop" / "padding-left" / "pause-before" / "shape-margin" / "speak-header" / "table-layout" / "text-justify" / "text-outline" / "unicode-bidi" / "voice-family" / "voice-stress" / "voice-volume" / "word-spacing" / "writing-mode" / "align-items" / "border-left" / "break-after" / "column-fill" / "column-rule" / "column-span" / "counter-set" / "empty-cells" / "flex-shrink" / "font-family" / "font-weight" / "grid-column" / "line-height" / "margin-left" / "mark-before" / "mask-origin" / "mask-repeat" / "offset-path" / "padding-top" / "page-policy" / "pause-after" / "perspective" / "pitch-range" / "place-items" / "play-during" / "rest-before" / "speech-rate" / "target-name" / "text-height" / "text-indent" / "text-shadow" / "voice-pitch" / "voice-range" / "white-space" / "align-self" / "appearance" / "background" / "border-top" / "box-orient" / "box-shadow" / "box-sizing" / "column-gap" / "cue-before" / "flex-basis" / "font-style" / "line-break" / "list-style" / "margin-top" / "mark-after" / "mask-image" / "max-height" / "min-height" / "object-fit" / "overflow-x" / "overflow-y" / "place-self" / "rest-after" / "ruby-align" / "string-set" / "target-new" / "text-align" / "transition" / "visibility" / "voice-rate" / "word-break" / "animation" / "box-align" / "box-lines" / "clip-path" / "clip-rule" / "container" / "cue-after" / "direction" / "elevation" / "flex-flow" / "flex-grow" / "flex-wrap" / "font-size" / "grid-area" / "isolation" / "mask-clip" / "mask-mode" / "mask-size" / "mask-type" / "max-width" / "min-width" / "nav-index" / "nav-right" / "ruby-span" / "text-wrap" / "transform" / "translate" / "word-wrap" / "box-flex" / "box-pack" / "fallback" / "grid-row" / "ime-mode" / "inherits" / "nav-down" / "nav-left" / "negative" / "overflow" / "phonemes" / "position" / "richness" / "rotation" / "speak-as" / "tab-size" / "azimuth" / "binding" / "columns" / "content" / "display" / "hyphens" / "move-to" / "opacity" / "orphans" / "outline" / "padding" / "row-gap" / "symbols" / "z-index" / "border" / "bottom" / "cursor" / "filter" / "height" / "margin" / "nav-up" / "offset" / "prefix" / "quotes" / "resize" / "rotate" / "stress" / "suffix" / "syntax" / "system" / "target" / "volume" / "widows" / "bleed" / "clear" / "color" / "float" / "inset" / "marks" / "order" / "pause" / "pitch" / "range" / "right" / "scale" / "speak" / "width" / "clip" / "crop" / "flex" / "font" / "icon" / "left" / "mark" / "mask" / "page" / "rest" / "size" / "all" / "cue" / "fit" / "gap" / "pad" / "src" / "top" ) / ( ( "-webkit-" / "-khtml-" / "prince-" / "-atsc-" / "-moz-" / "-rim-" / "-wap-" / "-ah-" / "-hp-" / "-ms-" / "-ro-" / "-tc-" / "-xv-" / "mso-" / "-o-" ) *( word_char / "-" ) ) )
+  css_prop_label = ( css_prop_label_core !( word_char / "-" ) ) as css_prop_label
+  css_prop_property = ( css_ident ) as css_prop_property
+  css_prop_named = ( css_prop_label / css_prop_property )
+  css_prop_head = css_prop_named [ css_prop_ws ] css_prop_colon
+
+  css_value_punct = ( "[" / "]" / "(" / ")" / ":" / "." / "," ) as css_value_punct
+  css_value_operator = ( "*" / "+" / "/" / "-" ) as css_value_operator
+  css_important = ( "!" *( ws ) "important" !( word_boundary ) ) as css_important
+  css_hex_color = ( "#" 3*8( hexdigit ) ) as css_hex_color
+  css_unit = ( "dpcm" / "dppx" / "grad" / "turn" / "vmax" / "vmin" / "deg" / "dpi" / "kHz" / "rad" / "rem" / "Hz" / "ch" / "cm" / "em" / "ex" / "fr" / "in" / "mm" / "ms" / "pc" / "pt" / "px" / "vh" / "vw" / "Q" / "s" )
+  css_number = ( [ "-" ] ( ( 1*( digit ) [ "." 1*( digit ) ] ) / ( "." 1*( digit ) ) ) [ "%" / ( css_unit !( word_boundary ) ) ] ) as css_number
+  css_dq_string = ( %x22 *( ( "\\" ANY ) / !( %x22 ) ANY ) %x22 ) as css_dq_string
+  css_sq_string = ( %x27 *( ( "\\" ANY ) / !( %x27 ) ANY ) %x27 ) as css_sq_string
+  css_bool = ( %i"true" / %i"false" ) as css_bool
+  css_custom_prop = ( "--" css_ident ) as css_custom_prop
+  css_url_kw = ( "url" [ "-prefix" ] ) as css_url_kw
+  css_url_open = ( "(" ) as css_url_open
+  css_url_body = ( *( !( ")" / %x0A ) ANY ) ) as css_url_body
+  css_url_close = ( ")" ) as css_url_close
+  css_url = css_url_kw css_url_open css_url_body css_url_close
+
+  css_color_alt = ( %i"lightgoldenrodyellow" !( word_char / "-" ) / %i"mediumspringgreen" !( word_char / "-" ) / %i"mediumaquamarine" !( word_char / "-" ) / %i"mediumslateblue" !( word_char / "-" ) / %i"mediumturquoise" !( word_char / "-" ) / %i"mediumvioletred" !( word_char / "-" ) / %i"blanchedalmond" !( word_char / "-" ) / %i"cornflowerblue" !( word_char / "-" ) / %i"darkolivegreen" !( word_char / "-" ) / %i"lightslategray" !( word_char / "-" ) / %i"lightsteelblue" !( word_char / "-" ) / %i"mediumseagreen" !( word_char / "-" ) / %i"darkgoldenrod" !( word_char / "-" ) / %i"darkslateblue" !( word_char / "-" ) / %i"darkslategray" !( word_char / "-" ) / %i"darkturquoise" !( word_char / "-" ) / %i"lavenderblush" !( word_char / "-" ) / %i"lightseagreen" !( word_char / "-" ) / %i"palegoldenrod" !( word_char / "-" ) / %i"paleturquoise" !( word_char / "-" ) / %i"palevioletred" !( word_char / "-" ) / %i"rebeccapurple" !( word_char / "-" ) / %i"antiquewhite" !( word_char / "-" ) / %i"darkseagreen" !( word_char / "-" ) / %i"lemonchiffon" !( word_char / "-" ) / %i"lightskyblue" !( word_char / "-" ) / %i"mediumorchid" !( word_char / "-" ) / %i"mediumpurple" !( word_char / "-" ) / %i"midnightblue" !( word_char / "-" ) / %i"darkmagenta" !( word_char / "-" ) / %i"deepskyblue" !( word_char / "-" ) / %i"floralwhite" !( word_char / "-" ) / %i"forestgreen" !( word_char / "-" ) / %i"greenyellow" !( word_char / "-" ) / %i"lightsalmon" !( word_char / "-" ) / %i"lightyellow" !( word_char / "-" ) / %i"navajowhite" !( word_char / "-" ) / %i"saddlebrown" !( word_char / "-" ) / %i"springgreen" !( word_char / "-" ) / %i"yellowgreen" !( word_char / "-" ) / %i"aquamarine" !( word_char / "-" ) / %i"blueviolet" !( word_char / "-" ) / %i"chartreuse" !( word_char / "-" ) / %i"darkorange" !( word_char / "-" ) / %i"darkorchid" !( word_char / "-" ) / %i"darksalmon" !( word_char / "-" ) / %i"darkviolet" !( word_char / "-" ) / %i"dodgerblue" !( word_char / "-" ) / %i"ghostwhite" !( word_char / "-" ) / %i"lightcoral" !( word_char / "-" ) / %i"lightgreen" !( word_char / "-" ) / %i"mediumblue" !( word_char / "-" ) / %i"papayawhip" !( word_char / "-" ) / %i"powderblue" !( word_char / "-" ) / %i"sandybrown" !( word_char / "-" ) / %i"whitesmoke" !( word_char / "-" ) / %i"aliceblue" !( word_char / "-" ) / %i"burlywood" !( word_char / "-" ) / %i"cadetblue" !( word_char / "-" ) / %i"chocolate" !( word_char / "-" ) / %i"darkgreen" !( word_char / "-" ) / %i"darkkhaki" !( word_char / "-" ) / %i"firebrick" !( word_char / "-" ) / %i"gainsboro" !( word_char / "-" ) / %i"goldenrod" !( word_char / "-" ) / %i"indianred" !( word_char / "-" ) / %i"lawngreen" !( word_char / "-" ) / %i"lightblue" !( word_char / "-" ) / %i"lightcyan" !( word_char / "-" ) / %i"lightgrey" !( word_char / "-" ) / %i"lightpink" !( word_char / "-" ) / %i"limegreen" !( word_char / "-" ) / %i"mintcream" !( word_char / "-" ) / %i"mistyrose" !( word_char / "-" ) / %i"olivedrab" !( word_char / "-" ) / %i"orangered" !( word_char / "-" ) / %i"palegreen" !( word_char / "-" ) / %i"peachpuff" !( word_char / "-" ) / %i"rosybrown" !( word_char / "-" ) / %i"royalblue" !( word_char / "-" ) / %i"slateblue" !( word_char / "-" ) / %i"slategray" !( word_char / "-" ) / %i"steelblue" !( word_char / "-" ) / %i"turquoise" !( word_char / "-" ) / %i"cornsilk" !( word_char / "-" ) / %i"darkblue" !( word_char / "-" ) / %i"darkcyan" !( word_char / "-" ) / %i"darkgray" !( word_char / "-" ) / %i"deeppink" !( word_char / "-" ) / %i"honeydew" !( word_char / "-" ) / %i"lavender" !( word_char / "-" ) / %i"moccasin" !( word_char / "-" ) / %i"seagreen" !( word_char / "-" ) / %i"seashell" !( word_char / "-" ) / %i"crimson" !( word_char / "-" ) / %i"darkred" !( word_char / "-" ) / %i"dimgray" !( word_char / "-" ) / %i"fuchsia" !( word_char / "-" ) / %i"hotpink" !( word_char / "-" ) / %i"magenta" !( word_char / "-" ) / %i"oldlace" !( word_char / "-" ) / %i"skyblue" !( word_char / "-" ) / %i"thistle" !( word_char / "-" ) / %i"bisque" !( word_char / "-" ) / %i"indigo" !( word_char / "-" ) / %i"maroon" !( word_char / "-" ) / %i"orange" !( word_char / "-" ) / %i"orchid" !( word_char / "-" ) / %i"purple" !( word_char / "-" ) / %i"salmon" !( word_char / "-" ) / %i"sienna" !( word_char / "-" ) / %i"silver" !( word_char / "-" ) / %i"tomato" !( word_char / "-" ) / %i"violet" !( word_char / "-" ) / %i"yellow" !( word_char / "-" ) / %i"azure" !( word_char / "-" ) / %i"beige" !( word_char / "-" ) / %i"black" !( word_char / "-" ) / %i"brown" !( word_char / "-" ) / %i"coral" !( word_char / "-" ) / %i"green" !( word_char / "-" ) / %i"ivory" !( word_char / "-" ) / %i"khaki" !( word_char / "-" ) / %i"linen" !( word_char / "-" ) / %i"olive" !( word_char / "-" ) / %i"wheat" !( word_char / "-" ) / %i"white" !( word_char / "-" ) / %i"aqua" !( word_char / "-" ) / %i"blue" !( word_char / "-" ) / %i"cyan" !( word_char / "-" ) / %i"gold" !( word_char / "-" ) / %i"gray" !( word_char / "-" ) / %i"lime" !( word_char / "-" ) / %i"navy" !( word_char / "-" ) / %i"peru" !( word_char / "-" ) / %i"pink" !( word_char / "-" ) / %i"plum" !( word_char / "-" ) / %i"snow" !( word_char / "-" ) / %i"teal" !( word_char / "-" ) / %i"red" !( word_char / "-" ) / %i"tan" !( word_char / "-" ) )
+  css_builtin_alt = ( %i"decimal-leading-zero" !( word_char / "-" ) / %i"table-column-group" !( word_char / "-" ) / %i"table-footer-group" !( word_char / "-" ) / %i"table-header-group" !( word_char / "-" ) / %i"alternate-reverse" !( word_char / "-" ) / %i"cjk-ideographic" !( word_char / "-" ) / %i"extra-condensed" !( word_char / "-" ) / %i"farthest-corner" !( word_char / "-" ) / %i"table-row-group" !( word_char / "-" ) / %i"ultra-condensed" !( word_char / "-" ) / %i"closest-corner" !( word_char / "-" ) / %i"column-reverse" !( word_char / "-" ) / %i"extra-expanded" !( word_char / "-" ) / %i"hiragana-iroha" !( word_char / "-" ) / %i"katakana-iroha" !( word_char / "-" ) / %i"no-close-quote" !( word_char / "-" ) / %i"semi-condensed" !( word_char / "-" ) / %i"ultra-expanded" !( word_char / "-" ) / %i"bidi-override" !( word_char / "-" ) / %i"farthest-side" !( word_char / "-" ) / %i"no-open-quote" !( word_char / "-" ) / %i"semi-expanded" !( word_char / "-" ) / %i"small-caption" !( word_char / "-" ) / %i"space-between" !( word_char / "-" ) / %i"table-caption" !( word_char / "-" ) / %i"break-spaces" !( word_char / "-" ) / %i"center-right" !( word_char / "-" ) / %i"closest-side" !( word_char / "-" ) / %i"inline-block" !( word_char / "-" ) / %i"inline-table" !( word_char / "-" ) / %i"line-through" !( word_char / "-" ) / %i"match-source" !( word_char / "-" ) / %i"space-around" !( word_char / "-" ) / %i"space-evenly" !( word_char / "-" ) / %i"table-column" !( word_char / "-" ) / %i"wrap-reverse" !( word_char / "-" ) / %i"center-left" !( word_char / "-" ) / %i"close-quote" !( word_char / "-" ) / %i"color-dodge" !( word_char / "-" ) / %i"content-box" !( word_char / "-" ) / %i"ease-in-out" !( word_char / "-" ) / %i"inline-flex" !( word_char / "-" ) / %i"inline-grid" !( word_char / "-" ) / %i"inline-size" !( word_char / "-" ) / %i"lower-alpha" !( word_char / "-" ) / %i"lower-greek" !( word_char / "-" ) / %i"lower-roman" !( word_char / "-" ) / %i"message-box" !( word_char / "-" ) / %i"preserve-3d" !( word_char / "-" ) / %i"row-reverse" !( word_char / "-" ) / %i"text-bottom" !( word_char / "-" ) / %i"transparent" !( word_char / "-" ) / %i"upper-alpha" !( word_char / "-" ) / %i"upper-latin" !( word_char / "-" ) / %i"upper-roman" !( word_char / "-" ) / %i"accumulate" !( word_char / "-" ) / %i"alphabetic" !( word_char / "-" ) / %i"border-box" !( word_char / "-" ) / %i"capitalize" !( word_char / "-" ) / %i"color-burn" !( word_char / "-" ) / %i"continuous" !( word_char / "-" ) / %i"difference" !( word_char / "-" ) / %i"flex-start" !( word_char / "-" ) / %i"hard-light" !( word_char / "-" ) / %i"horizontal" !( word_char / "-" ) / %i"luminosity" !( word_char / "-" ) / %i"open-quote" !( word_char / "-" ) / %i"right-side" !( word_char / "-" ) / %i"rightwards" !( word_char / "-" ) / %i"sans-serif" !( word_char / "-" ) / %i"saturation" !( word_char / "-" ) / %i"scale-down" !( word_char / "-" ) / %i"small-caps" !( word_char / "-" ) / %i"soft-light" !( word_char / "-" ) / %i"status-bar" !( word_char / "-" ) / %i"table-cell" !( word_char / "-" ) / %i"alternate" !( word_char / "-" ) / %i"auto-fill" !( word_char / "-" ) / %i"backwards" !( word_char / "-" ) / %i"condensed" !( word_char / "-" ) / %i"crosshair" !( word_char / "-" ) / %i"exclusion" !( word_char / "-" ) / %i"far-right" !( word_char / "-" ) / %i"intersect" !( word_char / "-" ) / %i"landscape" !( word_char / "-" ) / %i"left-side" !( word_char / "-" ) / %i"leftwards" !( word_char / "-" ) / %i"list-item" !( word_char / "-" ) / %i"lowercase" !( word_char / "-" ) / %i"luminance" !( word_char / "-" ) / %i"mandatory" !( word_char / "-" ) / %i"monospace" !( word_char / "-" ) / %i"ne-resize" !( word_char / "-" ) / %i"no-repeat" !( word_char / "-" ) / %i"nw-resize" !( word_char / "-" ) / %i"proximity" !( word_char / "-" ) / %i"se-resize" !( word_char / "-" ) / %i"spell-out" !( word_char / "-" ) / %i"sw-resize" !( word_char / "-" ) / %i"table-row" !( word_char / "-" ) / %i"underline" !( word_char / "-" ) / %i"uppercase" !( word_char / "-" ) / %i"absolute" !( word_char / "-" ) / %i"additive" !( word_char / "-" ) / %i"armenian" !( word_char / "-" ) / %i"auto-fit" !( word_char / "-" ) / %i"baseline" !( word_char / "-" ) / %i"collapse" !( word_char / "-" ) / %i"e-resize" !( word_char / "-" ) / %i"ease-out" !( word_char / "-" ) / %i"expanded" !( word_char / "-" ) / %i"far-left" !( word_char / "-" ) / %i"flex-end" !( word_char / "-" ) / %i"forwards" !( word_char / "-" ) / %i"georgian" !( word_char / "-" ) / %i"hiragana" !( word_char / "-" ) / %i"infinite" !( word_char / "-" ) / %i"katakana" !( word_char / "-" ) / %i"multiply" !( word_char / "-" ) / %i"n-resize" !( word_char / "-" ) / %i"narrower" !( word_char / "-" ) / %i"overline" !( word_char / "-" ) / %i"portrait" !( word_char / "-" ) / %i"pre-line" !( word_char / "-" ) / %i"pre-wrap" !( word_char / "-" ) / %i"relative" !( word_char / "-" ) / %i"repeat-x" !( word_char / "-" ) / %i"repeat-y" !( word_char / "-" ) / %i"s-resize" !( word_char / "-" ) / %i"separate" !( word_char / "-" ) / %i"subtract" !( word_char / "-" ) / %i"symbolic" !( word_char / "-" ) / %i"text-top" !( word_char / "-" ) / %i"vertical" !( word_char / "-" ) / %i"w-resize" !( word_char / "-" ) / %i"xx-large" !( word_char / "-" ) / %i"xx-small" !( word_char / "-" ) / %i"balance" !( word_char / "-" ) / %i"contain" !( word_char / "-" ) / %i"content" !( word_char / "-" ) / %i"cursive" !( word_char / "-" ) / %i"decimal" !( word_char / "-" ) / %i"default" !( word_char / "-" ) / %i"ease-in" !( word_char / "-" ) / %i"exclude" !( word_char / "-" ) / %i"extends" !( word_char / "-" ) / %i"fantasy" !( word_char / "-" ) / %i"inherit" !( word_char / "-" ) / %i"isolate" !( word_char / "-" ) / %i"justify" !( word_char / "-" ) / %i"lighten" !( word_char / "-" ) / %i"lighter" !( word_char / "-" ) / %i"numeric" !( word_char / "-" ) / %i"oblique" !( word_char / "-" ) / %i"outside" !( word_char / "-" ) / %i"overlay" !( word_char / "-" ) / %i"pointer" !( word_char / "-" ) / %i"replace" !( word_char / "-" ) / %i"reverse" !( word_char / "-" ) / %i"running" !( word_char / "-" ) / %i"smaller" !( word_char / "-" ) / %i"stretch" !( word_char / "-" ) / %i"visible" !( word_char / "-" ) / %i"x-large" !( word_char / "-" ) / %i"x-small" !( word_char / "-" ) / %i"always" !( word_char / "-" ) / %i"behind" !( word_char / "-" ) / %i"bolder" !( word_char / "-" ) / %i"bottom" !( word_char / "-" ) / %i"center" !( word_char / "-" ) / %i"circle" !( word_char / "-" ) / %i"column" !( word_char / "-" ) / %i"cyclic" !( word_char / "-" ) / %i"darken" !( word_char / "-" ) / %i"dashed" !( word_char / "-" ) / %i"digits" !( word_char / "-" ) / %i"dotted" !( word_char / "-" ) / %i"double" !( word_char / "-" ) / %i"faster" !( word_char / "-" ) / %i"groove" !( word_char / "-" ) / %i"hebrew" !( word_char / "-" ) / %i"hidden" !( word_char / "-" ) / %i"higher" !( word_char / "-" ) / %i"inline" !( word_char / "-" ) / %i"inside" !( word_char / "-" ) / %i"italic" !( word_char / "-" ) / %i"larger" !( word_char / "-" ) / %i"linear" !( word_char / "-" ) / %i"medium" !( word_char / "-" ) / %i"middle" !( word_char / "-" ) / %i"normal" !( word_char / "-" ) / %i"nowrap" !( word_char / "-" ) / %i"outset" !( word_char / "-" ) / %i"paused" !( word_char / "-" ) / %i"screen" !( word_char / "-" ) / %i"scroll" !( word_char / "-" ) / %i"silent" !( word_char / "-" ) / %i"slower" !( word_char / "-" ) / %i"smooth" !( word_char / "-" ) / %i"square" !( word_char / "-" ) / %i"static" !( word_char / "-" ) / %i"sticky" !( word_char / "-" ) / %i"x-fast" !( word_char / "-" ) / %i"x-high" !( word_char / "-" ) / %i"x-loud" !( word_char / "-" ) / %i"x-soft" !( word_char / "-" ) / %i"above" !( word_char / "-" ) / %i"alpha" !( word_char / "-" ) / %i"aural" !( word_char / "-" ) / %i"avoid" !( word_char / "-" ) / %i"below" !( word_char / "-" ) / %i"blink" !( word_char / "-" ) / %i"block" !( word_char / "-" ) / %i"color" !( word_char / "-" ) / %i"cover" !( word_char / "-" ) / %i"cross" !( word_char / "-" ) / %i"embed" !( word_char / "-" ) / %i"fixed" !( word_char / "-" ) / %i"inset" !( word_char / "-" ) / %i"large" !( word_char / "-" ) / %i"level" !( word_char / "-" ) / %i"lower" !( word_char / "-" ) / %i"ridge" !( word_char / "-" ) / %i"right" !( word_char / "-" ) / %i"serif" !( word_char / "-" ) / %i"sides" !( word_char / "-" ) / %i"solid" !( word_char / "-" ) / %i"start" !( word_char / "-" ) / %i"super" !( word_char / "-" ) / %i"table" !( word_char / "-" ) / %i"thick" !( word_char / "-" ) / %i"wider" !( word_char / "-" ) / %i"x-low" !( word_char / "-" ) / %i"auto" !( word_char / "-" ) / %i"bold" !( word_char / "-" ) / %i"both" !( word_char / "-" ) / %i"crop" !( word_char / "-" ) / %i"disc" !( word_char / "-" ) / %i"ease" !( word_char / "-" ) / %i"fast" !( word_char / "-" ) / %i"fill" !( word_char / "-" ) / %i"flat" !( word_char / "-" ) / %i"flex" !( word_char / "-" ) / %i"grid" !( word_char / "-" ) / %i"help" !( word_char / "-" ) / %i"hide" !( word_char / "-" ) / %i"high" !( word_char / "-" ) / %i"icon" !( word_char / "-" ) / %i"left" !( word_char / "-" ) / %i"loud" !( word_char / "-" ) / %i"none" !( word_char / "-" ) / %i"once" !( word_char / "-" ) / %i"show" !( word_char / "-" ) / %i"size" !( word_char / "-" ) / %i"slow" !( word_char / "-" ) / %i"soft" !( word_char / "-" ) / %i"span" !( word_char / "-" ) / %i"swap" !( word_char / "-" ) / %i"text" !( word_char / "-" ) / %i"thin" !( word_char / "-" ) / %i"wait" !( word_char / "-" ) / %i"wrap" !( word_char / "-" ) / %i"add" !( word_char / "-" ) / %i"all" !( word_char / "-" ) / %i"end" !( word_char / "-" ) / %i"hue" !( word_char / "-" ) / %i"low" !( word_char / "-" ) / %i"ltr" !( word_char / "-" ) / %i"mix" !( word_char / "-" ) / %i"pre" !( word_char / "-" ) / %i"row" !( word_char / "-" ) / %i"rtl" !( word_char / "-" ) / %i"sub" !( word_char / "-" ) / %i"top" !( word_char / "-" ) / %i"yes" !( word_char / "-" ) / %i"px" !( word_char / "-" ) / %i"x" !( word_char / "-" ) / %i"y" !( word_char / "-" ) / %i"z" !( word_char / "-" ) )
+  css_function_alt = ( %i"repeating-linear-gradient" !( word_char / "-" ) / %i"repeating-radial-gradient" !( word_char / "-" ) / %i"repeating-conic-gradient" !( word_char / "-" ) / %i"character-variant" !( word_char / "-" ) / %i"linear-gradient" !( word_char / "-" ) / %i"radial-gradient" !( word_char / "-" ) / %i"conic-gradient" !( word_char / "-" ) / %i"cubic-bezier" !( word_char / "-" ) / %i"drop-shadow" !( word_char / "-" ) / %i"fit-content" !( word_char / "-" ) / %i"perspective" !( word_char / "-" ) / %i"translate3d" !( word_char / "-" ) / %i"annotation" !( word_char / "-" ) / %i"brightness" !( word_char / "-" ) / %i"hue-rotate" !( word_char / "-" ) / %i"translatex" !( word_char / "-" ) / %i"translatey" !( word_char / "-" ) / %i"translatez" !( word_char / "-" ) / %i"color-mix" !( word_char / "-" ) / %i"grayscale" !( word_char / "-" ) / %i"image-set" !( word_char / "-" ) / %i"ornaments" !( word_char / "-" ) / %i"stylistic" !( word_char / "-" ) / %i"translate" !( word_char / "-" ) / %i"contrast" !( word_char / "-" ) / %i"counters" !( word_char / "-" ) / %i"matrix3d" !( word_char / "-" ) / %i"rotate3d" !( word_char / "-" ) / %i"saturate" !( word_char / "-" ) / %i"styleset" !( word_char / "-" ) / %i"counter" !( word_char / "-" ) / %i"ellipse" !( word_char / "-" ) / %i"opacity" !( word_char / "-" ) / %i"polygon" !( word_char / "-" ) / %i"rotatex" !( word_char / "-" ) / %i"rotatey" !( word_char / "-" ) / %i"rotatez" !( word_char / "-" ) / %i"scale3d" !( word_char / "-" ) / %i"format" !( word_char / "-" ) / %i"invert" !( word_char / "-" ) / %i"matrix" !( word_char / "-" ) / %i"minmax" !( word_char / "-" ) / %i"repeat" !( word_char / "-" ) / %i"rotate" !( word_char / "-" ) / %i"scalex" !( word_char / "-" ) / %i"scaley" !( word_char / "-" ) / %i"scalez" !( word_char / "-" ) / %i"atan2" !( word_char / "-" ) / %i"clamp" !( word_char / "-" ) / %i"hypot" !( word_char / "-" ) / %i"oklab" !( word_char / "-" ) / %i"oklch" !( word_char / "-" ) / %i"round" !( word_char / "-" ) / %i"scale" !( word_char / "-" ) / %i"sepia" !( word_char / "-" ) / %i"skewx" !( word_char / "-" ) / %i"skewy" !( word_char / "-" ) / %i"steps" !( word_char / "-" ) / %i"swash" !( word_char / "-" ) / %i"acos" !( word_char / "-" ) / %i"asin" !( word_char / "-" ) / %i"atan" !( word_char / "-" ) / %i"attr" !( word_char / "-" ) / %i"blur" !( word_char / "-" ) / %i"calc" !( word_char / "-" ) / %i"hsla" !( word_char / "-" ) / %i"path" !( word_char / "-" ) / %i"rect" !( word_char / "-" ) / %i"rgba" !( word_char / "-" ) / %i"sign" !( word_char / "-" ) / %i"sqrt" !( word_char / "-" ) / %i"xywh" !( word_char / "-" ) / %i"abs" !( word_char / "-" ) / %i"cos" !( word_char / "-" ) / %i"env" !( word_char / "-" ) / %i"exp" !( word_char / "-" ) / %i"hsl" !( word_char / "-" ) / %i"hwb" !( word_char / "-" ) / %i"lab" !( word_char / "-" ) / %i"lch" !( word_char / "-" ) / %i"log" !( word_char / "-" ) / %i"max" !( word_char / "-" ) / %i"min" !( word_char / "-" ) / %i"mod" !( word_char / "-" ) / %i"pow" !( word_char / "-" ) / %i"ray" !( word_char / "-" ) / %i"rem" !( word_char / "-" ) / %i"rgb" !( word_char / "-" ) / %i"sin" !( word_char / "-" ) / %i"url" !( word_char / "-" ) / %i"var" !( word_char / "-" ) )
+
+  css_color_tok = ( ( css_color_alt ) ) as css_color_tok
+  css_builtin_tok = ( ( css_builtin_alt ) ) as css_builtin_tok
+  css_function_tok = ( ( css_function_alt ) ) as css_function_tok
+  css_value_name = ( css_ident ) as css_value_name
+
+  css_value_token = {
+      css_ws
+    / css_comment
+    / css_important
+    / css_hex_color
+    / css_number
+    / css_value_punct
+    / css_dq_string
+    / css_sq_string
+    / css_bool
+    / css_custom_prop
+    / css_value_operator
+    / css_url
+    / css_color_tok
+    / css_builtin_tok
+    / css_function_tok
+    / css_value_name
+    / css_error
+  }
+  css_value_item = !( ";" / "}" ) css_value_token
+  css_property_decl = css_prop_head *( css_value_item ) [ css_semicolon ]
+
+  css_decorator = ( ":" [ ":" ] css_ident ) as css_decorator
+  css_class = ( "." css_ident ) as css_class
+  css_hash_function = ( "#" css_ident ) as css_hash_function
+  css_at_keyword = ( "@" css_ident ) as css_at_keyword
+  css_tag = ( css_ident ) as css_tag
+  css_operator_char = ( "~" / "^" / "*" / "!" / "%" / "&" / "[" / "]" / "(" / ")" / "<" / ">" / "|" / "+" / "=" / "@" / ":" / ";" / "," / "." / "/" / "?" / "-" )
+  css_root_operator = ( css_operator_char ) as css_root_operator
+  css_root_number = ( 1*3( digit ) "%" ) as css_root_number
+
+  css_at_comparison = ( "<=" / ">=" / "~=" / "|=" / "^=" / "$=" / "*=" / "<" / ">" / "=" ) as css_at_operator
+  css_at_stanza_lookahead = &( css_block_open *( ws ) css_ident *( ws ) ":" )
+  css_at_stanza_brace = css_at_stanza_lookahead css_block_open
+  css_at_rule_header_token = {
+      css_at_comparison
+    / css_ws
+    / css_comment
+    / css_hex_color
+    / css_number
+    / css_value_punct
+    / css_dq_string
+    / css_sq_string
+    / css_bool
+    / css_custom_prop
+    / css_value_operator
+    / css_url
+    / css_color_tok
+    / css_builtin_tok
+    / css_function_tok
+    / css_value_name
+    / css_error
+  }
+  css_at_rule_item = !( ";" / "{" ) css_at_rule_header_token
+  css_at_rule_stanza_block = css_at_stanza_brace css_stanza_seq [ css_block_close ]
+  css_at_body_seq = *( css_at_body_item )
+  css_at_body_item = !( "}" ) ( css_ws / css_comment / css_block / css_root_token )
+  css_at_rule_body_block = css_block_open css_at_body_seq [ css_block_close ]
+  css_at_rule_tail = *( css_at_rule_item ) [ css_semicolon / css_at_rule_stanza_block / css_at_rule_body_block ]
+  css_at_rule = css_at_keyword css_at_rule_tail
+
+  css_root_token = {
+      css_decorator
+    / css_class
+    / css_hash_function
+    / css_at_rule
+    / css_tag
+    / css_root_operator
+    / css_dq_string
+    / css_sq_string
+    / css_root_number
+    / css_error
+  }
+
+  css_block = css_block_open css_stanza_seq [ css_block_close ]
+  css_stanza_seq = *( css_stanza_item )
+  css_stanza_item = !( "}" ) ( css_ws / css_comment / css_property_decl / css_block / css_root_token )
+  css_root_seq = *( css_root_item )
+  css_root_item = !( style_close_tag ) ( css_ws / css_comment / css_block / css_root_token )
+  style_content = *( tpl_construct / css_root_item ) [ style_close_tag ]
+  style_element = style_open_head tag_body style_content
+
+  # ---- Template-interrupted HTML constructs (kept inline) ----
+  # Rouge's TemplateLexer delegates literal chunks to a persistent HTML parent
+  # lexer, so HTML tag/comment state carries across template delimiters. The
+  # embedded HTML delegate slices restart from the HTML root state, so the
+  # constructs that are actually interrupted by a template delimiter are
+  # parsed inline here (guarded by a lookahead probe); all other literal
+  # chunks delegate to HTML.
+  tag_no_tpl_scan = *( !( ">" / tpl_start ) ANY )
+  tpl_tag_probe = open_mark [ tag_start_ws ] open_name tag_no_tpl_scan tpl_start
+  open_tag_tpl = &( tpl_tag_probe ) open_tag
+  comment_no_tpl_scan = *( !( "-->" / tpl_start ) ANY )
+  tpl_comment_probe = html_comment_open comment_no_tpl_scan tpl_start
+  html_comment_tpl = &( tpl_comment_probe ) html_comment
+
+  # ---- Document ----
+  html_token = {
+      html_text
+    / html_entity
+    / html_doctype
+    / html_cdata
+    / html_comment
+    / html_pi
+    / script_element
+    / style_element
+    / close_tag
+    / open_tag
+    / html_error
+  }
+
+  html_region = ( 1*( !( tpl_start / open_tag_tpl / html_comment_tpl ) ANY ) ) as html_region
+  tpl_document = *( tpl_construct / open_tag_tpl / html_comment_tpl / html_region )
+
+  entry main: tpl_document
+  test main {
+    accept "{% if user %}\n<div class=\"x\">Hi {{ user.name | upper }}!</div>\n{% endif %}\n{# note #}\n{% set x = 1 %}\n"
+    accept "{ 'single' } and { \"double\" }"
+    accept "{ raw_unclosed"
+    accept ""
+  }
+}

@@ -1,0 +1,120 @@
+# Portugol grammar for Semalume.
+# Port of Pygments 2.20.0 PortugolLexer (pygments/lexers/pascal.py), which
+# delegates to DelphiLexer(portugol=True).  Only the portugol-mode branches of
+# the Delphi scanner are active: double-quoted strings, // comments,
+# Portuguese keywords/types, and the Portugol operator set.  The scanner's
+# next_token_is_function flag and block_labels set are carried in PARG state
+# slots (pt_next_fn, pt_lbl1..8).
+
+grammar Portugol version "1.0.0" edition 2 {
+  state pt_lbl1: string
+  state pt_lbl2: string
+  state pt_lbl3: string
+  state pt_lbl4: string
+  state pt_lbl5: string
+  state pt_lbl6: string
+  state pt_lbl7: string
+  state pt_lbl8: string
+  state pt_cur: string
+  state pt_next_fn: string
+
+  go = &( ANY / !( ANY ) )
+  stop = ( !( ANY ) ANY )
+
+  # ---- character classes ----
+  pt_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  pt_ws_run = ( 1*( pt_ws ) ) as pt_ws_cap
+  pt_alpha_ci = ( %x41-5A / %x61-7A / %x0130 / %x0131 / %x017F / %x212A )
+  pt_ident_start = ( pt_alpha_ci / "_" )
+  pt_ident_char = ( pt_alpha_ci / "_" / %x30-39 )
+  pt_ident_raw = ( pt_ident_start *( pt_ident_char ) )
+  pt_digit = %p{Nd}
+  pt_digit_ascii = %x30-39
+
+  # ---- state predicates / setters ----
+  pt_next_fn_ok = switch pt_next_fn { "1" -> go _ -> stop }
+  pt_set_next_fn1 = ( set pt_next_fn = "1" )
+  pt_set_next_fn0 = ( set pt_next_fn = "0" )
+  pt_labels_clear = ( set pt_lbl1 = "~~NONE~~" ) ( set pt_lbl2 = "~~NONE~~" ) ( set pt_lbl3 = "~~NONE~~" ) ( set pt_lbl4 = "~~NONE~~" ) ( set pt_lbl5 = "~~NONE~~" ) ( set pt_lbl6 = "~~NONE~~" ) ( set pt_lbl7 = "~~NONE~~" ) ( set pt_lbl8 = "~~NONE~~" )
+
+  # ---- block label slots ----
+  pt_lbl_copy1 = ( copy pt_cur -> pt_lbl1 )
+  pt_lbl_copy2 = ( copy pt_cur -> pt_lbl2 )
+  pt_lbl_copy3 = ( copy pt_cur -> pt_lbl3 )
+  pt_lbl_copy4 = ( copy pt_cur -> pt_lbl4 )
+  pt_lbl_copy5 = ( copy pt_cur -> pt_lbl5 )
+  pt_lbl_copy6 = ( copy pt_cur -> pt_lbl6 )
+  pt_lbl_copy7 = ( copy pt_cur -> pt_lbl7 )
+  pt_lbl_copy8 = ( copy pt_cur -> pt_lbl8 )
+  pt_lbl_add = switch pt_lbl1 { "~~NONE~~" -> pt_lbl_copy1 _ -> pt_lbl_try2 }
+  pt_lbl_try2 = switch pt_lbl2 { "~~NONE~~" -> pt_lbl_copy2 _ -> pt_lbl_try3 }
+  pt_lbl_try3 = switch pt_lbl3 { "~~NONE~~" -> pt_lbl_copy3 _ -> pt_lbl_try4 }
+  pt_lbl_try4 = switch pt_lbl4 { "~~NONE~~" -> pt_lbl_copy4 _ -> pt_lbl_try5 }
+  pt_lbl_try5 = switch pt_lbl5 { "~~NONE~~" -> pt_lbl_copy5 _ -> pt_lbl_try6 }
+  pt_lbl_try6 = switch pt_lbl6 { "~~NONE~~" -> pt_lbl_copy6 _ -> pt_lbl_try7 }
+  pt_lbl_try7 = switch pt_lbl7 { "~~NONE~~" -> pt_lbl_copy7 _ -> pt_lbl_try8 }
+  pt_lbl_try8 = switch pt_lbl8 { "~~NONE~~" -> pt_lbl_copy8 _ -> go }
+  pt_lbl_hit1 = &( ( state pt_lbl1 ) !( pt_ident_char ) )
+  pt_lbl_hit2 = &( ( state pt_lbl2 ) !( pt_ident_char ) )
+  pt_lbl_hit3 = &( ( state pt_lbl3 ) !( pt_ident_char ) )
+  pt_lbl_hit4 = &( ( state pt_lbl4 ) !( pt_ident_char ) )
+  pt_lbl_hit5 = &( ( state pt_lbl5 ) !( pt_ident_char ) )
+  pt_lbl_hit6 = &( ( state pt_lbl6 ) !( pt_ident_char ) )
+  pt_lbl_hit7 = &( ( state pt_lbl7 ) !( pt_ident_char ) )
+  pt_lbl_hit8 = &( ( state pt_lbl8 ) !( pt_ident_char ) )
+  pt_lbl_member = ( pt_lbl_hit1 / pt_lbl_hit2 / pt_lbl_hit3 / pt_lbl_hit4 / pt_lbl_hit5 / pt_lbl_hit6 / pt_lbl_hit7 / pt_lbl_hit8 )
+
+  # ---- comments / operators / punctuation ----
+  pt_comment_item = ( ( "//" *( !( %x0A ) ANY ) ) as pt_comment_cap )
+
+  pt_operator_item = ( ( "<-" / ">=" / "<=" / "%" / "<" / ">" / "-" / "+" / "*" / "=" / "/" / "." / ":" / "," ) as pt_operator_cap )
+  pt_punctuation_item = ( ( 1*( "(" / ")" / "[" / "]" ) ) as pt_punctuation_cap ) pt_set_next_fn0
+
+  # ---- strings ----
+  pt_string_open = ( "\"" ) as pt_string_open_cap
+  pt_string_escape = ( "''" ) as pt_string_escape_cap
+  pt_string_content = ( 1*( !( "\"" ) ANY ) ) as pt_string_content_cap
+  pt_string_close = ( "\"" ) as pt_string_close_cap
+  pt_string_construct = ( pt_string_open *( pt_string_escape / pt_string_content ) [ pt_string_close ] )
+
+  # ---- numbers ----
+  pt_int_stop = ( "e" / "E" / ( "." !( "." ) ANY ) )
+  pt_int_elem = ( pt_digit ( !( pt_int_stop ) / &( pt_digit ) ) )
+  pt_int_item = ( ( 1*( pt_int_elem ) ) as pt_int_cap )
+  pt_exp_part = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( pt_digit ) )
+  pt_float_tail = ( ( "." 1*( pt_digit ) [ pt_exp_part ] ) / pt_exp_part )
+  pt_float_item = ( ( 1*( pt_digit ) pt_float_tail ) as pt_float_cap )
+
+  # ---- identifier classification ----
+  pt_word_fnkw = ( %i"procedimento" / %i"funcao" )
+  pt_word_keyword = ( %i"fimprocedimento" / %i"fimalgoritmo" / %i"fimenquanto" / %i"cronometro" / %i"fimescolha" / %i"interrompa" / %i"verdadeiro" / %i"aleatorio" / %i"algoritmo" / %i"caracpnum" / %i"fimfuncao" / %i"fimrepita" / %i"limpatela" / %i"numpcarac" / %i"outrocaso" / %i"enquanto" / %i"escreval" / %i"grauprad" / %i"radpgrau" / %i"arquivo" / %i"escolha" / %i"escreva" / %i"fimpara" / %i"retorne" / %i"arccos" / %i"arcsen" / %i"arctan" / %i"inicio" / %i"maiusc" / %i"minusc" / %i"repita" / %i"carac" / %i"compr" / %i"copia" / %i"cotan" / %i"debug" / %i"entao" / %i"falso" / %i"fimse" / %i"passo" / %i"pausa" / %i"raizq" / %i"randi" / %i"senao" / %i"timer" / %i"vetor" / %i"caso" / %i"faca" / %i"leia" / %i"logn" / %i"para" / %i"quad" / %i"rand" / %i"abs" / %i"asc" / %i"ate" / %i"cos" / %i"div" / %i"eco" / %i"int" / %i"log" / %i"mod" / %i"nao" / %i"pos" / %i"sen" / %i"var" / %i"xou" / %i"ou" / %i"pi" / %i"se" / %i"e" )
+  pt_word_btype = ( %i"caractere" / %i"inteiro" / %i"logico" / %i"real" )
+
+  pt_ident_result = ( ( %i"result" !( pt_ident_char ) ) as pt_name_pseudo_cap )
+  pt_ident_fnkw = ( ( pt_word_fnkw !( pt_ident_char ) ) as pt_keyword_cap ) pt_set_next_fn1
+  pt_ident_keyword = ( ( pt_word_keyword !( pt_ident_char ) ) as pt_keyword_cap )
+  pt_ident_fnnext = ( pt_next_fn_ok ( ( set pt_cur = ( pt_ident_raw ) ) as pt_name_function_cap ) pt_set_next_fn0 pt_lbl_add )
+  pt_ident_blocklabel = ( pt_lbl_member ( ( pt_ident_raw ) as pt_name_label_cap ) )
+  pt_ident_btype = ( ( pt_word_btype !( pt_ident_char ) ) as pt_keyword_type_cap )
+  pt_ident_plain = ( ( pt_ident_raw ) as pt_name_cap )
+  pt_ident_item = pt_ident_result / pt_ident_fnkw / pt_ident_keyword / pt_ident_fnnext / pt_ident_blocklabel / pt_ident_btype / pt_ident_plain
+
+  # ---- error fallback ----
+  pt_error_item = ( ( ANY ) as pt_error_cap )
+
+  # ---- scanner loop ----
+  pt_item = pt_ws_run / pt_comment_item / pt_operator_item / pt_punctuation_item / pt_ident_item / pt_string_construct / pt_int_item / pt_float_item / pt_error_item
+  pt_init = pt_set_next_fn0 pt_labels_clear
+  document = pt_init *( pt_item )
+
+  entry main: document
+  test main {
+    accept "algoritmo teste\nvar x: inteiro\ninicio\n  x <- 1\n  escreva(\"Ola\")\nfimalgoritmo\n"
+    accept "funcao Foo(a: inteiro): inteiro\ninicio\n  retorne a\nfimfuncao\nFoo(1)\n"
+    accept "// comment\n{ block } (* x *) ; @ # $ '\n"
+    accept "<> <= >= <- % < > - + * = / . : ,\n"
+    accept "12.5 1..2 3e4 3.5e-2\n"
+    accept "\"a''b\" \"''x\" \"unterminated\n"
+    accept ""
+  }
+}

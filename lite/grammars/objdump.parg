@@ -1,0 +1,178 @@
+# objdump grammar for Semalume.
+# Port of Pygments 2.20.0 ObjdumpLexer (pygments/lexers/asm.py) including
+# the embedded GasLexer (pygments.lexers.asm.GasLexer) used on disassembled
+# instruction text.
+
+grammar Objdump version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  ndigit = ( %p{Nd} )
+  alpha = ( %x41-5A / %x61-7A )
+  hex_re = ( %x30-39 / %x41-5A / %x61-7A )
+  space = ( %x20 )
+  tab = ( %x09 )
+  eol = ( &( %x0A ) / !( ANY ) )
+
+  # ------------------------------------------------------------------
+  # Objdump outer lexer rules
+  # ------------------------------------------------------------------
+
+  # (.*?)(:)( +file format )(.*?)$
+  od_fmt_scan_char = ( !( ":" 1*( " " ) "file format" " " ) !( %x0A ) ANY )
+  od_fmt_prefix = ( 1*( od_fmt_scan_char ) ) as od_fmt_prefix
+  od_fmt_colon = ( ":" ) as od_fmt_colon
+  od_fmt_text = ( 1*( space ) "file format" " " ) as od_fmt_text
+  od_fmt_tail = ( 1*( !( %x0A ) ANY ) ) as od_fmt_tail
+  od_format = [ od_fmt_prefix ] od_fmt_colon od_fmt_text [ od_fmt_tail ] eol
+
+  # (Disassembly of section )(.*?)(:)$
+  od_sec_scan_char = ( !( ":" eol ) !( %x0A ) ANY )
+  od_sec_text = ( "Disassembly of section " ) as od_sec_text
+  od_sec_name = ( 1*( od_sec_scan_char ) ) as od_sec_name
+  od_sec_colon = ( ":" ) as od_sec_colon
+  od_section = od_sec_text [ od_sec_name ] od_sec_colon eol
+
+  # Function label with offset:
+  # ([0-9A-Za-z]+)( )(<)(.*?)([-+])(0[xX][A-Za-z0-9]+)(>:)$
+  od_f3_addr = ( 1*( hex_re ) ) as od_f3_addr
+  od_f3_ws = ( space ) as od_f3_ws
+  od_f3_lt = ( "<" ) as od_f3_lt
+  od_f3_suffix = ( "-" / "+" ) "0" ( "x" / "X" ) 1*( hex_re ) ">:" eol
+  od_f3_scan_char = ( !( od_f3_suffix ) !( %x0A ) ANY )
+  od_f3_name = ( 1*( od_f3_scan_char ) ) as od_f3_name
+  od_f3_sign = ( "-" / "+" ) as od_f3_sign
+  od_f3_hex = ( "0" ( "x" / "X" ) 1*( hex_re ) ) as od_f3_hex
+  od_f3_close = ( ">:" ) as od_f3_close
+  od_func_offset = od_f3_addr od_f3_ws od_f3_lt [ od_f3_name ] od_f3_sign od_f3_hex od_f3_close eol
+
+  # Function label without offset: ([0-9A-Za-z]+)( )(<)(.*?)(>:)$
+  od_f4_addr = ( 1*( hex_re ) ) as od_f4_addr
+  od_f4_ws = ( space ) as od_f4_ws
+  od_f4_lt = ( "<" ) as od_f4_lt
+  od_f4_scan_char = ( !( ">:" eol ) !( %x0A ) ANY )
+  od_f4_name = ( 1*( od_f4_scan_char ) ) as od_f4_name
+  od_f4_close = ( ">:" ) as od_f4_close
+  od_func_plain = od_f4_addr od_f4_ws od_f4_lt [ od_f4_name ] od_f4_close eol
+
+  # Shared pieces for code lines.
+  od_ws_spaces = ( 1*( space ) ) as od_ws_spaces
+  od_ws_spaces_b = ( 1*( space ) ) as od_ws_spaces_b
+  od_label = ( 1*( hex_re ) ":" ) as od_label
+  od_tab_ws = ( tab ) as od_tab_ws
+  od_opcodes = ( 1*( 2( hex_re ) space ) ) as od_opcodes
+  od_ws_tab = ( *( space ) tab ) as od_ws_tab
+  od_ascii_tail = ( 1*( !( %x0A ) ANY ) ) as od_ascii_tail
+
+  # Code line with disassembled instructions:
+  # ( *)(hex_re+:)(\t)((?:hex_re hex_re )+)( *\t)([a-zA-Z].*?)$
+  od_code_raw = [ od_ws_spaces ] od_label od_tab_ws od_opcodes od_ws_tab g_line
+
+  # Code line without raw instructions:
+  # ( *)(hex_re+:)( *\t)([a-zA-Z].*?)$
+  od_code_noraw = [ od_ws_spaces ] od_label od_ws_tab g_line
+
+  # Code line with ascii:
+  # ( *)(hex_re+:)(\t)((?:hex_re hex_re )+)( *)(.*?)$
+  od_code_ascii = [ od_ws_spaces ] od_label od_tab_ws od_opcodes [ od_ws_spaces_b ] [ od_ascii_tail ] eol
+
+  # Skipped a few bytes: \t\.\.\.$
+  od_skipped = ( tab "..." ) as od_skipped
+  od_skip_rule = od_skipped eol
+
+  # Relocation line with offset:
+  # (\t\t\t)(hex_re+:)( )([^\t]+)(\t)(.*?)([-+])(0xhex_re+)$
+  od_tabs3 = ( tab tab tab ) as od_tabs3
+  od_ws_single = ( space ) as od_ws_single
+  od_prop = ( 1*( !( tab ) ANY ) ) as od_prop
+  od_tab_ws2 = ( tab ) as od_tab_ws2
+  od_rel_suffix = ( "-" / "+" ) "0x" 1*( hex_re ) eol
+  od_rel_scan_char = ( !( od_rel_suffix ) !( %x0A ) ANY )
+  od_rel6 = ( 1*( od_rel_scan_char ) ) as od_rel6
+  od_sign_punct = ( "-" / "+" ) as od_sign_punct
+  od_rel_hex = ( "0x" 1*( hex_re ) ) as od_rel_hex
+  od_reloc_offset = od_tabs3 od_label od_ws_single od_prop od_tab_ws2 [ od_rel6 ] od_sign_punct od_rel_hex eol
+
+  # Relocation line without offset:
+  # (\t\t\t)(hex_re+:)( )([^\t]+)(\t)(.*?)$
+  od_rel_tail = ( 1*( !( %x0A ) ANY ) ) as od_rel_tail
+  od_reloc_plain = od_tabs3 od_label od_ws_single od_prop od_tab_ws2 [ od_rel_tail ] eol
+
+  # [^\n]+\n
+  od_other = ( 1*( !( %x0A ) ANY ) %x0A ) as od_other
+
+  # RegexLexer fallback: unmatched newline -> Whitespace; other -> Error.
+  od_newline = ( %x0A ) as od_newline
+  od_error = ( !( %x0A ) ANY ) as od_error
+
+  root_item = od_format / od_section / od_func_offset / od_func_plain / od_code_raw / od_code_noraw / od_code_ascii / od_skip_rule / od_reloc_offset / od_reloc_plain / od_other / od_newline / od_error
+  document = *( root_item )
+
+  # ------------------------------------------------------------------
+  # Embedded GasLexer (root / instruction-args / directive-args states)
+  # Applied to one line's instruction text (group 6 of code lines), which
+  # never contains LF. g_ws is therefore \s without LF.
+  # ------------------------------------------------------------------
+  g_ws = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  g_ws_tok = ( 1*( g_ws ) ) as g_ws_tok
+  g_mlcomment_tok = ( "/*" *( !( "*/" ) !( %x0A ) ANY ) "*/" ) as g_mlcomment_tok
+
+  g_word = ( %p{L} / %p{N} / "_" )
+  g_idchar = ( g_word / "$" / "." / "@" / "-" )
+  g_ident_first = ( alpha / "$" / "_" )
+  g_ident = ( g_ident_first *( g_idchar ) / "." 1*( g_idchar ) )
+  g_number = ( "0" ( "x" / "X" ) 1*( digit / %x41-46 / %x61-66 ) / [ "#" ] [ "-" ] 1*( ndigit ) )
+
+  # String: "(\\"|[^"])*" with regex backtracking.
+  g_str_rest = ( ( %x5C %x22 ) g_str_rest / ( !( %x22 ) ANY ) g_str_rest / %x22 )
+  g_string_tok = ( %x22 g_str_rest ) as g_string_tok
+
+  # Register: %identifier\b
+  g_nonword_idchar = ( "$" / "." / "@" / "-" )
+  g_reg_last = ( g_word &( *( g_nonword_idchar ) !( g_idchar ) ) )
+  g_reg_mid = *( !( g_reg_last ) g_idchar )
+  g_reg_rest = g_reg_mid g_reg_last
+  g_reg_first_word = ( alpha / "_" )
+  g_reg_first_any = ( alpha / "_" / "$" / "." )
+  g_var_tok = ( "%" ( g_reg_first_word &( *( g_nonword_idchar ) !( g_idchar ) ) / g_reg_first_any g_reg_rest ) ) as g_var_tok
+
+  # Root-state tokens.
+  g_label_tok = ( g_ident ":" ) as g_label_tok
+  g_directive_tok = ( "." g_ident ) as g_directive_tok
+  g_lockrep_tok = ( ( "lock" / "rep" [ "z" / "n" "z" ] / "data" 1*( ndigit ) ) ) as g_lockrep_tok
+  g_instr_function_tok = ( g_ident ) as g_instr_function_tok
+
+  # instruction-args tokens.
+  g_in_hex_tok = ( 1*( %x61-7A / digit ) ) as g_in_hex_tok
+  g_in_sp_tok = ( space ) as g_in_sp_tok
+  g_in_lt_tok = ( "<" ) as g_in_lt_tok
+  g_in_ident_tok = ( g_ident ) as g_in_ident_tok
+  g_in_gt_tok = ( ">" ) as g_in_gt_tok
+  g_in_sign_tok = ( "-" / "+" ) as g_in_sign_tok
+  g_in_num_tok = ( g_number ) as g_in_num_tok
+  g_punct_tok = ( 1*( "-" / "*" / "," / "." / "(" / ")" / "[" / "]" / "!" / ":" / "{" / "}" ) ) as g_punct_tok
+  g_at_attr_tok = ( "@" g_ident ) as g_at_attr_tok
+  g_error_tok = ( !( %x0A ) ANY ) as g_error_tok
+
+  g_in_a = g_in_hex_tok g_in_sp_tok g_in_lt_tok g_in_ident_tok g_in_gt_tok
+  g_in_b = g_in_hex_tok g_in_sp_tok g_in_lt_tok g_in_ident_tok g_in_sign_tok g_in_num_tok g_in_gt_tok
+
+  g_instr_item = g_in_a / g_in_b / g_in_ident_tok / g_in_num_tok / g_var_tok / g_mlcomment_tok / g_punct_tok / g_ws_tok / g_error_tok
+  g_instr_rest = *( g_instr_item )
+
+  g_dir_item = g_in_ident_tok / g_string_tok / g_at_attr_tok / g_in_num_tok / g_var_tok / g_mlcomment_tok / g_punct_tok / g_ws_tok / g_error_tok
+  g_dir_rest = *( g_dir_item )
+
+  g_root_directive = g_directive_tok g_dir_rest
+  g_root_instr = g_instr_function_tok g_instr_rest
+
+  g_root_item = g_ws_tok / g_mlcomment_tok / g_label_tok / g_root_directive / g_lockrep_tok / g_root_instr / g_error_tok
+  g_line = &( alpha ) 1*( g_root_item ) eol
+
+  entry main: document
+  test main {
+    accept "prog:     file format elf64-x86-64\n\nDisassembly of section .text:\n\n0000000000000000 <main>:\n   0:\t55                   \tpush   %rbp\n   1:\t48 89 e5             \tmov    %rsp,%rbp\n"
+    accept "0000000000000000 <foo+0x1>:\n   0:\t90 \tnop\n\t\t\t1: R_X86_64_PC32\tbar-0x4\n"
+    accept ""
+  }
+}

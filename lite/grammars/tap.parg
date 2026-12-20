@@ -1,0 +1,61 @@
+# TAP (Test Anything Protocol) grammar for Semalume.
+grammar Tap version "1.0.0" edition 2 {
+  hws = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  s_char = ( !( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 ) ANY )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+
+  # Root line forms.
+  version_line = ( "TAP version " 1*( %x30-39 ) %x0A ) as version_line
+  plan_head = ( "1.." 1*( %x30-39 ) ) as plan_head
+  notok_word = ( "not ok" ) as notok_word
+  ok_word = ( "ok" ) as ok_word
+  root_ws = ( 1*( hws ) ) as root_ws
+  root_digits = ( 1*( %x30-39 ) ) as root_digits
+  root_comment_line = ( "#" *( !%x0A ANY ) %x0A ) as root_comment_line
+  root_bail_line = ( "Bail out!" *( !%x0A ANY ) %x0A ) as root_bail_line
+  root_text_line = ( *( !%x0A ANY ) %x0A ) as root_text_line
+  root_invalid_run = ( 1*( !%x0A ANY ) ) as root_invalid_run
+
+  # Shared '#' directive start and plan-state newline token.
+  hash_comment = ( "#" ) as hash_comment
+  plan_nl = ( %x0A ) as plan_nl
+  plan_ws = ( 1*( hws ) ) as plan_ws
+  plan_invalid = ( !( hws / %x0A / "#" ) ANY ) as plan_invalid
+  plan_error = ( *( !%x0A ANY ) %x0A ) as plan_error
+
+  # Test-state tokens.
+  test_ws = ( 1*( hws ) ) as test_ws
+  test_word = ( ( !( "#" / hws / %x0A ) ANY ) *( s_char ) ) as test_word
+  test_nl = ( %x0A ) as test_nl
+
+  # Directive-state tokens.
+  directive_ws = ( 1*( hws ) ) as directive_ws
+  directive_todo = ( ( "T" / "t" ) ( "O" / "o" ) ( "D" / "d" ) ( "O" / "o" ) !( word_char ) ) as directive_todo
+  directive_skip = ( ( "S" / "s" ) ( "K" / "k" ) ( "I" / "i" ) ( "P" / "p" ) *( s_char ) ) as directive_skip
+  directive_word = ( 1*( s_char ) ) as directive_word
+  directive_nl = ( %x0A ) as directive_nl
+
+  # Directive state runs to the end of the line (including newline if present).
+  directive_tail = *( directive_ws / directive_todo / directive_skip / directive_word ) [ directive_nl ]
+
+  # Plan state (after the plan number).
+  plan_tail = ( *( plan_ws ) ( plan_nl / hash_comment directive_tail / plan_error ) ) / ( *( plan_ws / plan_invalid ) [ hash_comment directive_tail ] )
+
+  # Test state (after ok / not ok group prefixes).
+  test_tail = *( test_ws / test_word ) [ hash_comment directive_tail ] [ test_nl ]
+
+  notok_line = notok_word [ root_ws ] [ root_digits ] test_tail
+  ok_line = ok_word [ root_ws ] [ root_digits ] test_tail
+
+  root_line = version_line / ( plan_head plan_tail ) / notok_line / ok_line / root_comment_line / root_bail_line / root_text_line / root_invalid_run
+
+  document = *( root_line )
+
+  entry main: document
+  test main {
+    accept "TAP version 13\n1..2\nok 1 - first\nnot ok 2 - second\n# diagnostic\n"
+    accept "1..1 # TODO later\nok 1 # SKIP: not ready\n"
+    accept "Bail out! broken\n"
+    accept ""
+  }
+}

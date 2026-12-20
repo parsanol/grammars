@@ -1,0 +1,56 @@
+# HyLang grammar for Semalume.
+# Port of Rouge::Lexers::HyLang (Rouge 5.1.0).
+grammar HyLang version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  # Ruby \w is ASCII-only: [A-Za-z0-9_]. The identifier class adds
+  # !$%*+,<=>?/.- ; the keyword class used by symbols/constants adds #.
+  ident_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x21 / %x24 / %x25 / %x2A / %x2B / %x2C / %x2D / %x2E / %x2F / %x3C / %x3D / %x3E / %x3F )
+  symbol_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x21 / %x23 / %x24 / %x25 / %x2A / %x2B / %x2C / %x2D / %x2E / %x2F / %x3C / %x3D / %x3E / %x3F )
+
+  # Ruby /;.*?$/ ends before LF; CR is part of the comment.
+  comment_line = ( ";" *( !( %x0A ) ANY ) ) as comment_line
+  spacing = ( 1*( ws_char ) ) as spacing
+
+  # Rouge tries the decimal rules before the 0x hexadecimal rule, so a hex
+  # literal splits into Integer 0 plus an identifier (the hex rule is dead).
+  float_num = ( [ "-" ] 1*( digit ) "." 1*( digit ) ) as float_num
+  integer_num = ( [ "-" ] 1*( digit ) ) as integer_num
+
+  # Ruby /"(\\.|[^"])*"/: an escape is backslash plus one non-LF char.
+  string_double = ( %x22 *( ( %x5C !( %x0A ) ANY ) / ( !( %x22 ) ANY ) ) %x22 ) as string_double
+  string_symbol = ( %x27 1*( symbol_char ) ) as string_symbol
+  name_constant = ( ":" [ ":" ] 1*( symbol_char ) ) as name_constant
+  # Ruby /\\(.|[a-z]+)/i: the leading . alternative always wins for any
+  # non-newline character, so this is backslash plus one non-LF char.
+  char_lit = ( %x5C !( %x0A ) ANY ) as char_lit
+
+  operator = ( "~@" / %x60 / %x27 / %x23 / %x5E / %x7E / %x26 / %x40 ) as operator
+
+  # name_token(identifier) lookup. Keyword/builtin sets are filtered to words
+  # the identifier class can produce; longest-first ordering keeps ordered
+  # PEG choice equivalent to Ruby alternation with a trailing boundary.
+  keyword_word = ( ( "continue" / "nonlocal" / "finally" / "assert" / "except" / "global" / "import" / "lambda" / "return" / "False" / "break" / "class" / "raise" / "None" / "True" / "elif" / "else" / "from" / "pass" / "and" / "def" / "del" / "for" / "not" / "try" / "as" / "if" / "in" / "is" / "or" ) !( ident_char ) ) as keyword_word
+  builtin_word = ( ( "dispatch-reader-macro" / "calling-module-name" / "eval-when-compile" / "multicombinations" / "eval-and-compile" / "unquote-splicing" / "with-decorator" / "integer-char?" / "macroexpand-1" / "combinations" / "permutations" / "with-gensyms" / "defmacro/g!" / "disassemble" / "macro-error" / "macroexpand" / "zip-longest" / "accumulate" / "complement" / "constantly" / "drop-while" / "if-python2" / "interleave" / "merge-with" / "quasiquote" / "repeatedly" / "take-while" / "yield-from" / "defmacro!" / "defreader" / "dict-comp" / "drop-last" / "instance?" / "interpose" / "iterable?" / "iterator?" / "list-comp" / "partition" / "compress" / "defclass" / "defmacro" / "distinct" / "fraction" / "group-by" / "identity" / "integer?" / "keyword?" / "numeric?" / "read-str" / "set-comp" / "take-nth" / "butlast" / "defmain" / "flatten" / "genexpr" / "integer" / "iterate" / "keyword" / "lif-not" / "product" / "require" / "string?" / "symbol?" / "unquote" / "empty?" / "every?" / "filter" / "float?" / "gensym" / "if-not" / "islice" / "not-in" / "reduce" / "remove" / "repeat" / "second" / "string" / "unless" / "apply" / "assoc" / "chain" / "coll?" / "cons?" / "count" / "cycle" / "even?" / "first" / "input" / "list*" / "none?" / "quote" / "range" / "with*" / "zero?" / "*map" / "as->" / "comp" / "cond" / "cons" / "defn" / "doto" / "drop" / "eval" / "for*" / "juxt" / "last" / "name" / "neg?" / "not?" / "odd?" / "pos?" / "read" / "rest" / "setv" / "some" / "take" / "when" / "**=" / "->>" / "//=" / "<<=" / ">>=" / "car" / "cdr" / "cut" / "dec" / "get" / "if*" / "inc" / "let" / "lif" / "map" / "nth" / "tee" / "xor" / "zip" / "!=" / "%=" / "**" / "*=" / "+=" / "-=" / "->" / "//" / "/=" / "<<" / "<=" / ">=" / ">>" / "do" / "fn" / "%" / "*" / "+" / "," / "-" / "." / "/" / "<" / "=" / ">" ) !( ident_char ) ) as builtin_word
+
+  # Highlighting callback for (*whitespace*identifier): the first two captures
+  # are emitted as lparen and spacing; the identifier is classified by name.
+  lparen = ( "(" ) as lparen
+  identifier = ( 1*( ident_char ) ) as identifier
+  function_name = ( 1*( ident_char ) ) as function_name
+  paren_keyword = lparen [ spacing ] keyword_word
+  paren_builtin = lparen [ spacing ] builtin_word
+  paren_function = lparen [ spacing ] function_name
+  punctuation = ( ")" / "[" / "]" / "{" / "}" ) as punctuation
+  error_char = ( ANY ) as error_char
+
+  token = comment_line / spacing / float_num / integer_num / string_double / string_symbol / name_constant / char_lit / operator / paren_keyword / paren_builtin / paren_function / keyword_word / builtin_word / identifier / punctuation / lparen / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "(defn factorial [n]\n  (if (= n 1) 1 (* n (factorial (dec n)))))\n"
+    accept "\"hi\\n\" 'sym :kw 3.5 -7 ; comment\n"
+    accept ""
+  }
+}

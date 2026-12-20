@@ -1,0 +1,97 @@
+# PTX grammar for Semalume.
+# Port of Pygments 2.20.0 PtxLexer (pygments/lexers/ptx.py).
+#
+# RegexLexer root state (flags = re.MULTILINE, case-sensitive):
+#   include whitespace:
+#     (\n|\s+)+             -> Whitespace
+#     //.*?\n               -> Comment
+#   (block_label\s*:)       -> Name.Label
+#   include keyword:
+#     instructions          -> Keyword
+#     state spaces/suffixes -> Keyword.Pseudo
+#     directives            -> Keyword.Reserved
+#     fundamental types     -> Keyword.Type
+#   %identifier             -> Name.Variable
+#   %\d+                    -> Name.Variable.Anonymous
+#   c?"[^"]*?"              -> String
+#   identifier              -> Name.Variable
+#   ;                       -> Punctuation
+#   [*+-/]                  -> Operator  (the class is * + , - . /)
+#   0[xX][a-fA-F0-9]+       -> Number
+#   -?\d+(?:[.]\d+)?(?:[eE][-+]?\d+(?:[.]\d+)?)? -> Number
+#   [=<>{}\[\]()*.,!]|x\b   -> Punctuation
+#   RegexLexer fallback: unmatched character -> Error
+#
+# `\w` is Python's Unicode word class = %p{L}/%p{N}/"_"; `\d` = %p{Nd}.
+# Pygments' words() regex_opt alternation matches the longest prefix word
+# of each list, so each list is emitted longest-first below (the four
+# lists stay in rule order; list1 wins over list2 where they overlap).
+# The trailing `x\b` alternative of the punctuation rule is shadowed by
+# the earlier identifier rule (identifier always matches a lone x).
+
+grammar Ptx version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  ident_start = ( "-" / %x41-5A / %x61-7A / "$" / "." / "_" )
+  ident_cont = ( word / "-" / "$" / "." )
+  hexdig = ( %x30-39 / %x41-46 / %x61-66 )
+
+  # (\n|\s+)+ -> Whitespace
+  ptx_ws = ( 1*( ws ) ) as ptx_ws
+
+  # //.*?\n -> Comment
+  ptx_comment = ( "//" *( !( %x0A ) ANY ) %x0A ) as ptx_comment
+
+  # string = "[^"]*?"
+  ptx_string = ( %x22 *( !( %x22 ) ANY ) %x22 )
+
+  # identifier = ([-a-zA-Z$._][\w\-$.]*|"[^"]*?")
+  ptx_ident_core = ( ( ident_start *( ident_cont ) ) / ptx_string )
+
+  # block_label = (identifier|(\d+))\s*:
+  ptx_label_ident = ( ptx_ident_core *( ws ) ":" ) as ptx_label
+  ptx_label_digits = ( 1*( digit ) *( ws ) ":" ) as ptx_label
+  ptx_label = ptx_label_ident / ptx_label_digits
+
+  # keyword include: instruction keywords -> Keyword
+  ptx_kw_instr = ( "griddepcontrol" / "applypriority" / "createpolicy" / "stackrestore" / "activemask" / "getctarank" / "setmaxnreg" / "movmatrix" / "nanosleep" / "prefetchu" / "stacksave" / "vabsdiff2" / "vabsdiff4" / "copysign" / "isspacep" / "ldmatrix" / "mbarrier" / "multimem" / "prefetch" / "stmatrix" / "vabsdiff" / "barrier" / "discard" / "istypep" / "pmevent" / "alloca" / "membar" / "vavrg2" / "vavrg4" / "bfind" / "brkpt" / "elect" / "fence" / "mad24" / "match" / "mul24" / "redux" / "rsqrt" / "sured" / "szext" / "testp" / "vadd2" / "vadd4" / "vmax2" / "vmax4" / "vmin2" / "vmin4" / "vset2" / "vset4" / "vsub2" / "vsub4" / "wgmma" / "addc" / "atom" / "bmsk" / "brev" / "call" / "cnot" / "cvta" / "dp2a" / "dp4a" / "exit" / "lop3" / "madc" / "mapa" / "popc" / "prmt" / "selp" / "setp" / "shfl" / "slct" / "sqrt" / "subc" / "suld" / "sust" / "tanh" / "tld4" / "trap" / "vadd" / "vmad" / "vmax" / "vmin" / "vote" / "vset" / "vshl" / "vshr" / "vsub" / "wmma" / "abs" / "add" / "and" / "bar" / "bfe" / "bfi" / "bra" / "brx" / "clz" / "cos" / "cvt" / "div" / "ex2" / "fma" / "fns" / "ldu" / "lg2" / "mad" / "max" / "min" / "mma" / "mov" / "mul" / "neg" / "not" / "rcp" / "red" / "rem" / "ret" / "sad" / "set" / "shf" / "shl" / "shr" / "sin" / "sub" / "suq" / "tex" / "txq" / "xor" / "cp" / "ld" / "or" / "st" ) as ptx_keyword
+  # state spaces and suffixes -> Keyword.Pseudo
+  ptx_kw_state = ( ".global" / ".shared" / ".const" / ".local" / ".param" / ".sreg" / ".wide" / ".loc" / ".tex" / "reg" ) as ptx_keyword_pseudo
+  # PTX directives -> Keyword.Reserved
+  ptx_kw_direct = ( ".reqnctapercluster" / ".explicitcluster" / ".maxclusterrank" / ".branchtargets" / ".callprototype" / ".address_size" / ".maxnctapersm" / ".minnctapersm" / ".calltargets" / ".noreturn" / ".maxnreg" / ".maxntid" / ".reqntid" / ".section" / ".version" / ".visible" / ".common" / ".extern" / ".global" / ".pragma" / ".shared" / ".target" / ".alias" / ".align" / ".const" / ".entry" / ".local" / ".param" / ".file" / ".func" / ".sreg" / ".weak" / ".loc" / ".reg" / ".tex" ) as ptx_keyword_reserved
+  # fundamental types -> Keyword.Type
+  ptx_kw_type = ( ".f16x2" / ".pred" / ".b16" / ".b32" / ".b64" / ".f16" / ".f32" / ".f64" / ".s16" / ".s32" / ".s64" / ".u16" / ".u32" / ".u64" / ".b8" / ".s8" / ".u8" ) as ptx_keyword_type
+
+  # %identifier -> Name.Variable
+  ptx_var_pct = ( "%" ptx_ident_core ) as ptx_var
+  # %\d+ -> Name.Variable.Anonymous
+  ptx_var_anon = ( "%" 1*( digit ) ) as ptx_var_anon
+  # c?"[^"]*?" -> String
+  ptx_string_tok = ( [ "c" ] ptx_string ) as ptx_string
+  # identifier -> Name.Variable
+  ptx_ident_tok = ( ptx_ident_core ) as ptx_ident
+  # ; -> Punctuation
+  ptx_semi = ( ";" ) as ptx_punct
+  # [*+-/] -> Operator (class characters: * + , - . /)
+  ptx_op = ( "*" / "+" / "," / "-" / "." / "/" ) as ptx_operator
+  # 0[xX][a-fA-F0-9]+ -> Number
+  ptx_hex = ( "0" ( %x78 / %x58 ) 1*( hexdig ) ) as ptx_number
+  # -?\d+(?:[.]\d+)?(?:[eE][-+]?\d+(?:[.]\d+)?)? -> Number
+  ptx_number = ( [ "-" ] 1*( digit ) [ "." 1*( digit ) ] [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) [ "." 1*( digit ) ] ] ) as ptx_number
+  # [=<>{}\[\]()*.,!]|x\b -> Punctuation
+  ptx_punct = ( "=" / "<" / ">" / "{" / "}" / "[" / "]" / "(" / ")" / "*" / "." / "," / "!" ) as ptx_punct
+  # RegexLexer fallback: unmatched character (and unmatched LF) -> Error
+  ptx_error = ( ANY ) as ptx_error
+
+  root_item = ptx_ws / ptx_comment / ptx_label / ptx_kw_instr / ptx_kw_state / ptx_kw_direct / ptx_kw_type / ptx_var_pct / ptx_var_anon / ptx_string_tok / ptx_ident_tok / ptx_semi / ptx_op / ptx_hex / ptx_number / ptx_punct / ptx_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept ".entry main(\"x\") {\n  mov.u32 %r1, 1;\n  // comment\n  add.s32 %r2, %r1, 42;\n  ret;\n}\n"
+    accept "L0: st.global.u32 [%rd1], %r1;\nbar.sync 0;\n"
+    accept "0x1F 1.5e-3 c\"str\" %123 %foo 'x'\n"
+    accept ""
+  }
+}

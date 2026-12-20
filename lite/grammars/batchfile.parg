@@ -1,0 +1,100 @@
+# Windows Batch File grammar for Semalume.
+# Port of Rouge::Lexers::Batchfile (Rouge 5.1.0).
+#
+# The grammar models the Rouge state machine (basic/data plus the recursive
+# double-quote, single-quote and backtick regions) as ordered PARG token rules.
+# Keyword and command tables are generated from the Rouge lexer class lists.
+grammar Batchfile version "1.0.0" edition 2 {
+  ws_char = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ci_alpha = ( %x41-5A / %x61-7A )
+
+  line_start = ( !< ANY / &< %x0A )
+  rem_word = ( ( "r" / "R" ) ( "e" / "E" ) ( "m" / "M" ) )
+
+  # Comments: rem (with optional @ and word boundary) and line-leading ::.
+  comment_rem = ( [ "@" ] !< WORD rem_word !WORD *( !%x0A ANY ) ) as comment_rem
+  comment_label_empty = ( line_start "::" *( !%x0A ANY ) ) as comment_label_empty
+
+  # Labels: :letters.
+  label = ( ":" 1*( ci_alpha ) ) as label
+
+  # Identifier extension: only ".exe" can follow an identifier (the other
+  # alternatives in Rouge's group2 lack the leading dot and can never match
+  # after a maximal word run).
+  ext_exe_body = ( "." ( "e" / "E" ) ( "x" / "X" ) ( "e" / "E" ) )
+  word_ext_error = ( ext_exe_body ) as word_ext_error
+  builtin_ext = ( ext_exe_body ) as builtin_ext
+
+  # Generated keyword/command tables (case-sensitive lookup, as in Rouge).
+  device_word = ( ( ( "com1" !WORD ) / ( "com2" !WORD ) / ( "com3" !WORD ) / ( "com4" !WORD ) / ( "com5" !WORD ) / ( "com6" !WORD ) / ( "com7" !WORD ) / ( "com8" !WORD ) / ( "com9" !WORD ) / ( "lpt1" !WORD ) / ( "lpt2" !WORD ) / ( "lpt3" !WORD ) / ( "lpt4" !WORD ) / ( "lpt5" !WORD ) / ( "lpt6" !WORD ) / ( "lpt7" !WORD ) / ( "lpt8" !WORD ) / ( "lpt9" !WORD ) / ( "aux" !WORD ) / ( "con" !WORD ) / ( "nul" !WORD ) / ( "prn" !WORD ) ) ) as device_word
+  keyword_word = ( ( ( "call" !WORD ) / ( "else" !WORD ) / ( "exit" !WORD ) / ( "goto" !WORD ) / ( "for" !WORD ) / ( "do" !WORD ) / ( "if" !WORD ) / ( "in" !WORD ) ) ) as keyword_word
+  operator_word_lex = ( ( ( "cmdextversion" !WORD ) / ( "errorlevel" !WORD ) / ( "defined" !WORD ) / ( "exist" !WORD ) / ( "equ" !WORD ) / ( "geq" !WORD ) / ( "gtr" !WORD ) / ( "leq" !WORD ) / ( "lss" !WORD ) / ( "neq" !WORD ) / ( "not" !WORD ) ) ) as operator_word_lex
+  builtin_word = ( ( ( "driverquery" !WORD ) / ( "eventcreate" !WORD ) / ( "diskshadow" !WORD ) / ( "psloggedon" !WORD ) / ( "psshutdown" !WORD ) / ( "shellrunas" !WORD ) / ( "systeminfo" !WORD ) / ( "bitsadmin" !WORD ) / ( "convertcp" !WORD ) / ( "openfiles" !WORD ) / ( "psloglist" !WORD ) / ( "psservice" !WORD ) / ( "pssuspend" !WORD ) / ( "vmconnect" !WORD ) / ( "addusers" !WORD ) / ( "admodcmd" !WORD ) / ( "browstat" !WORD ) / ( "certutil" !WORD ) / ( "cleanmgr" !WORD ) / ( "compress" !WORD ) / ( "coreinfo" !WORD ) / ( "dirquota" !WORD ) / ( "diskpart" !WORD ) / ( "dsregcmd" !WORD ) / ( "endlocal" !WORD ) / ( "forfiles" !WORD ) / ( "freedisk" !WORD ) / ( "gpresult" !WORD ) / ( "gpupdate" !WORD ) / ( "graftabl" !WORD ) / ( "hostname" !WORD ) / ( "ifmember" !WORD ) / ( "ipconfig" !WORD ) / ( "mapisend" !WORD ) / ( "mountvol" !WORD ) / ( "moveuser" !WORD ) / ( "msinfo32" !WORD ) / ( "nslookup" !WORD ) / ( "ntbackup" !WORD ) / ( "ntdsutil" !WORD ) / ( "ntoskrnl" !WORD ) / ( "ntrights" !WORD ) / ( "nvspbind" !WORD ) / ( "pathping" !WORD ) / ( "powercfg" !WORD ) / ( "printbrm" !WORD ) / ( "procdump" !WORD ) / ( "psgetsid" !WORD ) / ( "pspasswd" !WORD ) / ( "qprocess" !WORD ) / ( "regedt32" !WORD ) / ( "regsvr32" !WORD ) / ( "rmtshare" !WORD ) / ( "robocopy" !WORD ) / ( "rundll32" !WORD ) / ( "scandisk" !WORD ) / ( "schtasks" !WORD ) / ( "setlocal" !WORD ) / ( "shortcut" !WORD ) / ( "shutdown" !WORD ) / ( "sigcheck" !WORD ) / ( "subinacl" !WORD ) / ( "taskkill" !WORD ) / ( "tasklist" !WORD ) / ( "tracerpt" !WORD ) / ( "tsdiscon" !WORD ) / ( "tttracer" !WORD ) / ( "typeperf" !WORD ) / ( "undelete" !WORD ) / ( "unformat" !WORD ) / ( "verifier" !WORD ) / ( "vssadmin" !WORD ) / ( "wevtutil" !WORD ) / ( "ansicon" !WORD ) / ( "bcdboot" !WORD ) / ( "bcdedit" !WORD ) / ( "certreq" !WORD ) / ( "chkntfs" !WORD ) / ( "compact" !WORD ) / ( "convert" !WORD ) / ( "cscript" !WORD ) / ( "delprof" !WORD ) / ( "deltree" !WORD ) / ( "diamond" !WORD ) / ( "diskuse" !WORD ) / ( "dsquery" !WORD ) / ( "extract" !WORD ) / ( "findstr" !WORD ) / ( "logtime" !WORD ) / ( "makecab" !WORD ) / ( "mbsacli" !WORD ) / ( "msiexec" !WORD ) / ( "nbtstat" !WORD ) / ( "netstat" !WORD ) / ( "nlsinfo" !WORD ) / ( "pnputil" !WORD ) / ( "portqry" !WORD ) / ( "prncnfg" !WORD ) / ( "prnmngr" !WORD ) / ( "qwinsta" !WORD ) / ( "rasdial" !WORD ) / ( "recover" !WORD ) / ( "regdump" !WORD ) / ( "replace" !WORD ) / ( "restore" !WORD ) / ( "rpcping" !WORD ) / ( "strings" !WORD ) / ( "takeown" !WORD ) / ( "timeout" !WORD ) / ( "tracert" !WORD ) / ( "waitfor" !WORD ) / ( "wbadmin" !WORD ) / ( "wecutil" !WORD ) / ( "windiff" !WORD ) / ( "wpeutil" !WORD ) / ( "wscript" !WORD ) / ( "wuauclt" !WORD ) / ( "attrib" !WORD ) / ( "change" !WORD ) / ( "chkdsk" !WORD ) / ( "choice" !WORD ) / ( "cidiag" !WORD ) / ( "cipher" !WORD ) / ( "cmdkey" !WORD ) / ( "csccmd" !WORD ) / ( "defrag" !WORD ) / ( "devcon" !WORD ) / ( "diruse" !WORD ) / ( "dnscmd" !WORD ) / ( "doskey" !WORD ) / ( "dsacls" !WORD ) / ( "dsmgmt" !WORD ) / ( "dsmove" !WORD ) / ( "expand" !WORD ) / ( "format" !WORD ) / ( "fsutil" !WORD ) / ( "getmac" !WORD ) / ( "icacls" !WORD ) / ( "lodctr" !WORD ) / ( "logman" !WORD ) / ( "logoff" !WORD ) / ( "mklink" !WORD ) / ( "netdom" !WORD ) / ( "nltest" !WORD ) / ( "pngout" !WORD ) / ( "prompt" !WORD ) / ( "psexec" !WORD ) / ( "psfile" !WORD ) / ( "psinfo" !WORD ) / ( "pskill" !WORD ) / ( "pslist" !WORD ) / ( "psping" !WORD ) / ( "qbasic" !WORD ) / ( "regini" !WORD ) / ( "rename" !WORD ) / ( "setspn" !WORD ) / ( "sysmon" !WORD ) / ( "telnet" !WORD ) / ( "tskill" !WORD ) / ( "tzutil" !WORD ) / ( "verify" !WORD ) / ( "whoami" !WORD ) / ( "assoc" !WORD ) / ( "break" !WORD ) / ( "cacls" !WORD ) / ( "chdir" !WORD ) / ( "color" !WORD ) / ( "csvde" !WORD ) / ( "debug" !WORD ) / ( "dpath" !WORD ) / ( "dsadd" !WORD ) / ( "dsget" !WORD ) / ( "dsmod" !WORD ) / ( "edlin" !WORD ) / ( "erase" !WORD ) / ( "fdisk" !WORD ) / ( "fltmc" !WORD ) / ( "ftype" !WORD ) / ( "inuse" !WORD ) / ( "label" !WORD ) / ( "mkdir" !WORD ) / ( "mshta" !WORD ) / ( "mstsc" !WORD ) / ( "netsh" !WORD ) / ( "pause" !WORD ) / ( "perms" !WORD ) / ( "print" !WORD ) / ( "pushd" !WORD ) / ( "qgrep" !WORD ) / ( "query" !WORD ) / ( "quser" !WORD ) / ( "reset" !WORD ) / ( "rmdir" !WORD ) / ( "route" !WORD ) / ( "runas" !WORD ) / ( "share" !WORD ) / ( "shift" !WORD ) / ( "sleep" !WORD ) / ( "slmgr" !WORD ) / ( "start" !WORD ) / ( "subst" !WORD ) / ( "title" !WORD ) / ( "tlist" !WORD ) / ( "touch" !WORD ) / ( "tscon" !WORD ) / ( "w32tm" !WORD ) / ( "where" !WORD ) / ( "winrm" !WORD ) / ( "winrs" !WORD ) / ( "xcopy" !WORD ) / ( "chcp" !WORD ) / ( "clip" !WORD ) / ( "comp" !WORD ) / ( "copy" !WORD ) / ( "curl" !WORD ) / ( "date" !WORD ) / ( "dism" !WORD ) / ( "dsrm" !WORD ) / ( "echo" !WORD ) / ( "find" !WORD ) / ( "help" !WORD ) / ( "kill" !WORD ) / ( "lgpo" !WORD ) / ( "mode" !WORD ) / ( "more" !WORD ) / ( "move" !WORD ) / ( "net1" !WORD ) / ( "path" !WORD ) / ( "ping" !WORD ) / ( "popd" !WORD ) / ( "reg1" !WORD ) / ( "setx" !WORD ) / ( "sort" !WORD ) / ( "tftp" !WORD ) / ( "time" !WORD ) / ( "tree" !WORD ) / ( "type" !WORD ) / ( "wget" !WORD ) / ( "wmic" !WORD ) / ( "wusa" !WORD ) / ( "arp" !WORD ) / ( "cls" !WORD ) / ( "cmd" !WORD ) / ( "del" !WORD ) / ( "dir" !WORD ) / ( "ftp" !WORD ) / ( "mem" !WORD ) / ( "msg" !WORD ) / ( "net" !WORD ) / ( "now" !WORD ) / ( "reg" !WORD ) / ( "ren" !WORD ) / ( "run" !WORD ) / ( "sfc" !WORD ) / ( "ver" !WORD ) / ( "vol" !WORD ) / ( "wpr" !WORD ) / ( "at" !WORD ) / ( "cd" !WORD ) / ( "fc" !WORD ) / ( "md" !WORD ) / ( "rd" !WORD ) / ( "sc" !WORD ) ) ) as builtin_word
+  attribute_word = ( ( ( "enabledelayedexpansion" !WORD ) / ( "enableextensions" !WORD ) / ( "disable" !WORD ) / ( "off" !WORD ) / ( "on" !WORD ) ) ) as attribute_word
+
+  device_expr = device_word [ word_ext_error ]
+  keyword_expr = keyword_word [ word_ext_error ]
+  operator_word_expr = operator_word_lex [ word_ext_error ]
+  builtin_expr = builtin_word [ builtin_ext ]
+  attribute_expr = attribute_word [ word_ext_error ]
+
+  # Any remaining identifier is Keyword::Declaration in Rouge: the upstream
+  # callback tests `"set".casecmp m[1]`, which is truthy for every string
+  # (including 0). The else Text branch is therefore unreachable.
+  declaration_word = ( ci_alpha *( word_char ) ) as declaration_word
+  declaration_expr = declaration_word [ word_ext_error ]
+
+  # Command arguments such as /s, +add, -flag, --long; trailing whitespace is
+  # part of the attribute token.
+  argument = ( ( "/" / "+" / "--" / "-" ) 1*( ci_alpha ) *( ws_char ) ) as argument
+
+  # %VAR%, !VAR! and %~f / %x1 magic for-variables.
+  variable = ( 1*( %x25 / %x21 ) 1*( ci_alpha / %x5F / "$" / "@" / "#" ) 1*( %x25 / %x21 ) ) as variable
+  magic_variable = ( 1*( "%" ) [ "~" ] 1*( ci_alpha ) [ digit ] ) as magic_variable
+
+  operator = ( %x3C / %x3E / %x26 / %x7C / %x28 / %x29 / %x7B / %x7D / %x5B / %x5D / %x2D / %x2B / %x3D / %x3B / %x2C / %x7E / %x3F / %x2A ) as operator
+
+  # Data rules.
+  spacing_text = ( 1*( ws_char ) ) as spacing_text
+  hex_num = ( "0" ( "x" / "X" ) 1*( hex_digit ) ) as hex_num
+  number_digit = ( digit ) as number_digit
+  caret_escape = ( "^" ANY ) as caret_escape
+
+  text_stop = ( ws_char / %x26 / %x7C / %x28 / %x29 / %x5B / %x5D / %x7B / %x7D / %x5E / %x3D / %x3B / %x21 / %x25 / %x2B / %x2D / %x2C / %x22 / %x27 / %x60 / %x7E / %x3F / %x2A )
+  text_run = ( 1*( !( text_stop ) ANY ) ) as text_run
+  error_char = ( ANY ) as error_char
+
+  # Double-quoted strings: escapes, expansion variables, and default errors.
+  double_open = ( %x22 ) as double_open
+  double_close = ( %x22 ) as double_close
+  double_text = ( 1*( !( %x22 / %x5E / %x25 / %x21 ) ANY ) ) as double_text
+  double_error = ( !%x22 ANY ) as error_char
+  double_string = double_open *( caret_escape / variable / magic_variable / double_text / double_error ) [ double_close ]
+
+  # Single-quoted strings.
+  single_open = ( %x27 ) as single_open
+  single_close = ( %x27 ) as single_close
+  single_text = ( 1*( !( %x27 / %x5E / %x25 / %x21 ) ANY ) ) as single_text
+  single_error = ( !%x27 ANY ) as error_char
+  single_string = single_open *( caret_escape / variable / magic_variable / single_text / single_error ) [ single_close ]
+
+  # Backtick strings.
+  backtick_open = ( %x60 ) as backtick_open
+  backtick_close = ( %x60 ) as backtick_close
+  backtick_text = ( 1*( !( %x60 / %x5E / %x25 / %x21 ) ANY ) ) as backtick_text
+  backtick_error = ( !%x60 ANY ) as error_char
+  backtick_string = backtick_open *( caret_escape / variable / magic_variable / backtick_text / backtick_error ) [ backtick_close ]
+
+  token = comment_rem / comment_label_empty / label / device_expr / keyword_expr / operator_word_expr / builtin_expr / attribute_expr / declaration_expr / argument / variable / magic_variable / operator / spacing_text / hex_num / number_digit / double_string / single_string / backtick_string / text_run / caret_escape / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "@echo off\nset X=%PATH%\nif exist foo.bat goto end\n:end\n"
+    accept "REM comment\n:: empty label\necho \"hi ^n !var!\"\n"
+    accept ""
+  }
+}

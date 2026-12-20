@@ -1,0 +1,134 @@
+# MoinMoin/Trac wiki markup grammar for Semalume.
+# Port of Pygments 2.20.0 MoinWikiLexer (pygments/lexers/markup.py).
+
+grammar Moin version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  non_nl = ( !( %x0A ) ANY )
+  line_start = ( !< ANY / &< %x0A )
+  eol = ( &( %x0A ) / !( ANY ) )
+  alpha_ci = ( %x41-5A / %x61-7A )
+
+  # ---- Root rules -------------------------------------------------------
+  # ^#.*$
+  moin_comment_raw = ( "#" *( non_nl ) eol )
+  moin_comment_bol = ( line_start moin_comment_raw ) as moin_comment
+
+  # (!)(\S+)
+  moin_ign_bang = ( "!" ) as moin_keyword_bang
+  moin_ign_text = ( 1*( !( ws ) ANY ) ) as moin_text_ign
+  moin_ign = moin_ign_bang moin_ign_text
+
+  # Code blocks: (\{\{\{)(\n#!.+)?
+  moin_code_open = ( "{{{" ) as moin_code_open
+  moin_code_shebang = ( %x0A "#!" 1*( non_nl ) ) as moin_code_shebang
+  moin_code_close = ( "}}}" ) as moin_code_close
+  moin_code_nested_open = ( "{{{" ) as moin_code_nested_open
+
+  moin_code_text = ( 1*( !( "{" / "}" ) ANY ) ) as moin_code_text
+  moin_code_loose = ( !( "}}}" ) ( "{" / "}" ) ) as moin_code_loose
+  moin_code_nested = moin_code_nested_open moin_code_body
+  moin_code_body = *( moin_code_nested / moin_code_text / moin_code_loose ) [ moin_code_close ]
+  moin_code_region = moin_code_open [ moin_code_shebang ] moin_code_body
+
+  # Formatting: (\'\'\'?|\|\||`|__|~~|\^|,,|::)
+  moin_format = ( "''" [ %x27 ] / "||" / "`" / "__" / "~~" / "^" / ",," / "::" ) as moin_comment_format
+
+  # Lists: ^( +)([.*-])( ) and ^( +)([a-z]{1,5}\.)( ) (IGNORECASE)
+  moin_list1_indent = ( 1*( " " ) ) as moin_text_list_indent
+  moin_list1_mark = ( "." / "*" / "-" ) as moin_name_builtin_list_mark
+  moin_list1_space = ( " " ) as moin_text_list_space
+  moin_list1_parts = moin_list1_indent moin_list1_mark moin_list1_space
+
+  moin_list2_mark = ( ( alpha_ci alpha_ci alpha_ci alpha_ci alpha_ci "." ) / ( alpha_ci alpha_ci alpha_ci alpha_ci "." ) / ( alpha_ci alpha_ci alpha_ci "." ) / ( alpha_ci alpha_ci "." ) / ( alpha_ci "." ) ) as moin_name_builtin_list_num
+  moin_list2_parts = moin_list1_indent moin_list2_mark moin_list1_space
+
+  moin_list1_bol = line_start moin_list1_parts
+  moin_list2_bol = line_start moin_list2_parts
+
+  # Macro: \[\[\w+.*?\]\]
+  moin_macro = ( "[[" 1*( word ) *( !( %x0A / "]]" ) ANY ) "]]" ) as moin_keyword_macro
+
+  # Link: (\[[^\s\]]+)(\s+[^\]]+?)?(\])
+  moin_link_g1 = ( "[" 1*( !( ws / "]" ) ANY ) ) as moin_keyword_link_target
+  moin_link_g2 = ( ( ws ) 1*( !( "]" ) ANY ) ) as moin_string_link_text
+  moin_link_close = ( "]" ) as moin_keyword_link_close
+  moin_link = moin_link_g1 [ moin_link_g2 ] moin_link_close
+
+  # Horizontal rule: ^----+$
+  moin_hr_dashes = ( "----" *( "-" ) ) as moin_keyword_hr
+  moin_hr_bol = line_start moin_hr_dashes eol
+
+  # Plain text runs: [^\n\'\[{!_~^,|]+
+  moin_text_run = ( 1*( !( %x0A / %x27 / "[" / "{" / "!" / "_" / "~" / "^" / "," / "|" ) ANY ) ) as moin_text_run
+
+  moin_newline = ( %x0A ) as moin_text_nl
+  moin_dot = ( !( %x0A ) ANY ) as moin_text_dot
+
+  # ---- Title inner content (using(this) re-lexes group 2 in root state) --
+  inner_eol = ( &( %x0A ) / &( "=" ) / !( ANY ) )
+  inner_line_start = ( !< ANY / &< %x0A )
+
+  # Inner ignore-next: \S+ cannot cross the inner boundary '='.
+  moin_inner_ign_bang = ( "!" ) as moin_inner_keyword_bang
+  moin_inner_ign_text = ( 1*( !( ws / "=" ) ANY ) ) as moin_inner_text_ign
+  moin_inner_ign = moin_inner_ign_bang moin_inner_ign_text
+
+  # Inner code blocks: same stack semantics, bounded by the inner '='.
+  moin_inner_code_shebang = ( %x0A "#!" 1*( !( %x0A / "=" ) ANY ) ) as moin_inner_code_shebang
+  moin_inner_code_text = ( 1*( !( "{" / "}" / "=" ) ANY ) ) as moin_inner_code_text
+  moin_inner_code_loose = ( !( "}}}" ) ( "{" / "}" ) ) as moin_inner_code_loose
+  moin_inner_code_nested = moin_code_nested_open moin_inner_code_body
+  moin_inner_code_body = *( moin_inner_code_nested / moin_inner_code_text / moin_inner_code_loose ) [ moin_code_close ]
+  moin_inner_code_region = moin_code_open [ moin_inner_code_shebang ] moin_inner_code_body
+
+  # Inner list line-start variants.
+  moin_inner_list1_bol = inner_line_start moin_list1_parts
+  moin_inner_list2_bol = inner_line_start moin_list2_parts
+
+  # Inner macro: \[\[\w+.*?\]\]
+  moin_inner_macro = ( "[[" 1*( word ) *( !( %x0A / "=" / "]]" ) ANY ) "]]" ) as moin_inner_keyword_macro
+
+  # Inner link: bounded by the inner '=' and inner eol.
+  moin_inner_link_g1 = ( "[" 1*( !( ws / "]" / "=" ) ANY ) ) as moin_inner_keyword_link_target
+  moin_inner_link_g2 = ( ( ws ) 1*( !( "]" / "=" ) ANY ) ) as moin_inner_string_link_text
+  moin_inner_link = moin_inner_link_g1 [ moin_inner_link_g2 ] moin_link_close
+
+  # Inner horizontal rule: ^----+$ with inner-relative end of line.
+  moin_inner_hr_bol = inner_line_start moin_hr_dashes inner_eol
+
+  # Inner plain text runs: [^\n\'\[{!_~^,|]+ bounded by '='.
+  moin_inner_text_run = ( 1*( !( %x0A / %x27 / "[" / "{" / "!" / "_" / "~" / "^" / "," / "|" / "=" ) ANY ) ) as moin_inner_text_run
+
+  # Inner comment: ^#.*$ with inner-relative line start/end.
+  moin_inner_comment_raw = ( "#" *( !( %x0A / "=" ) ANY ) inner_eol )
+  moin_inner_comment_bol = ( inner_line_start moin_inner_comment_raw ) as moin_inner_comment
+  moin_inner_comment_first = ( moin_inner_comment_raw ) as moin_inner_comment_first
+
+  moin_inner_dot = ( !( %x0A / "=" ) ANY ) as moin_inner_text_dot
+
+  # Inner-relative horizontal rule at the first inner position.
+  moin_inner_hr_first = moin_hr_dashes inner_eol
+
+  moin_inner_item = moin_inner_comment_bol / moin_inner_ign / moin_inner_code_region / moin_format / moin_inner_list1_bol / moin_inner_list2_bol / moin_inner_macro / moin_inner_link / moin_inner_hr_bol / moin_inner_text_run / moin_newline / moin_inner_dot
+  moin_inner_first_item = moin_inner_comment_first / moin_inner_ign / moin_inner_code_region / moin_format / moin_list1_parts / moin_list2_parts / moin_inner_macro / moin_inner_link / moin_inner_hr_first / moin_inner_text_run / moin_newline / moin_inner_dot
+
+  # ---- Title: ^(=+)([^=]+)(=+)(\s*#.+)?$ --------------------------------
+  moin_title_open = ( 1*( "=" ) ) as moin_heading_open
+  moin_title_close = ( 1*( "=" ) ) as moin_heading_close
+  moin_title_inner = moin_inner_first_item *( moin_inner_item )
+  moin_title_comment_raw = ( *( ws ) "#" 1*( non_nl ) )
+  moin_title_comment = ( moin_title_comment_raw ) as moin_string_title_comment
+  moin_title = line_start moin_title_open moin_title_inner moin_title_close [ moin_title_comment ] eol
+
+  root_item = moin_comment_bol / moin_ign / moin_title / moin_code_region / moin_format / moin_list1_bol / moin_list2_bol / moin_macro / moin_link / moin_hr_bol / moin_text_run / moin_newline / moin_dot
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "== Title ==\nSome ''text'' and [[Macro]]\n"
+    accept "!no wiki {{{code}}} '''bold'''\n----\n"
+    accept " * item\n 1. numbered\n[i] link\n"
+    accept ""
+  }
+}

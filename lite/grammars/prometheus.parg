@@ -1,0 +1,132 @@
+# Prometheus query language grammar for Semalume.
+# Port of Rouge::Lexers::Prometheus (Rouge 5.1.0).
+#
+# The Rouge lexer's RegexLexer states (root, strings, escaped string
+# states, whitespace, operators, filters, label_list, labels,
+# filter_matching_operators) are modeled as recursive grammar rules.
+# Function tables are generated from Rouge's own function list,
+# longest-first so PEG ordered choice never shadows a longer name.
+#
+# Boundary guards use Ruby's Unicode-aware \b (Onigmo Word property),
+# while the generic [\w:]+ token keeps Ruby's ASCII \w character class.
+
+grammar Prometheus version "1.0.0" edition 2 {
+  ws = ( %x20 / %x09 / %x0A / %x0D / %x0C / %x0B )
+  digit = ( %x30-39 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  word_or_colon = ( %x30-39 / %x41-5A / %x5F / %x61-7A / ":" )
+  # Onigmo [[:word:]] categories plus the Other_Alphabetic ranges; \b
+  # also treats the Latin-1 superscript/fraction No characters as word chars.
+  word_char_uni = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C / %x200D / %x24B6-24E9 / %x1F130-1F149 / %x1F150-1F169 / %x1F170-1F189 )
+  boundary_char = ( word_char_uni / %x00B2 / %x00B3 / %x00B9 / %x00BC-00BE )
+  label_char = ( %x30-39 / %x41-5A / %x61-7A / "_" / ":" / "-" )
+  metric_char = ( %x30-39 / %x41-5A / %x61-7A / "_" / "-" )
+
+  ## Whitespace (Ruby Text).
+  spacing_inline = ( 1*( %x20 / %x09 / %x0D ) ) as spacing_inline
+  spacing_newline = ( %x0A *( ws ) ) as spacing_newline
+
+  ## # line comment (Rouge Comment).
+  comment = ( "#" *( !%x0A ANY ) ) as comment
+
+  ## Double-quoted strings with Rouge's escaped-string state.
+  string_double_open = ( %x22 ) as string_double_open
+  string_double_close = ( %x22 ) as string_double_close
+  string_double_escape = ( %x5C ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 ) ) as string_double_escape
+  string_double_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as string_double_text
+  string_double_error = ( %x5C ) as string_double_error
+  string_double_item = string_double_escape / string_double_text / string_double_error
+  string_double = string_double_open *( string_double_item ) [ string_double_close ]
+
+  ## Single-quoted strings with Rouge's escaped-string state.
+  string_single_open = ( %x27 ) as string_single_open
+  string_single_close = ( %x27 ) as string_single_close
+  string_single_escape = ( %x5C ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x27 ) ) as string_single_escape
+  string_single_text = ( 1*( !( %x5C / %x27 ) ANY ) ) as string_single_text
+  string_single_error = ( %x5C ) as string_single_error
+  string_single_item = string_single_escape / string_single_text / string_single_error
+  string_single = string_single_open *( string_single_item ) [ string_single_close ]
+
+  ## Backtick string: Rouge's /`.*`/ is greedy to the last closing
+  ## backtick on the same line. A content item is consumed unless it
+  ## is a backtick with no later backtick before the newline.
+  string_backtick_item = ( !%x0A !( %x60 !( *( !( %x0A / %x60 ) ANY ) %x60 ) ) ANY )
+  string_backtick = ( %x60 *( string_backtick_item ) %x60 ) as string_backtick
+
+  ## Numbers (Rouge Num::Float before Num::Integer).
+  number_float = ( [ %x2D ] 1*( digit ) "." 1*( digit ) ) as number_float
+  number_integer = ( [ %x2D ] 1*( digit ) [ ( "s" / "m" / "h" / "d" / "w" / "y" ) ] ) as number_integer
+
+  ## Operators. Rouge emits Operator for all of these, so the
+  ## comparison alternatives are ordered longest-first (same styling).
+  operator_arithmetic = ( "+" / "-" / "*" / "/" / "%" / "^" ) as operator_arithmetic
+  operator_comparison = ( "==" / "!=" / "<=" / ">=" / "=" / "<" / ">" ) as operator_comparison
+  operator_logical = ( "and" / "or" / "unless" ) as operator_logical
+
+  ## Operator function table (Rouge Name::Function, longest-first).
+  function_word = ( ( "count_values" / "bottomk" / "stddev" / "stdvar" / "count" / "topk" / "min" / "max" / "sum" / "avg" ) !( boundary_char ) ) as function_word
+
+  ## ignoring( / on( pushes Rouge's :label_list state.
+  label_ignore_word = ( "ignoring" / "on" ) as label_ignore_word
+  label_ignore_open = ( "(" ) as label_ignore_open
+  label_ignore_region = label_ignore_word label_ignore_open label_list_body
+
+  ## group_left( / group_right( emits Keyword::Type + Punctuation.
+  group_label_word = ( "group_left" / "group_right" ) as group_label_word
+  group_label_open = ( "(" ) as group_label_open
+  group_label_rule = group_label_word group_label_open
+
+  ## bool / offset keyword (word boundary).
+  keyword_bool_offset = ( ( "bool" / "offset" ) !( boundary_char ) ) as keyword_bool_offset
+
+  ## without / by pushes :label_list (the '(' is consumed by the state).
+  label_without_word = ( ( "without" / "by" ) !( boundary_char ) ) as label_without_word
+  label_without_region = label_without_word label_list_body
+
+  ## :label_list state body until ')' (or EOF).
+  label_list_open = ( "(" ) as label_list_open
+  label_list_name = ( 1*( label_char ) ) as label_list_name
+  label_list_comma = ( "," ) as label_list_comma
+  label_list_close = ( ")" ) as label_list_close
+  label_list_error = ( !")" ANY ) as label_list_error
+  label_list_item = label_list_open / label_list_name / label_list_comma / spacing_inline / spacing_newline / comment / label_list_error
+  label_list_body = *( label_list_item ) [ label_list_close ]
+
+  ## Builtin function names from Rouge's functions Set (longest-first),
+  ## followed by the catch-all [\w:]+ Name rule.
+  builtin_word = ( ( "quantile_over_time" / "histogram_quantile" / "drop_common_labels" / "stdvar_over_time" / "stddev_over_time" / "count_over_time" / "predict_linear" / "sum_over_time" / "min_over_time" / "max_over_time" / "label_replace" / "days_in_month" / "avg_over_time" / "holt_winters" / "day_of_month" / "count_scalar" / "day_of_week" / "sort_desc" / "clamp_min" / "clamp_max" / "increase" / "changes" / "vector" / "scalar" / "resets" / "idelta" / "absent" / "round" / "month" / "log10" / "irate" / "floor" / "deriv" / "delta" / "year" / "time" / "sqrt" / "sort" / "rate" / "log2" / "hour" / "ceil" / "exp" / "abs" / "ln" ) !( word_or_colon ) ) as builtin_word
+  word_token = ( 1*( word_or_colon ) ) as word_token
+
+  ## :metrics state.
+  metrics_name = ( 1*( metric_char ) ) as metrics_name
+  metrics_punct = ( "(" / ")" / "]" / ":" / "." / "," ) as metrics_punct
+  metrics_open_bracket = ( "[" ) as metrics_open_bracket
+
+  ## :filters state after '{' until '}'.
+  filters_open = ( "{" ) as filters_open
+  filters_close = ( "}" ) as filters_close
+  filters_comma = ( "," ) as filters_comma
+  filters_attr = ( 1*( label_char ) ) as filters_attr
+  filters_operator = ( ( "!" ( "=" / "~" ) ) / ( "=" [ "~" ] ) ) as filters_operator
+  filters_error = ( !"}" ANY ) as filters_error
+  filters_item = spacing_inline / filters_comma / filters_attr / filters_operator / string_double / string_single / string_backtick / filters_error
+  filters_region = filters_open *( filters_item ) [ filters_close ]
+
+  ## Total-coverage fallback for characters no Rouge rule matches.
+  error_char = ( ANY ) as error_char
+
+  token = string_double / string_single / string_backtick / spacing_inline / spacing_newline / comment / number_float / number_integer / operator_arithmetic / operator_comparison / operator_logical / function_word / label_ignore_region / group_label_rule / keyword_bool_offset / label_without_region / builtin_word / word_token / metrics_name / metrics_punct / filters_region / metrics_open_bracket / error_char
+  document = *( token )
+
+  entry main: document
+
+  test main {
+    accept ""
+    accept "rate(http_requests_total[5m])"
+    accept "sum by (job) (rate(http_requests_total{method=\"GET\",code=~\"2..\"}[5m]))"
+    accept "on(instance, job) metric{label!=\"x\"} offset 5m"
+    accept "ignoring(code) group_left(version) api_info{build=\"1\"}"
+    accept "count_values(\"version\", build_info)"
+    accept "`backtick text` # comment\n"
+  }
+}

@@ -1,0 +1,285 @@
+# Make/Makefile grammar for Semalume.
+# Port of Rouge::Lexers::Make (Rouge 5.1.0).
+# Make shell fragments delegate to the embedded Shell language for the
+# delegated shell runs; Make macro/function interception and the stateful
+# quote/escape constructs stay in the outer grammar. See manifest deviations.
+grammar Make version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_not_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  ws_tab = ( %x09 / %x20 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  non_nl_any = ( !%x0A ANY )
+  space_any = ( ANY )
+
+  # ---- Make root state primitives ----
+
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment_line = ( "#" *( !%x0A ANY ) %x0A ) as comment_line
+
+  include_kw = ( [ ( "-" / "s" ) ] "include" ) as include_kw
+  include_arg = 1*( ws_tab ) 1*( !( ws_tab / %x0A / "#" ) ANY )
+  include_args = ( 1*( include_arg ) ) as include_args
+  include_line = include_kw include_args
+
+  make_if_kw = ( "ifndef" / "ifdef" / "ifneq" / "ifeq" / "unexport" ) as make_if_kw
+  make_if_ws = ( 1*( ws_tab ) ) as make_if_ws
+  make_if_arg = ( 1*( !( "#" / %x0A ) ANY ) ) as make_if_arg
+  make_if_line = make_if_kw make_if_ws make_if_arg
+
+  make_else_kw = ( "else" ) as make_else_kw
+  make_else_if_kw = ( "ifndef" / "ifdef" / "ifneq" / "ifeq" ) as make_else_if_kw
+  make_else_if_ws1 = ( 1*( ws_tab ) ) as make_else_if_ws1
+  make_else_if_ws2 = ( 1*( ws_tab ) ) as make_else_if_ws2
+  make_else_if_line = make_else_kw make_else_if_ws1 make_else_if_kw make_else_if_ws2 make_if_arg
+
+  make_block_keyword = ( ( "else" / "endif" / "endef" / "endfor" ) *( ws_tab ) &( "#" / %x0A ) ) as make_block_keyword
+
+  make_export_allowed = ( word_char / "$" / "{" / "}" / "(" / ")" / ws_tab / "-" )
+  make_export_kw = ( "export" ) as make_export_kw
+  make_export_ws = ( 1*( ws_tab ) ) as make_export_ws
+  make_export_ws_min2 = ( ws_tab 1*( ws_tab ) ) as make_export_ws
+  make_export_lookahead = &( 1*( make_export_allowed ) %x0A )
+  make_export_var = ( 1*( word_char / "$" / "{" / "}" / "(" / ")" / "-" ) ) as make_export_var
+  make_export_space = ( 1*( ws_tab ) ) as make_export_space
+  make_export_newline = ( %x0A ) as make_export_newline
+  make_export_body = *( make_export_var / make_export_space ) [ make_export_newline ]
+  make_export_line_a = make_export_kw make_export_ws make_export_lookahead make_export_body
+  make_export_line_b = make_export_kw make_export_ws_min2 &( %x0A ) make_export_body
+  make_export_kw_ws = ( "export" 1*( ws_tab ) ) as make_export_kw_ws
+
+  make_assign_override = ( "override" !( word_char ) ) as make_assign_override
+  make_assign_ws1 = ( *( ws_tab ) ) as make_assign_ws1
+  make_assign_name_char = ( word_char / "$" / "{" / "}" / "(" / ")" / "." / "-" )
+  make_assign_name = ( 1*( make_assign_name_char ) ) as make_assign_name
+  make_assign_ws2 = ( *( ws_tab ) ) as make_assign_ws2
+  make_assign_op = ( [ ( "!" / "?" / ":" / "+" ) ] "=" ) as make_assign_op
+  make_assignment_prefix = [ make_assign_override ] make_assign_ws1 make_assign_name make_assign_ws2 make_assign_op
+  make_assignment = make_assignment_prefix l_shell_line_body
+
+  make_str_double = ( %x22 *( ( "\\" "\\" ) / ( "\\" non_nl_any ) / ( !( %x22 / "\\" ) ANY ) ) %x22 ) as make_str_double
+  make_str_single = ( %x27 *( ( "\\" "\\" ) / ( "\\" non_nl_any ) / ( !( %x27 / "\\" ) ANY ) ) %x27 ) as make_str_single
+
+  make_label_name = ( 1*( !( %x0A / ":" ) ANY ) ) as make_label_name
+  make_label_op = ( 1*( ":" ) ) as make_label_op
+  make_label_ws = ( *( ws_tab ) ) as make_label_ws
+  make_label_line = make_label_name make_label_op make_label_ws make_block_header
+
+  make_header_func = ( 1*( !( "," / "\\" / %x0A / "#" ) ANY ) ) as make_header_func
+  make_header_comma = ( "," ) as make_header_comma
+  make_header_hash = ( "#" ) as make_header_comment
+  make_header_bs_nl = ( "\\" %x0A ) as make_header_bs_nl
+  make_header_escape = ( "\\" non_nl_any ) as make_header_escape
+  make_header_newline = ( %x0A ) as make_header_newline
+  make_header_error = ( !( %x0A ) ANY ) as make_header_error
+  make_header_item = make_header_func / make_header_comma / make_header_hash / make_header_bs_nl / make_header_escape / make_header_error
+  make_block_header = *( make_header_item ) [ make_header_newline make_block_body ]
+
+  make_define_ws1 = ( *( ws_tab ) ) as make_define_ws1
+  make_define_kw = ( "define" ) as make_define_kw
+  make_define_ws2 = ( 1*( ws_tab ) ) as make_define_ws2
+  make_define_name = ( 1*( !( "#" / %x0A ) ANY ) ) as make_define_name
+  make_define_line = [ make_assign_override ] make_define_ws1 make_define_kw make_define_ws2 make_define_name
+
+  make_b_if_kw = ( "ifndef" / "ifdef" / "ifneq" / "ifeq" ) as make_b_if_kw
+  make_b_if_ws = ( 1*( ws_tab ) ) as make_b_if_ws
+  make_b_arg = ( 1*( !( "#" / %x0A ) ANY ) ) as make_b_arg
+  make_b_comment = ( "#" *( !%x0A ANY ) ) as make_b_comment
+  make_b_newline = ( %x0A ) as make_b_newline
+  make_b_if_line = make_b_if_kw make_b_if_ws make_b_arg [ make_b_comment ] make_b_newline
+  make_b_else_kw = ( "else" / "endif" ) as make_b_else_kw
+  make_b_else_ws = ( *( ws_tab ) ) as make_b_else_ws
+  make_b_else_line = make_b_else_kw make_b_else_ws [ make_b_comment ] make_b_newline
+  make_b_comment_line = ( "#" *( !%x0A ANY ) [ %x0A ] ) as make_b_comment_line
+  make_recipe_prefix = ( %x09 *( %x09 / %x20 ) ) as make_recipe_prefix
+  make_recipe_marker = ( "@" / "-" ) as make_recipe_marker
+  make_recipe_line = make_recipe_prefix [ make_recipe_marker ] l_shell_line_body
+  make_block_body_item = make_b_if_line / make_b_else_line / make_b_comment_line / make_recipe_line
+  make_block_body = *( make_block_body_item )
+
+  make_function_alt = ( "filter-out" / "findstring" / "addprefix" / "addsuffix" / "firstword" / "basename" / "lastword" / "patsubst" / "realpath" / "wildcard" / "wordlist" / "abspath" / "foreach" / "warning" / "filter" / "flavor" / "notdir" / "origin" / "suffix" / "error" / "shell" / "strip" / "subst" / "value" / "words" / "call" / "eval" / "file" / "join" / "sort" / "word" / "and" / "dir" / "if" / "or" )
+  make_function_open = ( "$" ( "(" / "{" ) ) as make_function_open
+  make_function_ws1 = ( *( ws_tab ) ) as make_function_ws1
+  make_function_name = ( make_function_alt ) as make_function_name
+  make_function_ws2 = ( 1*( ws_tab ) ) as make_function_ws2
+  make_function_invocation = make_function_open make_function_ws1 make_function_name make_function_ws2 e_root_region
+
+  error_char = ( ANY ) as error_char
+  root_token = spacing / comment_line / include_line / make_if_line / make_else_if_line / make_block_keyword / make_export_line_a / make_export_line_b / make_export_kw_ws / make_assignment / make_str_double / make_str_single / make_label_line / make_define_line / make_function_invocation / error_char
+  document = *( root_token )
+
+  # ---- Shell subset primitives (inlined Shell lexer states) ----
+
+  make_sl_newline = ( %x0A ) as make_sl_newline
+  sh_stop = ( %x0A / "(" / ")" / "}" / "\\" / ( "$" [ "$" ] ( "(" / "{" ) ) )
+  sh_non_stop_any = ( !( sh_stop ) ANY )
+  sh_macro_opener = ( "$" [ "$" ] ( "(" / "{" ) )
+  sh_macro_open = ( "$" [ "$" ] ( "(" / "{" ) ) as sh_macro_open
+
+  # Shell runs delegated to the embedded Shell language. The leaf stops at
+  # characters whose handling stays in the Make grammar: Make macro openers
+  # ($ is always handled by the outer shell rules), quotes, backticks,
+  # escapes, parentheses/braces, and newlines.
+  embedded_shell_stop = ( %x0A / "$" / %x22 / %x27 / %x60 / %x5C / "(" / ")" / "{" / "}" )
+  embedded_shell = ( 1*( !( embedded_shell_stop ) ANY ) ) as embedded_shell
+
+  # Complete single-line quoted shell constructs with no Make macro opener
+  # are delegated whole; constructs containing Make macro openers or line
+  # breaks stay on the stateful outer rules below.
+  embedded_shell_macro = ( "$" [ "$" ] ( "(" / "{" ) )
+  embedded_dq_item = ( %x5C ANY / !( %x22 / %x0A / embedded_shell_macro ) ANY )
+  embedded_dq = ( %x22 *( embedded_dq_item ) %x22 ) as embedded_shell
+  embedded_sq_item = !( %x27 / %x0A / embedded_shell_macro ) ANY
+  embedded_sq = ( %x27 *( embedded_sq_item ) %x27 ) as embedded_shell
+  embedded_bt_item = ( %x5C ANY / !( %x60 / %x0A / embedded_shell_macro ) ANY )
+  embedded_bt = ( %x60 *( embedded_bt_item ) %x60 ) as embedded_shell
+  embedded_ansi_item = ( %x5C ANY / !( %x27 / %x0A / embedded_shell_macro ) ANY )
+  embedded_ansi = ( "$" %x27 *( embedded_ansi_item ) %x27 ) as embedded_shell
+
+  sh_keyword_alt = ( "continue" / "function" / "return" / "select" / "until" / "while" / "done" / "elif" / "else" / "esac" / "then" / "for" / "do" / "fi" / "if" / "in" )
+  sh_kw_suffix = ( ( 1*( ws_not_nl ) &( word_char ) ) / !( word_char ) )
+  sh_keyword = ( sh_keyword_alt sh_kw_suffix ) as sh_keyword
+  sh_case_kw = ( "case" !( word_char ) ) as sh_case_kw
+  sh_builtin_alt = ( "dircolors" / "sha224sum" / "sha256sum" / "sha384sum" / "sha512sum" / "basename" / "complete" / "hostname" / "printenv" / "readlink" / "readonly" / "realpath" / "truncate" / "unexpand" / "builtin" / "command" / "compgen" / "declare" / "dirname" / "getopts" / "history" / "install" / "logname" / "mapfile" / "pathchk" / "sha1sum" / "suspend" / "timeout" / "typeset" / "unalias" / "base32" / "base64" / "caller" / "chroot" / "csplit" / "disown" / "enable" / "expand" / "export" / "factor" / "groups" / "gunzip" / "hostid" / "logout" / "md5sum" / "mkfifo" / "mktemp" / "numfmt" / "printf" / "runcon" / "source" / "stdbuf" / "ulimit" / "unlink" / "uptime" / "whoami" / "alias" / "b2sum" / "break" / "chcon" / "chgrp" / "chmod" / "chown" / "cksum" / "false" / "local" / "mkdir" / "mknod" / "nohup" / "nproc" / "paste" / "pushd" / "rmdir" / "shift" / "shopt" / "shred" / "sleep" / "split" / "times" / "touch" / "tsort" / "umask" / "uname" / "unset" / "users" / "arch" / "bind" / "comm" / "date" / "dirs" / "echo" / "eval" / "exec" / "exit" / "expr" / "fold" / "grep" / "gzip" / "hash" / "head" / "help" / "jobs" / "join" / "kill" / "link" / "nice" / "popd" / "read" / "shuf" / "sort" / "stat" / "stty" / "sudo" / "sync" / "tail" / "test" / "time" / "trap" / "true" / "type" / "uniq" / "vdir" / "wait" / "awk" / "cat" / "cut" / "dir" / "env" / "fmt" / "let" / "ptx" / "pwd" / "sed" / "seq" / "set" / "sum" / "tac" / "tar" / "tee" / "tty" / "who" / "yes" / "bg" / "cd" / "cp" / "dd" / "df" / "du" / "fc" / "fg" / "id" / "ln" / "ls" / "mv" / "nl" / "od" / "pr" / "rm" / "tr" / "wc" )
+  sh_builtin = ( sh_builtin_alt ( ( 1*( ws_not_nl ) &( word_char ) ) / ( !( word_char ) !( "." / "-" ) ) ) ) as sh_builtin
+  sh_dot_builtin = ( "." &( ws_not_nl ) ) as sh_dot_builtin
+  sh_var_name = ( 1*( word_char ) ) as sh_var_name
+  sh_var_eq = ( "=" ) as sh_var_eq
+  sh_var_assign = sh_var_name sh_var_eq
+
+  sh_op_char_l = ( "[" / "]" / "{" / "}" / "(" / ")" / "!" / "=" / ">" ) as sh_operator
+  sh_op_char_m = ( "[" / "]" / "{" / "(" / "!" / "=" / ">" ) as sh_operator
+  sh_op_char_e = ( "[" / "]" / "!" / "=" / ">" ) as sh_operator
+  sh_op_andor = ( "&&" / "||" ) as sh_operator
+  sh_op_here = ( "<<<" ) as sh_operator
+
+  sh_comment = ( "#" *( sh_non_stop_any ) ) as sh_comment
+  sh_ws = ( 1*( ws_not_nl ) ) as sh_ws
+  sh_dq_open = ( [ "$" ] %x22 ) as sh_dq_open
+  sh_ansi_open = ( "$" %x27 ) as sh_ansi_open
+  sh_sq_open = ( %x27 ) as sh_sq_open
+  sh_star = ( "*" ) as sh_star
+  sh_semicolon = ( ";" ) as sh_semicolon
+  sh_tag = ( "-" 1*( word_char / "-" ) ) as sh_tag
+  sh_text = ( 1*( !( "=" / "*" / ws_char / "{" / "}" / "(" / ")" / "$" / %x22 / %x27 / %x60 / ";" / "\\" / "<" ) ANY ) ) as sh_text
+  sh_lt = ( "<" ) as sh_lt
+  sh_bt_open = ( %x60 ) as sh_bt_open
+  sh_bt_close = ( %x60 ) as sh_bt_close
+  sh_sq_close = ( %x27 ) as sh_sq_close
+  sh_sq_escape_close = ( "\\" %x27 ) as sh_sq_close
+  sh_dq_close = ( [ ( "$" [ "#" ] ) ] %x22 ) as sh_dq_close
+  sh_variable = ( "$" [ "#" ] ( 1*( word_char ) / sh_non_stop_any ) ) as sh_variable
+  sh_error = ( sh_non_stop_any ) as sh_error
+
+  sh_escape_pair = ( "\\" non_nl_any ) as sh_escape
+  sh_escape_bs = ( "\\" ) as sh_escape_bs
+  sh_text_newline = ( %x0A ) as sh_text_newline
+  sh_escape_root_nl = sh_escape_bs sh_text_newline
+  sh_escape_root = sh_escape_pair / sh_escape_root_nl
+  sh_dq_newline = ( %x0A ) as sh_dq_newline
+  sh_escape_dq_nl = sh_escape_bs sh_dq_newline
+  sh_escape_dq = sh_escape_pair / sh_escape_dq_nl
+  sh_escape_sq_nonquote = ( "\\" !( %x27 ) ANY ) as sh_sq_text
+  sh_escape_ansi_non_nl = ( "\\" non_nl_any ) as sh_escape
+  sh_escape_ansi_nl = ( "\\" %x0A ) as sh_ansi_text
+
+  sh_text_ctx = ( 1*( !( "=" / "*" / ws_char / "{" / "}" / "(" / ")" / "$" / %x22 / %x27 / %x60 / ";" / "\\" / "<" ) ANY ) ) as sh_text
+  e_open_root = ( "(" / "{" ) as sh_operator
+  e_make_close = ( ")" / "}" ) as make_shell_expr_close
+  e_root_newline = ( %x0A ) as sh_text_newline
+
+  # ---- L context (shell_line: mixin :shell, newline pops) ----
+
+  l_root_item = embedded_shell / embedded_dq / embedded_sq / embedded_bt / embedded_ansi / sh_macro_root_item / sh_escape_root / sh_comment / sh_keyword / sh_case_kw / sh_builtin / sh_dot_builtin / sh_var_assign / sh_op_char_l / sh_op_andor / sh_op_here / sh_ws / l_dq_construct / l_ansi_construct / l_sq_construct / sh_star / sh_semicolon / sh_tag / sh_text / sh_lt / l_bt_construct / sh_variable / sh_error
+  l_root_body = *( l_root_item )
+  l_shell_line_body = l_root_body [ make_sl_newline ]
+
+  l_dq_construct = sh_dq_open l_dq_body
+  l_dq_text = ( 1*( !( %x22 / %x60 / "\\" / "$" / %x0A ) ANY ) ) as sh_dq_text
+  l_dq_item = !( sh_dq_close ) ( sh_macro_dq_item / sh_escape_dq / l_dq_bt / sh_variable / l_dq_text / sh_error )
+  l_dq_body = *( l_dq_item ) [ sh_dq_close ]
+  l_dq_bt = sh_bt_open l_bt_body
+
+  l_sq_construct = sh_sq_open l_sq_body
+  l_sq_text = ( 1*( !( %x27 / "\\" / %x0A / sh_macro_opener ) ANY ) ) as sh_sq_text
+  l_sq_item = !( "\\" %x27 ) ( sh_macro_sq_item / sh_escape_sq_nonquote / l_sq_text )
+  l_sq_body = *( l_sq_item ) [ ( sh_sq_close / sh_sq_escape_close ) ]
+
+  l_ansi_construct = sh_ansi_open l_ansi_body
+  l_ansi_text = ( 1*( !( %x27 / "\\" / %x0A / sh_macro_opener ) ANY ) ) as sh_ansi_text
+  l_ansi_item = !( %x27 ) ( sh_macro_ansi_item / sh_escape_ansi_non_nl / sh_escape_ansi_nl / l_ansi_text )
+  l_ansi_body = *( l_ansi_item ) [ sh_sq_close ]
+
+  l_bt_construct = sh_bt_open l_bt_body
+  l_bt_item = !( %x60 ) ( sh_macro_bt_item / sh_escape_root / sh_comment / sh_keyword / sh_case_kw / sh_builtin / sh_dot_builtin / sh_var_assign / sh_op_char_l / sh_op_andor / sh_op_here / sh_ws / l_dq_construct / l_ansi_construct / l_sq_construct / sh_star / sh_semicolon / sh_tag / sh_text / sh_lt / sh_variable / sh_error )
+  l_bt_body = *( l_bt_item ) [ sh_bt_close ]
+
+  # ---- M context (macro_expr: ) } / newline pop, mixin :shell) ----
+
+  m_end = make_macro_close / make_macro_newline
+  make_macro_close = ( ")" / "}" ) as make_macro_close
+  make_macro_newline = ( %x0A ) as make_macro_newline
+
+  m_root_item = embedded_shell / sh_macro_root_item / sh_escape_root / sh_comment / sh_keyword / sh_case_kw / sh_builtin / sh_dot_builtin / sh_var_assign / sh_op_char_m / sh_op_andor / sh_op_here / sh_ws / m_dq_construct / m_ansi_construct / m_sq_construct / sh_star / sh_semicolon / sh_tag / sh_text / sh_lt / m_bt_construct / sh_variable / sh_error
+  m_root_region = *( m_root_item ) [ m_end ]
+
+  m_dq_construct = sh_dq_open m_dq_region
+  m_dq_text = ( 1*( !( %x22 / %x60 / "\\" / "$" / %x0A / ")" / "}" / sh_macro_opener ) ANY ) ) as sh_dq_text
+  m_dq_item = !( sh_dq_close ) ( sh_macro_dq_item / sh_escape_dq / m_dq_bt / sh_variable / m_dq_text / sh_error )
+  m_dq_region = *( m_dq_item ) [ ( m_end / sh_dq_close ) ]
+  m_dq_bt = sh_bt_open m_bt_region
+
+  m_sq_construct = sh_sq_open m_sq_region
+  m_sq_text = ( 1*( !( %x27 / "\\" / %x0A / ")" / "}" / sh_macro_opener ) ANY ) ) as sh_sq_text
+  m_sq_item = !( "\\" %x27 ) ( sh_macro_sq_item / sh_escape_sq_nonquote / m_sq_text )
+  m_sq_region = *( m_sq_item ) [ m_end / ( sh_sq_close / sh_sq_escape_close ) ]
+
+  m_ansi_construct = sh_ansi_open m_ansi_region
+  m_ansi_text = ( 1*( !( %x27 / "\\" / %x0A / ")" / "}" / sh_macro_opener ) ANY ) ) as sh_ansi_text
+  m_ansi_item = !( %x27 ) ( sh_macro_ansi_item / sh_escape_ansi_non_nl / sh_escape_ansi_nl / m_ansi_text )
+  m_ansi_region = *( m_ansi_item ) [ m_end / sh_sq_close ]
+
+  m_bt_construct = sh_bt_open m_bt_region
+  m_bt_item = !( %x60 ) ( sh_macro_bt_item / sh_escape_root / sh_comment / sh_keyword / sh_case_kw / sh_builtin / sh_dot_builtin / sh_var_assign / sh_op_char_m / sh_op_andor / sh_op_here / sh_ws / m_dq_construct / m_ansi_construct / m_sq_construct / sh_star / sh_semicolon / sh_tag / sh_text / sh_lt / sh_variable / sh_error )
+  m_bt_region = *( m_bt_item ) [ m_end / sh_bt_close ]
+
+  sh_macro_root_item = sh_macro_open m_root_region
+  sh_macro_dq_item = sh_macro_open m_dq_region
+  sh_macro_sq_item = sh_macro_open m_sq_region
+  sh_macro_ansi_item = sh_macro_open m_ansi_region
+  sh_macro_bt_item = sh_macro_open m_bt_region
+
+  # ---- E context (shell_expr: ( { delegate+push, ) } Punctuation pop) ----
+
+  e_root_paren = e_open_root e_root_region
+  e_root_item = embedded_shell / e_root_paren / sh_macro_root_item / sh_escape_root / sh_comment / sh_keyword / sh_case_kw / sh_builtin / sh_dot_builtin / sh_var_assign / sh_op_char_e / sh_op_andor / sh_op_here / sh_ws / e_dq_construct / e_ansi_construct / e_sq_construct / sh_star / sh_semicolon / sh_tag / sh_text / sh_lt / e_bt_construct / sh_variable / sh_error / e_root_newline
+  e_root_region = *( e_root_item ) [ e_make_close ]
+
+  e_dq_construct = sh_dq_open e_dq_body
+  e_dq_text = ( 1*( !( %x22 / %x60 / "\\" / "$" / ")" / "}" ) ANY ) ) as sh_dq_text
+  e_dq_item = !( sh_dq_close ) ( sh_macro_dq_item / sh_escape_dq / e_dq_bt / sh_variable / e_dq_text / sh_error )
+  e_dq_body = *( e_dq_item ) [ sh_dq_close ]
+  e_dq_bt = sh_bt_open e_bt_region
+
+  e_sq_construct = sh_sq_open e_sq_body
+  e_sq_text = ( 1*( !( %x27 / "\\" / ")" / "}" / sh_macro_opener ) ANY ) ) as sh_sq_text
+  e_sq_item = !( "\\" %x27 ) ( sh_macro_sq_item / sh_escape_sq_nonquote / e_sq_text )
+  e_sq_body = *( e_sq_item ) [ ( sh_sq_close / sh_sq_escape_close ) ]
+
+  e_ansi_construct = sh_ansi_open e_ansi_body
+  e_ansi_text = ( 1*( !( %x27 / "\\" / ")" / "}" / sh_macro_opener ) ANY ) ) as sh_ansi_text
+  e_ansi_item = !( %x27 ) ( sh_macro_ansi_item / sh_escape_ansi_non_nl / sh_escape_ansi_nl / e_ansi_text )
+  e_ansi_body = *( e_ansi_item ) [ sh_sq_close ]
+
+  e_bt_construct = sh_bt_open e_bt_region
+  e_bt_paren = ( "(" / "{" ) as sh_operator e_bt_nested
+  e_bt_nested = *( e_bt_item ) [ e_make_close ]
+  e_bt_item = !( %x60 ) ( e_bt_paren / sh_macro_bt_item / sh_escape_root / sh_comment / sh_keyword / sh_case_kw / sh_builtin / sh_dot_builtin / sh_var_assign / sh_op_char_e / sh_op_andor / sh_op_here / sh_ws / e_dq_construct / e_ansi_construct / e_sq_construct / sh_star / sh_semicolon / sh_tag / sh_text / sh_lt / sh_variable / sh_error / e_root_newline )
+  e_bt_region = *( e_bt_item ) [ sh_bt_close ]
+
+  entry main: document
+  test main {
+    accept "CC = gcc\nall: foo.o\n\t@echo hi $(shell echo ok)\n"
+    accept ""
+    accept "include rules.mk\nifdef DEBUG\nelse\nendif\n"
+  }
+}

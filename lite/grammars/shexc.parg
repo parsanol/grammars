@@ -1,0 +1,139 @@
+# ShExC grammar for Semalume.
+# Port of Pygments 2.20.0 ShExCLexer (pygments/lexers/rdf.py).
+#
+# Notes on the port:
+#  * PN_CHARS_BASE / PN_CHARS_U / PN_CHARS / PN_LOCAL_ESC_CHARS are the
+#    exact code point ranges from the lexer's character group definitions.
+#  * Greedy regex backtracking on trailing dots (PN_PREFIX, PN_LOCAL,
+#    BLANK_NODE_LABEL) is expressed with the PEG idiom
+#    "*( *( . ) unit )", which matches the longest sequence ending in a
+#    non-dot unit and leaves trailing dots unconsumed.
+#  * String states push string-escape / end-of-string states and reset to
+#    root on an unmatched newline; each string is a region whose optional
+#    terminator covers closing quote + optional @lang/^^ suffix, a
+#    backslash-newline reset, and a backslash at EOF.
+#  * Literal tables are sorted longest-first where a trailing \b guard
+#    must retry a longer alternative (matching regex backtracking).
+#  * Pygments \s is Unicode whitespace, \b uses Unicode word characters,
+#    and \d is Unicode decimal digits (Nd).
+
+grammar Shexc version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %x30-39 )
+  nd = ( %p{Nd} )
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+  word = ( %p{L} / %p{N} / "_" )
+
+  # ---- PN character groups ----
+  shex_base = ( %x41-5A / %x61-7A / %x00C0-00D6 / %x00D8-00F6 / %x00F8-02FF / %x0370-037D / %x037F-1FFF / %x200C-200D / %x2070-218F / %x2C00-2FEF / %x3001-D7FF / %xF900-FDCF / %xFDF0-FFFD )
+  shex_u_chars = ( shex_base / "_" )
+  shex_chars_grp = ( shex_u_chars / "-" / %x30-39 / %x00B7 / %x0300-036F / %x203F-2040 )
+  shex_pn_local_esc_chars = ( "_" / "~" / "." / "-" / "!" / "$" / "&" / %x27 / "(" / ")" / "*" / "+" / "," / ";" / "=" / "/" / "?" / "#" / "@" / "%" )
+  shex_percent = ( "%" hex hex )
+  shex_pn_local_esc = ( %x5C shex_pn_local_esc_chars )
+  shex_plx = ( shex_percent / shex_pn_local_esc )
+  shex_dot_run = *( "." )
+
+  # ---- terminals ----
+  shex_ws = ( 1*( ws ) ) as shex_ws
+
+  shex_kw = ( ( %i"minlength" / %i"maxlength" / %i"external" / %i"nonliteral" / %i"mininclusive" / %i"minexclusive" / %i"maxinclusive" / %i"maxexclusive" / %i"totaldigits" / %i"fractiondigits" / %i"prefix" / %i"literal" / %i"length" / %i"bnode" / %i"closed" / %i"extra" / %i"start" / %i"base" / %i"iri" ) !( word ) ) as shex_kw
+  shex_kw_a = ( "a" !( word ) ) as shex_kw_a
+
+  shex_iri_uchar = ( %x5C ( ( "u" 4( hex ) ) / ( "U" 8( hex ) ) ) )
+  shex_iri_char = ( !( %x00-20 / "<" / ">" / %x22 / "{" / "}" / "|" / "^" / %x60 / %x5C ) ANY )
+  shex_iri = ( "<" *( shex_iri_uchar / shex_iri_char ) ">" ) as shex_iri
+
+  shex_bnode = ( "_:" ( digit / shex_u_chars ) *( shex_dot_run shex_chars_grp ) ) as shex_bnode
+
+  shex_pn_prefix = ( shex_base *( shex_dot_run shex_chars_grp ) )
+  shex_pn_local_first = ( shex_u_chars / digit / ":" / shex_plx )
+  shex_pn_local_unit = ( shex_chars_grp / ":" / shex_plx )
+  shex_pn_local = ( shex_pn_local_first *( shex_dot_run shex_pn_local_unit ) )
+  shex_prefix_tok = ( shex_pn_prefix ) as shex_prefix_tok
+  shex_colon_tok = ( ":" ) as shex_colon_tok
+  shex_local_tok = ( shex_pn_local ) as shex_local_tok
+  shex_prefixed = [ shex_prefix_tok ] shex_colon_tok [ shex_local_tok ]
+
+  shex_bool = ( ( "true" / "false" ) ) as shex_bool
+
+  shex_num_float_exp = ( [ ( "+" / "-" ) ] ( ( 1*( nd ) "." *( nd ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( nd ) ) / ( [ "." ] 1*( nd ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( nd ) ) ) ) as shex_num_float_exp
+  shex_num_float_dec = ( [ ( "+" / "-" ) ] ( ( 1*( nd ) "." *( nd ) ) / ( "." 1*( nd ) ) ) ) as shex_num_float_dec
+  shex_num_int = ( [ ( "+" / "-" ) ] 1*( nd ) ) as shex_num_int
+
+  shex_operator = ( "@" / "|" / "$" / "&" / "=" / "*" / "+" / "?" / "^" / "-" / "~" ) as shex_operator
+  shex_opword = ( ( %i"and" / %i"or" / %i"not" ) !( word ) ) as shex_opword
+  shex_punct = ( "(" / ")" / "{" / "}" / "." / ";" / "," / ":" / "^" / "[" / "]" ) as shex_punct
+  shex_comment = ( "#" *( !( %x0A ) ANY ) ) as shex_comment
+
+  # ---- string patterns and state-terminator patterns ----
+  shex_dq3_close_pat = ( %x22 %x22 %x22 )
+  shex_dq_close_pat = ( %x22 )
+  shex_sq3_close_pat = ( %x27 %x27 %x27 )
+  shex_sq_close_pat = ( %x27 )
+  shex_esc_nl_pat = ( %x5C %x0A )
+  shex_esc_eof_pat = ( %x5C !( ANY ) )
+  shex_nl_pat = ( %x0A )
+
+  shex_tdq_stop_ahead = ( shex_dq3_close_pat / shex_esc_nl_pat / shex_esc_eof_pat )
+  shex_sdq_stop_ahead = ( shex_dq_close_pat / shex_nl_pat / shex_esc_nl_pat / shex_esc_eof_pat )
+  shex_tsq_stop_ahead = ( shex_sq3_close_pat / shex_esc_nl_pat / shex_esc_eof_pat )
+  shex_ssq_stop_ahead = ( shex_sq_close_pat / shex_nl_pat / shex_esc_nl_pat / shex_esc_eof_pat )
+
+  shex_esc_content = ( ( ( "u" 4( hex ) ) / ( "U" 8( hex ) ) ) / ( !( %x0A ) ANY ) ) as shex_esc_content
+  shex_bs_str = ( %x5C ) as shex_bs_str
+  shex_bs_esc = ( %x5C ) as shex_bs_esc
+  shex_str_nl = ( %x0A ) as shex_str_nl
+  shex_str_esc_nl = shex_bs_str shex_str_nl
+  shex_tsq_esc_nl = shex_bs_esc shex_str_nl
+  shex_esc_eof_str = shex_bs_str !( ANY )
+  shex_esc_eof_esc = shex_bs_esc !( ANY )
+
+  # ---- end-of-string suffix (@langtag / ^^ datatype) ----
+  shex_eos_at = ( "@" ) as shex_eos_at
+  shex_eos_tag = ( 1*( %x41-5A / %x61-7A ) *( "-" 1*( %x41-5A / %x61-7A / %x30-39 ) ) ) as shex_eos_tag
+  shex_eos_dtype = ( "^^" ) as shex_eos_dtype
+  shex_eos_suffix = ( ( shex_eos_at shex_eos_tag ) / shex_eos_dtype )
+
+  # ---- string token rules ----
+  shex_tdq_open = ( %x22 %x22 %x22 ) as shex_tdq_open
+  shex_sdq_open = ( %x22 ) as shex_sdq_open
+  shex_tsq_open = ( %x27 %x27 %x27 ) as shex_tsq_open
+  shex_ssq_open = ( %x27 ) as shex_ssq_open
+  shex_tdq_close = ( %x22 %x22 %x22 ) as shex_tdq_close
+  shex_sdq_close = ( %x22 ) as shex_sdq_close
+  shex_tsq_close = ( %x27 %x27 %x27 ) as shex_tsq_close
+  shex_ssq_close = ( %x27 ) as shex_ssq_close
+  shex_tdq_text = ( 1*( !( %x5C ) ANY ) ) as shex_tdq_text
+  shex_sdq_text = ( 1*( !( %x22 / %x5C / %x0A ) ANY ) ) as shex_sdq_text
+  shex_ssq_text = ( 1*( !( %x27 / %x5C / %x0A ) ANY ) ) as shex_ssq_text
+
+  shex_tdq_close_end = shex_tdq_close [ shex_eos_suffix ]
+  shex_sdq_close_end = shex_sdq_close [ shex_eos_suffix ]
+  shex_tsq_close_end = shex_tsq_close [ shex_eos_suffix ]
+  shex_ssq_close_end = shex_ssq_close [ shex_eos_suffix ]
+
+  shex_tdq_region = *( !( shex_tdq_stop_ahead ) ( shex_tdq_text / ( shex_bs_str shex_esc_content ) ) ) [ ( shex_tdq_close_end / shex_str_esc_nl / shex_esc_eof_str ) ]
+  shex_sdq_region = *( !( shex_sdq_stop_ahead ) ( shex_sdq_text / ( shex_bs_str shex_esc_content ) ) ) [ ( shex_sdq_close_end / shex_str_nl / shex_str_esc_nl / shex_esc_eof_str ) ]
+  shex_tsq_region = *( !( shex_tsq_stop_ahead ) ( shex_tdq_text / ( shex_bs_esc shex_esc_content ) ) ) [ ( shex_tsq_close_end / shex_tsq_esc_nl / shex_esc_eof_esc ) ]
+  shex_ssq_region = *( !( shex_ssq_stop_ahead ) ( shex_ssq_text / ( shex_bs_str shex_esc_content ) ) ) [ ( shex_ssq_close_end / shex_str_nl / shex_str_esc_nl / shex_esc_eof_str ) ]
+
+  shex_string_tdq = shex_tdq_open shex_tdq_region
+  shex_string_sdq = shex_sdq_open shex_sdq_region
+  shex_string_tsq = shex_tsq_open shex_tsq_region
+  shex_string_ssq = shex_ssq_open shex_ssq_region
+
+  shex_error_nl = ( %x0A ) as shex_error_nl
+  shex_error = ( ANY ) as shex_error
+
+  root_item = shex_ws / shex_kw / shex_kw_a / shex_iri / shex_bnode / shex_prefixed / shex_bool / shex_num_float_exp / shex_num_float_dec / shex_num_int / shex_operator / shex_opword / shex_punct / shex_comment / shex_string_tdq / shex_string_sdq / shex_string_tsq / shex_string_ssq / shex_error_nl / shex_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "PREFIX ex: <http://example.org/>\nex:Person { a ex:Thing ; ex:name \"x\" }\n"
+    accept "true false -1.5 1e3 a:b\n"
+    accept "# comment\n"
+    accept ""
+  }
+}

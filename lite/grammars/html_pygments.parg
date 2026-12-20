@@ -1,0 +1,166 @@
+# HTML grammar for Semalume.
+# Port of Pygments 2.20.0 HtmlLexer (pygments/lexers/html.py).
+# Flags: re.IGNORECASE | re.DOTALL (case-insensitive literals via %i"...").
+# RegexLexer states (root, tag, attr, script-content, style-content) are
+# modelled as nested regions. Script and style bodies are delegated to the
+# javascript_pygments and css_pygments grammar ports via the .smls embeds.
+# Unmatched newlines in nested states reset the RegexLexer stack to root;
+# that unwind is modelled with the hp_abort state slot.
+grammar HtmlPygments version "1.0.0" edition 2 {
+  # State slot used to unwind nested tag/attr regions when RegexLexer's
+  # no-match recovery resets the state stack to root on an unmatched newline.
+  state hp_abort: string
+  hp_step_ok = &( ANY / !( ANY ) )
+  hp_step_never = ( !( ANY ) ANY )
+  hp_step_tag_a = switch hp_abort { "1" -> hp_step_never _ -> hp_step_ok }
+  hp_step_tag_b = switch hp_abort { "1" -> hp_step_never _ -> hp_step_ok }
+  hp_step_attr_a = switch hp_abort { "1" -> hp_step_never _ -> hp_step_ok }
+  hp_step_attr_b = switch hp_abort { "1" -> hp_step_never _ -> hp_step_ok }
+  hp_step_sc_a = switch hp_abort { "1" -> hp_step_never _ -> hp_step_ok }
+  hp_step_sc_b = switch hp_abort { "1" -> hp_step_never _ -> hp_step_ok }
+  hp_step_ss_a = switch hp_abort { "1" -> hp_step_never _ -> hp_step_ok }
+  hp_step_ss_b = switch hp_abort { "1" -> hp_step_never _ -> hp_step_ok }
+
+  # Python re \s (Unicode): Cc controls 09-0D, 1C-1F, 85 plus Z categories.
+  hp_ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  # Python re \w (Unicode): L* and N* categories plus underscore.
+  hp_word_char = ( %p{L} / %p{N} / "_" )
+  hp_name_char = ( hp_word_char / ":" / "." / "-" )
+  hp_attr_char = ( hp_word_char / ":" / "-" )
+
+  # ---- root state ----
+  # 1. [^<&]+                                 -> Text
+  hp_root_text = ( 1*( !( "<" / "&" ) ANY ) ) as hp_text_root
+  # 2. &\S*?;                                 -> Name.Entity
+  hp_root_entity = ( "&" *( !( hp_ws_char / ";" ) ANY ) ";" ) as hp_entity
+  # 3. <![CDATA[.*?]]>                        -> Comment.Preproc (IGNORECASE)
+  hp_cdata = ( "<![" %i"CDATA" "[" *( !( "]]>" ) ANY ) "]]>" ) as hp_preproc_cdata
+  # 4. <!--.*?-->                             -> Comment.Multiline
+  hp_comment = ( "<!--" *( !( "-->" ) ANY ) "-->" ) as hp_comment_block
+  # 5. <\?.*?\?>                              -> Comment.Preproc
+  hp_pi = ( "<?" *( !( "?>" ) ANY ) "?>" ) as hp_preproc_pi
+  # 6. <![^>]*>                               -> Comment.Preproc
+  hp_decl = ( "<!" *( !( ">" ) ANY ) ">" ) as hp_preproc_decl
+
+  # shared open-tag pieces with distinct capture names per position
+  hp_lt_open = ( "<" ) as hp_punct_open
+  hp_ws_open_pre = [ ( 1*( hp_ws_char ) ) as hp_text_open_pre ]
+  hp_ws_open_post = [ ( 1*( hp_ws_char ) ) as hp_text_open_post ]
+  hp_tag_open_name = ( 1*( hp_name_char ) ) as hp_tag_name_open
+
+  # 7. (<)(\s*)(script)(\s*) -> bygroups(Punctuation, Text, Name.Tag, Text),
+  #    push ('script-content', 'tag')
+  hp_script_open = hp_lt_open hp_ws_open_pre ( %i"script" ) as hp_tag_name_script hp_ws_open_post
+  # 8. (<)(\s*)(style)(\s*) -> same token groups, push ('style-content','tag')
+  hp_style_open = hp_lt_open hp_ws_open_pre ( %i"style" ) as hp_tag_name_style hp_ws_open_post
+  # 9. (<)(\s*)([\w:.-]+) -> bygroups(Punctuation, Text, Name.Tag), push 'tag'
+  hp_tag_open = hp_lt_open hp_ws_open_pre hp_tag_open_name
+  # 10. (<)(\s*)(/)(\s*)([\w:.-]+)(\s*)(>)
+  hp_rc_lt = ( "<" ) as hp_punct_rc_lt
+  hp_rc_ws1 = [ ( 1*( hp_ws_char ) ) as hp_text_rc_ws1 ]
+  hp_rc_slash = ( "/" ) as hp_punct_rc_slash
+  hp_rc_ws2 = [ ( 1*( hp_ws_char ) ) as hp_text_rc_ws2 ]
+  hp_rc_name = ( 1*( hp_name_char ) ) as hp_tag_name_rc_close
+  hp_rc_ws3 = [ ( 1*( hp_ws_char ) ) as hp_text_rc_ws3 ]
+  hp_rc_gt = ( ">" ) as hp_punct_rc_gt
+  hp_root_close_tag = hp_rc_lt hp_rc_ws1 hp_rc_slash hp_rc_ws2 hp_rc_name hp_rc_ws3 hp_rc_gt
+
+  # ---- tag state ----
+  # 1. \s+ -> Text
+  hp_tag_ws_tok = ( 1*( hp_ws_char ) ) as hp_text_tag_ws
+  # 2. ([\w:-]+\s*)(=)(\s*) -> bygroups(Name.Attribute, Operator, Text), push 'attr'
+  hp_tag_assign_key = ( 1*( hp_attr_char ) *( hp_ws_char ) ) as hp_attr_name_assign
+  hp_tag_assign_eq = ( "=" ) as hp_operator_assign
+  hp_tag_assign_ws = [ ( 1*( hp_ws_char ) ) as hp_text_assign_ws ]
+  hp_tag_assign = hp_tag_assign_key hp_tag_assign_eq hp_tag_assign_ws hp_attr_state
+  # 3. [\w:-]+ -> Name.Attribute
+  hp_tag_attr_plain = ( 1*( hp_attr_char ) ) as hp_attr_name_plain
+  # 4. (/?)(\s*)(>) -> bygroups(Punctuation, Text, Punctuation), pop
+  hp_tag_close_pat = [ "/" ] [ 1*( hp_ws_char ) ] ">"
+  hp_tc_slash = [ ( "/" ) as hp_punct_tag_close_slash ]
+  hp_tc_ws = [ ( 1*( hp_ws_char ) ) as hp_text_tag_close_ws ]
+  hp_tc_gt = ( ">" ) as hp_punct_tag_close_gt
+  hp_tag_close = hp_tc_slash hp_tc_ws hp_tc_gt
+  # no-match fallback: newline resets the stack to root; other chars are Error
+  hp_nl_abort_tag = ( ( %x0A ) as hp_ws_tag ) ( set hp_abort = "1" )
+  hp_tag_error = ( !( hp_tag_close_pat ) !( %x0A ) ANY ) as hp_error_tag
+  hp_tag_fallback = hp_nl_abort_tag / hp_tag_error
+  hp_tag_item = ( hp_tag_ws_tok / hp_tag_assign / hp_tag_attr_plain / hp_tag_fallback )
+  hp_tag_state = *( hp_step_tag_a hp_tag_item ) [ hp_step_tag_b hp_tag_close ]
+
+  # ---- attr state ----
+  # 1. ".*?"  -> String, pop
+  hp_attr_dq = ( %x22 *( !( %x22 ) ANY ) %x22 ) as hp_attr_string
+  # 2. '.*?'  -> String, pop
+  hp_attr_sq = ( %x27 *( !( %x27 ) ANY ) %x27 ) as hp_attr_string
+  # 3. [^\s>]+ -> String, pop
+  hp_attr_bare = ( 1*( !( hp_ws_char / ">" ) ANY ) ) as hp_attr_string
+  # no-match fallback: newline -> Whitespace + root reset; other ws or '>' Error
+  hp_nl_abort_attr = ( ( %x0A ) as hp_ws_attr ) ( set hp_abort = "1" )
+  hp_attr_err = ( ( hp_ws_char / ">" ) ) as hp_error_attr
+  hp_attr_fallback = hp_nl_abort_attr / hp_attr_err
+  hp_attr_state = *( hp_step_attr_a hp_attr_fallback ) [ hp_step_attr_b ( hp_attr_dq / hp_attr_sq / hp_attr_bare ) ]
+
+  # ---- script-content state ----
+  # 1. (<)(\s*)(/)(\s*)(script)(\s*)(>) -> bygroups(...), pop
+  hp_sc_lt = ( "<" ) as hp_punct_sc_lt
+  hp_sc_ws1 = [ ( 1*( hp_ws_char ) ) as hp_text_sc_ws1 ]
+  hp_sc_slash = ( "/" ) as hp_punct_sc_slash
+  hp_sc_ws2 = [ ( 1*( hp_ws_char ) ) as hp_text_sc_ws2 ]
+  hp_sc_name = ( %i"script" ) as hp_tag_name_sc_close
+  hp_sc_ws3 = [ ( 1*( hp_ws_char ) ) as hp_text_sc_ws3 ]
+  hp_sc_gt = ( ">" ) as hp_punct_sc_gt
+  hp_script_close_tag = hp_sc_lt hp_sc_ws1 hp_sc_slash hp_sc_ws2 hp_sc_name hp_sc_ws3 hp_sc_gt
+  hp_sc_lookahead = ( "<" *( hp_ws_char ) "/" *( hp_ws_char ) %i"script" *( hp_ws_char ) ">" )
+  # 2. .+?(?=<\s*/\s*script\s*>) -> using(JavascriptLexer)
+  hp_sc_to_close_raw = ( 1*( !( hp_sc_lookahead ) ANY ) ) as hp_js_code
+  hp_sc_to_close = hp_sc_to_close_raw &( hp_sc_lookahead )
+  # 3. .+?\n -> using(JavascriptLexer), pop
+  hp_sc_nl = ( ANY *( !( %x0A ) ANY ) %x0A ) as hp_js_code
+  # 4. .+ -> using(JavascriptLexer), pop
+  hp_sc_rest = ( 1*( ANY ) ) as hp_js_code
+  hp_script_content_state = *( hp_step_sc_a hp_sc_to_close ) [ hp_step_sc_b ( hp_script_close_tag / hp_sc_nl / hp_sc_rest ) ]
+
+  # ---- style-content state ----
+  # 1. (<)(\s*)(/)(\s*)(style)(\s*)(>) -> bygroups(...), pop
+  hp_ss_lt = ( "<" ) as hp_punct_ss_lt
+  hp_ss_ws1 = [ ( 1*( hp_ws_char ) ) as hp_text_ss_ws1 ]
+  hp_ss_slash = ( "/" ) as hp_punct_ss_slash
+  hp_ss_ws2 = [ ( 1*( hp_ws_char ) ) as hp_text_ss_ws2 ]
+  hp_ss_name = ( %i"style" ) as hp_tag_name_ss_close
+  hp_ss_ws3 = [ ( 1*( hp_ws_char ) ) as hp_text_ss_ws3 ]
+  hp_ss_gt = ( ">" ) as hp_punct_ss_gt
+  hp_style_close_tag = hp_ss_lt hp_ss_ws1 hp_ss_slash hp_ss_ws2 hp_ss_name hp_ss_ws3 hp_ss_gt
+  hp_ss_lookahead = ( "<" *( hp_ws_char ) "/" *( hp_ws_char ) %i"style" *( hp_ws_char ) ">" )
+  # 2. .+?(?=<\s*/\s*style\s*>) -> using(CssLexer)
+  hp_ss_to_close_raw = ( 1*( !( hp_ss_lookahead ) ANY ) ) as hp_css_code
+  hp_ss_to_close = hp_ss_to_close_raw &( hp_ss_lookahead )
+  # 3. .+?\n -> using(CssLexer), pop
+  hp_ss_nl = ( ANY *( !( %x0A ) ANY ) %x0A ) as hp_css_code
+  # 4. .+ -> using(CssLexer), pop
+  hp_ss_rest = ( 1*( ANY ) ) as hp_css_code
+  hp_style_content_state = *( hp_step_ss_a hp_ss_to_close ) [ hp_step_ss_b ( hp_style_close_tag / hp_ss_nl / hp_ss_rest ) ]
+
+  # ---- element regions ----
+  hp_script_element = hp_script_open hp_tag_state hp_script_content_state
+  hp_style_element = hp_style_open hp_tag_state hp_style_content_state
+  hp_plain_tag = hp_tag_open hp_tag_state
+
+  # root no-match fallback: newline -> Whitespace (root text normally catches
+  # newlines first), other chars -> Error
+  hp_root_err_nl = ( ( %x0A ) as hp_ws_root ) ( set hp_abort = "1" )
+  hp_root_err_char = ( ANY ) as hp_error_root
+
+  hp_root_item = ( set hp_abort = "0" ) ( hp_root_text / hp_root_entity / hp_cdata / hp_comment / hp_pi / hp_decl / hp_script_element / hp_style_element / hp_plain_tag / hp_root_close_tag / hp_root_err_nl / hp_root_err_char )
+  document = ( set hp_abort = "0" ) *( hp_root_item )
+
+  entry main: document
+  test main {
+    accept "<!DOCTYPE html>\n<div class=\"a\">text &amp;</div>\n"
+    accept "<script type=\"text/javascript\">var x = 1;</script>\n"
+    accept "<style>\nbody { color: red; }\n</style>tail\n"
+    accept "<!-- c --><![CDATA[ x ]]><?php echo 1 ?>\n"
+    accept "<a href=\"/x\" data-id='1' disabled>hi</a>\n"
+    accept ""
+  }
+}

@@ -1,0 +1,97 @@
+# ChaiScript grammar for Semalume.
+# Port of Pygments 2.20.0 ChaiscriptLexer (pygments/lexers/scripting.py).
+
+grammar Chaiscript version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  space_tab = ( %x20 / %x09 )
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ascii_letter = ( %x41-5A / %x61-7A )
+  word = ( %p{L} / %p{N} / "_" )
+  nonws = ( !( ws ) ANY )
+  line_start = ( !< ANY / &< %x0A )
+
+  # ---- comments and whitespace ----
+  ch_cw_ws = ( 1*( ws ) ) as ch_cw_ws
+  ch_cw_line_comment = ( "//" *( !( %x0A ) ANY ) %x0A ) as ch_cw_line_comment
+  ch_cw_block_comment = ( "/*" *( !( "*/" ) ANY ) "*/" ) as ch_cw_block_comment
+  ch_cw_hash_comment = ( line_start "#" *( !( %x0A ) ANY ) %x0A ) as ch_cw_hash_comment
+  cw_item = ch_cw_ws / ch_cw_line_comment / ch_cw_block_comment / ch_cw_hash_comment
+
+  # ---- regex literal ----
+  ch_re_escape = ( "\\" ANY )
+  ch_re_bracket_inner = *( ch_re_escape / ( !( "]" / "\\" / %x0A ) ANY ) )
+  ch_re_bracket = ( "[" ch_re_bracket_inner "]" )
+  ch_re_normal = ( !( "[" / "/" / "\\" / %x0A ) ANY )
+  ch_re_body_atom = ch_re_escape / ch_re_normal / ch_re_bracket
+  ch_re_gim = ( 1*( "g" / "i" / "m" ) &( !( word ) ) )
+  ch_re_boundary = ( &( !( word ) ) )
+  ch_re_flags = ( ch_re_gim / ch_re_boundary )
+  ch_regex_lit = ( "/" 1*( ch_re_body_atom ) "/" ch_re_flags ) as ch_regex_str
+
+  # ---- bad regex state ----
+  ch_bad_invalid = ( !( %x0A ) ANY ) as ch_bad_invalid
+  ch_bad_nl = ( %x0A ) as ch_bad_nl
+  ch_badregex_region = *( ch_bad_invalid ) [ ch_bad_nl ]
+
+  # ---- slashstartsregex state ----
+  ch_slash_starts_region = *( cw_item ) [ ch_regex_lit / ( &( "/" ) ch_badregex_region ) ]
+
+  # ---- double quoted string state ----
+  ch_dq_interpol = ( "$" "{" 1*( !( %x22 / "}" ) ANY ) "}" ) as ch_dq_interpol
+  ch_dq_dollar = ( "$" ) as ch_dq_dollar
+  ch_dq_esc2 = ( "\\\\" ) as ch_dq_esc2
+  ch_dq_escq = ( "\\\"" ) as ch_dq_escq
+  ch_dq_text = ( 1*( !( "\\" / %x22 / "$" ) ANY ) ) as ch_dq_text
+  ch_dq_invalid = ( !( %x22 ) ANY ) as ch_dq_invalid
+  ch_dq_close = ( %x22 ) as ch_dq_close
+  ch_dq_stay = ch_dq_interpol / ch_dq_dollar / ch_dq_esc2 / ch_dq_escq / ch_dq_text / ch_dq_invalid
+  ch_dq_region = *( ch_dq_stay ) [ ch_dq_close ]
+
+  # ---- operators ----
+  ch_op_dotdot_tail = ( ( "<<" ) / ( ">>>" / ">>" ) / ( "==" / "=" ) / ( "!=" / "!" ) / ( %x2D / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" ) )
+  ch_op_dotdot = ( ".." ch_op_dotdot_tail [ "=" ] )
+  ch_operator_long = ( "++" / "--" / "~" / "&&" / "?" / ":" / "||" / ( "\\" &( %x0A ) ) / ch_op_dotdot ) as ch_operator_long
+
+  ch_punct_open = ( "{" / "(" / "[" / ";" / "," ) as ch_punct_open
+  ch_punct_close = ( "}" / ")" / "]" / "." ) as ch_punct_close
+  ch_operator_simple = ( "=" / "+" / "-" / "*" / "/" ) as ch_operator_simple
+
+  # ---- keywords and names ----
+  ch_keyword = ( ( "for" / "in" / "while" / "do" / "break" / "return" / "continue" / "if" / "else" / "throw" / "try" / "catch" ) &( !( word ) ) ) as ch_keyword
+  ch_var_kw = ( ( "var" ) &( !( word ) ) ) as ch_var_kw
+  ch_reserved_kw = ( ( "attr" / "def" / "fun" ) &( !( word ) ) ) as ch_reserved_kw
+  ch_constant_kw = ( ( "true" / "false" ) &( !( word ) ) ) as ch_constant_kw
+  ch_builtin_name = ( ( "eval" / "throw" ) &( !( word ) ) ) as ch_builtin_name
+
+  # ---- backtick builtin ----
+  ch_bt_close_check = ( "`" *( !( "`" / ws ) ANY ) ( ws / !( ANY ) ) )
+  ch_bt_body_char = ( !( ch_bt_close_check ) ( !( ws ) ANY ) )
+  ch_bt_builtin = ( "`" 1*( ch_bt_body_char ) "`" ) as ch_bt_builtin
+
+  # ---- identifiers and numbers ----
+  ch_name_other = ( ( "$" / %x41-5A / %x61-7A / "_" ) *( word ) ) as ch_name_other
+  ch_float = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] [ "f" / "d" ] ) as ch_float
+  ch_hex = ( "0x" 1*( hex_digit ) ) as ch_hex_number
+  ch_int = ( 1*( digit ) ) as ch_int_number
+
+  # ---- strings ----
+  ch_dq_open = ( %x22 ) as ch_dq_open
+  ch_sq_body_item = ( "\\\\" / ( "\\" !( "\\" ) ANY ) / ( !( %x27 / "\\" ) ANY ) )
+  ch_sq_string = ( %x27 *( ch_sq_body_item ) %x27 ) as ch_sq_string
+
+  # ---- root ----
+  ch_root_invalid = ( ANY ) as ch_root_invalid
+
+  root_item = ( cw_item / ( ch_operator_long ch_slash_starts_region ) / ( ch_punct_open ch_slash_starts_region ) / ch_punct_close / ch_operator_simple / ( ch_keyword ch_slash_starts_region ) / ( ch_var_kw ch_slash_starts_region ) / ch_reserved_kw / ch_constant_kw / ch_builtin_name / ch_bt_builtin / ch_name_other / ch_float / ch_hex / ch_int / ( ch_dq_open ch_dq_region ) / ch_sq_string / ch_root_invalid )
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "var x = 1 + 2\n"
+    accept "def foo(a, b) { return a + b; }\n"
+    accept "var re = /ab+c/gi\n"
+    accept "var s = \"hi ${name}\"\n"
+    accept ""
+  }
+}

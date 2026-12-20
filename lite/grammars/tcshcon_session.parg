@@ -1,0 +1,54 @@
+# Tcsh session grammar for Semalume.
+# Port of Pygments 2.20.0 TcshSessionLexer (pygments/lexers/shell.py), a
+# ShellSessionBaseLexer subclass with _innerLexerCls=TcshLexer,
+# _ps1rgx=^([^>]+>)(.*\n?), _ps2='? ' and _bare_continuation=False.
+
+grammar TcshconSession version "1.0.0" edition 2 {
+  state sh_cont: string
+
+  nl = %x0A
+  non_nl = !( nl ) ANY
+  sh_pws = ( %x09-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  sh_pws_no_nl = ( %x09 / %x0B-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+
+  # ---- venv prefix ^(\([^)]*\))(\s*) ----
+  sh_venv_prompt = ( "(" *( !( ")" / nl ) ANY ) ")" ) as sh_venv
+  sh_venv_eol = sh_venv_prompt ( *( sh_pws_no_nl ) nl ) as sh_venv_ws
+  sh_venv_rest_ws = sh_venv_prompt ( 1*( sh_pws_no_nl ) ) as sh_venv_ws &( !( sh_pws ) ) sh_tail_sw
+  sh_venv_rest = sh_venv_prompt &( !( sh_pws ) ) sh_tail_sw
+
+  # ---- code segment state updates (curcode.endswith("\\\n")) ----
+  sh_code_cont = ( ( *( non_nl ) &< "\\" nl ) ) as sh_code ( set sh_cont = "C" )
+  sh_code_plain = ( ( *( non_nl ) nl ) ) as sh_code ( set sh_cont = "N" )
+  sh_code_sw = sh_code_cont / sh_code_plain
+  sh_code_keep = ( ( *( non_nl ) nl ) ) as sh_code
+
+  # ---- prompt line: ^([^>]+>)(.*\n?) ----
+  sh_ps1_prompt = ( 1*( !( ">" / nl ) ANY ) ">" ) as sh_prompt
+  sh_ps1_line = sh_ps1_prompt sh_code_sw
+
+  # ---- backslash continuation lines ----
+  sh_cont_ps2_line = ( "? " ) as sh_prompt sh_code_sw
+  sh_cont_plain_line = sh_code_sw
+  sh_tail_cont = sh_ps1_line / sh_cont_ps2_line / sh_cont_plain_line
+
+  # ---- normal lines ----
+  sh_output = ( *( non_nl ) nl ) as sh_output
+  sh_tail_normal = sh_ps1_line / sh_output
+  sh_tail_sw = switch sh_cont { "C" -> sh_tail_cont _ -> sh_tail_normal }
+
+  sh_plain = sh_tail_sw
+  sh_incomplete = ( 1*( !( nl ) ANY ) ) as sh_output
+
+  sh_line = sh_venv_eol / sh_venv_rest_ws / sh_venv_rest / sh_plain / sh_incomplete
+  document = ( set sh_cont = "N" ) *( sh_line )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "host> ls -la\ntotal 0\n"
+    accept "host> echo hi \\\n? world\n"
+    accept "(venv) host> pwd\n/tmp\n"
+    accept ">\n"
+  }
+}

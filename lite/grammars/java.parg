@@ -1,0 +1,118 @@
+# Java programming language grammar for Semalume.
+# Port of Rouge::Lexers::Java (Rouge 5.1.0).
+grammar Java version "1.0.0" edition 2 {
+  ws_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_non_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ascii_alpha_start = ( %x41-5A / %x5F / %x61-7A )
+  ascii_ident_rest = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+
+  # Unicode-aware identifier/boundary classes matching Ruby's POSIX
+  # alpha/word/upper/alnum classes and \b boundary checks.
+  uni_alpha_start = ( %p{L} / %p{Nl} / %x5F )
+  uni_word = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  uni_upper = ( %p{Lu} / %p{Lt} / %p{Nl} )
+  uni_alnum = ( %p{L} / %p{Nl} / %p{Nd} )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+
+  id_java_raw = ( uni_alpha_start *( uni_word ) )
+
+  # Whitespace and comments.
+  spacing = ( 1*( ws_non_nl ) ) as spacing
+  newline = ( %x0A ) as newline
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as comment_block
+
+  # Keyword and declaration tables generated from Rouge's Java lists.
+  keyword_core = ( ( "a" ( "ssert" ) ) / ( "b" ( "reak" ) ) / ( "c" ( "ontinue" / "atch" / "ase" ) ) / ( "d" ( "efault" / "o" ) ) / ( "e" ( "lse" ) ) / ( "f" ( "inally" / "or" ) ) / ( "g" ( "oto" ) ) / ( "i" ( "nstanceof" / "f" ) ) / ( "n" ( "ew" ) ) / ( "r" ( "eturn" ) ) / ( "s" ( "witch" ) ) / ( "t" ( "hrow" / "his" / "ry" ) ) / ( "w" ( "hile" / "hen" ) ) / ( "y" ( "ield" ) ) )
+  keyword_word = ( keyword_core !( boundary_char ) ) as keyword_word
+  declaration_core = ( ( "a" ( "bstract" ) ) / ( "c" ( "onst" ) ) / ( "e" ( "xtends" ) ) / ( "f" ( "inal" ) ) / ( "i" ( "mplements" ) ) / ( "n" ( "ative" ) ) / ( "p" ( "rotected" / "ermits" / "rivate" / "ublic" ) ) / ( "s" ( "ynchronized" / "trictfp" / "ealed" / "tatic" / "uper" ) ) / ( "t" ( "ransient" / "hrows" ) ) / ( "v" ( "olatile" ) ) )
+  declaration_word = ( declaration_core !( boundary_char ) ) as declaration_word
+  type_core = ( ( "b" ( "oolean" / "yte" ) ) / ( "c" ( "har" ) ) / ( "d" ( "ouble" ) ) / ( "f" ( "loat" ) ) / ( "i" ( "nt" ) ) / ( "l" ( "ong" ) ) / ( "s" ( "hort" ) ) / ( "v" ( "oid" / "ar" ) ) )
+  type_word = ( type_core !( boundary_char ) ) as type_word
+  constant_word = ( ( ( "t" ( "rue" ) ) / ( "f" ( "alse" ) ) / ( "n" ( "ull" ) ) ) !( boundary_char ) ) as constant_word
+
+  non_sealed_keyword = ( "non-sealed" !( boundary_char ) ) as non_sealed_keyword
+  interface_keyword = ( "@interface" !( boundary_char ) ) as interface_keyword
+  class_keyword = ( ( "c" ( "lass" ) ) / ( "e" ( "num" ) ) / ( "i" ( "nterface" ) ) / ( "r" ( "ecord" ) ) !( boundary_char ) ) as class_keyword
+
+  import_prefixed = ( "import" 1*( ws_all ) ( "static" / "module" ) )
+  import_keyword = ( ( import_prefixed !( boundary_char ) ) / ( "import" !( boundary_char ) ) / ( "package" !( boundary_char ) ) ) as import_keyword
+
+  # :class / :import state continuations.
+  class_spacing = ( 1*( ws_all ) ) as class_spacing
+  state_class_name = ( id_java_raw ) as state_class_name
+  class_decl = class_keyword [ class_spacing ] [ state_class_name ]
+  interface_decl = interface_keyword [ class_spacing ] [ state_class_name ]
+
+  import_spacing = ( 1*( ws_all ) ) as import_spacing
+  import_name_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A / "." )
+  import_state_name = ( 1*( import_name_char ) [ "*" ] ) as import_state_name
+  import_decl = import_keyword [ import_spacing ] import_state_name
+
+  # Strings, text blocks and character literals.
+  heredoc_prefix = ( *( ws_non_nl ) %x0A )
+  heredoc = ( %x22 %x22 %x22 heredoc_prefix *( !( !< %x5C %x22 %x22 %x22 ) ANY ) !< %x5C %x22 %x22 %x22 ) as heredoc
+  string_double = ( %x22 *( %x5C %x5C / %x5C %x22 / !( %x22 ) ANY ) %x22 ) as string_double
+  char_lit = ( %x27 ( ( %x5C "u" 4*( %x30-39 / %x61-66 ) ) / ( %x5C !( %x0A ) ANY ) / ( !( %x5C ) ANY ) ) %x27 ) as char_lit
+
+  # Member access, labels and names.
+  decorator = ( "@" id_java_raw ) as decorator
+  dot_operator = ( "." ) as dot_operator
+  attribute_name = ( id_java_raw ) as attribute_name
+  dot_attr = dot_operator attribute_name
+  label = ( id_java_raw ":" ) as label
+  const_name = ( ( uni_upper *( uni_upper / %p{Nd} / "_" ) ) !( boundary_char ) ) as const_name
+  class_name = ( ( uni_upper *( uni_alnum ) ) !( boundary_char ) ) as class_name
+  ident = ( ( "$" id_java_raw ) / id_java_raw ) as ident
+  operator = ( ( %x7E / %x5E / %x2A / %x21 / %x25 / %x26 / %x5B / %x5D / %x28 / %x29 / %x7B / %x7D / %x3C / %x3E / %x7C / %x2B / %x3D / %x3A / %x3B / %x2C / %x2E / %x2F / %x3F / %x2D ) ) as operator
+
+  # Numeric literals.
+  digit = ( ( %x30-39 1*( "_" ) %x30-39 ) / %x30-39 )
+  bin_digit = ( ( ( "0" / "1" ) 1*( "_" ) ( "0" / "1" ) ) / ( "0" / "1" ) )
+  oct_digit = ( ( %x30-37 1*( "_" ) %x30-37 ) / %x30-37 )
+  hex_digit = ( ( ( %x30-39 / %x41-46 / %x61-66 ) 1*( "_" ) ( %x30-39 / %x41-46 / %x61-66 ) ) / ( %x30-39 / %x41-46 / %x61-66 ) )
+  float_num = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] [ ( "f" / "d" ) ] ) as float_num
+  bin_num = ( "0" ( "b" / "B" ) 1*( bin_digit ) ) as bin_num
+  hex_num = ( "0" ( "x" / "X" ) 1*( hex_digit ) ) as hex_num
+  oct_num = ( "0" 1*( oct_digit ) ) as oct_num
+  int_num = ( 1*( digit ) [ "L" ] ) as int_num
+
+  # Method signature: return arguments, method name, whitespace, "(".
+  # Prefix tokens re-lex only the restricted ASCII argument charset.
+  sig_spacing_char = ws_all
+  sig_leading_ws = ( 1*( sig_spacing_char ) ) as sig_leading_ws
+  sig_unit_ws = ( 1*( sig_spacing_char ) ) as sig_unit_ws
+  sig_trailing_ws = ( 1*( sig_spacing_char ) ) as sig_trailing_ws
+  sig_ident = ( ( %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as sig_ident
+  sig_const_name = ( ( %x41-5A *( %x41-5A / %x30-39 / %x5F ) ) !( ascii_word ) ) as sig_const_name
+  sig_class_name = ( ( %x41-5A *( %x30-39 / %x41-5A / %x61-7A ) ) !( ascii_word ) ) as sig_class_name
+  sig_dot_operator = ( "." ) as sig_dot_operator
+  sig_attribute_ident = ( ( %x41-5A / %x5F / %x61-7A ) *( ascii_ident_rest ) ) as sig_attribute_ident
+  sig_dot_attr = sig_dot_operator sig_attribute_ident
+  sig_import_keyword = ( ( ( "import" / "package" ) !( ascii_word ) ) ) as sig_import_keyword
+  sig_operator = ( ( "." / "[" / "]" / "<" / ">" ) ) as sig_operator
+  sig_u_start_char = ( %x41-5A / %x5F / %x61-7A )
+  sig_u_token = keyword_word / declaration_word / type_word / constant_word / class_keyword / sig_import_keyword / sig_dot_attr / sig_const_name / sig_class_name / sig_ident / sig_operator / float_num / bin_num / hex_num / oct_num / int_num
+  sig_u_chunk = 1*( sig_u_token )
+  sig_unit = &( sig_u_start_char ) sig_u_chunk sig_unit_ws
+  sig_method_name_raw = ( ( %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  sig_method_candidate = sig_method_name_raw *( sig_spacing_char ) "("
+  method_name = ( sig_method_name_raw ) as method_name
+  method_paren = ( "(" ) as method_paren
+  sig_prefix_tail = &( sig_method_candidate ) / ( sig_unit sig_prefix_tail )
+  method_signature = [ sig_leading_ws ] sig_unit sig_prefix_tail &( sig_method_candidate ) method_name [ sig_trailing_ws ] method_paren
+
+  error_char = ( ANY ) as error_char
+
+  token = spacing / comment_line / comment_block / keyword_word / method_signature / non_sealed_keyword / interface_decl / decorator / declaration_word / type_word / constant_word / class_decl / import_decl / import_keyword / heredoc / string_double / char_lit / dot_attr / label / const_name / class_name / ident / operator / float_num / bin_num / hex_num / oct_num / int_num / newline / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "public class Hello {\n  public static void main(String[] args) {\n    int x = 0x1F + 42;\n    System.out.println(\"hi\\n\");\n  }\n}\n"
+    accept "// line\n/* block */ @Override public void run() { Label: while (true) { break Label; } }\n"
+    accept "String s = \"\"\"\n  hello\n\"\"\"; char c = 'a';\n"
+    accept ""
+  }
+}

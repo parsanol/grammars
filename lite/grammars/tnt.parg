@@ -1,0 +1,166 @@
+# TNT grammar for Semalume.
+# Port of Pygments 2.20.0 TNTLexer (pygments/lexers/tnt.py), the custom
+# recursive-descent tokenizer for Typographic Number Theory.  Token leaves are
+# nested under unique capture wrappers so repeated roles never collide in a
+# parse-tree hash; unresolved spans follow the lexer's Error-until-line-end
+# and Text whitespace paths.
+
+grammar Tnt version "1.0.0" edition 2 {
+  # ---- character sets ----
+  tnt_ws_ch = ( %x09 / %x0A / %x0B / %x20 )
+  tnt_digit = %x30-39
+  tnt_var = ( "a" / "b" / "c" / "d" / "e" )
+  tnt_prime = ( "'" / "′" )
+  tnt_logic_ch = ( "&" / "V" / "]" / "^" / "v" / "|" / "→" / "∧" / "∨" / "⊃" )
+  tnt_term_op = ( "+" / "." / "⋅" / "*" )
+  tnt_neg = ( "~" / "!" )
+  tnt_quant = ( "A" / "E" / "∀" / "∃" )
+
+  tnt_ws = ( 1*( tnt_ws_ch ) )
+  tnt_eof = &( !( ANY ) )
+
+  # ---- atomic captures ----
+  tnt_ws_tok = ( tnt_ws ) as tnt_text_cap
+  tnt_err_to_eol_tok = ( 1*( !( %x0A ) ANY ) ) as tnt_error_cap
+  tnt_error_run_tok = ( 1*( !( tnt_ws_ch ) ANY ) ) as tnt_error_cap
+  tnt_digits_tok = ( 1*( tnt_digit ) ) as tnt_number_cap
+  tnt_digits_err_tok = ( 1*( tnt_digit ) ) as tnt_error_cap
+  tnt_var_tok = ( tnt_var *( tnt_prime ) ) as tnt_variable_cap
+  tnt_s_tok = ( 1*( "S" ) ) as tnt_number_cap
+  tnt_zero_tok = ( "0" ) as tnt_number_cap
+  tnt_lparen_tok = ( "(" ) as tnt_punct_l_cap
+  tnt_rparen_tok = ( ")" ) as tnt_punct_r_cap
+  tnt_colon_tok = ( ":" ) as tnt_punct_colon_cap
+  tnt_angle_l_tok = ( "<" ) as tnt_angle_l_cap
+  tnt_angle_r_tok = ( ">" ) as tnt_angle_r_cap
+  tnt_eq_tok = ( "=" ) as tnt_eq_cap
+  tnt_termop_tok = ( tnt_term_op ) as tnt_termop_cap
+  tnt_logic_tok = ( tnt_logic_ch ) as tnt_logic_cap
+  tnt_neg_tok = ( 1*( tnt_neg ) ) as tnt_neg_cap
+  tnt_quant_tok = ( tnt_quant ) as tnt_kwdecl_cap
+  tnt_comment_tok = ( "[" 1*( !( %x0A / "]" ) ANY ) "]" ) as tnt_comment_cap
+
+  # optional wrappers (unique subtree keys)
+  tnt_ws_opt_part = ( [ tnt_ws_tok ] )
+  tnt_ws_opt_a_out = ( tnt_ws_opt_part ) as tnt_ws_a_cap
+  tnt_ws_opt_b_out = ( tnt_ws_opt_part ) as tnt_ws_b_cap
+  tnt_err_opt_part = ( [ tnt_err_to_eol_tok ] )
+  tnt_err_opt_out = ( tnt_err_opt_part ) as tnt_err_opt_cap
+
+  tnt_var_raw = ( tnt_var *( tnt_prime ) )
+
+  # ---- term ----
+  tnt_term_sub_a = ( tnt_term_tok ) as tnt_term_sub_a_cap
+  tnt_term_sub_b = ( tnt_term_tok ) as tnt_term_sub_b_cap
+  tnt_term_tok = tnt_term_tok_s / tnt_term_tok_zero / tnt_term_tok_var / tnt_term_tok_paren
+  tnt_term_tok_s = tnt_s_tok tnt_term_sub_a
+  tnt_term_tok_zero = tnt_zero_tok
+  tnt_term_tok_var = tnt_var_tok
+  tnt_term_tok_paren = tnt_lparen_tok tnt_term_sub_a tnt_termop_tok tnt_term_sub_b tnt_rparen_tok
+
+  # ---- formula ----
+  tnt_formula_raw = tnt_formula_raw_neg / tnt_formula_raw_quant / tnt_formula_raw_angle / tnt_formula_raw_eq
+  tnt_formula_raw_neg = ( 1*( tnt_neg ) tnt_formula_raw )
+  tnt_formula_raw_quant = ( tnt_quant tnt_var_raw ":" tnt_formula_raw )
+  tnt_formula_raw_angle = ( "<" tnt_formula_raw tnt_logic_ch tnt_formula_raw ">" )
+  tnt_formula_raw_eq = ( tnt_term_raw "=" tnt_term_raw )
+  tnt_term_raw = tnt_term_raw_s / tnt_term_raw_zero / tnt_term_raw_var / tnt_term_raw_paren
+  tnt_term_raw_s = ( "S" *( "S" ) tnt_term_raw )
+  tnt_term_raw_zero = ( "0" )
+  tnt_term_raw_var = tnt_var_raw
+  tnt_term_raw_paren = ( "(" tnt_term_raw tnt_term_op tnt_term_raw ")" )
+
+  tnt_formula_sub_a = ( tnt_formula_tok ) as tnt_formula_sub_a_cap
+  tnt_formula_sub_b = ( tnt_formula_tok ) as tnt_formula_sub_b_cap
+  tnt_formula_tok = tnt_formula_tok_neg / tnt_formula_tok_quant / tnt_formula_tok_angle / tnt_formula_tok_eq
+  tnt_formula_tok_neg = tnt_neg_tok tnt_formula_sub_a
+  tnt_formula_tok_quant = tnt_quant_tok tnt_var_tok tnt_colon_tok tnt_formula_sub_a
+  tnt_formula_tok_angle = tnt_angle_l_tok tnt_formula_sub_a tnt_logic_tok tnt_formula_sub_b tnt_angle_r_tok
+  tnt_formula_tok_eq = tnt_term_sub_a tnt_eq_tok tnt_term_sub_b
+
+  # ---- rules ----
+  tnt_rule_emit = tnt_rule_joining / tnt_rule_separation / tnt_rule_double_tilde / tnt_rule_fantasy_rule / tnt_rule_carry / tnt_rule_detachment / tnt_rule_contrapositive / tnt_rule_de_morgan / tnt_rule_switcheroo / tnt_rule_specification / tnt_rule_generalization / tnt_rule_interchange / tnt_rule_existence / tnt_rule_symmetry / tnt_rule_transitivity / tnt_rule_add_s / tnt_rule_drop_s / tnt_rule_induction / tnt_rule_axiom / tnt_rule_premise / tnt_rule_push / tnt_rule_pop
+  tnt_rule_joining = ( ( %i"joining" ) as tnt_keyword_cap )
+  tnt_rule_separation = ( ( %i"separation" ) as tnt_keyword_cap )
+  tnt_rule_double_tilde = ( ( %i"double-tilde" ) as tnt_keyword_cap )
+  tnt_rule_fantasy_rule = ( ( %i"fantasy rule" ) as tnt_keyword_cap )
+  tnt_rule_carry_prefix = ( %i"carry" ( "-" / " " ) %i"over" [ %i" of" ] [ %i" line" ] " " )
+  tnt_rule_carry = ( ( tnt_rule_carry_prefix ) as tnt_keyword_cap ) tnt_digits_tok
+  tnt_rule_detachment = ( ( %i"detachment" ) as tnt_keyword_cap )
+  tnt_rule_contrapositive = ( ( %i"contrapositive" ) as tnt_keyword_cap )
+  tnt_rule_de_morgan = ( ( %i"De Morgan" ) as tnt_keyword_cap )
+  tnt_rule_switcheroo = ( ( %i"switcheroo" ) as tnt_keyword_cap )
+  tnt_rule_specification = ( ( %i"specification" ) as tnt_keyword_cap )
+  tnt_rule_generalization = ( ( %i"generalization" ) as tnt_keyword_cap )
+  tnt_rule_interchange = ( ( %i"interchange" ) as tnt_keyword_cap )
+  tnt_rule_existence = ( ( %i"existence" ) as tnt_keyword_cap )
+  tnt_rule_symmetry = ( ( %i"symmetry" ) as tnt_keyword_cap )
+  tnt_rule_transitivity = ( ( %i"transitivity" ) as tnt_keyword_cap )
+  tnt_rule_add_s = ( ( %i"add S" ) as tnt_keyword_cap )
+  tnt_rule_drop_s = ( ( %i"drop S" ) as tnt_keyword_cap )
+  tnt_rule_induction = ( ( %i"induction" ) as tnt_keyword_cap )
+  tnt_rule_axiom = ( ( %i"axiom " ) as tnt_keyword_cap ) ( ( %x31-35 ) as tnt_number_cap )
+  tnt_rule_premise = ( ( %i"premise" ) as tnt_keyword_cap )
+  tnt_rule_push = ( ( %i"push" ) as tnt_keyword_cap )
+  tnt_rule_pop = ( ( %i"pop" ) as tnt_keyword_cap )
+
+  # ---- line references ----
+  tnt_lineno_sep = ( ( "," [ " " ] ) / ( [ "," ] " and " ) )
+  tnt_linenos_raw = ( 1*( tnt_digit ) *( tnt_lineno_sep 1*( tnt_digit ) ) )
+  tnt_lineno_valid = ( "(" *( !( tnt_digit ) ANY ) tnt_linenos_raw ")" )
+  tnt_lineno_label_tok = ( ( 1*( !( tnt_digit ) ANY ) ) as tnt_text_cap )
+  tnt_lineno_num_tok = ( tnt_linenos_raw ) as tnt_number_cap
+  tnt_lineno_tok = tnt_lparen_tok [ tnt_lineno_label_tok ] tnt_lineno_num_tok tnt_rparen_tok
+  tnt_lineno_out = ( tnt_lineno_tok ) as tnt_lineno_out_cap
+
+  # ---- rule stage ----
+  tnt_rule_out = ( tnt_rule_emit ) as tnt_rule_out_cap
+  tnt_rule_stage_out = ( tnt_rule_stage ) as tnt_rule_stage_out_cap
+  tnt_rule_stage = tnt_rule_stage_eof / tnt_rule_stage_lineno_ok / tnt_rule_stage_lineno_fail / tnt_rule_stage_plain / tnt_rule_stage_error
+  tnt_rule_stage_eof = tnt_eof
+  tnt_rule_stage_lineno_ok = tnt_rule_out tnt_ws_opt_a_out &( "(" ) &( tnt_lineno_valid ) tnt_lineno_out tnt_ws_opt_b_out
+  tnt_rule_stage_lineno_fail = tnt_rule_out tnt_ws_opt_a_out &( "(" ) tnt_err_to_eol_tok tnt_ws_opt_b_out
+  tnt_rule_stage_plain = tnt_rule_out tnt_ws_opt_a_out
+  tnt_rule_stage_error = tnt_err_to_eol_tok tnt_ws_opt_a_out
+
+  # ---- body paths after optional leading line number ----
+  tnt_body_out = ( tnt_body ) as tnt_body_out_cap
+  tnt_body = tnt_body_comment / tnt_body_pushpop / tnt_body_formula
+  tnt_body_after_num = tnt_body_out / tnt_eof
+
+  tnt_body_comment = tnt_comment_tok tnt_err_opt_out tnt_ws_opt_a_out
+
+  tnt_pushpop_tok = ( ( "[" / "]" ) as tnt_keyword_cap )
+  tnt_after_pushpop_out = ( tnt_after_pushpop ) as tnt_after_pushpop_out_cap
+  tnt_body_pushpop = tnt_pushpop_tok tnt_after_pushpop_out
+  tnt_after_pushpop = ( tnt_ws_tok tnt_rule_stage_out ) / ( tnt_err_opt_out tnt_ws_opt_a_out )
+
+  tnt_formula_out = ( tnt_formula_tok ) as tnt_formula_out_cap
+  tnt_after_formula_out = ( tnt_after_formula ) as tnt_after_formula_out_cap
+  tnt_body_formula = tnt_body_formula_ok / tnt_body_formula_fail / tnt_body_formula_fail_eof
+  tnt_body_formula_ok = &( tnt_formula_raw ) tnt_formula_out tnt_after_formula_out
+  tnt_after_formula = ( tnt_ws_tok tnt_rule_stage_out ) / ( tnt_err_opt_out tnt_ws_opt_a_out )
+  tnt_body_formula_fail = tnt_error_run_tok tnt_ws_tok tnt_rule_stage_out
+  tnt_body_formula_fail_eof = tnt_error_run_tok tnt_eof
+
+  # ---- leading line number paths ----
+  tnt_unit = tnt_unit_number_eof / tnt_unit_number_ws / tnt_unit_number_bad / tnt_unit_body
+  tnt_unit_number_eof = &( 1*( tnt_digit ) !( ANY ) ) tnt_digits_err_tok
+  tnt_unit_number_ws = tnt_digits_tok tnt_ws_tok tnt_body_after_num
+  tnt_unit_number_bad = tnt_digits_tok tnt_err_to_eol_tok tnt_ws_opt_a_out
+  tnt_unit_body = tnt_body_out
+
+  document = [ tnt_ws_tok ] *( tnt_unit )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "   "
+    accept "1 a=a joining\\n2 b=b joining\\nx\\n"
+    accept "1 a=a joining (1)\\n"
+    accept "1 (a+b)=(a+b) joining\\n"
+    accept "Aa:a=a axiom 1\\nx\\n"
+    accept "[comment]\\n1 a=a\\n"
+    accept "1 a=a badrule\\nx\\n"
+  }
+}

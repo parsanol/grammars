@@ -1,0 +1,71 @@
+# World of Warcraft TOC grammar for Semalume.
+# Port of Pygments 2.20.0 WoWTocLexer (pygments/lexers/wowtoc.py).
+
+grammar Wowtoc version "1.0.0" edition 2 {
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eol = ( &( %x0A ) / !( ANY ) )
+  lc = ( !( %x0A ) ANY )
+  lc_nonblank = ( !( %x0A / %x20 ) ANY )
+  trail_stop = ( 1*( " " ) eol )
+  val_tail = ( lc_nonblank *( !( trail_stop ) lc ) )
+
+  # Localized Notes/Title tag lines (prefix insensitive, locale suffix sensitive).
+  tag_loc_hash = ( "##" ) as tag_loc_hash
+  tag_loc_ws2 = ( 1*( " " ) ) as tag_loc_ws2
+  tag_loc_name = ( ( %i"notes" / %i"title" ) "-" ( "ptBR" / "zhCN" / "enCN" / "frFR" / "deDE" / "itIT" / "esMX" / "ptPT" / "koKR" / "ruRU" / "esES" / "zhTW" / "enTW" / "enGB" / "enUS" ) ) as tag_loc_name
+  tag_loc_ws4 = ( 1*( " " ) ) as tag_loc_ws4
+  tag_loc_colon = ( ":" ) as tag_loc_colon
+  tag_loc_ws6 = ( 1*( " " ) ) as tag_loc_ws6
+  tag_loc_value = ( val_tail ) as tag_loc_value
+  tag_loc_ws8 = ( 1*( " " ) ) as tag_loc_ws8
+  tag_loc_line = line_start tag_loc_hash [ tag_loc_ws2 ] tag_loc_name [ tag_loc_ws4 ] tag_loc_colon [ tag_loc_ws6 ] [ tag_loc_value ] [ tag_loc_ws8 ] eol
+
+  # Other official tags (case-insensitive).
+  tag_off_hash = ( "##" ) as tag_off_hash
+  tag_off_ws2 = ( 1*( " " ) ) as tag_off_ws2
+  tag_off_name = ( ( %i"interface" / %i"title" / %i"notes" / %i"requireddeps" / ( %i"dep" *( !( ":" / %x20 ) ANY ) ) / %i"optionaldeps" / %i"loadondemand" / %i"loadwith" / %i"loadmanagers" / %i"savedvariablespercharacter" / %i"savedvariables" / %i"defaultstate" / %i"secure" / %i"author" / %i"version" ) ) as tag_off_name
+  tag_off_ws4 = ( 1*( " " ) ) as tag_off_ws4
+  tag_off_colon = ( ":" ) as tag_off_colon
+  tag_off_ws6 = ( 1*( " " ) ) as tag_off_ws6
+  tag_off_value = ( val_tail ) as tag_off_value
+  tag_off_ws8 = ( 1*( " " ) ) as tag_off_ws8
+  tag_off_line = line_start tag_off_hash [ tag_off_ws2 ] tag_off_name [ tag_off_ws4 ] tag_off_colon [ tag_off_ws6 ] [ tag_off_value ] [ tag_off_ws8 ] eol
+
+  # User-defined X- tags (case-insensitive).
+  tag_usr_hash = ( "##" ) as tag_usr_hash
+  tag_usr_ws2 = ( 1*( " " ) ) as tag_usr_ws2
+  tag_usr_name = ( %i"x-" *( !( ":" / %x20 ) ANY ) ) as tag_usr_name
+  tag_usr_ws4 = ( 1*( " " ) ) as tag_usr_ws4
+  tag_usr_colon = ( ":" ) as tag_usr_colon
+  tag_usr_ws6 = ( 1*( " " ) ) as tag_usr_ws6
+  tag_usr_value = ( val_tail ) as tag_usr_value
+  tag_usr_ws8 = ( 1*( " " ) ) as tag_usr_ws8
+  tag_usr_line = line_start tag_usr_hash [ tag_usr_ws2 ] tag_usr_name [ tag_usr_ws4 ] tag_usr_colon [ tag_usr_ws6 ] [ tag_usr_value ] [ tag_usr_ws8 ] eol
+
+  # Non-conforming tags, but still valid.
+  tag_oth_hash = ( "##" ) as tag_oth_hash
+  tag_oth_ws2 = ( 1*( " " ) ) as tag_oth_ws2
+  tag_oth_name = ( *( !( ":" / %x20 ) ANY ) ) as tag_oth_name
+  tag_oth_ws4 = ( 1*( " " ) ) as tag_oth_ws4
+  tag_oth_colon = ( ":" ) as tag_oth_colon
+  tag_oth_ws6 = ( 1*( " " ) ) as tag_oth_ws6
+  tag_oth_value = ( val_tail ) as tag_oth_value
+  tag_oth_ws8 = ( 1*( " " ) ) as tag_oth_ws8
+  tag_oth_line = line_start tag_oth_hash [ tag_oth_ws2 ] tag_oth_name [ tag_oth_ws4 ] tag_oth_colon [ tag_oth_ws6 ] [ tag_oth_value ] [ tag_oth_ws8 ] eol
+
+  # Comments and addon file entries.
+  wt_comment = ( line_start "#" *( !( %x0A ) ANY ) eol ) as wt_comment
+  wt_line = ( line_start 1*( !( %x0A ) ANY ) eol ) as wt_line
+  wt_nl = ( %x0A ) as wt_nl
+
+  root_item = tag_loc_line / tag_off_line / tag_usr_line / tag_oth_line / wt_comment / wt_line / wt_nl
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "## Interface: 110002\n## Title: My Addon\n## Notes: hi\n## X-Custom: val\nname.lua\n# comment\n"
+    accept "## Notes-ptBR: Notas\n## deDE\n"
+    accept "##\n##:\n"
+    accept ""
+  }
+}

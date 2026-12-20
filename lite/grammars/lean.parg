@@ -1,0 +1,55 @@
+# Lean programming language grammar for Semalume.
+# Port of Rouge::Lexers::Lean (Rouge 5.1.0).
+grammar Lean version "1.0.0" edition 2 {
+  # Ruby \s, \d and \w are ASCII-only.
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  non_nl = ( !( %x0A ) ANY )
+
+  ## Documentation comments: /\s*--+\s+.*?$/ where Ruby's greedy \s+ eats
+  ## whitespace across line breaks before the rest-of-line span.
+  comment_doc = ( *( ws_char ) "--" *( "-" ) 1*( ws_char ) *( non_nl ) ) as comment_doc
+
+  ## String state (:string / :escape) modeled as leaf-captured regions.
+  string_quote_open = ( %x22 ) as string_quote_open
+  string_quote_close = ( %x22 ) as string_quote_close
+  string_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as string_text
+  string_escape_backslash = ( "\\" ) as string_escape
+  escape_simple_pat = ( "n" / "r" / "t" / %x22 / %x27 / "\\" )
+  escape_hex_pat = ( %i"x" 1*( hex_digit ) )
+  escape_simple = ( escape_simple_pat ) as string_escape_simple
+  escape_hex = ( escape_hex_pat ) as string_escape_hex
+  escape_invalid = ( !( escape_simple_pat / escape_hex_pat ) ANY ) as escape_error
+  escape_tail = ( *( escape_invalid ) [ ( escape_simple / escape_hex ) ] )
+  string_body = *( string_text / ( string_escape_backslash [ escape_tail ] ) )
+  string_region = string_quote_open string_body [ string_quote_close ]
+
+  ## Numbers and words. The callback word rule classifies exact matches.
+  integer = ( 1*( digit ) ) as integer
+  keyword_word = ( ( ( "#" ( ( "check" !( ascii_word ) ) / ( "eval" !( ascii_word ) ) / ( "print" !( ascii_word ) ) / ( "reduce" !( ascii_word ) ) ) ) / ( "a" ( ( "bbreviation" !( ascii_word ) ) / ( "dd_rewrite" !( ascii_word ) ) / ( "lias" !( ascii_word ) ) / ( "ssume" !( ascii_word ) ) / ( "xiom" !( ascii_word ) ) ) ) / ( "b" ( ( "egin" !( ascii_word ) ) / ( "y" !( ascii_word ) ) ) ) / ( "c" ( ( "alc" !( ascii_word ) ) / ( "alc_refl" !( ascii_word ) ) / ( "alc_subst" !( ascii_word ) ) / ( "alc_trans" !( ascii_word ) ) / ( "oercion" !( ascii_word ) ) / ( "onjecture" !( ascii_word ) ) / ( "onstant" !( ascii_word ) ) / ( "onstants" !( ascii_word ) ) / ( "ontext" !( ascii_word ) ) / ( "orollary" !( ascii_word ) ) ) ) / ( "d" ( ( "ef" !( ascii_word ) ) / ( "efinition" !( ascii_word ) ) ) ) / ( "e" ( ( "nd" !( ascii_word ) ) / ( "xample" !( ascii_word ) ) / ( "xit" !( ascii_word ) ) / ( "xport" !( ascii_word ) ) / ( "xpose" !( ascii_word ) ) / ( "xposing" !( ascii_word ) ) / ( "xtends" !( ascii_word ) ) ) ) / ( "f" ( ( "rom" !( ascii_word ) ) / ( "un" !( ascii_word ) ) ) ) / ( "h" ( ( "ave" !( ascii_word ) ) / ( "elp" !( ascii_word ) ) / ( "iding" !( ascii_word ) ) / ( "ott" !( ascii_word ) ) / ( "ypothesis" !( ascii_word ) ) ) ) / ( "i" ( ( "mport" !( ascii_word ) ) / ( "nclude" !( ascii_word ) ) / ( "ncluding" !( ascii_word ) ) / ( "nductive" !( ascii_word ) ) / ( "nfix" !( ascii_word ) ) / ( "nfixl" !( ascii_word ) ) / ( "nfixr" !( ascii_word ) ) / ( "nline" !( ascii_word ) ) / ( "nstance" !( ascii_word ) ) / ( "rreducible" !( ascii_word ) ) ) ) / ( "l" ( "emma" !( ascii_word ) ) ) / ( "m" ( "atch" !( ascii_word ) ) ) / ( "n" ( ( "amespace" !( ascii_word ) ) / ( "otation" !( ascii_word ) ) ) ) / ( "o" ( ( "paque" !( ascii_word ) ) / ( "paque_hint" !( ascii_word ) ) / ( "pen" !( ascii_word ) ) / ( "ptions" !( ascii_word ) ) ) ) / ( "p" ( ( "arameter" !( ascii_word ) ) / ( "arameters" !( ascii_word ) ) / ( "ostfix" !( ascii_word ) ) / ( "recedence" !( ascii_word ) ) / ( "refix" !( ascii_word ) ) / ( "rivate" !( ascii_word ) ) / ( "rotected" !( ascii_word ) ) ) ) / ( "r" ( ( "educible" !( ascii_word ) ) / ( "enaming" !( ascii_word ) ) / ( "epeat" !( ascii_word ) ) ) ) / ( "s" ( ( "ection" !( ascii_word ) ) / ( "et_option" !( ascii_word ) ) / ( "how" !( ascii_word ) ) ) ) / ( "t" ( ( "actic_hint" !( ascii_word ) ) / ( "heorem" !( ascii_word ) ) ) ) / ( "u" ( ( "niverse" !( ascii_word ) ) / ( "niverses" !( ascii_word ) ) / ( "sing" !( ascii_word ) ) ) ) / ( "v" ( ( "ariable" !( ascii_word ) ) / ( "ariables" !( ascii_word ) ) ) ) / ( "w" ( "ith" !( ascii_word ) ) ) ) ) as keyword
+  type_word = ( ( ( "Sort" !( ascii_word ) ) / ( "Prop" !( ascii_word ) ) / ( "Type" !( ascii_word ) ) ) ) as keyword_type
+  name_word = ( [ "#" ] 1*( ascii_word ) ) as name
+
+  ## Unicode keyword and text/operator rules.
+  lambda_keyword = ( %x3BB ) as keyword_lambda
+  colon_text = ( ":" [ "=" ] ) as text_colon
+  dot_operator = ( "." *( digit ) ) as operator_dot
+  operator_marker = ( %x207B %x00B9 ) as operator_marker
+  operator_char = ( "!" / "#" / "&" / "*" / "+" / "-" / "/" / "@" / "`" / ";" / "<" / "=" / ">" / "_" / "|" / "~" / "∀" / "Π" / "↔" / "∧" / "∨" / "≠" / "≤" / "≥" / "⊎" / "¬" / "⬝" / "▸" / "→" / "∃" / "ℕ" / "ℤ" / "≈" / "×" / "⌞" / "⌟" / "≡" / "⟨" / "⟩" ) as operator_char
+  text_run = ( 1*( ws_char / "(" / ")" / "," / "[" / "]" / "α" / "β" / "‹" / "›" ) ) as text_run
+  error_char = ( ANY ) as error_char
+
+  ## Root rule order mirrors Rouge's :root state.
+  token = comment_doc / string_region / integer / keyword_word / type_word / name_word / lambda_keyword / colon_text / dot_operator / operator_marker / operator_char / text_run / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "theorem add_comm (a b : Nat) : a + b = b + a := by\n  omega\n"
+    accept "-- doc comment\n#check x\nfoo 1.5 <= 2\n"
+    accept "\"str\\n\\x41\\q\" λ Sort Prop Type\n"
+    accept ""
+  }
+}

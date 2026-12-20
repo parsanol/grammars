@@ -1,0 +1,47 @@
+# BDD grammar for Semalume.
+# Port of Pygments 2.20.0 BddLexer (pygments/lexers/bdd.py).
+
+grammar Bdd version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  non_ws = ( !( ws ) ANY )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eol = ( &( %x0A ) / !( ANY ) )
+  digit = ( %p{Nd} )
+
+  # Root rule 1: \n|\s+
+  bdd_ws = ( 1*( ws ) ) as bdd_ws
+
+  # Root rule 2: Given|When|Then|Add|And|Feature|Scenario Outline|Scenario|Background|Examples|But
+  bdd_keyword = ( ( "Given" / "When" / "Then" / "Add" / "And" / "Feature" / "Scenario Outline" / "Scenario" / "Background" / "Examples" / "But" ) ) as bdd_keyword
+
+  # Root rule 3 (comments state): ^\s*#.*$
+  bdd_comment = ( line_start "#" *( !( %x0A ) ANY ) eol ) as bdd_comment
+
+  # Root rule 4 (miscellaneous state, in order):
+  #   (<|>|\[|\]|=|\||:|\(|\)|\{|\}|,|\.|;|-|_|\$)
+  bdd_punct = ( ( "<" / ">" / "[" / "]" / "=" / "|" / ":" / "(" / ")" / "{" / "}" / "," / "." / ";" / "-" / "_" / "$" ) ) as bdd_punct
+  #   ((?<=\<)[^\\>]+(?=\>))
+  bdd_variable = ( &< "<" 1*( !( %x5C / ">" ) ANY ) &( ">" ) ) as bdd_variable
+  #   "([^\"]*)"
+  bdd_string = ( %x22 *( !( %x22 ) ANY ) %x22 ) as bdd_string
+  #   ^@\S+
+  bdd_label = ( line_start "@" 1*( non_ws ) ) as bdd_label
+
+  # Root rule 5 (numbers state): (\d+\.?\d*|\d*\.\d+)([eE][+-]?[0-9]+)?
+  bdd_number = ( ( 1*( digit ) [ "." ] *( digit ) / *( digit ) "." 1*( digit ) ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ] ) as bdd_number
+
+  # Root rule 6: \S+
+  bdd_text = ( 1*( non_ws ) ) as bdd_text
+
+  root_item = bdd_ws / bdd_keyword / bdd_comment / bdd_punct / bdd_variable / bdd_string / bdd_label / bdd_number / bdd_text
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "Feature: Login\n  Scenario: ok\n    Given a user\n    When they log in\n    Then success\n"
+    accept "# comment at line start\nScenario Outline: x\n  Examples:\n"
+    accept "<foo bar> \"string\" 1.5e3 .5 12. @tag_x\n"
+    accept "  # indented comment is text\n"
+    accept ""
+  }
+}

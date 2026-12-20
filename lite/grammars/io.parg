@@ -1,0 +1,35 @@
+# Io programming language grammar for Semalume.
+grammar Io version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( ( "//" / "#" ) *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+
+  nested_open = ( "/+" ) as nested_open
+  nested_close = ( "+/" ) as nested_close
+  nested_text = ( 1*( !( "/+" / "+/" ) ANY ) ) as nested_text
+  nested_comment = nested_open *( nested_comment / nested_text ) nested_close
+
+  string_double = ( %x22 *( ( "\\" ANY ) / !( %x22 / "\\" ) ANY ) %x22 ) as string_double
+  assign_op = ( "::=" / ":=" ) as assign_op
+  lparen = ( "(" ) as lparen
+  rparen = ( ")" ) as rparen
+  operator = ( "-" / "=" / ";" / "," / "*" / "+" / ">" / "<" / "!" / "/" / "|" / "^" / "." / "%" / "&" / "[" / "]" / "{" / "}" ) as operator
+
+  class_ident = ( 1*( %x41-5A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as class_ident
+  keyword_const = ( ( "false" / "true" / "nil" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword_const
+  builtin = ( ( "doString" / "doFile" / "elseif" / "method" / "return" / "super" / "clone" / "else" / "args" / "call" / "list" / "then" / "for" / "if" / "do" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as builtin
+  name_local = ( ( %x61-7A / "_" ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as name_local
+
+  float_num = ( ( ( 1*( %x30-39 ) [ "." ] *( %x30-39 ) ) / ( *( %x30-39 ) "." 1*( %x30-39 ) ) ) [ ( %x65 / %x45 ) [ %x2B / %x2D ] 1*( %x30-39 ) ] ) as float_num
+  integer_num = ( 1*( %x30-39 ) ) as integer_num
+  at_keyword = ( "@" [ "@" ] ) as at_keyword
+
+  token = spacing / comment_line / comment_block / nested_comment / string_double / assign_op / lparen / rparen / operator / class_ident / keyword_const / builtin / name_local / float_num / integer_num / at_keyword
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "x := 1 + 2 // comment\nList clone do (\n  writeln(\"hi\")\n)\n/* block */\n"
+    accept ""
+  }
+}

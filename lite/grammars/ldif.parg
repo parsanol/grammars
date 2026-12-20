@@ -1,0 +1,131 @@
+# LDIF grammar for Semalume.
+# Port of Pygments 2.20.0 LdifLexer (pygments/lexers/ldap.py).
+
+grammar Ldif version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_nl = ( !( %x0A ) ws )
+  space_tab = ( %x20 / %x09 )
+  digit = %x30-39
+  letter = ( %x41-5A / %x61-7A )
+  non_nl = ( !( %x0A ) ANY )
+
+  ld_nonnl_nost = ( !( space_tab / %x0A ) ANY )
+  ld_line_notrail = 1*( *( space_tab ) ld_nonnl_nost )
+  ld_trail_nl = ( *( space_tab ) %x0A )
+
+  # \s*\n with Python regex backtracking: consume through the last newline in
+  # the whitespace run, leaving trailing non-newline whitespace unconsumed.
+  ld_wsnl_tail = *( *( ws_nl ) %x0A )
+  ld_blank_run = *( ws_nl ) %x0A ld_wsnl_tail
+
+  # ---- value state regex helpers ----
+  # (\s*)([^\n]+\S)(\n ) / (\s*)([^\n]+\S)(\n)
+  ld_v_nws = ( !( ws ) ANY )
+  ld_v_ws_nnnl = ( !( %x0A ) ws )
+  ld_v_lineA = ld_v_nws &( non_nl ) *( *( ld_v_ws_nnnl ) 1*( ld_v_nws ) )
+  ld_v_ws_stop = ( ld_v_ws_nnnl &( !( ws ) ) )
+  ld_v_caseB_drop = *( &( !( ld_v_ws_stop ) ) ws )
+
+  ld_v_caseA_m = *( ws ) ld_v_lineA
+  ld_v_caseB_m = ld_v_caseB_drop ld_v_ws_nnnl ld_v_nws
+  ld_v_rule2_m = ( ( ld_v_caseA_m / ld_v_caseB_m ) %x0A )
+
+  ld_v_rule1 = ( ( [ ( 1*( ws ) ) as ld_v1a_ws ] ( ld_v_lineA ) as ld_v1a_str ( %x0A %x20 ) as ld_v1a_tail ) / ( [ ( ld_v_caseB_drop ) as ld_v1b_ws ] ( ( ld_v_ws_nnnl ld_v_nws ) ) as ld_v1b_str ( %x0A %x20 ) as ld_v1b_tail ) )
+  ld_v_rule2 = ( ( [ ( 1*( ws ) ) as ld_v2a_ws ] ( ld_v_lineA ) as ld_v2a_str ( %x0A ) as ld_v2a_tail ) / ( [ ( ld_v_caseB_drop ) as ld_v2b_ws ] ( ( ld_v_ws_nnnl ld_v_nws ) ) as ld_v2b_str ( %x0A ) as ld_v2b_tail ) )
+
+  # ---- url state regex helpers ----
+  # ([ \t]*)(\S*)([ \t]*\n )
+  ld_u_rule1 = ( [ ( 1*( space_tab ) ) as ld_u1_lead ] [ ( 1*( !( ws ) ANY ) ) as ld_u1_file ] ( ( *( space_tab ) %x0A %x20 ) ) as ld_u1_tail )
+  ld_u_rule2 = ( [ ( 1*( space_tab ) ) as ld_u2_lead ] [ ( 1*( !( ws ) ANY ) ) as ld_u2_file ] ( ( *( space_tab ) %x0A ) ) as ld_u2_tail )
+  ld_u_rule2_m = ( *( space_tab ) *( !( ws ) ANY ) *( space_tab ) %x0A )
+
+  # ---- base64-dn state regex helpers ----
+  # ([ \t]*)([^ \t\n][^ \t\n]*[^\n])([ \t]*\n )
+  ld_b_nchar = ( !( space_tab / %x0A ) ANY )
+  ld_b_a = 1*( ld_b_nchar )
+  ld_b_rule1 = ( ( [ ( 1*( space_tab ) ) as ld_b1_lead ] ( ( ld_b_a ( space_tab ) ) ) as ld_b1_name_b [ ( 1*( space_tab ) ) as ld_b1_trail_b ] ( %x0A %x20 ) as ld_b1_tail_b ) / ( [ ( 1*( space_tab ) ) as ld_b1_lead2 ] ( ( ld_b_nchar 1*( ld_b_nchar ) ) ) as ld_b1_name_a ( %x0A %x20 ) as ld_b1_tail_a ) )
+  ld_b_rule2 = ( ( [ ( 1*( space_tab ) ) as ld_b2_lead ] ( ( ld_b_a ( space_tab ) ) ) as ld_b2_name_b [ ( 1*( space_tab ) ) as ld_b2_trail_b ] ( %x0A ) as ld_b2_tail_b ) / ( [ ( 1*( space_tab ) ) as ld_b2_lead2 ] ( ( ld_b_nchar 1*( ld_b_nchar ) ) ) as ld_b2_name_a ( %x0A ) as ld_b2_tail_a ) )
+  ld_b_rule2_m = ( *( space_tab ) ( ( ld_b_a ( space_tab ) ) / ( ld_b_nchar 1*( ld_b_nchar ) ) ) *( space_tab ) %x0A )
+
+  # ---- dn / dn-value states ----
+  ld_dn_chars = ( %x2D / %x41-5A / %x61-7A / %x30-39 / "." )
+  ld_dn_attr_check = ( *( space_tab ) 1*( ld_dn_chars ) "=" )
+  ld_dn_attr_call = ( [ ( 1*( space_tab ) ) as ld_dn_lead_ws ] ( 1*( ld_dn_chars ) ) as ld_dn_name ( "=" ) as ld_dn_eq ld_dn_value_region )
+
+  ld_dnv_escape = ( "\\" !( %x0A ) ANY ) as ld_dnv_escape_tok
+  ld_dnv_string = ( 1*( !( "," / "+" / %x0A ) ANY ) ) as ld_dnv_string_tok
+  ld_dnv_nlsp = ( %x0A %x20 ) as ld_dnv_nlsp_tok
+  ld_dnv_comma = ( "," ) as ld_dnv_comma_tok
+  ld_dnv_plus = ( "+" ) as ld_dnv_plus_tok
+  ld_dnv_newline = ( %x0A ) as ld_dnv_newline_tok
+
+  # ---- root fallback / region errors ----
+  ld_val_error = ( !( %x0A ) ANY ) as ld_val_invalid
+  ld_url_error = ( !( %x0A ) ANY ) as ld_url_invalid
+  ld_b64_error = ( !( %x0A ) ANY ) as ld_b64_invalid
+  ld_dn_error = ( !( %x0A ) ANY ) as ld_dn_invalid
+  ld_prop_error = ( !( %x0A ) ANY ) as ld_prop_invalid
+  ld_root_invalid = ( ANY ) as ld_invalid
+
+  # ---- property state ----
+  ld_prop_chars = ( %x2D / %x41-5A / %x61-7A / %x30-39 )
+  ld_prop_exit_check = ( *( ld_prop_chars ) ( ":<" / ":" ) )
+  ld_prop_rule1 = ( [ ( 1*( ld_prop_chars ) ) as ld_prop1_name ] ( ";" ) as ld_prop1_punct )
+  ld_prop_rule2 = ( [ ( 1*( ld_prop_chars ) ) as ld_prop2_name ] ( ":<" ) as ld_prop2_punct ld_url_region )
+  ld_prop_rule3 = ( [ ( 1*( ld_prop_chars ) ) as ld_prop3_name ] ( "::" / ":" ) as ld_prop3_punct ld_value_region )
+
+  # ---- ordered state regions ----
+  ld_value_stay = ld_v_rule1 / ( !( %x0A ) !( ld_v_rule2_m ) ld_val_error )
+  ld_value_exit = ld_v_rule2 / ( ( %x0A ) as ld_val_nl_reset )
+  ld_value_region = *( ld_value_stay ) [ ld_value_exit ]
+
+  ld_url_stay = ld_u_rule1 / ( !( %x0A ) !( ld_u_rule2_m ) ld_url_error )
+  ld_url_exit = ld_u_rule2 / ( ( %x0A ) as ld_url_nl_reset )
+  ld_url_region = *( ld_url_stay ) [ ld_url_exit ]
+
+  ld_base64_stay = ld_b_rule1 / ( !( %x0A ) !( ld_b_rule2_m ) ld_b64_error )
+  ld_base64_exit = ld_b_rule2 / ( ( %x0A ) as ld_b64_nl_reset )
+  ld_base64_region = *( ld_base64_stay ) [ ld_base64_exit ]
+
+  ld_dn_region = *( !( %x0A ) !( ld_dn_attr_check ) ld_dn_error ) [ ld_dn_attr_call / ( ( %x0A ) as ld_dn_nl_reset ) ]
+
+  ld_dn_value_region = *( ld_dnv_escape / ld_dnv_string / ld_dnv_nlsp ) [ ( ld_dnv_comma ld_dn_region ) / ( ld_dnv_plus ld_dn_region ) / ld_dnv_newline ]
+
+  ld_property_stay = ld_prop_rule1 / ( !( %x0A ) !( ld_prop_exit_check ) ld_prop_error )
+  ld_property_exit = ld_prop_rule2 / ld_prop_rule3 / ( ( %x0A ) as ld_prop_nl_reset )
+  ld_property_region = *( ld_property_stay ) [ ld_property_exit ]
+
+  # ---- after-control state ----
+  ld_ac_url_punct = ( ":<" ) as ld_ac_url_punct
+  ld_ac_val_punct = ( "::" / ":" ) as ld_ac_val_punct
+  ld_after_control = ( ld_ac_url_punct ld_url_region ) / ( ld_ac_val_punct ld_value_region )
+
+  # ---- root rules in Pygments priority order ----
+  ld_blank = ( ld_blank_run ) as ld_blank_ws
+  ld_dash = ( ( "-" ) as ld_dash_punct ( %x0A ) as ld_dash_nl )
+  ld_comment = ( ( "#" *( !( %x0A ) ANY ) ) as ld_comment_line ( %x0A ) as ld_comment_nl )
+  ld_version = ( ( "version" ) as ld_version_kw ( ":" ) as ld_version_colon [ ( 1*( space_tab ) ) as ld_version_lead_ws ] [ ( *( !( %x0A ) ANY ) ) as ld_version_value ] ( %x0A ) as ld_version_nl )
+  ld_control = ( ( "control" ) as ld_control_kw ( ":" ) as ld_control_colon [ ( 1*( space_tab ) ) as ld_control_lead_ws ] ( 1*( "." / digit ) ) as ld_control_ver ( 1*( space_tab ) ) as ld_control_sep_ws [ ( "true" / "false" ) as ld_control_bool ] [ ( 1*( space_tab ) ) as ld_control_trail_ws ] [ ld_after_control ] )
+  ld_deleteoldrdn = ( ( "deleteoldrdn" ) as ld_del_kw ( ":" ) as ld_del_colon [ ( 1*( " " / %x0A ) ) as ld_del_ws ] ( 1*( "0" / "1" ) ) as ld_del_num ( ld_trail_nl ) as ld_del_trail_ws )
+  ld_add_case1 = ( ( "add" / "delete" / "replace" ) as ld_add1_kw ( "::" / ":" ) as ld_add1_punct [ ( 1*( ws ) ) as ld_add1_ws ] &( *( !( %x0A ) ANY ) %x0A ) ( 1*( !( %x0A ) ANY ) ) as ld_add1_attr ( ld_trail_nl ) as ld_add1_trail_ws )
+  ld_add_case2 = ( ( "add" / "delete" / "replace" ) as ld_add2_kw ( "::" / ":" ) as ld_add2_punct ( ld_blank_run ) as ld_add2_ws )
+  ld_add = ( ld_add_case1 / ld_add_case2 )
+  ld_changetype = ( ( "changetype" ) as ld_ct_kw ( ":" ) as ld_ct_colon [ ( 1*( space_tab ) ) as ld_ct_ws ] [ ( 1*( %x61-7A ) ) as ld_ct_word ] ( ld_trail_nl ) as ld_ct_trail_ws )
+  ld_dn_base64 = ( ( "dn" / "newrdn" ) as ld_dnb64_kw ( "::" ) as ld_dnb64_colon ld_base64_region )
+  ld_dn_plain = ( ( "dn" / "newrdn" ) as ld_dnplain_kw ( ":" ) as ld_dnplain_colon ld_dn_region )
+  ld_objectclass = ( ( "objectclass" ) as ld_oc_kw ( ":" ) as ld_oc_colon [ ( 1*( space_tab ) ) as ld_oc_lead_ws ] [ ( 1*( !( space_tab / %x0A ) ANY ) ) as ld_oc_class ] ( ld_trail_nl ) as ld_oc_nl_ws )
+  ld_attr_semi = ( ( [ ( 1*( letter ) ) as ld_attr_semi_letters ] ( ";" ) as ld_attr_semi_punct ld_property_region ) / ( ( digit 1*( digit / "." ) &< %x30-39 ) as ld_attr_semi_num ( ";" ) as ld_attr_semi_punct2 ld_property_region ) )
+  ld_attr_url = ( ( [ ( 1*( letter ) ) as ld_attr_url_letters ] ( ":<" ) as ld_attr_url_punct ld_url_region ) / ( ( digit 1*( digit / "." ) &< %x30-39 ) as ld_attr_url_num ( ":<" ) as ld_attr_url_punct2 ld_url_region ) )
+  ld_attr_value = ( ( [ ( 1*( letter ) ) as ld_attr_val_letters ] ( "::" / ":" ) as ld_attr_val_punct ld_value_region ) / ( ( digit 1*( digit / "." ) &< %x30-39 ) as ld_attr_val_num ( "::" / ":" ) as ld_attr_val_punct2 ld_value_region ) )
+
+  root_item = ld_blank / ld_dash / ld_comment / ld_version / ld_control / ld_deleteoldrdn / ld_add / ld_changetype / ld_dn_base64 / ld_dn_plain / ld_objectclass / ld_attr_semi / ld_attr_url / ld_attr_value / ld_root_invalid
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "dn: cn=example,dc=org\nobjectclass: top\n"
+    accept "version: 1\n\n# comment\n-\n"
+    accept "cn;lang-en: hello\ncn:< http://example\n"
+    accept ""
+  }
+}

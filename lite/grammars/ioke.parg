@@ -1,0 +1,157 @@
+# Ioke grammar for Semalume.
+# Port of Pygments 2.20.0 IokeLexer (pygments/lexers/jvm.py).
+# RegexLexer states are modelled as recursive regions.
+
+grammar Ioke version "1.0.0" edition 2 {
+  # ---- character classes ----
+  io_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  io_word = ( %p{L} / %p{N} / "_" )
+  io_c = ( io_word / "!" / ":" / "?" )
+  io_b = ( io_word / "!" / "?" )
+  io_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  io_flag = ( "i" / "m" / "n" / "o" / "p" / "s" / "u" / "x" )
+
+  # ---- whitespace and comments ----
+  io_ws_run = ( 1*( io_ws ) ) as io_ws_tok
+  io_comment_semi = ( ";" *( !( %x0A ) ANY ) %x0A ) as io_comment_semi_tok
+  io_comment_shebang = ( !< ANY "#!" *( !( %x0A ) ANY ) %x0A ) as io_comment_shebang_tok
+  io_cw_item = ( io_ws_run / io_comment_semi / io_comment_shebang )
+
+  # ---- interpolatable escapes ----
+  io_interp_escape = ( ( ( "\\" ( "b" / "e" / "t" / "n" / "f" / "r" / "\"" / "\\" / "#" ) ) / ( "\\" !( ANY ) ) / ( "\\u" 1*4( io_hex ) ) / ( "\\" ( %x30-33 %x30-37 %x30-37 / %x30-37 %x30-37 / %x30-37 ) ) ) ) as io_string_escape_tok
+  io_interp_open = ( "#{" ) as io_interp_open_tok
+  io_interp_close = ( "}" ) as io_interp_close_tok
+  io_interp_error = ( !( "}" / %x0A ) ANY ) as io_interp_err_tok
+  io_interp_item = ( ( !( "}" ) io_root_item ) / io_interp_error )
+  io_interp_region = *( io_interp_item ) [ io_interp_close ]
+  io_interp_construct = io_interp_open io_interp_region
+
+  # ---- string states ----
+  io_text_close_ahead = ( !< "\\" "\"" )
+  io_text_close = ( !< "\\" "\"" ) as io_text_close_tok
+  io_text_run = ( 1*( !( "\"" / "\\" / "#" ) ANY ) ) as io_text_run_tok
+  io_text_bs = ( "\\" ) as io_text_bs_tok
+  io_text_hash = ( "#" ) as io_text_hash_tok
+  io_text_error = ( ANY ) as io_text_err_tok
+  io_text_item = ( io_interp_escape / io_interp_construct / io_text_run / io_text_bs / io_text_hash / io_text_error )
+  io_text_region = *( !( io_text_close_ahead ) io_text_item ) [ io_text_close ]
+
+  io_doc_close_ahead = ( !< "\\" "\"" )
+  io_doc_close = ( !< "\\" "\"" ) as io_doc_close_tok
+  io_doc_run = ( 1*( !( "\"" / "\\" / "#" ) ANY ) ) as io_doc_run_tok
+  io_doc_bs = ( "\\" ) as io_doc_bs_tok
+  io_doc_hash = ( "#" ) as io_doc_hash_tok
+  io_doc_error = ( ANY ) as io_doc_err_tok
+  io_doc_item = ( io_interp_escape / io_interp_construct / io_doc_run / io_doc_bs / io_doc_hash / io_doc_error )
+  io_doc_region = *( !( io_doc_close_ahead ) io_doc_item ) [ io_doc_close ]
+
+  io_slash_close_ahead = ( !< "\\" "/" *( io_flag ) )
+  io_slash_close = ( !< "\\" "/" *( io_flag ) ) as io_slash_close_tok
+  io_slash_pair = ( "\\" "/" ) as io_slash_pair_tok
+  io_slash_run = ( 1*( !( "/" / "\\" / "#" ) ANY ) ) as io_slash_run_tok
+  io_slash_bs = ( "\\" ) as io_slash_bs_tok
+  io_slash_hash = ( "#" ) as io_slash_hash_tok
+  io_slash_error = ( ANY ) as io_slash_err_tok
+  io_slash_item = ( io_interp_escape / io_interp_construct / io_slash_pair / io_slash_run / io_slash_bs / io_slash_hash / io_slash_error )
+  io_slash_region = *( !( io_slash_close_ahead ) io_slash_item ) [ io_slash_close ]
+
+  io_square_re_close_ahead = ( !< "\\" "]" *( io_flag ) )
+  io_square_re_close = ( !< "\\" "]" *( io_flag ) ) as io_square_re_close_tok
+  io_square_re_pair = ( "\\" "]" ) as io_square_re_pair_tok
+  io_square_re_run = ( 1*( !( "]" / "\\" / "#" ) ANY ) ) as io_square_re_run_tok
+  io_square_re_bs = ( "\\" ) as io_square_re_bs_tok
+  io_square_re_hash = ( "#" ) as io_square_re_hash_tok
+  io_square_re_error = ( ANY ) as io_square_re_err_tok
+  io_square_re_item = ( io_interp_escape / io_interp_construct / io_square_re_pair / io_square_re_run / io_square_re_bs / io_square_re_hash / io_square_re_error )
+  io_square_re_region = *( !( io_square_re_close_ahead ) io_square_re_item ) [ io_square_re_close ]
+
+  io_square_text_close_ahead = ( !< "\\" "]" )
+  io_square_text_close = ( !< "\\" "]" ) as io_square_text_close_tok
+  io_square_text_run = ( 1*( !( "]" / "\\" / "#" ) ANY ) ) as io_square_text_run_tok
+  io_square_text_bs = ( "\\" ) as io_square_text_bs_tok
+  io_square_text_hash = ( "#" ) as io_square_text_hash_tok
+  io_square_text_error = ( ANY ) as io_square_text_err_tok
+  io_square_text_item = ( io_interp_escape / io_interp_construct / io_square_text_run / io_square_text_bs / io_square_text_hash / io_square_text_error )
+  io_square_text_region = *( !( io_square_text_close_ahead ) io_square_text_item ) [ io_square_text_close ]
+
+  # ---- symbols ----
+  io_sym_eligible = ( ":" !( io_b ) )
+  io_sym_scan = ( io_sym_eligible / ( io_c io_sym_scan ) )
+  io_sym_after1 = ( ( io_sym_eligible !( io_sym_scan ) ) / ( io_c io_sym_after1 ) )
+  io_symbol_other = ( ( io_c io_sym_after1 ) ) as io_symbol_other_tok
+  io_symbol_colon = ( ":" 1*( io_c ) ) as io_symbol_colon_tok
+  io_symbol_quoted = ( ":" "\"" *( ( "\\\\" / ( "\\" !( "\\" ) ANY ) / ( !( "\"" / "\\" ) ANY ) ) ) "\"" ) as io_symbol_quoted_tok
+
+  # ---- documentation lookbehind ----
+  io_doc_look = ( &< "fn(" / &< "fnx(" / &< "method(" / &< "macro(" / &< "lecro(" / &< "syntax(" / &< "dmacro(" / &< "dlecro(" / &< "dlecrox(" / &< "dsyntax(" )
+
+  # ---- mimic / assignment lookahead ----
+  io_mimic_line = ( ( "mimic" io_ws ) / ( !( %x0A ) ANY io_mimic_line ) )
+  io_mimic_look = ( &( *( io_ws ) "=" io_mimic_line ) )
+  io_mimic_rule = ( ( io_word 1*( io_c ) ) as io_mimic_tok ) io_mimic_look
+
+  io_assign_look = ( &( *( io_ws ) [ "+" / "*" / "/" / "-" ] "=" !( "=" ) ANY ) )
+  io_assign_rule = ( ( ( %x41-5A / %x61-7A / "_" ) *( io_c ) ) as io_assign_tok ) io_assign_look
+
+  # ---- keyword lists ----
+  io_kw_reserved_a = ( ( "break" !( io_c ) ) / ( "cond" !( io_c ) ) / ( "continue" !( io_c ) ) / ( "do" !( io_c ) ) / ( "ensure" !( io_c ) ) / ( "for" !( io_c ) ) / ( "for:dict" !( io_c ) ) / ( "for:set" !( io_c ) ) / ( "if" !( io_c ) ) / ( "let" !( io_c ) ) / ( "loop" !( io_c ) ) / ( "p:for" !( io_c ) ) / ( "p:for:dict" !( io_c ) ) / ( "p:for:set" !( io_c ) ) / ( "return" !( io_c ) ) / ( "unless" !( io_c ) ) / ( "until" !( io_c ) ) / ( "while" !( io_c ) ) / ( "with" !( io_c ) ) ) as io_kw_res_a_tok
+  io_kw_origin = ( ( "eval" !( io_c ) ) / ( "mimic" !( io_c ) ) / ( "print" !( io_c ) ) / ( "println" !( io_c ) ) ) as io_kw_origin_tok
+  io_kw_base = ( ( "cell?" !( io_c ) ) / ( "cellNames" !( io_c ) ) / ( "cellOwner?" !( io_c ) ) / ( "cellOwner" !( io_c ) ) / ( "cells" !( io_c ) ) / ( "cell" !( io_c ) ) / ( "documentation" !( io_c ) ) / ( "hash" !( io_c ) ) / ( "identity" !( io_c ) ) / ( "mimic" !( io_c ) ) / ( "removeCell!" !( io_c ) ) / ( "undefineCell!" !( io_c ) ) ) as io_kw_base_tok
+  io_kw_ground = ( "stackTraceAsText" !( io_c ) ) as io_kw_ground_tok
+  io_kw_literals = ( ( "dict" !( io_c ) ) / ( "list" !( io_c ) ) / ( "message" !( io_c ) ) / ( "set" !( io_c ) ) ) as io_kw_lit_tok
+  io_kw_case = ( ( "case" !( io_c ) ) / ( "case:and" !( io_c ) ) / ( "case:else" !( io_c ) ) / ( "case:nand" !( io_c ) ) / ( "case:nor" !( io_c ) ) / ( "case:not" !( io_c ) ) / ( "case:or" !( io_c ) ) / ( "case:otherwise" !( io_c ) ) / ( "case:xor" !( io_c ) ) ) as io_kw_case_tok
+  io_kw_reflection = ( ( "asText" !( io_c ) ) / ( "become!" !( io_c ) ) / ( "derive" !( io_c ) ) / ( "freeze!" !( io_c ) ) / ( "frozen?" !( io_c ) ) / ( "in?" !( io_c ) ) / ( "is?" !( io_c ) ) / ( "kind?" !( io_c ) ) / ( "mimic!" !( io_c ) ) / ( "mimics" !( io_c ) ) / ( "mimics?" !( io_c ) ) / ( "prependMimic!" !( io_c ) ) / ( "removeAllMimics!" !( io_c ) ) / ( "removeMimic!" !( io_c ) ) / ( "same?" !( io_c ) ) / ( "send" !( io_c ) ) / ( "thaw!" !( io_c ) ) / ( "uniqueHexId" !( io_c ) ) ) as io_kw_refl_tok
+  io_kw_aspects = ( ( "after" !( io_c ) ) / ( "around" !( io_c ) ) / ( "before" !( io_c ) ) ) as io_kw_aspect_tok
+  io_kw_default = ( ( "kind" !( io_c ) ) / ( "cellDescriptionDict" !( io_c ) ) / ( "cellSummary" !( io_c ) ) / ( "genSym" !( io_c ) ) / ( "inspect" !( io_c ) ) / ( "notice" !( io_c ) ) ) as io_kw_default_tok
+  io_kw_use = ( "use" / "destructuring" ) as io_kw_use_tok
+  io_kw_basebehavior = ( ( "cell?" !( io_c ) ) / ( "cellOwner?" !( io_c ) ) / ( "cellOwner" !( io_c ) ) / ( "cellNames" !( io_c ) ) / ( "cells" !( io_c ) ) / ( "cell" !( io_c ) ) / ( "documentation" !( io_c ) ) / ( "identity" !( io_c ) ) / ( "removeCell!" !( io_c ) ) / ( "undefineCell" !( io_c ) ) ) as io_kw_bb_tok
+  io_kw_internal = ( ( "internal:compositeRegexp" !( io_c ) ) / ( "internal:concatenateText" !( io_c ) ) / ( "internal:createDecimal" !( io_c ) ) / ( "internal:createNumber" !( io_c ) ) / ( "internal:createRegexp" !( io_c ) ) / ( "internal:createText" !( io_c ) ) ) as io_kw_internal_tok
+  io_kw_conditions = ( ( "availableRestarts" !( io_c ) ) / ( "bind" !( io_c ) ) / ( "error!" !( io_c ) ) / ( "findRestart" !( io_c ) ) / ( "handle" !( io_c ) ) / ( "invokeRestart" !( io_c ) ) / ( "rescue" !( io_c ) ) / ( "restart" !( io_c ) ) / ( "signal!" !( io_c ) ) / ( "warn!" !( io_c ) ) ) as io_kw_cond_tok
+  io_kw_constants = ( ( "nil" !( io_c ) ) / ( "false" !( io_c ) ) / ( "true" !( io_c ) ) ) as io_kw_const_tok
+  io_kw_names = ( ( "Arity" !( io_c ) ) / ( "Base" !( io_c ) ) / ( "Call" !( io_c ) ) / ( "Condition" !( io_c ) ) / ( "DateTime" !( io_c ) ) / ( "Aspects" !( io_c ) ) / ( "Pointcut" !( io_c ) ) / ( "Assignment" !( io_c ) ) / ( "BaseBehavior" !( io_c ) ) / ( "Boolean" !( io_c ) ) / ( "Case" !( io_c ) ) / ( "AndCombiner" !( io_c ) ) / ( "Else" !( io_c ) ) / ( "NAndCombiner" !( io_c ) ) / ( "NOrCombiner" !( io_c ) ) / ( "NotCombiner" !( io_c ) ) / ( "OrCombiner" !( io_c ) ) / ( "XOrCombiner" !( io_c ) ) / ( "Conditions" !( io_c ) ) / ( "Definitions" !( io_c ) ) / ( "FlowControl" !( io_c ) ) / ( "Internal" !( io_c ) ) / ( "Literals" !( io_c ) ) / ( "Reflection" !( io_c ) ) / ( "DefaultMacro" !( io_c ) ) / ( "DefaultMethod" !( io_c ) ) / ( "DefaultSyntax" !( io_c ) ) / ( "Dict" !( io_c ) ) / ( "FileSystem" !( io_c ) ) / ( "Ground" !( io_c ) ) / ( "Handler" !( io_c ) ) / ( "Hook" !( io_c ) ) / ( "IO" !( io_c ) ) / ( "IokeGround" !( io_c ) ) / ( "Struct" !( io_c ) ) / ( "LexicalBlock" !( io_c ) ) / ( "LexicalMacro" !( io_c ) ) / ( "List" !( io_c ) ) / ( "Message" !( io_c ) ) / ( "Method" !( io_c ) ) / ( "Mixins" !( io_c ) ) / ( "NativeMethod" !( io_c ) ) / ( "Number" !( io_c ) ) / ( "Origin" !( io_c ) ) / ( "Pair" !( io_c ) ) / ( "Range" !( io_c ) ) / ( "Reflector" !( io_c ) ) / ( "Regexp Match" !( io_c ) ) / ( "Regexp" !( io_c ) ) / ( "Rescue" !( io_c ) ) / ( "Restart" !( io_c ) ) / ( "Runtime" !( io_c ) ) / ( "Sequence" !( io_c ) ) / ( "Set" !( io_c ) ) / ( "Symbol" !( io_c ) ) / ( "System" !( io_c ) ) / ( "Text" !( io_c ) ) / ( "Tuple" !( io_c ) ) ) as io_kw_names_tok
+  io_kw_functions = ( ( "generateMatchMethod" !( io_c ) ) / ( "aliasMethod" !( io_c ) ) / ( "λ" !( io_c ) ) / ( "ʎ" !( io_c ) ) / ( "fnx" !( io_c ) ) / ( "fn" !( io_c ) ) / ( "method" !( io_c ) ) / ( "dmacro" !( io_c ) ) / ( "dlecro" !( io_c ) ) / ( "syntax" !( io_c ) ) / ( "macro" !( io_c ) ) / ( "dlecrox" !( io_c ) ) / ( "lecrox" !( io_c ) ) / ( "lecro" !( io_c ) ) / ( "syntax" !( io_c ) ) ) as io_kw_func_tok
+
+  # ---- numbers ----
+  io_hex_digit = ( io_hex )
+  io_number_hex = ( [ "-" ] "0" ( "x" / "X" ) 1*( io_hex_digit ) ) as io_number_hex_tok
+  io_num_ascii = %x30-39
+  io_num_exp = ( ( "e" / "E" ) [ "+" / "-" ] 1*( io_num_ascii ) )
+  io_number_float = ( [ "-" ] ( 1*( %p{Nd} ) [ "." ] *( %p{Nd} ) / *( %p{Nd} ) "." 1*( %p{Nd} ) ) [ io_num_exp ] ) as io_number_float_tok
+
+  # ---- punctuation ----
+  io_punct_hashparen = ( "#(" ) as io_punct_hashparen_tok
+  io_punct = ( "``" / "`" / "''" / "'" / "." / "," / "@@" / "@" / "[" / "]" / "(" / ")" / "{" / "}" ) as io_punct_tok
+
+  # ---- operators ----
+  io_op1 = ( "&&>>" / "||>>" / "**>>" / ":::" / "::" / "..." / "===" / "**>" / "**=" / "&&>" / "&&=" )
+  io_op2 = ( "||>" / "||=" / "->>" / "+>>" / "!>>" / "<>>>" / "<>>" / "&>>" / "%>>" / "#>>" / "@>>" / "/>>" / "*>>" )
+  io_op3 = ( "?>>" / "|>>" / "^>>" / "~>>" / "$>>" / "=>>" / "<<=" / ">>=" / "<=>" / "<->" / "=~" / "!~" / "=>" / "++" )
+  io_op4 = ( "--" / "<=" / ">=" / "==" / "!=" / "&&" / ".." / "+=" / "-=" / "*=" / "/=" / "%=" / "&=" / "^=" / "|=" / "<-" )
+  io_op5 = ( "+>" / "!>" / "<>" / "&>" / "%>" / "#>" / "@>" / "/>" / "*>" / "?>" / "|>" / "^>" / "~>" / "$>" / "<->" / "->" )
+  io_op6 = ( "<<" / ">>" / "**" / "?|" / "?&" / "||" / ">" / "<" / "*" / "/" / "%" / "+" / "-" / "&" / "^" / "|" / "=" / "$" / "!" / "~" )
+  io_op7 = ( "?" / "#" / "≠" / "∘" / "∈" / "∉" )
+  io_operator = ( io_op1 / io_op2 / io_op3 / io_op4 / io_op5 / io_op6 / io_op7 ) as io_operator_tok
+  io_operator_word = ( ( "and" !( io_b ) ) / ( "nand" !( io_b ) ) / ( "or" !( io_b ) ) / ( "xor" !( io_b ) ) / ( "nor" !( io_b ) ) / ( "return" !( io_b ) ) / ( "import" !( io_b ) ) ) as io_operator_word_tok
+
+  # ---- kinds and names ----
+  io_kind = ( %x41-5A *( io_c ) ) as io_kind_tok
+  io_name = ( ( %x61-7A / "_" ) *( io_c ) ) as io_name_tok
+
+  # ---- root ----
+  io_root_item = ( io_cw_item / io_regex_slash_open / io_regex_square_open / io_symbol_colon / io_symbol_other / io_symbol_quoted / io_doc_open / io_text_open / io_square_text_open / io_mimic_rule / io_assign_rule / io_kw_reserved_a / io_kw_origin / io_kw_base / io_kw_ground / io_kw_literals / io_kw_case / io_kw_reflection / io_kw_aspects / io_kw_default / io_kw_use / io_kw_basebehavior / io_kw_internal / io_kw_conditions / io_kw_constants / io_kw_names / io_kw_functions / io_number_hex / io_number_float / io_punct_hashparen / io_operator / io_operator_word / io_punct / io_kind / io_name )
+  io_regex_slash_open = ( "#/" ) as io_regex_slash_open_tok io_slash_region
+  io_regex_square_open = ( "#r[" ) as io_regex_square_open_tok io_square_re_region
+  io_doc_open = io_doc_look ( "\"" ) as io_doc_open_tok io_doc_region
+  io_text_open = ( "\"" ) as io_text_open_tok io_text_region
+  io_square_text_open = ( "#[" ) as io_square_text_open_tok io_square_text_region
+  io_root_error = ( !( %x0A ) ANY ) as io_err_tok
+  document = *( io_root_item / io_root_error )
+
+  entry main: document
+  test main {
+    accept "x = 1 + 2\n"
+    accept "fn(\"doc\") \"text #{x}\" #/re/g\n"
+    accept "#[square] :symbol [1 2]\n"
+    accept ""
+  }
+}

@@ -1,0 +1,159 @@
+# Lua programming language grammar for Semalume.
+# Port of Rouge::Lexers::Lua (Rouge 5.1.0).
+# Stateful lexer states (function_name, gsub, regex/regex_sq/regex_dq,
+# regex_end, regex_group, string escapes) are modeled as recursive regions.
+# Long bracket comments/strings capture the '=' run in a PARG state slot and
+# match the same run on the closer (Rouge's \1 backreference).
+grammar Lua version "1.0.0" edition 2 {
+  state lua_long_eq: string
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ident_start = ( %x41-5A / %x5F / %x61-7A )
+  ident_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ident_part = ( ident_start *( ident_cont ) )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+
+  # ---- root: shebang then base ----
+  shebang = ( "#!" *( !( %x0A ) ANY ) ) as lua_shebang
+  document = [ shebang ] *( lua_token )
+
+  # ---- spacing / comments ----
+  spacing = ( 1*( ws_char ) ) as lua_spacing
+  comment_line = ( "--" *( !( %x0A ) ANY ) ) as lua_comment_line
+  # Long brackets open with "[" eqs "[" and close with "]" eqs "]";
+  # the "=" run is held in state slot lua_long_eq (arbitrary length).
+  long_bracket_open = ( "[" ( set lua_long_eq = ( *( "=" ) ) ) "[" )
+  long_bracket_close = ( "]" state lua_long_eq "]" )
+  long_bracket_body = *( !( long_bracket_close ) ANY )
+  comment_long = ( "--" long_bracket_open long_bracket_body long_bracket_close ) as lua_comment_long
+
+  # ---- numbers ----
+  exp_part = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) )
+  float_apos = ( ( ( *( digit ) "." 1*( digit ) ) / ( 1*( digit ) "." *( digit ) ) ) [ exp_part ] %x27 ) as lua_float_apos
+  float_exp = ( 1*( digit ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) as lua_float_exp
+  hex_num = ( "0" ( "x" / "X" ) *( hex_digit ) ) as lua_hex
+  integer_num = ( 1*( digit ) ) as lua_integer
+
+  long_string = ( long_bracket_open long_bracket_body long_bracket_close ) as lua_long_string
+
+  # ---- operators and punctuation ----
+  operator = ( "==" / "~=" / "<=" / ">=" / "..." / ".." / ( "=" / "+" / "-" / "*" / "/" / "%" / "^" / "<" / ">" / "#" ) ) as lua_operator
+  punctuation = ( "[" / "]" / "{" / "}" / "(" / ")" / "." / "," / ":" / ";" ) as lua_punctuation
+  operator_word = ( ( "and" / "or" / "not" ) !( boundary_char ) ) as lua_operator_word
+
+  # ---- keyword tables from Rouge's Lua lexer ----
+  keyword_core = ( "elseif" / "repeat" / "return" / "until" / "while" / "break" / "then" / "else" / "end" / "for" / "do" / "if" / "in" )
+  keyword = ( keyword_core !( boundary_char ) ) as lua_keyword
+  keyword_local = ( "local" !( boundary_char ) ) as lua_keyword_local
+  keyword_const = ( ( "true" / "false" / "nil" ) !( boundary_char ) ) as lua_keyword_const
+  keyword_function = ( "function" !( boundary_char ) ) as lua_keyword_function
+
+  # ---- function_name state ----
+  fn_dotted = ( ( ident_part ) as lua_fn_class ( "." ) as lua_fn_dot ( ident_part ) as lua_fn_function )
+  fn_plain = ( ident_part ) as lua_fn_plain
+  fn_paren = ( "(" ) as lua_fn_paren
+  fn_error = ( !( ws_char / "(" / ident_start ) ANY ) as lua_fn_error
+  fn_region = *( spacing / fn_error ) [ fn_dotted / fn_plain / fn_paren ]
+  function_construct = keyword_function fn_region
+
+  # ---- identifiers, builtins and gsub ----
+  gsub_ident = ( "gsub" !( ident_cont ) !( "." ident_part ) ) as lua_gsub_ident
+  builtin_dotted = ( ( "coroutine.isyieldable" / "debug.getmetatable" / "debug.getuservalue" / "debug.setmetatable" / "debug.setuservalue" / "package.searchpath" / "coroutine.running" / "debug.getregistry" / "debug.upvaluejoin" / "package.searchers" / "coroutine.create" / "coroutine.resume" / "coroutine.status" / "debug.getupvalue" / "debug.setupvalue" / "utf8.charpattern" / "coroutine.yield" / "debug.traceback" / "debug.upvalueid" / "math.maxinteger" / "math.mininteger" / "math.randomseed" / "package.loadlib" / "package.preload" / "string.packsize" / "coroutine.wrap" / "debug.getlocal" / "debug.setlocal" / "math.tointeger" / "package.config" / "package.loaded" / "string.reverse" / "utf8.codepoint" / "debug.gethook" / "debug.getinfo" / "debug.sethook" / "package.cpath" / "string.format" / "string.gmatch" / "string.unpack" / "os.setlocale" / "package.path" / "string.lower" / "string.match" / "string.upper" / "table.concat" / "table.insert" / "table.remove" / "table.unpack" / "debug.debug" / "math.random" / "os.difftime" / "string.byte" / "string.char" / "string.dump" / "string.find" / "string.gsub" / "string.pack" / "utf8.offset" / "io.tmpfile" / "math.floor" / "os.execute" / "os.tmpname" / "string.len" / "string.rep" / "string.sub" / "table.move" / "table.pack" / "table.sort" / "utf8.codes" / "io.output" / "io.stderr" / "io.stdout" / "math.acos" / "math.asin" / "math.atan" / "math.ceil" / "math.fmod" / "math.huge" / "math.modf" / "math.sqrt" / "math.type" / "os.getenv" / "os.remove" / "os.rename" / "utf8.char" / "io.close" / "io.flush" / "io.input" / "io.lines" / "io.popen" / "io.stdin" / "io.write" / "math.abs" / "math.cos" / "math.deg" / "math.exp" / "math.log" / "math.max" / "math.min" / "math.rad" / "math.sin" / "math.tan" / "math.ult" / "os.clock" / "utf8.len" / "io.open" / "io.read" / "io.type" / "math.pi" / "os.date" / "os.exit" / "os.time" ) !( ident_cont ) ) as lua_builtin_dotted
+  builtin_bare = ( ( "lua_ridx_mainthread" / "lua_tlightuserdata" / "lua_registryindex" / "luaopen_coroutine" / "lua_hooktailcall" / "lua_ridx_globals" / "lua_use_apicheck" / "lual_buffersize" / "luaopen_package" / "collectgarbage" / "lua_maxinteger" / "lua_mininteger" / "luaopen_string" / "lua_cpath_5_3" / "lua_errsyntax" / "lua_hookcount" / "lua_maskcount" / "lua_tfunction" / "lua_tuserdata" / "luaopen_debug" / "luaopen_table" / "getmetatable" / "lua_hookcall" / "lua_hookline" / "lua_init_5_3" / "lua_maskcall" / "lua_maskline" / "lua_minstack" / "lua_path_5_3" / "lua_tboolean" / "luaopen_base" / "luaopen_math" / "luaopen_utf8" / "setmetatable" / "lua_errfile" / "lua_errgcmm" / "lua_hookret" / "lua_maskret" / "lua_multret" / "lua_tnumber" / "lua_tstring" / "lua_tthread" / "lua_errerr" / "lua_errmem" / "lua_errrun" / "lua_opband" / "lua_opbnot" / "lua_opbxor" / "lua_opidiv" / "lua_refnil" / "lua_ttable" / "luaopen_io" / "luaopen_os" / "lua_cpath" / "lua_noref" / "lua_opadd" / "lua_opbor" / "lua_opdiv" / "lua_opmod" / "lua_opmul" / "lua_oppow" / "lua_opshl" / "lua_opshr" / "lua_opsub" / "lua_opunm" / "lua_tnone" / "lua_yield" / "_version" / "loadfile" / "lua_init" / "lua_opeq" / "lua_ople" / "lua_oplt" / "lua_path" / "lua_tnil" / "rawequal" / "tonumber" / "tostring" / "require" / "assert" / "dofile" / "ipairs" / "lua_ok" / "rawget" / "rawlen" / "rawset" / "select" / "xpcall" / "error" / "pairs" / "pcall" / "print" / "load" / "next" / "type" / "_g" ) !( ident_cont ) !( "." ident_part ) ) as lua_builtin_bare
+  dotted_ident = ( ( ident_part ) as lua_dotted_left ( "." ) as lua_dotted_dot ( ident_part ) as lua_dotted_right )
+  plain_ident = ( ident_part ) as lua_ident
+  error_char = ( ANY ) as lua_error_char
+
+  # ---- gsub state ----
+  gsub_construct = gsub_ident gsub_region
+  gsub_region = *( gsub_item ) [ gsub_close ]
+  gsub_item = gsub_lparen / gsub_comma / spacing / gsub_sq / gsub_dq / gsub_error
+  gsub_lparen = ( "(" ) as lua_gsub_lparen
+  gsub_comma = ( "," ) as lua_gsub_comma
+  gsub_close = ( ")" ) as lua_gsub_close
+  gsub_error = ( !( ")" ) ANY ) as lua_gsub_error
+
+  # ---- regex states (regex, regex_sq, regex_dq, regex_group, regex_end) ----
+  regex_group_open = ( "[" [ "^" ] ) as lua_regex_group_open
+  regex_group_close = ( "]" ) as lua_regex_group_close
+  regex_group_slash = ( "/" ) as lua_regex_group_slash
+  regex_group_escape_pair = ( ( %x5C ) as lua_regex_group_bs ( !%x0A ANY ) as lua_regex_group_escaped )
+  regex_group_char = ( !( "]" / %x0A ) ANY ) as lua_regex_group_char
+  regex_group_error = ( %x0A ) as lua_regex_group_error
+  regex_group_item = regex_group_slash / regex_group_escape_pair / regex_group_char / regex_group_error
+  regex_group_body = *( regex_group_item ) [ regex_group_close ]
+  regex_group_construct = regex_group_open regex_group_body
+
+  regex_escape = ( %x5C !%x0A ANY ) as lua_regex_escape
+  regex_escape_paren = ( "(" "?" ( ":" / "=" / "<" / "!" ) ) as lua_regex_escape_paren
+  regex_escape_brace = ( "{" 1*( digit / "," ) "}" ) as lua_regex_escape_brace
+  regex_escape_punct = ( "(" / ")" / "?" ) as lua_regex_escape_punct
+  regex_char_sq = ( !( %x27 / %x22 / %x0A ) ANY ) as lua_regex_char_sq
+  regex_char_dq = ( !( %x22 / %x0A ) ANY ) as lua_regex_char_dq
+  regex_error = ( %x0A ) as lua_regex_error
+  regex_common_sq = regex_group_construct / regex_escape / regex_escape_paren / regex_escape_brace / regex_escape_punct / regex_char_sq / regex_error
+  regex_common_dq = regex_group_construct / regex_escape / regex_escape_paren / regex_escape_brace / regex_escape_punct / regex_char_dq / regex_error
+  regex_sq_close = ( %x27 / %x22 ) as lua_regex_sq_close
+  regex_dq_close = ( %x22 ) as lua_regex_dq_close
+  regex_dollars = ( 1*( "$" ) ) as lua_regex_dollars
+  regex_sq_body = *( regex_common_sq ) [ regex_sq_close [ regex_dollars ] ]
+  regex_dq_body = *( regex_common_dq ) [ regex_dq_close [ regex_dollars ] ]
+  gsub_sq = ( %x27 ) as lua_gsub_sq_open regex_sq_body
+  gsub_dq = ( %x22 ) as lua_gsub_dq_open regex_dq_body
+
+  # ---- string states (escape_sqs/sqs and escape_dqs/dqs) ----
+  string_escape_body = ( ( "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x5C / %x22 / %x27 ) / 1*3( digit ) )
+  single_open = ( %x27 ) as lua_single_open
+  single_close = ( %x27 ) as lua_single_close
+  single_escape = ( %x5C string_escape_body ) as lua_single_escape
+  single_text = ( 1*( !( %x27 / %x5C ) ANY ) ) as lua_single_text
+  single_error = ( %x5C ) as lua_single_error
+  single_item = single_escape / single_text / single_error
+  single_body = *( single_item ) [ single_close ]
+  single_string = single_open single_body
+
+  double_open = ( %x22 ) as lua_double_open
+  double_close = ( %x22 ) as lua_double_close
+  double_escape = ( %x5C string_escape_body ) as lua_double_escape
+  double_text = ( 1*( !( %x22 / %x5C ) ANY ) ) as lua_double_text
+  double_error = ( %x5C ) as lua_double_error
+  double_item = double_escape / double_text / double_error
+  double_body = *( double_item ) [ double_close ]
+  double_string = double_open double_body
+
+  # ---- base state token order mirrors Rouge's :base rule list ----
+  lua_token = {
+    comment_long
+    / comment_line
+    / float_apos
+    / float_exp
+    / hex_num
+    / integer_num
+    / spacing
+    / long_string
+    / operator
+    / punctuation
+    / operator_word
+    / keyword
+    / keyword_local
+    / keyword_const
+    / function_construct
+    / gsub_construct
+    / builtin_dotted
+    / builtin_bare
+    / dotted_ident
+    / plain_ident
+    / single_string
+    / double_string
+    / error_char
+  }
+
+  entry main: document
+  test main {
+    accept "function foo.bar(x) return 1 + x end\nlocal s = \"hi\\n\"\n-- comment\n"
+    accept "gsub(\"a(b)c\", \"x\\1\", s)\n"
+    accept "[[long\nstring]] --[=[ long\ncomment ]=]\n"
+    accept ""
+  }
+}

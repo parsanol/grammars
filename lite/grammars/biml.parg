@@ -1,0 +1,165 @@
+# BIML grammar for Semalume.
+# Port of Rouge::Lexers::BIML (Rouge 5.1.0), which extends Rouge::Lexers::XML
+# and delegates BIML directives to Rouge::Lexers::CSharp. The XML base states
+# are copied/adapted here with BIML's root/attribute overrides and an inline
+# declarative subset of the C# lexer (see manifest deviations).
+grammar Biml version "1.0.0" edition 2 {
+  ws_char = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  name_char_start = ( %x3A / %x41-5A / %x5F / %x61-7A / %x80-10FFFF )
+  name_char = ( %x2D-2E / %x30-39 / %x3A / %x41-5A / %x5F / %x61-7A / %x80-10FFFF )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  digit = ( %x30-39 )
+
+  # ---- XML root tokens ----
+  text_run = ( 1*( !( "<" / "&" ) ANY ) ) as text_run
+  entity = ( "&" *( !( ";" / ws_char ) ANY ) ";" ) as entity
+  comment_block = ( "<!--" *( !"-->" ANY ) "-->" ) as comment_block
+  cdata = ( "<![CDATA[" *( !"]]>" ANY ) "]]>" ) as cdata
+  processing_instruction = ( "<?" *( !"?>" ANY ) "?>" ) as processing_instruction
+  doctype = ( "<!" *( !">" ANY ) ">" ) as doctype
+
+  open_tag = ( "<" *( ws_char ) name_char_start *( name_char ) ) as open_tag
+  close_tag = ( "<" *( ws_char ) "/" *( ws_char ) name_char_start *( name_char ) *( ws_char ) ">" ) as close_tag
+  end_tag = ( [ "/" ] *( ws_char ) ">" ) as end_tag
+  tag_ws = ( 1*( ws_char ) ) as tag_ws
+  attribute = ( name_char_start *( name_char ) *( ws_char ) "=" ) as attribute
+
+  # ---- BIML attribute values (XML :attr state with BIML prepends) ----
+  biml_dq_open = ( %x22 ) as biml_dq_open
+  biml_dq_close = ( %x22 ) as biml_dq_close
+  biml_dq_content = ( 1*( !( "<" / %x22 ) ANY ) ) as biml_dq_content
+  biml_dq_lt = ( "<" ) as biml_dq_lt
+
+  biml_sq_open = ( %x27 ) as biml_sq_open
+  biml_sq_close = ( %x27 ) as biml_sq_close
+  biml_sq_content = ( 1*( !( "<" / %x27 ) ANY ) ) as biml_sq_content
+  biml_sq_lt = ( "<" ) as biml_sq_lt
+
+  biml_value_unquoted = ( 1*( !( ws_char / ">" ) ANY ) ) as biml_value_unquoted
+
+  biml_attr_value = biml_value_double / biml_value_single / biml_value_unquoted
+  biml_value_double = biml_dq_open *( biml_dq_content / biml_csharp_block / biml_dq_lt ) [ biml_dq_close ]
+  biml_value_single = biml_sq_open *( biml_sq_content / biml_csharp_block / biml_sq_lt ) [ biml_sq_close ]
+
+  biml_attribute_line = attribute [ tag_ws ] biml_attr_value
+
+  element_start = open_tag *( tag_ws / biml_attribute_line ) end_tag
+
+  # ---- inline C# subset (Rouge::Lexers::CSharp) ----
+  cs_ws_char = ws_char
+  cs_ws = ( 1*( cs_ws_char ) ) as cs_ws
+  cs_comment_line = ( "//" *( !( %x0A ) ANY ) ) as cs_comment_line
+  cs_comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as cs_comment_block
+  cs_ws_comment_item = cs_ws / cs_comment_line / cs_comment_block
+  cs_ws_comments = *( cs_ws_comment_item )
+
+  cs_punct = ( ( "~" / "!" / "%" / "^" / "&" / "*" / "(" / ")" / "+" / "=" / "|" / "[" / "]" / "{" / "}" / ":" / ";" / "," / "." / "<" / ">" / "/" / "?" / "-" ) ) as cs_punct
+
+  # id = /@?[_\p{Lu}\p{Ll}\p{Lt}\p{Lm}\p{Nl}][\p{Lu}\p{Ll}\p{Lt}\p{Lm}\p{Nl}\p{Nd}\p{Pc}\p{Cf}\p{Mn}\p{Mc}]*/
+  cs_id_start = ( %p{Lu} / %p{Ll} / %p{Lt} / %p{Lm} / %p{Nl} / "_" )
+  cs_id_rest = ( %p{Lu} / %p{Ll} / %p{Lt} / %p{Lm} / %p{Nl} / %p{Nd} / %p{Pc} / %p{Cf} / %p{Mn} / %p{Mc} )
+  cs_id_raw = ( [ "@" ] cs_id_start *( cs_id_rest ) )
+
+  # XML doc comment open/close keywords
+  cs_xmldoc_open = ( "<[" *( ws_char ) [ ( cs_id_raw ":" ) ] ) as cs_xmldoc_open
+  cs_xmldoc_close = ( "]>" ) as cs_xmldoc_close
+
+  # strings and character literals
+  cs_verbatim_string = ( "@" %x22 *( ( %x22 %x22 ) / !( %x22 ) ANY ) %x22 ) as cs_string
+  cs_str_escape = ( "\\" !( %x0A ) ANY )
+  cs_str_char = ( !( %x22 / "\\" / %x0A ) ANY )
+  cs_string = ( %x22 *( cs_str_escape / cs_str_char ) ( %x22 / %x0A ) ) as cs_string
+  cs_char = ( %x27 ( cs_str_escape / !( %x0A ) ANY ) %x27 ) as cs_char
+
+  # numbers
+  cs_bin_number = ( ( "0b" / "0B" ) 1*( "_" / "0" / "1" ) [ ( "l" / "L" / "u" / "U" ) ] ) as cs_bin_number
+  cs_hex_number = ( ( "0x" / "0X" ) 1*( "_" / digit / %x41-46 / %x61-66 ) [ ( "l" / "L" / "u" / "U" ) ] ) as cs_hex_number
+  cs_digits = ( digit *( digit / "_" ) )
+  cs_number = ( digit *( digit / "_" ) [ "." cs_digits ] [ ( "e" / "E" ) [ "+" / "-" ] cs_digits ] [ ( "f" / "F" / "l" / "L" / "d" / "D" / "u" / "U" / "m" / "M" ) ] ) as cs_number
+
+  # declarations with :class / :namespace states
+  cs_keyword_class = ( !< WORD ( ( "class" !( WORD ) ) / ( "record" !( WORD ) ) / ( "struct" !( WORD ) ) / ( "interface" !( WORD ) ) ) ) as cs_keyword_class
+  cs_keyword_ns = ( !< WORD ( ( "namespace" !( WORD ) ) / ( "using" !( WORD ) ) ) ) as cs_keyword_ns
+  cs_class_name = ( cs_id_raw ) as cs_class_name
+  cs_class_decl = cs_keyword_class cs_ws_comments cs_class_name
+  cs_namespace_name = ( 1*( cs_id_raw / "." ) ) as cs_namespace_name
+  cs_namespace_decl = cs_keyword_ns cs_ws_comments ( cs_namespace_name / &( "(" ) )
+
+  # keywords (Rouge::Lexers::CSharp.keywords)
+  cs_keyword = ( !< WORD ( ( "abstract" !( WORD ) ) / ( "add" !( WORD ) ) / ( "alias" !( WORD ) ) / ( "and" !( WORD ) ) / ( "as" !( WORD ) ) / ( "ascending" !( WORD ) ) / ( "async" !( WORD ) ) / ( "await" !( WORD ) ) / ( "base" !( WORD ) ) / ( "break" !( WORD ) ) / ( "by" !( WORD ) ) / ( "case" !( WORD ) ) / ( "catch" !( WORD ) ) / ( "checked" !( WORD ) ) / ( "const" !( WORD ) ) / ( "continue" !( WORD ) ) / ( "default" !( WORD ) ) / ( "delegate" !( WORD ) ) / ( "descending" !( WORD ) ) / ( "do" !( WORD ) ) / ( "else" !( WORD ) ) / ( "enum" !( WORD ) ) / ( "equals" !( WORD ) ) / ( "event" !( WORD ) ) / ( "explicit" !( WORD ) ) / ( "extern" !( WORD ) ) / ( "false" !( WORD ) ) / ( "finally" !( WORD ) ) / ( "fixed" !( WORD ) ) / ( "for" !( WORD ) ) / ( "foreach" !( WORD ) ) / ( "from" !( WORD ) ) / ( "get" !( WORD ) ) / ( "global" !( WORD ) ) / ( "goto" !( WORD ) ) / ( "group" !( WORD ) ) / ( "if" !( WORD ) ) / ( "implicit" !( WORD ) ) / ( "in" !( WORD ) ) / ( "init" !( WORD ) ) / ( "interface" !( WORD ) ) / ( "internal" !( WORD ) ) / ( "into" !( WORD ) ) / ( "is" !( WORD ) ) / ( "join" !( WORD ) ) / ( "let" !( WORD ) ) / ( "lock" !( WORD ) ) / ( "nameof" !( WORD ) ) / ( "new" !( WORD ) ) / ( "notnull" !( WORD ) ) / ( "null" !( WORD ) ) / ( "on" !( WORD ) ) / ( "operator" !( WORD ) ) / ( "orderby" !( WORD ) ) / ( "out" !( WORD ) ) / ( "override" !( WORD ) ) / ( "params" !( WORD ) ) / ( "partial" !( WORD ) ) / ( "private" !( WORD ) ) / ( "protected" !( WORD ) ) / ( "public" !( WORD ) ) / ( "readonly" !( WORD ) ) / ( "ref" !( WORD ) ) / ( "remove" !( WORD ) ) / ( "return" !( WORD ) ) / ( "sealed" !( WORD ) ) / ( "set" !( WORD ) ) / ( "sizeof" !( WORD ) ) / ( "stackalloc" !( WORD ) ) / ( "static" !( WORD ) ) / ( "switch" !( WORD ) ) / ( "this" !( WORD ) ) / ( "throw" !( WORD ) ) / ( "true" !( WORD ) ) / ( "try" !( WORD ) ) / ( "typeof" !( WORD ) ) / ( "unchecked" !( WORD ) ) / ( "unsafe" !( WORD ) ) / ( "unmanaged" !( WORD ) ) / ( "value" !( WORD ) ) / ( "virtual" !( WORD ) ) / ( "void" !( WORD ) ) / ( "volatile" !( WORD ) ) / ( "when" !( WORD ) ) / ( "where" !( WORD ) ) / ( "while" !( WORD ) ) / ( "with" !( WORD ) ) / ( "yield" !( WORD ) ) ) ) as cs_keyword
+
+  # built-in types (Rouge::Lexers::CSharp.keywords_type)
+  cs_keyword_type = ( !< WORD ( ( "bool" !( WORD ) ) / ( "byte" !( WORD ) ) / ( "char" !( WORD ) ) / ( "decimal" !( WORD ) ) / ( "double" !( WORD ) ) / ( "dynamic" !( WORD ) ) / ( "float" !( WORD ) ) / ( "int" !( WORD ) ) / ( "long" !( WORD ) ) / ( "nint" !( WORD ) ) / ( "nuint" !( WORD ) ) / ( "object" !( WORD ) ) / ( "sbyte" !( WORD ) ) / ( "short" !( WORD ) ) / ( "string" !( WORD ) ) / ( "uint" !( WORD ) ) / ( "ulong" !( WORD ) ) / ( "ushort" !( WORD ) ) / ( "var" !( WORD ) ) ) ) as cs_keyword_type
+
+  cs_function = ( cs_id_raw &( *( cs_ws_char ) "(" ) ) as cs_function
+  cs_identifier = ( cs_id_raw ) as cs_identifier
+
+  cs_lone_hash = ( !( "#>" ) "#" ) as error_char
+  cs_error = ( !( "#" ) ANY ) as error_char
+
+  cs_item = {
+      cs_ws
+    / cs_comment_line
+    / cs_comment_block
+    / cs_xmldoc_open
+    / cs_xmldoc_close
+    / cs_punct
+    / cs_verbatim_string
+    / cs_string
+    / cs_char
+    / cs_bin_number
+    / cs_hex_number
+    / cs_number
+    / cs_class_decl
+    / cs_namespace_decl
+    / cs_keyword
+    / cs_keyword_type
+    / cs_function
+    / cs_identifier
+    / cs_lone_hash
+    / cs_error
+  }
+
+  biml_csharp_open = ( "<#" [ "=" ] ) as biml_csharp_open
+  biml_csharp_close = ( "#>" ) as biml_csharp_close
+  biml_csharp_block = biml_csharp_open *( cs_item ) [ biml_csharp_close ]
+
+  # ---- BIML directive tag (<#@ ... #>) ----
+  biml_dir_open = ( "<#@" *( ws_char ) ) as biml_dir_open
+  biml_dir_close = ( [ "/" ] *( ws_char ) "#>" ) as biml_dir_close
+  biml_dir_attr_eq = ( 1*( ( word_char / "." / ":" / "-" ) ) *( ws_char ) "=" ) as biml_dir_attr_eq
+  biml_dir_bare = ( 1*( word_char ) *( ws_char ) ) as biml_dir_bare
+  biml_dir_attr = biml_dir_attr_eq [ tag_ws ] biml_attr_value
+  biml_dir_error = ( !( "#>" ) !( [ "/" ] *( ws_char ) "#>" ) ANY ) as error_char
+  biml_dir_item = {
+      tag_ws
+    / biml_dir_attr
+    / biml_dir_bare
+    / biml_dir_error
+  }
+  biml_dir_block = biml_dir_open *( biml_dir_item ) [ biml_dir_close ]
+
+  # ---- Document ----
+  biml_root_error = ( ANY ) as error_char
+  biml_token = {
+      biml_dir_block
+    / biml_csharp_block
+    / text_run
+    / entity
+    / comment_block
+    / cdata
+    / processing_instruction
+    / doctype
+    / close_tag
+    / element_start
+    / biml_root_error
+  }
+  document = *( biml_token )
+
+  entry main: document
+  test main {
+    accept "<#@ template debug=\"true\" #>\n<Biml xmlns=\"x\"><Package Name=\"P\"><# var x = 1; #></Package></Biml>\n"
+    accept "<Biml attr=\"<#= x #>\"><#if (true){#>x<#}#></Biml>"
+    accept ""
+  }
+}

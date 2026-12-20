@@ -1,0 +1,72 @@
+# Cap'n Proto schema grammar for Semalume.
+# Port of Pygments 2.20.0 CapnProtoLexer (pygments/lexers/capnproto.py).
+
+grammar Capnp version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  # ---- root state ----
+  cn_comment = ( "#" *( !( %x0A ) ANY ) ) as cn_comment
+  cn_decorator = ( "@" *( %x30-39 / %x41-5A / %x61-7A ) ) as cn_decorator
+
+  # root keywords: (struct|enum|interface|union|import|using|const|annotation|
+  # extends|in|of|on|as|with|from|fixed)\b
+  cn_kw_struct = ( "struct" !( word ) )
+  cn_kw_enum = ( "enum" !( word ) )
+  cn_kw_interface = ( "interface" !( word ) )
+  cn_kw_union = ( "union" !( word ) )
+  cn_kw_import = ( "import" !( word ) )
+  cn_kw_using = ( "using" !( word ) )
+  cn_kw_const = ( "const" !( word ) )
+  cn_kw_annotation = ( "annotation" !( word ) )
+  cn_kw_extends = ( "extends" !( word ) )
+  cn_kw_in = ( "in" !( word ) )
+  cn_kw_of = ( "of" !( word ) )
+  cn_kw_on = ( "on" !( word ) )
+  cn_kw_as = ( "as" !( word ) )
+  cn_kw_with = ( "with" !( word ) )
+  cn_kw_from = ( "from" !( word ) )
+  cn_kw_fixed = ( "fixed" !( word ) )
+  cn_keyword = ( cn_kw_struct / cn_kw_enum / cn_kw_interface / cn_kw_union / cn_kw_import / cn_kw_using / cn_kw_const / cn_kw_annotation / cn_kw_extends / cn_kw_in / cn_kw_of / cn_kw_on / cn_kw_as / cn_kw_with / cn_kw_from / cn_kw_fixed ) as cn_keyword
+
+  cn_name = ( 1*( word / "." ) ) as cn_name
+  cn_text = ( 1*( !( "#" / "@" / "=" / ":" / "$" / word / ws ) ANY ) ) as cn_text
+  cn_ws = ( 1*( ws ) ) as cn_ws
+
+  # ---- expression state (after '=') ----
+  cn_expr_run = ( 1*( !( "]" / "[" / ";" / "," / "(" / ")" / "{" / "}" / "$" ) ANY ) ) as cn_expr_literal
+  cn_parenexp_open = ( "(" / "[" ) as cn_parenexp_open
+  cn_parenexp_run = ( 1*( !( "]" / "[" / ";" / "(" / ")" ) ANY ) ) as cn_parenexp_literal
+  cn_parenexp_close = ( "]" / ")" ) as cn_parenexp_close
+  cn_expr_paren = cn_parenexp_open cn_parenexp_body
+  cn_parenexp_body = *( cn_parenexp_run / cn_expr_paren ) [ cn_parenexp_close ]
+  cn_expr_region = ( "=" ) as cn_expr_eq *( cn_expr_run / cn_expr_paren )
+
+  # ---- type state (after ':') ----
+  cn_type_run = ( 1*( !( "]" / "[" / "=" / ";" / "," / "(" / ")" / "{" / "}" / "$" ) ANY ) ) as cn_type_text
+  cn_parentype_open = ( "(" / "[" ) as cn_parentype_open
+  cn_parentype_run = ( 1*( !( "]" / "[" / ";" / "(" / ")" ) ANY ) ) as cn_parentype_text
+  cn_parentype_close = ( "]" / ")" ) as cn_parentype_close
+  cn_parentype_region = cn_parentype_open cn_parentype_body
+  cn_parentype_body = *( cn_parentype_run / cn_parentype_region ) [ cn_parentype_close ]
+  cn_type_region = ( ":" ) as cn_type_colon *( cn_type_run / cn_parentype_region )
+
+  # ---- annotation state (after '$') ----
+  cn_ann_run = ( 1*( !( "]" / "[" / ";" / "," / "(" / ")" / "{" / "}" / "=" / ":" ) ANY ) ) as cn_ann_text
+  cn_annexp_open = ( "(" / "[" ) as cn_annexp_open
+  cn_annexp_run = ( 1*( !( "]" / "[" / ";" / "(" / ")" ) ANY ) ) as cn_annexp_text
+  cn_annexp_close = ( "]" / ")" ) as cn_annexp_close
+  cn_annexp_region = cn_annexp_open cn_annexp_body
+  cn_annexp_body = *( cn_annexp_run / cn_annexp_region ) [ cn_annexp_close ]
+  cn_ann_region = ( "$" ) as cn_ann_dollar *( cn_ann_run / cn_annexp_region )
+
+  root_item = cn_comment / cn_decorator / cn_expr_region / cn_type_region / cn_ann_region / cn_keyword / cn_name / cn_text / cn_ws
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "# c\n@0x123abc;\nstruct Foo {\n  x @0 :Int32 = 5;\n  y :List(Text);\n}\n"
+    accept "struct Foo { x @0 :Int32 = 5; }\n"
+    accept ""
+  }
+}

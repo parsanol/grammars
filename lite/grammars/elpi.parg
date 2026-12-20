@@ -1,0 +1,277 @@
+# Elpi grammar for Semalume.
+# Port of Pygments 2.20.0 ElpiLexer (pygments/lexers/elpi.py).
+# States are modeled as recursive regions; Rocq quote chunks are delegated
+# to the embedded Rocq language.
+
+grammar Elpi version "1.0.0" edition 2 {
+  elpi_ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+
+  # ---- Elpi identifier / symbol character tables ----
+  lcase = ( %x61-7A )
+  ucase = ( %x41-5A )
+  dgt = ( %x30-39 )
+  dchar = ( %p{Nd} )
+  s2 = ( "+" / "*" / "^" / "?" / "/" / "<" / ">" / %x60 / %x27 / "@" / "#" / "~" / "=" / "&" / "!" )
+  schar = ( s2 / "-" / "$" / "_" )
+  idchar = ( lcase / ucase / dgt / schar )
+  symbchar = ( lcase / ucase / dgt / schar / ":" )
+
+  constant_re = ( ( ucase *( idchar ) ) / ( lcase *( idchar ) *( "." ( lcase / ucase ) *( idchar ) ) ) / ( s2 *( symbchar ) ) / ( "_" 1*( idchar ) ) )
+
+  wb_guard_left = ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" )
+  elpi_word_after = ( %p{L} / %p{N} / "_" )
+
+  symbol_re = ( "," / "<=>" / "->" / ":-" / ";" / "?-" / "&" / "=>" / ( wb_guard_left "as" !( elpi_word_after ) ) / ( wb_guard_left "uvar" !( elpi_word_after ) ) / "<" / "=<" / "==" / "=" / ">=" / ">" / ( wb_guard_left "i<" ) / ( wb_guard_left "i=<" ) / ( wb_guard_left "i>=" ) / ( wb_guard_left "i>" ) / ( wb_guard_left "is" !( elpi_word_after ) ) / ( wb_guard_left "r<" ) / ( wb_guard_left "r=<" ) / ( wb_guard_left "r>=" ) / ( wb_guard_left "r>" ) / ( wb_guard_left "s<" ) / ( wb_guard_left "s=<" ) / ( wb_guard_left "s>=" ) / ( wb_guard_left "s>" ) / "@" / "::" / "[]" / %x60 "->" / %x60 ":=" / %x60 ":" / "^" / "-" / "+" / ( wb_guard_left "i-" ) / ( wb_guard_left "i+" ) / "r-" / "r+" / "/" / "*" / ( wb_guard_left "div" !( elpi_word_after ) ) / ( wb_guard_left "i*" ) / ( wb_guard_left "mod" !( elpi_word_after ) ) / ( wb_guard_left "r*" ) / "~" / ( wb_guard_left "i~" ) / ( wb_guard_left "r~" ) )
+
+  escape_re = ( "(" ( constant_re / symbol_re ) ")" )
+  const_sym_re = ( constant_re / symbol_re / escape_re )
+
+  # ---- comment / whitespace tokens ----
+  ep_comment_line = ( "%" *( !( %x0A ) ANY ) %x0A ) as ep_comment_line
+  elpi_bsnl = ( %x5C %x0A )
+  ep_comment_block = ( "/" [ elpi_bsnl ] "*" *( ( !( "*" ) ANY ) / ( "*" !( [ elpi_bsnl ] "/" ) ) ) "*" [ elpi_bsnl ] "/" ) as ep_comment_block
+  ep_ws = ( 1*( elpi_ws_char ) ) as ep_ws
+  ep_ws0 = ( *( elpi_ws_char ) ) as ep_ws0
+
+  # ---- state regions (forward references) ----
+  elpi_string_region = ( *( !( %x22 ) ANY ) [ %x22 ] ) as ep_string_rest
+
+  ep_index_num = ( 1*( dgt / "_" / " " ) ) as ep_index_num_cap
+  ep_index_close = ( ")" ) as ep_index_close_cap
+  ep_index_nl = ( %x0A ) as ep_index_nl_cap
+  ep_index_err = ( !( %x0A / ")" ) ANY ) as ep_index_err_cap
+  elpi_indexing_region = *( ep_index_num / ep_index_err ) [ ( ep_index_close / ep_index_nl ) ]
+
+  # ---- declaration token components ----
+  ep_mode_kw = ( ":before" / ":after" / ":if" / ":name" ) as ep_mode_kw_cap
+  ep_mode_q = ( %x22 ) as ep_mode_q_cap
+  ep_rule_mode_str = ep_mode_kw ep_ws0 ep_mode_q elpi_string_region
+
+  ep_index_kw = ( ":index" ) as ep_index_kw_cap
+  ep_index_lparen = ( "(" ) as ep_index_lparen_cap
+  ep_rule_index = ep_index_kw ep_ws0 ep_index_lparen elpi_indexing_region
+
+  ep_pred_kw = ( wb_guard_left ( "external pred" / "pred" ) ) as ep_pred_kw_cap
+  ep_pred_name = ( const_sym_re ) as ep_pred_name_cap
+  ep_rule_pred = ep_pred_kw ep_ws ep_pred_name elpi_pred_item_region
+
+  ep_func_kw = ( wb_guard_left "func" ) as ep_func_kw_cap
+  ep_func_name = ( const_sym_re ) as ep_func_name_cap
+  ep_rule_func = ep_func_kw ep_ws ep_func_name elpi_func_item_region
+
+  ep_type_kw = ( wb_guard_left ( "external type" / "type" ) ) as ep_type_kw_cap
+  ep_type_names = ( 1*( const_sym_re [ "," *( elpi_ws_char ) ] ) ) as ep_type_names_cap
+  ep_rule_type = ep_type_kw ep_ws ep_type_names elpi_type_region
+
+  ep_kind_kw = ( wb_guard_left "kind" ) as ep_kind_kw_cap
+  ep_kind_names = ( 1*( const_sym_re / "," ) ) as ep_kind_names_cap
+  ep_rule_kind = ep_kind_kw ep_ws ep_kind_names elpi_type_region
+
+  ep_ta_kw = ( wb_guard_left "typeabbrev" ) as ep_ta_kw_cap
+  ep_ta_name = ( const_sym_re ) as ep_ta_name_cap
+  ep_ta_paren = ( "(" 1*( !( ")" ) ANY ) ")" ) as ep_ta_paren_cap
+  ep_rule_ta1 = ep_ta_kw ep_ws ep_ta_name elpi_type_region
+  ep_rule_ta2 = ep_ta_kw ep_ws ep_ta_paren elpi_type_region
+
+  ep_accum_kw = ( wb_guard_left "accumulate" ) as ep_accum_kw_cap
+  ep_accum_q = ( %x22 ) as ep_accum_q_cap
+  ep_rule_accum_str = ep_accum_kw ep_ws ep_accum_q elpi_string_region
+
+  ep_acn_kw = ( wb_guard_left ( "accumulate" / "namespace" / "local" ) ) as ep_acn_kw_cap
+  ep_acn_text = ( constant_re ) as ep_acn_text_cap
+  ep_rule_acn = ep_acn_kw ep_ws ep_acn_text
+
+  ep_shorten_kw = ( wb_guard_left "shorten" ) as ep_shorten_kw_cap
+  ep_shorten_text = ( constant_re "." ) as ep_shorten_text_cap
+  ep_rule_shorten = ep_shorten_kw ep_ws ep_shorten_text
+
+  ep_pi_kw = ( wb_guard_left ( "pi" / "sigma" ) ) as ep_pi_kw_cap
+  ep_pi_var = ( ( %x41-5A / %x61-7A ) *( %x41-5A / %x61-7A / %x30-39 / "_" / " " ) ) as ep_pi_var_cap
+  ep_pi_bs = ( %x5C ) as ep_pi_bs_cap
+  ep_rule_pi = ep_pi_kw ep_ws ep_pi_var ep_pi_bs
+
+  ep_constraint_kw = ( wb_guard_left "constraint" ) as ep_constraint_kw_cap
+  ep_constraint_names = ( 1*( const_sym_re [ 1*( elpi_ws_char ) ] ) ) as ep_constraint_name_cap
+  ep_rule_constraint = ep_constraint_kw ep_ws ep_constraint_names elpi_chr_start_region
+
+  # ---- elpi core token rules ----
+  ep_var_upper = ( &( ucase / "_" ) constant_re ) as ep_var_upper_cap
+  ep_var_bs = ( &( lcase / "_" ) ( constant_re / "_" ) %x5C ) as ep_var_bs_cap
+  ep_var_us = ( "_" ) as ep_var_us_cap
+  ep_symbol = ( symbol_re / "!" / "=>" / ";" ) as ep_symbol_cap
+  ep_const_text = ( constant_re ) as ep_const_text_cap
+  ep_bracket = ( "[" / "]" / "|" / "=>" ) as ep_bracket_cap
+  ep_str_q2 = ( %x22 ) as ep_str_q2_cap
+  ep_rule_str = ep_str_q2 elpi_string_region
+  ep_quote_open = ( "{{" ) as ep_quote_open_cap
+  ep_rule_quote = ep_quote_open elpi_quote_region
+  ep_spill_open_text = ( "{" !( "{" ) ANY ) as ep_spill_open_cap
+  ep_rule_spill = ep_spill_open_text elpi_spill_region
+  ep_lparen_punct = ( "(" ) as ep_lparen_cap
+  ep_rule_in_parens = ep_lparen_punct elpi_in_parens_region
+  ep_number_int = ( dchar *( dchar / "_" ) ) as ep_number_int_cap
+  ep_operator = ( "+" / "*" / "-" / "/" / "^" / "." ) as ep_operator_cap
+
+  elpi_core_item = ( ep_comment_line / ep_comment_block / ep_ws / ep_rule_mode_str / ep_rule_index / ep_rule_pred / ep_rule_func / ep_rule_type / ep_rule_kind / ep_rule_ta1 / ep_rule_ta2 / ep_rule_accum_str / ep_rule_acn / ep_rule_shorten / ep_rule_pi / ep_rule_constraint / ep_var_upper / ep_var_bs / ep_var_us / ep_symbol / ep_const_text / ep_bracket / ep_rule_str / ep_rule_quote / ep_rule_spill / ep_rule_in_parens / ep_number_int / ep_operator )
+
+  # ---- pred / func / type item regions ----
+  ep_pi_io = ( ( "i" / "o" ) ":" ) as ep_pi_io_cap
+  ep_pi_comma = ( "," ) as ep_pi_comma_cap
+  ep_pi_lparen = ( "(" ) as ep_pi_lparen_cap
+  ep_pi_lparen_item = ep_pi_lparen elpi_type_item_region
+  ep_pi_arrow = ( "->" ) as ep_pi_arrow_cap
+  ep_pi_const = ( constant_re ) as ep_pi_const_cap
+  ep_pi_dot = ( "." ) as ep_pi_dot_cap
+  ep_pi_rparen = ( ")" ) as ep_pi_rparen_cap
+  ep_pi_err = ( !( "." / ")" ) ANY ) as ep_pi_err_cap
+  elpi_pred_item_region = *( ep_pi_io / ep_pi_comma / elpi_inner_pred_fun_item / ep_pi_lparen_item / ep_comment_line / ep_comment_block / ep_ws / ep_pi_arrow / ep_pi_const / ep_pi_err ) [ ( ep_pi_dot / ep_pi_rparen ) ]
+
+  ep_fi_const = ( constant_re ) as ep_fi_const_cap
+  ep_fi_comma = ( "," ) as ep_fi_comma_cap
+  ep_fi_arrow = ( "->" ) as ep_fi_arrow_cap
+  ep_fi_lparen = ( "(" ) as ep_fi_lparen_cap
+  ep_fi_lparen_item = ep_fi_lparen elpi_type_item_region
+  ep_fi_dot = ( "." ) as ep_fi_dot_cap
+  ep_fi_rparen = ( ")" ) as ep_fi_rparen_cap
+  ep_fi_err = ( !( "." / ")" ) ANY ) as ep_fi_err_cap
+  elpi_func_item_region = *( ep_fi_const / ep_fi_comma / ep_fi_arrow / elpi_inner_pred_fun_item / ep_fi_lparen_item / ep_comment_line / ep_comment_block / ep_ws / ep_fi_err ) [ ( ep_fi_dot / ep_fi_rparen ) ]
+
+  ep_ti_arrow = ( "->" ) as ep_ti_arrow_cap
+  ep_ti_const = ( constant_re ) as ep_ti_const_cap
+  ep_ti_lparen = ( "(" ) as ep_ti_lparen_cap
+  ep_ti_lparen_item = ep_ti_lparen elpi_type_item_region
+  ep_ti_rparen = ( ")" ) as ep_ti_rparen_cap
+  ep_ti_err = ( !( ")" ) ANY ) as ep_ti_err_cap
+  elpi_type_item_region = *( ep_ti_arrow / ep_ti_const / elpi_inner_pred_fun_item / ep_ti_lparen_item / ep_comment_line / ep_comment_block / ep_ws / ep_ti_err ) [ ep_ti_rparen ]
+
+  ep_inner_pred_lp = ( "(" ) as ep_inner_pred_lp_cap
+  ep_inner_pred_kw = ( "pred" ) as ep_inner_pred_kw_cap
+  elpi_inner_pred_item = ep_inner_pred_lp ep_ws0 ep_inner_pred_kw elpi_pred_item_region
+  ep_inner_func_lp = ( "(" ) as ep_inner_func_lp_cap
+  ep_inner_func_kw = ( "func" ) as ep_inner_func_kw_cap
+  elpi_inner_func_item = ep_inner_func_lp ep_ws0 ep_inner_func_kw elpi_func_item_region
+  elpi_inner_pred_fun_item = ( elpi_inner_pred_item / elpi_inner_func_item )
+
+  # ---- type state ----
+  ep_type_ctype_kw = ( "ctype" 1*( elpi_ws_char ) ) as ep_type_ctype_kw_cap
+  ep_type_ctype_q = ( %x22 ) as ep_type_ctype_q_cap
+  ep_type_ctype_item = ep_type_ctype_kw ep_type_ctype_q elpi_string_region
+  ep_type_arrow = ( "->" ) as ep_type_arrow_cap
+  ep_type_prop = ( "prop" ) as ep_type_prop_cap
+  ep_type_const = ( constant_re ) as ep_type_const_cap
+  ep_type_paren = ( "(" / ")" ) as ep_type_paren_cap
+  ep_type_err = ( !( "." ) ANY ) as ep_type_err_cap
+  ep_type_dot = ( "." ) as ep_type_dot_cap
+  elpi_type_region = *( ep_type_ctype_item / ep_type_arrow / ep_type_prop / ep_type_const / ep_type_paren / ep_comment_line / ep_comment_block / ep_ws / ep_type_err ) [ ep_type_dot ]
+
+  # ---- chr-rule regions ----
+  ep_chr_open = ( "{" ) as ep_chr_open_cap
+  ep_chr_close = ( "}" ) as ep_chr_close_cap
+  ep_chr_rule_kw = ( wb_guard_left "rule" !( elpi_word_after ) ) as ep_chr_rule_kw_cap
+  ep_chr_bs = ( %x5C ) as ep_chr_bs_cap
+  ep_chr_rule_err = ( !( "}" ) ANY ) as ep_chr_rule_err_cap
+  ep_chr_start_err = ( !( "{" ) ANY ) as ep_chr_start_err_cap
+  elpi_chr_rule_region = *( ep_chr_rule_kw / ep_chr_bs / elpi_core_item / ep_chr_rule_err ) [ ep_chr_close ]
+  elpi_chr_start_region = *( ep_comment_line / ep_comment_block / ep_ws / ep_chr_start_err ) [ ( ep_chr_open elpi_chr_rule_region ) ]
+
+  # ---- quote regions ----
+  ep_quote_lp = ( "lp:" ) as ep_quote_lp_cap
+  ep_quote_lpbrace = ( "{{" ) as ep_quote_lpbrace_cap
+  ep_quote_lp_var = ( &( ucase / "_" ) constant_re ) as ep_quote_lp_var_cap
+  ep_quote_ws = ( 1*( elpi_ws_char ) ) as ep_quote_ws_cap
+  ep_quote_close = ( "}}" ) as ep_quote_close_cap
+  ep_quote_err = ( !( "}}" ) ANY ) as ep_quote_err_cap
+  ep_quote_exit_err = ( !( "}}" ) ANY ) as ep_quote_exit_err_cap
+  elpi_quote_exit_region = *( elpi_core_item / ep_quote_exit_err ) [ ep_quote_close ]
+  ep_quote_exit_item = ep_quote_lp ep_quote_lpbrace elpi_quote_exit_region
+  ep_quote_var_item = ep_quote_lp ep_quote_lp_var
+  elpi_quote_region = *( ep_quote_ws / ep_quote_exit_item / ep_quote_var_item / elpi_quote_chunk / ep_quote_err ) [ ep_quote_close ]
+
+  # ---- inline Rocq tokenizer for elpi-quote chunks ----
+  rc_ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  rc_word_ch = ( %p{L} / %p{N} / "_" )
+  rc_name_start = ( %p{L} / "_" )
+  rc_name_cont = ( rc_word_ch / %x27 )
+  rc_hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  rc_wb_left = ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" )
+  rc_bound_guard = !( "lp:" / "}}" / %x0A )
+  rc_cws = ( rc_bound_guard rc_ws_char )
+  rc_cword = ( rc_bound_guard rc_word_ch )
+  rc_cname_start = ( rc_bound_guard rc_name_start )
+  rc_cname_cont = ( rc_bound_guard rc_name_cont )
+  rc_word_cont_q = ( rc_bound_guard rc_word_ch )
+  rc_word_end = ( !( rc_word_ch ) / &( "lp:" / "}}" / %x0A ) )
+  rc_ws_run = ( 1*( rc_cws ) ) as rc_ws_cap
+  rc_comment_text = ( 1*( !( "(*" / "*)" / "lp:" / "}}" / %x0A ) ANY ) ) as rc_comment_text_cap
+  rc_comment_open = ( "(*" ) as rc_comment_open_cap
+  rc_comment_close = ( "*)" ) as rc_comment_close_cap
+  rc_comment_region = *( rc_comment_open rc_comment_region / rc_comment_text ) [ rc_comment_close ]
+  rc_builtin_cap = ( "false" / "true" / "()" / "[]" ) as rc_builtin_pseudo_cap
+  rc_seg = ( rc_cname_start *( rc_cname_cont ) )
+  rc_dotted_name = ( rc_wb_left rc_seg 1*( "." rc_seg ) rc_word_end ) as rc_dotted_cap
+  rc_equations = ( rc_wb_left "Equations" rc_word_end [ "?" ] ) as rc_equations_cap
+  rc_elpi_kw = ( rc_wb_left "Elpi" ) as rc_elpi_kw_cap
+  rc_elpi_ws = ( 1*( rc_cws ) ) as rc_elpi_ws_cap
+  rc_elpi_opt = ( "Program" / "Query" / "Accumulate" / "Command" / "Typecheck" / "Db" / "Export" / "Tactic" ) as rc_elpi_opt_cap
+  rc_elpi_rule = rc_elpi_kw rc_elpi_ws ( ( rc_elpi_opt rc_word_end ) / &( rc_cword ) )
+  rc_unset_rule = ( rc_wb_left "Unset" rc_word_end ) as rc_unset_cap
+  rc_set_look = ( 1*( " " / %x09 ) %x41-5A %x61-7A *( !( %x0A / "lp:" / "}}" / "." ) ANY ) "." )
+  rc_set_rule = ( rc_wb_left "Set" &( rc_set_look ) ) as rc_set_cap
+  rc_sn_rule = ( rc_wb_left ( "String" / "Number" ) 1*( rc_cws ) "Notation" ) as rc_sn_cap
+  rc_kw1 = ( rc_wb_left ( "Next Obligation" / "CoInductive" / "Monomorphic" / "Polymorphic" / "Projections" / "Proposition" / "Transparent" / "CoFixpoint" / "Contextual" / "Definition" / "Hypotheses" / "Hypothesis" / "Parameters" / "Arguments" / "Canonical" / "Corollary" / "Implicits" / "Inductive" / "Parameter" / "Structure" / "Variables" / "Admitted" / "Coercion" / "Existing" / "Fixpoint" / "Function" / "Implicit" / "Instance" / "Morphism" / "Notation" / "Printing" / "Property" / "Relation" / "Reserved" / "Universe" / "Unshelve" / "Variable" / "Compute" / "Context" / "Declare" / "Defined" / "Delimit" / "Example" / "Extract" / "Include" / "Program" / "Require" / "Resolve" / "Restart" / "Rewrite" / "Section" / "Theorem" / "Variant" / "outside" / "Axioms" / "Export" / "Global" / "Import" / "Module" / "Opaque" / "Prenex" / "Record" / "Remark" / "Scheme" / "Search" / "Strict" / "Tactic" / "inside" / "Abort" / "Axiom" / "Check" / "Class" / "Close" / "Graph" / "Lemma" / "Local" / "Ltac2" / "Print" / "Proof" / "Scope" / "Types" / "Bind" / "Elpi" / "Eval" / "Fact" / "Fail" / "From" / "Goal" / "Hint" / "Ltac" / "Open" / "Save" / "Show" / "Undo" / "View" / "All" / "End" / "Let" / "Qed" ) rc_word_end ) as rc_kw1_cap
+  rc_kw2 = ( rc_wb_left ( "exists2" / "nosimpl" / "exists" / "forall" / "return" / "struct" / "cofix" / "match" / "else" / "then" / "with" / "end" / "fix" / "for" / "fun" / "let" / "as" / "if" / "in" / "is" / "of" ) rc_word_end ) as rc_kw2_cap
+  rc_kw3 = ( rc_wb_left ( "SProp" / "Prop" / "Type" / "Set" ) rc_word_end ) as rc_kw3_cap
+  rc_kw4 = ( rc_wb_left ( "native_compute" / "setoid_rewrite" / "etransitivity" / "econstructor" / "transitivity" / "autorewrite" / "constructor" / "bool_congr" / "cutrewrite" / "generalize" / "vm_compute" / "induction" / "injection" / "intuition" / "inversion" / "nat_congr" / "destruct" / "erewrite" / "nat_norm" / "suffices" / "symmetry" / "compute" / "pattern" / "replace" / "rewrite" / "trivial" / "without" / "assert" / "change" / "eapply" / "intros" / "refine" / "rename" / "revert" / "unfold" / "unlock" / "after" / "apply" / "clear" / "congr" / "eauto" / "field" / "intro" / "right" / "simpl" / "split" / "subst" / "tauto" / "using" / "auto" / "case" / "elim" / "fold" / "have" / "lazy" / "left" / "loss" / "move" / "pose" / "ring" / "suff" / "wlog" / "cbv" / "cut" / "hnf" / "red" / "set" ) rc_word_end ) as rc_kw4_cap
+  rc_kw5 = ( rc_wb_left ( "contradiction" / "discriminate" / "reflexivity" / "assumption" / "congruence" / "romega" / "admit" / "exact" / "omega" / "psatz" / "solve" / "tauto" / "done" / "lia" / "lra" / "nia" / "now" / "nra" / "by" ) rc_word_end ) as rc_kw5_cap
+  rc_kw6 = ( rc_wb_left ( "repeat" / "first" / "idtac" / "last" / "try" / "do" ) rc_word_end ) as rc_kw6_cap
+  rc_upper_name = ( rc_wb_left %x41-5A *( rc_cname_cont ) ) as rc_upper_name_cap
+  rc_operator = ( ( "/" %x5C ) / ( %x5C "/" ) / "λ" / "¬" / "∧" / "∨" / "∀" / "∃" / "→" / "↔" / "≠" / "≤" / "≥" / 1*( "!" / "$" / "%" / "&" / "*" / "+" / "." / "/" / ":" / "<" / "=" / ">" / "?" / "@" / "^" / "|" / "~" / "-" ) ) as rc_operator_cap
+  rc_op_bracket = ( "(" / ")" / "[" / "]" / "{" / "}" / "," / ";" / "_" / %x60 ) as rc_op_bracket_cap
+  rc_name = ( rc_cname_start *( rc_cname_cont ) ) as rc_name_cap
+  rc_number_int = ( dchar *( dchar / "_" ) ) as rc_number_int_cap
+  rc_char_esc = ( %x27 ( %x5C ( %x5C / %x22 / %x27 / "n" / "t" / "b" / "r" / " " ) / ( %x5C dgt dgt dgt ) / ( %x5C "x" rc_hexd rc_hexd ) ) %x27 ) as rc_char_esc_cap
+  rc_char_one = ( %x27 !( %x0A ) ANY %x27 ) as rc_char_one_cap
+  rc_quote_stray = ( %x27 ) as rc_quote_stray_cap
+  rc_str_q = ( %x22 ) as rc_str_q_cap
+  rc_string_region = ( *( ( %x22 %x22 ) / ( !( %x22 / "lp:" / "}}" / %x0A ) ANY ) ) [ %x22 ] ) as rc_str_rest_cap
+  rc_string_item = rc_str_q rc_string_region
+  rc_other = ( !( rc_ws_char ) ANY ) as rc_other_cap
+  rc_set_upper = ( rc_bound_guard %x41-5A *( rc_word_cont_q ) ) as rc_set_upper_cap
+  rc_set_digits = ( 1*( dchar ) ) as rc_set_digits_cap
+  rc_set_err = ( !( "." / "lp:" / "}}" / %x0A ) ANY ) as rc_set_err_cap
+  rc_set_dot = ( "." ) as rc_set_dot_cap
+  rc_set_options_region = *( rc_ws_run / rc_set_upper / rc_string_item / rc_set_digits / rc_set_err ) [ rc_set_dot ]
+  rc_set_item = rc_set_rule rc_set_options_region
+  rc_sn_kw = ( rc_wb_left ( "abstract" / "mapping" / "warning" / "after" / "via" ) rc_word_end ) as rc_sn_kw_cap
+  rc_sn_op = ( "=>" / "(" / ")" / "[" / "]" / ":" / "," ) as rc_sn_op_cap
+  rc_sn_name = ( rc_wb_left rc_seg *( "." rc_seg ) rc_word_end ) as rc_sn_name_cap
+  rc_sn_err = ( !( "." / "lp:" / "}}" / %x0A ) ANY ) as rc_sn_err_cap
+  rc_sn_dot = ( "." ) as rc_sn_dot_cap
+  rc_sn_notation_region = *( rc_ws_run / rc_sn_kw / rc_sn_op / rc_sn_name / rc_number_int / ( rc_comment_open rc_comment_region ) / rc_sn_err ) [ rc_sn_dot ]
+  rc_sn_item = rc_sn_rule rc_sn_notation_region
+  rc_unset_item = rc_unset_rule rc_set_options_region
+  rc_token = ( rc_ws_run / rc_builtin_cap / ( rc_comment_open rc_comment_region ) / rc_dotted_name / rc_equations / rc_elpi_rule / rc_unset_item / rc_set_item / rc_sn_item / rc_kw1 / rc_kw2 / rc_kw3 / rc_kw4 / rc_kw5 / rc_kw6 / rc_upper_name / rc_operator / rc_op_bracket / rc_name / rc_number_int / rc_char_esc / rc_char_one / rc_quote_stray / rc_string_item / rc_other )
+  elpi_quote_chunk = 1*( rc_bound_guard rc_token )
+
+  # ---- spill and in-parens regions ----
+  ep_spill_push_text = ( "{" !( "{" ) ANY ) as ep_spill_push_cap
+  ep_spill_pop_text = ( "}" !( "}" ) ANY ) as ep_spill_pop_cap
+  ep_spill_err = ( !( "}" !( "}" ) ANY ) ANY ) as ep_spill_err_cap
+  elpi_spill_region = *( ep_spill_push_text elpi_spill_region / elpi_core_item / ep_spill_err ) [ ep_spill_pop_text ]
+
+  ep_in_parens_close = ( ")" ) as ep_in_parens_close_cap
+  ep_in_parens_err = ( !( ")" ) ANY ) as ep_in_parens_err_cap
+  elpi_in_parens_region = *( elpi_core_item / ep_in_parens_err ) [ ep_in_parens_close ]
+
+  # ---- root ----
+  ep_root_err = ( ANY ) as ep_root_err_cap
+  document = *( elpi_core_item / ep_root_err )
+
+  entry main: document
+  test main {
+    accept "pred foo i:int, o:string.\ntype t A -> B.\nexternal pred p.\n"
+    accept "% c\n/* c */\nconstraint c { rule \\ x }\n"
+    accept "x {{ lp:X }} lp:A { a (b) }\n"
+    accept ""
+  }
+}

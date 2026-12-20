@@ -1,0 +1,113 @@
+# Mscgen grammar for Semalume.
+# Port of Pygments 2.20.0 MscgenLexer (pygments/lexers/dsls.py).
+
+grammar Mscgen version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  # Pygments comments whitespace rule is [ \t\r\n]+ (not \s).
+  msc_space = ( " " / %x09 / %x0A / %x0D )
+
+  msc_ws = ( 1*( msc_space ) ) as msc_ws
+
+  # \w+
+  msc_word_run = ( 1*( word ) )
+
+  # _var = (\w+|"(?:\\"|[^"])*")
+  # The quoted alternative reproduces Python regex backtracking. A quote
+  # preceded by a backslash is escaped while a later quote exists; when no
+  # unescaped quote exists the last quote closes the string. Ordinary
+  # character runs are consumed in one step to keep recursion shallow.
+  msc_qchar_run = ( 1*( !( %x22 / "\\" %x22 ) ANY ) )
+  msc_qbody = {
+    %x22 /
+    ( "\\" %x22 msc_qbody ) /
+    ( "\\" %x22 ) /
+    ( msc_qchar_run msc_qbody )
+  }
+  msc_qvar = ( %x22 msc_qbody )
+
+  # Root keywords (\b uses the Unicode word class).
+  msc_kw_msc = ( "msc" !( word ) ) as msc_kw_msc
+
+  msc_option_alt = ( "hscale" / "HSCALE" / "width" / "WIDTH" / "wordwraparcs" / "WORDWRAPARCS" / "arcgradient" / "ARCGRADIENT" )
+  msc_option = ( msc_option_alt !( word ) ) as msc_option
+
+  msc_opword_alt = ( "abox" / "ABOX" / "rbox" / "RBOX" / "box" / "BOX" / "note" / "NOTE" )
+  msc_opword = ( msc_opword_alt !( word ) ) as msc_opword
+
+  # Three-character run of '.', '-' or '|' (Keyword), matched before operators.
+  msc_three = ( ( "." / "-" / "|" ) ( "." / "-" / "|" ) ( "." / "-" / "|" ) ) as msc_keyword_three
+
+  # Operators, in Pygments alternation order.
+  msc_op_two = ( ( "-" / "=" / "." / ":" ) ( "-" / "=" / "." / ":" ) )
+  msc_operator_alt = {
+    msc_op_two /
+    "<<=>>" / "<->" / "<=>" / "<<>>" / "<:>" /
+    "->" / "=>>" / ">>" / "=>" / ":>" / "-x" / "-X" /
+    "<-" / "<<=" / "<<" / "<=" / "<:" / "x-" / "X-" / "="
+  }
+  msc_operator = ( msc_operator_alt ) as msc_operator
+
+  msc_star = ( "*" ) as msc_star
+
+  msc_var_word = ( msc_word_run ) as msc_var_word
+  msc_var_quoted = ( msc_qvar ) as msc_var_quoted
+  msc_var = msc_var_word / msc_var_quoted
+
+  msc_punct_attr_open = ( "[" ) as msc_punct_attr_open
+  msc_punct_attr_close = ( "]" ) as msc_punct_attr_close
+  msc_punct_root = ( "{" / "}" / "," / ";" ) as msc_punct_root
+
+  # (?://|#).*?\n  — the newline is required for the comment to match.
+  msc_comment_line = ( ( "//" / "#" ) *( !( %x0A ) ANY ) %x0A ) as msc_comment_line
+  # /\*(?:.|\n)*?\*/
+  msc_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as msc_comment_block
+
+  msc_error = ( ANY ) as msc_error
+  msc_attr_error = ( !( "]" ) ANY ) as msc_attr_error
+
+  # ---- attrs state: entries of the form _var \s* = \s* _var ----
+  msc_attr_ws1 = ( 1*( ws ) ) as msc_attr_ws_before
+  msc_attr_eq_sign = ( "=" ) as msc_attr_eq_sign
+  msc_attr_ws2 = ( 1*( ws ) ) as msc_attr_ws_after
+
+  msc_attr_string_word = ( msc_word_run ) as msc_attr_string_word
+  msc_attr_string_quoted = ( msc_qvar ) as msc_attr_string_quoted
+  msc_attr_v2 = msc_attr_string_word / msc_attr_string_quoted
+
+  # Structural suffix (no captures) used by the endpoint lookahead.
+  msc_attr_suffix_struct = ( *( ws ) "=" *( ws ) ( msc_word_run / msc_qvar ) )
+
+  # First _var, quoted alternative: Python tries candidate endpoints from the
+  # farthest to the nearest; a candidate is the quote of an escaped pair, or
+  # the first unescaped quote. Only endpoints followed by the suffix match.
+  msc_attr_qbody = {
+    ( %x22 &( msc_attr_suffix_struct ) ) /
+    ( "\\" %x22 msc_attr_qbody ) /
+    ( "\\" %x22 &( msc_attr_suffix_struct ) ) /
+    ( msc_qchar_run msc_attr_qbody )
+  }
+  msc_attr_v1_quoted = ( %x22 msc_attr_qbody ) as msc_attr_name_quoted
+  msc_attr_v1_word = ( msc_word_run ) as msc_attr_name_word
+  msc_attr_v1 = msc_attr_v1_word / msc_attr_v1_quoted
+
+  msc_attr_eq = msc_attr_v1 [ msc_attr_ws1 ] msc_attr_eq_sign [ msc_attr_ws2 ] msc_attr_v2
+  msc_attr_comma = ( "," ) as msc_attr_comma
+  msc_attr_item = msc_attr_eq / msc_attr_comma / msc_comment_line / msc_comment_block / msc_ws / msc_attr_error
+
+  msc_attrs_region = msc_punct_attr_open *( msc_attr_item ) [ msc_punct_attr_close ]
+
+  msc_root_item = {
+    msc_kw_msc / msc_option / msc_opword / msc_three / msc_operator / msc_star /
+    msc_var / msc_attrs_region / msc_punct_root /
+    msc_comment_line / msc_comment_block / msc_ws / msc_error
+  }
+  document = *( msc_root_item )
+
+  entry main: document
+  test main {
+    accept "msc {\n  a, b;\n  a -> b [label=\"Hello\"];\n}\n"
+    accept "msc { hscale=\"2\"; a=>b: c; }\n"
+    accept ""
+  }
+}

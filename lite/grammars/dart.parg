@@ -1,0 +1,126 @@
+# Dart programming language grammar for Semalume.
+# Port of Rouge::Lexers::Dart (Rouge 5.1.0).
+grammar Dart version "1.0.0" edition 2 {
+  ws_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ascii_alpha_start = ( %x41-5A / %x5F / %x61-7A )
+  ascii_ident_rest = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+
+  # Dart identifiers are ASCII ([a-zA-Z_]\w*), unlike Java's Unicode ids.
+  id_dart_raw = ( ascii_alpha_start *( ascii_ident_rest ) )
+
+  # Whitespace and comments.
+  spacing = ( 1*( ws_all ) ) as spacing
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as comment_block
+
+  # Keyword and declaration tables generated from Rouge's Dart lists.
+  keyword_core = ( ( "a" ( "ssert" / "wait" / "s" ) ) / ( "b" ( "reak" ) ) / ( "c" ( "ontinue" / "atch" / "ase" ) ) / ( "d" ( "efault" / "o" ) ) / ( "e" ( "lse" ) ) / ( "f" ( "inally" / "or" ) ) / ( "i" ( "f" / "n" / "s" ) ) / ( "n" ( "ew" ) ) / ( "r" ( "ethrow" / "eturn" ) ) / ( "s" ( "witch" / "uper" ) ) / ( "t" ( "hrow" / "his" / "ry" ) ) / ( "w" ( "hile" / "hen" / "ith" ) ) / ( "y" ( "ield" ) ) )
+  keyword_word = ( keyword_core !( boundary_char ) ) as keyword_word
+  declaration_core = ( ( "a" ( "bstract" / "sync" ) ) / ( "b" ( "ase" ) ) / ( "c" ( "ovariant" / "onst" ) ) / ( "d" ( "ynamic" ) ) / ( "e" ( "xternal" / "xtends" ) ) / ( "f" ( "actory" / "inal" ) ) / ( "g" ( "et" ) ) / ( "i" ( "mplements" / "nterface" ) ) / ( "l" ( "ate" ) ) / ( "n" ( "ative" ) ) / ( "o" ( "perator" / "n" ) ) / ( "r" ( "equired" ) ) / ( "s" ( "ealed" / "tatic" / "ync" / "et" ) ) / ( "t" ( "ypedef" ) ) / ( "v" ( "ar" ) ) )
+  declaration_word = ( declaration_core !( boundary_char ) ) as declaration_word
+  type_core = ( ( "C" ( "omparable" ) ) / ( "D" ( "ynamic" ) ) / ( "F" ( "unction" ) ) / ( "L" ( "ist" ) ) / ( "M" ( "ap" ) ) / ( "N" ( "ever" / "ull" ) ) / ( "O" ( "bject" ) ) / ( "P" ( "attern" ) ) / ( "R" ( "ecord" ) ) / ( "S" ( "tring" / "ymbol" / "et" ) ) / ( "T" ( "ype" ) ) / ( "U" ( "ri" ) ) / ( "b" ( "ool" ) ) / ( "d" ( "ouble" ) ) / ( "e" ( "num" ) ) / ( "i" ( "nt" ) ) / ( "n" ( "um" ) ) / ( "v" ( "oid" ) ) )
+  type_word = ( type_core !( boundary_char ) ) as type_word
+  constant_word = ( ( ( "t" ( "rue" ) ) / ( "f" ( "alse" ) ) / ( "n" ( "ull" ) ) ) !( boundary_char ) ) as constant_word
+
+  class_keyword = ( ( "c" ( "lass" ) ) / ( "m" ( "ixin" ) ) !( boundary_char ) ) as class_keyword
+
+  part_of_keyword = ( "part" *( ws_all ) "of" !( boundary_char ) )
+  import_keyword = ( ( "import" !( boundary_char ) ) / ( "deferred" !( boundary_char ) ) / ( "export" !( boundary_char ) ) / ( "library" !( boundary_char ) ) / part_of_keyword / ( "part" !( boundary_char ) ) / ( "source" !( boundary_char ) ) ) as import_keyword
+
+  # :class state continuation.
+  class_spacing = ( 1*( ws_all ) ) as class_spacing
+  class_ident = ( id_dart_raw ) as class_ident
+  class_decl = class_keyword [ class_spacing ] [ class_ident ]
+
+  # Strings: double/single quote states with escapes and interpolation.
+  string_dq_open = ( %x22 ) as string_dq_open
+  string_dq_close = ( %x22 ) as string_dq_close
+  string_dq_escape = ( %x5C ( "n" / "r" / "t" / %x22 / %x27 / %x5C ) ) as string_dq_escape
+  string_dq_interp_var = ( %x24 id_dart_raw ) as string_dq_interp_var
+  string_dq_interp_expr = ( %x24 %x7B 1*( !( %x7D ) ANY ) %x7D ) as string_dq_interp_expr
+  string_dq_text = ( 1*( !( %x5C / %x24 / %x22 ) ANY ) ) as string_dq_text
+  string_dq_bad_backslash = ( %x5C ) as string_dq_bad_backslash
+  string_dq_bad_dollar = ( %x24 ) as string_dq_bad_dollar
+  string_double = string_dq_open *( string_dq_escape / string_dq_interp_var / string_dq_interp_expr / string_dq_text / string_dq_bad_backslash / string_dq_bad_dollar ) [ string_dq_close ]
+
+  string_sq_open = ( %x27 ) as string_sq_open
+  string_sq_close = ( %x27 ) as string_sq_close
+  string_sq_escape = ( %x5C ( "n" / "r" / "t" / %x22 / %x27 / %x5C ) ) as string_sq_escape
+  string_sq_interp_var = ( %x24 id_dart_raw ) as string_sq_interp_var
+  string_sq_interp_expr = ( %x24 %x7B 1*( !( %x7D ) ANY ) %x7D ) as string_sq_interp_expr
+  string_sq_text = ( 1*( !( %x5C / %x24 / %x27 ) ANY ) ) as string_sq_text
+  string_sq_bad_backslash = ( %x5C ) as string_sq_bad_backslash
+  string_sq_bad_dollar = ( %x24 ) as string_sq_bad_dollar
+  string_single = string_sq_open *( string_sq_escape / string_sq_interp_var / string_sq_interp_expr / string_sq_text / string_sq_bad_backslash / string_sq_bad_dollar ) [ string_sq_close ]
+
+  raw_string_triple_double = ( "r" %x22 %x22 %x22 *( !( %x22 %x22 %x22 ) ANY ) %x22 %x22 %x22 ) as raw_string_triple_double
+  raw_string_triple_single = ( "r" %x27 %x27 %x27 *( !( %x27 %x27 %x27 ) ANY ) %x27 %x27 %x27 ) as raw_string_triple_single
+  raw_string_double = ( "r" %x22 *( !( %x22 ) ANY ) %x22 ) as raw_string_double
+  raw_string_single = ( "r" %x27 *( !( %x27 ) ANY ) %x27 ) as raw_string_single
+
+  string_symbol = ( "#" [ id_dart_raw ] ) as string_symbol
+  decorator = ( "@" id_dart_raw ) as decorator
+
+  dot_operator = ( "." ) as dot_operator
+  attribute_name = ( id_dart_raw ) as attribute_name
+  dot_attr = dot_operator attribute_name
+
+  label = ( id_dart_raw ":" ) as label
+  ident = ( ( "$" id_dart_raw ) / id_dart_raw ) as ident
+  operator = ( ( %x7E / %x5E / %x2A / %x21 / %x25 / %x26 / %x7C / %x2B / %x3D / %x3A / %x2F / %x3F / %x2D ) ) as operator
+  punctuation = ( ( "[" / "]" / "(" / ")" / "{" / "}" / "<" / ">" / "." / "," / ";" ) ) as punctuation
+
+  # Numeric literals.
+  digit = ( %x30-39 )
+  float_num = ( *( digit ) "." 1*( digit ) [ ( "e" / "E" ) [ %x2D ] 1*( digit ) ] ) as float_num
+  hex_num = ( "0" "x" 1*( %x30-39 / %x41-46 / %x61-66 ) ) as hex_num
+  int_num = ( 1*( digit ) [ "L" ] ) as int_num
+
+  # Method signature: line-anchored prefix of return arguments, method name,
+  # optional whitespace, and "(" (emitted as Punctuation in Dart).
+  sig_leading_ws = ( 1*( ws_all ) ) as sig_leading_ws
+  sig_unit_ws = ( 1*( ws_all ) ) as sig_unit_ws
+  sig_trailing_ws = ( 1*( ws_all ) ) as sig_trailing_ws
+  sig_ident = ( id_dart_raw ) as sig_ident
+  sig_dot_operator = ( "." ) as sig_dot_operator
+  sig_attribute_ident = ( id_dart_raw ) as sig_attribute_ident
+  sig_dot_attr = sig_dot_operator sig_attribute_ident
+  sig_punctuation = ( ( "." / "[" / "]" ) ) as sig_punctuation
+  sig_import_keyword = ( ( ( "d" ( "eferred" ) ) / ( "e" ( "xport" ) ) / ( "i" ( "mport" ) ) / ( "l" ( "ibrary" ) ) / ( "p" ( "artof" / "art" ) ) / ( "s" ( "ource" ) ) ) !( ascii_word ) ) as sig_import_keyword
+  sig_float_num = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] ) as sig_float_num
+  sig_u_start_char = ascii_alpha_start
+  sig_u_token = keyword_word / declaration_word / type_word / constant_word / class_keyword / sig_import_keyword / sig_dot_attr / sig_ident / sig_punctuation / sig_float_num / hex_num / int_num
+  sig_u_chunk = 1*( sig_u_token )
+  sig_unit = &( sig_u_start_char ) sig_u_chunk sig_unit_ws
+  sig_method_name_raw = ( ascii_alpha_start *( ascii_ident_rest ) )
+  sig_method_candidate = sig_method_name_raw *( ws_all ) "("
+  method_name = ( sig_method_name_raw ) as method_name
+  method_paren = ( "(" ) as method_paren
+  sig_prefix_tail = &( sig_method_candidate ) / ( sig_unit sig_prefix_tail )
+  line_start_guard = ( !< ANY / &< %x0A )
+  method_signature = line_start_guard [ sig_leading_ws ] sig_unit sig_prefix_tail &( sig_method_candidate ) method_name [ sig_trailing_ws ] method_paren
+
+  # :import state: semicolon emits Operator and pops; show/hide are
+  # Keyword::Declaration; all other tokens come from the root mixin.
+  import_show_hide = ( ( "show" / "hide" ) !( boundary_char ) ) as import_show_hide
+  import_semicolon = ( ";" ) as import_semicolon
+  import_punctuation = ( ( "[" / "]" / "(" / ")" / "{" / "}" / "<" / ">" / "." / "," ) ) as import_punctuation
+  import_error_char = ( !( ";" ) ANY ) as import_error_char
+  import_item = import_show_hide / method_signature / spacing / comment_line / comment_block / string_double / string_single / raw_string_triple_double / raw_string_triple_single / raw_string_double / raw_string_single / string_symbol / decorator / keyword_word / declaration_word / type_word / constant_word / class_decl / import_region / dot_attr / label / ident / operator / import_punctuation / float_num / hex_num / int_num / import_error_char
+  import_region = import_keyword *( import_item ) [ import_semicolon ]
+
+  error_char = ( ANY ) as error_char
+
+  token = method_signature / spacing / comment_line / comment_block / string_double / string_single / raw_string_triple_double / raw_string_triple_single / raw_string_double / raw_string_single / string_symbol / decorator / keyword_word / declaration_word / type_word / constant_word / class_decl / import_region / dot_attr / label / ident / operator / punctuation / float_num / hex_num / int_num / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "void main() {\n  print(\"Hello\");\n}\n"
+    accept "import 'dart:io';\nexport 'foo.dart' show X hide Y;\npart of lib;\nclass Foo extends Bar { final int x = 1; }\n"
+    accept "var s = 'hi $name ${a.b}'; var r = r\"\"\"raw\"\"\"; // c\n/* b */ var x = 0xFF + 1.5e-3;\n"
+    accept ""
+  }
+}

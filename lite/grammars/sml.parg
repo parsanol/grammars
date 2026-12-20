@@ -1,0 +1,286 @@
+# Standard ML programming language grammar for Semalume.
+# Port of Rouge::Lexers::SML (Rouge 5.1.0).
+# Models the RegexLexer states as recursive regions: root/main/main_fun,
+# transient declaration states (dname, datbind, datcon, tname, typbind,
+# sname, ename, vname, fname, tyvarseq, dotted), strings, chars, and
+# nested comments.
+grammar SML version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  alpha = ( %x41-5A / %x61-7A )
+  digit = %x30-39
+  word_char = ( alpha / digit / "_" )
+  id_char = ( word_char / "'" )
+  id_pattern = ( 1*( id_char ) )
+  hex_digit = ( digit / %x41-46 / %x61-66 )
+  symbol_char = ( "!" / "%" / "&" / "$" / "#" / "/" / ":" / "<" / "=" / ">" / "?" / "@" / "\\" / "~" / "`" / "^" / "|" / "*" / "+" / "-" )
+  symbol_run = ( 1*( symbol_char ) )
+
+  preproc_token = ( "#!" *( !( %x0A ) ANY ) %x0A ) as preproc_token
+
+  # ---- keywords ----
+  keyword_core = ( ( "a" ( "bstype" / "ndalso" / "nd" / "s" ) ) / ( "c" ( "ase" ) ) / ( "d" ( "atatype" / "o" ) ) / ( "e" ( "xception" / "qtype" / "lse" / "nd" ) ) / ( "f" ( "unctor" / "un" / "n" ) ) / ( "h" ( "andle" ) ) / ( "i" ( "nclude" / "nfixr" / "nfix" / "f" / "n" ) ) / ( "l" ( "ocal" / "et" ) ) / ( "n" ( "onfix" ) ) / ( "o" ( "relse" / "pen" / "f" / "p" ) ) / ( "r" ( "aise" / "ec" ) ) / ( "s" ( "ignature" / "tructure" / "haring" / "truct" / "ig" ) ) / ( "t" ( "hen" / "ype" ) ) / ( "v" ( "al" ) ) / ( "w" ( "ithtype" / "here" / "hile" / "ith" ) ) )
+  keyword_boundary = ( keyword_core !( id_char ) )
+
+  # ---- whitespace and comments ----
+  spacing_token = ( 1*( ws_char ) ) as spacing_token
+  comment_top_open_token = ( "(*" ) as comment_top_open_token
+  comment_nested_open_token = ( "(*" ) as comment_nested_open_token
+  comment_close_token = ( "*)" ) as comment_close_token
+  comment_text_token = ( 1*( !( "(" / "*" / ")" ) ANY ) ) as comment_text_token
+  comment_single_token = ( ( "(" !( "*" ) ) / ( "*" !( ")" ) ) / ")" ) as comment_single_token
+  comment_items = *( comment_nested_region / comment_text_token / comment_single_token )
+  comment_nested_region = comment_nested_open_token comment_items [ comment_close_token ]
+  comment_region = comment_top_open_token comment_items [ comment_close_token ]
+  ws_item = spacing_token / comment_region
+
+  # ---- string and char escapes ----
+  escape_simple_token = ( "\\" ( "\\" / %x22 / "a" / "b" / "t" / "n" / "v" / "f" / "r" ) ) as escape_simple_token
+  escape_caret_token = ( "\\" "^" %x40-5E ) as escape_caret_token
+  escape_decimal_token = ( "\\" %x30-39 %x30-39 %x30-39 ) as escape_decimal_token
+  escape_unicode_token = ( "\\" "u" hex_digit hex_digit hex_digit hex_digit ) as escape_unicode_token
+  escape_interp_token = ( "\\" 1*( ws_char ) "\\" ) as escape_interp_token
+
+  string_open_token = ( %x22 ) as string_open_token
+  string_text_token = ( 1*( !( %x22 / "\\" ) ANY ) ) as string_text_token
+  string_close_token = ( %x22 ) as string_close_token
+  string_error_token = ( !( %x22 ) ANY ) as string_error_token
+  string_content = *( string_text_token / escape_simple_token / escape_caret_token / escape_decimal_token / escape_unicode_token / escape_interp_token / string_error_token )
+  string_region = string_open_token string_content [ string_close_token ]
+
+  char_open_token = ( "#" %x22 ) as char_open_token
+  char_text_token = ( 1*( !( %x22 / "\\" ) ANY ) ) as char_text_token
+  char_close_token = ( %x22 ) as char_close_token
+  char_error_token = ( !( %x22 ) ANY ) as char_error_token
+  char_content = *( char_text_token / escape_simple_token / escape_caret_token / escape_decimal_token / escape_unicode_token / escape_interp_token / char_error_token )
+  char_region = char_open_token char_content [ char_close_token ]
+
+  # ---- numeric literals ----
+  num_hex_token = ( [ "~" ] "0x" 1*( hex_digit ) ) as num_hex_token
+  num_hexw_token = ( "0wx" 1*( hex_digit ) ) as num_hexw_token
+  num_w_token = ( "0w" 1*( digit ) ) as num_w_token
+  num_float_exp_token = ( [ "~" ] 1*( digit ) [ ( "." 1*( digit ) ) ] ( "e" / "E" ) [ "~" ] 1*( digit ) ) as num_float_exp_token
+  num_float_token = ( [ "~" ] 1*( digit ) "." 1*( digit ) ) as num_float_token
+  num_int_token = ( [ "~" ] 1*( digit ) ) as num_int_token
+
+  # ---- labels ----
+  label_num_token = ( "#" *( ws_char ) %x31-39 *( digit ) ) as label_num_token
+  label_id_token = ( "#" *( ws_char ) id_pattern ) as label_id_token
+  label_symbol_token = ( "#" 1*( ws_char ) symbol_run ) as label_symbol_token
+
+  # ---- punctuation, identifiers, symbols, decorators ----
+  punct_core_token = ( "(" / ")" / "[" / "]" / "{" / "}" / "," / ";" / "_" / "..." ) as punct_core_token
+  keyword_id_token = ( keyword_core !( id_char ) ) as keyword_id_token
+  name_id_token = ( id_pattern ) as name_id_token
+  reserved_symbol_token = ( ( "=>" / "->" / ":>" / ":" / "|" / "=" / "#" ) !( symbol_char ) ) as reserved_symbol_token
+  name_symbol_token = ( symbol_run ) as name_symbol_token
+  decorator_token = ( "'" 1*( id_char ) ) as decorator_token
+  annotation_decorator_token = ( "'" *( id_char ) ) as annotation_decorator_token
+
+  # ---- tyvarseq state ----
+  tyvarseq_open_token = ( "(" ) as tyvarseq_open_token
+  tyvarseq_close_token = ( ")" ) as tyvarseq_close_token
+  tyvarseq_id_token = ( id_pattern ) as tyvarseq_id_token
+  tyvarseq_comma_token = ( "," ) as tyvarseq_comma_token
+  tyvarseq_symbol_token = ( symbol_run ) as tyvarseq_symbol_token
+  tyvarseq_error_token = ( !( ")" ) ANY ) as tyvarseq_error_token
+  tyvarseq_region = *( ws_item / annotation_decorator_token / tyvarseq_id_token / tyvarseq_comma_token / tyvarseq_symbol_token / tyvarseq_error_token ) [ tyvarseq_close_token ]
+  annotation_paren_item = tyvarseq_open_token tyvarseq_region
+
+  # ---- dotted state ----
+  core_dotted_kw_token = ( keyword_core !( id_char ) ) as core_dotted_kw_token
+  core_dotted_ns_token = ( id_pattern ) as core_dotted_ns_token
+  core_dotted_kw_dot_token = ( "." ) as core_dotted_kw_dot_token
+  core_dotted_ns_dot_token = ( "." ) as core_dotted_ns_dot_token
+  dotted_pair_kw_token = ( keyword_core !( id_char ) ) as dotted_pair_kw_token
+  dotted_pair_ns_token = ( id_pattern ) as dotted_pair_ns_token
+  dotted_pair_kw_dot_token = ( "." ) as dotted_pair_kw_dot_token
+  dotted_pair_ns_dot_token = ( "." ) as dotted_pair_ns_dot_token
+  dotted_error_token = ( !( id_char / symbol_char ) ANY ) as dotted_error_token
+  dotted_pair_kw_item = dotted_pair_kw_token dotted_pair_kw_dot_token
+  dotted_pair_ns_item = dotted_pair_ns_token dotted_pair_ns_dot_token
+  dotted_terminal = keyword_id_token / name_id_token / reserved_symbol_token / name_symbol_token
+  dotted_region = *( dotted_pair_kw_item / dotted_pair_ns_item / dotted_error_token ) [ dotted_terminal ]
+  core_dotted_item = ( core_dotted_kw_token core_dotted_kw_dot_token dotted_region ) / ( core_dotted_ns_token core_dotted_ns_dot_token dotted_region )
+
+  # ---- transient declaration states (forward references allowed) ----
+  # vname
+  vname_text_token = ( 1*( ws_char ) ) as vname_text_token
+  vname_id_eq_name_token = ( id_pattern ) as vname_id_eq_name_token
+  vname_id_eq_punct_token = ( "=" !( symbol_char ) ) as vname_id_eq_punct_token
+  vname_id_eq_terminal = vname_id_eq_name_token [ vname_text_token ] vname_id_eq_punct_token
+  vname_id_name_token = ( id_pattern ) as vname_id_name_token
+  vname_symbol_token = ( symbol_run ) as vname_symbol_token
+  vname_symeq1_sym_token = ( symbol_run ) as vname_symeq1_sym_token
+  vname_symeq1_punct_token = ( "=" !( symbol_char ) ) as vname_symeq1_punct_token
+  vname_symeq1_item = vname_symeq1_sym_token [ vname_text_token ] vname_symeq1_punct_token
+  vname_symeq2_head_token = ( 1*( !( "=" !( symbol_char ) ) symbol_char ) ) as vname_symeq2_head_token
+  vname_symeq2_punct_token = ( "=" !( symbol_char ) ) as vname_symeq2_punct_token
+  vname_symeq2_item = vname_symeq2_head_token vname_symeq2_punct_token
+  vname_continue = ws_item / annotation_decorator_token / annotation_paren_item / vname_symeq1_item / vname_symeq2_item
+  vname_terminal = vname_id_eq_terminal / vname_id_name_token / vname_symbol_token
+  vname_region = *( vname_continue ) [ vname_terminal ]
+
+  # fname
+  fname_id_token = ( id_pattern ) as fname_id_token
+  fname_symbol_token = ( symbol_run ) as fname_symbol_token
+  fname_error_token = ( !( ws_char / "'" / "(" / id_char / symbol_char ) ANY ) as fname_error_token
+  fname_continue = ws_item / annotation_decorator_token / annotation_paren_item / fname_error_token
+  fname_terminal = fname_id_token / fname_symbol_token
+  fname_region = *( fname_continue ) [ fname_terminal ]
+
+  # tyvarseq is entered from annotations.  sname/sname_region.
+  sname_id_token = ( id_pattern ) as sname_id_token
+  sname_region = *( ws_item / ( !( keyword_boundary ) sname_id_token ) )
+
+  # typbind
+  typbind_error_token = ( !( keyword_boundary ) ANY ) as typbind_error_token
+  typbind_core_item = ( !( keyword_boundary ) core_token )
+  typbind_and_token = ( "and" !( id_char ) ) as typbind_and_token
+  typbind_and_transition = typbind_and_token tname_region
+  typbind_region = *( ws_item / typbind_core_item / typbind_error_token ) [ typbind_and_transition ]
+
+  # datcon
+  datcon_id_token = ( id_pattern ) as datcon_id_token
+  datcon_symbol_token = ( symbol_run ) as datcon_symbol_token
+  datcon_error_token = ( !( ws_char / id_char / symbol_char ) ANY ) as datcon_error_token
+  datcon_region = *( ws_item / datcon_error_token ) [ ( datcon_id_token / datcon_symbol_token ) ]
+
+  # datbind
+  datbind_error_token = ( !( keyword_boundary ) ANY ) as datbind_error_token
+  datbind_core_item = ( !( keyword_boundary ) core_token )
+  datbind_of_token = ( "of" !( id_char ) ) as datbind_of_token
+  datbind_pipe_id_punct_token = ( "|" ) as datbind_pipe_id_punct_token
+  datbind_pipe_id_text_token = ( 1*( ws_char ) ) as datbind_pipe_id_text_token
+  datbind_pipe_id_name_token = ( id_pattern ) as datbind_pipe_id_name_token
+  datbind_pipe_id_item = datbind_pipe_id_punct_token [ datbind_pipe_id_text_token ] datbind_pipe_id_name_token
+  datbind_pipe_sym_punct_token = ( "|" ) as datbind_pipe_sym_punct_token
+  datbind_pipe_sym_text_token = ( 1*( ws_char ) ) as datbind_pipe_sym_text_token
+  datbind_pipe_sym_name_token = ( symbol_run ) as datbind_pipe_sym_name_token
+  datbind_pipe_sym_item = datbind_pipe_sym_punct_token datbind_pipe_sym_text_token datbind_pipe_sym_name_token
+  datbind_and_token = ( "and" !( id_char ) ) as datbind_and_token
+  datbind_and_transition = datbind_and_token dname_region
+  datbind_withtype_token = ( "withtype" !( id_char ) ) as datbind_withtype_token
+  datbind_withtype_transition = datbind_withtype_token tname_region
+  datbind_transition = datbind_and_transition / datbind_withtype_transition
+  datbind_region = *( ws_item / datbind_of_token / datbind_pipe_id_item / datbind_pipe_sym_item / datbind_core_item / datbind_error_token ) [ datbind_transition ]
+
+  # dname
+  dname_error_token = ( !( keyword_boundary / ( "=" !( symbol_char ) ) ) ANY ) as dname_error_token
+  dname_id_token = ( id_pattern ) as dname_id_token
+  dname_symbol_token = ( symbol_run ) as dname_symbol_token
+  dname_eq_datatype_punct_token = ( "=" ) as dname_eq_datatype_punct_token
+  dname_eq_datatype_text_token = ( 1*( ws_char ) ) as dname_eq_datatype_text_token
+  dname_eq_datatype_kw_token = ( "datatype" !( word_char ) ) as dname_eq_datatype_kw_token
+  dname_eq_datatype_item = dname_eq_datatype_punct_token [ dname_eq_datatype_text_token ] dname_eq_datatype_kw_token
+  dname_eq_punct_token = ( "=" !( symbol_char ) ) as dname_eq_punct_token
+  dname_eq_transition = dname_eq_punct_token datcon_region datbind_region
+  dname_transition = dname_eq_datatype_item / dname_eq_transition
+  dname_region = *( ws_item / annotation_decorator_token / annotation_paren_item / ( !( keyword_boundary ) dname_id_token ) / ( !( "=" !( symbol_char ) ) dname_symbol_token ) / dname_error_token ) [ dname_transition ]
+
+  # tname
+  tname_error_token = ( !( keyword_boundary / ( "=" !( symbol_char ) ) ) ANY ) as tname_error_token
+  tname_id_token = ( id_pattern ) as tname_id_token
+  tname_symbol_token = ( symbol_run ) as tname_symbol_token
+  tname_eq_punct_token = ( "=" !( symbol_char ) ) as tname_eq_punct_token
+  tname_eq_transition = tname_eq_punct_token typbind_region
+  tname_region = *( ws_item / annotation_decorator_token / annotation_paren_item / ( !( keyword_boundary ) tname_id_token ) / ( !( "=" !( symbol_char ) ) tname_symbol_token ) / tname_error_token ) [ tname_eq_transition ]
+
+  # ename
+  ename_error_token = ( !( keyword_boundary ) ANY ) as ename_error_token
+  ename_core_item = ( !( keyword_boundary ) core_token )
+  ename_id_kw_token = ( "exception" / "and" ) as ename_id_kw_token
+  ename_id_text_token = ( 1*( ws_char ) ) as ename_id_text_token
+  ename_id_name_token = ( id_pattern ) as ename_id_name_token
+  ename_id_item = ename_id_kw_token ename_id_text_token ename_id_name_token
+  ename_sym_kw_token = ( "exception" / "and" ) as ename_sym_kw_token
+  ename_sym_text_token = ( 1*( ws_char ) ) as ename_sym_text_token
+  ename_sym_name_token = ( symbol_run ) as ename_sym_name_token
+  ename_sym_item = ename_sym_kw_token [ ename_sym_text_token ] ename_sym_name_token
+  ename_of_token = ( "of" !( id_char ) ) as ename_of_token
+  ename_first_item = ename_id_item / ename_sym_item
+  ename_loop_item = ws_item / ename_id_item / ename_sym_item / ename_of_token / ename_core_item / ename_error_token
+  exception_entry_region = &( "exception" !( id_char ) ) ename_first_item *( ename_loop_item )
+
+  # ---- core token stream ----
+  core_datatype_item = kw_datatype_token dname_region
+  core_sname_item = kw_sname_token sname_region
+  core_tname_item = kw_tname_token tname_region
+  kw_datatype_token = ( ( "datatype" / "abstype" ) !( id_char ) ) as kw_datatype_token
+  kw_sname_token = ( ( "functor" / "include" / "open" / "signature" / "structure" ) !( id_char ) ) as kw_sname_token
+  kw_tname_token = ( ( "type" / "eqtype" ) !( id_char ) ) as kw_tname_token
+  core_token = punct_core_token / char_region / string_region / num_hex_token / num_hexw_token / num_w_token / num_float_exp_token / num_float_token / num_int_token / label_num_token / label_id_token / label_symbol_token / core_datatype_item / exception_entry_region / core_sname_item / core_tname_item / decorator_token / core_dotted_item / keyword_id_token / name_id_token / reserved_symbol_token / name_symbol_token
+
+  # ---- main / main_fun frame structure ----
+  bracket_open_token = ( "(" / "[" / "{" ) as bracket_open_token
+  delim_let_kw_token = ( ( "let" / "if" / "local" ) !( id_char ) ) as delim_let_kw_token
+  delim_struct_kw_token = ( ( "struct" / "sig" / "while" ) !( id_char ) ) as delim_struct_kw_token
+  m_val_and_kw_token = ( ( "val" / "and" ) !( id_char ) ) as m_val_and_kw_token
+  m_fun_kw_token = ( "fun" !( id_char ) ) as m_fun_kw_token
+  f_fun_and_kw_token = ( ( "fun" / "and" ) !( id_char ) ) as f_fun_and_kw_token
+  f_val_kw_token = ( "val" !( id_char ) ) as f_val_kw_token
+  f_pipe_token = ( "|" ) as f_pipe_token
+  f_case_handle_kw_token = ( ( "case" / "handle" ) !( id_char ) ) as f_case_handle_kw_token
+
+  pop_trigger = ( ")" / "]" / "}" / ( ( "do" / "else" / "end" / "in" / "then" ) !( id_char ) ) )
+  core_guarded_item = ( !( pop_trigger ) core_token )
+
+  m_val_item = m_val_and_kw_token vname_region
+  m_fun_item = m_fun_kw_token fname_region f_frame_body
+  m_bracket_item = bracket_open_token m_frame_body [ pop_m_bracket ]
+  m_let_item = delim_let_kw_token m_frame_body [ pop_m_let1 ] m_frame_body [ pop_m_let2 ]
+  m_struct_item = delim_struct_kw_token m_frame_body [ pop_m_struct ]
+  m_item = ws_item / m_val_item / m_fun_item / m_bracket_item / m_let_item / m_struct_item / core_guarded_item / main_error_token
+  m_frame_body = *( m_item )
+
+  f_fun_and_item = f_fun_and_kw_token fname_region
+  f_val_item = f_val_kw_token vname_region m_frame_body
+  f_pipe_item = f_pipe_token fname_region
+  f_case_handle_item = f_case_handle_kw_token m_frame_body
+  f_bracket_item = bracket_open_token m_frame_body [ pop_f_bracket ]
+  f_let_item = delim_let_kw_token f_frame_body [ pop_f_let1 ] f_frame_body [ pop_f_let2 ]
+  f_struct_item = delim_struct_kw_token f_frame_body [ pop_f_struct ]
+  f_item = ws_item / f_fun_and_item / f_val_item / f_pipe_item / f_case_handle_item / f_bracket_item / f_let_item / f_struct_item / core_guarded_item / main_error_token
+  f_frame_body = *( f_item )
+
+  pop_close_m_bracket = ( ")" / "]" / "}" ) as pop_close_m_bracket_token
+pop_kw_m_bracket = ( ( "do" / "else" / "end" / "in" / "then" ) !( id_char ) ) as pop_kw_m_bracket_token
+pop_m_bracket = pop_close_m_bracket / pop_kw_m_bracket
+pop_close_f_bracket = ( ")" / "]" / "}" ) as pop_close_f_bracket_token
+pop_kw_f_bracket = ( ( "do" / "else" / "end" / "in" / "then" ) !( id_char ) ) as pop_kw_f_bracket_token
+pop_f_bracket = pop_close_f_bracket / pop_kw_f_bracket
+pop_close_m_let1 = ( ")" / "]" / "}" ) as pop_close_m_let1_token
+pop_kw_m_let1 = ( ( "do" / "else" / "end" / "in" / "then" ) !( id_char ) ) as pop_kw_m_let1_token
+pop_m_let1 = pop_close_m_let1 / pop_kw_m_let1
+pop_close_m_let2 = ( ")" / "]" / "}" ) as pop_close_m_let2_token
+pop_kw_m_let2 = ( ( "do" / "else" / "end" / "in" / "then" ) !( id_char ) ) as pop_kw_m_let2_token
+pop_m_let2 = pop_close_m_let2 / pop_kw_m_let2
+pop_close_f_let1 = ( ")" / "]" / "}" ) as pop_close_f_let1_token
+pop_kw_f_let1 = ( ( "do" / "else" / "end" / "in" / "then" ) !( id_char ) ) as pop_kw_f_let1_token
+pop_f_let1 = pop_close_f_let1 / pop_kw_f_let1
+pop_close_f_let2 = ( ")" / "]" / "}" ) as pop_close_f_let2_token
+pop_kw_f_let2 = ( ( "do" / "else" / "end" / "in" / "then" ) !( id_char ) ) as pop_kw_f_let2_token
+pop_f_let2 = pop_close_f_let2 / pop_kw_f_let2
+pop_close_m_struct = ( ")" / "]" / "}" ) as pop_close_m_struct_token
+pop_kw_m_struct = ( ( "do" / "else" / "end" / "in" / "then" ) !( id_char ) ) as pop_kw_m_struct_token
+pop_m_struct = pop_close_m_struct / pop_kw_m_struct
+pop_close_f_struct = ( ")" / "]" / "}" ) as pop_close_f_struct_token
+pop_kw_f_struct = ( ( "do" / "else" / "end" / "in" / "then" ) !( id_char ) ) as pop_kw_f_struct_token
+pop_f_struct = pop_close_f_struct / pop_kw_f_struct
+pop_close_m_top = ( ")" / "]" / "}" ) as pop_close_m_top_token
+pop_kw_m_top = ( ( "do" / "else" / "end" / "in" / "then" ) !( id_char ) ) as pop_kw_m_top_token
+pop_m_top = pop_close_m_top / pop_kw_m_top
+
+  main_error_token = ( !( pop_trigger ) ANY ) as main_error_token
+  preproc_loop = *( preproc_token )
+  document = preproc_loop *( m_top_item )
+  m_top_item = m_item / ( pop_m_top preproc_loop )
+
+  entry main: document
+  test main {
+    accept "val x = 1\nfun f x = x + 1\n"
+    accept "datatype 'a tree = Leaf | Node of 'a * 'a tree\n"
+    accept "(* comment (* nested *) *)\nval s = \"hi\\n\" val c = #\"a\"\n"
+    accept ""
+  }
+}

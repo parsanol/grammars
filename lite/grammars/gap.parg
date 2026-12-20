@@ -1,0 +1,84 @@
+# GAP grammar for Semalume.
+# Port of Pygments 2.20.0 GAPLexer (pygments/lexers/algebra.py).
+#
+# RegexLexer root state (flags = re.MULTILINE, case-sensitive):
+#   #.*$ -> Comment.Single; "..." -> String; brackets -> Punctuation;
+#   \b(keywords)\b -> Keyword; \b(constants)\b -> Name.Constant;
+#   \b builtins \b -> Name.Builtin; operators -> Operator;
+#   \b(and|or|not|mod|in)\b -> Operator.Word;
+#   (?:\w+|`[^`]*`)(?:::\w+|`[^`]*`)* -> Name.Variable;
+#   numeric rules (unreachable: \w+ matches digits first); . -> Text;
+#   newline fallback -> Whitespace.
+#
+# Word boundaries use two grammar states: mode B (previous character is a
+# non-word character or start of input) and mode W (previous character is a
+# Unicode word character), matching Python's \b/\w semantics exactly.
+
+grammar Gap version "1.0.0" edition 2 {
+  state gap_mode: string
+  gap_word = ( %p{L} / %p{N} / "_" )
+  gap_word_plus = ( 1*( gap_word ) )
+
+  # #.*$  (dot excludes LF; $ matches before LF or at end of input)
+  gap_comment = ( "#" *( !( %x0A ) ANY ) ) as gap_comment
+
+  # "(?:[^"\\]|\\.)*"  (negated class includes LF; \\. excludes LF)
+  gap_s_plain = ( !( %x22 / %x5C ) ANY )
+  gap_s_esc = ( %x5C !( %x0A ) ANY )
+  gap_string = ( %x22 *( gap_s_plain / gap_s_esc ) %x22 ) as gap_string
+
+  # \( | \) | \[ | \] | \{ | \}
+  gap_punct = ( "(" / ")" / "[" / "]" / "{" / "}" ) as gap_punct
+
+  # \b keywords \b
+  gap_keyword = ( ( "if" / "then" / "elif" / "else" / "fi" / "for" / "while" / "do" / "od" / "repeat" / "until" / "break" / "continue" / "function" / "local" / "return" / "end" / "rec" / "quit" / "QUIT" / "IsBound" / "Unbind" / "TryNextMethod" / "Info" / "Assert" ) !( gap_word ) ) as gap_keyword
+
+  # \b constants \b
+  gap_const = ( ( "true" / "false" / "fail" / "infinity" ) !( gap_word ) ) as gap_const
+
+  # \b (Declare|Install)([A-Z][A-Za-z]+) | BindGlobal | BIND_GLOBAL \b
+  gap_upper = ( %x41-5A )
+  gap_ascii_letter = ( %x41-5A / %x61-7A )
+  gap_builtin_prefix = ( "Declare" / "Install" )
+  gap_builtin_dyn = ( gap_builtin_prefix gap_upper 1*( gap_ascii_letter ) )
+  gap_builtin_fixed = ( "BindGlobal" / "BIND_GLOBAL" )
+  gap_builtin = ( ( gap_builtin_dyn / gap_builtin_fixed ) !( gap_word ) ) as gap_builtin
+
+  # \.|,|:=|;|=|\+|-|\*|/|\^|>|<  (in source alternation order)
+  gap_operator = ( "." / "," / ":=" / ";" / "=" / "+" / "-" / "*" / "/" / "^" / ">" / "<" ) as gap_operator
+
+  # \b(and|or|not|mod|in)\b
+  gap_opword = ( ( "and" / "or" / "not" / "mod" / "in" ) !( gap_word ) ) as gap_opword
+
+  # Name.Variable: (?:\w+|`[^`]*`)(?:::\w+|`[^`]*`)*
+  gap_bt_name = ( %x60 *( !( %x60 ) ANY ) %x60 )
+  gap_name_first = ( gap_word_plus / gap_bt_name )
+  gap_name_tail = ( ( "::" gap_word_plus ) / gap_bt_name )
+  gap_name_core = ( gap_name_first *( gap_name_tail ) )
+  # Dispatch state: ending in a backtick means previous char is non-word (B);
+  # otherwise the final character is a word character (W).
+  gap_name_end_bt = ( ( gap_name_core ) as gap_name_end_bt &< %x60 )
+  gap_name_end_w = ( ( gap_name_core ) as gap_name_end_w )
+
+  # . -> Text (LF never matched; matched characters are non-word)
+  gap_text = ( !( %x0A ) ANY ) as gap_text
+  # Pygments RegexLexer no-match fallback on LF -> Whitespace
+  gap_nl = ( %x0A ) as gap_nl
+
+  # Loop driven by the previous-character mode (B: previous char non-word/start,
+  # W: previous char is a Unicode word character).
+  gap_step_b = gap_comment ( set gap_mode = "B" ) / gap_string ( set gap_mode = "B" ) / gap_punct ( set gap_mode = "B" ) / gap_keyword ( set gap_mode = "W" ) / gap_const ( set gap_mode = "W" ) / gap_builtin ( set gap_mode = "W" ) / gap_operator ( set gap_mode = "B" ) / gap_opword ( set gap_mode = "W" ) / gap_name_end_bt ( set gap_mode = "B" ) / gap_name_end_w ( set gap_mode = "W" ) / gap_text ( set gap_mode = "B" ) / gap_nl ( set gap_mode = "B" )
+
+  gap_step_w = gap_comment ( set gap_mode = "B" ) / gap_string ( set gap_mode = "B" ) / gap_punct ( set gap_mode = "B" ) / gap_operator ( set gap_mode = "B" ) / gap_name_end_bt ( set gap_mode = "B" ) / gap_name_end_w ( set gap_mode = "W" ) / gap_text ( set gap_mode = "B" ) / gap_nl ( set gap_mode = "B" )
+
+  gap_dispatch = switch gap_mode { "W" -> gap_step_w _ -> gap_step_b }
+  document = ( set gap_mode = "B" ) *( gap_dispatch )
+
+  entry main: document
+  test main {
+    accept "# comment\nx := 123 + y;\nif x then Print(\"hi\"); fi;\n"
+    accept "f := function(a) return a^2; end;\ntrue false fail infinity and or not mod in\n"
+    accept "DeclareFoo BindGlobal BIND_GLOBAL InstallX a::b `c d`;\n"
+    accept ""
+  }
+}

@@ -1,0 +1,93 @@
+# OpenSCAD grammar for Semalume.
+# Port of Pygments 2.20.0 OpenScadLexer (pygments/lexers/openscad.py).
+
+grammar OpenScad version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_nonl = ( %x09 / %x0B / %x0C / %x0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  ndigit = %p{Nd}
+  bnd_before = ( !< WORD )
+  bnd_after = ( !( word ) )
+
+  sc_whitespace = ( 1*( ws_nonl ) ) as sc_whitespace
+
+  # ---- comment states ----
+  # include('comment'): :param: [a-zA-Z_]\w* | :returns?: | (FIXME|MARK|TODO):
+  sc_comment_special = ( ( ":param: " ( %x41-5A / %x61-7A / "_" ) *( word ) ) / ( ":return" [ "s" ] ":" ) / ( ( "FIXME" / "MARK" / "TODO" ) ":" ) ) as sc_comment_special
+
+  # comment-single: // ... ; newline is Text and pops the state
+  sc_comment_single_open = ( "//" ) as sc_comment_single_open
+  sc_comment_single_text = ( 1*( !( %x0A ) ANY ) ) as sc_comment_single_text
+  sc_comment_single_nl = ( %x0A ) as sc_comment_single_nl
+  sc_line_rule = sc_comment_single_open *( sc_comment_special / sc_comment_single_text ) [ sc_comment_single_nl ]
+
+  # comment-multi: recursive block comment with nested /* */
+  sc_comment_block_open = ( "/*" ) as sc_comment_block_open
+  sc_comment_block_close = ( "*/" ) as sc_comment_block_close
+  sc_comment_block_text = ( 1*( !( "*" / "/" ) ANY ) ) as sc_comment_block_text
+  sc_comment_block_char = ( !( "*/" ) ( "*" / "/" ) ) as sc_comment_block_char
+  sc_mc_nested = ( sc_comment_block_open sc_mc_region )
+  sc_mc_item = sc_comment_special / sc_comment_block_text / sc_mc_nested / sc_comment_block_char
+  sc_mc_region = *( sc_mc_item ) [ sc_comment_block_close ]
+  sc_multi_rule = sc_comment_block_open sc_mc_region
+
+  # ---- punctuation and operators ----
+  sc_punct = ( "{" / "}" / "[" / "]" / "(" / ")" / "," / ";" / ":" ) as sc_punct
+  sc_operator = ( "*" / "!" / "#" / "%" / "-" / "+" / "=" / "?" / "/" / "<=" / "<" / "==" / "!=" / ">=" / ">" / "&&" / "||" ) as sc_operator
+  sc_operator_dollar = ( "$" ( ( "f" ( "a" / "s" / "n" ) ) / "t" / ( "vp" ( "r" / "t" / "d" ) ) / "children" ) ) as sc_operator_dollar
+
+  # ---- keyword constants ----
+  sc_keyword_constant = ( ( "undef" bnd_after ) / ( "PI" bnd_after ) ) as sc_keyword_constant
+
+  # ---- use/include with includes state ----
+  sc_use_kw = ( "use" / "include" ) as sc_keyword_namespace
+  sc_use_sep = ( 1*( ws / ( %x5C %x5C "s" ) ) ) as sc_text_use
+  sc_punct_inc_open = ( "<" ) as sc_punct_inc_open
+  sc_preprocfile = ( 1*( !( ">" ) ANY ) ) as sc_preprocfile
+  sc_punct_inc_close = ( ">" ) as sc_punct_inc_close
+  sc_inc_group = sc_punct_inc_open [ sc_preprocfile ] sc_punct_inc_close
+  sc_include_error = ( !( %x0A ) ANY ) as sc_include_error
+  sc_include_region = *( sc_inc_group / sc_include_error )
+  sc_use_rule = sc_use_kw sc_use_sep sc_include_region
+
+  # ---- module / function declarations ----
+  sc_module_kw = ( "module" ) as sc_module_kw
+  sc_module_ws = ( 1*( ws ) ) as sc_module_ws
+  sc_module_name = ( 1*( !( ws / "(" ) ANY ) ) as sc_module_name
+  sc_module_rule = sc_module_kw [ sc_module_ws ] sc_module_name
+
+  sc_function_kw = ( "function" ) as sc_function_kw
+  sc_function_ws = ( 1*( ws ) ) as sc_function_ws
+  sc_function_name = ( 1*( !( ws / "(" ) ANY ) ) as sc_function_name
+  sc_function_rule = sc_function_kw [ sc_function_ws ] sc_function_name
+
+  # ---- literals and keywords ----
+  sc_literal = ( bnd_before ( ( "true" bnd_after ) / ( "false" bnd_after ) ) ) as sc_literal
+
+  sc_keyword = ( bnd_before ( ( "intersection_for" bnd_after ) / ( "function" bnd_after ) / ( "include" bnd_after ) / ( "module" bnd_after ) / ( "return" bnd_after ) / ( "else" bnd_after ) / ( "use" bnd_after ) / ( "for" bnd_after ) / ( "if" bnd_after ) ) ) as sc_keyword
+
+  sc_builtin = ( bnd_before ( ( "dxf_linear_extrude" bnd_after ) / ( "rotate_extrude" bnd_after ) / ( "linear_extrude" bnd_after ) / ( "parent_module" bnd_after ) / ( "version_num" bnd_after ) / ( "import_dxf" bnd_after ) / ( "polyhedron" bnd_after ) / ( "intersection" bnd_after ) / ( "difference" bnd_after ) / ( "multmatrix" bnd_after ) / ( "minkowski" bnd_after ) / ( "projection" bnd_after ) / ( "dxf_cross" bnd_after ) / ( "cylinder" bnd_after ) / ( "translate" bnd_after ) / ( "polygon" bnd_after ) / ( "sphere" bnd_after ) / ( "resize" bnd_after ) / ( "mirror" bnd_after ) / ( "offset" bnd_after ) / ( "circle" bnd_after ) / ( "square" bnd_after ) / ( "rotate" bnd_after ) / ( "scale" bnd_after ) / ( "color" bnd_after ) / ( "hull" bnd_after ) / ( "union" bnd_after ) / ( "abs" bnd_after ) / ( "sign" bnd_after ) / ( "sin" bnd_after ) / ( "cos" bnd_after ) / ( "tan" bnd_after ) / ( "acos" bnd_after ) / ( "asin" bnd_after ) / ( "atan" bnd_after ) / ( "atan2" bnd_after ) / ( "floor" bnd_after ) / ( "round" bnd_after ) / ( "ceil" bnd_after ) / ( "log" bnd_after ) / ( "pow" bnd_after ) / ( "sqrt" bnd_after ) / ( "exp" bnd_after ) / ( "rands" bnd_after ) / ( "min" bnd_after ) / ( "max" bnd_after ) / ( "concat" bnd_after ) / ( "lookup" bnd_after ) / ( "str" bnd_after ) / ( "chr" bnd_after ) / ( "search" bnd_after ) / ( "version" bnd_after ) / ( "norm" bnd_after ) / ( "cross" bnd_after ) / ( "echo" bnd_after ) / ( "import" bnd_after ) / ( "surface" bnd_after ) / ( "render" bnd_after ) / ( "dxf_dim" bnd_after ) / ( "let" bnd_after ) / ( "assign" bnd_after ) / ( "len" bnd_after ) / ( "text" bnd_after ) / ( "cube" bnd_after ) / ( "ln" bnd_after ) ) ) as sc_builtin
+
+  sc_builtin_pseudo = ( bnd_before "children" bnd_after ) as sc_builtin_pseudo
+
+  # ---- strings, numbers, names ----
+  sc_string_double_triple = ( %x22 %x22 %x22 *( !( %x22 %x22 %x22 / %x0A ) ANY ) %x22 %x22 %x22 ) as sc_string_double_triple
+  sc_string_double = ( %x22 *( ( %x5C ANY ) / ( !( %x5C / %x22 ) ANY ) ) %x22 ) as sc_string_double
+  sc_number = ( [ "-" ] 1*( ndigit ) [ "." 1*( ndigit ) ] [ "e" [ "+" / "-" ] 1*( ndigit ) ] ) as sc_number
+  sc_name = ( 1*( word ) ) as sc_name
+
+  # ---- root fallback ----
+  sc_whitespace_nl = ( %x0A ) as sc_whitespace_nl
+  sc_error = ( !( %x0A ) ANY ) as sc_error
+
+  root_item = sc_whitespace / sc_line_rule / sc_multi_rule / sc_punct / sc_operator / sc_operator_dollar / sc_keyword_constant / sc_use_rule / sc_module_rule / sc_function_rule / sc_literal / sc_keyword / sc_builtin / sc_builtin_pseudo / sc_string_double_triple / sc_string_double / sc_number / sc_name / sc_whitespace_nl / sc_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "use <lib.scad>\nmodule box(size) { cube(size); }\n"
+    accept "function f(x) = x * 2;\n// note\n/* block /* nested */ end */\n"
+    accept "color(\"red\") translate([1, 2, 0]) sphere(r=1.5);\n"
+    accept ""
+  }
+}

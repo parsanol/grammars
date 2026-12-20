@@ -1,0 +1,40 @@
+# TLS presentation language grammar for Semalume.
+# Port of Pygments 2.20.0 TlsLexer (pygments/lexers/tls.py).
+
+grammar Tls version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  hexch = ( %x30-39 / %x41-46 / %x61-66 )
+
+  tls_ws = ( 1*( ws ) ) as tls_ws
+  tls_comment = ( "/*" *( !( "*/" ) ANY ) "*/" ) as tls_comment
+
+  tls_kw_alt = ( "struct" / "select" / "enum" / "case" )
+  tls_keyword = ( tls_kw_alt !( word ) ) as tls_keyword
+
+  tls_type_alt = ( "uint16" / "uint24" / "uint32" / "uint64" / "uint8" / "opaque" )
+  tls_type = ( tls_type_alt !( word ) ) as tls_type
+
+  tls_hex = ( "0x" 1*( hexch ) ) as tls_hex
+  tls_int = ( 1*( %x30-39 ) ) as tls_int
+  tls_string = ( %x22 *( ( %x5C ANY ) / ( !( %x22 / %x5C ) ANY ) ) %x22 ) as tls_string
+
+  tls_op_dots = ( ".." ) as tls_op_dots
+  tls_op_single = ( "+" / "-" / "*" / "/" / "&" / "^" ) as tls_op_single
+  tls_punct = ( "|" / "<" / ">" / "=" / "!" / "(" / ")" / "[" / "]" / "{" / "}" / "." / "," / ";" / ":" / "?" ) as tls_punct
+
+  tls_first = ( %p{L} / %p{Nl} / %p{No} / "_" )
+  tls_name = ( tls_first *( word ) ) as tls_name
+
+  tls_error = ( ANY ) as tls_error
+
+  root_item = tls_ws / tls_comment / tls_keyword / tls_type / tls_hex / tls_int / tls_string / tls_op_dots / tls_op_single / tls_punct / tls_name / tls_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "struct { uint16 a; opaque b<0..10>; };\n"
+    accept "enum { case 1: uint8; } /* comment */\n"
+    accept ""
+  }
+}

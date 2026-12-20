@@ -1,0 +1,36 @@
+# PsySH console session grammar for Semalume.
+# Port of Pygments 2.20.0 PsyshConsoleLexer (pygments/lexers/php.py).
+# Each complete line is either a prompt line ("... " / ">>> " or a "..."
+# line followed only by whitespace) whose prompt bytes are emitted as
+# Generic.Prompt and whose remainder is buffered as code for the delegated
+# startinline PHP lexer, or an output line (Generic.Output).  The wrapper
+# language delegates the buffered code spans to php_startinline_pygments.
+
+grammar PsyshSession version "1.0.0" edition 2 {
+  nl = %x0A
+  non_nl = !( nl ) ANY
+  pws_no_nl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+
+  psysh_prompt4 = ( ( ">>> " / "... " ) ) as psysh_prompt
+  psysh_code4 = ( *( non_nl ) nl ) as psysh_code
+  psysh_line_prompt4 = psysh_prompt4 psysh_code4
+
+  psysh_prompt_dots = ( "..." ) as psysh_prompt
+  psysh_code_dots = ( *( pws_no_nl ) nl ) as psysh_code
+  psysh_line_dots = psysh_prompt_dots psysh_code_dots
+
+  psysh_output = ( *( non_nl ) nl ) as psysh_output
+  psysh_tail = ( 1*( !( nl ) ANY ) ) as psysh_output
+
+  psysh_line = psysh_line_prompt4 / psysh_line_dots / psysh_output / psysh_tail
+  document = *( psysh_line )
+
+  entry main: document
+  test main {
+    accept ""
+    accept ">>> $a = 1;\n=> 1\n"
+    accept "...\n"
+    accept "...  \n"
+    accept ">>> $x = function($n) {\n...     return $n;\n... };\n"
+  }
+}

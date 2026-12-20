@@ -1,0 +1,73 @@
+# Matlab session helper grammar for Semalume.
+# Port of Pygments 2.20.0 MatlabSessionLexer line state machine
+# (pygments/lexers/matlab.py).
+#
+# Pygments iterates line_re = /.*?\n/ (a final unterminated segment is
+# dropped). Per line:
+#   ">> " prefix: prompt(3) insertion, curcode += rest
+#   ">>"  prefix: prompt(2) insertion, curcode += rest
+#   "???" prefix: Generic.Traceback insertion for the whole line (not added
+#                 to curcode)
+#   continuation state and pending insertions: line_start is always 3 (the
+#     length of the insertion token tuple in Pygments); if the line starts
+#     with three spaces, insert prompt(3) and add line[3:] to curcode,
+#     otherwise add the whole line to curcode
+#   otherwise: flush curcode (clearing insertions), then Generic.Output
+# At the end of every line continuation = line.strip().endswith('...').
+#
+# State is encoded as a 3-character string c i k:
+#   c = continuation from the previous line (1 when stripped line ends '...')
+#   i = insertions pending since the last flush
+#   k = curcode non-empty
+# Only the six reachable states are dispatched (000, 100, 010, 011, 110,
+# 111). Code spans use the `other` needle role for the delegate consumer.
+
+grammar MatlabSessionSession version "1.0.0" edition 2 {
+  state mat_state: string
+
+  mat_line = ( *( !( %x0A ) ANY ) %x0A )
+
+  # Python str.strip() whitespace, excluding LF (line bodies never hold LF).
+  mat_sp_nonl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  mat_tail_ws = ( *( mat_sp_nonl ) )
+  mat_dots_suffix = ( "..." mat_tail_ws %x0A )
+  mat_prefix_stop = ( *( !( mat_dots_suffix ) !( %x0A ) ANY ) )
+  # A complete line whose stripped text ends with "...".
+  mat_dots_line = ( mat_prefix_stop "..." mat_tail_ws %x0A )
+
+  mat_prompt_dots = ( ( ">> " as prompt ( mat_dots_line ) as code ) / ( ">>" as prompt ( mat_dots_line ) as code ) )
+  mat_prompt_plain = ( ( ">> " as prompt ( mat_line ) as code ) / ( ">>" as prompt ( mat_line ) as code ) )
+  mat_tb_dots = ( ( "???" mat_dots_line ) as traceback )
+  mat_tb_plain = ( ( "???" mat_line ) as traceback )
+  mat_cont_dots = ( ( "   " as prompt ( mat_dots_line ) as code ) / ( mat_dots_line as code ) )
+  mat_cont_plain = ( ( "   " as prompt ( mat_line ) as code ) / ( mat_line as code ) )
+  mat_out_dots = ( mat_dots_line as output )
+  mat_out_plain = ( mat_line as output )
+  mat_tail = ( 1*( !( %x0A ) ANY ) !( ANY ) )
+
+  # States 000/100 (i=0, k=0): not a continuation; output branch k=0.
+  mat_step_000 = ( mat_prompt_dots ( set mat_state = "111" ) / mat_prompt_plain ( set mat_state = "011" ) / mat_tb_dots ( set mat_state = "110" ) / mat_tb_plain ( set mat_state = "010" ) / mat_out_dots ( set mat_state = "100" ) / mat_out_plain ( set mat_state = "000" ) )
+
+  # State 010 (c=0, i=1, k=0): output branch k=0 keeps i=1.
+  mat_step_010 = ( mat_prompt_dots ( set mat_state = "111" ) / mat_prompt_plain ( set mat_state = "011" ) / mat_tb_dots ( set mat_state = "110" ) / mat_tb_plain ( set mat_state = "010" ) / mat_out_dots ( set mat_state = "110" ) / mat_out_plain ( set mat_state = "010" ) )
+
+  # State 011 (c=0, i=1, k=1): output branch k=1 flushes.
+  mat_step_011 = ( mat_prompt_dots ( set mat_state = "111" ) / mat_prompt_plain ( set mat_state = "011" ) / mat_tb_dots ( set mat_state = "111" ) / mat_tb_plain ( set mat_state = "011" ) / mat_out_dots ( set mat_state = "100" ) / mat_out_plain ( set mat_state = "000" ) )
+
+  # State 110 (c=1, i=1, k=0): continuation branch.
+  mat_step_110 = ( mat_prompt_dots ( set mat_state = "111" ) / mat_prompt_plain ( set mat_state = "011" ) / mat_tb_dots ( set mat_state = "110" ) / mat_tb_plain ( set mat_state = "010" ) / mat_cont_dots ( set mat_state = "111" ) / mat_cont_plain ( set mat_state = "011" ) )
+
+  # State 111 (c=1, i=1, k=1): continuation branch.
+  mat_step_111 = ( mat_prompt_dots ( set mat_state = "111" ) / mat_prompt_plain ( set mat_state = "011" ) / mat_tb_dots ( set mat_state = "111" ) / mat_tb_plain ( set mat_state = "011" ) / mat_cont_dots ( set mat_state = "111" ) / mat_cont_plain ( set mat_state = "011" ) )
+
+  mat_dispatch = switch mat_state { "000" -> mat_step_000 "100" -> mat_step_000 "010" -> mat_step_010 "011" -> mat_step_011 "110" -> mat_step_110 "111" -> mat_step_111 _ -> mat_step_000 }
+  document = ( set mat_state = "000" ) *( mat_dispatch ) [ ( mat_tail as output ) ]
+
+  entry main: document
+  test main {
+    accept ""
+    accept ">> x = 1;\n1\n"
+    accept ">> x = ...\n   1 + 2\n"
+    accept ">> a\n??? Error using x\n>> b\n"
+  }
+}

@@ -1,0 +1,126 @@
+# Tea language grammar for Semalume.
+# Port of Pygments 2.20.0 TeaLangLexer (pygments/lexers/templates.py).
+# Flags re.MULTILINE | re.DOTALL are honoured by the comment/string patterns
+# and by the line-start anchor of the method-signature rule. The signature
+# rule's bygroups(using(this), ...) recursively re-lexes the return-argument
+# units with the root state; those units are reproduced with the tl_p_*
+# prefix rules driven by the tl_ph (unit DFA phase) and tl_sub (template /
+# import state) slots, matching the root token order over the unit alphabet.
+grammar TeaLangPygments version "1.0.0" edition 2 {
+  state tl_ph: string
+  state tl_sub: string
+  # ---- character classes ----
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_hnl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  alpha_u = ( %x41-5A / %x5F / %x61-7A )
+  digit = %x30-39
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  tl_bol = ( !< ANY / &< %x0A )
+
+  glue ws ws_hnl word alpha_u digit hexd
+
+  tl_ident_strict = ( alpha_u *( word ) )
+  glue tl_ident_strict
+
+  # ---- whitespace and comments ----
+  tl_ws_rule = ( 1*( ws_hnl ) ) as tl_ws
+  tl_comment_single = ( "//" *( !( %x0A ) ANY ) ) as tl_comment_line
+  tl_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as tl_comment_block
+  tl_newline_tok = ( %x0A ) as tl_ws_newline
+  tl_comment_line_rule = tl_comment_single tl_newline_tok
+
+  # ---- decorators ----
+  tl_decorator = ( "@" alpha_u *( word / "." ) ) as tl_decorator
+
+  # ---- keywords ----
+  tl_keyword = ( ( ( "and" / "break" / "else" / "foreach" / "if" / "in" / "not" / "or" / "reverse" ) !( word ) ) ) as tl_keyword
+  tl_kw_decl_rule = ( ( ( "as" / "call" / "define" ) !( word ) ) ) as tl_kw_decl
+  tl_kw_const = ( ( ( "true" / "false" / "null" ) !( word ) ) ) as tl_kw_const
+
+  # ---- template / import heads and their states ----
+  tl_template_kw = ( "template" ) as tl_kw_decl
+  tl_template_ws = ( 1*( ws ) ) as tl_ws
+  tl_template_head = tl_template_kw tl_template_ws
+  tl_template_ident = ( tl_ident_strict ) as tl_class
+  tl_template_err = ( !( alpha_u ) !( %x0A ) ANY ) as tl_error
+  tl_template_done = tl_template_ident / tl_newline_tok
+  tl_template_region = tl_template_head *( tl_template_err ) [ tl_template_done ]
+
+  tl_import_kw = ( "import" ) as tl_kw_ns
+  tl_import_ws = ( 1*( ws ) ) as tl_ws
+  tl_import_head = tl_import_kw tl_import_ws
+  tl_import_tok = ( 1*( word / "." ) ) as tl_namespace
+  tl_import_tok_star = ( ( 1*( word / "." ) ) [ "*" ] ) as tl_namespace
+  tl_import_err = ( !( word / "." ) !( %x0A ) ANY ) as tl_error
+  tl_import_done = tl_import_tok_star / tl_newline_tok
+  tl_import_region = tl_import_head *( tl_import_err ) [ tl_import_done ]
+
+  # ---- strings ----
+  tl_string_double = ( %x22 *( ( %x5C ANY ) / ( !( %x22 / %x5C ) ANY ) ) %x22 ) as tl_string_double
+  tl_string_single = ( %x27 *( ( %x5C ANY ) / ( !( %x27 / %x5C ) ANY ) ) %x27 ) as tl_string_single
+
+  # ---- dot attribute, label, name, operator ----
+  tl_dot_op = ( "." ) as tl_operator
+  tl_dot_attr = tl_dot_op ( tl_ident_strict ) as tl_attribute
+  tl_label = ( tl_ident_strict ":" ) as tl_label
+  tl_name_rule = ( ( alpha_u / "$" ) *( word ) ) as tl_name
+  tl_operator_rule = ( ( "..." / ".." / "=" / "#" / "!" / "<" / ">" / "+" / "-" / "/" / "%" / "&" / ";" / "," / "." / "*" / %x5C / "(" / ")" / "[" / "]" / "{" / "}" ) ) as tl_operator
+
+  # ---- numbers ----
+  tl_number_float = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] [ ( "f" / "d" ) ] ) as tl_number_float
+  tl_number_hex = ( "0" "x" 1*( hexd ) ) as tl_number_hex
+  tl_number_int = ( 1*( digit ) [ "L" ] ) as tl_number_int
+
+  # ---- fallback root error ----
+  tl_error_char = ( ANY ) as tl_error
+
+  # ---- method signature: using(this) recursive re-lex of the prefix ----
+  tl_sig_name = ( tl_ident_strict ) as tl_function
+  tl_sig_ws = ( *( ws ) ) as tl_ws_sig
+  tl_lparen = ( "(" ) as tl_operator_sig
+  tl_sig_tail = tl_sig_name tl_sig_ws tl_lparen
+  tl_sig_tail_raw = tl_ident_strict *( ws ) "("
+  tl_sig_at = ( eq tl_ph = "W" ) &( tl_sig_tail_raw )
+
+  # state tokens of the template / import states while re-lexing the prefix
+  tl_p_t = ( eq tl_sub = "T" ) ( tl_template_ident ) ( set tl_sub = "R" ) ( set tl_ph = "A" )
+  tl_p_i = ( eq tl_sub = "I" ) ( tl_import_tok ) ( set tl_sub = "R" ) ( set tl_ph = "A" )
+
+  # root sub-lexer tokens restricted to the return-argument unit alphabet
+  tl_p_ws_b = ( eq tl_sub = "R" ) ( eq tl_ph = "B" ) ( 1*( ws ) ) as tl_ws
+  tl_p_ws_a = ( eq tl_sub = "R" ) ( eq tl_ph = "A" ) ( 1*( ws ) ) as tl_ws ( set tl_ph = "W" )
+  tl_p_ws_w = ( eq tl_sub = "R" ) ( eq tl_ph = "W" ) ( 1*( ws ) ) as tl_ws
+
+  tl_p_keyword = ( eq tl_sub = "R" ) ( tl_keyword ) ( set tl_ph = "A" )
+  tl_p_kw_decl = ( eq tl_sub = "R" ) ( tl_kw_decl_rule ) ( set tl_ph = "A" )
+  tl_p_kw_const = ( eq tl_sub = "R" ) ( tl_kw_const ) ( set tl_ph = "A" )
+  tl_p_template = ( eq tl_sub = "R" ) ( tl_template_kw ) ( tl_template_ws ) ( set tl_sub = "T" ) ( set tl_ph = "W" )
+  tl_p_import = ( eq tl_sub = "R" ) ( tl_import_kw ) ( tl_import_ws ) ( set tl_sub = "I" ) ( set tl_ph = "W" )
+  tl_p_dot_attr = ( eq tl_sub = "R" ) ( eq tl_ph = "A" ) ( tl_dot_attr )
+  tl_p_name = ( eq tl_sub = "R" ) ( tl_ident_strict ) as tl_name ( set tl_ph = "A" )
+  tl_p_unit_operator = ( eq tl_sub = "R" ) ( eq tl_ph = "A" ) ( ( "..." / ".." / "." / "[" / "]" ) ) as tl_operator
+  tl_p_number_float = ( eq tl_sub = "R" ) ( eq tl_ph = "A" ) ( tl_number_float )
+  tl_p_number_hex = ( eq tl_sub = "R" ) ( eq tl_ph = "A" ) ( tl_number_hex )
+  tl_p_number_int = ( eq tl_sub = "R" ) ( eq tl_ph = "A" ) ( tl_number_int )
+  tl_p_error = ( eq tl_sub = "R" ) ( eq tl_ph = "A" ) ( word ) as tl_error
+
+  tl_prefix_step = tl_p_t / tl_p_i / tl_p_ws_b / tl_p_ws_a / tl_p_ws_w / tl_p_keyword / tl_p_kw_decl / tl_p_kw_const / tl_p_template / tl_p_import / tl_p_dot_attr / tl_p_name / tl_p_unit_operator / tl_p_number_float / tl_p_number_hex / tl_p_number_int / tl_p_error
+  tl_prefix_loop = *( !( tl_sig_at ) tl_prefix_step )
+  tl_method_sig = tl_bol ( set tl_ph = "B" ) ( set tl_sub = "R" ) tl_prefix_loop tl_sig_tail
+
+  glue tl_p_t tl_p_i tl_p_ws_b tl_p_ws_a tl_p_ws_w tl_p_keyword tl_p_kw_decl tl_p_kw_const tl_p_template tl_p_import tl_p_dot_attr tl_p_name tl_p_unit_operator tl_p_number_float tl_p_number_hex tl_p_number_int tl_p_error tl_prefix_step tl_prefix_loop tl_method_sig tl_sig_name tl_sig_ws tl_lparen tl_sig_tail tl_sig_tail_raw tl_sig_at
+
+  # ---- root token order ----
+  tl_token = tl_method_sig / tl_ws_rule / tl_comment_line_rule / tl_comment_block / tl_decorator / tl_keyword / tl_kw_decl_rule / tl_kw_const / tl_template_region / tl_import_region / tl_string_double / tl_string_single / tl_dot_attr / tl_label / tl_name_rule / tl_operator_rule / tl_number_float / tl_number_hex / tl_number_int / tl_newline_tok / tl_error_char
+  document = *( tl_token )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "int foo(int x) {\n  return x;\n}\n"
+    accept "List[int] get(String s) {}\n"
+    accept "template foo\nimport a.b\n"
+    accept "x.y 1.5 0x1f 12L // c\n/* b\n*/ @dec\n'a\\nb' \"x\\\"y\"\n"
+  }
+}

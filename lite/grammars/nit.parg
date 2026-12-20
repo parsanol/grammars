@@ -1,0 +1,105 @@
+# Nit grammar for Semalume.
+# Port of Pygments 2.20.0 NitLexer (pygments/lexers/nit.py).
+
+grammar Nit version "1.0.0" edition 2 {
+  word = ( %p{L} / %p{N} / "_" )
+
+  # #.*?$
+  nit_comment = ( "#" *( !( %x0A ) ANY ) ) as nit_comment
+
+  # keywords, suffix (?=[\r\n\t( ])
+  nit_kw_look = &( %x0D / %x0A / %x09 / "(" / " " )
+  nit_keyword = ( ( "package" nit_kw_look ) / ( "module" nit_kw_look ) / ( "import" nit_kw_look ) / ( "class" nit_kw_look ) / ( "abstract" nit_kw_look ) / ( "interface" nit_kw_look ) / ( "universal" nit_kw_look ) / ( "enum" nit_kw_look ) / ( "end" nit_kw_look ) / ( "fun" nit_kw_look ) / ( "type" nit_kw_look ) / ( "init" nit_kw_look ) / ( "redef" nit_kw_look ) / ( "isa" nit_kw_look ) / ( "do" nit_kw_look ) / ( "readable" nit_kw_look ) / ( "writable" nit_kw_look ) / ( "var" nit_kw_look ) / ( "intern" nit_kw_look ) / ( "extern" nit_kw_look ) / ( "public" nit_kw_look ) / ( "protected" nit_kw_look ) / ( "private" nit_kw_look ) / ( "intrude" nit_kw_look ) / ( "if" nit_kw_look ) / ( "then" nit_kw_look ) / ( "else" nit_kw_look ) / ( "while" nit_kw_look ) / ( "loop" nit_kw_look ) / ( "for" nit_kw_look ) / ( "in" nit_kw_look ) / ( "and" nit_kw_look ) / ( "or" nit_kw_look ) / ( "not" nit_kw_look ) / ( "implies" nit_kw_look ) / ( "return" nit_kw_look ) / ( "continue" nit_kw_look ) / ( "break" nit_kw_look ) / ( "abort" nit_kw_look ) / ( "assert" nit_kw_look ) / ( "new" nit_kw_look ) / ( "is" nit_kw_look ) / ( "once" nit_kw_look ) / ( "super" nit_kw_look ) / ( "self" nit_kw_look ) / ( "true" nit_kw_look ) / ( "false" nit_kw_look ) / ( "nullable" nit_kw_look ) / ( "null" nit_kw_look ) / ( "as" nit_kw_look ) / ( "isset" nit_kw_look ) / ( "label" nit_kw_look ) / ( "__debug__" nit_kw_look ) ) as nit_keyword
+
+  # [A-Z]\w*
+  nit_class = ( %x41-5A *( word ) ) as nit_class
+
+  # Shared string-body character: ([^\'\\]|\\.) (the regex's \\r/\\n arms
+  # are subsets of \\. and never change the match).
+  nit_a_plain = ( !( %x27 / %x5C ) ANY )
+  nit_a_esc = ( %x5C !( %x0A ) ANY )
+  nit_a_char = nit_a_plain / nit_a_esc
+
+  # Long-string tails.  The regexes are greedy: a trailing run of body
+  # characters backtracks until the tail matches.  Emulated without deep
+  # recursion by consuming body chars up to the rightmost position where
+  # the tail matches (later/stop lookaheads scan iteratively).
+  nit_tail_b4 = [ "{" [ "{" ] ] *( ( %x22 [ %x22 ] "{" [ "{" ] ) ) %x22 %x22 %x22 *( %x22 )
+  nit_tail_b6 = [ %x22 [ %x22 ] ] *( ( "{" [ "{" ] %x22 [ %x22 ] ) ) "{" "{" "{" *( "{" )
+
+  nit_b4_later = &( nit_a_char *( !( nit_tail_b4 ) nit_a_char ) nit_tail_b4 )
+  nit_b4_stop = &( nit_tail_b4 ) !( nit_b4_later )
+  nit_body_b4 = *( !( nit_b4_stop ) nit_a_char ) nit_tail_b4
+  nit_b6_later = &( nit_a_char *( !( nit_tail_b6 ) nit_a_char ) nit_tail_b6 )
+  nit_b6_stop = &( nit_tail_b6 ) !( nit_b6_later )
+  nit_body_b6 = *( !( nit_b6_stop ) nit_a_char ) nit_tail_b6
+
+  # (r'"""(([^\'\\]|\\.)|\\r|\\n)*((\{\{?)?(""?\{\{?)*""""*)')
+  nit_str_p4 = ( %x22 %x22 %x22 nit_body_b4 ) as nit_str_p4
+
+  # (r'\'\'\'(((\\.|[^\'\\])|\\r|\\n)|\'((\\.|[^\'\\])|\\r|\\n)|\'\'((\\.|[^\'\\])|\\r|\\n))*\'\'\'')
+  nit_p5_item = nit_a_char / ( %x27 nit_a_char ) / ( %x27 %x27 nit_a_char )
+  nit_str_p5 = ( %x27 %x27 %x27 *( nit_p5_item ) %x27 %x27 %x27 ) as nit_str_p5
+
+  # (r'"""(([^\'\\]|\\.)|\\r|\\n)*((""?)?(\{\{?""?)*\{\{\{\{*)')
+  nit_str_p6 = ( %x22 %x22 %x22 nit_body_b6 ) as nit_str_p6
+
+  # (r'\}\}\}(((\\.|[^\'\\])|\\r|\\n))*(""?)?(\{\{?""?)*\{\{\{\{*')
+  nit_str_p7 = ( "}" "}" "}" nit_body_b6 ) as nit_str_p7
+
+  # (r'\}\}\}(((\\.|[^\'\\])|\\r|\\n))*(\{\{?)?(""?\{\{?)*""""*')
+  nit_str_p8 = ( "}" "}" "}" nit_body_b4 ) as nit_str_p8
+
+  # Simple and open/close string forms.
+  nit_dq_char = ( %x5C !( %x0A ) ANY ) / ( !( %x22 / "{" / "}" / %x5C ) ANY )
+
+  # (r'"(\\.|([^"}{\\]))*"')
+  nit_str_s9 = ( %x22 *( nit_dq_char ) %x22 ) as nit_str_s9
+  # (r'"(\\.|([^"}{\\]))*\{')
+  nit_str_s10 = ( %x22 *( nit_dq_char ) "{" ) as nit_str_s10
+  # (r'\}(\\.|([^"}{\\]))*\{')
+  nit_str_s11 = ( "}" *( nit_dq_char ) "{" ) as nit_str_s11
+  # (r'\}(\\.|([^"}{\\]))*"')
+  nit_str_s12 = ( "}" *( nit_dq_char ) %x22 ) as nit_str_s12
+
+  # (r'(\'[^\'\\]\')|(\'\\.\')')
+  nit_char_alt1 = ( %x27 !( %x27 / %x5C ) ANY %x27 )
+  nit_char_alt2 = ( %x27 %x5C !( %x0A ) ANY %x27 )
+  nit_char_lit = ( nit_char_alt1 / nit_char_alt2 ) as nit_char_lit
+
+  # Numbers.  The upstream 0x... Number.Hex rule is shadowed by the
+  # preceding [0-9]+ integer rule and is therefore unreachable; it is
+  # omitted from the port.
+  nit_number_int = ( 1*( %x30-39 ) ) as nit_number_int
+  # (r'[0-9]*.[0-9]+') — '.' is an unescaped any-char (not newline).
+  nit_number_float = ( *( %x30-39 ) !( %x0A ) ANY 1*( %x30-39 ) ) as nit_number_float
+
+  # Names.
+  nit_name_lower = ( %x61-7A *( word ) ) as nit_name
+  nit_var_inst = ( "_" 1*( word ) ) as nit_var_inst
+
+  # Operators (exact Pygments alternation order).
+  nit_operator = ( "==" / "!=" / "<==>" / ">=" / ">>" / ">" / "<=" / "<<" / "<" / "+" / "-" / "=" / "/" / "*" / "%" / "+=" / "-=" / "!" / "@" ) as nit_operator
+
+  # Punctuation (exact Pygments alternation order).
+  nit_punct = ( "(" / ")" / "[" / "]" / "," / "..." / ".." / "." / "::" / ":" ) as nit_punct
+
+  # (r'`\{[^`]*`\}') — extern blocks are not lexed.
+  nit_extern = ( "`{" *( !( "`" ) ANY ) "`}" ) as nit_extern
+
+  # (r'[\r\n\t ]+')
+  nit_ws = ( 1*( %x0D / %x0A / %x09 / " " ) ) as nit_ws
+
+  # RegexLexer fallback: Error per unmatched (non-newline) char.
+  nit_error = ( ANY ) as nit_error
+
+  root_item = nit_comment / nit_keyword / nit_class / nit_str_p4 / nit_str_p5 / nit_str_p6 / nit_str_p7 / nit_str_p8 / nit_str_s9 / nit_str_s10 / nit_str_s11 / nit_str_s12 / nit_char_lit / nit_number_int / nit_number_float / nit_name_lower / nit_var_inst / nit_operator / nit_punct / nit_extern / nit_ws / nit_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "module foo\nclass Bar\ndef hello(x: Int): Int do\n  return 1\nend\n"
+    accept "var s = \"hello\" # comment\n"
+    accept ""
+  }
+}

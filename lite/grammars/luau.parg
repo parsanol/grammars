@@ -1,0 +1,252 @@
+# Luau grammar for Semalume.
+# Port of Pygments 2.20.0 LuauLexer (pygments/lexers/scripting.py).
+# The RegexLexer state stack is modelled with recursive regions.  A state's
+# region consumes tokens until the state pops; push sequences run the pushed
+# states top-first.  Long-bracket comments/strings hold the '=' run in a PARG
+# state slot (regex backreference).  Name/Name.Other tokens are split by the
+# lexer's post-processing into builtin / variable / function segments; those
+# segments are captured directly here.  There is no unmatched-newline reset in
+# Luau because every state includes the ws `\s+` rule.
+
+grammar Luau version "1.0.0" edition 2 {
+  state luau_cmt_lvl: string
+  state luau_s_lvl: string
+  state luau_str_lvl: string
+  ws_plain = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word_char = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  hex_digit = ( %p{Nd} / %x41-46 / %x61-66 )
+  ident_first = ( %x41-5A / %x5F / %x61-7A )
+  ident = ( ident_first *( word_char ) )
+
+  # ---- whitespace / comments ----
+  luau_shebang = ( "#!" *( !( %x0A ) ANY ) ) as luau_shebang
+  luau_comment_ml = ( "--[" ( set luau_cmt_lvl = ( *( "=" ) ) ) "[" *( !( "]" state luau_cmt_lvl "]" ) ANY ) "]" state luau_cmt_lvl "]" ) as luau_comment_ml
+  luau_comment_line = ( "--" *( !( %x0A ) ANY ) ) as luau_comment_line
+  luau_ws_tok = ( 1*( ws_plain ) ) as luau_ws
+  ws_item = luau_comment_ml / luau_comment_line / luau_ws_tok
+
+  # lookahead shape for type/export (`_s` in the upstream regex)
+  luau_s_ml_shape = ( "--[" ( set luau_s_lvl = ( *( "=" ) ) ) "[" *( !( "]" state luau_s_lvl "]" ) ANY ) "]" state luau_s_lvl "]" )
+  luau_s_line_shape = ( "--" *( !( %x0A ) ANY ) )
+  luau_s_ws_shape = ( 1*( ws_plain ) )
+  # `_s+ [a-zA-Z_]`: right-recursive choice set so every ml/sl/ws segmentation
+  # is retried like the regex backtracking engine.
+  luau_s_tail = ( luau_s_ml_shape luau_s_tail ) / ( luau_s_line_shape luau_s_tail ) / ( luau_s_ws_shape luau_s_tail ) / ident_first
+  luau_s_plus = ( luau_s_ml_shape luau_s_tail ) / ( luau_s_line_shape luau_s_tail ) / ( luau_s_ws_shape luau_s_tail )
+  luau_type_la = &( luau_s_plus )
+
+  # ---- numbers ----
+  luau_num_hex = ( "0" ( "x" / "X" ) *( hex_digit / "_" ) ) as luau_num_hex
+  luau_num_bin = ( "0" ( "b" / "B" ) *( digit / "_" ) ) as luau_num_bin
+  luau_num_float = ( [ "." ] digit *( digit / "_" ) [ "." *( digit / "_" ) ] [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit / "_" ) ] ) as luau_num_float
+  luau_kw_const = ( ( "false" / "nil" / "true" ) !( word_char ) ) as luau_kw_const
+
+  # ---- long-bracket strings ----
+  luau_lstr_open = ( "[" ( set luau_str_lvl = ( *( "=" ) ) ) "[" )
+  luau_lstr_close = ( "]" state luau_str_lvl "]" )
+  luau_lstr_body = *( !( luau_lstr_close ) ( "." / %x0A ) )
+  luau_long_string = ( luau_lstr_open luau_lstr_body luau_lstr_close ) as luau_long_string
+
+  # ---- keywords / operators ----
+  luau_kw_type = ( "type" luau_type_la ) as luau_kw_type
+  luau_kw_export = ( "export" luau_type_la ) as luau_kw_export
+  luau_op = ( ( ".." [ "=" ] ) / ( "//" [ "=" ] ) / ( ( "+" / "-" / "*" / "/" / "%" / "^" / "<" / ">" / "=" ) [ "=" ] ) ) as luau_op
+  luau_op_tilde = ( "~=" ) as luau_op_tilde
+  luau_op_word = ( ( "and" / "not" / "or" ) !( word_char ) ) as luau_op_word
+  luau_kw_flow = ( ( "elseif" / "for" / "if" / "in" / "repeat" / "return" / "until" / "while" ) !( word_char ) ) as luau_kw_flow
+  luau_kw_local = ( "local" !( word_char ) ) as luau_kw_local
+  luau_kw_function = ( "function" !( word_char ) ) as luau_kw_function
+  luau_punct_close_run = ( 1*( "]" / ")" / "}" / ";" ) ) as luau_punct_close
+  luau_kw_static = ( ( "break" / "continue" / "do" / "elseif" / "else" / "end" / "for" / "if" / "in" / "repeat" / "return" / "then" / "until" / "while" ) !( word_char ) ) as luau_kw_static
+  luau_kw_if_expr = ( "if" !( word_char ) ) as luau_kw_if
+  luau_kw_then_elseif = ( ( "elseif" / "then" ) !( word_char ) ) as luau_ternary_kw
+  luau_kw_else = ( "else" !( word_char ) ) as luau_ternary_else
+
+  # ---- punctuation / delimiters ----
+  luau_punct_lbrace = ( "{" ) as luau_punct_lbrace
+  luau_punct_lparen = ( "(" ) as luau_punct_lparen
+  luau_punct_colon = ( "::" / ":" ) as luau_punct_colon
+  luau_punct_dots = ( "..." ) as luau_punct_dots
+  luau_punct_unit = ( "[" / "." / "," ) as luau_punct_unit
+  luau_str_sq_open = ( %x27 ) as luau_str_sq_open
+  luau_str_dq_open = ( %x22 ) as luau_str_dq_open
+  luau_str_bq_open = ( "`" ) as luau_str_bq_open
+
+  # ---- dot name tokens ----
+  luau_punct_dot = ( "." ) as luau_punct_dot
+  luau_dot_look = &( "%" *( "s" ) ( "(" / "{" / %x22 / %x27 ) )
+  luau_dot_ident_fn = ( ident luau_dot_look ) as luau_name_dot_fn
+  luau_dot_ident_var = ( ident ) as luau_name_dot_var
+  luau_dot_func = luau_punct_dot luau_dot_ident_fn
+  luau_dot_var = luau_punct_dot luau_dot_ident_var
+
+  # ---- identifier chains (builtin split) ----
+  luau_chain_builtin = ( ( "bit32" / "buffer" / "coroutine" / "debug" / "math" / "os" / "string" / "table" / "utf8" ) !( word_char ) ) as luau_chain_builtin
+  luau_chain_var = ( ident ) as luau_chain_var
+  luau_chain_fn = ( ident ) as luau_chain_fn
+  luau_chain_dot = ( "." ) as luau_chain_dot
+  luau_chain_dot_ident_shape = ( "." ident )
+  luau_chain_dot_var = luau_chain_dot luau_chain_var
+  luau_chain_dot_fn = luau_chain_dot luau_chain_fn
+  luau_chain_tail_nonlast = luau_chain_dot ( ( ident &( luau_chain_dot_ident_shape ) ) as luau_chain_tail_var )
+  luau_chain_tail_last = luau_chain_dot ( ident ) as luau_chain_tail_fn
+  luau_chain_tail = *( luau_chain_tail_nonlast ) [ luau_chain_tail_last ]
+  luau_call_first_var = ( ident &( luau_chain_dot_ident_shape ) ) as luau_call_first_var
+  luau_call_first_fn = ( ident ) as luau_call_first_fn
+  luau_chain_call = ( luau_chain_builtin luau_chain_tail ) / ( ( luau_call_first_var luau_chain_tail ) / luau_call_first_fn )
+  luau_chain_name = ( luau_chain_builtin *( luau_chain_dot_var ) ) / ( luau_chain_var *( luau_chain_dot_var ) )
+  luau_call_look = &( *( ws_plain ) ( "(" / "{" / %x22 / %x27 ) )
+  luau_name_call = luau_chain_call luau_call_look
+  luau_name_plain = luau_chain_name
+
+  # ---- string escapes and chunks ----
+  luau_str_esc_z = ( %x5C "z" *( ws_plain ) ) as luau_str_esc_z
+  luau_esc_a = ( %x5C ( "a" / "b" / "f" / "n" / "r" / "t" / "v" / "z" / %x5C / %x22 / %x27 / "`" / "{" / %x0A ) )
+  luau_esc_b = ( ( %x0D / %x0A ) [ ( %x0D / %x0A ) ] )
+  luau_esc_c = ( "x" hex_digit hex_digit )
+  luau_esc_d = ( 1*3( digit ) )
+  luau_esc_e = ( "u{}" *( hex_digit ) "}" )
+  luau_str_esc_big = ( luau_esc_a / luau_esc_b / luau_esc_c / luau_esc_d / luau_esc_e ) as luau_str_esc_big
+  luau_str_err = ( !( %x0A ) ANY ) as luau_str_err
+  luau_str_sq_chunk = ( 1*( !( %x5C / %x27 ) ANY ) ) as luau_str_sq_chunk
+  luau_str_dq_chunk = ( 1*( !( %x5C / %x22 ) ANY ) ) as luau_str_dq_chunk
+  luau_str_bq_chunk = ( 1*( !( %x5C / %x60 / %x7B ) ANY ) ) as luau_str_bq_chunk
+  luau_str_sq_close = ( %x27 ) as luau_str_sq_close
+  luau_str_dq_close = ( %x22 ) as luau_str_dq_close
+  luau_str_bq_close = ( "`" ) as luau_str_bq_close
+  luau_string_single_region = 1*1( *( !( %x27 ) ( luau_str_esc_z / luau_str_esc_big / luau_str_sq_chunk / luau_str_err ) ) [ luau_str_sq_close ] )
+  luau_string_double_region = 1*1( *( !( %x22 ) ( luau_str_esc_z / luau_str_esc_big / luau_str_dq_chunk / luau_str_err ) ) [ luau_str_dq_close ] )
+
+  # ---- expression tokens (shared) ----
+  luau_expr_if_stay = luau_kw_if_expr luau_expression_region luau_ternary_region
+  luau_expr_fn_stay = luau_kw_function luau_func_name_region
+  luau_expr_static_or_kw = luau_kw_static
+  luau_expr_stay = ws_item / luau_expr_if_stay / luau_kw_local / luau_expr_fn_stay / luau_expr_static_or_kw
+
+  luau_pop_brace = luau_punct_lbrace luau_expression_region luau_closing_brace_base_region
+  luau_pop_paren = luau_punct_lparen luau_expression_region luau_closing_parenthesis_base_region
+  luau_pop_colon = luau_punct_colon luau_type_start_region luau_type_end_region
+  luau_pop_sq = luau_str_sq_open luau_string_single_region
+  luau_pop_dq = luau_str_dq_open luau_string_double_region
+  luau_pop_bq = luau_str_bq_open luau_string_interp_region
+  luau_pop_dots = luau_punct_dots
+  luau_pop_hex = luau_num_hex
+  luau_pop_bin = luau_num_bin
+  luau_pop_float = luau_num_float
+  luau_pop_const = luau_kw_const
+  luau_pop_long = luau_long_string
+  luau_pop_dot_func = luau_dot_func
+  luau_pop_dot_var = luau_dot_var
+  luau_pop_name_call = luau_name_call
+  luau_pop_name_plain = luau_name_plain
+  luau_expr_pop = luau_pop_brace / luau_pop_paren / luau_pop_colon / luau_pop_sq / luau_pop_dq / luau_pop_bq / luau_pop_dots / luau_pop_hex / luau_pop_bin / luau_pop_float / luau_pop_const / luau_pop_long / luau_pop_dot_func / luau_pop_dot_var / luau_pop_name_call / luau_pop_name_plain
+  luau_expression_region = 1*1( *( luau_expr_stay ) [ luau_expr_pop ] )
+
+  # ---- interpolated string ----
+  luau_interp_lbrace = ( "{" ) as luau_interp_lbrace
+  luau_interp_brace_item = luau_interp_lbrace luau_expression_region luau_closing_brace_base_region
+  luau_string_interp_region = 1*1( *( !( "`" ) ( luau_str_esc_z / luau_str_esc_big / luau_interp_brace_item / luau_str_bq_chunk / luau_str_err ) ) [ luau_str_bq_close ] )
+
+  # ---- ternary state ----
+  luau_ternary_stay = ws_item / ( luau_kw_then_elseif luau_expression_region )
+  luau_ternary_region = 1*1( *( luau_ternary_stay ) [ luau_kw_else ] )
+
+  # ---- func_name state ----
+  luau_fn_dot_colon = ( "." / ":" ) as luau_fn_dot_colon
+  luau_fn_class_look = &( *( ws_plain ) ( "." / ":" ) )
+  luau_fn_class = ( ident luau_fn_class_look ) as luau_fn_class
+  luau_fn_function = ( ident ) as luau_fn_function
+  luau_fn_lt = ( "<" ) as luau_fn_lt
+  luau_fn_lparen = ( "(" ) as luau_fn_lparen
+  luau_fn_lt_item = luau_fn_lt luau_closing_gt_type_region
+  luau_fn_err = ( !( %x0A ) ANY ) as luau_fn_err
+  luau_func_name_region = 1*1( *( !( "(" ) ( ws_item / luau_fn_dot_colon / luau_fn_class / luau_fn_function / luau_fn_lt_item / luau_fn_err ) ) [ luau_fn_lparen ] )
+
+  # ---- type states ----
+  luau_ti_lparen = ( "(" ) as luau_ti_lparen
+  luau_ti_lbrace = ( "{" ) as luau_ti_lbrace
+  luau_ti_lt = ( "<" ) as luau_ti_lt
+  luau_type_punct = ( 1*( "|" / "&" / "." / "," / "[" / "]" / ":" / "=" ) ) as luau_type_punct
+  luau_type_arrow = ( "->" ) as luau_type_arrow
+  luau_type_of = ( "typeof(" ) as luau_type_of
+  luau_type_class = ( ident ) as luau_type_class
+  luau_type_err = ( !( %x0A ) ANY ) as luau_type_err
+  luau_ti_paren_item = luau_ti_lparen luau_closing_parenthesis_type_region
+  luau_ti_brace_item = luau_ti_lbrace luau_closing_brace_type_region
+  luau_ti_lt_item = luau_ti_lt luau_closing_gt_type_region
+  luau_ti_sq_item = luau_str_sq_open luau_string_single_region
+  luau_ti_dq_item = luau_str_dq_open luau_string_double_region
+  luau_type_item = luau_comment_ml / luau_comment_line / luau_ws_tok / luau_ti_paren_item / luau_ti_brace_item / luau_ti_lt_item / luau_ti_sq_item / luau_ti_dq_item / luau_type_punct / luau_type_arrow / luau_type_of luau_expression_region luau_closing_parenthesis_base_region / luau_type_class / luau_type_err
+  luau_cpt_rparen = ( ")" ) as luau_cpt_rparen
+  luau_cbt_rbrace = ( "}" ) as luau_cbt_rbrace
+  luau_cgt_gt = ( ">" ) as luau_cgt_gt
+  luau_closing_parenthesis_type_region = 1*1( *( !( ")" ) luau_type_item ) [ luau_cpt_rparen ] )
+  luau_closing_brace_type_region = 1*1( *( !( "}" ) luau_type_item ) [ luau_cbt_rbrace ] )
+  luau_closing_gt_type_region = 1*1( *( !( ">" ) luau_type_item ) [ luau_cgt_gt ] )
+
+  luau_ts_err = ( !( %x28 / %x7B / %x3C / %x27 / %x22 / %x41-5A / %x5F / %x61-7A ) !( %x0A ) ANY ) as luau_ts_err
+  luau_ts_stay = luau_comment_ml / luau_comment_line / luau_ws_tok / luau_ts_err
+  luau_ts_lparen = ( "(" ) as luau_ts_lparen
+  luau_ts_lbrace = ( "{" ) as luau_ts_lbrace
+  luau_ts_lt = ( "<" ) as luau_ts_lt
+  luau_ts_sq = ( %x27 ) as luau_ts_sq
+  luau_ts_dq = ( %x22 ) as luau_ts_dq
+  luau_ts_typeof = ( "typeof(" ) as luau_ts_typeof
+  luau_ts_class = ( ident ) as luau_ts_class
+  luau_ts_pop = ( luau_ts_lparen luau_closing_parenthesis_type_region ) / ( luau_ts_lbrace luau_closing_brace_type_region ) / ( luau_ts_lt luau_closing_gt_type_region ) / ( luau_ts_sq luau_string_single_region ) / ( luau_ts_dq luau_string_double_region ) / ( luau_ts_typeof luau_expression_region luau_closing_parenthesis_base_region ) / luau_ts_class
+  luau_type_start_region = 1*1( *( luau_ts_stay ) [ luau_ts_pop ] )
+
+  luau_te_op = ( "|" / "&" / "." ) as luau_te_op
+  luau_te_arrow = ( "->" ) as luau_te_arrow
+  luau_te_lt = ( "<" ) as luau_te_lt
+  luau_te_op_item = luau_te_op luau_type_start_region
+  luau_te_arrow_item = luau_te_arrow luau_type_start_region
+  luau_te_lt_item = luau_te_lt luau_closing_gt_type_region
+  luau_type_end_region = 1*1( *( ws_item / luau_te_op_item / luau_te_arrow_item / luau_te_lt_item ) )
+
+  luau_td_class = ( ident ) as luau_td_class
+  luau_td_lt = ( "<" ) as luau_td_lt
+  luau_td_eq = ( "=" ) as luau_td_eq
+  luau_td_err = ( !( %x3C / "=" / %x41-5A / %x5F / %x61-7A ) !( %x0A ) ANY ) as luau_td_err
+  luau_td_lt_item = luau_td_lt luau_closing_gt_type_region
+  luau_td_stay = luau_comment_ml / luau_comment_line / luau_ws_tok / luau_td_class / luau_td_lt_item / luau_td_err
+  luau_td_eq_item = luau_td_eq luau_type_start_region luau_type_end_region
+  luau_type_decl_region = 1*1( *( luau_td_stay ) [ luau_td_eq_item ] )
+
+  # ---- base state ----
+  luau_base_brace = luau_punct_lbrace luau_expression_region luau_closing_brace_base_region
+  luau_base_paren = luau_punct_lparen luau_expression_region luau_closing_parenthesis_base_region
+  luau_base_colon = luau_punct_colon luau_type_start_region luau_type_end_region
+  luau_base_sq = luau_str_sq_open luau_string_single_region
+  luau_base_dq = luau_str_dq_open luau_string_double_region
+  luau_base_bq = luau_str_bq_open luau_string_interp_region
+  luau_base_type = luau_kw_type luau_type_decl_region
+  luau_base_export = luau_kw_export
+  luau_base_op = luau_op luau_expression_region
+  luau_base_tilde = luau_op_tilde luau_expression_region
+  luau_base_opword = luau_op_word luau_expression_region
+  luau_base_flow = luau_kw_flow luau_expression_region
+  luau_base_local = luau_kw_local luau_expression_region
+  luau_base_function = luau_kw_function luau_func_name_region luau_expression_region
+  luau_base_lt_item = luau_fn_lt luau_closing_gt_type_region
+  luau_base_unit = luau_punct_unit luau_expression_region
+  luau_base_err = ( !( %x0A ) ANY ) as luau_base_err
+  luau_base_item = ws_item / luau_base_brace / luau_base_paren / luau_base_colon / luau_base_sq / luau_base_dq / luau_base_bq / luau_punct_dots / luau_base_type / luau_base_export / luau_base_op / luau_base_tilde / luau_base_opword / luau_base_flow / luau_base_local / luau_base_function / luau_punct_close_run / luau_kw_static / luau_num_hex / luau_num_bin / luau_num_float / luau_kw_const / luau_long_string / luau_dot_func / luau_dot_var / luau_name_call / luau_name_plain / luau_base_unit / luau_base_err
+
+  luau_cpb_rparen = ( ")" ) as luau_cpb_rparen
+  luau_cbb_rbrace = ( "}" ) as luau_cbb_rbrace
+  luau_closing_parenthesis_base_region = 1*1( *( !( ")" ) luau_base_item ) [ luau_cpb_rparen ] )
+  luau_closing_brace_base_region = 1*1( *( !( "}" ) luau_base_item ) [ luau_cbb_rbrace ] )
+
+  luau_base_region = 1*1( *( luau_base_item ) )
+  document = [ luau_shebang ] luau_base_region
+
+  entry main: document
+  test main {
+    accept "local x = 1 + 2\n"
+    accept "type T = { value: number }\n"
+    accept "local s = `hello {x}`\n"
+    accept ""
+  }
+}

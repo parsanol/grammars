@@ -1,0 +1,133 @@
+# Odin archetype language grammar for Semalume.
+# Port of Pygments 2.20.0 OdinLexer (pygments/lexers/archetype.py), including
+# the AtomsLexer base states it includes (whitespace, values, ordered_values,
+# string, uri, interval) and the Odin states (path, key, type_cast).
+#
+# The RegexLexer state stack is modelled as recursive regions. The
+# unmatched-newline fallback of the key state resets the state stack to root;
+# a PARG state slot (od_reset = "1") propagates the reset out of the nested
+# path/key regions, and the document loop clears the slot after each item.
+
+grammar Odin version "1.0.0" edition 2 {
+  state od_reset: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = ( %x30-37 )
+  sign = ( "+" / "-" )
+
+  od_alive = ( !( eq od_reset = "1" ) )
+
+  # ---- whitespace ----
+  od_ws = ( 1*( ws ) ) as od_ws
+  # [ \t]*--.*$ (the preceding \s+ rule has priority, so only -- begins here)
+  od_comment = ( "--" *( !( %x0A ) ANY ) ) as od_comment
+
+  # ---- ordered_values ----
+  od_date1 = ( 4( digit ) "-" 2( digit ) "-" 2( digit ) [ "T" ] ) as od_literal_date
+  od_date2 = ( 2( digit ) ":" 2( digit ) ":" 2( digit ) [ "." 1*( digit ) ] [ ( sign 4( digit ) / "Z" ) ] ) as od_literal_date
+  od_dur_ymd = ( *( digit ) [ "." 1*( digit ) ] ( "Y" / "y" / "M" / "m" / "W" / "w" / "D" / "d" ) )
+  od_dur_hms = ( *( digit ) [ "." 1*( digit ) ] ( "H" / "h" / "M" / "m" / "S" / "s" ) )
+  od_duration = ( "P" ( ( 1*3( od_dur_ymd ) [ "T" *3( od_dur_hms ) ] ) / ( "T" *3( od_dur_hms ) ) ) ) as od_literal_date
+  od_float1 = ( [ sign ] ( ( 1*( digit ) "." *( digit ) ) / ( "." 1*( digit ) ) / ( 1*( digit ) ) ) ( "e" / "E" ) [ sign ] 1*( digit ) ) as od_number_float
+  od_float2 = ( [ sign ] *( digit ) "." 1*( digit ) [ "%" ] ) as od_number_float
+  od_hex = ( "0x" 1*( hex_digit ) ) as od_number_hex
+  od_int = ( [ sign ] 1*( digit ) [ "%" ] ) as od_number_integer
+
+  # ([Tt]rue|[Ff]alse)
+  od_literal = ( ( ( "T" / "t" ) "rue" ) / ( ( "F" / "f" ) "alse" ) ) as od_literal
+
+  # ---- string state ----
+  od_string_open = ( %x22 ) as od_string_open
+  od_string_close = ( %x22 ) as od_string_close
+  od_string_escape = ( %x5C ( ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / ( "x" 2*4( hex_digit ) ) / ( "u" 4( hex_digit ) ) / ( "U" 8( hex_digit ) ) / 1*3( oct_digit ) ) ) as od_string_escape
+  od_string_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as od_string_text
+  od_string_stray = ( %x5C ) as od_string_text_bs
+  od_string_region = od_string_open *( od_string_escape / od_string_text / od_string_stray ) [ od_string_close ]
+
+  # ---- character literal ----
+  od_char_lit = ( %x27 ( ( %x5C !( %x0A ) ANY %x27 ) / ( %x5C 1*3( oct_digit ) %x27 ) / ( %x5C "x" 1*2( hex_digit ) %x27 ) / ( !( %x5C / %x27 / %x0A ) ANY %x27 ) ) ) as od_string_char
+
+  # ---- uri state ----
+  od_uri_start = ( ( %x61-7A ) *( %x61-7A / %x30-39 / "+" / "." / "-" ) ":" ) as od_literal_uri
+  od_uri_text = ( 1*( !( ">" / ws / "," ) ANY ) ) as od_literal_uri_body
+  od_uri_stop = ( ( "," / ">" / ws ) ) as od_punct_uri_stop
+  od_uri_region = od_uri_start *( od_uri_text ) [ od_uri_stop ]
+
+  # ---- term code ----
+  od_tc_open = ( "[" ) as od_punct_tc_open
+  od_tc_name1 = ( word *( word / "-" ) [ "(" 1*( !( ")" / %x0A ) ANY ) ")" ] ) as od_name_decorator_1
+  od_tc_cc = ( "::" ) as od_punct_cc
+  od_tc_name2 = ( word *( word / "-" ) ) as od_name_decorator_2
+  od_tc_close = ( "]" ) as od_punct_tc_close
+  od_term_code = od_tc_open od_tc_name1 od_tc_cc od_tc_name2 od_tc_close
+
+  # ---- interval state ----
+  od_interval_open = ( "|" ) as od_punct_pipe_open
+  od_interval_close = ( "|" ) as od_punct_pipe_close
+  od_interval_dots = ( ".." ) as od_punct_interval_dots
+  od_interval_cmp = ( ( "<" / ">" / "=" ) *( " " ) ) as od_punct_cmp
+  od_interval_plusminus = ( "+/-" ) as od_punct_plusminus
+  od_interval_ws = ( 1*( ws ) ) as od_ws
+  od_interval_error = ( !( "|" ) ANY ) as od_error
+  od_interval_nonclose = ( od_date1 / od_date2 / od_duration / od_float1 / od_float2 / od_hex / od_int / od_interval_dots / od_interval_cmp / od_interval_plusminus / od_interval_ws / od_interval_error )
+  od_interval_region = od_interval_open *( od_interval_nonclose ) [ od_interval_close ]
+
+  # ---- ellipsis ----
+  od_ellipsis = ( "..." ) as od_punct_ellipsis
+
+  # ---- type_cast state ----
+  od_type_open = ( "(" ) as od_punct_lparen
+  od_type_run = ( 1*( !( ")" ) ANY ) ) as od_name_class
+  od_type_close = ( ")" ) as od_punct_rparen
+  od_type_cast_region = od_type_open *( od_type_run ) [ od_type_close ]
+
+  # ---- key state ----
+  od_key_open = ( "[" ) as od_punct_lbracket
+  od_key_close = ( "]" ) as od_punct_rbracket
+  od_key_reset = ( %x0A ) as od_ws ( set od_reset = "1" )
+  od_key_error = ( ANY ) as od_error
+  od_key_item = ( od_date1 / od_date2 / od_duration / od_float1 / od_float2 / od_hex / od_int / od_literal / od_string_region / od_char_lit / od_uri_region / od_term_code / od_interval_region / od_ellipsis / od_key_error )
+  od_key_step = ( od_alive ( od_key_close / od_key_reset / ( od_key_item od_key_step_tail ) ) ) / ( !( od_alive ) ) / ( !( ANY ) )
+  od_key_step_tail = ( od_key_step ) as od_key_tail
+  od_key_region = od_key_step
+  od_key_region_tail = ( od_key_region ) as od_key_region_cap
+
+  # ---- path state ----
+  od_path_open = ( "/" ) as od_punct_slash
+  od_attr = ( ( %x61-7A / "_" ) *( word ) ) as od_name_class
+  od_path_slash = ( "/" ) as od_punct_slash
+  od_path_gt = ( ">" ) as od_punct_gt
+  od_path_comma_lead = ( ( 1*( ws ) ) ) as od_ws_comma_lead
+  od_path_comma = ( "," ) as od_punct_comma
+  od_path_comma_trail = ( ( 1*( ws ) ) ) as od_ws_comma_trail
+  od_path_comma_pop = [ od_path_comma_lead ] od_path_comma [ od_path_comma_trail ]
+  od_path_ws_pop = ( 1*( ws ) ) as od_ws
+  od_path_error = ( ANY ) as od_error
+  od_path_step = ( od_alive ( od_path_gt / od_path_comma_pop / od_path_ws_pop / ( od_attr od_path_step_tail ) / ( od_path_slash od_path_step_tail ) / ( od_key_open od_key_region_tail od_path_step_tail ) / ( od_path_error od_path_step_tail ) ) ) / ( !( od_alive ) ) / ( !( ANY ) )
+  od_path_step_tail = ( od_path_step ) as od_path_tail
+  od_path_region = od_path_open od_path_step_wrap
+  od_path_step_wrap = ( od_path_step ) as od_path_seq
+
+  # ---- root ----
+  od_punct_lt = ( "<" ) as od_punct_lt
+  od_punct_gt = ( ">" ) as od_punct_gt
+  od_punct_semi = ( ";" ) as od_punct_semi
+  od_punct_comma = ( "," ) as od_punct_comma
+  od_operator = ( "=" ) as od_operator
+  od_error = ( ANY ) as od_error
+
+  od_root_item = od_ws / od_comment / od_literal / od_date1 / od_date2 / od_duration / od_float1 / od_float2 / od_hex / od_int / od_string_region / od_char_lit / od_uri_region / od_term_code / od_interval_region / od_ellipsis / od_path_region / ( od_key_open od_key_region_tail ) / od_attr / od_operator / od_type_cast_region / od_punct_comma / od_punct_lt / od_punct_gt / od_punct_semi / od_error
+
+  document = ( set od_reset = "0" ) *( od_root_item ( set od_reset = "0" ) )
+
+  entry main: document
+  test main {
+    accept "/a:b::c.d.v1<2>/attr, x = 12 + 3.5e2;\n[attr, 'c', \"str\"]\n"
+    accept "\"hello\\nworld\" 'a' '\\x41' 2020-01-02T03:04:05\n"
+    accept "|1..2| true false 0x1F 42%\n"
+    accept "(Type) [a::b] -- comment\n"
+    accept ""
+  }
+}

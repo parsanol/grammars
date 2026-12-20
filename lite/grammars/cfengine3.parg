@@ -1,0 +1,157 @@
+# CFEngine3 grammar for Semalume.
+# Port of Pygments 2.20.0 Cfengine3Lexer (pygments/lexers/configs.py).
+#
+# State machine notes:
+# - arglist is modelled as a region entered after "(" and left on ")".
+# - string / interpol are modelled as recursive regions (interpol pushes on
+#   "$[{(]" and pops on "[})]"); an unterminated region simply extends to EOF.
+# - the generic key/value rule (r'(\S+)(\s*)(=>)(\s*)') relies on regex
+#   backtracking inside \S+ to split at the rightmost "=>" that leaves a
+#   non-empty prefix; cf_kv_rest emulates that greediness with recursion.
+grammar Cfengine3 version "1.0.0" edition 2 {
+  # Python Unicode \s, \w, \d.
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  non_ws = ( !( ws ) ANY )
+
+  # (r'#.*?\n', Comment) -- requires a terminating newline.
+  cf_comment = ( "#" *( !( %x0A ) ANY ) %x0A ) as cf_comment
+
+  # (r'(body)(\s+)(\S+)(\s+)(control)', bygroups(Keyword, Whitespace,
+  #   Keyword, Whitespace, Keyword))
+  cf_body_kw = ( "body" ) as cf_body_kw
+  cf_bc_ws1 = ( 1*( ws ) ) as cf_bc_ws1
+  cf_bc_name = ( 1*( non_ws ) ) as cf_bc_name
+  cf_bc_ws2 = ( 1*( ws ) ) as cf_bc_ws2
+  cf_control_kw = ( "control" ) as cf_control_kw
+  cf_body_control = cf_body_kw cf_bc_ws1 cf_bc_name cf_bc_ws2 cf_control_kw
+
+  # Shared prefix for the bundle/body declaration rules.
+  cf_bb_kw = ( "body" / "bundle" ) as cf_bb_kw
+  cf_bb_ws1 = ( 1*( ws ) ) as cf_bb_ws1
+  cf_bb_name = ( 1*( non_ws ) ) as cf_bb_name
+  cf_bb_ws2 = ( 1*( ws ) ) as cf_bb_ws2
+  cf_fn_name = ( 1*( word ) ) as cf_fn_name
+  cf_open_paren = ( "(" ) as cf_open_paren
+
+  # arglist state: ")" pops, "," Punctuation, \w+ Name.Variable,
+  # \s+ Whitespace, other non-newline chars Error.
+  cf_arg_close = ( ")" ) as cf_arg_close
+  cf_arg_comma = ( "," ) as cf_arg_comma
+  cf_arg_word = ( 1*( word ) ) as cf_arg_word
+  cf_arg_ws = ( 1*( ws ) ) as cf_arg_ws
+  cf_arg_err = ( !( ")" ) ANY ) as cf_arg_err
+  cf_arglist = *( cf_arg_comma / cf_arg_word / cf_arg_ws / cf_arg_err ) [ cf_arg_close ]
+
+  # (r'(body|bundle)(\s+)(\S+)(\s+)(\w+)(\()', ..., 'arglist')
+  cf_bundle_args = cf_bb_kw cf_bb_ws1 cf_bb_name cf_bb_ws2 cf_fn_name cf_open_paren cf_arglist
+  # (r'(body|bundle)(\s+)(\S+)(\s+)(\w+)', ...)
+  cf_bundle_plain = cf_bb_kw cf_bb_ws1 cf_bb_name cf_bb_ws2 cf_fn_name
+
+  # (r'(")([^"]+)(")(\s+)(string|slist|int|real)(\s*)(=>)(\s*)',
+  #   bygroups(Punctuation, Name.Variable, Punctuation, Whitespace,
+  #            Keyword.Type, Whitespace, Operator, Whitespace))
+  cf_tv_q1 = ( %x22 ) as cf_tv_q1
+  cf_tv_name = ( 1*( !( %x22 ) ANY ) ) as cf_tv_name
+  cf_tv_q2 = ( %x22 ) as cf_tv_q2
+  cf_tv_ws1 = ( 1*( ws ) ) as cf_tv_ws1
+  cf_tv_type = ( "string" / "slist" / "int" / "real" ) as cf_tv_type
+  cf_tv_ws2_item = ( 1*( ws ) ) as cf_tv_ws2
+  cf_tv_ws2 = [ cf_tv_ws2_item ]
+  cf_tv_arrow = ( "=>" ) as cf_tv_arrow
+  cf_tv_ws3_item = ( 1*( ws ) ) as cf_tv_ws3
+  cf_tv_ws3 = [ cf_tv_ws3_item ]
+  cf_typed_var = cf_tv_q1 cf_tv_name cf_tv_q2 cf_tv_ws1 cf_tv_type cf_tv_ws2 cf_tv_arrow cf_tv_ws3
+
+  # (r'(\S+)(\s*)(=>)(\s*)', bygroups(Keyword.Reserved, Whitespace,
+  #   Operator, Text)). \S+ backtracks to the longest non-whitespace prefix
+  # leaving \s*=>; two ordered cases emulate that:
+  #   A: the whole non-whitespace run, when followed by ws* "=>";
+  #   B: otherwise the prefix up to the rightmost "=>" inside the run, where
+  #      every earlier arrow is followed by a later arrow in the same run.
+  cf_kv_head_a = ( 1*( non_ws ) ) as cf_kv_head
+  cf_kv_chunk_char = ( !( ws / "=>" ) ANY )
+  cf_kv_chunk = *( cf_kv_chunk_char )
+  cf_kv_chunk_ne = 1*( cf_kv_chunk_char )
+  cf_kv_lit_arrow = ( "=>" )
+  cf_kv_ahead = &( *( !( ws / "=>" ) ANY ) "=>" )
+  cf_kv_pair = cf_kv_chunk cf_kv_lit_arrow cf_kv_ahead
+  cf_kv_pairs = *( cf_kv_pair )
+  cf_kv_pairs_ne = 1*( cf_kv_pair )
+  cf_kv_head_b = ( cf_kv_pairs cf_kv_chunk_ne / cf_kv_pairs_ne cf_kv_chunk ) as cf_kv_head
+  cf_kv_ws_before_item = ( 1*( ws ) ) as cf_kv_ws_before
+  cf_kv_ws_before = [ cf_kv_ws_before_item ]
+  cf_kv_arrow = ( "=>" ) as cf_kv_arrow
+  cf_kv_ws_after_item = ( 1*( ws ) ) as cf_kv_ws_after
+  cf_kv_ws_after = [ cf_kv_ws_after_item ]
+  cf_kv_tail = cf_kv_ws_before cf_kv_arrow cf_kv_ws_after
+  cf_kv = ( cf_kv_head_a cf_kv_tail ) / ( cf_kv_head_b cf_kv_tail )
+
+  # string and interpol states.
+  cf_str_open = ( %x22 ) as cf_str_open
+  cf_str_close = ( %x22 ) as cf_str_close
+  cf_str_escape = ( %x5C !( %x0A ) ANY ) as cf_str_escape
+  cf_str_nl = ( %x0A ) as cf_str_nl
+  cf_str_char = ( !( %x22 / %x0A ) ANY ) as cf_str_char
+
+  cf_interp_open = ( "$" ( "{" / "(" ) ) as cf_interp_open
+  cf_interp_close = ( "}" / ")" ) as cf_interp_close
+  cf_interp_text = ( 1*( !( "$" / "{" / "(" / ")" / "}" ) ANY ) ) as cf_interp_text
+  cf_interp_err = ( !( "}" / ")" ) ANY ) as cf_interp_err
+  cf_interp = cf_interp_open *( cf_interp / cf_interp_text / cf_interp_err ) [ cf_interp_close ]
+
+  cf_string = cf_str_open *( cf_interp / cf_str_escape / cf_str_nl / cf_str_char ) [ cf_str_close ]
+
+  # (r'(\w+)(\()', bygroups(Name.Function, Punctuation))
+  cf_fn_call = cf_fn_name cf_open_paren
+
+  # (r'([\w.!&|()]+)(::)', bygroups(Name.Class, Punctuation))
+  cf_class_char = ( word / "." / "!" / "&" / "|" / "(" / ")" )
+  cf_class_name = ( 1*( cf_class_char ) ) as cf_class_name
+  cf_class_colon = ( "::" ) as cf_class_colon
+  cf_class_rule = cf_class_name cf_class_colon
+
+  # (r'(\w+)(:)', bygroups(Keyword.Declaration, Punctuation))
+  cf_decl_word = ( 1*( word ) ) as cf_decl_word
+  cf_decl_colon = ( ":" ) as cf_decl_colon
+  cf_decl_rule = cf_decl_word cf_decl_colon
+
+  # (r'@[{(][^)}]+[})]', Name.Variable)
+  cf_at_head = ( "@" ( "{" / "(" ) ) as cf_at_head
+  cf_at_body = ( 1*( !( "}" / ")" ) ANY ) ) as cf_at_body
+  cf_at_close = ( "}" / ")" ) as cf_at_close
+  cf_at_var = cf_at_head cf_at_body cf_at_close
+
+  # (r'[(){},;]', Punctuation)
+  cf_punct = ( "(" / ")" / "{" / "}" / "," / ";" ) as cf_punct
+
+  # operators
+  cf_op_fat = ( "=>" ) as cf_op_fat
+  cf_op_arrow = ( "->" ) as cf_op_arrow
+
+  # numbers
+  cf_float = ( 1*( digit ) "." 1*( digit ) ) as cf_float
+  cf_int = ( 1*( digit ) ) as cf_int
+
+  # (r'\w+', Name.Function)
+  cf_word_name = ( 1*( word ) ) as cf_word_name
+
+  # (r'\s+', Whitespace)
+  cf_ws = ( 1*( ws ) ) as cf_ws
+
+  # RegexLexer fallback for unmatched non-newline chars (newlines are
+  # consumed by cf_ws).
+  cf_error = ( ANY ) as cf_error
+
+  root_item = cf_comment / cf_body_control / cf_bundle_args / cf_bundle_plain / cf_typed_var / cf_kv / cf_string / cf_fn_call / cf_class_rule / cf_decl_rule / cf_at_var / cf_punct / cf_op_fat / cf_op_arrow / cf_float / cf_int / cf_word_name / cf_ws / cf_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "body common control {\n  bundlesequence => { \"main\" };\n}\n"
+    accept "bundle agent main(args)\n{\n  vars:\n    \"x\" string => \"hello $(name)\";\n}\n"
+    accept "bundle x y(a, b)\n# note\n"
+    accept ""
+  }
+}

@@ -1,0 +1,235 @@
+# Batch grammar for Semalume.
+# Port of Pygments 2.20.0 BatchLexer (pygments/lexers/shell.py).
+# RegexLexer states and push/pop stacks are modelled as recursive state
+# regions; re.MULTILINE | re.IGNORECASE flags are encoded per rule.
+grammar BatchPygments version "1.0.0" edition 2 {
+  # ---- character classes ----
+  b_s_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  b_ws_ch = ( %x09 / %x0B / %x0C / %x0D / %x20 / %x2C / %x3B / %x3D / %xA0 )
+  b_nl_ch = ( %x0A / %x1A )
+  b_punct_ch = ( %x26 / %x3C / %x3E / %x7C )
+  b_nlws_ch = ( b_s_ws / %x1A / %x2C / %x3B / %x3D )
+  b_ws_nonl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  b_digit = ( %p{Nd} )
+  b_hex = ( %p{Nd} / %x41-46 / %x61-66 )
+  b_word_ch = ( %p{L} / %p{N} / %x5F )
+  b_az = ( %x41-5A / %x61-7A )
+  b_dot = ( !( %x0A ) ANY )
+  b_non_colon = ( !( ":" ) ANY )
+  b_line_start = ( !< ANY / &< %x0A )
+  b_zero = &( ANY / !( ANY ) )
+  b_behind_nlws = ( &< %x09 / &< %x0A / &< %x0B / &< %x0C / &< %x0D / &< %x1C-1F / &< %x85 / &< %p{Z} / &< %x1A / &< %x2C / &< %x3B / &< %x3D )
+  b_no_caret_nl = ( !( &< "^\n" ) )
+
+  # ---- terminators / labels ----
+  b_kwterm_pat = ( [ ( ( %x5E ) [ b_nl_ch ] ) ] ( b_ws_ch / %x2B / %x2E / %x2F / %x3A / %x5B / %x5C / %x5D ) / b_nl_ch / b_punct_ch / %x28 )
+  b_kwterm = ( &( b_kwterm_pat ) )
+  b_kwterm_c = ( &( ")" ) / b_kwterm )
+  b_tokterm_pat = ( [ ( %x5E ) ] b_ws_ch / b_punct_ch / b_nl_ch )
+  b_tokterm = ( &( b_tokterm_pat ) )
+  b_tokterm_c = ( &( ")" ) / b_tokterm )
+  b_start_label = ( b_line_start [ b_non_colon ] *( b_ws_ch ) ":" )
+  b_caret_body = ( ( b_nl_ch ( ( %x5E %x21 ) / ANY ) ) / ( ( %x5E %x21 ) / ANY ) )
+  b_text_escape_pat = ( ( %x25 %x25 ) / ( ( %x5E ) b_caret_body ) )
+
+  # ---- label bodies ----
+  b_label_plain = ( !( b_nlws_ch ) !( b_punct_ch ) !( "+" ) !( ":" ) !( "^" ) ANY )
+  b_label_esc = ( ( %x5E ) ( ( b_nl_ch ANY ) / ANY ) )
+  b_label_unit = ( b_label_plain / b_label_esc )
+  b_label = ( *( b_label_unit ) )
+  b_label_nonempty = ( 1*( b_label_unit ) )
+  b_label_c_plain = ( !( b_nlws_ch ) !( b_punct_ch ) !( "+" ) !( ":" ) !( "^" ) !( ")" ) ANY )
+  b_label_c_esc = ( ( %x5E ) ( ( b_nl_ch !( ")" ) ANY ) / ( !( ")" ) ANY ) ) )
+  b_label_c_unit = ( b_label_c_plain / b_label_c_esc )
+  b_label_c = ( *( b_label_c_unit ) )
+  b_label_c_nonempty = ( 1*( b_label_c_unit ) )
+
+  # ---- spaces ----
+  b_space_unit = ( [ ( ( %x5E ) [ b_nl_ch ] ) ] b_ws_ch )
+  b_space_esc_tok = ( ( ( %x5E ) [ b_nl_ch ] b_ws_ch ) ) as b_escape
+  b_space_txt_tok = ( b_ws_ch ) as b_text
+  b_space_emit = ( *( b_space_esc_tok / b_space_txt_tok ) )
+  b_space_emit_plus = ( 1*( b_space_esc_tok / b_space_txt_tok ) )
+  b_set_space_esc_tok = ( ( ( %x5E ) [ b_nl_ch ] b_ws_nonl ) ) as b_escape
+  b_set_space_txt_tok = ( b_ws_nonl ) as b_text
+  b_set_space_emit = ( *( b_set_space_esc_tok / b_set_space_txt_tok ) )
+
+  # ---- strings ----
+  b_string_pat = ( %x22 *( !( %x22 ) !( b_nl_ch ) ANY ) ( %x22 / &( b_nl_ch ) ) )
+  b_str_dq_open_tok = ( %x22 ) as b_str_dq_open
+  b_str_dq_close_tok = ( %x22 ) as b_str_dq_close
+  b_str_item_var = ( b_variable ) as b_variable
+  b_str_item_esc = ( ( ( %x5E %x21 ) / ( %x25 %x25 ) ) ) as b_escape
+  b_str_item_run = ( ( 1*( !( %x22 ) !( ( %x25 ) ) !( ( %x5E ) ) !( b_nl_ch ) ANY ) ) ) as b_str_dq
+  b_str_item_single = ( ( ( %x25 ) / ( %x5E ) ) ) as b_str_dq
+  b_str_region = ( ( b_str_dq_open_tok *( b_str_item_var / b_str_item_esc / b_str_item_run / b_str_item_single ) [ b_str_dq_close_tok ] ) as b_rg_str )
+
+  # ---- variables ----
+  b_var_a1 = ( ( %x25 %x2A ) )
+  b_var_a2 = ( ( %x25 ) [ ( ( %x7E ) *( b_az ) [ ( ( %x24 ) 1*( !( ":" ) ANY ) ":" ) ] ) ] b_digit )
+  b_var_num_tilde = ( ( %x7E ) [ ( [ "-" ] 1*( b_digit ) ) ] [ ( "," [ ( [ "-" ] 1*( b_digit ) ) ] ) ] )
+  b_var_unit_a = ( !( ( %x25 ) / b_nl_ch / "^" ) ANY ) / ( "^" !( ( %x25 ) / b_nl_ch ) ANY )
+  b_var_assign_a = ( b_var_unit_a *( !( "=" / b_nl_ch ) ANY ) "=" *( b_var_unit_a ) )
+  b_var_a3 = ( ( %x25 ) 1*( !( ( %x25 ) / ":" / b_nl_ch ) ANY ) [ ( ":" [ ( b_var_num_tilde / b_var_assign_a ) ] ) ] ( %x25 ) )
+  b_var_b_name = ( 1*( !( "!" / ":" / b_nl_ch ) ANY ) )
+  b_var_unit_b = ( !( "!" / b_nl_ch / "^" ) ANY ) / ( "^" !( "!" / b_nl_ch ) ANY )
+  b_var_assign_b = ( b_var_unit_b *( !( "=" / b_nl_ch ) ANY ) "=" *( b_var_unit_b ) )
+  b_var_b = ( [ "^" ] "!" b_var_b_name [ ( ":" [ ( b_var_num_tilde / b_var_assign_b ) ] ) ] [ "^" ] "!" )
+  b_variable = ( b_var_a1 / b_var_a2 / b_var_a3 / b_var_b )
+  b_variable_tok = ( b_variable ) as b_variable
+
+  # ---- plain text / escape items (text and variable states) ----
+  b_text_escape_tok = ( b_text_escape_pat ) as b_escape
+  b_text_plain_tok = ( ( !( b_nl_ch ) ANY ) ) as b_text
+  b_text_plain_nobar_tok = ( ( !( b_nl_ch ) !( ( %x7C ) ) !( ( %x26 ) ) ANY ) ) as b_text
+  b_follow_text_cont = ( b_str_region / b_variable_tok / b_text_escape_tok / b_text_plain_nobar_tok )
+  b_text_item = ( b_str_region / b_variable_tok / b_text_escape_tok / b_text_plain_tok )
+  b_bar_pop = ( ( ( ( %x7C ) [ ( %x7C ) ] ) / ( ( %x26 ) [ ( %x26 ) ] ) ) as b_punct )
+
+  # ---- core token / stoken / rest of line ----
+  b_core_plain = ( !( b_ws_ch ) !( b_nl_ch ) !( %x22 ) !( b_punct_ch ) ANY )
+  b_core_unit = ( [ ( ( %x5E ) [ b_nl_ch ] ) ] b_core_plain )
+  b_core_tok_pat = ( 1*( b_core_unit ) )
+  b_core_c_plain = ( !( b_ws_ch ) !( b_nl_ch ) !( %x22 ) !( b_punct_ch ) !( ")" ) ANY )
+  b_core_c_unit = ( [ ( ( %x5E ) [ b_nl_ch ] ) ] b_core_c_plain )
+  b_core_c_tok_pat = ( 1*( b_core_c_unit ) )
+  b_stoken_mixed = ( b_string_pat / b_variable / b_core_tok_pat )
+  b_stoken_pat = ( ( 1*( b_punct_ch ) ) / ( 1*( b_stoken_mixed ) ) )
+  b_stoken_c_mixed = ( b_string_pat / b_variable / b_core_c_tok_pat )
+  b_stoken_c_pat = ( ( 1*( b_punct_ch ) ) / ( 1*( b_stoken_c_mixed ) ) )
+  b_rest_of_line = ( *( ( !( b_nl_ch ) !( "^" ) ANY ) / ( "^" ( ( b_nl_ch ANY ) / ANY ) ) ) )
+  b_rest_of_line_c = ( *( ( !( b_nl_ch ) !( "^" ) !( ")" ) ANY ) / ( "^" ( ( b_nl_ch !( ")" ) ANY ) / ( !( ")" ) ANY ) ) ) ) )
+  b_dotstar = ( *( b_dot ) )
+  b_number_pat = ( [ "-" ] ( ( "0" 1*( %x30-37 ) ) / ( %i"0x" 1*( b_hex ) ) / ( 1*( b_digit ) ) ) )
+  b_opword_pat = ( %i"equ" / %i"geq" / %i"gtr" / %i"leq" / %i"lss" / %i"neq" )
+
+  b_keyword_alt = ( ( %i"assoc" b_kwterm ) / ( %i"break" b_kwterm ) / ( %i"cd" b_kwterm ) / ( %i"chdir" b_kwterm ) / ( %i"cls" b_kwterm ) / ( %i"color" b_kwterm ) / ( %i"copy" b_kwterm ) / ( %i"date" b_kwterm ) / ( %i"del" b_kwterm ) / ( %i"dir" b_kwterm ) / ( %i"dpath" b_kwterm ) / ( %i"echo" b_kwterm ) / ( %i"endlocal" b_kwterm ) / ( %i"erase" b_kwterm ) / ( %i"exit" b_kwterm ) / ( %i"ftype" b_kwterm ) / ( %i"keys" b_kwterm ) / ( %i"md" b_kwterm ) / ( %i"mkdir" b_kwterm ) / ( %i"mklink" b_kwterm ) / ( %i"move" b_kwterm ) / ( %i"path" b_kwterm ) / ( %i"pause" b_kwterm ) / ( %i"popd" b_kwterm ) / ( %i"prompt" b_kwterm ) / ( %i"pushd" b_kwterm ) / ( %i"rd" b_kwterm ) / ( %i"ren" b_kwterm ) / ( %i"rename" b_kwterm ) / ( %i"rmdir" b_kwterm ) / ( %i"setlocal" b_kwterm ) / ( %i"shift" b_kwterm ) / ( %i"start" b_kwterm ) / ( %i"time" b_kwterm ) / ( %i"title" b_kwterm ) / ( %i"type" b_kwterm ) / ( %i"ver" b_kwterm ) / ( %i"verify" b_kwterm ) / ( %i"vol" b_kwterm ) )
+  b_keyword_tok = ( b_keyword_alt ) as b_keyword
+
+  # ---- using(text) / using(variable) emitters ----
+  b_stoken_text_unit = ( b_str_region / b_variable_tok / b_text_escape_tok / ( b_core_tok_pat ) as b_text )
+  b_stoken_text_emit = ( ( ( ( 1*( b_punct_ch ) ) as b_text / ( 1*( b_stoken_text_unit ) ) ) ) as b_rg_stt )
+  b_space_stoken_text_emit = ( *( b_space_esc_tok / b_space_txt_tok ) b_stoken_text_emit )
+  b_stoken_var_unit = ( b_str_region / b_variable_tok / b_text_escape_tok / ( b_core_tok_pat ) as b_variable )
+  b_stoken_var_emit = ( ( ( ( 1*( b_punct_ch ) ) as b_variable ) / ( 1*( b_stoken_var_unit ) ) ) as b_rg_stv )
+
+  # ---- arithmetic expression emitters ----
+  b_arith_plain_ch = ( !( "(" / ")" / "=" / "+" / "-" / "*" / "/" / "!" / "~" / "%" / "^" / %x22 / b_s_ws / %x1A / %x2C / %x3B / %x3D / b_punct_ch ) ANY )
+  b_arith_plain_tok = ( ( 1*( b_arith_plain_ch ) ) as b_variable )
+  b_arith_caret_a = ( ( %x5E ) ( ( b_nl_ch ( ( %x5E %x21 ) / ANY ) ) / ( ( %x5E %x21 ) / ANY ) ) )
+  b_arith_rule5_unit = ( b_str_region / b_variable_tok / ( b_arith_caret_a ) as b_escape / b_arith_plain_tok )
+  b_arith_rule5_emit = ( 1*( b_arith_rule5_unit ) )
+  b_num_oct_tok = ( ( "0" 1*( %x30-37 ) ) ) as b_num_oct
+  b_num_hex_tok = ( ( %i"0x" 1*( b_hex ) ) ) as b_num_hex
+  b_num_int_tok = ( ( 1*( b_digit ) ) ) as b_num_int
+  b_num_any_tok = ( b_num_oct_tok / b_num_hex_tok / b_num_int_tok )
+
+  b_set_val_plain = ( !( %x22 / b_nl_ch / b_punct_ch / "^" / "=" ) ANY )
+  b_set_val_cplain = ( !( %x22 / "=" ) ANY )
+  b_set_value_unit_emit = ( ( ( "^" [ b_nl_ch ] b_set_val_plain ) ) as b_escape / ( b_set_val_plain ) as b_variable / ( ( "^" [ b_nl_ch ] b_set_val_cplain ) ) as b_escape )
+  b_set_value_emit = ( *( b_set_value_unit_emit ) )
+
+  # ---- redirect state ----
+  b_redirect_d0 = ( [ ( b_behind_nlws ( b_digit ) as b_num_int_pre ) ] ( ( ">>&" / ">&" / "<&" ) ) as b_punct ( ( *( b_nlws_ch ) ) ) as b_text ( b_digit ) as b_num_int_post ) as b_rg_rd0
+  b_redirect_d1 = ( [ ( b_behind_nlws b_no_caret_nl ( b_digit ) as b_num_int_pre ) ] ( ( ">>" / ">" / "<" ) ) as b_punct ( *( b_space_esc_tok / b_space_txt_tok ) b_stoken_text_emit ) ) as b_rg_rd1
+
+  # ---- follow label-line emitters ----
+  b_label_head_opt = ( b_line_start [ b_non_colon ] *( b_ws_ch ) )
+  b_follow_label_line = ( ( ( b_label_head_opt ) as b_text_head ( ":" ) as b_punct ( ( *( b_ws_ch ) ) ) as b_text_gap ( b_label ) as b_label ( b_dotstar ) as b_comment ) as b_rg_fl )
+  b_follow_label_line_c = ( ( ( b_label_head_opt ) as b_text_head ( ":" ) as b_punct ( ( *( b_ws_ch ) ) ) as b_text_gap ( b_label_c ) as b_label ( b_dotstar ) as b_comment ) as b_rg_flc )
+
+  # ---- label / call state emitters ----
+  b_lbl_rest_plain = ( !( %x22 / ( %x25 ) / "^" / b_nl_ch / b_punct_ch ) ANY )
+  b_lbl_rest_caret = ( ( %x5E ) ( ( b_nl_ch ANY ) / ANY ) )
+  b_lbl_rest_unit = ( b_string_pat / b_variable / b_lbl_rest_caret / b_lbl_rest_plain )
+  b_lbl_rest_cmt = ( ( *( b_lbl_rest_unit ) ) as b_comment )
+  b_lbl_rest_c_plain = ( !( %x22 / ( %x25 ) / "^" / b_nl_ch / b_punct_ch / ")" ) ANY )
+  b_lbl_rest_c_caret = ( ( %x5E ) ( ( b_nl_ch !( ")" ) ANY ) / ( !( ")" ) ANY ) ) )
+  b_lbl_rest_c_unit = ( b_string_pat / b_variable / b_lbl_rest_c_caret / b_lbl_rest_c_plain )
+  b_lbl_rest_c_cmt = ( ( *( b_lbl_rest_c_unit ) ) as b_comment )
+  b_label_state_emit = ( ( [ ( b_label_nonempty ) as b_label ] b_lbl_rest_cmt ) as b_rg_ls )
+  b_label_state_c_emit = ( ( [ ( b_label_c_nonempty ) as b_label ] b_lbl_rest_c_cmt ) as b_rg_lsc )
+  b_call_state_emit = ( ( [ ( ":" ) as b_punct_call ] [ ( b_label_nonempty ) as b_label ] ) as b_rg_cs )
+  b_call_state_c_emit = ( ( [ ( ":" ) as b_punct_call ] [ ( b_label_c_nonempty ) as b_label ] ) as b_rg_csc )
+
+  # ---- numeric arithmetic group emitters ----
+  b_num_space_emit = ( ( [ ( "-" ) as b_operator ] b_num_any_tok b_tokterm *( b_space_esc_tok / b_space_txt_tok ) ) as b_rg_ns )
+  b_space_num_emit = ( ( *( b_space_esc_tok / b_space_txt_tok ) [ ( "-" ) as b_operator ] b_num_any_tok b_tokterm ) as b_rg_sn )
+  b_newlines_tok = ( ( 1*( b_nl_ch ) ) as b_text )
+  b_punct_rparen = ( ")" ) as b_punct
+  # ---- compound stoken / follow helpers ----
+  b_stoken_c_text_unit = ( b_str_region / b_variable_tok / b_text_escape_tok / ( b_core_c_tok_pat ) as b_text )
+  b_stoken_c_text_emit = ( ( ( ( 1*( b_punct_ch ) ) as b_text ) / ( 1*( b_stoken_c_text_unit ) ) ) as b_rg_sttc )
+  b_redirect_d1_c = ( [ ( b_behind_nlws b_no_caret_nl ( b_digit ) as b_num_int_pre ) ] ( ( ">>" / ">" / "<" ) ) as b_punct ( *( b_space_esc_tok / b_space_txt_tok ) b_stoken_c_text_emit ) ) as b_rg_rd1c
+  b_text_plain_nobar_c_tok = ( ( !( b_nl_ch ) !( ( %x7C ) ) !( ( %x26 ) ) !( ")" ) ANY ) ) as b_text
+  b_follow_text_cont_c = ( b_str_region / b_variable_tok / b_text_escape_tok / b_text_plain_nobar_c_tok )
+  b_follow_c_cont = ( b_follow_label_line_c / b_redirect_d0 / b_redirect_d1_c / b_follow_text_cont_c )
+  b_follow_compound_region = ( ( *( !( ")" ) b_follow_c_cont ) [ b_bar_pop ] ) as b_rg_follow_c )
+  # ---- follow region ----
+  b_follow_cont = ( b_follow_label_line / b_redirect_d0 / b_redirect_d1 / b_follow_text_cont )
+  b_follow_region = ( ( *( b_follow_cont ) [ b_bar_pop ] ) as b_rg_follow )
+  # ---- compound set value emitter ----
+  b_set_val_c_plain = ( !( %x22 / b_nl_ch / b_punct_ch / "^" / "=" / ")" ) ANY )
+  b_set_value_unit_emit_c = ( ( ( "^" [ b_nl_ch ] b_set_val_c_plain ) ) as b_escape / ( b_set_val_c_plain ) as b_variable / ( ( "^" [ b_nl_ch ] b_set_val_cplain ) ) as b_escape )
+  b_set_value_emit_c = ( *( b_set_value_unit_emit_c ) )
+  b_keyword_alt_c = ( ( %i"assoc" b_kwterm_c ) / ( %i"break" b_kwterm_c ) / ( %i"cd" b_kwterm_c ) / ( %i"chdir" b_kwterm_c ) / ( %i"cls" b_kwterm_c ) / ( %i"color" b_kwterm_c ) / ( %i"copy" b_kwterm_c ) / ( %i"date" b_kwterm_c ) / ( %i"del" b_kwterm_c ) / ( %i"dir" b_kwterm_c ) / ( %i"dpath" b_kwterm_c ) / ( %i"echo" b_kwterm_c ) / ( %i"endlocal" b_kwterm_c ) / ( %i"erase" b_kwterm_c ) / ( %i"exit" b_kwterm_c ) / ( %i"ftype" b_kwterm_c ) / ( %i"keys" b_kwterm_c ) / ( %i"md" b_kwterm_c ) / ( %i"mkdir" b_kwterm_c ) / ( %i"mklink" b_kwterm_c ) / ( %i"move" b_kwterm_c ) / ( %i"path" b_kwterm_c ) / ( %i"pause" b_kwterm_c ) / ( %i"popd" b_kwterm_c ) / ( %i"prompt" b_kwterm_c ) / ( %i"pushd" b_kwterm_c ) / ( %i"rd" b_kwterm_c ) / ( %i"ren" b_kwterm_c ) / ( %i"rename" b_kwterm_c ) / ( %i"rmdir" b_kwterm_c ) / ( %i"setlocal" b_kwterm_c ) / ( %i"shift" b_kwterm_c ) / ( %i"start" b_kwterm_c ) / ( %i"time" b_kwterm_c ) / ( %i"title" b_kwterm_c ) / ( %i"type" b_kwterm_c ) / ( %i"ver" b_kwterm_c ) / ( %i"verify" b_kwterm_c ) / ( %i"vol" b_kwterm_c ) )
+  b_keyword_tok_c = ( b_keyword_alt_c ) as b_keyword
+  b_for_kw_kw = ( %i"for" b_tokterm !( "^" ) )
+  b_for_kw_kwc = ( %i"for" ( &( ")" ) / b_tokterm ) !( "^" ) )
+  b_forf_kw_kwc = ( %i"/f" ( &( ")" ) / b_tokterm ) )
+  b_forl_kw_kwc = ( %i"/l" ( &( ")" ) / b_tokterm ) )
+  # ---- for state regions ----
+  b_for_rule0 = ( b_space_emit_plus ( %i"in" ) as b_keyword b_space_emit_plus ( "(" ) as b_punct )
+  b_for_region = ( ( ( b_for_rule0 ) / ( b_follow_cont b_for_region ) / ( &( b_nl_ch ) ) / ( b_bar_pop ) / ( !( ANY ) ) ) as b_rg_for )
+  b_for2_do = ( b_space_emit_plus ( ( %i"do" b_tokterm ) ) as b_keyword )
+  b_for2_region = ( ( ( b_punct_rparen b_for2_region ) / ( b_for2_do ) / ( b_newlines_tok b_for2_region ) / ( b_follow_cont b_for2_region ) / ( b_bar_pop ) / ( !( ANY ) ) ) as b_rg_for2 )
+  b_for_l_num = ( ( [ "-" ] 1*( b_digit ) ) as b_num_int )
+  b_for_l_region = ( ( ( b_for_l_num b_for_l_region ) / ( b_punct_rparen b_for_l_region ) / ( b_for2_do ) / ( b_newlines_tok b_for_l_region ) / ( b_follow_cont b_for_l_region ) / ( b_bar_pop ) / ( !( ANY ) ) ) as b_rg_for_l )
+  b_sq_unit_emit = ( ( ( ( %x25 %x25 ) ) as b_escape ) / b_variable_tok / ( ( !( %x27 ) ANY ) ) as b_str_sq )
+  b_sq_span_emit = ( ( ( %x27 ) as b_str_sq_open *( b_sq_unit_emit ) ( %x27 ) as b_str_sq_close ) as b_rg_sq )
+  b_bq_unit_emit = ( ( ( ( %x25 %x25 ) ) as b_escape ) / b_variable_tok / ( ( !( %x60 ) ANY ) ) as b_str_bq )
+  b_bq_span_emit = ( ( ( %x60 ) as b_str_bq_open *( b_bq_unit_emit ) ( %x60 ) as b_str_bq_close ) as b_rg_bq )
+  b_dq_span_emit = ( ( *( b_variable_tok / ( ( ( %x5E %x21 ) / ( %x25 %x25 ) ) ) as b_escape / ( ( !( %x22 ) !( b_nl_ch ) ANY ) ) as b_str_dq ) ( %x22 ) as b_str_dq_close ) as b_rg_dq )
+  b_forf_rule0 = ( ( %x22 ) as b_str_dq_open b_dq_span_emit ( ( *( b_nlws_ch ) ) ) as b_text ( ")" ) as b_punct )
+  b_forf_rule1 = ( ( %x22 ) as b_str_dq_open b_str_tail_region b_for2_region )
+  b_str_tail_region = ( ( *( b_str_item_var / b_str_item_esc / b_str_item_run / b_str_item_single ) [ ( %x22 ) as b_str_dq_close ] ) as b_rg_str_tail )
+  b_forf_rule2 = ( b_sq_span_emit ( ( *( b_nlws_ch ) ) ) as b_text ( ")" ) as b_punct )
+  b_forf_rule3 = ( b_bq_span_emit ( ( *( b_nlws_ch ) ) ) as b_text ( ")" ) as b_punct )
+  b_for_f_region = ( ( ( b_forf_rule0 b_for_f_region ) / b_forf_rule1 / ( b_forf_rule2 b_for_f_region ) / ( b_forf_rule3 b_for_f_region ) / ( b_punct_rparen b_for_f_region ) / ( b_for2_do ) / ( b_newlines_tok b_for_f_region ) / ( b_follow_cont b_for_f_region ) / ( b_bar_pop ) / ( !( ANY ) ) ) as b_rg_for_f )
+  # ---- if state regions ----
+  b_if_rule0 = ( ( ( %i"cmdextversion" / %i"errorlevel" ) ) as b_keyword b_tokterm b_space_emit_plus ( ( 1*( b_digit ) ) ) as b_num_int )
+  b_if_rule1 = ( ( %i"defined" ) as b_keyword b_tokterm b_space_emit_plus b_stoken_var_emit )
+  b_if_rule2 = ( ( %i"exist" ) as b_keyword b_tokterm b_space_emit_plus b_stoken_text_emit )
+  b_if_rule3 = ( b_num_space_emit ( b_opword_pat ) as b_operator_word b_space_num_emit )
+  b_if_rule4 = b_stoken_text_emit
+  b_if_region = ( ( ( b_if_rule0 ) / ( b_if_rule1 ) / ( b_if_rule2 ) / ( b_if_rule3 ) / ( b_if_rule4 b_if2_region ) / ( ( ( !( b_nl_ch ) ANY ) as b_invalid ) b_if_region ) ) as b_rg_if )
+  b_if2_g3 = ( ( *( b_space_esc_tok / b_space_txt_tok ) ) b_stoken_text_emit )
+  b_if2_rule0 = ( ( *( !( "==" ) b_space_esc_tok / !( "==" ) b_space_txt_tok ) ) ( ( %x3D %x3D ) ) as b_operator b_if2_g3 )
+  b_if2_rule1 = ( b_space_emit_plus ( b_opword_pat ) as b_operator_word b_if2_g3 )
+  b_if2_region = ( ( ( b_if2_rule0 ) / ( b_if2_rule1 ) / ( ( ( !( b_nl_ch ) ANY ) as b_invalid ) b_if2_region ) ) as b_rg_if2 )
+  b_qmark_region = ( ( *( b_space_esc_tok / b_space_txt_tok ) [ ( ( "(" ) as b_punct b_root_compound_region b_else_region ) ] ) as b_rg_qmark )
+  b_else_region = ( ( *( b_space_esc_tok / b_space_txt_tok ) [ ( ( %i"else" b_tokterm ) ) as b_keyword ] ) as b_rg_else )
+  # ---- arithmetic state regions ----
+  b_arith_oct = ( ( "0" 1*( %x30-37 ) ) ) as b_num_oct
+  b_arith_hex = ( ( %i"0x" 1*( b_hex ) ) ) as b_num_hex
+  b_arith_int = ( ( 1*( b_digit ) ) ) as b_num_int
+  b_arith_punct = ( ( 1*( "(" / ")" / "," ) ) ) as b_punct
+  b_arith_op = ( ( 1*( "=" / "+" / "-" / "*" / "/" / "!" / "~" / "%" / "^^" ) ) ) as b_operator
+  b_arith_rule5_emit_c = b_arith_rule5_emit
+  b_arith_zeros = ( &( ( %x00 / ( %x7C ) / ( %x26 ) ) ) )
+  b_arithmetic_region = ( ( ( b_arith_oct b_arithmetic_region ) / ( b_arith_hex b_arithmetic_region ) / ( b_arith_int b_arithmetic_region ) / ( b_arith_punct b_arithmetic_region ) / ( b_arith_op b_arithmetic_region ) / ( b_arith_rule5_emit b_arithmetic_region ) / ( b_arith_zeros ) / ( b_bar_pop ) / ( &( b_nl_ch ) ) / ( b_follow_cont b_arithmetic_region ) / ( !( ANY ) ) ) as b_rg_arith )
+  b_arithmetic_compound_region = ( ( ( &( ")" ) ) / ( b_arith_oct b_arithmetic_compound_region ) / ( b_arith_hex b_arithmetic_compound_region ) / ( b_arith_int b_arithmetic_compound_region ) / ( b_arith_punct b_arithmetic_compound_region ) / ( b_arith_op b_arithmetic_compound_region ) / ( b_arith_rule5_emit_c b_arithmetic_compound_region ) / ( b_arith_zeros ) / ( b_bar_pop ) / ( &( b_nl_ch ) ) / ( b_follow_cont b_arithmetic_compound_region ) / ( !( ANY ) ) ) as b_rg_arith_c )
+  # ---- root / compound regions ----
+  b_root_c_item = ( ( &( b_start_label ) b_follow_label_line_c b_follow_compound_region ) / b_space_emit_plus / b_redirect_d0 / b_redirect_d1_c / b_newlines_tok / ( ( "(" ) as b_punct b_root_compound_region ) / ( ( 1*( "@" ) ) ) as b_punct / ( b_keyword_tok_c b_follow_compound_region ) / ( ( ( %i"call" ) ) as b_kw_call b_space_emit ( ":" ) as b_punct b_call_state_c_emit ) / ( ( %i"call" b_kwterm_c ) ) as b_kw_call / ( ( b_for_kw_kwc ) as b_kw_for b_space_emit_plus ( b_forf_kw_kwc ) as b_kw_f b_for_region b_for_f_region ) / ( ( b_for_kw_kwc ) as b_kw_for b_space_emit_plus ( b_forl_kw_kwc ) as b_kw_l b_for_region b_for_l_region ) / ( ( b_for_kw_kwc ) as b_kw_for b_for_region b_for2_region ) / ( ( ( %i"goto" b_kwterm_c ) ) as b_kw_goto b_space_emit [ ( ":" ) as b_punct ] b_label_state_c_emit ) / ( ( ( %i"if" ( &( "(" ) / &( ")" ) / b_tokterm ) !( "^" ) ) ) as b_kw_if b_space_emit [ ( ( %i"/i" ( &( ")" ) / b_tokterm ) ) ) as b_kw_i ] b_space_emit [ ( ( %i"not" ( &( ")" ) / b_tokterm ) ) ) as b_kw_not ] b_space_emit b_if_region b_qmark_region ) / ( ( ( %i"rem" ( &( "(" ) / b_tokterm_c ) *( b_dot ) ) ) as b_comment b_follow_compound_region ) / ( ( ( %i"set" b_kwterm_c ) ) as b_kw_set b_set_space_emit ( %i"/a" ) as b_kw_a b_arithmetic_compound_region ) / ( ( ( %i"set" b_kwterm_c ) ) as b_kw_set b_set_space_emit [ ( %i"/p" ) as b_kw_p ] b_set_space_emit b_set_value_emit_c [ ( ( [ ( ( %x5E ) [ b_nl_ch ] ) ] "=" ) ) as b_punct ] b_follow_compound_region ) / ( &( !( ")" ) ANY ) b_follow_compound_region ) )
+  b_root_compound_region = ( ( *( !( ")" ) b_root_c_item ) [ b_punct_rparen ] ) as b_rg_root_c )
+  b_root_item = ( ( ( ")" ( &( "(" ) / b_tokterm ) b_rest_of_line ) ) as b_comment / ( &( b_start_label ) b_follow_label_line b_follow_region ) / b_space_emit_plus / b_redirect_d0 / b_redirect_d1 / b_newlines_tok / ( ( "(" ) as b_punct b_root_compound_region ) / ( ( 1*( "@" ) ) ) as b_punct / ( b_keyword_tok b_follow_region ) / ( ( ( %i"call" ) ) as b_kw_call b_space_emit ( ":" ) as b_punct b_call_state_emit ) / ( ( %i"call" b_kwterm ) ) as b_kw_call / ( ( b_for_kw_kw ) as b_kw_for b_space_emit_plus ( ( %i"/f" b_tokterm ) ) as b_kw_f b_for_region b_for_f_region ) / ( ( b_for_kw_kw ) as b_kw_for b_space_emit_plus ( ( %i"/l" b_tokterm ) ) as b_kw_l b_for_region b_for_l_region ) / ( ( b_for_kw_kw ) as b_kw_for b_for_region b_for2_region ) / ( ( ( %i"goto" b_kwterm ) ) as b_kw_goto b_space_emit [ ( ":" ) as b_punct ] b_label_state_emit ) / ( ( ( %i"if" ( &( "(" ) / b_tokterm ) !( "^" ) ) ) as b_kw_if b_space_emit [ ( ( %i"/i" b_tokterm ) ) as b_kw_i ] b_space_emit [ ( ( %i"not" b_tokterm ) ) as b_kw_not ] b_space_emit b_if_region b_qmark_region ) / ( ( ( %i"rem" ( &( "(" ) / b_tokterm ) *( b_dot ) ) ) as b_comment b_follow_region ) / ( ( ( %i"set" b_kwterm ) ) as b_kw_set b_set_space_emit ( %i"/a" ) as b_kw_a b_arithmetic_region ) / ( ( ( %i"set" b_kwterm ) ) as b_kw_set b_set_space_emit [ ( %i"/p" ) as b_kw_p ] b_set_space_emit b_set_value_emit [ ( ( [ ( ( %x5E ) [ b_nl_ch ] ) ] "=" ) ) as b_punct ] b_follow_region ) / ( &( ANY ) b_follow_region ) )
+  glue b_s_ws b_ws_ch b_nl_ch b_punct_ch b_nlws_ch b_ws_nonl b_digit b_hex b_word_ch b_az b_dot b_non_colon b_line_start b_zero b_behind_nlws b_no_caret_nl b_kwterm_pat b_kwterm b_kwterm_c b_tokterm_pat b_tokterm b_tokterm_c b_start_label b_caret_body b_text_escape_pat b_label_plain b_label_esc b_label_unit b_label b_label_nonempty b_label_c_plain b_label_c_esc b_label_c_unit b_label_c b_label_c_nonempty b_space_unit b_space_esc_tok b_space_txt_tok b_space_emit b_space_emit_plus b_set_space_esc_tok b_set_space_txt_tok b_set_space_emit b_string_pat b_str_dq_open_tok b_str_dq_close_tok b_str_item_var b_str_item_esc b_str_item_run b_str_item_single b_str_region b_var_a1 b_var_a2 b_var_num_tilde b_var_unit_a b_var_assign_a b_var_a3 b_var_b_name b_var_unit_b b_var_assign_b b_var_b b_variable b_variable_tok b_text_escape_tok b_text_plain_tok b_text_plain_nobar_tok b_follow_text_cont b_text_item b_bar_pop b_core_plain b_core_unit b_core_tok_pat b_core_c_plain b_core_c_unit b_core_c_tok_pat b_stoken_mixed b_stoken_pat b_stoken_c_mixed b_stoken_c_pat b_rest_of_line b_rest_of_line_c b_dotstar b_number_pat b_opword_pat b_keyword_alt b_keyword_tok b_stoken_text_unit b_stoken_text_emit b_space_stoken_text_emit b_stoken_var_unit b_stoken_var_emit b_arith_plain_ch b_arith_plain_tok b_arith_caret_a b_arith_rule5_unit b_arith_rule5_emit b_num_oct_tok b_num_hex_tok b_num_int_tok b_num_any_tok b_set_val_plain b_set_val_cplain b_set_value_unit_emit b_set_value_emit b_redirect_d0 b_redirect_d1 b_label_head_opt b_follow_label_line b_follow_label_line_c b_lbl_rest_plain b_lbl_rest_caret b_lbl_rest_unit b_lbl_rest_cmt b_lbl_rest_c_plain b_lbl_rest_c_caret b_lbl_rest_c_unit b_lbl_rest_c_cmt b_label_state_emit b_label_state_c_emit b_call_state_emit b_call_state_c_emit b_num_space_emit b_space_num_emit b_newlines_tok b_punct_rparen b_stoken_c_text_unit b_stoken_c_text_emit b_redirect_d1_c b_text_plain_nobar_c_tok b_follow_text_cont_c b_follow_c_cont b_follow_compound_region b_follow_cont b_follow_region b_set_val_c_plain b_set_value_unit_emit_c b_set_value_emit_c b_keyword_alt_c b_keyword_tok_c b_for_kw_kw b_for_kw_kwc b_forf_kw_kwc b_forl_kw_kwc b_for_rule0 b_for_region b_for2_do b_for2_region b_for_l_num b_for_l_region b_sq_unit_emit b_sq_span_emit b_bq_unit_emit b_bq_span_emit b_dq_span_emit b_forf_rule0 b_forf_rule1 b_str_tail_region b_forf_rule2 b_forf_rule3 b_for_f_region b_if_rule0 b_if_rule1 b_if_rule2 b_if_rule3 b_if_rule4 b_if_region b_if2_g3 b_if2_rule0 b_if2_rule1 b_if2_region b_qmark_region b_else_region b_arith_oct b_arith_hex b_arith_int b_arith_punct b_arith_op b_arith_rule5_emit_c b_arith_zeros b_arithmetic_region b_arithmetic_compound_region b_root_c_item b_root_compound_region b_root_item document
+  document = ( *( b_root_item ) )
+  entry main: document
+  test main {
+    accept ""
+    accept "@echo off\nset x=1\n"
+    accept "if exist file.txt echo yes\n"
+    accept "for %%%%i in (*.txt) do echo %%%%i\n"
+  }
+}

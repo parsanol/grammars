@@ -1,0 +1,88 @@
+# RSL grammar for Semalume.
+# Port of Pygments 2.20.0 RslLexer (pygments/lexers/dsls.py).
+#
+# Python's \b is a Unicode word boundary (%p{L}/%p{N}/"_").  The keyword
+# rule's leading \b and the \b[A-Z]\w*\b type rule are reproduced with a
+# two-value PARG state (rsl_ctx) recording whether the previously consumed
+# character is a word character.  The Keyword.Declaration and
+# Keyword.Constant rules are unreachable upstream (shadowed by the keyword
+# alternation) and are not modeled.
+
+grammar Rsl version "1.0.0" edition 2 {
+  state rsl_ctx: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  hspace = ( %x20 / %x09 )
+
+  # ---- comments ----
+  rsl_comment_line = ( "--" *( !( %x0A ) ANY ) %x0A ) as rsl_comment_line set rsl_ctx = "N"
+  rsl_comment_angle = ( "<:" *( !( ":>" ) ANY ) ":>" ) as rsl_comment_block set rsl_ctx = "N"
+  rsl_comment_brace = ( "{!" *( !( "!}" ) ANY ) "!}" ) as rsl_comment_block set rsl_ctx = "N"
+  rsl_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as rsl_comment_block set rsl_ctx = "N"
+
+  # ---- keyword rule: letter-starting keywords, leading \b via state ----
+  rsl_kw_letter = ( ( "transition_system" !( word ) ) / ( "devt_relation" !( word ) ) / ( "ltl_assertion" !( word ) ) / ( "initialise" !( word ) ) / ( "test_case" !( word ) ) / ( "variable" !( word ) ) / ( "channel" !( word ) ) / ( "always" !( word ) ) / ( "exists" !( word ) ) / ( "extend" !( word ) ) / ( "object" !( word ) ) / ( "scheme" !( word ) ) / ( "theory" !( word ) ) / ( "axiom" !( word ) ) / ( "chaos" !( word ) ) / ( "class" !( word ) ) / ( "elems" !( word ) ) / ( "false" !( word ) ) / ( "inter" !( word ) ) / ( "local" !( word ) ) / ( "union" !( word ) ) / ( "until" !( word ) ) / ( "value" !( word ) ) / ( "while" !( word ) ) / ( "write" !( word ) ) / ( "Bool" !( word ) ) / ( "Char" !( word ) ) / ( "Real" !( word ) ) / ( "Text" !( word ) ) / ( "Unit" !( word ) ) / ( "card" !( word ) ) / ( "case" !( word ) ) / ( "else" !( word ) ) / ( "elif" !( word ) ) / ( "hide" !( word ) ) / ( "inds" !( word ) ) / ( "isin" !( word ) ) / ( "post" !( word ) ) / ( "read" !( word ) ) / ( "real" !( word ) ) / ( "skip" !( word ) ) / ( "stop" !( word ) ) / ( "swap" !( word ) ) / ( "then" !( word ) ) / ( "true" !( word ) ) / ( "type" !( word ) ) / ( "with" !( word ) ) / ( "Int" !( word ) ) / ( "Nat" !( word ) ) / ( "abs" !( word ) ) / ( "all" !( word ) ) / ( "any" !( word ) ) / ( "dom" !( word ) ) / ( "end" !( word ) ) / ( "for" !( word ) ) / ( "int" !( word ) ) / ( "len" !( word ) ) / ( "let" !( word ) ) / ( "out" !( word ) ) / ( "pre" !( word ) ) / ( "rng" !( word ) ) / ( "use" !( word ) ) / ( "as" !( word ) ) / ( "hd" !( word ) ) / ( "if" !( word ) ) / ( "in" !( word ) ) / ( "is" !( word ) ) / ( "of" !( word ) ) / ( "tl" !( word ) ) ) as rsl_keyword set rsl_ctx = "B"
+
+  # ---- keyword rule: symbol-starting keywords (leading \b needs a word char before) ----
+  rsl_kw_symbol = ( ( ( "-inflist" !( word ) ) / ( "-infset" !( word ) ) / ( "~isin" !( word ) ) / ( "-list" !( word ) ) / ( "-set" !( word ) ) ) ) as rsl_keyword set rsl_ctx = "B"
+
+  # ---- rule 6: ^([ \t]*)([\w]+)([ \t]*)(:[^:]) ----
+  rsl_bol = ( !< ANY / &< %x0A )
+  rsl_def_ws1 = ( *( hspace ) ) as rsl_def_ws1
+  rsl_def_name = ( 1*( word ) ) as rsl_def_name
+  rsl_def_ws3 = ( *( hspace ) ) as rsl_def_ws3
+  # group 4 (:[^:]) split by whether its final character is a word character
+  rsl_def_tail_w = ( ":" ( word ) ) as rsl_def_tail_w
+  rsl_def_tail_n = ( ":" !( ":" ) !( word ) ANY ) as rsl_def_tail_n
+  rsl_def_w = rsl_bol rsl_def_ws1 rsl_def_name rsl_def_ws3 rsl_def_tail_w set rsl_ctx = "B"
+  rsl_def_n = rsl_bol rsl_def_ws1 rsl_def_name rsl_def_ws3 rsl_def_tail_n set rsl_ctx = "N"
+
+  # ---- rule 7: (^[ \t]*)([\w]+)([ \t]*)(\([\w\s,]*\))([ \t]*)(is|as) ----
+  rsl_sig_ws1 = ( *( hspace ) ) as rsl_sig_ws1
+  rsl_sig_name = ( 1*( word ) ) as rsl_sig_name
+  rsl_sig_ws3 = ( *( hspace ) ) as rsl_sig_ws3
+  rsl_sig_params = ( "(" *( word / ws / "," ) ")" ) as rsl_sig_params
+  rsl_sig_ws5 = ( *( hspace ) ) as rsl_sig_ws5
+  rsl_sig_kw = ( "is" / "as" ) as rsl_sig_kw
+  rsl_sig = rsl_bol rsl_sig_ws1 rsl_sig_name rsl_sig_ws3 rsl_sig_params rsl_sig_ws5 rsl_sig_kw set rsl_ctx = "B"
+
+  # ---- rule 8: \b[A-Z]\w*\b -> Keyword.Type (allowed only when ctx = N) ----
+  rsl_type = ( ( %x41-5A ) *( word ) ) as rsl_type set rsl_ctx = "B"
+
+  # ---- rule 10: greedy ".*" (DOTALL) ----
+  rsl_str_plain = ( !( %x22 ) ANY )
+  rsl_str_inner_quote = ( %x22 &( *( !( %x22 ) ANY ) %x22 ) )
+  rsl_string = ( %x22 *( rsl_str_plain / rsl_str_inner_quote ) %x22 ) as rsl_string set rsl_ctx = "N"
+
+  # ---- rule 11: '.' char literal ----
+  rsl_char = ( %x27 ANY %x27 ) as rsl_char set rsl_ctx = "N"
+
+  # ---- rule 12: operators (source alternation order preserved) ----
+  rsl_operator = ( "><" / "->" / "-m->" / "/\\" / "<=" / "<<=" / "<." / "||" / "|^|" / "-~->" / "-~m->" / "\\/" / ">=" / ">>" / ".>" / "++" / "-\\" / "<->" / "=>" / ":-" / "~=" / "**" / "<<" / ">>=" / "+>" / "!!" / "|=|" / "#" ) as rsl_operator set rsl_ctx = "N"
+
+  # ---- rules 13-15: numbers ----
+  rsl_float = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] [ ( "f" / "d" ) ] ) as rsl_float set rsl_ctx = "B"
+  rsl_hex = ( "0x" 1*( %x30-39 / %x61-66 ) ) as rsl_hex set rsl_ctx = "B"
+  rsl_integer = ( 1*( digit ) ) as rsl_integer set rsl_ctx = "B"
+
+  # ---- rule 16/17: whitespace and the '.' Text fallback ----
+  rsl_ws = ( 1*( ws ) ) as rsl_ws set rsl_ctx = "N"
+  rsl_text_w = ( word ) as rsl_text set rsl_ctx = "B"
+  rsl_text_n = ( !( word ) ANY ) as rsl_text set rsl_ctx = "N"
+
+  rsl_root_normal = rsl_kw_letter / rsl_comment_line / rsl_comment_angle / rsl_comment_brace / rsl_comment_block / rsl_def_w / rsl_def_n / rsl_sig / rsl_type / rsl_string / rsl_char / rsl_operator / rsl_float / rsl_hex / rsl_integer / rsl_ws / rsl_text_w / rsl_text_n
+  rsl_root_after = rsl_kw_symbol / rsl_comment_line / rsl_comment_angle / rsl_comment_brace / rsl_comment_block / rsl_def_w / rsl_def_n / rsl_sig / rsl_string / rsl_char / rsl_operator / rsl_float / rsl_hex / rsl_integer / rsl_ws / rsl_text_w / rsl_text_n
+  rsl_dispatch = switch rsl_ctx {
+    "B" -> rsl_root_after
+    _ -> rsl_root_normal
+  }
+  document = ( set rsl_ctx = "N" ) *( rsl_dispatch )
+
+  entry main: document
+  test main {
+    accept "scheme Foo = class type\ntheorem t: true end\n"
+    accept "x := 1.5e10f + 0x1f - 42\n"
+    accept ""
+  }
+}

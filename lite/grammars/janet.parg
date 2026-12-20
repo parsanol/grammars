@@ -1,0 +1,210 @@
+# Janet programming language grammar for Semalume.
+# Port of Rouge::Lexers::Janet (Rouge 5.1.0).
+#
+# Rouge's Janet lexer is a small state machine (root, string, function,
+# quote, quasiquote). States are modeled as recursive regions; the
+# function state's absorbing goto-root transition consumes the root
+# remainder, matching Rouge's stack semantics. The heredoc delimiter run is
+# captured in a PARG state slot and matched verbatim on the closer (Ruby's \1).
+grammar Janet version "1.0.0" edition 2 {
+  state j_heredoc_ticks: string
+
+  # ---- character classes ----
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ws_char = ( %x20 / %x09 / %x0A / %x0D / %x0B / %x0C )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  sym_word = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  sym_punct = ( "_" / "!" / "$" / "%" / "^" / "&" / "*" / "+" / "=" / "~" / "<" / ">" / "." / "?" / "/" / "-" )
+  sym_start = ( %p{L} / %p{Nl} / sym_punct )
+  sym_cont = ( sym_word / sym_punct / ":" )
+  symbol_core = ( sym_start *( sym_cont ) )
+  sign = ( "+" / "-" )
+  ascii_word = ( digit / %x41-5A / "_" / %x61-7A )
+  ws_run = ( 1*( ws_char ) )
+
+  # ---- root leaf tokens ----
+  j_comment = ( "#" *( !%x0A ANY ) ) as j_comment
+  j_spacing = ( 1*( ws_char ) ) as j_spacing
+  j_constant = ( ( "true" / "false" / "nil" ) !( boundary_char ) ) as j_constant
+  j_quote_symbol_op = ( "'" / "~" ) as j_quote_symbol_op
+  j_quote_symbol_name = ( symbol_core ) as j_quote_symbol_name
+  j_quote_symbol = j_quote_symbol_op j_quote_symbol_name
+  j_apos_symbol_op = ( "'" ) as j_apos_symbol_op
+  j_apos_symbol_name = ( symbol_core ) as j_apos_symbol_name
+  j_apos_symbol = j_apos_symbol_op j_apos_symbol_name
+  j_colon_kw = ( ":" *( sym_cont ) ) as j_colon_kw
+
+  # radix-specified numbers
+  j_radix_num = ( [ sign ] 1*( digit ) "r" 1*( ascii_word / "." ) [ ( "&" [ sign ] 1*( ascii_word ) ) ] ) as j_radix_num
+
+  # hex numbers
+  j_hex_num_a = ( [ sign ] "0x" hex_digit *( hex_digit / "_" ) [ ( "." hex_digit *( hex_digit / "_" ) ) ] ) as j_hex_num_a
+  j_hex_num_b = ( [ sign ] "0x" "." hex_digit *( hex_digit / "_" ) ) as j_hex_num_b
+
+  # decimal numbers (Janet treats all decimals as floats)
+  j_float_num_a = ( [ sign ] digit *( digit / "_" ) [ ( "." digit *( digit / "_" ) ) ] [ ( ( "e" / "E" ) [ sign ] 1*( digit ) ) ] ) as j_float_num_a
+  j_float_num_b = ( [ sign ] "." digit *( digit / "_" ) [ ( ( "e" / "E" ) [ sign ] 1*( digit ) ) ] ) as j_float_num_b
+
+  # ---- string state ----
+  j_string_open = ( [ "@" ] %x22 ) as j_string_open
+  j_string_close = ( %x22 ) as j_string_close
+  j_string_text = ( 1*( !( %x22 / %x5C ) ANY ) ) as j_string_text
+  j_string_escape_specific = ( "\\" ( ( "u" hex_digit hex_digit hex_digit hex_digit ) / ( "U" hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit ) ) ) as j_string_escape_specific
+  j_string_escape_generic = ( "\\" !( %x0A ) ANY ) as j_string_escape_generic
+  j_string_error = ( "\\" ) as j_string_error
+  j_string_region = j_string_open *( j_string_escape_specific / j_string_escape_generic / j_string_error / j_string_text ) [ j_string_close ]
+
+  # ---- heredoc (backtick run held in a state slot; arbitrary length) ----
+  j_heredoc_ticks = ( set j_heredoc_ticks = ( 1*( "`" ) ) )
+  j_heredoc_close = state j_heredoc_ticks
+  # Rouge's heredoc regex `@?(`+).*?\1` backtracks the opener run on malformed
+  # input (shortening the opener until a matching closer exists). The state-slot
+  # branch covers the greedy full-run match for arbitrary lengths; the enumerated
+  # j_heredoc_bt_K fallbacks (K=64..1, longest first) reproduce the regex backtracking
+  # for opener runs up to 64 backticks.
+  j_heredoc_bt_64 = ( [ "@" ] "````````````````````````````````````````````````````````````````" *( !( "````````````````````````````````````````````````````````````````" ) ANY ) "````````````````````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_63 = ( [ "@" ] "```````````````````````````````````````````````````````````````" *( !( "```````````````````````````````````````````````````````````````" ) ANY ) "```````````````````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_62 = ( [ "@" ] "``````````````````````````````````````````````````````````````" *( !( "``````````````````````````````````````````````````````````````" ) ANY ) "``````````````````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_61 = ( [ "@" ] "`````````````````````````````````````````````````````````````" *( !( "`````````````````````````````````````````````````````````````" ) ANY ) "`````````````````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_60 = ( [ "@" ] "````````````````````````````````````````````````````````````" *( !( "````````````````````````````````````````````````````````````" ) ANY ) "````````````````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_59 = ( [ "@" ] "```````````````````````````````````````````````````````````" *( !( "```````````````````````````````````````````````````````````" ) ANY ) "```````````````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_58 = ( [ "@" ] "``````````````````````````````````````````````````````````" *( !( "``````````````````````````````````````````````````````````" ) ANY ) "``````````````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_57 = ( [ "@" ] "`````````````````````````````````````````````````````````" *( !( "`````````````````````````````````````````````````````````" ) ANY ) "`````````````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_56 = ( [ "@" ] "````````````````````````````````````````````````````````" *( !( "````````````````````````````````````````````````````````" ) ANY ) "````````````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_55 = ( [ "@" ] "```````````````````````````````````````````````````````" *( !( "```````````````````````````````````````````````````````" ) ANY ) "```````````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_54 = ( [ "@" ] "``````````````````````````````````````````````````````" *( !( "``````````````````````````````````````````````````````" ) ANY ) "``````````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_53 = ( [ "@" ] "`````````````````````````````````````````````````````" *( !( "`````````````````````````````````````````````````````" ) ANY ) "`````````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_52 = ( [ "@" ] "````````````````````````````````````````````````````" *( !( "````````````````````````````````````````````````````" ) ANY ) "````````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_51 = ( [ "@" ] "```````````````````````````````````````````````````" *( !( "```````````````````````````````````````````````````" ) ANY ) "```````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_50 = ( [ "@" ] "``````````````````````````````````````````````````" *( !( "``````````````````````````````````````````````````" ) ANY ) "``````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_49 = ( [ "@" ] "`````````````````````````````````````````````````" *( !( "`````````````````````````````````````````````````" ) ANY ) "`````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_48 = ( [ "@" ] "````````````````````````````````````````````````" *( !( "````````````````````````````````````````````````" ) ANY ) "````````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_47 = ( [ "@" ] "```````````````````````````````````````````````" *( !( "```````````````````````````````````````````````" ) ANY ) "```````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_46 = ( [ "@" ] "``````````````````````````````````````````````" *( !( "``````````````````````````````````````````````" ) ANY ) "``````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_45 = ( [ "@" ] "`````````````````````````````````````````````" *( !( "`````````````````````````````````````````````" ) ANY ) "`````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_44 = ( [ "@" ] "````````````````````````````````````````````" *( !( "````````````````````````````````````````````" ) ANY ) "````````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_43 = ( [ "@" ] "```````````````````````````````````````````" *( !( "```````````````````````````````````````````" ) ANY ) "```````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_42 = ( [ "@" ] "``````````````````````````````````````````" *( !( "``````````````````````````````````````````" ) ANY ) "``````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_41 = ( [ "@" ] "`````````````````````````````````````````" *( !( "`````````````````````````````````````````" ) ANY ) "`````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_40 = ( [ "@" ] "````````````````````````````````````````" *( !( "````````````````````````````````````````" ) ANY ) "````````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_39 = ( [ "@" ] "```````````````````````````````````````" *( !( "```````````````````````````````````````" ) ANY ) "```````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_38 = ( [ "@" ] "``````````````````````````````````````" *( !( "``````````````````````````````````````" ) ANY ) "``````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_37 = ( [ "@" ] "`````````````````````````````````````" *( !( "`````````````````````````````````````" ) ANY ) "`````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_36 = ( [ "@" ] "````````````````````````````````````" *( !( "````````````````````````````````````" ) ANY ) "````````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_35 = ( [ "@" ] "```````````````````````````````````" *( !( "```````````````````````````````````" ) ANY ) "```````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_34 = ( [ "@" ] "``````````````````````````````````" *( !( "``````````````````````````````````" ) ANY ) "``````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_33 = ( [ "@" ] "`````````````````````````````````" *( !( "`````````````````````````````````" ) ANY ) "`````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_32 = ( [ "@" ] "````````````````````````````````" *( !( "````````````````````````````````" ) ANY ) "````````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_31 = ( [ "@" ] "```````````````````````````````" *( !( "```````````````````````````````" ) ANY ) "```````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_30 = ( [ "@" ] "``````````````````````````````" *( !( "``````````````````````````````" ) ANY ) "``````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_29 = ( [ "@" ] "`````````````````````````````" *( !( "`````````````````````````````" ) ANY ) "`````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_28 = ( [ "@" ] "````````````````````````````" *( !( "````````````````````````````" ) ANY ) "````````````````````````````" ) as j_heredoc
+  j_heredoc_bt_27 = ( [ "@" ] "```````````````````````````" *( !( "```````````````````````````" ) ANY ) "```````````````````````````" ) as j_heredoc
+  j_heredoc_bt_26 = ( [ "@" ] "``````````````````````````" *( !( "``````````````````````````" ) ANY ) "``````````````````````````" ) as j_heredoc
+  j_heredoc_bt_25 = ( [ "@" ] "`````````````````````````" *( !( "`````````````````````````" ) ANY ) "`````````````````````````" ) as j_heredoc
+  j_heredoc_bt_24 = ( [ "@" ] "````````````````````````" *( !( "````````````````````````" ) ANY ) "````````````````````````" ) as j_heredoc
+  j_heredoc_bt_23 = ( [ "@" ] "```````````````````````" *( !( "```````````````````````" ) ANY ) "```````````````````````" ) as j_heredoc
+  j_heredoc_bt_22 = ( [ "@" ] "``````````````````````" *( !( "``````````````````````" ) ANY ) "``````````````````````" ) as j_heredoc
+  j_heredoc_bt_21 = ( [ "@" ] "`````````````````````" *( !( "`````````````````````" ) ANY ) "`````````````````````" ) as j_heredoc
+  j_heredoc_bt_20 = ( [ "@" ] "````````````````````" *( !( "````````````````````" ) ANY ) "````````````````````" ) as j_heredoc
+  j_heredoc_bt_19 = ( [ "@" ] "```````````````````" *( !( "```````````````````" ) ANY ) "```````````````````" ) as j_heredoc
+  j_heredoc_bt_18 = ( [ "@" ] "``````````````````" *( !( "``````````````````" ) ANY ) "``````````````````" ) as j_heredoc
+  j_heredoc_bt_17 = ( [ "@" ] "`````````````````" *( !( "`````````````````" ) ANY ) "`````````````````" ) as j_heredoc
+  j_heredoc_bt_16 = ( [ "@" ] "````````````````" *( !( "````````````````" ) ANY ) "````````````````" ) as j_heredoc
+  j_heredoc_bt_15 = ( [ "@" ] "```````````````" *( !( "```````````````" ) ANY ) "```````````````" ) as j_heredoc
+  j_heredoc_bt_14 = ( [ "@" ] "``````````````" *( !( "``````````````" ) ANY ) "``````````````" ) as j_heredoc
+  j_heredoc_bt_13 = ( [ "@" ] "`````````````" *( !( "`````````````" ) ANY ) "`````````````" ) as j_heredoc
+  j_heredoc_bt_12 = ( [ "@" ] "````````````" *( !( "````````````" ) ANY ) "````````````" ) as j_heredoc
+  j_heredoc_bt_11 = ( [ "@" ] "```````````" *( !( "```````````" ) ANY ) "```````````" ) as j_heredoc
+  j_heredoc_bt_10 = ( [ "@" ] "``````````" *( !( "``````````" ) ANY ) "``````````" ) as j_heredoc
+  j_heredoc_bt_9 = ( [ "@" ] "`````````" *( !( "`````````" ) ANY ) "`````````" ) as j_heredoc
+  j_heredoc_bt_8 = ( [ "@" ] "````````" *( !( "````````" ) ANY ) "````````" ) as j_heredoc
+  j_heredoc_bt_7 = ( [ "@" ] "```````" *( !( "```````" ) ANY ) "```````" ) as j_heredoc
+  j_heredoc_bt_6 = ( [ "@" ] "``````" *( !( "``````" ) ANY ) "``````" ) as j_heredoc
+  j_heredoc_bt_5 = ( [ "@" ] "`````" *( !( "`````" ) ANY ) "`````" ) as j_heredoc
+  j_heredoc_bt_4 = ( [ "@" ] "````" *( !( "````" ) ANY ) "````" ) as j_heredoc
+  j_heredoc_bt_3 = ( [ "@" ] "```" *( !( "```" ) ANY ) "```" ) as j_heredoc
+  j_heredoc_bt_2 = ( [ "@" ] "``" *( !( "``" ) ANY ) "``" ) as j_heredoc
+  j_heredoc_bt_1 = ( [ "@" ] "`" *( !( "`" ) ANY ) "`" ) as j_heredoc
+  j_heredoc = ( ( [ "@" ] j_heredoc_ticks *( !( j_heredoc_close ) ANY ) j_heredoc_close ) as j_heredoc ) / j_heredoc_bt_64 / j_heredoc_bt_63 / j_heredoc_bt_62 / j_heredoc_bt_61 / j_heredoc_bt_60 / j_heredoc_bt_59 / j_heredoc_bt_58 / j_heredoc_bt_57 / j_heredoc_bt_56 / j_heredoc_bt_55 / j_heredoc_bt_54 / j_heredoc_bt_53 / j_heredoc_bt_52 / j_heredoc_bt_51 / j_heredoc_bt_50 / j_heredoc_bt_49 / j_heredoc_bt_48 / j_heredoc_bt_47 / j_heredoc_bt_46 / j_heredoc_bt_45 / j_heredoc_bt_44 / j_heredoc_bt_43 / j_heredoc_bt_42 / j_heredoc_bt_41 / j_heredoc_bt_40 / j_heredoc_bt_39 / j_heredoc_bt_38 / j_heredoc_bt_37 / j_heredoc_bt_36 / j_heredoc_bt_35 / j_heredoc_bt_34 / j_heredoc_bt_33 / j_heredoc_bt_32 / j_heredoc_bt_31 / j_heredoc_bt_30 / j_heredoc_bt_29 / j_heredoc_bt_28 / j_heredoc_bt_27 / j_heredoc_bt_26 / j_heredoc_bt_25 / j_heredoc_bt_24 / j_heredoc_bt_23 / j_heredoc_bt_22 / j_heredoc_bt_21 / j_heredoc_bt_20 / j_heredoc_bt_19 / j_heredoc_bt_18 / j_heredoc_bt_17 / j_heredoc_bt_16 / j_heredoc_bt_15 / j_heredoc_bt_14 / j_heredoc_bt_13 / j_heredoc_bt_12 / j_heredoc_bt_11 / j_heredoc_bt_10 / j_heredoc_bt_9 / j_heredoc_bt_8 / j_heredoc_bt_7 / j_heredoc_bt_6 / j_heredoc_bt_5 / j_heredoc_bt_4 / j_heredoc_bt_3 / j_heredoc_bt_2 / j_heredoc_bt_1
+
+  # ---- punctuation / macro operators ----
+  j_paren_open = ( "(" ) as j_paren_open
+  j_quote_macro_op = ( "'" ) as j_quote_macro_op
+  j_quote_macro_punct = ( [ "@" ] ( "(" / "[" / "{" ) ) as j_quote_macro_punct
+  j_quasi_macro_op = ( "~" ) as j_quasi_macro_op
+  j_quasi_macro_punct = ( [ "@" ] ( "(" / "[" / "{" ) ) as j_quasi_macro_punct
+  j_operator_char = ( "#" / "~" / "," / "'" / ";" / "|" ) as j_operator_char
+  j_punct_root = ( [ "@" ] ( "(" / ")" / "{" / "}" / "[" / "]" ) ) as j_punct_root
+  j_punct_at = ( "@" ( "(" / ")" / "{" / "}" / "[" / "]" ) ) as j_punct_at
+  j_punct_brace_square = ( "[" / "]" / "{" / "}" ) as j_punct_brace_square
+  j_symbol_name = ( symbol_core ) as j_symbol_name
+
+  # ---- shared region leaves ----
+  bracket_open_punct = ( "(" / "[" / "{" ) as bracket_open_punct
+  bracket_close_punct = ( ")" / "]" / "}" ) as bracket_close_punct
+  symbol_escape = ( symbol_core ) as symbol_escape
+
+  # ---- quote state ----
+  quote_open_item = bracket_open_punct quote_region
+  quote_macro_region = j_quote_macro_op j_quote_macro_punct quote_region
+  quasi_macro_region = j_quasi_macro_op j_quasi_macro_punct quasiquote_region
+  quote_stay_item = quote_open_item / symbol_escape / j_comment / j_spacing / j_quote_symbol / j_colon_kw / j_radix_num / j_hex_num_a / j_hex_num_b / j_float_num_a / j_float_num_b / j_string_region / j_heredoc / quote_macro_region / quasi_macro_region / j_operator_char / j_punct_at / quote_error
+  quote_error = ( !( ")" / "]" / "}" ) ANY ) as quote_error
+  quote_region = *( quote_stay_item ) [ bracket_close_punct ]
+
+  # ---- quasiquote state ----
+  qq_comma_op = ( "," ) as qq_comma_op
+  qq_open_paren = ( "(" ) as qq_open_paren
+  qq_open_paren_b = ( "(" ) as qq_open_paren_b
+  qq_unquote_kw = ( "unquote" ) as qq_unquote_kw
+  qq_ws_lead = ( 1*( ws_char ) ) as qq_ws_lead
+  qq_ws_trail = ( 1*( ws_char ) ) as qq_ws_trail
+  qq_symbol_name = ( symbol_core ) as qq_symbol_name
+  qq_comma_paren = qq_comma_op qq_open_paren function_region
+  qq_unquote_paren = qq_open_paren [ qq_ws_lead ] qq_unquote_kw qq_ws_trail qq_open_paren_b function_region
+  qq_comma_symbol = qq_comma_op qq_symbol_name
+  qq_unquote_symbol = qq_open_paren [ qq_ws_lead ] qq_unquote_kw qq_ws_trail qq_symbol_name
+  qq_open_item = bracket_open_punct quasiquote_region
+  quasiquote_stay_item = qq_comma_paren / qq_unquote_paren / qq_comma_symbol / qq_unquote_symbol / qq_open_item / symbol_escape / j_comment / j_spacing / j_quote_symbol / j_colon_kw / j_radix_num / j_hex_num_a / j_hex_num_b / j_float_num_a / j_float_num_b / j_string_region / j_heredoc / quote_macro_region / quasi_macro_region / j_operator_char / j_punct_at / quasiquote_error
+  quasiquote_error = ( !( ")" / "]" / "}" ) ANY ) as quasiquote_error
+  quasiquote_region = *( quasiquote_stay_item ) [ bracket_close_punct ]
+
+  # ---- function state ----
+  function_close_punct = ( ")" ) as function_close_punct
+  function_quote_keyword = ( "quote" !( sym_cont ) ) as function_quote_keyword
+  function_quasiquote_keyword = ( "quasiquote" !( sym_cont ) ) as function_quasiquote_keyword
+  function_keyword = ( ( "break" / "def" / "do" / "fn" / "if" / "quote" / "quasiquote" / "splice" / "set" / "unquote" / "var" / "while" ) !( sym_cont ) ) as function_keyword
+  function_reserved = ( ( "default-peg-grammar" / "buffer/push-string" / "module/expand-path" / "string/ascii-lower" / "string/ascii-upper" / "string/has-prefix?" / "string/has-suffix?" / "string/replace-all" / "buffer/bit-toggle" / "buffer/new-filled" / "fiber/can-resume?" / "fiber/setmaxstack" / "janet/config-bits" / "string/from-bytes" / "tarray/copy-bytes" / "tarray/properties" / "tarray/swap-bytes" / "array/new-filled" / "buffer/bit-clear" / "buffer/push-byte" / "buffer/push-word" / "debug/stacktrace" / "math/rng-uniform" / "module/add-paths" / "string/check-set" / "debug/arg-stack" / "load-image-dict" / "make-image-dict" / "math/rng-buffer" / "math/seedrandom" / "parser/has-more" / "string/find-all" / "table/to-struct" / "tuple/sourcemap" / "buffer/bit-set" / "debug/unfbreak" / "fiber/maxstack" / "module/loaders" / "module/loading" / "os/perm-string" / "parser/consume" / "parser/produce" / "string/replace" / "string/reverse" / "table/getproto" / "table/setproto" / "thread/current" / "thread/receive" / "tuple/brackets" / "buffer/format" / "debug/lineage" / "debug/unbreak" / "fiber/current" / "gcsetinterval" / "janet/version" / "os/cryptorand" / "parser/insert" / "parser/status" / "string/format" / "string/repeat" / "tarray/buffer" / "tarray/length" / "all-bindings" / "all-dynamics" / "array/concat" / "array/ensure" / "array/insert" / "array/remove" / "buffer/clear" / "buffer/slice" / "debug/fbreak" / "debugger-env" / "fiber/getenv" / "fiber/setenv" / "fiber/status" / "flatten-into" / "math/rng-int" / "module/cache" / "module/paths" / "parser/clone" / "parser/error" / "parser/flush" / "parser/state" / "parser/where" / "string/bytes" / "string/slice" / "string/split" / "string/triml" / "string/trimr" / "table/rawget" / "tarray/slice" / "thread/close" / "tuple/setmap" / "accumulate2" / "array/slice" / "bad-compile" / "buffer/blit" / "buffer/fill" / "buffer/popn" / "debug/break" / "debug/stack" / "dictionary?" / "eval-string" / "frequencies" / "idempotent?" / "janet/build" / "math/random" / "module/find" / "net/connect" / "os/perm-int" / "os/readlink" / "os/realpath" / "parser/byte" / "peg/compile" / "run-context" / "scan-number" / "string/find" / "string/join" / "string/trim" / "table/clone" / "thread/send" / "tuple/slice" / "accumulate" / "array/fill" / "array/peek" / "array/push" / "buffer/bit" / "buffer/new" / "cfunction?" / "complement" / "debug/step" / "doc-format" / "drop-until" / "drop-while" / "env-lookup" / "fiber/root" / "file/close" / "file/flush" / "file/popen" / "file/write" / "find-index" / "gcinterval" / "interleave" / "load-image" / "make-image" / "math/acosh" / "math/asinh" / "math/atan2" / "math/atanh" / "math/expm1" / "math/floor" / "math/gamma" / "math/hypot" / "math/log10" / "math/log1p" / "math/round" / "math/trunc" / "merge-into" / "net/server" / "os/environ" / "os/execute" / "os/symlink" / "parser/eof" / "parser/new" / "take-until" / "take-while" / "tarray/new" / "thread/new" / "tuple/type" / "abstract?" / "array/new" / "array/pop" / "bad-parse" / "compare<=" / "compare>=" / "deep-not=" / "defglobal" / "defmacro-" / "fiber/new" / "file/open" / "file/read" / "file/seek" / "file/temp" / "function?" / "gccollect" / "interpose" / "math/-inf" / "math/acos" / "math/asin" / "math/atan" / "math/cbrt" / "math/ceil" / "math/cosh" / "math/erfc" / "math/exp2" / "math/log2" / "math/next" / "math/sinh" / "math/sqrt" / "math/tanh" / "net/chunk" / "net/close" / "net/write" / "os/getenv" / "os/mktime" / "os/rename" / "os/setenv" / "partition" / "peg/match" / "propagate" / "sorted-by" / "table/new" / "unmarshal" / "update-in" / "varglobal" / "walk-dict" / "when-with" / "with-dyns" / "with-syms" / "with-vars" / "boolean?" / "brushift" / "cli-main" / "compare<" / "compare=" / "compare>" / "comptime" / "defmacro" / "describe" / "distinct" / "generate" / "identity" / "indexed?" / "keyword?" / "make-env" / "math/abs" / "math/cos" / "math/erf" / "math/exp" / "math/inf" / "math/log" / "math/pow" / "math/rng" / "math/sin" / "math/tan" / "net/read" / "os/chmod" / "os/clock" / "os/lstat" / "os/mkdir" / "os/rmdir" / "os/shell" / "os/sleep" / "os/touch" / "os/umask" / "os/which" / "postwalk" / "reversed" / "root-env" / "walk-ind" / "when-let" / "blshift" / "brshift" / "buffer?" / "comment" / "compare" / "compile" / "default" / "eprintf" / "extreme" / "flatten" / "getline" / "if-with" / "import*" / "int/s64" / "int/u64" / "keyword" / "marshal" / "math/pi" / "number?" / "os/arch" / "os/date" / "os/exit" / "os/link" / "os/stat" / "os/time" / "partial" / "prewalk" / "product" / "protect" / "reduce2" / "require" / "reverse" / "shortfn" / "sort-by" / "string?" / "struct?" / "symbol?" / "truthy?" / "untrace" / "zipcoll" / "array?" / "assert" / "buffer" / "bytes?" / "disasm" / "dofile" / "edefer" / "eflush" / "empty?" / "eprinf" / "eprint" / "errorf" / "every?" / "false?" / "fiber?" / "filter" / "freeze" / "gensym" / "get-in" / "if-let" / "if-not" / "import" / "invert" / "length" / "macex1" / "mapcat" / "math/e" / "native" / "os/cwd" / "os/dir" / "printf" / "prompt" / "put-in" / "reduce" / "repeat" / "resume" / "return" / "setdyn" / "signal" / "sorted" / "stderr" / "stdout" / "string" / "struct" / "symbol" / "table?" / "tracev" / "tuple?" / "unless" / "update" / "values" / "apply" / "array" / "as?->" / "count" / "debug" / "deep=" / "defer" / "defn-" / "eachk" / "eachp" / "eachy" / "eprin" / "error" / "even?" / "first" / "flush" / "juxt*" / "label" / "macex" / "match" / "merge" / "os/cd" / "os/rm" / "pairs" / "parse" / "prinf" / "print" / "range" / "slice" / "slurp" / "stdin" / "table" / "trace" / "true?" / "tuple" / "varfn" / "yield" / "zero?" / "-?>>" / "as->" / "band" / "bnot" / "bxor" / "case" / "comp" / "cond" / "coro" / "def-" / "defn" / "doc*" / "drop" / "each" / "eval" / "find" / "forv" / "hash" / "int?" / "juxt" / "keep" / "keys" / "last" / "loop" / "mean" / "nan?" / "nat?" / "neg?" / "next" / "nil?" / "not=" / "odd?" / "one?" / "pos?" / "prin" / "quit" / "repl" / "some" / "sort" / "spit" / "take" / "type" / "var-" / "walk" / "when" / "with" / "->>" / "-?>" / "all" / "and" / "asm" / "bor" / "chr" / "dec" / "doc" / "dyn" / "for" / "get" / "inc" / "kvs" / "let" / "map" / "max" / "min" / "mod" / "not" / "put" / "seq" / "sum" / "try" / "use" / "%=" / "*=" / "++" / "+=" / "--" / "-=" / "->" / "/=" / "<=" / ">=" / "in" / "or" / "pp" / "%" / "*" / "+" / "-" / "/" / "<" / "=" / ">" ) !( sym_cont ) ) as function_reserved
+  function_name = ( symbol_core ) as function_name
+  root_rest = *( root_token )
+  function_quote_transition = function_quote_keyword quote_region
+  function_quasiquote_transition = function_quasiquote_keyword quasiquote_region
+  function_absorb_keyword = function_keyword root_rest
+  function_absorb_reserved = function_reserved root_rest
+  function_absorb_name = function_name root_rest
+  function_end = function_close_punct / function_quote_transition / function_quasiquote_transition / function_absorb_keyword / function_absorb_reserved / function_absorb_name
+  fn_radix_num = ( 1*( digit ) "r" 1*( ascii_word / "." ) [ ( "&" [ sign ] 1*( ascii_word ) ) ] ) as fn_radix_num
+  fn_hex_num_a = ( "0x" hex_digit *( hex_digit / "_" ) [ ( "." hex_digit *( hex_digit / "_" ) ) ] ) as fn_hex_num_a
+  fn_hex_num_b = ( "0x" "." hex_digit *( hex_digit / "_" ) ) as fn_hex_num_b
+  fn_float_num_a = ( digit *( digit / "_" ) [ ( "." digit *( digit / "_" ) ) ] [ ( ( "e" / "E" ) [ sign ] 1*( digit ) ) ] ) as fn_float_num_a
+  j_fn_operator_char = ( "#" / "," / "'" / ";" / "|" ) as j_fn_operator_char
+  function_stay_item = j_comment / j_spacing / j_apos_symbol / j_colon_kw / fn_radix_num / fn_hex_num_a / fn_hex_num_b / fn_float_num_a / j_string_region / j_heredoc / root_function_open / quote_macro_region / j_fn_operator_char / j_punct_at / j_punct_brace_square / function_error
+  function_error = ( !( ")" ) !( symbol_core ) ANY ) as function_error
+  function_region = *( function_stay_item ) [ function_end ]
+
+  root_function_open = j_paren_open function_region
+
+  # ---- root state: ordered exactly as Rouge's root rules ----
+  root_token = j_comment / j_spacing / j_constant / j_quote_symbol / j_colon_kw / j_radix_num / j_hex_num_a / j_hex_num_b / j_float_num_a / j_float_num_b / j_string_region / j_heredoc / root_function_open / quote_macro_region / quasi_macro_region / j_operator_char / j_punct_root / j_symbol_name / j_error_root
+  j_error_root = ( ANY ) as j_error_root
+  document = *( root_token )
+
+  entry main: document
+  test main {
+    accept "(defn greet [name] (print \"Hello, \" name))\n"
+    accept "(quasiquote (a ,b ,(f x)))\n"
+    accept ""
+  }
+}

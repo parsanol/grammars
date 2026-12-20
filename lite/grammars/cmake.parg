@@ -1,0 +1,175 @@
+# CMake grammar for Semalume.
+# Port of Rouge::Lexers::CMake (Rouge 5.1.0).
+# Bracket strings/comments with matching '=' closing delimiters are modeled
+# for levels 0..16 (matching Rouge's @bracket_len bookkeeping). Variable
+# interpolation ${...} is recursive.
+grammar CMake version "1.0.0" edition 2 {
+  ws_space_tab = ( %x20 / %x09 )
+  ident_start = ( %x41-5A / %x5F / %x61-7A )
+  ident_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ident_core = ( ident_start *( ident_cont ) )
+
+  # ---- variable interpolation: ${ ... } ----
+  var_interp_open = ( "${" ) as var_interp_open
+  var_ref_close = ( "}" ) as var_ref_close
+  var_ref_char = ( ANY ) as var_ref_char
+  var_interp_construct = var_interp_open var_ref_body
+  var_ref_body = *( !( "}" ) ( var_interp_construct / var_ref_char ) ) [ var_ref_close ]
+
+  # ---- quoted arguments ----
+  quoted_open = ( %x22 ) as quoted_open
+  quoted_close = ( %x22 ) as quoted_close
+  quoted_escape = ( %x5C ( "(" / ")" / "#" / %x22 / %x20 / %x5C / "$" / "@" / "^" / "t" / "r" / "n" / ";" ) ) as quoted_escape
+  quoted_char = ( ANY ) as quoted_char
+  quoted_item = var_interp_construct / quoted_escape / quoted_char
+  quoted_body = *( !( %x22 ) quoted_item ) [ quoted_close ]
+  quoted_construct = quoted_open quoted_body
+
+  # ---- commands ----
+  builtin_alt = ( "cmake_host_system_information" / "export_library_dependencies" / "set_source_files_properties" / "include_external_msproject" / "include_regular_expression" / "target_compile_definitions" / "target_include_directories" / "target_precompile_headers" / "get_source_file_property" / "set_directory_properties" / "add_compile_definitions" / "target_compile_features" / "target_link_directories" / "cmake_minimum_required" / "create_test_sourcelist" / "get_directory_property" / "get_filename_component" / "target_compile_options" / "cmake_parse_arguments" / "output_required_files" / "set_target_properties" / "target_link_libraries" / "aux_source_directory" / "set_tests_properties" / "add_compile_options" / "get_target_property" / "include_directories" / "target_link_options" / "add_custom_command" / "get_cmake_property" / "remove_definitions" / "separate_arguments" / "add_custom_target" / "get_test_property" / "variable_requires" / "add_dependencies" / "add_link_options" / "add_subdirectory" / "install_programs" / "link_directories" / "mark_as_advanced" / "use_mangled_mesa" / "add_definitions" / "define_property" / "enable_language" / "execute_process" / "install_targets" / "add_executable" / "cmake_language" / "configure_file" / "enable_testing" / "link_libraries" / "make_directory" / "subdir_depends" / "target_sources" / "utility_source" / "variable_watch" / "build_command" / "include_guard" / "install_files" / "cmake_policy" / "exec_program" / "find_library" / "find_package" / "find_program" / "fltk_wrap_ui" / "get_property" / "load_command" / "set_property" / "source_group" / "add_library" / "endfunction" / "qt_wrap_cpp" / "try_compile" / "build_name" / "endforeach" / "load_cache" / "qt_wrap_ui" / "write_file" / "find_file" / "find_path" / "site_name" / "add_test" / "endmacro" / "endwhile" / "function" / "foreach" / "include" / "install" / "message" / "project" / "subdirs" / "try_run" / "elseif" / "export" / "option" / "remove" / "return" / "string" / "break" / "endif" / "macro" / "unset" / "while" / "else" / "file" / "list" / "math" / "set" / "if" )
+  call_builtin_name = ( ( builtin_alt ) !( ident_cont ) ) as call_builtin_name
+  call_function_name = ( ident_core ) as call_function_name
+  call_ws = ( 1*( ws_space_tab ) ) as call_ws
+  call_open = ( "(" ) as call_open
+  call_builtin = call_builtin_name [ call_ws ] call_open
+  call_function = call_function_name [ call_ws ] call_open
+  call_construct = call_builtin / call_function
+
+  # ---- root tokens ----
+  root_space = ( 1*( ws_space_tab ) ) as root_space
+  paren_tok = ( "(" / ")" ) as paren_tok
+  backslash_quote = ( %x5C %x22 ) as backslash_quote
+  comment_single = ( "#" *( !( %x0A ) ANY ) ) as comment_single
+  root_char_text = ( ANY ) as root_char_text
+# ---- bracket level 0 ----
+bracket_comment_0 = ( "#[[" *( !( "]]" ) ANY ) [ "]]" ] ) as bracket_comment_0
+bracket_string_open_0 = ( "[[" ) as bracket_string_open_0
+bracket_string_close_0 = ( "]]" ) as bracket_string_close_0
+bracket_string_char_0 = ( !( "]]" ) ANY ) as bracket_string_char_0
+bracket_string_body_0 = *( !( "]]" ) ( var_interp_construct / bracket_string_char_0 ) ) [ bracket_string_close_0 ]
+bracket_string_0 = bracket_string_open_0 bracket_string_body_0
+# ---- bracket level 1 ----
+bracket_comment_1 = ( "#[=[" *( !( "]=]" ) ANY ) [ "]=]" ] ) as bracket_comment_1
+bracket_string_open_1 = ( "[=[" ) as bracket_string_open_1
+bracket_string_close_1 = ( "]=]" ) as bracket_string_close_1
+bracket_string_char_1 = ( !( "]=]" ) ANY ) as bracket_string_char_1
+bracket_string_body_1 = *( !( "]=]" ) ( var_interp_construct / bracket_string_char_1 ) ) [ bracket_string_close_1 ]
+bracket_string_1 = bracket_string_open_1 bracket_string_body_1
+# ---- bracket level 2 ----
+bracket_comment_2 = ( "#[==[" *( !( "]==]" ) ANY ) [ "]==]" ] ) as bracket_comment_2
+bracket_string_open_2 = ( "[==[" ) as bracket_string_open_2
+bracket_string_close_2 = ( "]==]" ) as bracket_string_close_2
+bracket_string_char_2 = ( !( "]==]" ) ANY ) as bracket_string_char_2
+bracket_string_body_2 = *( !( "]==]" ) ( var_interp_construct / bracket_string_char_2 ) ) [ bracket_string_close_2 ]
+bracket_string_2 = bracket_string_open_2 bracket_string_body_2
+# ---- bracket level 3 ----
+bracket_comment_3 = ( "#[===[" *( !( "]===]" ) ANY ) [ "]===]" ] ) as bracket_comment_3
+bracket_string_open_3 = ( "[===[" ) as bracket_string_open_3
+bracket_string_close_3 = ( "]===]" ) as bracket_string_close_3
+bracket_string_char_3 = ( !( "]===]" ) ANY ) as bracket_string_char_3
+bracket_string_body_3 = *( !( "]===]" ) ( var_interp_construct / bracket_string_char_3 ) ) [ bracket_string_close_3 ]
+bracket_string_3 = bracket_string_open_3 bracket_string_body_3
+# ---- bracket level 4 ----
+bracket_comment_4 = ( "#[====[" *( !( "]====]" ) ANY ) [ "]====]" ] ) as bracket_comment_4
+bracket_string_open_4 = ( "[====[" ) as bracket_string_open_4
+bracket_string_close_4 = ( "]====]" ) as bracket_string_close_4
+bracket_string_char_4 = ( !( "]====]" ) ANY ) as bracket_string_char_4
+bracket_string_body_4 = *( !( "]====]" ) ( var_interp_construct / bracket_string_char_4 ) ) [ bracket_string_close_4 ]
+bracket_string_4 = bracket_string_open_4 bracket_string_body_4
+# ---- bracket level 5 ----
+bracket_comment_5 = ( "#[=====[" *( !( "]=====]" ) ANY ) [ "]=====]" ] ) as bracket_comment_5
+bracket_string_open_5 = ( "[=====[" ) as bracket_string_open_5
+bracket_string_close_5 = ( "]=====]" ) as bracket_string_close_5
+bracket_string_char_5 = ( !( "]=====]" ) ANY ) as bracket_string_char_5
+bracket_string_body_5 = *( !( "]=====]" ) ( var_interp_construct / bracket_string_char_5 ) ) [ bracket_string_close_5 ]
+bracket_string_5 = bracket_string_open_5 bracket_string_body_5
+# ---- bracket level 6 ----
+bracket_comment_6 = ( "#[======[" *( !( "]======]" ) ANY ) [ "]======]" ] ) as bracket_comment_6
+bracket_string_open_6 = ( "[======[" ) as bracket_string_open_6
+bracket_string_close_6 = ( "]======]" ) as bracket_string_close_6
+bracket_string_char_6 = ( !( "]======]" ) ANY ) as bracket_string_char_6
+bracket_string_body_6 = *( !( "]======]" ) ( var_interp_construct / bracket_string_char_6 ) ) [ bracket_string_close_6 ]
+bracket_string_6 = bracket_string_open_6 bracket_string_body_6
+# ---- bracket level 7 ----
+bracket_comment_7 = ( "#[=======[" *( !( "]=======]" ) ANY ) [ "]=======]" ] ) as bracket_comment_7
+bracket_string_open_7 = ( "[=======[" ) as bracket_string_open_7
+bracket_string_close_7 = ( "]=======]" ) as bracket_string_close_7
+bracket_string_char_7 = ( !( "]=======]" ) ANY ) as bracket_string_char_7
+bracket_string_body_7 = *( !( "]=======]" ) ( var_interp_construct / bracket_string_char_7 ) ) [ bracket_string_close_7 ]
+bracket_string_7 = bracket_string_open_7 bracket_string_body_7
+# ---- bracket level 8 ----
+bracket_comment_8 = ( "#[========[" *( !( "]========]" ) ANY ) [ "]========]" ] ) as bracket_comment_8
+bracket_string_open_8 = ( "[========[" ) as bracket_string_open_8
+bracket_string_close_8 = ( "]========]" ) as bracket_string_close_8
+bracket_string_char_8 = ( !( "]========]" ) ANY ) as bracket_string_char_8
+bracket_string_body_8 = *( !( "]========]" ) ( var_interp_construct / bracket_string_char_8 ) ) [ bracket_string_close_8 ]
+bracket_string_8 = bracket_string_open_8 bracket_string_body_8
+# ---- bracket level 9 ----
+bracket_comment_9 = ( "#[=========[" *( !( "]=========]" ) ANY ) [ "]=========]" ] ) as bracket_comment_9
+bracket_string_open_9 = ( "[=========[" ) as bracket_string_open_9
+bracket_string_close_9 = ( "]=========]" ) as bracket_string_close_9
+bracket_string_char_9 = ( !( "]=========]" ) ANY ) as bracket_string_char_9
+bracket_string_body_9 = *( !( "]=========]" ) ( var_interp_construct / bracket_string_char_9 ) ) [ bracket_string_close_9 ]
+bracket_string_9 = bracket_string_open_9 bracket_string_body_9
+# ---- bracket level 10 ----
+bracket_comment_10 = ( "#[==========[" *( !( "]==========]" ) ANY ) [ "]==========]" ] ) as bracket_comment_10
+bracket_string_open_10 = ( "[==========[" ) as bracket_string_open_10
+bracket_string_close_10 = ( "]==========]" ) as bracket_string_close_10
+bracket_string_char_10 = ( !( "]==========]" ) ANY ) as bracket_string_char_10
+bracket_string_body_10 = *( !( "]==========]" ) ( var_interp_construct / bracket_string_char_10 ) ) [ bracket_string_close_10 ]
+bracket_string_10 = bracket_string_open_10 bracket_string_body_10
+# ---- bracket level 11 ----
+bracket_comment_11 = ( "#[===========[" *( !( "]===========]" ) ANY ) [ "]===========]" ] ) as bracket_comment_11
+bracket_string_open_11 = ( "[===========[" ) as bracket_string_open_11
+bracket_string_close_11 = ( "]===========]" ) as bracket_string_close_11
+bracket_string_char_11 = ( !( "]===========]" ) ANY ) as bracket_string_char_11
+bracket_string_body_11 = *( !( "]===========]" ) ( var_interp_construct / bracket_string_char_11 ) ) [ bracket_string_close_11 ]
+bracket_string_11 = bracket_string_open_11 bracket_string_body_11
+# ---- bracket level 12 ----
+bracket_comment_12 = ( "#[============[" *( !( "]============]" ) ANY ) [ "]============]" ] ) as bracket_comment_12
+bracket_string_open_12 = ( "[============[" ) as bracket_string_open_12
+bracket_string_close_12 = ( "]============]" ) as bracket_string_close_12
+bracket_string_char_12 = ( !( "]============]" ) ANY ) as bracket_string_char_12
+bracket_string_body_12 = *( !( "]============]" ) ( var_interp_construct / bracket_string_char_12 ) ) [ bracket_string_close_12 ]
+bracket_string_12 = bracket_string_open_12 bracket_string_body_12
+# ---- bracket level 13 ----
+bracket_comment_13 = ( "#[=============[" *( !( "]=============]" ) ANY ) [ "]=============]" ] ) as bracket_comment_13
+bracket_string_open_13 = ( "[=============[" ) as bracket_string_open_13
+bracket_string_close_13 = ( "]=============]" ) as bracket_string_close_13
+bracket_string_char_13 = ( !( "]=============]" ) ANY ) as bracket_string_char_13
+bracket_string_body_13 = *( !( "]=============]" ) ( var_interp_construct / bracket_string_char_13 ) ) [ bracket_string_close_13 ]
+bracket_string_13 = bracket_string_open_13 bracket_string_body_13
+# ---- bracket level 14 ----
+bracket_comment_14 = ( "#[==============[" *( !( "]==============]" ) ANY ) [ "]==============]" ] ) as bracket_comment_14
+bracket_string_open_14 = ( "[==============[" ) as bracket_string_open_14
+bracket_string_close_14 = ( "]==============]" ) as bracket_string_close_14
+bracket_string_char_14 = ( !( "]==============]" ) ANY ) as bracket_string_char_14
+bracket_string_body_14 = *( !( "]==============]" ) ( var_interp_construct / bracket_string_char_14 ) ) [ bracket_string_close_14 ]
+bracket_string_14 = bracket_string_open_14 bracket_string_body_14
+# ---- bracket level 15 ----
+bracket_comment_15 = ( "#[===============[" *( !( "]===============]" ) ANY ) [ "]===============]" ] ) as bracket_comment_15
+bracket_string_open_15 = ( "[===============[" ) as bracket_string_open_15
+bracket_string_close_15 = ( "]===============]" ) as bracket_string_close_15
+bracket_string_char_15 = ( !( "]===============]" ) ANY ) as bracket_string_char_15
+bracket_string_body_15 = *( !( "]===============]" ) ( var_interp_construct / bracket_string_char_15 ) ) [ bracket_string_close_15 ]
+bracket_string_15 = bracket_string_open_15 bracket_string_body_15
+# ---- bracket level 16 ----
+bracket_comment_16 = ( "#[================[" *( !( "]================]" ) ANY ) [ "]================]" ] ) as bracket_comment_16
+bracket_string_open_16 = ( "[================[" ) as bracket_string_open_16
+bracket_string_close_16 = ( "]================]" ) as bracket_string_close_16
+bracket_string_char_16 = ( !( "]================]" ) ANY ) as bracket_string_char_16
+bracket_string_body_16 = *( !( "]================]" ) ( var_interp_construct / bracket_string_char_16 ) ) [ bracket_string_close_16 ]
+bracket_string_16 = bracket_string_open_16 bracket_string_body_16
+  bracket_comment = ( bracket_comment_0 / bracket_comment_1 / bracket_comment_2 / bracket_comment_3 / bracket_comment_4 / bracket_comment_5 / bracket_comment_6 / bracket_comment_7 / bracket_comment_8 / bracket_comment_9 / bracket_comment_10 / bracket_comment_11 / bracket_comment_12 / bracket_comment_13 / bracket_comment_14 / bracket_comment_15 / bracket_comment_16 )
+  bracket_string = ( bracket_string_0 / bracket_string_1 / bracket_string_2 / bracket_string_3 / bracket_string_4 / bracket_string_5 / bracket_string_6 / bracket_string_7 / bracket_string_8 / bracket_string_9 / bracket_string_10 / bracket_string_11 / bracket_string_12 / bracket_string_13 / bracket_string_14 / bracket_string_15 / bracket_string_16 )
+
+  root_item = var_interp_construct / root_space / paren_tok / bracket_comment / bracket_string / backslash_quote / quoted_construct / call_construct / comment_single / root_char_text
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "cmake_minimum_required(VERSION 3.10)\nproject(Demo)\nadd_executable(app main.cpp)\n"
+    accept "set(MSG \"hello ${NAME}\")\n#[[ bracket ]]\n"
+    accept ""
+  }
+}

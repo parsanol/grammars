@@ -1,0 +1,38 @@
+# BC grammar for Semalume.
+# Port of Pygments 2.20.0 BCLexer (pygments/lexers/algebra.py).
+
+grammar Bc version "1.0.0" edition 2 {
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+
+  bc_comment_open = ( "/*" ) as bc_comment_open
+  bc_comment_text = ( 1*( !( "*" / "/" ) ANY ) ) as bc_comment_text
+  bc_comment_char = ( "*" / "/" ) as bc_comment_char
+  bc_comment_close = ( "*/" ) as bc_comment_close
+  bc_comment_region = bc_comment_open *( !( "*/" ) ( bc_comment_text / bc_comment_char ) ) [ bc_comment_close ]
+
+  bc_string = ( %x22 *( ( %x5C !( %x0A ) ANY ) / ( !( %x22 / %x5C ) ANY ) ) %x22 ) as bc_string
+  bc_punct = ( "{" / "}" / "(" / ")" / ";" / "," ) as bc_punct
+
+  bc_kw_alt = ( "continue" / "warranty" / "length" / "define" / "limits" / "return" / "break" / "print" / "scale" / "while" / "sqrt" / "read" / "halt" / "quit" / "else" / "auto" / "for" / "if" )
+  bc_keyword = ( bc_kw_alt !( word ) ) as bc_keyword
+
+  bc_op_long = ( "++" / "--" / "||" / "&&" ) as bc_operator
+  bc_op_short = ( ( %x2D / "<" / ">" / "+" / "*" / "%" / "^" / "/" / "!" / "=" ) [ "=" ] ) as bc_operator_short
+
+  bc_number = ( 1*( digit ) [ "." *( digit ) ] ) as bc_number
+  bc_number_dot = ( "." 1*( digit ) ) as bc_number_dot
+
+  bc_text = ( !( %x0A ) ANY ) as bc_text
+  bc_nl = ( %x0A ) as bc_ws
+
+  root_item = bc_comment_region / bc_string / bc_punct / bc_keyword / bc_op_long / bc_op_short / bc_number / bc_number_dot / bc_text / bc_nl
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "define f(x) { return (x * 2); }\n/* c */\n"
+    accept "if (1 == 1) print \"ok\\n\"\n"
+    accept ""
+  }
+}

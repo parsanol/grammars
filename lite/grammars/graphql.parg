@@ -1,0 +1,169 @@
+# GraphQL grammar for Semalume.
+# Port of Rouge::Lexers::GraphQL (Rouge 5.1.0).
+#
+# Rouge's RegexLexer state machine (root, basic, has_directives,
+# query_definition, fragment_definition, type_definition, type_definition_set,
+# union_definition, union_definition_variant, union_definition_pipe, arguments,
+# variable_definitions, type_names, type_name_list, selection_set, list,
+# object, value) is modeled as mutually recursive state-lifetime regions.
+# Rouge delegates triple-quoted Markdown descriptions to the Markdown lexer;
+# this port exposes the description delimiters and body as separate tokens.
+grammar Graphql version "1.0.0" edition 2 {
+
+  # ---- character classes and boundaries ----
+  # Ruby's \b is Unicode-aware for letters, marks, numbers and connectors.
+  rword = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+  name_pattern = ( %x5F / %x41-5A / %x61-7A ) *( %x5F / %x30-39 / %x41-5A / %x61-7A )
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  dquote = %x22
+  tquote = "\"\"\""
+
+  # ---- shared basic items (:basic mixin) ----
+  ws_basic = ( 1*( ws_char ) ) as ws_basic
+  comment_basic = ( "#" *( !( %x0A ) ANY ) ) as comment_basic
+  punct_basic = ( "!" / "," ) as punct_basic
+  basic_item = ws_basic / comment_basic / punct_basic
+
+  # ---- shared leaf tokens ----
+  directive_call = ( "@" name_pattern ) as dir_kw [ ( 1*( ws_char ) ) as dir_ws ] "(" as dir_open_punct arguments_region
+  directive_at = ( "@" name_pattern !( rword ) ) as dir_at_kw
+
+  # ---- arguments state ----
+  arguments_region = *( arguments_item ) [ ")" as args_close ]
+  arguments_item = arguments_name / arguments_colon / basic_item / arguments_bad
+  arguments_name = ( !< WORD name_pattern !( rword ) ) as args_name
+  arguments_colon = ":" as args_colon_punct value_region
+  arguments_bad = ( !( ")" ) ( 1*( rword ) / ANY ) ) as args_invalid
+
+  # ---- value state (and list / object states) ----
+  value_region = *( value_pre ) [ value_term ]
+  value_pre = basic_item / value_bad
+  value_term = value_ml_string / value_var / value_const / value_float / value_int / value_dq_string / value_name / object_construct / list_construct
+  value_bad = ( !( value_term / basic_item ) ( 1*( rword ) / ANY ) ) as value_invalid
+  value_ml_string = ( tquote *( !( tquote ) ANY ) tquote ) as value_string
+  value_var = ( "$" name_pattern !( rword ) ) as value_var_token
+  value_const = ( !< WORD ( "true" / "false" / "null" ) !( rword ) ) as value_const_token
+  value_float = ( [ ( "+" / "-" ) ] 1*( %x30-39 ) "." 1*( %x30-39 ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ] ) as value_float_token
+  value_int = ( [ ( "+" / "-" ) ] %x31-39 *( %x30-39 ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ] ) as value_int_token
+  value_dq_string = ( dquote *( ( %x5C ( %x5C / dquote ) ) / ( !( dquote ) ANY ) ) dquote ) as value_string
+  value_name = ( !< WORD name_pattern !( rword ) ) as value_name_token
+
+  object_construct = "{" as obj_open_punct object_body
+  object_body = *( object_item ) [ "}" as obj_close_punct ]
+  object_item = object_key_value / basic_item / object_bad
+  object_key_value = !< WORD ( name_pattern ) as obj_key [ ( 1*( ws_char ) ) as obj_key_ws ] ":" as obj_colon_punct value_region
+  object_bad = ( !( "}" ) ( 1*( rword ) / ANY ) ) as obj_invalid
+
+  list_construct = "[" as list_open_punct list_body
+  list_body = *( list_item ) [ "]" as list_close_punct ]
+  list_item = value_term / basic_item / list_bad
+  list_bad = ( !( "]" ) ( 1*( rword ) / ANY ) ) as list_invalid
+
+  # ---- type_names and type_name_list states ----
+  type_names_region = *( type_names_pre ) [ type_names_term ]
+  type_names_pre = basic_item / type_names_bad
+  type_names_bad = ( !( type_names_term_start ) ( 1*( rword ) / ANY ) ) as tnames_invalid
+  type_names_term_start = tn_builtin / tn_name / "["
+  type_names_term = tn_builtin / tn_name / type_name_list_region
+  tn_builtin = ( !< WORD ( "Int" / "Float" / "String" / "Boolean" / "ID" ) !( rword ) ) as tn_builtin_tok
+  tn_name = ( !< WORD name_pattern !( rword ) ) as tn_name_tok
+  type_name_list_region = "[" as tnl_open_punct *( tnl_item ) [ "]" as tnl_close_punct ]
+  tnl_item = tnl_builtin / tnl_name / basic_item / tnl_bad
+  tnl_builtin = ( !< WORD ( "Int" / "Float" / "String" / "Boolean" / "ID" ) !( rword ) ) as tnl_builtin_tok
+  tnl_name = ( !< WORD name_pattern !( rword ) ) as tnl_name_tok
+  tnl_bad = ( !( "]" ) ( 1*( rword ) / ANY ) ) as tnl_invalid
+
+  # ---- variable_definitions state ----
+  variable_definitions_region = *( vdef_item ) [ ")" as vdef_close ]
+  vdef_item = vdef_var / vdef_name / vdef_colon / vdef_eq / basic_item / vdef_bad
+  vdef_var = ( "$" name_pattern !( rword ) ) as vdef_var_tok
+  vdef_name = ( !< WORD name_pattern !( rword ) ) as vdef_name_tok
+  vdef_colon = ":" as vdef_colon_punct type_names_region
+  vdef_eq = "=" as vdef_eq_punct value_region
+  vdef_bad = ( !( ")" ) ( 1*( rword ) / ANY ) ) as vdef_invalid
+
+  # ---- selection_set state ----
+  selection_set_region = "{" as sel_open_punct selection_set_body
+  selection_set_body = *( selection_item ) [ "}" as sel_close_punct ]
+  selection_item = directive_call / directive_at / sel_field_call / sel_field_alias / sel_name / sel_spread_on / sel_spread_plain / selection_set_region / basic_item / sel_bad
+  sel_field_call = !< WORD ( name_pattern ) as sel_field_name [ ( 1*( ws_char ) ) as sel_field_ws ] "(" as sel_field_open_punct arguments_region
+  sel_field_alias = !< WORD ( name_pattern ) as sel_alias_name [ ( 1*( ws_char ) ) as sel_alias_ws ] ":" as sel_alias_colon
+  sel_name = ( !< WORD name_pattern !( rword ) ) as sel_name_tok
+  sel_spread_on = "..." as sel_spread_punct ( 1*( ws_char ) ) as sel_spread_ws ( !< WORD "on" !( rword ) ) as sel_spread_on_kw
+  sel_spread_plain = "..." as sel_spread_plain_punct
+  sel_bad = ( !( "}" ) ( 1*( rword ) / ANY ) ) as sel_invalid
+
+  # ---- query_definition state ----
+  query_definition_region = *( qdef_item ) [ selection_set_region ]
+  qdef_item = directive_call / directive_at / qdef_name / qdef_paren / basic_item / qdef_bad
+  qdef_name = ( !< WORD name_pattern !( rword ) ) as qdef_name_tok
+  qdef_paren = "(" as qdef_open_punct variable_definitions_region
+  qdef_bad = ( !( "{" ) ( 1*( rword ) / ANY ) ) as qdef_invalid
+
+  # ---- fragment_definition state ----
+  fragment_definition_region = *( fragment_item ) [ selection_set_region ]
+  fragment_item = frag_on / qdef_item
+  frag_on = ( !< WORD "on" !( rword ) ) as frag_on_kw
+
+  # ---- type_definition and type_definition_set states ----
+  type_definition_region = *( typedef_item ) [ type_definition_set_region ]
+  typedef_item = typedef_implements / typedef_name / typedef_paren / basic_item / typedef_bad
+  typedef_implements = ( !< WORD "implements" !( rword ) ) as typedef_implements_kw
+  typedef_name = ( !< WORD name_pattern !( rword ) ) as typedef_name_tok
+  typedef_paren = "(" as typedef_open_punct variable_definitions_region
+  typedef_bad = ( !( "{" ) ( 1*( rword ) / ANY ) ) as typedef_invalid
+
+  type_definition_set_region = "{" as tset_open_punct *( tset_item ) [ "}" as tset_close_punct ]
+  tset_item = tset_call / tset_name / tset_colon / basic_item / tset_bad
+  tset_call = !< WORD ( name_pattern ) as tset_call_name [ ( 1*( ws_char ) ) as tset_call_ws ] "(" as tset_call_open_punct variable_definitions_region
+  tset_name = ( !< WORD name_pattern !( rword ) ) as tset_name_tok
+  tset_colon = ":" as tset_colon_punct type_names_region
+  tset_bad = ( !( "}" ) ( 1*( rword ) / ANY ) ) as tset_invalid
+
+  # ---- union_definition, union_definition_variant, union_definition_pipe ----
+  union_definition_region = *( union_item ) [ union_eq_part ]
+  union_item = union_name / basic_item / union_bad
+  union_name = ( !< WORD name_pattern !( rword ) ) as union_name_tok
+  union_bad = ( !( "=" ) ( 1*( rword ) / ANY ) ) as union_invalid
+  union_eq_part = "=" as union_eq_punct union_variant_part
+  union_variant_part = *( union_variant_item ) [ union_variant_name union_pipe_part ]
+  union_variant_item = basic_item / union_variant_bad
+  union_variant_name_at = ( !< WORD name_pattern !( rword ) )
+  union_variant_bad = ( !( union_variant_name_at ) ( 1*( rword ) / ANY ) ) as union_variant_invalid
+  union_variant_name = ( union_variant_name_at ) as union_variant_name_tok
+  union_pipe_part = *( union_pipe_ws_item ) [ union_pipe_bar union_variant_part ]
+  union_pipe_ws_item = union_pipe_ws / union_pipe_comment
+  union_pipe_ws = ( 1*( ws_char ) ) as union_pipe_ws_tok
+  union_pipe_comment = ( "#" *( !( %x0A ) ANY ) ) as union_pipe_comment_tok
+  union_pipe_bar = "|" as union_pipe_bar_tok
+
+  # ---- root state ----
+  root_query = ( !< WORD ( "query" / "mutation" / "subscription" ) !( rword ) ) as root_query_kw query_definition_region
+  root_fragment = ( !< WORD "fragment" !( rword ) ) as root_fragment_kw fragment_definition_region
+  root_scalar = ( !< WORD "scalar" !( rword ) ) as root_scalar_kw value_region
+  root_type = ( !< WORD ( "type" / "interface" / "enum" / "input" / "schema" ) !( rword ) ) as root_type_kw type_definition_region
+  root_union = ( !< WORD "union" !( rword ) ) as root_union_kw union_definition_region
+  root_extend = ( !< WORD "extend" !( rword ) ) as root_extend_kw
+
+  description_construct = desc_open_string desc_nl1 desc_body_text desc_nl2 desc_close_string
+  desc_open_string = ( tquote ) as desc_open_str
+  desc_nl1 = ( %x0A ) as desc_nl1_tok
+  desc_body_text = ( *( !( ( %x0A ) tquote ) ANY ) ) as desc_body_tok
+  desc_nl2 = ( %x0A ) as desc_nl2_tok
+  desc_close_string = ( tquote ) as desc_close_str
+
+  # ---- document ----
+  root_item = root_query / root_fragment / root_scalar / root_type / root_union / root_extend / selection_set_region / basic_item / description_construct / root_bad
+  root_bad = ( 1*( rword ) / ANY ) as root_invalid
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "query Hero($ep: Episode = JEDI) @include(if: $x) { hero(id: 1) { name ...F @skip(if: true) } }\n"
+    accept "{ a b }\n"
+    accept "fragment F on Hero { name }\n"
+    accept "type Query implements Node { id: ID! name(arg: String = \"x\"): [Int!]! }\n"
+    accept "union Search = A | B | C\n"
+    accept "\"\"\"\nSome description\n\"\"\"\ntype T { f: Int }\n"
+  }
+}

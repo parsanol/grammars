@@ -1,0 +1,116 @@
+# Tulip programming language grammar for Semalume.
+# Port of Rouge::Lexers::Tulip (Rouge 5.1.0).
+#
+# Rouge's Tulip lexer is a small state machine:
+#   - comments_and_whitespace (whitespace + # line comments)
+#   - dq (double-quoted string with backslash escapes)
+#   - dqi (interpolated double-quoted string with { } nesting and $( ... ))
+#   - interp_root / interp (expression states inside interpolation)
+#   - nested_string (brace-nested string)
+#   - angle_brackets (preprocessor pseudo-tags)
+# Each push state is modeled as a recursive grammar region, and the ordered
+# regex rules are transcribed as ordered PARG alternatives. Leaf tokens carry
+# explicit captures.
+
+grammar Tulip version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  # Rouge id = /[a-z][\w-]*/i; Ruby's Onigmo case-fold of [a-z] also matches
+  # U+017F (long s) and U+212A (Kelvin sign).
+  id_first = ( %x41-5A / %x61-7A / %x017F / %x212A )
+  id_rest_char = ( ascii_word / "-" )
+  upper_first = ( %x41-5A )
+
+  # ---- comments_and_whitespace mixin ----
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment_line = ( "#" *( !( %x0A ) ANY ) ) as comment_line
+
+  # ---- root leaf rules ----
+  keyword_at = ( "@" id_first *( id_rest_char ) ) as keyword_at
+  function_id = ( "\\" id_first *( id_rest_char ) ) as function_id
+  decorator_id = ( "+" id_first *( id_rest_char ) ) as decorator_id
+  dqi_quote_open = ( %x22 "{" ) as dqi_quote_open
+  dq_quote_open = ( %x22 ) as dq_quote_open
+  nested_quote_open = ( %x27 "{" ) as nested_quote_open
+  single_quote_id = ( %x27 id_first *( id_rest_char ) ) as single_quote_id
+  tag_ref = ( "." id_first *( id_rest_char ) ) as tag_ref
+  variable_ref = ( "$" [ id_first *( id_rest_char ) ] ) as variable_ref
+  label_ref = ( "-" id_first *( id_rest_char ) [ ":" ] ) as label_ref
+  percent_function = ( "%" id_first *( id_rest_char ) ) as percent_function
+  backtick_word = ( "`" id_first *( id_rest_char ) ) as backtick_word
+  punctuation = ( "?" / "~" / "%" / "." / "_" / ">" / "," / "!" / "[" / "]" / ":" / "{" / "}" / "(" / ")" / "=" / ";" / "/" / "-" ) as punctuation
+  punctuation_nonparen = ( "?" / "~" / "%" / "." / "_" / ">" / "," / "!" / "[" / "]" / ":" / "{" / "}" / "=" / ";" / "/" / "-" ) as punctuation_nonparen
+  number = ( 1*( digit ) [ "." 1*( digit ) ] ) as number
+  name = ( id_first *( id_rest_char ) ) as name
+  root_error = ( ANY ) as root_error
+  interp_error = ( !( "(" / ")" ) ANY ) as interp_error
+
+  # ---- nested_string state ----
+  nested_string_escape = ( "\\" !( %x0A ) ANY ) as nested_string_escape
+  nested_string_open = ( "{" ) as nested_string_open
+  nested_string_close = ( "}" ) as nested_string_close
+  nested_string_text = ( 1*( !( "{" / "\\" / "}" ) ANY ) ) as nested_string_text
+  nested_string_error = ( !( "}" ) ANY ) as nested_string_error
+
+  nested_string_region = nested_string_body [ nested_string_close ]
+  nested_string_body = *( nested_string_escape / ( nested_string_open nested_string_region ) / nested_string_text / nested_string_error )
+
+  # ---- dq state ----
+  dq_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as dq_text
+  dq_escape = ( "\\" !( %x0A ) ANY ) as dq_escape
+  dq_close = ( %x22 ) as dq_close
+  dq_error = ( !( %x22 ) ANY ) as dq_error
+
+  dq_region = *( dq_text / dq_escape / dq_error ) [ dq_close ]
+
+  # ---- dqi state ----
+  dqi_text = ( 1*( !( "{" / "}" / "$" ) ANY ) ) as dqi_text
+  dqi_other = ( !( "}" / %x0A ) ANY ) as dqi_other
+  dqi_brace_open = ( "{" ) as dqi_brace_open
+  dqi_brace_close = ( "}" ) as dqi_brace_close
+  interpol_open = ( "$(" ) as interpol_open
+  interp_root_close = ( ")" ) as interp_root_close
+  interp_paren_open = ( "(" ) as interp_paren_open
+  interp_paren_close = ( ")" ) as interp_paren_close
+
+  dqi_region = dqi_body [ dqi_brace_close ]
+  dqi_body = *( dqi_interpolation / ( dqi_brace_open dqi_region ) / dqi_text / dqi_other )
+  dqi_interpolation = interpol_open interp_root_region
+
+  # ---- interpolation expression states ----
+  interp_nested = interp_paren_open interp_body [ interp_paren_close ]
+  interp_root_region = interp_root_body [ interp_root_close ]
+  interp_root_body = *( interp_body_item )
+  interp_body = *( interp_body_item )
+
+  function_nested = function_id nested_string_open nested_string_region
+  decorator_nested = decorator_id nested_string_open nested_string_region
+  dqi_start = dqi_quote_open dqi_region
+  dq_start = dq_quote_open dq_region
+  single_nested = nested_quote_open nested_string_region
+
+  # Ordered root rules as they apply inside an interpolation expression
+  # (parens are handled by :interp rules, not the generic punctuation rule).
+  interp_body_item = ( interp_nested / spacing / comment_line / keyword_at / function_nested / decorator_nested / function_id / decorator_id / dqi_start / dq_start / single_nested / single_quote_id / tag_ref / variable_ref / label_ref / percent_function / backtick_word / punctuation_nonparen / number / name / angle_start / interp_error )
+
+  # ---- angle_brackets state ----
+  angle_open = ( "<" ) as angle_open
+  angle_close = ( ">" ) as angle_close
+  angle_punct = ( "*" / ":" ) as angle_punct
+  type_name = ( upper_first *( id_rest_char ) ) as type_name
+  angle_var_name = ( id_first *( id_rest_char ) ) as angle_var_name
+  angle_error = ( !( ">" ) ANY ) as angle_error
+  angle_body = *( spacing / comment_line / angle_punct / type_name / angle_var_name / angle_error )
+  angle_start = angle_open angle_body [ angle_close ]
+
+  # ---- root ----
+  token = ( spacing / comment_line / keyword_at / function_nested / decorator_nested / function_id / decorator_id / dqi_start / dq_start / single_nested / single_quote_id / tag_ref / variable_ref / label_ref / percent_function / backtick_word / punctuation / number / name / angle_start / root_error )
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "@tag \\func{arg} +dec{x} 'lit '{nest} \"interp{\"str\"} $(expr (nested))\" \"plain\\n\" $var -label: %fn `op .tag 42 3.14 <Type * : var>\n# comment\n"
+    accept ""
+  }
+}

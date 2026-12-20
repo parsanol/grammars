@@ -1,0 +1,113 @@
+# Go programming language grammar for Semalume.
+# Port of Rouge::Lexers::Go (Rouge 5.1.0).
+#
+# Rouge's Go lexer is a RegexLexer with root (mixing simple_tokens),
+# raw_string and interpreted_string states. States are modeled as
+# recursive regions; the string states are bounded regions and Rouge's
+# leading \b word boundary (Unicode-aware) is carried through the
+# document via a two-value PARG state (ctx = B/N: the previous consumed
+# character is a Ruby \b word character or not).
+grammar Go version "1.0.0" edition 2 {
+  state ctx: string
+
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  # Ruby's \b word-character approximation (matching the shared boundary
+  # convention: letters, numbers, marks, connector punctuation, underscore,
+  # ZWNJ/ZWJ).
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  # Ruby [[:alpha:]] approximation: Unicode letters, letter-numbers, and _.
+  letter_start = ( %p{L} / %p{Nl} / %x5F )
+  letter_or_digit = ( %p{L} / %p{Nl} / %p{Nd} / %x5F )
+  # Ruby [[:digit:]]: Unicode decimal digits (Go DECIMAL_DIGIT is ASCII).
+  digit = ( %x30-39 )
+  bin_digit = ( %x30-31 )
+  oct_digit = ( %x30-37 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+
+  # ---- comments ----
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line set ctx = "N"
+  comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as comment_block set ctx = "N"
+
+  # ---- keyword, predeclared type/builtin/constant tables (Rouge lists) ----
+  keyword_core = ( "break" / "fallthrough" / "continue" / "interface" / "default" / "struct" / "switch" / "select" / "package" / "import" / "return" / "defer" / "const" / "chan" / "case" / "func" / "goto" / "else" / "range" / "type" / "go" / "map" / "var" / "for" / "if" )
+  keyword_rule = ( keyword_core !( boundary_char ) ) as keyword set ctx = "B"
+
+  type_core = ( "complex128" / "complex64" / "float32" / "float64" / "int16" / "int32" / "int64" / "int8" / "uint16" / "uint32" / "uint64" / "uint8" / "uintptr" / "bool" / "byte" / "error" / "int" / "rune" / "string" / "uint" )
+  keyword_type_rule = ( type_core !( boundary_char ) ) as keyword_type set ctx = "B"
+
+  builtin_core = ( "println" / "print" / "append" / "close" / "complex" / "delete" / "recover" / "panic" / "make" / "copy" / "real" / "imag" / "cap" / "len" / "new" )
+  builtin_rule = ( builtin_core !( boundary_char ) ) as builtin set ctx = "B"
+
+  constant_core = ( "true" / "false" / "iota" / "nil" )
+  constant_rule = ( constant_core !( boundary_char ) ) as constant set ctx = "B"
+
+  # ---- numeric literals ----
+  dec_digits_raw = ( digit *( [ %x5F ] digit ) )
+  exponent_raw = ( ( "e" / "E" ) [ ( "+" / "-" ) ] dec_digits_raw )
+  float_raw = ( ( ( dec_digits_raw "." [ dec_digits_raw ] [ exponent_raw ] ) / ( dec_digits_raw exponent_raw ) / ( "." dec_digits_raw [ exponent_raw ] ) ) )
+  float_num = ( float_raw ) as float_num set ctx = "B"
+  imaginary_num = ( ( float_raw / dec_digits_raw ) "i" ) as imaginary_num set ctx = "B"
+
+  bin_lit_raw = ( "0" ( "b" / "B" ) *( %x5F ) bin_digit *( [ %x5F ] bin_digit ) )
+  hex_lit_raw = ( "0" ( "x" / "X" ) *( %x5F ) hex_digit *( [ %x5F ] hex_digit ) )
+  oct_lit_raw = ( "0" [ ( "o" / "O" ) ] *( %x5F ) oct_digit *( [ %x5F ] oct_digit ) )
+  dec_lit_raw = ( digit *( [ %x5F ] digit ) )
+  int_num = ( bin_lit_raw / hex_lit_raw / oct_lit_raw / dec_lit_raw ) as int_num set ctx = "B"
+
+  # ---- rune (char) literals ----
+  escaped_char_raw = ( "\\" ( "a" / "b" / "f" / "n" / "r" / "t" / "v" / "\\" / %x27 / %x22 ) )
+  little_u_raw = ( "\\u" hex_digit hex_digit hex_digit hex_digit )
+  big_u_raw = ( "\\U" hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit )
+  octal_byte_raw = ( "\\" oct_digit oct_digit oct_digit )
+  hex_byte_raw = ( "\\x" hex_digit hex_digit )
+  single_char_raw = ( !( %x0A ) ANY )
+  char_lit = ( %x27 ( ( single_char_raw %x27 ) / ( little_u_raw %x27 ) / ( big_u_raw %x27 ) / ( escaped_char_raw %x27 ) / ( octal_byte_raw %x27 ) / ( hex_byte_raw %x27 ) ) ) as char_lit set ctx = "N"
+
+  # ---- string literals ----
+  raw_string = ( "`" *( !( "`" ) ANY ) [ "`" ] ) as raw_string set ctx = "N"
+
+  string_dq_open = ( %x22 ) as string_dq_open
+  string_dq_close = ( %x22 ) as string_dq_close
+  string_dq_text = ( 1*( !( %x22 / %x5C ) ANY ) ) as string_dq_text
+  string_escape = ( escaped_char_raw / little_u_raw / big_u_raw / hex_byte_raw ) as string_escape
+  string_escape_error = ( %x5C !( %x0A ) ANY ) as string_escape_error
+  string_stray_backslash = ( %x5C ) as string_stray_backslash
+  interpreted_string = ( string_dq_open *( string_escape / string_escape_error / string_dq_text / string_stray_backslash ) [ string_dq_close ] set ctx = "N" )
+
+  # ---- operators and separators (Rouge alternation order) ----
+  operator = ( "+=" / "++" / "+" / "&^=" / "&^" / "&=" / "&&" / "&" / "==" / "=" / "!=" / "!" / "-=" / "--" / "-" / "|=" / "||" / "|" / "<=" / "<-" / "<<=" / "<<" / "<" / "*=" / "*" / "^=" / "^" / ">>=" / ">>" / ">=" / ">" / "/" / "/=" / ":=" / "%" / "%=" / "..." / "." / ":" ) as operator set ctx = "N"
+  separator = ( "(" / ")" / "[" / "]" / "{" / "}" / "," / ";" ) as separator set ctx = "N"
+
+  # ---- identifiers ----
+  ident = ( letter_start *( letter_or_digit ) ) as ident set ctx = "B"
+
+  # ---- whitespace ----
+  spacing = ( 1*( ws_char ) ) as spacing set ctx = "N"
+
+  # ---- error tokens ----
+  error_boundary = ( boundary_char ) as error_boundary set ctx = "B"
+  error_nonboundary = ( !( boundary_char ) ANY ) as error_nonboundary set ctx = "N"
+
+  # ---- context-aware dispatch mirroring Rouge's \b boundaries ----
+  token_normal_list = ( comment_line / comment_block / keyword_rule / keyword_type_rule / builtin_rule / constant_rule / imaginary_num / float_num / int_num / char_lit / operator / separator / ident / spacing / raw_string / interpreted_string / error_boundary / error_nonboundary )
+  token_after_list = ( comment_line / comment_block / imaginary_num / float_num / int_num / char_lit / operator / separator / ident / spacing / raw_string / interpreted_string / error_boundary / error_nonboundary )
+  token_normal_target = ( token_normal_list ) as token_normal_target
+  token_after_target = ( token_after_list ) as token_after_target
+  token_dispatch = switch ctx {
+    "B" -> token_after_target
+    _ -> token_normal_target
+  }
+  keep_alive = ( !( ANY ) token_after_target ) / ( !( ANY ) token_normal_target )
+  document = ( set ctx = "N" ) *( token_dispatch ) [ keep_alive ]
+
+  entry main: document
+  test main {
+    accept "package main\n\nimport \"fmt\"\n\nfunc main() {\n  x := 0x1F + 42\n  fmt.Println(\"hi\\n\", x)\n  s := `raw`\n  r := 'a'\n}\n"
+    accept "// line\n/* block */ var xs = []int{1, 2, 3}\nif len(xs) > 0 { go f(xs) }\n"
+    accept "type T struct{ n int }\ntrue false iota nil append make cap\n1_000 0b101 0o77 0755 0x1F 1.5e-3 2i .5i\n"
+    accept "'a' '\\n' '\\x41' '\\101' '\\u1234' '\\U0001F600'\n"
+    accept "\"escaped \\\" quote \\\\ and \\x41, \\u0041, \\U00000041\"\n"
+    accept ""
+  }
+}

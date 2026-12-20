@@ -1,0 +1,55 @@
+# TL-b grammar for Semalume.
+# Port of Pygments 2.20.0 TlbLexer (pygments/lexers/tlb.py).
+# Pygments default flags include re.MULTILINE.
+# Block comments nest via the recursive comment-state rules below.
+
+grammar Tlb version "1.0.0" edition 2 {
+  ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %x30-39 )
+  hex_lower = ( %x30-39 / %x61-66 )
+  name_start = ( %x41-5A / %x61-7A / "_" )
+  name_cont = ( %x41-5A / %x61-7A / %x30-39 / "_" )
+
+  tlb_ws = ( 1*( ws_char ) ) as tlb_ws
+
+  # //.*
+  tlb_comment_line = ( "//" *( !( %x0A ) ANY ) ) as tlb_comment_line
+
+  # comment state: [^/*]+ | /\* (push) | \*/ (pop) | [*/]
+  tlb_c_plain = ( 1*( !( "/" / "*" ) ANY ) )
+  tlb_c_sym = ( "/" / "*" )
+  tlb_c_nested = ( "/*" tlb_c_inner [ "*/" ] )
+  tlb_c_unit = ( !( "*/" ) ( tlb_c_nested / tlb_c_plain / tlb_c_sym ) )
+  tlb_c_inner = *( tlb_c_unit )
+  tlb_comment_block = ( "/*" tlb_c_inner [ "*/" ] ) as tlb_comment_block
+
+  tlb_number = ( 1*( digit ) ) as tlb_number
+
+  # words(( '+', '-', '*', '=', '?', '~', '.', '^', '==', '<', '>', '<=', '>=', '!=' ))
+  # regexopt order: !=, == / <= / >=, then single-character class
+  tlb_operator_multi = ( "!=" / "==" / "<=" / ">=" ) as tlb_operator_multi
+  tlb_operator_single = ( "+" / "-" / "*" / "=" / "?" / "~" / "." / "^" / "<" / ">" ) as tlb_operator_single
+
+  # words(( '##', '#<', '#<=' ))  regexopt: #(?:<=|[#<])
+  tlb_tag_word = ( "#<=" / "##" / "#<" ) as tlb_tag_word
+  # #[0-9a-f]*_?
+  tlb_tag_hash = ( "#" *( hex_lower ) [ "_" ] ) as tlb_tag_hash
+  # \$[01]*_?
+  tlb_tag_dollar = ( "$" *( "0" / "1" ) [ "_" ] ) as tlb_tag_dollar
+
+  tlb_name = ( name_start *( name_cont ) ) as tlb_name
+  tlb_punct = ( ";" / ":" / "(" / ")" / "[" / "]" / "{" / "}" ) as tlb_punct
+  tlb_error = ( ANY ) as tlb_error
+
+  root_item = tlb_ws / tlb_comment_line / tlb_comment_block / tlb_number / tlb_operator_multi / tlb_operator_single / tlb_tag_word / tlb_tag_hash / tlb_tag_dollar / tlb_name / tlb_punct / tlb_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "// comment\nfoo = 1;\n"
+    accept "/* nested /* inner */ still */ x\n"
+    accept "#< #<= #fff_ $101_ ##\n"
+    accept "/*/ unterminated\n"
+    accept ""
+  }
+}

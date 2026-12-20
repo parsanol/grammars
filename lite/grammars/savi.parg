@@ -1,0 +1,133 @@
+# Savi grammar for Semalume.
+# Port of Pygments 2.20.0 SaviLexer (pygments/lexers/savi.py).
+
+grammar Savi version "1.0.0" edition 2 {
+  ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  ndig = ( %p{Nd} )
+  hexdig = ( %x30-39 / %x41-46 / %x61-66 )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  wb = ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" )
+  wb_trail = !( word )
+  digu = ( ndig / "_" )
+
+  # ---- comments ----
+  sv_comment_slash = ( "//" *( !( %x0A ) ANY ) ) as comment_slash
+  sv_comment_colon = ( "::" *( !( %x0A ) ANY ) ) as comment_colon
+
+  # ---- capability operator: (')(\w+)(?=[^']) with regex backtracking ----
+  sv_cap_op = ( "'" ) as operator_cap
+  sv_cap_name_a = ( 1*( word ) &( !( "'" ) ANY ) ) as name_cap_a
+  sv_cap_name_b = ( 1*( word &( word ) ) &( word ( "'" / !( ANY ) ) ) ) as name_cap_b
+  sv_cap = sv_cap_op ( sv_cap_name_a / sv_cap_name_b )
+
+  # ---- class names ----
+  sv_class_name = ( [ "_" ] %x41-5A *( word ) )
+  sv_class = ( sv_class_name ) as name_class
+  sv_dotclass_ws = ( *( ws_char ) ) as ws_dotclass
+  sv_dotclass = ( "." as punct_dotclass sv_dotclass_ws ( sv_class_name ) as name_class_dot )
+
+  # ---- declare prefix ----
+  sv_declare_ws = ( *( " " / %x09 ) ) as ws_declare
+  sv_declare_tag = ( ":" 1*( word ) ) as name_tag_declare
+
+  # ---- deleted (error-raising calls) ----
+  sv_deleted = ( ( 1*( word ) / "+" / "-" / "*" ) "!" ) as markup_deleted
+
+  # ---- numbers ----
+  sv_num_frac = ( ndig *( digu ) "." 1*( digu ) )
+  sv_num_plain = ( ndig *( digu ) )
+  sv_number = ( wb ( ( sv_num_frac wb_trail ) / ( sv_num_plain wb_trail ) ) ) as number
+  sv_hex = ( wb "0x" 1*( hexdig / "_" ) wb_trail ) as number_hex
+  sv_bin = ( wb "0b" 1*( "0" / "1" / "_" ) wb_trail ) as number_bin
+
+  # ---- function calls ----
+  sv_func_call = ( 1*( word ) &( "(" ) ) as name_function_call
+  sv_dotfunc_ws = ( *( ws_char ) ) as ws_dotfunc
+  sv_dotfunc = ( "." as punct_dotfunc sv_dotfunc_ws ( 1*( word ) ) as name_func_dot )
+  sv_atfunc = ( "@" as punct_atfunc ( 1*( word ) ) as name_func_at )
+
+  # ---- punctuation / operators ----
+  sv_punct = ( "," / ";" / ":" / "." / "@" ) as punct_base
+  sv_op_pipe = ( "|>" ) as op_pipe
+  sv_op_branch = ( "&&" / "||" / "??" / "&?" / "|?" / ".?" ) as op_branch
+  sv_op_cmp = ( "<=>" / "=~" / "==" / "<=" / ">=" / "<" / ">" ) as op_cmp
+  sv_op_arith = ( "+" / "-" / "/" / "*" / "%" ) as op_arith
+  sv_op_eq = ( "=" ) as op_eq
+  sv_op_other = ( "!" / "<<" / "<" / "&" / "|" ) as op_other
+
+  # ---- identifiers, whitespace ----
+  sv_name = ( wb 1*( word ) wb_trail ) as name
+  sv_ws = ( 1*( " " / %x09 / %x0D ) *( %x0A ) / 1*( %x0A ) ) as whitespace
+
+  # ---- closers / error / eof ----
+  sv_close_paren = ( ")" ) as punct_close_paren
+  sv_close_brace = ( "}" ) as punct_close_brace
+  sv_close_brack_bang = ( "]" as punct_close_brack_bang "!" as markup_deleted_bang )
+  sv_close_brack = ( "]" ) as punct_close_brack
+  sv_root_err = ( !( ")" / "}" / "]" ) ANY ) as error_root
+  sv_root_eof = &( !( ANY ) )
+
+  # ---- string.double state ----
+  sv_sdq_interp = ( "\\(" as string_interpol_open sv_interp_region )
+  sv_sdq_escape_u = ( "\\u" hexdig hexdig hexdig hexdig ) as string_escape_u_dq
+  sv_sdq_escape_x = ( "\\x" hexdig hexdig ) as string_escape_x_dq
+  sv_sdq_escape_c = ( "\\" ( "b" / "f" / "n" / "r" / "t" / "\\" / "'" ) ) as string_escape_c_dq
+  sv_sdq_escape_q = ( "\\\"" ) as string_escape_q_dq
+  sv_sdq_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as string_double_text
+  sv_sdq_err = ( "\\" ) as error_sdq_backslash
+  sv_sdq_item = sv_sdq_interp / sv_sdq_escape_u / sv_sdq_escape_x / sv_sdq_escape_c / sv_sdq_escape_q / sv_sdq_text / sv_sdq_err
+  sv_sdq_close = ( %x22 ) as string_double_close
+  sv_sdq_region = *( sv_sdq_item ) [ sv_sdq_close ]
+  sv_dq_step = ( ( [ word ] %x22 ) as string_double_open sv_sdq_region )
+
+  # ---- string.char state ----
+  sv_schar_escape_u = ( "\\u" hexdig hexdig hexdig hexdig ) as string_escape_u_ch
+  sv_schar_escape_x = ( "\\x" hexdig hexdig ) as string_escape_x_ch
+  sv_schar_escape_c = ( "\\" ( "b" / "f" / "n" / "r" / "t" / "\\" / "'" ) ) as string_escape_c_ch
+  sv_schar_escape_q = ( "\\'" ) as string_escape_q_ch
+  sv_schar_text = ( 1*( !( "\\" / "'" ) ANY ) ) as string_char_text
+  sv_schar_err = ( "\\" ) as error_schar_backslash
+  sv_schar_item = sv_schar_escape_u / sv_schar_escape_x / sv_schar_escape_c / sv_schar_escape_q / sv_schar_text / sv_schar_err
+  sv_schar_close = ( "'" ) as string_char_close
+  sv_schar_region = *( sv_schar_item ) [ sv_schar_close ]
+  sv_sq_step = ( "'" as string_char_open sv_schar_region )
+
+  # ---- openers (push root) ----
+  sv_open_paren_step = ( "(" as punct_open_paren sv_nested_root )
+  sv_open_brace_step = ( "{" as punct_open_brace sv_nested_root )
+  sv_open_brack_step = ( "[" as punct_open_brack sv_nested_root )
+
+  # ---- root item set (non-closing) ----
+  sv_root_item_nc = sv_comment_slash / sv_comment_colon / sv_cap / sv_dq_step / sv_sq_step / sv_class / sv_dotclass / sv_declare_step / sv_deleted / sv_number / sv_hex / sv_bin / sv_func_call / sv_dotfunc / sv_atfunc / sv_open_paren_step / sv_open_brace_step / sv_open_brack_step / sv_punct / sv_op_pipe / sv_op_branch / sv_op_cmp / sv_op_arith / sv_op_eq / sv_op_other / sv_name / sv_ws / sv_root_err
+
+  # ---- decl state ----
+  sv_decl_kw = ( wb ( %x61-7A / "_" ) *( word ) wb_trail !( "!" ) ) as keyword_decl
+  sv_decl_colon = ( ":" ) as punct_decl_colon
+  sv_decl_nl = ( %x0A ) as ws_decl_nl
+  sv_decl_stay = !( ":" ) !( %x0A ) !( ")" ) !( "}" ) !( "]" ) ( sv_decl_kw / sv_root_item_nc )
+  sv_decl_region = *( sv_decl_stay ) ( sv_decl_colon / sv_decl_nl / sv_close_paren / sv_close_brace / sv_close_brack_bang / sv_close_brack / sv_root_eof )
+
+  # ---- declare step ----
+  sv_declare_step = line_start sv_declare_ws sv_declare_tag sv_decl_region
+
+  # ---- nested root state (pushed by openers) ----
+  sv_nested_root = *( sv_root_item_nc ) ( sv_close_paren / sv_close_brace / sv_close_brack_bang / sv_close_brack / sv_root_eof )
+
+  # ---- string.interpolation state ----
+  sv_interp_close = ( ")" ) as string_interpol_close
+  sv_interp_region = *( sv_root_item_nc ) ( sv_interp_close / sv_close_brace / sv_close_brack_bang / sv_close_brack / sv_root_eof )
+
+  # ---- top-level document ----
+  sv_top_item = sv_root_item_nc / sv_close_paren / sv_close_brace / sv_close_brack_bang / sv_close_brack
+  document = *( sv_top_item )
+
+  entry main: document
+  test main {
+    accept "func foo(x :Int) -> Int { x + 1 }\n"
+    accept "  :decl bar\n  :x bar: baz\n"
+    accept "let s = \"hi \\(x) \\n\" + 'a'\n"
+    accept "  // c\n  :: doc\n"
+    accept ""
+  }
+}

@@ -1,0 +1,133 @@
+# Handlebars template grammar for Semalume.
+# Port of Pygments 2.20.0 HandlebarsLexer (pygments/lexers/templates.py).
+# RegexLexer states root/tag/dynamic-partial/variable/generic are modeled as
+# recursive regions. The greedy-rune rules are derived declaratively:
+# `{{!.*}}` extends to the last `}}` before a line break (lookahead-checked),
+# and `([^\s}]+)(=)` splits at the last `=` in the non-space run.
+
+grammar HandlebarsPygments version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %x30-39
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+
+  # ---- root state ----
+  hb_other = ( 1*( !( "{" ) ANY ) ) as hb_other
+  hb_root_error = ( ANY ) as hb_root_error
+
+  hb_line_end = &( %x0A / !( ANY ) )
+  hb_suffix_no_close = *( !( %x0A / "}}" ) ANY ) hb_line_end
+  hb_last_close_span = ( "}" &( hb_suffix_no_close ) "}" )
+  hb_comment_open = ( "{{!" ) as hb_comment_open
+  hb_comment_char = ( !( hb_last_close_span ) !( %x0A ) ANY ) as hb_comment_char
+  hb_comment_last = ( "}}" ) as hb_comment_last
+  hb_comment_rule = hb_comment_open *( hb_comment_char ) hb_comment_last
+
+  hb_triple_open = ( "{{{" ) as hb_triple_open
+  hb_triple_ws = ( 1*( ws ) ) as hb_triple_ws
+  hb_triple_construct = hb_triple_open [ hb_triple_ws ] hb_tag_region
+
+  hb_block_preproc = ( "{{" ) as hb_block_preproc
+  hb_block_mod = ( 1*( "#" / "~" / "/" ) ) as hb_block_mod
+  hb_block_name = ( 1*( !( ws / "}" ) ANY ) ) as hb_block_name
+  hb_block_construct = hb_block_preproc hb_block_mod [ hb_block_name ] hb_tag_region
+
+  hb_open_preproc = ( "{{" ) as hb_open_preproc
+  hb_open_ws = ( 1*( ws ) ) as hb_open_ws
+  hb_open_construct = hb_open_preproc [ hb_open_ws ] hb_tag_region
+
+  hb_root_item = hb_other / hb_comment_rule / hb_triple_construct / hb_block_construct / hb_open_construct / hb_root_error
+
+  # ---- tag state ----
+  hb_tag_close_span = ( "}}}" / [ "~" ] "}}" )
+  hb_tag_triple_close = ( "}}}" ) as hb_tag_triple_close
+  hb_tag_tilde = ( "~" ) as hb_tag_tilde
+  hb_tag_close_b = ( "}}" ) as hb_tag_close_b
+  hb_tag_close = hb_tag_triple_close / [ hb_tag_tilde ] hb_tag_close_b
+
+  hb_tag_ws = ( 1*( ws ) ) as hb_tag_ws
+  hb_tag_error = ( ANY ) as hb_tag_error
+
+  # `([^\s}]+)(=)`: the last `=` in the current non-space/non-brace run is
+  # the Operator; everything before it is the attribute name.
+  hb_run_end = &( ws / "}" / !( ANY ) )
+  hb_eq_rest_noeq = *( !( ws / "}" / "=" ) ANY )
+  hb_eq_is_last = &( "=" hb_eq_rest_noeq hb_run_end )
+  hb_attr_seg_tok = ( 1*( !( ws / "}" / "=" ) ANY ) ) as hb_attr_name
+  hb_attr_eq_attr = ( !( hb_eq_is_last ) "=" ) as hb_attr_name
+  hb_attr_prefix = 1*( hb_attr_seg_tok / hb_attr_eq_attr )
+  hb_attr_op = ( "=" ) as hb_attr_op
+  hb_tag_attr = hb_attr_prefix hb_attr_op
+
+  hb_pb_gt = ( ">" ) as hb_pb_gt
+  hb_pb_ws = ( 1*( ws ) ) as hb_pb_ws
+  hb_pb_kw = ( "@partial-block" ) as hb_pb_kw
+  hb_partial_block = hb_pb_gt [ hb_pb_ws ] hb_pb_kw
+
+  hb_ph_gt = ( [ "#" ] ">" ) as hb_ph_gt
+  hb_ph_ws = ( 1*( ws ) ) as hb_ph_ws
+  hb_ph_name = ( 1*( word / "-" ) ) as hb_ph_name
+  hb_partial_name = hb_ph_gt [ hb_ph_ws ] hb_ph_name
+
+  hb_dp_gt = ( ">" ) as hb_dp_gt
+  hb_dp_ws = ( 1*( ws ) ) as hb_dp_ws
+  hb_dp_paren = ( "(" ) as hb_dp_paren
+  hb_dp_open_construct = hb_dp_gt [ hb_dp_ws ] hb_dp_paren hb_dp_region
+
+  # ---- generic rules (shared by tag and dynamic-partial) ----
+  hb_var_a = ( ( "(" / ")" / "/" / "@" / %x41-5A / %x61-7A ) *( word / "-" ) ) as hb_var_a
+  hb_var_b = ( "." 1*( word / "-" ) ) as hb_var_b
+  hb_var_c = ( ( "this/" / "./" / 1*( "../" ) ) 1*( word / "-" ) ) as hb_var_c
+  hb_dq_bs2 = ( %x5C %x5C )
+  hb_dq_bsx = ( %x5C !( %x5C ) ANY )
+  hb_dq_other = ( !( %x22 / %x5C ) ANY )
+  hb_string_dq = ( [ ":" ] %x22 *( hb_dq_bs2 / hb_dq_bsx / hb_dq_other ) %x22 ) as hb_string_dq
+  hb_sq_bsx = ( %x5C !( %x5C ) ANY )
+  hb_sq_other = ( !( %x27 / %x5C ) ANY )
+  hb_string_sq = ( [ ":" ] %x27 *( hb_dq_bs2 / hb_sq_bsx / hb_sq_other ) %x27 ) as hb_string_sq
+  hb_num_dec = ( digit [ "." *( digit ) ] [ "eE" ( "+" / "-" ) digit ] [ "f" / "l" / "F" / "L" / "d" / "D" ] )
+  hb_num_hex = ( "0" ( "x" / "X" ) 1*( hexd ) [ "L" / "l" ] )
+  hb_number_tok = ( hb_num_dec / hb_num_hex ) as hb_number_tok
+  hb_generic = hb_var_a / hb_var_b / hb_var_c / hb_string_dq / hb_string_sq / hb_number_tok
+
+  hb_tag_item = hb_tag_ws / hb_tag_attr / hb_partial_block / hb_partial_name / hb_dp_open_construct / hb_generic / hb_tag_error
+  hb_tag_region = *( !( hb_tag_close_span ) hb_tag_item ) [ hb_tag_close ]
+
+  # ---- dynamic-partial state ----
+  hb_dp_text = ( 1*( ws ) ) as hb_dp_text
+  hb_dp_close = ( ")" ) as hb_dp_close
+  hb_dp_error = ( ANY ) as hb_dp_error
+
+  hb_lk3_kw = ( "lookup" ) as hb_lk3_kw
+  hb_lk3_ws1 = ( 1*( ws ) ) as hb_lk3_ws1
+  hb_lk3_var = ( "." / "this" ) as hb_lk3_var
+  hb_lk3_ws2 = ( 1*( ws ) ) as hb_lk3_ws2
+  hb_dp_lookup3 = hb_lk3_kw hb_lk3_ws1 hb_lk3_var hb_lk3_ws2
+
+  hb_lk4_kw = ( "lookup" ) as hb_lk4_kw
+  hb_lk4_ws = ( 1*( ws ) ) as hb_lk4_ws
+  hb_lk4_err = ( !( ws ) ANY ) as hb_lk4_err
+  hb_dp_varspan = 1*( hb_var_a / hb_var_b / hb_var_c / hb_lk4_err )
+  hb_dp_lookup4 = hb_lk4_kw hb_lk4_ws hb_dp_varspan
+
+  hb_dp_fn = ( 1*( word / "-" ) ) as hb_dp_fn
+  hb_dp_item = hb_dp_text / hb_dp_lookup3 / hb_dp_lookup4 / hb_dp_fn / hb_generic / hb_dp_error
+  hb_dp_region = *( !( ")" ) hb_dp_item ) [ hb_dp_close ]
+
+  document = *( hb_root_item )
+
+  entry main: document
+  test main {
+    accept "hello {{name}}!"
+    accept "{{{raw}}}"
+    accept "{{#if x}}{{/if}}"
+    accept "{{! a }} b }} c"
+    accept "{{> partial}}"
+    accept "{{> (lookup . \"x\")}}"
+    accept "{{a=1 b=\"s\" c=2.5}}"
+    accept "{{foo.bar}}"
+    accept "{{~#each items~}}"
+    accept "{"
+    accept ""
+  }
+}

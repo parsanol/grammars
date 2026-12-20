@@ -1,0 +1,61 @@
+# Termcap database grammar for Semalume.
+# Port of Pygments 2.20.0 TermcapLexer (pygments/lexers/configs.py).
+
+grammar Termcap version "1.0.0" edition 2 {
+  space_tab = ( " " / %x09 )
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # root state
+  tc_comment = ( line_start "#" *( !( %x0A ) ANY ) ) as tc_comment
+  tc_name_tag = ( line_start 1*( !( ws / "#" / ":" / "|" ) ANY ) ) as tc_name_tag
+  tc_ws_root = ( 1*( ws ) ) as tc_ws_root
+  tc_root_error = ( ANY ) as tc_root_error
+
+  # names state
+  tc_names_nl = ( %x0A ) as tc_names_nl
+  tc_names_colon = ( ":" ) as tc_names_colon
+  tc_names_pipe = ( "|" ) as tc_names_pipe
+  tc_names_attr = ( !( %x0A / ":" / "|" ) ANY *( !( ":" / "|" ) ANY ) ) as tc_names_attr
+
+  # defs state
+  tc_defs_bs = ( "\\" ) as tc_defs_bs
+  tc_defs_contws = ( %x0A *( space_tab ) ) as tc_defs_contws
+  tc_defs_cont = tc_defs_bs tc_defs_contws
+  tc_defs_nlws = ( %x0A *( space_tab ) ) as tc_defs_nlws
+  tc_defs_hash = ( "#" ) as tc_defs_hash
+  tc_defs_num = ( 1*( %x30-39 ) ) as tc_defs_num
+  tc_defs_hashnum = tc_defs_hash tc_defs_num
+  tc_defs_eq = ( "=" ) as tc_defs_eq
+  tc_defs_colon = ( ":" ) as tc_defs_colon
+  tc_defs_class = ( 1*( !( ws / ":" / "=" / "#" ) ANY ) ) as tc_defs_class
+  tc_defs_error = ( !( %x0A ) ANY ) as tc_defs_error
+
+  # data state
+  tc_data_072 = ( "\\072" ) as tc_data_072
+  tc_data_colon = ( ":" ) as tc_data_colon
+  tc_data_lit = ( 1*( !( "\\" / ":" ) ANY ) ) as tc_data_lit
+  tc_data_dot = ( !( ":" ) ANY ) as tc_data_dot
+
+  tc_data_stay = tc_data_072 / tc_data_lit / tc_data_dot
+  tc_data_region = *( tc_data_stay ) [ tc_data_colon ]
+
+  tc_defs_stay = tc_defs_cont / tc_defs_hashnum / ( tc_defs_eq tc_data_region ) / tc_defs_colon / tc_defs_class / tc_defs_error
+  tc_defs_region = *( tc_defs_stay ) [ tc_defs_nlws ]
+
+  tc_names_stay = tc_names_pipe / tc_names_attr
+  tc_names_exit = tc_names_nl / ( tc_names_colon tc_defs_region )
+  tc_names_region = *( tc_names_stay ) [ tc_names_exit ]
+
+  tc_tag = tc_name_tag tc_names_region
+
+  root_item = tc_comment / tc_tag / tc_ws_root / tc_root_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "vt100|vt100-am|dec vt100:am:bs:co#80:\\\n\tcl=\\E[H\\E[J:\n"
+    accept "# comment\nx:co#4:cl=\\072:\n"
+    accept ""
+  }
+}

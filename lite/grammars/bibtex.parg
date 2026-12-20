@@ -1,0 +1,81 @@
+# BibTeX grammar for Semalume.
+# Port of Rouge::Lexers::BibTeX (Rouge 5.1.0).
+grammar BibTeX version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  spacing = ( 1*( ws_char ) ) as spacing
+
+  # valid_name: [a-z_<punct>][\w<punct>]*
+  name_first = ( %x21 / %x24 / %x26 / %x2A-2B / %x2D-2F / %x3A-3C / %x3E-7A / %x7C / %x7E )
+  name_char = ( %x21 / %x24 / %x26 / %x2A-2B / %x2D-3C / %x3E-7A / %x7C / %x7E )
+  name_core = ( name_first *( name_char ) )
+
+  # Root-level entry heads.
+  root_comment = ( "@" ( "c" / "C" ) ( "o" / "O" ) ( "m" / "M" ) ( "m" / "M" ) ( "e" / "E" ) ( "n" / "N" ) ( "t" / "T" ) !( name_char ) ) as root_comment
+  root_preamble_head = ( "@" ( "p" / "P" ) ( "r" / "R" ) ( "e" / "E" ) ( "a" / "A" ) ( "m" / "M" ) ( "b" / "B" ) ( "l" / "L" ) ( "e" / "E" ) !( name_char ) ) as root_preamble_head
+  root_string_head = ( "@" ( "s" / "S" ) ( "t" / "T" ) ( "r" / "R" ) ( "i" / "I" ) ( "n" / "N" ) ( "g" / "G" ) !( name_char ) ) as root_string_head
+  root_entry_head = ( "@" name_core ) as root_entry_head
+  root_fallback_comment = ( 1*( !%x0A ANY ) ) as root_fallback_comment
+
+  # opening_brace state: whitespace, error, then '{' or '('.
+  opening_error = ( 1*( !( ws_char / "{" / "(" ) ANY ) ) as opening_error
+  opening_brace = ( ( "{" / "(" ) ) as opening_brace
+
+  # closing_brace state: whitespace, error, then '}' or ')'.
+  closing_error = ( 1*( !( ws_char / "}" / ")" ) ANY ) ) as closing_error
+  closing_brace = ( ( "}" / ")" ) ) as closing_brace
+  closing_brace_region = *( spacing / closing_error ) [ closing_brace ]
+
+  # command_body state: whitespace, error (',' or '}'), then key label.
+  command_body_error = ( 1*( "," / "}" ) ) as command_body_error
+  command_label = ( 1*( !( ws_char / "," / "}" ) ANY ) ) as command_label
+
+  # equal_sign state: whitespace, error, then '='.
+  equal_sign_error = ( 1*( !( ws_char / "=" ) ANY ) ) as equal_sign_error
+  equal_sign = ( "=" ) as equal_sign
+  equal_sign_region = *( spacing / equal_sign_error ) [ equal_sign ]
+
+  # field state and fields state.
+  field_name = ( name_core ) as field_name
+  field_pair = field_name equal_sign_region value_region
+  field_region = *( spacing / field_pair )
+
+  fields_comma = ( "," ) as fields_comma
+  fields_comma_field = fields_comma field_region
+  fields_region = *( spacing / fields_comma_field )
+
+  command_body_part = *( spacing / command_body_error ) [ command_label fields_region closing_brace_region ]
+  command_entry = root_entry_head *( spacing / opening_error ) [ opening_brace command_body_part ]
+
+  # Strings: quoted strings may contain nested braced groups; braced strings
+  # may contain nested braces; either may be unterminated at EOF.
+  braced_open = ( "{" ) as braced_open
+  braced_close = ( "}" ) as braced_close
+  braced_text = ( 1*( !( "{" / "}" ) ANY ) ) as braced_text
+  braced_string_region = braced_open *( braced_text / braced_string_region ) [ braced_close ]
+
+  quoted_open = ( %x22 ) as quoted_open
+  quoted_close = ( %x22 ) as quoted_close
+  quoted_text = ( 1*( !( "{" / %x22 ) ANY ) ) as quoted_text
+  quoted_string_region = quoted_open *( quoted_text / braced_string_region ) [ quoted_close ]
+
+  # value state.
+  value_variable = ( name_core ) as value_variable
+  value_number = ( 1*( %x30-39 ) ) as value_number
+  value_hash = ( "#" ) as value_hash
+  value_item = spacing / value_variable / quoted_string_region / braced_string_region / value_number / value_hash
+  value_region = *( value_item )
+
+  preamble_entry = root_preamble_head *( spacing / opening_error ) [ opening_brace value_region closing_brace_region ]
+  string_entry = root_string_head *( spacing / opening_error ) [ opening_brace field_region closing_brace_region ]
+
+  root_item = spacing / root_comment / preamble_entry / string_entry / command_entry / root_fallback_comment
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "@article{key,\n  author = {John Doe},\n  title = \"A {Nested} Title\",\n  year = 2020,\n  month = jan,\n  note = #1 # \"x\"\n}\n"
+    accept "@comment{this is a comment}\n@string{foo = \"bar\"}\n@preamble{ \"\\\\newcommand\" }\n"
+    accept "@article{k, a = \"unterminated\n"
+    accept ""
+  }
+}

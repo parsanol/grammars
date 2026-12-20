@@ -1,0 +1,156 @@
+# Robot Framework grammar for Semalume.
+# Port of Rouge::Lexers::RobotFramework (Rouge 5.1.0).
+# Models the :prior_text, :root, section, :cell_start, :keyword, :args, and
+# :var states.  The Rouge lexer's mutable @col / @next / @is_template
+# instance state is carried in PARG parse-state slots (rcol, rnext, rtpl).
+grammar RobotFramework version "1.0.0" edition 2 {
+  state rcol: string
+  state rnext: string
+  state rtpl: string
+  bol = ( !< ANY / &< %x0A )
+  ws_ruby = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  letter = ( %x41-5A / %x61-7A )
+  noop = ( &( %x0A / !( %x0A ) ) ) as noop
+
+  # ---- capture tokens ----
+  text_token = ( bol ( ( !( "*" / %x0A ) ANY *( !( %x0A ) ANY ) ) / %x0A ) ) as text_token
+  whitespace_token_ws = ( 1*( ws_ruby ) ) as whitespace_token
+  error_char_token = ( ANY ) as error_char_token
+  comment_token = ( "#" *( !( %x0A ) ANY ) ) as comment_token
+
+  # ---- prior_text state ----
+  prior_region = *( text_token )
+
+  # ---- heading patterns ----
+  heading_prefix_raw = ( bol [ "| " ] "*" *( "*" / " " ) )
+  heading_rest_raw = *( !( %x0A ) ANY )
+  heading_settings_line = ( heading_prefix_raw ( %i"setting" [ "s" ] ) !( letter ) !( " " letter ) heading_rest_raw ) as heading_token
+  heading_tests_line = ( heading_prefix_raw %i"test" " " %i"case" [ "s" ] !( letter ) heading_rest_raw ) as heading_token
+  heading_tasks_line = ( heading_prefix_raw %i"task" [ "s" ] !( letter ) !( " " letter ) heading_rest_raw ) as heading_token
+  heading_keywords_line = ( heading_prefix_raw %i"keyword" [ "s" ] !( letter ) !( " " letter ) heading_rest_raw ) as heading_token
+  heading_variables_line = ( heading_prefix_raw %i"variable" [ "s" ] !( letter ) !( " " letter ) heading_rest_raw ) as heading_token
+  heading_generic_line = ( heading_prefix_raw 1*( letter ) [ " " 1*( letter ) ] heading_rest_raw ) as heading_token
+
+  # ---- shared id / label shapes ----
+  id_char = ( !( %x7C / "$" / "@" / "&" / "%" / " " / %x09 / %x0A ) ANY )
+  id_esc = ( %x5C !( %x0A ) ANY )
+  id_raw = ( 1*( id_char ) *( " " 1*( ( id_esc / id_char ) ) ) )
+  tests_id_item = ( ( id_raw ) as label_token ) ( set rtpl = "0" )
+  tests_class_run = ( 1*( "$" / "@" / "&" / "%" / "{" / "}" ) ) as label_token
+  tests_space_item = ( " " !( " " / %x7C ) ) as label_token
+  section_content_tests = tests_class_run / tests_space_item / tests_id_item
+  section_content_tasks = section_content_tests
+
+  # ---- variable state ----
+  variable_close_assign = ( ( "}" ) as variable_close_assign_token ( " " ) as variable_close_space_token ( "=" ) as variable_close_equals_token )
+  variable_close_bracket = ( ( "}" / "]" ) as variable_close_token )
+  variable_term = variable_close_assign / variable_close_bracket
+  variable_open_symbol_raw = ( ( "$" / "@" / "&" / "%" ) "{" ) as variable_token
+  var_open_symbol_item = variable_open_symbol_raw var_region
+  var_open_brace_item = ( ( "{" / "[" ) as variable_open_brace_token ) var_region
+  var_content_item = ( 1*( !( "$" / "@" / "&" / "%" / "{" / "}" / "[" / "]" ) ANY ) ) as variable_content_token
+  var_error_item = ( ANY ) as error_char_token
+  var_nonterm = !( variable_term ) ( var_open_symbol_item / var_open_brace_item / var_content_item / var_error_item )
+  var_region = *( var_nonterm ) [ variable_term ]
+
+  # ---- keyword state items ----
+  keyword_var_open = ( ( "$" / "@" / "&" / "%" ) "{" ) as variable_token
+  kw_var_cond = switch rnext { "K" -> kw_var_set_after "A" -> kw_var_set_after _ -> kw_var_after }
+  kw_var_set_after = ( ( set rnext = "K" var_region ) ) as kw_var_set_after
+  kw_var_after = ( var_region ) as kw_var_after
+  kw_var_item = keyword_var_open kw_var_cond
+  kw_for_lit = ( %i"FOR" ) as function_token
+  kw_for_set_done = ( ( set rnext = "K" noop ) ) as kw_for_set_done
+  kw_for_cond = switch rnext { "K" -> kw_for_set_done "A" -> kw_for_set_done _ -> noop }
+  kw_for_item = kw_for_lit kw_for_cond
+  kw_space_item = ( " " !( " " / %x7C ) ) as function_token
+  kw_bdd_item = ( ( %i"Given" / %i"When" / %i"Then" / %i"And" / %i"But" ) " " ) as builtin_token
+  kw_id_item = ( ( id_raw ) as function_token ) ( set rnext = "N" )
+
+  bracket_open_token = ( "[" ) as bracket_open_token
+  bracket_close_token = ( "]" ) as bracket_close_token
+  bracket_name_alt = ( ( ( %i"library" !( letter ) !( " " letter ) ) ) as bracket_name_token ( set rnext = "K" ) ) / ( ( ( %i"resource" !( letter ) !( " " letter ) ) ) as bracket_name_token ( set rnext = "K" ) ) / ( ( ( %i"setup" !( letter ) !( " " letter ) ) ) as bracket_name_token ( set rnext = "K" ) ) / ( ( ( %i"teardown" !( letter ) !( " " letter ) ) ) as bracket_name_token ( set rnext = "K" ) ) / ( ( ( %i"template" !( letter ) !( " " letter ) ) ) as bracket_name_token ( set rtpl = "1" ) ( set rnext = "K" ) ) / ( ( ( %i"suite setup" !( letter ) ) ) as bracket_name_token ( set rnext = "K" ) ) / ( ( ( %i"suite teardown" !( letter ) ) ) as bracket_name_token ( set rnext = "K" ) ) / ( ( ( %i"task setup" !( letter ) ) ) as bracket_name_token ( set rnext = "K" ) ) / ( ( ( %i"task teardown" !( letter ) ) ) as bracket_name_token ( set rnext = "K" ) ) / ( ( ( %i"task template" !( letter ) ) ) as bracket_name_token ( set rnext = "K" ) ) / ( ( ( %i"test setup" !( letter ) ) ) as bracket_name_token ( set rnext = "K" ) ) / ( ( ( %i"test teardown" !( letter ) ) ) as bracket_name_token ( set rnext = "K" ) ) / ( ( ( %i"test template" !( letter ) ) ) as bracket_name_token ( set rnext = "K" ) ) / ( ( ( %i"variables" !( letter ) !( " " letter ) ) ) as bracket_name_token ( set rnext = "K" ) ) / ( ( ( %i"arguments" !( letter ) !( " " letter ) ) ) as bracket_name_token ( set rnext = "A" ) ) / ( ( ( %i"default tags" !( letter ) ) ) as bracket_name_token ( set rnext = "A" ) ) / ( ( ( %i"documentation" !( letter ) !( " " letter ) ) ) as bracket_name_token ( set rnext = "A" ) ) / ( ( ( %i"force tags" !( letter ) ) ) as bracket_name_token ( set rnext = "A" ) ) / ( ( ( %i"metadata" !( letter ) !( " " letter ) ) ) as bracket_name_token ( set rnext = "A" ) ) / ( ( ( %i"return" !( letter ) !( " " letter ) ) ) as bracket_name_token ( set rnext = "A" ) ) / ( ( ( %i"tags" !( letter ) !( " " letter ) ) ) as bracket_name_token ( set rnext = "A" ) ) / ( ( ( %i"timeout" !( letter ) !( " " letter ) ) ) as bracket_name_token ( set rnext = "A" ) ) / ( ( ( %i"task timeout" !( letter ) ) ) as bracket_name_token ( set rnext = "A" ) ) / ( ( ( %i"test timeout" !( letter ) ) ) as bracket_name_token ( set rnext = "A" ) ) / ( ( 1*( letter ) [ " " 1*( letter ) ] ) as bracket_name_token )
+  bracket_look = ( "[" 1*( letter ) [ " " 1*( letter ) ] "]" )
+  bracket_item = bracket_open_token bracket_name_alt bracket_close_token
+
+  kw_plain_item = !( bracket_look ) ( kw_var_item / kw_for_item / kw_space_item / kw_bdd_item / kw_id_item )
+  keyword_cell = *( kw_plain_item ) [ bracket_item ]
+
+  # ---- args state items ----
+  args_var_cond = switch rnext { "K" -> args_var_set_after "A" -> args_var_set_after _ -> args_var_after }
+  args_var_set_after = ( ( set rnext = "K" var_region ) ) as args_var_set_after
+  args_var_after = ( var_region ) as args_var_after
+  args_var_item = keyword_var_open args_var_cond
+  args_symbol_run = ( 1*( "$" / "@" / "&" / "%" ) ) as string_token
+  args_space_item = ( " " !( " " / %x7C ) ) as string_token
+  args_id_item = ( ( id_raw ) as string_token )
+  args_item = args_var_item / args_symbol_run / args_space_item / args_id_item
+  args_cell = *( args_item )
+
+  cell_prefix = [ comment_token ]
+  keyword_entry = ( cell_prefix keyword_cell ) as keyword_entry
+  args_entry = ( cell_prefix args_cell ) as args_entry
+
+  # ---- separator / newline / dots state transitions ----
+  pipe_space_token = ( "| " ) as whitespace_token
+  sep_token = ( ( 1*( " " ) "|" 1*( " " ) ) / ( "  " *( " " ) ) / ( 1*( %x09 ) ) ) as whitespace_token
+  dots_sep_token = ( "..." *( " " ) ) as whitespace_token
+  pipe_opt_token = ( [ " " ] "|" ) as whitespace_token
+  newline_token = ( %x0A ) as whitespace_token
+
+  sep_col_inc = switch rcol { "0" -> sep_col0 "1" -> sep_col1 _ -> sep_col2 }
+  sep_col0 = ( ( set rcol = "1" sep_choose ) ) as sep_col0
+  sep_col1 = ( ( set rcol = "2" sep_choose ) ) as sep_col1
+  sep_col2 = ( sep_choose ) as sep_col2
+  sep_choose = ( switch rnext { "K" -> keyword_entry "A" -> args_entry _ -> sep_choose_nil } ) as sep_choose
+  sep_choose_nil = ( switch rtpl { "1" -> args_entry _ -> sep_choose_nil_tpl0 } ) as sep_choose_nil
+  sep_choose_nil_tpl0 = ( switch rcol { "1" -> sep_choose_setkw _ -> args_entry } ) as sep_choose_nil_tpl0
+  sep_choose_setkw = ( ( set rnext = "K" keyword_entry ) ) as sep_choose_setkw
+  sep_step = sep_token sep_col_inc
+
+  dots_col_inc = switch rcol { "0" -> dots_col0 "1" -> dots_col1 _ -> dots_col2 }
+  dots_col0 = ( ( set rcol = "1" args_cell ) ) as dots_col0
+  dots_col1 = ( ( set rcol = "2" args_cell ) ) as dots_col1
+  dots_col2 = ( args_cell ) as dots_col2
+  dots_step = dots_sep_token dots_col_inc
+
+  newline_step = newline_token ( set rcol = "0" ) ( set rnext = "N" ) cell_prefix
+
+  # ---- section state steps ----
+  header_look = ( bol [ "| " ] "*" )
+  section_step_common = pipe_space_token / sep_step / dots_step / pipe_opt_token / newline_step
+  section_content_settings = ( ( ( ( %i"library" !( letter ) !( " " letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"resource" !( letter ) !( " " letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"setup" !( letter ) !( " " letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"teardown" !( letter ) !( " " letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"template" !( letter ) !( " " letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"suite setup" !( letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"suite teardown" !( letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"task setup" !( letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"task teardown" !( letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"task template" !( letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"test setup" !( letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"test teardown" !( letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"test template" !( letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"variables" !( letter ) !( " " letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "K" ) ) / ( ( ( %i"arguments" !( letter ) !( " " letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "A" ) ) / ( ( ( %i"default tags" !( letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "A" ) ) / ( ( ( %i"documentation" !( letter ) !( " " letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "A" ) ) / ( ( ( %i"force tags" !( letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "A" ) ) / ( ( ( %i"metadata" !( letter ) !( " " letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "A" ) ) / ( ( ( %i"return" !( letter ) !( " " letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "A" ) ) / ( ( ( %i"tags" !( letter ) !( " " letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "A" ) ) / ( ( ( %i"timeout" !( letter ) !( " " letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "A" ) ) / ( ( ( %i"task timeout" !( letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "A" ) ) / ( ( ( %i"test timeout" !( letter ) ) ) as settings_name_token [ settings_colon_token ] ( set rnext = "A" ) ) / ( ( 1*( letter ) [ " " 1*( letter ) ] ) as settings_name_token [ settings_colon_token ] ( set rnext = "N" ) ) )
+  settings_colon_token = ( ":" ) as settings_colon_token
+  section_settings_step = !( header_look ) ( section_step_common / section_content_settings / error_char_token )
+  section_tests_step = !( header_look ) ( section_step_common / section_content_tests / error_char_token )
+  section_tasks_step = !( header_look ) ( section_step_common / section_content_tasks / error_char_token )
+  section_keywords_step = !( header_look ) ( section_step_common / keyword_var_open var_region / tests_class_run / tests_space_item / ( id_raw as label_token ) / error_char_token )
+  sv_var_item = keyword_var_open ( set rnext = "A" ) var_region
+  section_variables_step = !( header_look ) ( section_step_common / sv_var_item / error_char_token )
+
+  section_body_settings = *( section_settings_step )
+  section_body_tests = *( section_tests_step )
+  section_body_tasks = *( section_tasks_step )
+  section_body_keywords = *( section_keywords_step )
+  section_body_variables = *( section_variables_step )
+
+  heading_settings_construct = heading_settings_line section_body_settings
+  heading_tests_construct = heading_tests_line section_body_tests
+  heading_tasks_construct = heading_tasks_line section_body_tasks
+  heading_keywords_construct = heading_keywords_line section_body_keywords
+  heading_variables_construct = heading_variables_line section_body_variables
+  heading_construct = heading_settings_construct / heading_tests_construct / heading_tasks_construct / heading_keywords_construct / heading_variables_construct / heading_generic_line
+
+  # ---- root state ----
+  root_item = whitespace_token_ws / heading_construct / error_char_token
+  root_region = *( root_item )
+  keep_alive = ( "ZZKEEPALIVEZZ" sep_col0 ) / ( "ZZKEEPALIVEZZ" sep_col1 ) / ( "ZZKEEPALIVEZZ" sep_col2 ) / ( "ZZKEEPALIVEZZ" sep_choose ) / ( "ZZKEEPALIVEZZ" sep_choose_nil ) / ( "ZZKEEPALIVEZZ" sep_choose_nil_tpl0 ) / ( "ZZKEEPALIVEZZ" sep_choose_setkw ) / ( "ZZKEEPALIVEZZ" dots_col0 ) / ( "ZZKEEPALIVEZZ" dots_col1 ) / ( "ZZKEEPALIVEZZ" dots_col2 ) / ( "ZZKEEPALIVEZZ" kw_var_after ) / ( "ZZKEEPALIVEZZ" kw_var_set_after ) / ( "ZZKEEPALIVEZZ" kw_for_set_done ) / ( "ZZKEEPALIVEZZ" noop ) / ( "ZZKEEPALIVEZZ" args_var_after ) / ( "ZZKEEPALIVEZZ" args_var_set_after ) / ( "ZZKEEPALIVEZZ" keyword_entry ) / ( "ZZKEEPALIVEZZ" args_entry )
+  document = ( set rnext = "N" ) ( set rtpl = "0" ) ( set rcol = "0" ) prior_region root_region [ keep_alive ]
+
+  entry main: document
+  test main {
+    accept "*** Test Cases ***\nMy Test\n    Log    Hello\n"
+    accept "*** Keywords ***\nKW\n    [Arguments]    ${a}\n    Log    ${a}\n"
+    accept ""
+  }
+}

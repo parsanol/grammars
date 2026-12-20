@@ -1,0 +1,71 @@
+# JSON grammar for Semalume.
+# Port of Pygments 2.20.0 JsonLexer (pygments/lexers/data.py), a custom
+# non-RegexLexer state machine. The character-scanning states are modelled as
+# token patterns; the deferred queue is reproduced by a lookahead that
+# classifies a quoted string as a key (Name.Tag) when the next non-buffered
+# token is a colon.
+
+grammar JsonPygments version "1.0.0" edition 2 {
+  j_wschar = ( %x20 / %x0A / %x0D / %x09 )
+  j_digit = %x30-39
+  j_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  j_intchar = ( "-" / %x30-39 )
+  j_floatchar = ( "." / "e" / "E" / "+" )
+  j_constchar = ( "t" / "r" / "u" / "e" / "f" / "a" / "l" / "s" / "n" )
+  j_conststart = ( "t" / "f" / "n" )
+  j_punctchar = ( "{" / "}" / "[" / "]" / "," )
+
+  # ---- string scanning ----
+  # A backslash enters a one-character escape; escape 'u' consumes up to four
+  # hex digits, and a non-hex character short of four digits resets the
+  # escape state while still being consumed inside the string.
+  j_str_esc_plain = ( %x5C !( "u" ) ANY )
+  j_str_esc_u = ( %x5C "u" ( 4( j_hex ) / ( 1*3( j_hex ) !( j_hex ) ANY ) / ( !( j_hex ) ANY ) ) )
+  j_str_plain = ( !( %x22 / %x5C ) ANY )
+  j_str_unit = ( j_str_esc_plain / j_str_esc_u / j_str_plain )
+  j_str_tail = ( %x5C [ "u" [ 1*3( j_hex ) ] ] )
+  j_string_closed_pat = ( %x22 *( j_str_unit ) %x22 )
+  j_string_unclosed_pat = ( %x22 *( j_str_unit ) [ j_str_tail ] )
+
+  # ---- deferred-queue lookahead: strings before a colon become Name.Tag ----
+  # Only whitespace, complete comments, and complete strings stay in the
+  # queue; any other character ends the pending group without re-tagging.
+  j_neutral_ws = ( 1*( j_wschar ) )
+  j_neutral_scomment = ( "//" *( !( %x0A ) ANY ) )
+  j_neutral_mcomment = ( "/*" *( !( "*/" ) ANY ) "*/" )
+  j_neutral_item = ( j_neutral_ws / j_neutral_scomment / j_neutral_mcomment / j_string_closed_pat )
+  j_tag_follow = ( *( j_neutral_item ) ":" )
+
+  j_string_tag_tok = &( j_tag_follow ) ( j_string_closed_pat ) as j_string_tag_tok
+  j_string_double_tok = ( j_string_closed_pat ) as j_string_double_tok
+  j_string_unclosed_tok = ( j_string_unclosed_pat ) as j_string_unclosed_tok
+
+  # ---- whitespace, constants, numbers, punctuation ----
+  j_ws_tok = ( 1*( j_wschar ) ) as j_ws_tok
+  j_const_tok = ( j_conststart *( j_constchar ) ) as j_const_tok
+  j_num_float_pat = ( 1*( j_intchar ) ( "." / "e" / "E" / "+" ) *( j_intchar / j_floatchar ) )
+  j_num_float_tok = ( j_num_float_pat ) as j_num_float_tok
+  j_num_int_tok = ( 1*( j_intchar ) ) as j_num_int_tok
+  j_punct_tok = ( 1*( j_punctchar / ":" ) ) as j_punct_tok
+
+  # ---- comments and slash errors ----
+  j_scomment_tok = ( "//" *( !( %x0A ) ANY ) ) as j_scomment_tok
+  j_mcomment_closed_pat = ( "/*" *( !( "*/" ) ANY ) "*/" )
+  j_mcomment_tok = ( j_mcomment_closed_pat ) as j_mcomment_tok
+  j_mcomment_unclosed_tok = ( "/*" *( ANY ) ) as j_mcomment_unclosed_tok
+  j_slash_error_tok = ( "/" ) as j_slash_error_tok
+  j_other_error_tok = ( ANY ) as j_other_error_tok
+
+  j_root_item = j_string_tag_tok / j_string_double_tok / j_string_unclosed_tok / j_ws_tok / j_const_tok / j_num_float_tok / j_num_int_tok / j_punct_tok / j_scomment_tok / j_mcomment_tok / j_mcomment_unclosed_tok / j_slash_error_tok / j_other_error_tok
+
+  j_document = *( j_root_item )
+
+  entry main: j_document
+  test main {
+    accept ""
+    accept "{\"key\": [1, 2.5, true, false, null], \"nested\": {\"a\": \"b\"}}\n"
+    accept "// one\n/* two */ \"k\" /* three */ : \"v\" / /\n"
+    accept "\"a\\u12\"tail\" @ /x"
+    accept "\"unterminated\n"
+  }
+}

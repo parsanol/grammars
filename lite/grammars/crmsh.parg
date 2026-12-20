@@ -1,0 +1,96 @@
+# Crmsh grammar for Semalume.
+# Port of Pygments 2.20.0 CrmshLexer (pygments/lexers/dsls.py).
+
+grammar Crmsh version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  wordb = ( word / "#" / "$" / "-" )
+  digit = ( %x30-39 )
+
+  # ^(#.*)(\n)?   (re.MULTILINE: ^ = start or after \n)
+  line_start = ( !< ANY / &< %x0A )
+  cr_comment = ( "#" *( !( %x0A ) ANY ) ) as cr_comment
+  cr_comment_nl = ( %x0A ) as cr_comment_nl
+  cr_comment_rule = line_start cr_comment [ cr_comment_nl ]
+
+  # quoted string: "(?:""|[^"])*" with regex backtracking (longest match;
+  # a trailing pair may be split so its first quote closes the string).
+  cr_qrest = *( !( %x22 ) ANY ) ( %x22 %x22 cr_qrest / %x22 )
+  cr_qstring = ( %x22 cr_qrest )
+  cr_nonws = ( 1*( !( ws ) ANY ) )
+
+  # attr=value (nvpair): ([\w#$-]+)(=)("(?:""|[^"])*"|\S+)
+  cr_attr_name = ( 1*( wordb ) ) as cr_attr_name
+  cr_attr_eq = ( "=" ) as cr_attr_eq
+  cr_attr_quoted = ( cr_qstring ) as cr_attr_quoted
+  cr_attr_bare = ( cr_nonws ) as cr_attr_bare
+  cr_attr_rule = cr_attr_name cr_attr_eq ( cr_attr_quoted / cr_attr_bare )
+
+  # (node)(\s+)([\w#$-]+)(:)
+  cr_node_kw = ( "node" ) as cr_node_kw
+  cr_node_ws = ( 1*( ws ) ) as cr_node_ws
+  cr_node_id = ( 1*( wordb ) ) as cr_node_id
+  cr_node_colon = ( ":" ) as cr_node_colon
+  cr_node_rule = cr_node_kw cr_node_ws cr_node_id cr_node_colon
+
+  # scores: ([+-]?([0-9]+|inf)):
+  cr_score = ( [ "+" / "-" ] ( 1*( digit ) / "inf" ) ":" ) as cr_score
+
+  # elem keywords (longest first; suffix (?![\w#$-]))
+  cr_elem_word = ( "acl_group" / "acl_target" / "colocation" / "fencing_topology" / "location" / "primitive" / "property" / "rsc_defaults" / "rsc_template" / "rsc_ticket" / "op_defaults" / "group" / "clone" / "order" / "role" / "user" / "node" / "tag" / "ms" )
+  cr_elem_kw = ( cr_elem_word !( wordb ) ) as cr_elem_kw
+
+  # sub keywords
+  cr_sub_word = ( "attributes" / "operations" / "utilization" / "params" / "meta" / "rule" / "op" )
+  cr_sub_kw = ( cr_sub_word !( wordb ) ) as cr_sub_kw
+
+  # acl keywords
+  cr_acl_word = ( "deny" / "read" / "write" )
+  cr_acl_kw = ( cr_acl_word !( wordb ) ) as cr_acl_kw
+
+  # binary operators: (?:val_qual:)?(bin_ops)(?![\w#$-])
+  cr_val_qual = ( ( "string" / "version" / "number" ) ":" )
+  cr_bin_ops = ( "lte" / "gte" / "lt" / "gt" / "eq" / "ne" )
+  cr_binop = ( [ cr_val_qual ] cr_bin_ops !( wordb ) ) as cr_binop
+
+  # bin_rel, un_ops, date_exp
+  cr_binrel = ( ( "and" / "or" ) !( wordb ) ) as cr_binrel
+  cr_unop = ( ( "defined" / "not_defined" ) !( wordb ) ) as cr_unop
+  cr_dateexp = ( ( "in_range" / "date" / "spec" / "in" ) !( wordb ) ) as cr_dateexp
+
+  # builtin attributes: #[a-z]+(?![\w#$-])
+  cr_builtin = ( "#" 1*( %x61-7A ) !( wordb ) ) as cr_builtin
+
+  # acl_mod:blah
+  cr_aclmod_kw = ( "reference" / "attribute" / "xpath" / "type" / "tag" / "ref" ) as cr_aclmod_kw
+  cr_aclmod_colon = ( ":" ) as cr_aclmod_colon
+  cr_aclmod_quoted = ( cr_qstring ) as cr_aclmod_quoted
+  cr_aclmod_bare = ( cr_nonws ) as cr_aclmod_bare
+  cr_aclmod_rule = cr_aclmod_kw cr_aclmod_colon ( cr_aclmod_quoted / cr_aclmod_bare )
+
+  # rsc_id[:(role|action)]
+  cr_rsc_role = ( "Master" / "Started" / "Slave" / "Stopped" / "promote" / "demote" / "start" / "stop" )
+  cr_ident_name = ( 1*( wordb ) ) as cr_ident_name
+  cr_ident_colon = ( ":" ) as cr_ident_colon
+  cr_ident_role = ( cr_rsc_role !( wordb ) ) as cr_ident_role
+  cr_ident_rule = cr_ident_name [ cr_ident_colon cr_ident_role ] !( wordb )
+
+  # punctuation (\\(?=\n)|[\[\](){}/:@])
+  cr_punct = ( ( %x5C &( %x0A ) ) / "[" / "]" / "(" / ")" / "{" / "}" / "/" / ":" / "@" ) as cr_punct
+
+  # whitespace \s+|\n
+  cr_ws = ( 1*( ws ) ) as cr_ws
+
+  cr_error = ( ANY ) as cr_error
+
+  root_item = cr_comment_rule / cr_attr_rule / cr_node_rule / cr_score / cr_elem_kw / cr_sub_kw / cr_acl_kw / cr_binop / cr_binrel / cr_unop / cr_dateexp / cr_builtin / cr_aclmod_rule / cr_ident_rule / cr_punct / cr_ws / cr_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "node 1: primitive p ocf:heartbeat:IPaddr2 params ip=1.2.3.4\n"
+    accept "# comment\nproperty stonith-enabled=false\nlocation l1 p1 100: rule #uname eq node1\n"
+    accept "colocation c1 inf: p1 p2\norder o1 Mandatory: p1 p2\n"
+    accept ""
+  }
+}

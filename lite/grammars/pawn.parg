@@ -1,0 +1,131 @@
+# Pawn grammar for Semalume.
+# Port of Pygments 2.20.0 PawnLexer (pygments/lexers/pawn.py).
+#
+# Root RegexLexer state plus macro / if0 / string states. The _ws1
+# (whitespace + single-line block comments) prefix of the preprocessor
+# rules is modelled with a backtracking scan that reproduces Python regex
+# lazy `.*?` extension inside `/*...*/`. if0 nests, string resets to root
+# on an unescaped newline (Whitespace fallback). RegexLexer fallback
+# otherwise emits Error per unmatched non-newline character.
+
+grammar Pawn version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %p{Nd} )
+  word = ( %p{L} / %p{N} / "_" )
+  nonnl = ( !( %x0A ) ANY )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  bs_nl = ( %x5C %x0A )
+  unesc_lf = ( !( ( &< %x5C ) %x0A ) %x0A )
+
+  # ---- _ws1: \s*(?:/\*.*?\*/\s*)* before # / #if 0 ----
+  # The block scan tries the earliest */ whose continuation reaches the
+  # terminal; on failure it extends by one non-newline character.
+  pawn_ws1_if_term = ( "#if" 1*( ws ) "0" )
+  pawn_ws1_if_loop = ( ws pawn_ws1_if_loop / pawn_wsi_block / pawn_ws1_if_term )
+  pawn_wsi_block = ( "/" "*" pawn_wsi_scan )
+  pawn_wsi_scan = ( "*/" pawn_ws1_if_loop / ( nonnl pawn_wsi_scan ) )
+
+  pawn_ws1_hash_term = ( "#" )
+  pawn_ws1_hash_loop = ( ws pawn_ws1_hash_loop / pawn_wsh_block / pawn_ws1_hash_term )
+  pawn_wsh_block = ( "/" "*" pawn_wsh_scan )
+  pawn_wsh_scan = ( "*/" pawn_ws1_hash_loop / ( nonnl pawn_wsh_scan ) )
+
+  # ---- if0 state ----
+  pawn_if0_if_lit = ( line_start *( ws ) "#if" *( nonnl ) unesc_lf )
+  pawn_if0_endif_lit = ( line_start *( ws ) "#endif" *( nonnl ) unesc_lf )
+  pawn_if0_if = ( pawn_if0_if_lit ) as pawn_if0_if_preproc
+  pawn_if0_endif = ( pawn_if0_endif_lit ) as pawn_if0_endif_preproc
+  pawn_if0_comment_lit = ( *( nonnl ) %x0A )
+  pawn_if0_comment_line = ( pawn_if0_comment_lit ) as pawn_if0_comment_line
+  pawn_if0_error_char = ( ANY ) as pawn_if0_error_char
+  pawn_if0_nested = pawn_if0_if pawn_if0_region
+  pawn_if0_pop_pat = pawn_if0_endif_lit
+  pawn_if0_region = *( !( pawn_if0_pop_pat ) ( pawn_if0_nested / pawn_if0_comment_line / pawn_if0_error_char ) ) [ pawn_if0_endif ]
+
+  # ---- macro state ----
+  pawn_macro_text = ( 1*( !( "/" / %x0A ) ANY ) ) as pawn_macro_text
+  pawn_macro_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as pawn_macro_block
+  pawn_macro_linecmt_lit = ( "//" *( nonnl ) %x0A )
+  pawn_macro_pop_nl_lit = ( !( ( &< %x5C ) %x0A ) %x0A )
+  pawn_macro_linecmt = ( pawn_macro_linecmt_lit ) as pawn_macro_linecmt
+  pawn_macro_slash = ( "/" ) as pawn_macro_slash
+  pawn_macro_cont = ( ( &< %x5C ) %x0A ) as pawn_macro_cont
+  pawn_macro_nl = ( pawn_macro_pop_nl_lit ) as pawn_macro_nl
+  pawn_macro_stop = pawn_macro_linecmt_lit / pawn_macro_pop_nl_lit
+  pawn_macro_region = *( !( pawn_macro_stop ) ( pawn_macro_text / pawn_macro_block / pawn_macro_slash / pawn_macro_cont ) ) [ pawn_macro_linecmt / pawn_macro_nl ]
+
+  # ---- root preprocessor dispatch ----
+  pawn_if0_simple_cap = ( line_start "#if" 1*( ws ) "0" ) as pawn_if0_simple_preproc
+  pawn_if0_direct = pawn_if0_simple_cap pawn_if0_region
+  pawn_hash_simple_cap = ( line_start "#" ) as pawn_hash_simple_preproc
+  pawn_hash_direct = pawn_hash_simple_cap pawn_macro_region
+  pawn_if0_lead_cap = ( line_start pawn_ws1_if_loop ) as pawn_if0_lead_preproc
+  pawn_if0_lead = pawn_if0_lead_cap pawn_if0_region
+  pawn_hash_lead_cap = ( line_start pawn_ws1_hash_loop ) as pawn_hash_lead_preproc
+  pawn_hash_lead = pawn_hash_lead_cap pawn_macro_region
+
+  # ---- root whitespace / line continuation ----
+  pawn_nl_text = ( %x0A ) as pawn_nl_text
+  pawn_ws_text = ( 1*( ws ) ) as pawn_ws_text
+  pawn_line_cont = ( bs_nl ) as pawn_line_cont
+
+  # ---- comments ----
+  # /(\\\n)?/(\n|(.|\n)*?[^\\]\n)
+  pawn_lc_stop = ( !( %x5C ) ANY %x0A )
+  pawn_lc_scan = ( pawn_lc_stop / ( ANY pawn_lc_scan ) )
+  pawn_lc_after = ( %x0A / pawn_lc_scan )
+  pawn_comment_single = ( "/" [ bs_nl ] "/" pawn_lc_after ) as pawn_comment_single
+
+  # /(\\\n)?\*[\w\W]*?\*(\\\n)?/
+  pawn_mc_close = ( "*" [ bs_nl ] "/" )
+  pawn_mc_scan = ( pawn_mc_close / ( ANY pawn_mc_scan ) )
+  pawn_comment_multi = ( "/" [ bs_nl ] "*" pawn_mc_scan ) as pawn_comment_multi
+
+  # ---- braces, strings, chars ----
+  pawn_brace = ( "{" / "}" ) as pawn_brace
+  pawn_string_open = ( [ "L" ] %x22 ) as pawn_string_open
+  pawn_str_esc_a = ( %x5C ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) )
+  pawn_str_esc_b = ( %x5C "x" 2*4( %x30-39 / %x41-46 / %x61-66 ) )
+  pawn_str_esc_c = ( %x5C 1*3( %x30-37 ) )
+  pawn_str_escape = ( pawn_str_esc_a / pawn_str_esc_b / pawn_str_esc_c ) as pawn_str_escape
+  pawn_str_text = ( 1*( !( %x5C / %x22 / %x0A ) ANY ) ) as pawn_str_text
+  pawn_str_cont = ( bs_nl ) as pawn_str_cont
+  pawn_str_bs = ( %x5C ) as pawn_str_bs
+  pawn_str_close = ( %x22 ) as pawn_str_close
+  pawn_str_newline_ws = ( %x0A ) as pawn_str_newline_ws
+  pawn_string_region = pawn_string_open *( pawn_str_escape / pawn_str_text / pawn_str_cont / pawn_str_bs ) [ pawn_str_close / pawn_str_newline_ws ]
+  pawn_string_item = pawn_string_region
+
+  pawn_char_a = ( %x5C !( %x0A ) ANY )
+  pawn_char_b = ( %x5C 1*3( %x30-37 ) )
+  pawn_char_c = ( %x5C "x" 1*2( %x30-39 / %x41-46 / %x61-66 ) )
+  pawn_char_d = ( !( %x5C / %x27 / %x0A ) ANY )
+  pawn_char_tail = ( pawn_char_a %x27 / pawn_char_b %x27 / pawn_char_c %x27 / pawn_char_d %x27 )
+  pawn_char_lit = ( [ "L" ] %x27 pawn_char_tail ) as pawn_char_lit
+
+  # ---- numbers ----
+  pawn_float_exp = ( ( ( 1*( digit ) "." *( digit ) ) / ( "." 1*( digit ) ) / ( 1*( digit ) ) ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) *( "L" / "l" / "U" / "u" ) ) as pawn_float_exp
+  pawn_float_plain = ( ( ( 1*( digit ) "." *( digit ) ) / ( "." 1*( digit ) ) / ( 1*( digit ) ( "f" / "F" ) ) ) [ ( "f" / "F" ) ] ) as pawn_float_plain
+  pawn_hex = ( "0x" 1*( %x30-39 / %x41-46 / %x61-66 ) *( "L" / "l" / "U" / "u" ) ) as pawn_hex
+  pawn_oct = ( "0" 1*( %x30-37 ) *( "L" / "l" / "U" / "u" ) ) as pawn_oct
+  pawn_int = ( 1*( digit ) *( "L" / "l" / "U" / "u" ) ) as pawn_int
+
+  # ---- operators, punctuation, keywords ----
+  pawn_operator = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) as pawn_operator
+  pawn_punct = ( "(" / ")" / "[" / "]" / "," / "." / ";" ) as pawn_punct
+  pawn_keyword = ( ( "switch" !( word ) ) / ( "case" !( word ) ) / ( "default" !( word ) ) / ( "const" !( word ) ) / ( "new" !( word ) ) / ( "static" !( word ) ) / ( "char" !( word ) ) / ( "continue" !( word ) ) / ( "break" !( word ) ) / ( "if" !( word ) ) / ( "else" !( word ) ) / ( "for" !( word ) ) / ( "while" !( word ) ) / ( "do" !( word ) ) / ( "operator" !( word ) ) / ( "enum" !( word ) ) / ( "public" !( word ) ) / ( "return" !( word ) ) / ( "sizeof" !( word ) ) / ( "tagof" !( word ) ) / ( "state" !( word ) ) / ( "goto" !( word ) ) ) as pawn_keyword
+  pawn_type = ( ( "bool" !( word ) ) / ( "Float" !( word ) ) ) as pawn_type
+  pawn_constant = ( ( "true" !( word ) ) / ( "false" !( word ) ) ) as pawn_constant
+  pawn_name = ( ( %x41-5A / %x61-7A / "_" ) *( word ) ) as pawn_name
+  pawn_error = ( ANY ) as pawn_error
+
+  pawn_root_item = pawn_if0_direct / pawn_hash_direct / pawn_if0_lead / pawn_hash_lead / pawn_nl_text / pawn_ws_text / pawn_line_cont / pawn_comment_single / pawn_comment_multi / pawn_brace / pawn_string_item / pawn_char_lit / pawn_float_exp / pawn_float_plain / pawn_hex / pawn_oct / pawn_int / pawn_operator / pawn_punct / pawn_keyword / pawn_type / pawn_constant / pawn_name / pawn_error
+  document = *( pawn_root_item )
+
+  entry main: document
+  test main {
+    accept "new x = 5;\n"
+    accept "#define MAX 10\nnew a = MAX;\n"
+    accept ""
+  }
+}

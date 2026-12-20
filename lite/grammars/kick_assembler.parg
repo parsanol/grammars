@@ -1,0 +1,81 @@
+# KickAssembler (NMOS 65xx syntax) grammar for Semalume.
+# Port of Rouge::Lexers::KickAssembler (Rouge 5.1.0).
+grammar KickAssembler version "1.0.0" edition 2 {
+  ws_char = ( %x20 / %x09 / %x0D / %x0A )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  # Ruby \w is ASCII-only.
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  # Ruby \b uses Unicode-aware word characters.
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+
+  ## Whitespace.
+  spacing = ( 1*( ws_char ) ) as spacing
+  ## Single-line comment // to end of line (Ruby $ stops before LF; CR stays).
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+
+  ## Double-quoted string: [^"\\] any (including newlines); \\. escapes any
+  ## non-LF character. Unterminated strings do not match and fall back to
+  ## Error handling in the root state.
+  string_char = ( !( %x22 / %x5C ) ANY )
+  string_escape = ( %x5C !( %x0A ) ANY )
+  string_double = ( %x22 *( string_char / string_escape ) %x22 ) as string_double
+  ## Single-character literal: '.' (any character except LF).
+  char_lit = ( %x27 !( %x0A ) ANY %x27 ) as char_lit
+
+  ## Numeric literals (optional leading #; all classified Literal::Number).
+  num_binary = ( [ "#" ] "%" 1*( "0" / "1" ) ) as num_binary
+  num_hex = ( [ "#" ] "$" 1*( hex_digit ) ) as num_hex
+  num_decimal = ( [ "#" ] 1*( digit ) ) as num_decimal
+
+  ## Operators.
+  operator = ( "+" / "-" / "*" / "/" / "=" / "<" / ">" / "!" ) as operator
+
+  ## #\w+ callback classification: preprocessor directives -> Keyword,
+  ## everything else -> Punctuation. Case-insensitive lookup of \w+.
+  preprocessor_core = ( ( %i"a" %i"sserterror" ) / ( %i"d" %i"efine" ) / ( %i"e" ( %i"ndif" / %i"rror" / %i"lif" / %i"lse" ) ) / ( %i"i" ( %i"mportonce" / %i"mportif" / %i"mport" / %i"f" ) ) / ( %i"p" ( %i"rintnow" / %i"rint" ) ) / ( %i"u" %i"ndef" ) )
+  hash_directive_keyword = ( "#" preprocessor_core !( word_char ) ) as hash_directive_keyword
+  hash_directive_other = ( "#" 1*( word_char ) ) as hash_directive_other
+  hash_sign = ( "#" ) as hash_sign
+  ## Punctuation characters.
+  punctuation = ( "(" / ")" / "{" / "}" / "," ) as punctuation
+
+  ## Labels (case-insensitive first character; colon terminator).
+  label_start = ( %x41-5A / %x61-7A / "$" / "." / "_" / "?" )
+  label_rest = ( word_char / "$" / "." / "?" / "#" / "@" / "~" )
+  label_shape = ( label_start *( label_rest ) ":" )
+  label = ( label_shape ) as label
+
+  ## .\w+ directive classification callback.
+  dir_const = ( "." "const" !( word_char ) ) as dir_const
+  reserved_core = ( ( %i"f" ( %i"unction" / %i"or" ) ) / ( %i"m" %i"acro" ) / ( %i"p" ( %i"seudocommand" / %i"seudopc" ) ) / ( %i"w" %i"hile" ) )
+  dir_reserved = ( "." reserved_core !( word_char ) ) as dir_reserved
+  type_core = ( ( %i"a" ( %i"sserterror" / %i"ssert" / %i"lign" ) ) / ( %i"b" ( %i"reak" / %i"yte" / %i"y" ) ) / ( %i"c" %i"pu" ) / ( %i"d" ( %i"word" / %i"isk" / %i"w" ) ) / ( %i"e" ( %i"ncoding" / %i"rrorif" / %i"rror" / %i"num" / %i"val" ) ) / ( %i"f" ( %i"illword" / %i"unction" / %i"ile" / %i"ill" / %i"or" ) ) / ( %i"i" ( %i"mportonce" / %i"mport" ) ) / ( %i"l" ( %i"ohifill" / %i"abel" ) ) / ( %i"m" ( %i"emblock" / %i"odify" / %i"acro" ) ) / ( %i"n" %i"amespace" ) / ( %i"p" ( %i"seudocommand" / %i"rintnow" / %i"seudopc" / %i"rint" / %i"c" ) ) / ( %i"r" %i"eturn" ) / ( %i"s" ( %i"egmentdef" / %i"egment" / %i"truct" ) ) / ( %i"t" %i"ext" ) / ( %i"v" %i"ar" ) / ( %i"w" ( %i"hile" / %i"ord" ) ) / ( %i"z" %i"p" ) )
+  dir_type = ( "." type_core !( word_char ) ) as dir_type
+  dir_other = ( "." 1*( word_char ) ) as dir_other
+
+  ## \b\w+\b callback: mnemonics -> Keyword, other words -> Name.
+  mnemonic_core = ( ( %i"a" ( %i"nc2" / %i"dc" / %i"hx" / %i"lr" / %i"nc" / %i"nd" / %i"rr" / %i"sl" / %i"sr" / %i"xs" ) ) / ( %i"b" ( %i"cc" / %i"cs" / %i"eq" / %i"it" / %i"mi" / %i"ne" / %i"pl" / %i"ra" / %i"rk" / %i"vc" / %i"vs" ) ) / ( %i"c" ( %i"lc" / %i"ld" / %i"li" / %i"lv" / %i"mp" / %i"px" / %i"py" ) ) / ( %i"d" ( %i"cp" / %i"ea" / %i"ec" / %i"ex" / %i"ey" ) ) / ( %i"e" %i"or" ) / ( %i"i" ( %i"na" / %i"nc" / %i"nx" / %i"ny" / %i"sc" ) ) / ( %i"j" ( %i"mp" / %i"sr" ) ) / ( %i"l" ( %i"as" / %i"ax" / %i"da" / %i"dx" / %i"dy" / %i"sr" ) ) / ( %i"n" ( %i"eg" / %i"op" ) ) / ( %i"o" %i"ra" ) / ( %i"p" ( %i"ha" / %i"hp" / %i"hx" / %i"hy" / %i"la" / %i"lp" / %i"lx" / %i"ly" ) ) / ( %i"r" ( %i"la" / %i"ol" / %i"or" / %i"ra" / %i"ti" / %i"ts" ) ) / ( %i"s" ( %i"ax" / %i"bc" / %i"ec" / %i"ed" / %i"ei" / %i"hx" / %i"hy" / %i"lo" / %i"re" / %i"ta" / %i"tx" / %i"ty" / %i"tz" ) ) / ( %i"t" ( %i"as" / %i"ax" / %i"ay" / %i"rb" / %i"sb" / %i"sx" / %i"xa" / %i"xs" / %i"ya" ) ) / ( %i"x" %i"aa" ) )
+  word_start_guard = ( !< WORD )
+  mnemonic_word = ( mnemonic_core !( boundary_char ) ) as mnemonic_word
+  plain_word = ( 1*( word_char ) !( boundary_char ) ) as plain_word
+  word_token = word_start_guard ( mnemonic_word / plain_word )
+
+  ## Unmatched characters (Rouge Error). Ruby \b uses Unicode word
+  ## characters, so after a boundary_char error the word rule stays
+  ## suppressed while boundary characters that no higher-priority rule
+  ## claims continue as errors (a digit or a label shape ends the run and
+  ## is parsed normally by the following token).
+  error_char_word = ( boundary_char *( !( digit ) !( label_shape ) boundary_char ) ) as error_char_word
+  error_char_other = ( !( boundary_char ) ANY ) as error_char_other
+
+  token = comment_line / string_double / char_lit / num_binary / num_hex / num_decimal / operator / hash_directive_keyword / hash_directive_other / hash_sign / punctuation / label / dir_const / dir_reserved / dir_type / dir_other / word_token / spacing / error_char_word / error_char_other
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "  .segment 0\nstart:\n  lda #$01\n  sta $1234,x ; comment\n  // line\n  .for i = 0 to 3\n  nop\n  .next\n"
+    accept "  .const VALUE = $FF\n  #import \"defs.asm\"\n  DB \"hi\", 'A'\n"
+    accept ""
+  }
+}

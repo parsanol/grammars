@@ -1,0 +1,197 @@
+grammar LiterateHaskell version "1.0.0" edition 2 {
+  state state: string
+
+  ws_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_line = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  nl = %x0A
+  digit = ( %x30-39 )
+  oct_digit = ( %x30-37 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  word_char = ( ascii_word / %x27 )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  bol_guard = ( !< ANY / &< %x0A )
+  spacing_raw = ( 1*( ws_line ) )
+  spacing = ( spacing_raw ) as spacing
+
+  ## Comments and nested block comments.
+  preproc_open_token = ( "{-" "#" ) as preproc_open
+  block_open_token = ( "{-" ) as block_open
+  doc_comment = ( bol_guard "--" 1*( ws_line ) "|" *( !( nl ) ANY ) ) as doc_comment
+  line_comment_bad = ( %x21 / %x23 / %x24 / %x25 / %x26 / %x2A / %x2B / %x2E / %x2F / %x3C / %x3D / %x3E / %x3F / %x40 / %x5E / %x7C / %x5F / %x7E )
+  line_comment = ( "--" !( line_comment_bad ) *( !( nl ) ANY ) ) as line_comment
+
+  comment_close_token = ( "-}" ) as comment_close
+  comment_text = ( 1*( !( "-" ) !( "{" ) !( "}" ) !( nl ) ANY ) ) as comment_text
+  comment_single = ( !( "-}" ) ( "-" / "{" / "}" ) ) as comment_single
+  comment_nested_open = block_open_token comment_state
+  comment_state = *( comment_nested_open / comment_text / comment_single ) [ comment_close_token ]
+  block_comment = block_open_token comment_state
+
+  preproc_close_token = ( "-}" ) as preproc_close
+  preproc_text = ( 1*( !( "-" ) !( "{" ) !( "}" ) !( nl ) ANY ) ) as preproc_text
+  preproc_single = ( !( "-}" ) ( "-" / "{" / "}" ) ) as preproc_single
+  preproc_nested_open_token = ( "{-" ) as preproc_nested_open
+  preproc_nested_open = preproc_nested_open_token comment_state
+  preproc_state = *( preproc_nested_open / preproc_text / preproc_single ) [ preproc_close_token ]
+  preproc_comment = preproc_open_token preproc_state
+
+  ## Character literals.
+  char_lit_peek = ( ( !( nl ) ANY %x27 ) / ( "\\" !( ws_all ) ANY *( !( ws_all ) !( %x27 ) ANY ) %x27 ) )
+  char_open = ( %x27 &( char_lit_peek ) ) as char_open
+  char_backslash = ( "\\" ) as char_backslash
+  char_plain = ( !( nl ) ANY ) as char_plain
+  char_end_quote = ( %x27 ) as char_end_quote
+  char_end_error = ( !( nl ) ANY ) as char_end_error
+  char_end_newline = ( nl ) as char_end_newline
+  char_end_pop = char_end_quote / char_end_error
+  character_end_state = *( char_end_newline ) [ char_end_pop ]
+  char_escape_construct = char_backslash escape_state character_end_state
+  char_plain_construct = char_plain character_end_state
+  character_state = char_escape_construct / char_plain_construct
+  char_literal = char_open character_state
+
+  ## String literals.
+  string_open = ( %x22 ) as string_open
+  string_close = ( %x22 ) as string_close
+  string_text = ( 1*( !( "\\" ) !( %x22 ) !( nl ) ANY ) ) as string_text
+  string_backslash = ( "\\" ) as string_backslash
+  string_escape_construct = string_backslash escape_state
+  string_inner = *( string_text / string_escape_construct )
+  string_state = string_inner [ string_close ]
+  string_literal = string_open string_state
+
+  ## Escape sequences (shared by strings and character literals).
+  escape_valid_raw = ( ( %x61 / %x62 / %x66 / %x6E / %x72 / %x74 / %x76 / %x22 / %x27 / %x26 / %x5C ) / ( "^" ( %x5D / %x5B / %x41-5A / %x40 / %x5E / %x5F ) ) / ( "NUL" / "SOH" / "STX" / "ETX" / "EOT" / "ENQ" / "ACK" / "BEL" / "BS" / "HT" / "LF" / "VT" / "FF" / "CR" / "SO" / "SI" / "DLE" / "DC1" / "DC2" / "DC3" / "DC4" / "NAK" / "SYN" / "ETB" / "CAN" / "EM" / "SUB" / "ESC" / "FS" / "GS" / "RS" / "US" / "SP" / "DEL" ) / ( ( "o" / "O" ) 1*( oct_digit ) ) / ( ( "x" / "X" ) 1*( hex_digit ) ) / ( 1*( digit ) ) / ( 1*( ws_line ) "\\" ) )
+  escape_valid_token = ( escape_valid_raw ) as escape_seq
+  escape_error_token = ( !( nl ) !( escape_valid_raw ) ANY ) as escape_error
+  escape_state = *( escape_error_token ) [ escape_valid_token ]
+
+  ## Numbers.
+  float_exp = ( 1*( digit ) ( "e" / "E" ) [ ( %x2B / "-" ) ] 1*( digit ) )
+  float_dot = ( 1*( digit ) "." 1*( digit ) [ ( ( "e" / "E" ) [ ( %x2B / "-" ) ] 1*( digit ) ) ] )
+  float_num = ( float_exp / float_dot ) as float_num
+  oct_num = ( "0" ( "o" / "O" ) 1*( oct_digit ) ) as oct_num
+  hex_num = ( "0" ( "x" / "X" ) 1*( hex_digit ) ) as hex_num
+  int_num = ( 1*( digit ) ) as int_num
+
+  ## Words.
+  keyword_import = ( "import" !( word_char ) ) as kw_import
+  keyword_module = ( "module" !( word_char ) ) as kw_module
+  reserved_core = ( "deriving" / "instance" / "default" / "newtype" / "infixl" / "infixr" / "class" / "infix" / "where" / "case" / "data" / "else" / "then" / "type" / "let" / "do" / "if" / "in" / "of" / "_" )
+  keyword_reserved = ( reserved_core !( word_char ) ) as keyword_reserved
+  keyword_type = ( [ %x27 ] %x41-5A *( word_char ) !( word_char ) ) as keyword_type
+  word_name = ( 1*( word_char ) ) as word_name
+  import_push = keyword_import import_state
+  module_push = keyword_module module_state
+
+  ## Operators, delimiters and quasiquotation.
+  op_char = ( %x3A / %x21 / %x23 / %x24 / %x25 / %x26 / %x2A / %x2B / %x2E / %x5C / %x2F / %x3C / %x3D / %x3E / %x3F / %x40 / %x5E / %x7C / %x7E / %x2D )
+  lambda_op = ( "\\" !( 1*( op_char ) ) ) as lambda_op
+  special_op = ( ( "<-" / "::" / "->" / "=>" / "=" ) !( 1*( op_char ) ) ) as special_op
+  ctor_op = ( ":" *( op_char ) ) as ctor_op
+  operator_run = ( 1*( op_char ) ) as operator_run
+  empty_list = ( "[" *( ws_line ) "]" ) as empty_list
+  unit_paren = ( "(" *( ws_line ) ")" ) as unit_paren
+
+  quasi_lb = ( "[" ) as quasi_lb
+  quasi_name = ( ( %x5F / %x61-7A ) *( word_char ) ) as quasi_name
+  quasi_bar = ( "|" ) as quasi_bar
+  quasi_close = ( "|" "]" ) as quasi_close
+  quasi_text = ( 1*( !( "|" ) !( nl ) ANY ) ) as quasi_text
+  quasi_pipe = ( "|" !( "]" ) ) as quasi_pipe
+  quasi_state = *( quasi_text / quasi_pipe ) [ quasi_close ]
+  quasi_open = quasi_lb quasi_name quasi_bar quasi_state
+  punctuation = ( %x5B / %x5D / %x28 / %x29 / %x2C / %x3B / %x60 / %x7B / %x7D ) as punctuation
+
+  ## Import and module states.
+  lower_name_raw = ( 1*( ascii_word / "." ) )
+  upper_dotted_raw = ( %x41-5A *( ascii_word / "." ) )
+  qualified_raw = ( !< WORD "qualified" !( boundary_char ) )
+  import_as_raw = ( upper_dotted_raw 1*( ws_line ) "as" 1*( ws_line ) upper_dotted_raw )
+  import_hiding_raw = ( upper_dotted_raw 1*( ws_line ) "hiding" 1*( ws_line ) "(" )
+  import_paren_raw = ( upper_dotted_raw 1*( ws_line ) "(" )
+  import_any_raw = ( spacing_raw / %x22 / qualified_raw / import_as_raw / import_hiding_raw / import_paren_raw / lower_name_raw )
+
+  keyword_qualified = ( qualified_raw ) as keyword_qualified
+  import_error = ( !( nl ) !( import_any_raw ) ANY ) as import_error
+  import_as_ns = ( upper_dotted_raw ) as import_as_ns
+  import_as_ws1 = ( 1*( ws_line ) ) as import_as_ws1
+  import_as_kw = ( "as" ) as import_as_kw
+  import_as_ws2 = ( 1*( ws_line ) ) as import_as_ws2
+  import_as_name = ( upper_dotted_raw ) as import_as_name
+  import_as_construct = import_as_ns import_as_ws1 import_as_kw import_as_ws2 import_as_name
+  import_hiding_ns = ( upper_dotted_raw ) as import_hiding_ns
+  import_hiding_ws1 = ( 1*( ws_line ) ) as import_hiding_ws1
+  import_hiding_kw = ( "hiding" ) as import_hiding_kw
+  import_hiding_ws2 = ( 1*( ws_line ) ) as import_hiding_ws2
+  import_hiding_lparen = ( "(" ) as import_hiding_lparen
+  import_hiding_construct = import_hiding_ns import_hiding_ws1 import_hiding_kw import_hiding_ws2 import_hiding_lparen funclist_state
+  import_paren_ns = ( upper_dotted_raw ) as import_paren_ns
+  import_paren_ws = ( 1*( ws_line ) ) as import_paren_ws
+  import_paren_lparen = ( "(" ) as import_paren_lparen
+  import_paren_construct = import_paren_ns import_paren_ws import_paren_lparen funclist_state
+  import_name_ns = ( lower_name_raw ) as import_name_ns
+  import_end_item = import_as_construct / import_hiding_construct / import_paren_construct / import_name_ns
+  import_stay_item = spacing / string_literal / keyword_qualified / import_error
+  import_state = *( import_stay_item ) [ import_end_item ]
+
+  module_where_raw = ( !< WORD "where" !( boundary_char ) )
+  module_funlist_raw = ( upper_dotted_raw 1*( ws_line ) "(" )
+  module_any_raw = ( spacing_raw / module_funlist_raw / module_where_raw / upper_dotted_raw )
+  module_where_token = ( module_where_raw ) as module_where_kw
+  module_name_token = ( upper_dotted_raw ) as module_name_ns
+  module_funclist_ns = ( upper_dotted_raw ) as module_ns
+  module_funclist_ws = ( 1*( ws_line ) ) as module_ws
+  module_funclist_lparen = ( "(" ) as module_lparen
+  module_funclist_open = module_funclist_ns module_funclist_ws module_funclist_lparen funclist_state
+  module_error = ( !( nl ) !( module_any_raw ) ANY ) as module_error
+  module_stay_item = spacing / module_funclist_open / module_error
+  module_end_item = module_where_token / module_name_token
+  module_state = *( module_stay_item ) [ module_end_item ]
+
+  ## Function list state.
+  func_type_kw = ( %x41-5A *( ascii_word ) ) as func_type_kw
+  func_name_word = ( ( %x5F 1*( word_char ) ) / ( %x61-7A *( word_char ) ) ) as func_name_word
+  func_comma = ( "," ) as func_comma
+  func_operator = ( 1*( op_char ) ) as func_operator
+  funclist_lparen = ( "(" ) as funclist_lparen
+  funclist_rparen = ( ")" ) as funclist_rparen
+  funclist_nested_open = funclist_lparen funclist_state
+  funclist_error = ( !( nl ) !( ")" ) ANY ) as funclist_error
+  funclist_item = spacing / preproc_comment / block_comment / doc_comment / line_comment / func_type_kw / func_name_word / func_comma / func_operator / funclist_nested_open / funclist_error
+  funclist_state = *( funclist_item ) [ funclist_rparen ]
+
+  ## Root.
+  root_error = ( !( nl ) ANY ) as root_error
+  root_item = spacing / preproc_comment / block_comment / doc_comment / line_comment / char_literal / string_literal / float_num / oct_num / hex_num / int_num / import_push / module_push / keyword_reserved / keyword_type / word_name / lambda_op / special_op / ctor_op / operator_run / empty_list / unit_paren / quasi_open / punctuation / root_error
+
+
+  # ---- Literate Haskell wrapper (Rouge LiterateHaskell) ----
+  lhs_ws_non_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  lhs_root_ws_line = ( *( lhs_ws_non_nl ) %x0A )
+  lhs_root_enter = ( 1*( lhs_root_ws_line ) &( ">" ) ) as lhs_text set state = "C"
+  lhs_root_line = ( *( !( %x0A ) ANY ) %x0A ) as lhs_text
+  lhs_root_tail = ( 1*( !( %x0A ) ANY ) &( !ANY ) ) as lhs_text
+  lhs_root_error = ( ANY ) as lhs_invalid
+
+  lhs_marker = ( ">" ) as lhs_marker
+  lhs_code_line = lhs_marker &( " " ) ( *( root_item ) ) [ ( %x0A ) as lhs_text ]
+  lhs_code_exit = ( *( lhs_ws_non_nl ) %x0A &( !( ">" ) ANY ) ) as lhs_text set state = "R"
+  lhs_code_error = ( ANY ) as lhs_invalid
+
+  root_target = ( lhs_root_enter / lhs_root_line / lhs_root_tail / lhs_root_error ) as root_target
+  code_target = ( lhs_code_line / lhs_code_exit / lhs_code_error ) as code_target
+  state_dispatch = switch state { "C" -> code_target _ -> root_target }
+  keep_alive = ( !( ANY ) root_target ) / ( !( ANY ) code_target )
+  document = ( set state = "R" ) *( state_dispatch ) [ keep_alive ]
+
+  entry main: document
+  test main {
+    accept "> x = 1\n"
+    accept "\n> x = 1\n> y = 2\n\ntext\n"
+    accept "text\n"
+    accept "> import Data.List (sort)\n> main = putStrLn \"hi\"\n"
+    accept ""
+  }
+}

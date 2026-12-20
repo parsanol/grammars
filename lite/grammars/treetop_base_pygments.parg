@@ -1,0 +1,101 @@
+# Treetop base grammar for Semalume.
+# Port of Pygments 2.20.0 TreetopBaseLexer (pygments/lexers/parsers.py).
+# RegexLexer states with push/pop stacks (module, grammar, rule, include,
+# inline_module, ruby) are modelled as recursive regions; each state's
+# ordered rules are preserved, with unmatched characters falling back to
+# Error one character at a time.
+
+grammar TreetopBase version "1.0.0" edition 2 {
+  tt_ws_char = ( %x20 / %x09 / %x0A / %x0D )
+  tt_ws_run = ( 1*( tt_ws_char ) ) as tt_ws_token
+  tt_comment_line = ( "#" *( !( %x0A ) ANY ) ) as tt_comment_token
+  tt_other_inline_content = ( 1*( !( "{" / "}" ) ANY ) ) as tt_other_inline_content
+  tt_other_ruby_content = ( 1*( !( "{" / "}" ) ANY ) ) as tt_other_ruby_content
+
+  tt_word = ( %p{L} / %p{N} / "_" )
+  tt_upper = %x41-5A
+  tt_lower = %x61-7A
+  tt_ident_start = ( tt_upper / tt_lower / "_" )
+  tt_ident = ( tt_ident_start *( tt_word ) )
+  tt_ns_pat = ( tt_upper *( tt_word ) *( "::" tt_upper *( tt_word ) ) )
+  tt_end_pat = ( "end" !( tt_word ) )
+
+  tt_other_require = ( "require" 1*( %x20 / %x09 ) 1*( !( %x0A / %x0D ) ANY ) ( %x0A / %x0D ) ) as tt_require_token
+
+  # strings (allows escaped characters, including escaped newlines)
+  tt_dq_pair = ( %x5C %x5C )
+  tt_dq_esc = ( %x5C !( %x5C ) ANY )
+  tt_dq_char = ( !( %x22 / %x5C ) ANY )
+  tt_string_dq = ( %x22 *( tt_dq_pair / tt_dq_esc / tt_dq_char ) %x22 ) as tt_str_double
+  tt_sq_pair = ( %x5C %x5C )
+  tt_sq_esc = ( %x5C !( %x5C ) ANY )
+  tt_sq_char = ( !( %x27 / %x5C ) ANY )
+  tt_string_sq = ( %x27 *( tt_sq_pair / tt_sq_esc / tt_sq_char ) %x27 ) as tt_str_single
+
+  # regex character class: \[(?:\\.|\[:\^?[a-z]+:\]|[^\\\]])+\]
+  tt_cls_esc = ( %x5C !( %x0A ) ANY )
+  tt_cls_posix = ( "[" ":" [ "^" ] 1*( tt_lower ) ":" "]" )
+  tt_cls_other = ( !( %x5C / "]" ) ANY )
+  tt_regex_class = ( "[" 1*( tt_cls_esc / tt_cls_posix / tt_cls_other ) "]" ) as tt_str_regexclass
+
+  # range rule split by occupied groups (bygroups skips empty captures)
+  tt_range4 = ( ( 1*( %x30-39 ) ) as tt_num_int_a ) ( ".." ) as tt_op_range_a ( ( 1*( %x30-39 ) ) as tt_num_int_b )
+  tt_range3l = ( ( 1*( %x30-39 ) ) as tt_num_int_c ) ( ".." ) as tt_op_range_b
+  tt_range3r = ( ".." ) as tt_op_range_c ( ( 1*( %x30-39 ) ) as tt_num_int_d )
+  tt_range2 = ( ".." ) as tt_op_range_d
+  tt_range_alt = tt_range4 / tt_range3l / tt_range3r / tt_range2
+
+  tt_label = ( tt_ident ) as tt_label_name ( ":" ) as tt_punct_label
+  tt_name_rule = ( tt_ident ) as tt_name_rule_token
+  tt_parens = ( "(" / ")" ) as tt_punct_paren
+  tt_operator_sym = ( "?" / "+" / "*" / "/" / "&" / "!" / "~" ) as tt_op_symbol
+  tt_angle = ( "<" ) as tt_punct_angle_open ( ( 1*( !( ">" ) ANY ) ) as tt_name_class_angle ) ( ">" ) as tt_punct_angle_close
+  tt_dot_token = ( "." ) as tt_str_regex_dot
+  tt_error = ( ANY ) as tt_error_token
+
+  # root state
+  tt_root_module = ( "module" !( tt_word ) ) as tt_kw_module_root tt_module_region
+  tt_root_grammar = ( "grammar" !( tt_word ) ) as tt_kw_grammar_root tt_grammar_region
+  tt_root_item = tt_ws_run / tt_comment_line / tt_other_require / tt_root_module / tt_root_grammar / tt_error
+  document = *( tt_root_item )
+
+  # module state (module uses '#push', end pops)
+  tt_module_push = ( "module" !( tt_word ) ) as tt_kw_module_push tt_module_region
+  tt_grammar_push = ( "grammar" !( tt_word ) ) as tt_kw_grammar_module tt_grammar_region
+  tt_name_namespace = ( tt_ns_pat ) as tt_name_namespace_token
+  tt_module_item = tt_ws_run / tt_comment_line / tt_module_push / tt_grammar_push / tt_name_namespace / tt_error
+  tt_module_region = *( !( tt_end_pat ) tt_module_item ) [ ( tt_end_pat ) as tt_kw_end_module ]
+
+  # grammar state
+  tt_rule_push = ( "rule" !( tt_word ) ) as tt_kw_rule tt_rule_region
+  tt_include_push = ( "include" !( tt_word ) ) as tt_kw_include tt_include_region
+  tt_name_upper = ( tt_upper *( tt_word ) ) as tt_name_grammar
+  tt_grammar_item = tt_ws_run / tt_comment_line / tt_rule_push / tt_include_push / tt_name_upper / tt_error
+  tt_grammar_region = *( !( tt_end_pat ) tt_grammar_item ) [ ( tt_end_pat ) as tt_kw_end_grammar ]
+
+  # include state (Name.Class pops back to grammar)
+  tt_name_class = ( tt_ns_pat ) as tt_name_class_include
+  tt_include_region = *( !( tt_ns_pat ) ( tt_ws_run / tt_comment_line / tt_error ) ) [ tt_name_class ]
+
+  # rule state
+  tt_inline_entry = ( "{" ) as tt_punct_inline_open tt_inline_region
+  tt_rule_item = tt_ws_run / tt_comment_line / tt_string_dq / tt_string_sq / tt_label / tt_name_rule / tt_parens / tt_operator_sym / tt_regex_class / tt_range_alt / tt_angle / tt_inline_entry / tt_dot_token / tt_error
+  tt_rule_region = *( !( tt_end_pat ) tt_rule_item ) [ ( tt_end_pat ) as tt_kw_end_rule ]
+
+  # inline_module / ruby states
+  tt_inline_ruby_entry = ( "{" ) as tt_other_inline_open tt_ruby_region
+  tt_inline_close = ( "}" ) as tt_punct_inline_close
+  tt_inline_region = *( tt_inline_ruby_entry / tt_other_inline_content ) [ tt_inline_close ]
+  tt_ruby_open = ( "{" ) as tt_other_ruby_open tt_ruby_region
+  tt_ruby_close = ( "}" ) as tt_other_ruby_close
+  tt_ruby_region = *( tt_ruby_open / tt_other_ruby_content ) [ tt_ruby_close ]
+
+  entry main: document
+  test main {
+    accept "grammar X\nrule a\nend\nend\n"
+    accept "module A\nmodule B\nend\nend\n"
+    accept "require 'x'\n# comment\n"
+    accept "grammar X\nrule a 1..2 'x' [a-z] <X> { {x} } end end\n"
+    accept ""
+  }
+}

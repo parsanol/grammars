@@ -1,0 +1,99 @@
+# Coldfusion statement grammar for Semalume.
+# Port of Pygments 2.20.0 ColdfusionLexer (pygments/lexers/templates.py).
+
+grammar Cfs version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  # Python re.IGNORECASE [a-z_$]: ASCII letters plus the four Unicode
+  # code points that case-fold to ASCII letters under re.IGNORECASE.
+  ident_start = ( %x41-5A / %x61-7A / "_" / "$" / %x130 / %x131 / %x17F / %x212A )
+
+  # Python re.IGNORECASE single-character equivalence classes.
+  cl_a = ( "a" / "A" )
+  cl_b = ( "b" / "B" )
+  cl_c = ( "c" / "C" )
+  cl_d = ( "d" / "D" )
+  cl_e = ( "e" / "E" )
+  cl_f = ( "f" / "F" )
+  cl_g = ( "g" / "G" )
+  cl_h = ( "h" / "H" )
+  cl_i = ( "i" / "I" / %x130 / %x131 )
+  cl_j = ( "j" / "J" )
+  cl_k = ( "k" / "K" / %x212A )
+  cl_l = ( "l" / "L" )
+  cl_m = ( "m" / "M" )
+  cl_n = ( "n" / "N" )
+  cl_o = ( "o" / "O" )
+  cl_p = ( "p" / "P" )
+  cl_q = ( "q" / "Q" )
+  cl_r = ( "r" / "R" )
+  cl_s = ( "s" / "S" / %x17F )
+  cl_t = ( "t" / "T" )
+  cl_u = ( "u" / "U" )
+  cl_v = ( "v" / "V" )
+  cl_w = ( "w" / "W" )
+  cl_x = ( "x" / "X" )
+  cl_y = ( "y" / "Y" )
+  cl_z = ( "z" / "Z" )
+
+  # ---- comments ----
+  cfs_comment_line = ( "//" *( !( %x0A ) ANY ) %x0A ) as cfs_comment_line
+  cfs_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as cfs_comment_block
+
+  # ---- operators ----
+  cfs_op_inc = ( "++" / "--" ) as cfs_op_inc
+  cfs_op_single = ( "-" / "+" / "*" / "/" / "^" / "&" / "=" / "!" ) as cfs_op_single
+  cfs_op_cmp = ( "<=" / ">=" / "<" / ">" / "==" ) as cfs_op_cmp
+  cfs_op_mod = ( ( cl_m cl_o cl_d ) !( word ) ) as cfs_op_mod
+  cfs_op_word = ( ( ( cl_e cl_q ) !( word ) ) / ( ( cl_l cl_t ) !( word ) ) / ( ( cl_g cl_t ) !( word ) ) / ( ( cl_l cl_t cl_e ) !( word ) ) / ( ( cl_g cl_t cl_e ) !( word ) ) / ( ( cl_n cl_o cl_t ) !( word ) ) / ( ( cl_i cl_s ) !( word ) ) / ( ( cl_a cl_n cl_d ) !( word ) ) / ( ( cl_o cl_r ) !( word ) ) ) as cfs_op_word
+  cfs_op_bool = ( "||" / "&&" ) as cfs_op_bool
+  cfs_op_q = ( "?" ) as cfs_op_q
+
+  # ---- strings ----
+  cfs_string_open = ( %x22 ) as cfs_string_open
+  cfs_str_esc = ( %x22 %x22 ) as cfs_str_esc
+  cfs_str_interp = ( "#" ( !( %x0A ) ANY ) *( !( "#" / %x0A ) ANY ) "#" ) as cfs_str_interp
+  cfs_str_text = ( 1*( !( %x22 / "#" ) ANY ) ) as cfs_str_text
+  cfs_str_hash = ( "#" ) as cfs_str_hash
+  cfs_str_close = ( %x22 ) as cfs_str_close
+  cfs_string_item = cfs_str_esc / cfs_str_interp / cfs_str_text / cfs_str_hash
+  cfs_string_body = *( cfs_string_item ) [ cfs_str_close ]
+  cfs_string_region = cfs_string_open cfs_string_body
+
+  cfs_string_single = ( %x27 *( !( %x27 / %x0A ) ANY ) %x27 ) as cfs_string_single
+
+  # ---- numbers ----
+  cfs_number = ( 1*( digit ) ) as cfs_number
+
+  # ---- keywords ----
+  cfs_keyword = ( ( ( cl_i cl_f ) !( word ) ) / ( ( cl_e cl_l cl_s cl_e ) !( word ) ) / ( ( cl_l cl_e cl_n ) !( word ) ) / ( ( cl_v cl_a cl_r ) !( word ) ) / ( ( cl_x cl_m cl_l ) !( word ) ) / ( ( cl_d cl_e cl_f cl_a cl_u cl_l cl_t ) !( word ) ) / ( ( cl_b cl_r cl_e cl_a cl_k ) !( word ) ) / ( ( cl_s cl_w cl_i cl_t cl_c cl_h ) !( word ) ) / ( ( cl_c cl_o cl_m cl_p cl_o cl_n cl_e cl_n cl_t ) !( word ) ) / ( ( cl_p cl_r cl_o cl_p cl_e cl_r cl_t cl_y ) !( word ) ) / ( ( cl_f cl_u cl_n cl_c cl_t cl_i cl_o cl_n ) !( word ) ) / ( ( cl_d cl_o ) !( word ) ) / ( ( cl_t cl_r cl_y ) !( word ) ) / ( ( cl_c cl_a cl_t cl_c cl_h ) !( word ) ) / ( ( cl_i cl_n ) !( word ) ) / ( ( cl_c cl_o cl_n cl_t cl_i cl_n cl_u cl_e ) !( word ) ) / ( ( cl_f cl_o cl_r ) !( word ) ) / ( ( cl_r cl_e cl_t cl_u cl_r cl_n ) !( word ) ) / ( ( cl_w cl_h cl_i cl_l cl_e ) !( word ) ) / ( ( cl_r cl_e cl_q cl_u cl_i cl_r cl_e cl_d ) !( word ) ) / ( ( cl_a cl_n cl_y ) !( word ) ) / ( ( cl_a cl_r cl_r cl_a cl_y ) !( word ) ) / ( ( cl_b cl_i cl_n cl_a cl_r cl_y ) !( word ) ) / ( ( cl_b cl_o cl_o cl_l cl_e cl_a cl_n ) !( word ) ) / ( ( cl_d cl_a cl_t cl_e ) !( word ) ) / ( ( cl_g cl_u cl_i cl_d ) !( word ) ) / ( ( cl_n cl_u cl_m cl_e cl_r cl_i cl_c ) !( word ) ) / ( ( cl_q cl_u cl_e cl_r cl_y ) !( word ) ) / ( ( cl_s cl_t cl_r cl_i cl_n cl_g ) !( word ) ) / ( ( cl_s cl_t cl_r cl_u cl_c cl_t ) !( word ) ) / ( ( cl_u cl_u cl_i cl_d ) !( word ) ) / ( ( cl_c cl_a cl_s cl_e ) !( word ) ) ) as cfs_keyword
+
+  cfs_keyword_const = ( ( ( cl_t cl_r cl_u cl_e ) !( word ) ) / ( ( cl_f cl_a cl_l cl_s cl_e ) !( word ) ) / ( ( cl_n cl_u cl_l cl_l ) !( word ) ) ) as cfs_keyword_const
+
+  cfs_name_const = ( ( ( cl_a cl_p cl_p cl_l cl_i cl_c cl_a cl_t cl_i cl_o cl_n ) !( word ) ) / ( ( cl_s cl_e cl_s cl_s cl_i cl_o cl_n ) !( word ) ) / ( ( cl_c cl_l cl_i cl_e cl_n cl_t ) !( word ) ) / ( ( cl_c cl_o cl_o cl_k cl_i cl_e ) !( word ) ) / ( ( cl_s cl_u cl_p cl_e cl_r ) !( word ) ) / ( ( cl_t cl_h cl_i cl_s ) !( word ) ) / ( ( cl_v cl_a cl_r cl_i cl_a cl_b cl_l cl_e cl_s ) !( word ) ) / ( ( cl_a cl_r cl_g cl_u cl_m cl_e cl_n cl_t cl_s ) !( word ) ) ) as cfs_name_const
+
+  # ---- function call / variable ----
+  cfs_func_name = ( ident_start *( word / "." ) ) as cfs_func_name
+  cfs_func_ws = ( 1*( ws ) ) as cfs_func_ws
+  cfs_func_paren = ( "(" ) as cfs_func_paren
+  cfs_func_rule = cfs_func_name [ cfs_func_ws ] cfs_func_paren
+
+  cfs_variable = ( ident_start *( word / "." ) ) as cfs_variable
+
+  # ---- punctuation / whitespace / fallback ----
+  cfs_punct = ( "(" / ")" / "[" / "]" / "{" / "}" / ";" / ":" / "," / "." / %x5C ) as cfs_punct
+  cfs_ws = ( 1*( ws ) ) as cfs_ws
+  cfs_error = ( ANY ) as cfs_error
+
+  root_item = cfs_comment_line / cfs_comment_block / cfs_op_inc / cfs_op_single / cfs_op_cmp / cfs_op_mod / cfs_op_word / cfs_op_bool / cfs_op_q / cfs_string_region / cfs_string_single / cfs_number / cfs_keyword / cfs_keyword_const / cfs_name_const / cfs_func_rule / cfs_variable / cfs_punct / cfs_ws / cfs_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "if (foo == 1) return foo(2);\n"
+    accept "\"a\"\"b\"#c#\"\n"
+    accept "// c\n/* b */\n"
+    accept ""
+  }
+}

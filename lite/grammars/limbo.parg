@@ -1,0 +1,79 @@
+# Limbo grammar for Semalume.
+# Port of Pygments 2.20.0 LimboLexer (pygments/lexers/inferno.py).
+
+grammar Limbo version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  non_nl_ws = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  nd = %p{Nd}
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  octd = ( %x30-37 )
+  ident_start = ( %x41-5A / %x61-7A / "_" )
+  ident = ( ident_start *( word ) )
+  word_guard = !( word )
+  line_start = ( !< ANY / &< %x0A )
+
+  # ---- Whitespace state ----
+  # ^(\s*)([a-zA-Z_]\w*:)(\s*\n) with bygroups(Whitespace, Name.Label, Whitespace)
+  lim_label_lead = ( 1*( ws ) ) as lim_label_lead
+  lim_label_name = ( ident ":" ) as lim_label_name
+  lim_label_tail = ( 1*( *( non_nl_ws ) %x0A ) ) as lim_label_tail
+  lim_label_rule = line_start [ lim_label_lead ] lim_label_name lim_label_tail
+
+  lim_newline = ( %x0A ) as lim_newline
+  lim_ws = ( 1*( ws ) ) as lim_ws
+
+  # #(\n|(.|\n)*?[^\\]\n)
+  lim_comment_end = ( ( !( %x5C ) ANY ) %x0A )
+  lim_comment_scan = *( !( lim_comment_end ) ANY )
+  lim_comment_rest = lim_comment_scan lim_comment_end
+  lim_comment = ( "#" ( %x0A / lim_comment_rest ) ) as lim_comment
+
+  # ---- Strings ----
+  lim_str_open = ( %x22 ) as lim_str_open
+  lim_str_close = ( %x22 ) as lim_str_close
+  lim_str_escape = ( %x5C ( ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / ( "x" hexd hexd [ hexd [ hexd ] ] ) / ( "u" hexd hexd hexd hexd ) / ( "U" 8*8( hexd ) ) / ( octd [ octd [ octd ] ] ) ) ) as lim_str_escape
+  lim_str_chars = ( 1*( !( %x5C / %x22 / %x0A ) ANY ) ) as lim_str_chars
+  lim_str_backslash = ( %x5C ) as lim_str_backslash
+  lim_str_body = *( lim_str_escape / lim_str_chars / lim_str_backslash )
+  lim_string = lim_str_open lim_str_body [ lim_str_close ]
+
+  # ---- Character literals ----
+  lim_char = ( ( %x27 ( %x5C !( %x0A ) ANY ) %x27 ) / ( %x27 ( %x5C octd [ octd [ octd ] ] ) %x27 ) / ( %x27 ( %x5C "x" hexd [ hexd ] ) %x27 ) / ( %x27 ( !( %x5C / %x27 / %x0A ) ANY ) %x27 ) ) as lim_char
+
+  # ---- Numbers ----
+  lim_float_exp = ( ( "e" / "E" ) [ "+" / "-" ] 1*( nd ) )
+  lim_number_float_exp = ( ( ( 1*( nd ) "." *( nd ) ) lim_float_exp ) / ( ( *( nd ) "." 1*( nd ) ) lim_float_exp ) / ( ( 1*( nd ) ) lim_float_exp ) ) as lim_number_float_exp
+  lim_number_float = ( ( 1*( nd ) "." *( nd ) ) / ( *( nd ) "." 1*( nd ) ) / ( 1*( nd ) ( "f" / "F" ) ) ) as lim_number_float
+  lim_number_hex = ( "16r" 1*( hexd ) ) as lim_number_hex
+  lim_number_oct = ( "8r" 1*( octd ) ) as lim_number_oct
+  lim_int_prefix = ( ( ( %x31-33 nd ) / ( %x32-39 ) ) "r" )
+  lim_number_int = ( ( lim_int_prefix 1*( nd ) ) / ( 1*( nd ) ) ) as lim_number_int
+
+  # ---- Punctuation and operators ----
+  lim_punct = ( "(" / ")" / "[" / "]" / "," / "." ) as lim_punct
+  lim_operator = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) as lim_operator
+
+  # ---- Keywords, types, constants ----
+  lim_keyword = ( ( "alt" word_guard ) / ( "break" word_guard ) / ( "case" word_guard ) / ( "continue" word_guard ) / ( "cyclic" word_guard ) / ( "do" word_guard ) / ( "else" word_guard ) / ( "exitfor" word_guard ) / ( "hd" word_guard ) / ( "if" word_guard ) / ( "implement" word_guard ) / ( "import" word_guard ) / ( "include" word_guard ) / ( "len" word_guard ) / ( "load" word_guard ) / ( "orpick" word_guard ) / ( "return" word_guard ) / ( "spawn" word_guard ) / ( "tagof" word_guard ) / ( "tl" word_guard ) / ( "to" word_guard ) / ( "while" word_guard ) ) as lim_keyword
+  lim_type = ( ( "byte" word_guard ) / ( "int" word_guard ) / ( "big" word_guard ) / ( "real" word_guard ) / ( "string" word_guard ) / ( "array" word_guard ) / ( "chan" word_guard ) / ( "list" word_guard ) / ( "adt" word_guard ) / ( "fn" word_guard ) / ( "ref" word_guard ) / ( "of" word_guard ) / ( "module" word_guard ) / ( "self" word_guard ) / ( "type" word_guard ) ) as lim_type
+  lim_const = ( ( "con" word_guard ) / ( "iota" word_guard ) / ( "nil" word_guard ) ) as lim_const
+
+  # ---- Names and delimiters ----
+  lim_name = ( ident ) as lim_name
+  lim_punct_brace = ( "{" / "}" ) as lim_punct_brace
+  lim_punct_semi = ( ";" ) as lim_punct_semi
+
+  # ---- Fallback ----
+  lim_error = ( ANY ) as lim_error
+
+  root_item = lim_label_rule / lim_newline / lim_ws / lim_comment / lim_string / lim_char / lim_number_float_exp / lim_number_float / lim_number_hex / lim_number_oct / lim_number_int / lim_punct / lim_operator / lim_keyword / lim_type / lim_const / lim_name / lim_punct_brace / lim_punct_semi / lim_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "implement Foo;\n{\n\tx := 1;\n}\n"
+    accept "x: int = 16rFF + 8r77f;\n"
+    accept ""
+  }
+}

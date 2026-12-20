@@ -1,0 +1,31 @@
+# sqlite3 console session grammar for Semalume.
+# Port of Pygments 2.20.0 SqliteConsoleLexer (pygments/lexers/sql.py).
+# A complete line matching ^(?:sqlite|   ...)>(?= ) contributes its first
+# seven characters as Generic.Prompt, the required following space as
+# Whitespace, and the remainder (including the newline) as code buffered for
+# the delegated SQL lexer.  Other lines are Generic.Traceback when prefixed
+# with "SQL error: " and Generic.Output otherwise.
+
+grammar Sqlite3Session version "1.0.0" edition 2 {
+  nl = %x0A
+  non_nl = !( nl ) ANY
+
+  sq_prompt = ( ( "sqlite>" / "   ...>" ) &( " " ) ) as sq_prompt
+  sq_prompt_ws = ( " " ) as sq_ws
+  sq_code = ( *( non_nl ) nl ) as sq_code
+  sq_prompt_line = sq_prompt sq_prompt_ws sq_code
+
+  sq_traceback = ( "SQL error: " *( non_nl ) nl ) as sq_traceback
+  sq_output = ( *( non_nl ) nl ) as sq_output
+  sq_tail = ( 1*( !( nl ) ANY ) ) as sq_output
+
+  sq_line = sq_prompt_line / sq_traceback / sq_output / sq_tail
+  document = *( sq_line )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "sqlite> SELECT 1;\n1\n"
+    accept "   ...> 2;\nSQL error: near \"x\": syntax error\n"
+  }
+}

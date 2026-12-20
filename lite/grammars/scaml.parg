@@ -1,0 +1,321 @@
+# Scaml template language grammar for Semalume.
+# Port of Pygments 2.20.0 ScamlLexer (pygments/lexers/html.py).
+# ExtendedRegexLexer states root/content/tag/eval-or-plain/plain/
+# html-attributes/html-attribute-value/block states are modeled declaratively.
+# Values passed to using(ScalaLexer) are tokenized by an inlined Pygments
+# ScalaLexer subset, bounded at each chunk's outer delimiter by PARG state
+# slots (scala_stop char, scala_no_nl mode, sc_mode iteration mode).
+grammar Scaml version "1.0.0" edition 2 {
+  state line_indent: string
+  state sc_mode: string
+  state scala_no_nl: string
+  state scala_stop: string
+  state scaml_cmode: string
+  state scaml_mode: string
+  space_tab = ( %x20 / %x09 )
+  nl = ( %x0D %x0A / %x0A / %x0D )
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word_char = ( %p{L} / %p{N} / "_" )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  tag_ident = ( 1*( word_char / ":" / "-" ) )
+  dot = ( !( nl ) ANY )
+  bs = %x5C
+
+  # ---- root / document and indentation ----
+  scaml_blank_tok = ( *( space_tab ) nl ) as scaml_blank_tok
+  scaml_indent_set = ( ( set line_indent = ( *( space_tab ) ) ) as scaml_indent_tok )
+  scaml_cont_guard = &( state line_indent 1*( space_tab ) )
+  scaml_cont_indent_tok = ( 1*( space_tab ) ) as scaml_cont_indent_tok
+
+  # ---- css include ----
+  scaml_css_class_tok = ( "." tag_ident ) as scaml_css_class_tok
+  scaml_css_id_tok = ( "#" tag_ident ) as scaml_css_id_tok
+
+  # ---- comments / block starts ----
+  scaml_doctype_tok = ( "!!!" *( dot ) nl ) as scaml_doctype_tok
+  scaml_cmt_slash_tok = ( "/" ) as scaml_cmt_slash_tok
+  scaml_cmt_special_tok = ( "[" *( !( "]" / nl ) ANY ) "]" ) as scaml_cmt_special_tok
+  scaml_cmt_rest_tok = ( *( dot ) nl ) as scaml_cmt_rest_tok
+  scaml_html_comment_start_tok = ( "/" *( dot ) nl ) as scaml_html_comment_start_tok
+
+  scaml_html_comment_body_tok = ( 1*( !( nl ) ANY ) ) as scaml_html_comment_body_tok
+  scaml_html_block_nl_tok = ( nl ) as scaml_html_block_nl_tok
+  scaml_html_block_line = scaml_cont_guard scaml_cont_indent_tok scaml_html_comment_body_tok [ scaml_html_block_nl_tok ]
+  scaml_html_comment_cont = *( scaml_blank_tok / scaml_html_block_line )
+
+  scaml_scaml_comment_start_tok = ( "-#" *( dot ) nl ) as scaml_scaml_comment_start_tok
+  scaml_scaml_comment_body_tok = ( 1*( !( nl ) ANY ) ) as scaml_scaml_comment_body_tok
+  scaml_scaml_block_nl_tok = ( nl ) as scaml_scaml_block_nl_tok
+  scaml_scaml_block_line = scaml_cont_guard scaml_cont_indent_tok scaml_scaml_comment_body_tok [ scaml_scaml_block_nl_tok ]
+  scaml_scaml_comment_cont = *( scaml_blank_tok / scaml_scaml_block_line )
+
+  scaml_filter_start_tok = ( ":" *( dot ) nl ) as scaml_filter_start_tok
+  scaml_filter_line = scaml_cont_guard scaml_cont_indent_tok scaml_filter_body
+  scaml_filter_cont = *( scaml_blank_tok / scaml_filter_line )
+
+  # ---- dash / dash-at lines ----
+  scaml_dash_at_punct_tok = ( "-@" *( ws ) ) as scaml_dash_at_punct_tok
+  scaml_dash_at_import_tok = ( "import" ) as scaml_dash_at_import_tok
+  scaml_dash_at_rule = scaml_dash_at_punct_tok [ scaml_dash_at_import_tok ] scala_line_chunk
+  scaml_dash_punct_tok = ( "-" ) as scaml_dash_punct_tok
+  scaml_dash_rule = scaml_dash_punct_tok scala_line_chunk
+
+  # ---- plain / filter bodies ----
+  scaml_plain_unit = ( !( "#" / nl ) ANY ) / ( "#" !( "{" / nl ) ANY )
+  scaml_plain_text_tok = ( 1*( scaml_plain_unit ) ) as scaml_plain_text_tok
+  scaml_filter_text_tok = ( 1*( scaml_plain_unit ) ) as scaml_filter_text_tok
+  scaml_interp_open_tok = ( "#{" ) as scaml_interp_open_tok
+  scaml_interp_close_tok = ( "}" ) as scaml_interp_close_tok
+  scaml_interp_rule = scaml_interp_open_tok scala_interp_body scaml_interp_close_tok
+  scaml_plain_nl_tok = ( nl ) as scaml_plain_nl_tok
+  scaml_plain_error_tok = ( !( nl ) ANY ) as scaml_plain_error_tok
+  scaml_filter_nl_tok = ( nl ) as scaml_filter_nl_tok
+  scaml_filter_error_tok = ( !( nl ) ANY ) as scaml_filter_error_tok
+
+  scaml_plain_region = *( scaml_plain_text_tok / scaml_interp_rule / scaml_plain_error_tok ) [ scaml_plain_nl_tok ]
+  scaml_filter_body = *( scaml_filter_text_tok / scaml_interp_rule / scaml_filter_error_tok ) [ scaml_filter_nl_tok ]
+
+  # ---- eval-or-plain ----
+  scaml_eval_two_tok = ( [ ( "&" / "!" ) ] "==" ) as scaml_eval_two_tok
+  scaml_eval_two_rule = scaml_eval_two_tok scaml_plain_region
+  scaml_eval_eq_tok = ( [ ( "&" / "!" ) ] ( "=" / "~" ) ) as scaml_eval_eq_tok
+  scaml_eval_eq_rule = scaml_eval_eq_tok scala_line_chunk
+  scaml_eval_rest = scaml_eval_two_rule / scaml_eval_eq_rule / scaml_plain_region
+
+  # ---- tag attributes ----
+  scaml_attr_open_tok = ( "(" ) as scaml_attr_open_tok
+  scaml_attr_ws_tok = ( 1*( ws ) ) as scaml_attr_ws_tok
+  scaml_attr_name_pat = ( tag_ident *( space_tab ) "=" )
+  scaml_attr_name_tok = ( scaml_attr_name_pat ) as scaml_attr_name_tok
+  scaml_attr_bare_tok = ( !( scaml_attr_name_pat ) tag_ident ) as scaml_attr_bare_tok
+  scaml_attr_close_tok = ( ")" ) as scaml_attr_close_tok
+  scaml_attr_val_ws_tok = ( 1*( space_tab ) ) as scaml_attr_val_ws_tok
+  scaml_attr_val_var_tok = ( 1*( word_char ) ) as scaml_attr_val_var_tok
+  scaml_attr_val_inst_tok = ( "@" 1*( word_char ) ) as scaml_attr_val_inst_tok
+  scaml_attr_val_glob_tok = ( "$" 1*( word_char ) ) as scaml_attr_val_glob_tok
+  scaml_attr_sq_item = ( ( bs ANY ) / ( !( %x27 / bs / nl ) ANY ) )
+  scaml_attr_sq_pat = ( %x27 *( scaml_attr_sq_item ) %x27 )
+  scaml_attr_sq_tok = ( scaml_attr_sq_pat ) as scaml_attr_sq_tok
+  scaml_attr_dq_item = ( ( bs ANY ) / ( !( %x22 / bs / nl ) ANY ) )
+  scaml_attr_dq_pat = ( %x22 *( scaml_attr_dq_item ) %x22 )
+  scaml_attr_dq_tok = ( scaml_attr_dq_pat ) as scaml_attr_dq_tok
+  scaml_attr_value_start = ( space_tab / word_char / ( "@" word_char ) / ( "$" word_char ) / scaml_attr_sq_pat / scaml_attr_dq_pat )
+  scaml_attr_val_err_tok = ( !( scaml_attr_value_start ) !( nl ) ANY ) as scaml_attr_val_err_tok
+  scaml_attr_nl_tok = ( nl ) as scaml_attr_nl_tok
+  scaml_attr_err_tok = ( !( ws ) !( ")" ) !( tag_ident ) ANY ) as scaml_attr_err_tok
+  scaml_attr_value_end = ( scaml_attr_val_var_tok / scaml_attr_val_inst_tok / scaml_attr_val_glob_tok / scaml_attr_sq_tok / scaml_attr_dq_tok )
+  scaml_attr_value_junk = ( scaml_attr_val_ws_tok / scaml_attr_val_err_tok )
+  scaml_attr_assign_complete = scaml_attr_name_tok *( scaml_attr_value_junk ) scaml_attr_value_end
+  scaml_attr_close_item = scaml_attr_close_tok ( set scaml_mode = "tag" )
+  scaml_tag_attrs_open = scaml_attr_open_tok ( set scaml_mode = "attrs" )
+
+  # ---- tag state ----
+  scaml_tag_slash_tok = ( "/" *( space_tab ) nl ) as scaml_tag_slash_tok
+  scaml_tag_angle_tok = ( ( "<" / ">" ) [ ( "<" / ">" ) ] &( ( space_tab ) / "=" ) ) as scaml_tag_angle_tok
+  scaml_tag_brace_open_tok = ( "{" ) as scaml_tag_brace_open_tok
+  scaml_tag_brace_item = scaml_tag_brace_open_tok scala_brace_half
+  scaml_tag_bracket_open_tok = ( "[" ) as scaml_tag_bracket_open_tok
+  scaml_tag_bracket_item = scaml_tag_bracket_open_tok scala_bracket_half
+
+  scaml_tag_step_tag = &( eq scaml_mode = "tag" ) ( scaml_css_class_tok / scaml_css_id_tok / scaml_tag_brace_item / scaml_tag_bracket_item / scaml_tag_angle_tok / scaml_tag_attrs_open )
+  scaml_tag_step_attrs = &( eq scaml_mode = "attrs" ) ( scaml_attr_ws_tok / scaml_attr_assign_complete / scaml_attr_close_item / scaml_attr_bare_tok / scaml_attr_err_tok )
+  scaml_tag_step = scaml_tag_step_tag / scaml_tag_step_attrs
+  scaml_attr_assign_nl = scaml_attr_name_tok *( scaml_attr_value_junk ) scaml_attr_nl_tok
+  scaml_attr_assign_eof = scaml_attr_name_tok *( scaml_attr_value_junk ) &( !( ANY ) )
+  scaml_tag_terminator = &( eq scaml_mode = "tag" ) scaml_tag_slash_tok / &( eq scaml_mode = "attrs" ) scaml_attr_assign_nl / &( eq scaml_mode = "attrs" ) scaml_attr_assign_eof / &( !( ANY ) ) / &( eq scaml_mode = "tag" ) scaml_eval_rest
+  scaml_tag_region = ( set scaml_mode = "tag" ) *( scaml_tag_step ) scaml_tag_terminator
+
+  # ---- content state ----
+  scaml_tag_tok = ( "%" tag_ident ) as scaml_tag_tok
+  scaml_content_done = ( set scaml_cmode = "done" )
+  scaml_content_tag_item = scaml_tag_tok scaml_tag_region scaml_content_done
+  scaml_content_css_class = scaml_css_class_tok scaml_tag_region scaml_content_done
+  scaml_content_css_id = scaml_css_id_tok scaml_tag_region scaml_content_done
+  scaml_content_doctype = scaml_doctype_tok scaml_content_done
+  scaml_content_cmt_special = scaml_cmt_slash_tok scaml_cmt_special_tok scaml_cmt_rest_tok scaml_content_done
+  scaml_content_html_comment = scaml_html_comment_start_tok scaml_html_comment_cont scaml_content_done
+  scaml_content_scaml_comment = scaml_scaml_comment_start_tok scaml_scaml_comment_cont scaml_content_done
+  scaml_content_dash_at = scaml_dash_at_rule scaml_content_done
+  scaml_content_dash = scaml_dash_rule scaml_content_done
+  scaml_content_filter = scaml_filter_start_tok scaml_filter_cont scaml_content_done
+  scaml_content_eval = scaml_eval_rest scaml_content_done
+  scaml_content_step = &( eq scaml_cmode = "go" ) ( scaml_content_css_class / scaml_content_css_id / scaml_content_tag_item / scaml_content_doctype / scaml_content_cmt_special / scaml_content_html_comment / scaml_content_scaml_comment / scaml_content_dash_at / scaml_content_dash / scaml_content_filter / scaml_content_eval )
+  scaml_content_body = ( set scaml_cmode = "go" ) *( scaml_content_step )
+
+  scaml_root_line = &( ANY ) scaml_indent_set scaml_content_body
+  scaml_document = *( scaml_blank_tok / scaml_root_line )
+
+  # ---- inlined Pygments ScalaLexer subset (bounded chunks) ----
+  sc_word = ( %p{L} / %p{N} / "_" )
+  sc_lead_b = ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A )
+  sc_letter = ( "_" / "$" / %p{Ll} / %p{Lu} / %p{Lo} / %p{Nl} / %p{Lt} )
+  sc_upper = ( %p{Lu} / %p{Lt} )
+  sc_ld = ( sc_letter / %x30-39 )
+  sc_ld_nd = ( "_" / %p{Ll} / %p{Lu} / %p{Lo} / %p{Nl} / %p{Lt} / %x30-39 )
+  sc_opchar = ( "!" / "#" / "%" / "&" / "*" / "-" / "/" / ":" / "?" / "@" / "^" / %p{Sm} / %p{So} )
+  sc_g = !( ( state scala_stop ) / ( eq scala_no_nl = "1" nl ) )
+  sc_line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  sc_idrest = ( sc_letter *( sc_ld ) [ ( &< "_" 1*( sc_opchar ) ) ] )
+  sc_idupper = ( sc_upper *( sc_ld ) [ ( &< "_" 1*( sc_opchar ) ) ] )
+  sc_backquoted = ( "`" 1*( sc_g !( "`" ) ANY ) "`" )
+  sc_plainid = ( sc_idrest / 1*( sc_opchar ) )
+  sc_anyid = ( sc_plainid / sc_backquoted )
+
+  sc_ws_tok = ( 1*( sc_g ws ) ) as sc_ws_tok
+
+  sc_hashbang_tok = ( sc_line_start "#!" *( sc_g !( nl ) ANY ) &( nl / !( ANY ) / ( state scala_stop ) ) ) as sc_hashbang_tok
+
+  sc_import_kw = ( "import" ) as sc_import_kw_tok
+  sc_import_ws = ( 1*( sc_g ws ) ) as sc_import_ws_tok
+  sc_import_rule = sc_lead_b sc_import_kw sc_import_ws
+  sc_export_kw = ( "export" ) as sc_export_kw_tok
+  sc_export_ws = ( 1*( sc_g ws ) ) as sc_export_ws_tok
+  sc_export_given = ( "given" ) as sc_export_given_tok
+  sc_export_rule = sc_lead_b sc_export_kw sc_export_ws [ ( sc_export_given sc_export_ws ) ]
+
+  sc_storage_alt = ( ( "synchronized" !( sc_word ) ) / ( "protected" !( sc_word ) ) / ( "implicit" !( sc_word ) ) / ( "abstract" !( sc_word ) ) / ( "override" !( sc_word ) ) / ( "private" !( sc_word ) ) / ( "sealed" !( sc_word ) ) / ( "final" !( sc_word ) ) / ( "lazy" !( sc_word ) ) )
+  sc_storage_rule = sc_lead_b sc_storage_alt as sc_storage_tok
+
+  sc_annotation_rule = ( "@" sc_idrest ) as sc_annotation_tok
+
+  sc_using_lparen_tok = ( "(" ) as sc_using_lparen_tok
+  sc_using_ws_tok = ( 1*( sc_g ws ) ) as sc_using_ws_tok
+  sc_using_kw_tok = ( "using" ) as sc_using_kw_tok
+  sc_using_ws1_tok = ( sc_g ws ) as sc_using_ws1_tok
+  sc_using_rule = sc_using_lparen_tok [ sc_using_ws_tok ] sc_using_kw_tok sc_using_ws1_tok
+
+  sc_decl_ws_tok = ( 1*( sc_g ws ) ) as sc_decl_ws_tok
+  sc_not_comment = &( !( "//" / "/*" ) )
+  sc_def_kw_tok = ( "def" !( sc_word ) ) as sc_def_kw_tok
+  sc_def_name_tok = ( sc_anyid ) as sc_def_name_tok
+  sc_def_rule = sc_lead_b sc_def_kw_tok [ sc_decl_ws_tok ] [ sc_not_comment sc_def_name_tok ]
+  sc_trait_kw_tok = ( "trait" !( sc_word ) ) as sc_trait_kw_tok
+  sc_trait_name_tok = ( sc_anyid ) as sc_trait_name_tok
+  sc_trait_rule = sc_lead_b sc_trait_kw_tok [ sc_decl_ws_tok ] [ sc_not_comment sc_trait_name_tok ]
+  sc_case_kw_tok = ( "case" ) as sc_case_kw_tok
+  sc_case_ws_tok = ( 1*( sc_g ws ) ) as sc_case_ws_tok
+  sc_class_kw_tok = ( ( "class" / "object" / "enum" ) !( sc_word ) ) as sc_class_kw_tok
+  sc_class_name_tok = ( sc_anyid ) as sc_class_name_tok
+  sc_class_rule = sc_lead_b [ ( sc_case_kw_tok sc_case_ws_tok ) ] sc_class_kw_tok [ sc_decl_ws_tok ] [ sc_not_comment sc_class_name_tok ]
+  sc_type_kw_tok = ( "type" !( sc_word ) ) as sc_type_kw_tok
+  sc_type_name_tok = ( sc_anyid ) as sc_type_name_tok
+  sc_type_rule = !( &< "." ) sc_lead_b sc_type_kw_tok [ sc_decl_ws_tok ] [ sc_not_comment sc_type_name_tok ]
+  sc_valvar_tok = ( ( "val" / "var" ) !( sc_word ) ) as sc_valvar_tok
+  sc_valvar_rule = sc_lead_b sc_valvar_tok
+  sc_pkg_obj_kw1_tok = ( "package" ) as sc_pkg_obj_kw1_tok
+  sc_pkg_obj_ws_tok = ( 1*( sc_g ws ) ) as sc_pkg_obj_ws_tok
+  sc_pkg_obj_kw2_tok = ( "object" !( sc_word ) ) as sc_pkg_obj_kw2_tok
+  sc_pkg_obj_name_tok = ( sc_anyid ) as sc_pkg_obj_name_tok
+  sc_pkg_obj_rule = sc_lead_b sc_pkg_obj_kw1_tok sc_pkg_obj_ws_tok sc_pkg_obj_kw2_tok [ sc_decl_ws_tok ] [ sc_not_comment sc_pkg_obj_name_tok ]
+  sc_pkg_kw_tok = ( "package" ) as sc_pkg_kw_tok
+  sc_pkg_ws_tok = ( 1*( sc_g ws ) ) as sc_pkg_ws_tok
+  sc_pkg_rule = sc_lead_b sc_pkg_kw_tok sc_pkg_ws_tok
+  sc_given_kw_tok = ( "given" !( sc_word ) ) as sc_given_kw_tok
+  sc_given_ws1_tok = ( 1*( sc_g ws ) ) as sc_given_ws1_tok
+  sc_given_upper_tok = ( sc_idupper ) as sc_given_upper_tok
+  sc_given_any_tok = ( sc_anyid ) as sc_given_any_tok
+  sc_given_rule1 = sc_lead_b sc_given_kw_tok [ sc_given_ws1_tok ] sc_given_upper_tok
+  sc_given_rule2 = sc_lead_b sc_given_kw_tok [ sc_given_ws1_tok ] [ sc_given_any_tok ]
+
+  sc_inherit_kw_tok = ( ( "extends" / "derives" / "with" ) !( sc_word ) ) as sc_inherit_kw_tok
+  sc_inherit_class_tok = ( sc_idupper / sc_backquoted ) as sc_inherit_class_tok
+  sc_inherit_rule = sc_lead_b sc_inherit_kw_tok [ sc_decl_ws_tok ] [ sc_inherit_class_tok ]
+  sc_extension_kw_tok = ( "extension" ) as sc_extension_kw_tok
+  sc_extension_ws_tok = ( 1*( sc_g ws ) ) as sc_extension_ws_tok
+  sc_extension_rule = sc_lead_b sc_extension_kw_tok sc_extension_ws_tok &( ( "[" / "(" ) )
+
+  sc_this_tok = ( sc_lead_b ( "this" / "super" ) !( sc_word ) ) as sc_this_tok
+  sc_bool_tok = ( ( "true" / "false" / "null" ) !( sc_word ) ) as sc_bool_tok
+  sc_hex_tok = ( "0" ( "x" / "X" ) *( %x30-39 / %x41-46 / %x61-66 / "_" ) ) as sc_hex_tok
+  sc_dec = ( %x30-39 *( %x30-39 / "_" ) )
+  sc_exp = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 / "_" ) )
+  sc_float1_tok = ( ( ( 1*( %x30-39 / "_" ) ) "." 1*( %x30-39 / "_" ) / ( "." 1*( %x30-39 / "_" ) ) ) [ sc_exp ] [ "f" / "F" / "d" / "D" ] ) as sc_float1_tok
+  sc_float2_tok = ( 1*( %x30-39 ) [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ) ] ( "f" / "F" / "d" / "D" ) ) as sc_float2_tok
+  sc_float3_tok = ( 1*( %x30-39 ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) [ ( "f" / "F" / "d" / "D" ) ] ) as sc_float3_tok
+  sc_long_tok = ( 1*( %x30-39 ) ( "l" / "L" ) ) as sc_long_tok
+  sc_int_tok = ( 1*( %x30-39 ) ) as sc_int_tok
+  sc_triple_close = ( %x22 %x22 %x22 !( %x22 ) )
+  sc_triple_tok = ( %x22 %x22 %x22 *( sc_g !( sc_triple_close ) ANY ) sc_triple_close ) as sc_triple_tok
+  sc_dq_tok = ( %x22 *( sc_g ( ( bs bs ) / ( bs %x22 ) / !( %x22 ) ANY ) ) %x22 ) as sc_dq_tok
+  sc_char_open_tok = ( %x27 ) as sc_char_open_tok
+  sc_char_escape_tok = ( bs ( sc_g ANY ) ) as sc_char_escape_tok
+  sc_char_close_tok = ( %x27 ) as sc_char_close_tok
+  sc_char_esc_rule = sc_char_open_tok sc_char_escape_tok sc_char_close_tok
+  sc_char_lit_tok = ( ( %x27 ( sc_g !( bs ) ANY ) %x27 ) / ( %x27 bs "u" 4*4( hex_digit ) %x27 ) ) as sc_char_lit_tok
+  sc_raw_item = ( sc_g ( ( bs bs ) / ( bs %x22 ) / !( %x22 ) ANY ) )
+  sc_istr_var = ( sc_letter *( sc_ld_nd ) )
+  sc_istr_text_tok = ( 1*( sc_g !( %x22 / "$" / bs ) ANY ) ) as sc_istr_text_tok
+  sc_istr_quote_tok = ( !( sc_triple_close ) %x22 ) as sc_istr_quote_tok
+  sc_istr_triple_close_pat = ( %x22 %x22 %x22 !( %x22 ) )
+  sc_istr_dollar_escape_tok = ( "$$" ) as sc_istr_dollar_escape_tok
+  sc_istr_dollar_tok = ( "$" ) as sc_istr_dollar_tok
+  sc_istr_var_tok = ( sc_istr_var ) as sc_istr_var_tok
+  sc_istr_backslash_tok = ( bs ( sc_g ANY ) ) as sc_istr_backslash_tok
+  sc_istr_err_tok = ( "$" ) as sc_istr_err_tok
+  sc_istr_common_item = sc_istr_text_tok / sc_istr_dollar_escape_tok / ( sc_istr_dollar_tok sc_istr_var_tok ) / sc_istr_err_tok / sc_istr_backslash_tok
+  sc_istr_dq_rule = ( ( "f" / "s" ) %x22 ) as sc_istr_dq_open_tok *( sc_istr_common_item ) ( %x22 ) as sc_istr_dq_close_tok
+  sc_istr_triple_item = sc_istr_quote_tok / sc_istr_common_item
+  sc_istr_triple_rule = ( ( "f" / "s" ) %x22 %x22 %x22 ) as sc_istr_triple_open_tok *( sc_istr_triple_item ) ( sc_istr_triple_close_pat ) as sc_istr_triple_close_tok
+  sc_raw_tok = ( "raw" %x22 *( sc_raw_item ) %x22 ) as sc_raw_tok
+  sc_symbol_tok = ( %x27 sc_plainid !( %x27 ) ) as sc_symbol_tok
+  sc_singleton_dot_tok = ( "." ) as sc_singleton_dot_tok
+  sc_singleton_type_tok = ( "type" !( sc_word ) ) as sc_singleton_type_tok
+  sc_singleton_rule = sc_singleton_dot_tok sc_singleton_type_tok
+  sc_inline_kw_tok = ( "inline" ) as sc_inline_kw_tok
+  sc_inline_rule = sc_lead_b sc_inline_kw_tok &( 1*( sc_g ws ) ( sc_plainid / sc_backquoted ) *( sc_g ws ) ":" )
+  sc_inline_stop = ( sc_lead_b ( "val" / "def" / "given" ) !( sc_word ) )
+  sc_inline_rule2 = sc_lead_b ( "inline" !( sc_word ) ) as sc_inline2_tok &( *( ( sc_g !( sc_inline_stop ) ANY ) ) ( "if" / "match" ) !( sc_word ) )
+  sc_quoted_brace_tok = ( ( %x27 / "$" ) "{" !( %x27 ) ) as sc_quoted_brace_tok
+  sc_quoted_bracket_tok = ( %x27 "[" !( %x27 ) ) as sc_quoted_bracket_tok
+
+  sc_keyword_alt = ( ( "isInstanceOf" !( sc_word ) ) / ( "asInstanceOf" !( sc_word ) ) / ( "classOf" !( sc_word ) ) / ( "return" !( sc_word ) ) / ( "throw" !( sc_word ) ) / ( "else" !( sc_word ) ) / ( "then" !( sc_word ) ) / ( "while" !( sc_word ) ) / ( "yield" !( sc_word ) ) / ( "match" !( sc_word ) ) / ( "catch" !( sc_word ) ) / ( "finally" !( sc_word ) ) / ( "case" !( sc_word ) ) / ( "new" !( sc_word ) ) / ( "for" !( sc_word ) ) / ( "try" !( sc_word ) ) / ( "do" !( sc_word ) ) / ( "if" !( sc_word ) ) )
+  sc_keyword_rule = sc_lead_b ( sc_keyword_alt ) as sc_keyword_tok
+
+  sc_op_run2 = ( ( sc_opchar ) 1*( sc_opchar ) )
+  sc_op_run_tok = ( sc_op_run2 &( ws ) ) as sc_op_run_tok
+  sc_slash_op_tok = ( "/" !( "/" / "*" ) ) as sc_slash_op_tok
+  sc_operators_words = ( ( "=:=" ) / ( "<:<" ) / ( "<%<" ) / ( "<%" ) / ( ">:" ) / ( "<:" ) / ( "==" ) / ( "!=" ) / ( "<=" ) / ( ">=" ) / ( "<>" ) / ( "<-" ) / ( "->" ) / ( "=>" ) / ( "←" ) / ( "→" ) / ( "⇒" ) / ( "=" ) / ( "<" ) / ( ">" ) / ( "?" ) / ( "@" ) / ( "|" ) / ( "-" ) / ( "+" ) / ( "*" ) / ( "%" ) / ( "~" ) / ( bs ) )
+  sc_op_word_tok = ( sc_operators_words ) as sc_op_word_tok
+  sc_not_opchar_before = ( !< %x21 !< %x23 !< %x25 !< %x26 !< %x2A !< %x2D !< %x2F !< %x3A !< %x3F !< %x40 !< %x5E )
+  sc_op_special_tok = ( sc_not_opchar_before ( "!" / "&&" / "||" ) !( sc_opchar ) ) as sc_op_special_tok
+
+  sc_punct_tok = ( %x7B / %x7D / %x28 / %x29 / %x5B / %x5D / %x3B / %x2C / %x2E ) as sc_punct_tok
+  sc_colon_tok = ( !( &< ":" ) ":" !( ":" ) ) as sc_colon_tok
+
+  sc_name_upper_tok = ( sc_idupper ) as sc_name_upper_tok
+  sc_name_tok = ( sc_anyid ) as sc_name_tok
+  sc_error_tok = ( sc_g ANY ) as sc_error_tok
+
+  sc_token_choice = sc_ws_tok / sc_hashbang_tok / sc_import_rule / sc_export_rule / sc_storage_rule / sc_annotation_rule / sc_using_rule / sc_def_rule / sc_trait_rule / sc_class_rule / sc_type_rule / sc_valvar_rule / sc_pkg_obj_rule / sc_pkg_rule / sc_given_rule1 / sc_given_rule2 / sc_inherit_rule / sc_extension_rule / sc_this_tok / sc_bool_tok / sc_hex_tok / sc_float1_tok / sc_float2_tok / sc_float3_tok / sc_long_tok / sc_int_tok / sc_triple_tok / sc_dq_tok / sc_char_esc_rule / sc_char_lit_tok / sc_istr_triple_rule / sc_istr_dq_rule / sc_raw_tok / sc_symbol_tok / sc_singleton_rule / sc_inline_rule / sc_inline_rule2 / sc_quoted_brace_tok / sc_quoted_bracket_tok / sc_keyword_rule / sc_op_run_tok / sc_slash_op_tok / sc_op_word_tok / sc_op_special_tok / sc_punct_tok / sc_colon_tok / sc_name_upper_tok / sc_name_tok / sc_error_tok
+  sc_token = sc_g sc_token_choice
+
+  # comments and bounded chunk rests
+  sc_comment_closed_pat = ( "/*" *( sc_comment_closed_pat / ( sc_g !( "*/" ) ANY ) ) "*/" )
+  sc_comment_closed_tok = ( sc_comment_closed_pat ) as sc_comment_closed_tok
+  sc_comment_unclosed_incl_tok = ( "/*" *( sc_g ANY ) ( state scala_stop ) ) as sc_comment_unclosed_incl_tok
+  sc_comment_unclosed_excl_tok = ( "/*" *( sc_g ANY ) ) as sc_comment_unclosed_excl_tok
+  sc_line_comment_line_tok = ( "//" *( sc_g !( nl ) ANY ) ( state scala_stop ) ) as sc_line_comment_line_tok
+  sc_line_comment_brace_tok = ( "//" *( sc_g !( nl ) ANY ) nl ) as sc_line_comment_brace_tok
+  sc_boundary_ws_tok = ( state scala_stop ) as sc_boundary_ws_tok
+  sc_boundary_punct_tok = ( state scala_stop ) as sc_boundary_punct_tok
+  sc_done_set = ( set sc_mode = "done" )
+  sc_require_done = &( eq sc_mode = "done" )
+
+  sc_line_step = &( eq sc_mode = "go" ) ( sc_line_comment_line_tok sc_done_set / sc_comment_closed_tok / sc_comment_unclosed_incl_tok sc_done_set / sc_token / sc_boundary_ws_tok sc_done_set )
+  sc_included_step = &( eq sc_mode = "go" ) ( sc_line_comment_brace_tok / sc_comment_closed_tok / sc_comment_unclosed_incl_tok sc_done_set / sc_token / sc_boundary_punct_tok sc_done_set )
+  sc_excluded_step = &( eq sc_mode = "go" ) ( sc_comment_closed_tok / sc_comment_unclosed_excl_tok sc_done_set / sc_token )
+
+  scala_line_chunk = ( set scala_stop = "\n" ) ( set scala_no_nl = "0" ) ( set sc_mode = "go" ) *( sc_line_step ) sc_require_done
+  scala_brace_half = ( set scala_stop = "}" ) ( set scala_no_nl = "0" ) ( set sc_mode = "go" ) *( sc_included_step ) sc_require_done
+  scala_bracket_half = ( set scala_stop = "]" ) ( set scala_no_nl = "1" ) ( set sc_mode = "go" ) *( sc_included_step ) sc_require_done
+  scala_interp_body = ( set scala_stop = "}" ) ( set scala_no_nl = "1" ) ( set sc_mode = "go" ) *( sc_excluded_step )
+
+  entry main: scaml_document
+  test main {
+    accept "p\n  | text #{x + 1} end\n"
+    accept "div(class=\"a\")\n  span hello\n"
+    accept "/ c\n  body\n"
+    accept ""
+  }
+}

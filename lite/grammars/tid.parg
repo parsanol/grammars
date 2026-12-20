@@ -1,0 +1,229 @@
+# TiddlyWiki5 grammar for Semalume.
+# Port of Pygments 2.20.0 TiddlyWiki5Lexer (pygments/lexers/markup.py).
+#
+# Deviation: embedded code-block / CSS style-block delegation is disabled
+# (equivalent to Pygments handlecodeblocks=False): bodies are emitted as
+# string tokens rather than invoking dynamically resolved nested lexers.
+
+grammar Tid version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_nonl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word_char = ( %p{L} / %p{N} / "_" )
+  nd = ( %p{Nd} )
+  nonnl = ( !( %x0A ) ANY )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eol = ( &( %x0A ) / &( %x0D ) / !( ANY ) )
+  nonword_any = ( !( word_char ) ANY )
+
+  # ---- block rules ----
+  tid_title_kw = ( "title" ) as tid_title_kw_tok
+  tid_title_colon = ( ":" ws ) as tid_title_text_tok
+  tid_title_heading = ( 1*( nonnl ) %x0A ) as tid_title_heading_tok
+  tid_title_rule = line_start tid_title_kw tid_title_colon tid_title_heading
+
+  tid_h1_bang = ( "!" ) as tid_h1_bang_tok
+  tid_h1_rest = ( !( "!" ) ANY 1*( nonnl ) %x0A ) as tid_h1_text_tok
+  tid_h1_rule = line_start tid_h1_bang tid_h1_rest
+
+  tid_h2_tail = ( 1*( nonnl ) %x0A ) as tid_h2_text_tok
+  tid_h2_m6 = ( 6( "!" ) ) as tid_h2_mark6_tok
+  tid_h2_m5 = ( 5( "!" ) ) as tid_h2_mark5_tok
+  tid_h2_m4 = ( 4( "!" ) ) as tid_h2_mark4_tok
+  tid_h2_m3 = ( 3( "!" ) ) as tid_h2_mark3_tok
+  tid_h2_m2 = ( 2( "!" ) ) as tid_h2_mark2_tok
+  tid_h2_rule = line_start ( ( tid_h2_m6 tid_h2_tail ) / ( tid_h2_m5 tid_h2_tail ) / ( tid_h2_m4 tid_h2_tail ) / ( tid_h2_m3 tid_h2_tail ) / ( tid_h2_m2 tid_h2_tail ) )
+
+  # bulleted / numbered lists and single-line block quotes
+  tid_b1_run = ( 1*( ws ) ) as tid_b1_text_tok
+  tid_b1_opt = [ tid_b1_run ]
+  tid_b2_marker = ( 1*( "*" / "#" / ">" ) ) as tid_b2_kw_tok
+  tid_b3_run = ( 1*( ws ) ) as tid_b3_text_tok
+  tid_b3_opt = [ tid_b3_run ]
+  tid_b4_nonnl_ws = 1*( ws_nonl )
+  tid_b4_R = ( *( %x0A ) *( ws_nonl ) !( ws ) )
+  tid_b4_suffix = ( tid_b4_nonnl_ws &( %x0A tid_b4_R ) )
+  tid_b4_core = ( ws tid_b4_core ) / tid_b4_suffix
+  tid_b4_text = ( tid_b4_core ) as tid_b4_text_tok
+  tid_b4_ws = ( %x0A ) as tid_b4_ws_tok
+
+  # multi-line block quotes
+  tid_bt_open = ( "<<<" *( nonnl ) %x0A ) as tid_bt_open_tok
+  tid_bt_stop = ( line_start "<<<" )
+  tid_bt_body_run = ( 1*( !( tid_bt_stop ) ANY ) ) as tid_bt_text_tok
+  tid_bt_body_opt = [ tid_bt_body_run ]
+  tid_bt_close_tok = ( "<<<" *( nonnl ) ) as tid_bt_close_tok
+  tid_bt_rule = line_start tid_bt_open tid_bt_body_opt tid_bt_close_tok eol
+
+  # table rows
+  tid_tbl_h_guard = ( "|h" eol )
+  tid_tbl_h_tok = ( "|" *( !( tid_tbl_h_guard ) nonnl ) "|h" ) as tid_tbl_h_match
+  tid_tbl_h_rule = line_start tid_tbl_h_tok eol
+  tid_tbl_cf_guard = ( "|" ( "c" / "f" ) eol )
+  tid_tbl_cf_tok = ( "|" *( !( tid_tbl_cf_guard ) nonnl ) "|" ( "c" / "f" ) ) as tid_tbl_cf_match
+  tid_tbl_cf_rule = line_start tid_tbl_cf_tok eol
+  tid_tbl_k_guard = ( "|k" eol )
+  tid_tbl_k_tok = ( "|" *( !( tid_tbl_k_guard ) nonnl ) "|k" ) as tid_tbl_k_match
+  tid_tbl_k_rule = line_start tid_tbl_k_tok eol
+  tid_semi_tok = ( ";" *( nonnl ) ) as tid_semi_match
+  tid_semi_rule = line_start tid_semi_tok eol
+
+  # code blocks (embedded delegation disabled)
+  tid_cb10_open = ( "```" %x0A ) as tid_cb10_open_tok
+  tid_cb_close_guard = ( line_start "```" eol )
+  tid_cb_close_tok = ( "```" ) as tid_cb_close_tok
+  tid_cb10_text_run = ( 1*( !( tid_cb_close_guard ) ANY ) ) as tid_cb10_text_tok
+  tid_cb10_text_opt = [ tid_cb10_text_run ]
+  tid_cb10_rule = line_start tid_cb10_open tid_cb10_text_opt tid_cb_close_tok eol
+
+  tid_cb11_open = ( "```" ) as tid_cb11_open_tok
+  tid_cb11_lang = ( 1*( word_char ) ) as tid_cb11_lang_tok
+  tid_cb11_nl = ( %x0A ) as tid_cb11_nl_tok
+  tid_cb11_text_run = ( 1*( !( tid_cb_close_guard ) ANY ) ) as tid_cb11_text_tok
+  tid_cb11_text_opt = [ tid_cb11_text_run ]
+  tid_cb11_rule = line_start tid_cb11_open tid_cb11_lang tid_cb11_nl tid_cb11_text_opt tid_cb_close_tok eol
+
+  # CSS style block (embedded delegation disabled)
+  tid_style_open = ( "<style>" ) as tid_style_open_tok
+  tid_style_nl = ( %x0A ) as tid_style_nl_tok
+  tid_style_close_guard = ( line_start "</style>" eol )
+  tid_style_body_run = ( 1*( !( tid_style_close_guard ) ANY ) ) as tid_style_body_tok
+  tid_style_body_opt = [ tid_style_body_run ]
+  tid_style_close_tok = ( "</style>" ) as tid_style_close_tok
+  tid_style_rule = line_start tid_style_open tid_style_nl tid_style_body_opt tid_style_close_tok eol
+
+  # keyword line starts
+  tid_keyword_alt = ( ( %x5C "define" !( word_char ) ) / ( %x5C "end" !( word_char ) ) / ( "caption" !( word_char ) ) / ( "created" !( word_char ) ) / ( "modified" !( word_char ) ) / ( "tags" !( word_char ) ) / ( "title" !( word_char ) ) / ( "type" !( word_char ) ) )
+  tid_keyword_rule = line_start ( tid_keyword_alt ) as tid_keyword_tok
+
+  # ---- inline rules (root state) ----
+  tid_escape = ( %x5C !( %x0A ) ANY ) as tid_escape_tok
+  tid_date = ( 17( nd ) ) as tid_date_tok
+
+  tid_italic_ws = ( ws ) as tid_italic_ws_tok
+  tid_italic_body = ( "//" 1*( !( "/" ) ANY ) "//" ) as tid_italic_tok
+  tid_italic = tid_italic_ws tid_italic_body &( nonword_any )
+
+  tid_sup_ws = ( ws ) as tid_sup_ws_tok
+  tid_sup_body = ( "^^" 1*( !( "^" ) ANY ) "^^" ) as tid_sup_tok
+  tid_sup = tid_sup_ws tid_sup_body
+
+  tid_sub_ws = ( ws ) as tid_sub_ws_tok
+  tid_sub_body = ( ",," 1*( !( "," ) ANY ) ",," ) as tid_sub_tok
+  tid_sub = tid_sub_ws tid_sub_body
+
+  tid_underline_ws = ( ws ) as tid_underline_ws_tok
+  tid_underline_body = ( "__" 1*( !( "_" ) ANY ) "__" ) as tid_underline_tok
+  tid_underline = tid_underline_ws tid_underline_body
+
+  tid_bold_ws = ( ws ) as tid_bold_ws_tok
+  tid_bold_body = ( "''" 1*( !( "'" ) ANY ) "''" ) as tid_bold_tok
+  tid_bold = tid_bold_ws tid_bold_body &( nonword_any )
+
+  tid_strike_ws = ( ws ) as tid_strike_ws_tok
+  tid_strike_body = ( "~~" 1*( !( "~" ) ANY ) "~~" ) as tid_strike_tok
+  tid_strike = tid_strike_ws tid_strike_body &( nonword_any )
+
+  tid_var_angle = ( "<<" 1*( !( ">" ) ANY ) ">>" ) as tid_var_angle_tok
+  tid_var_dollar = ( "$$" 1*( !( "$" ) ANY ) "$$" ) as tid_var_dollar_tok
+  tid_var_paren = ( "$(" 1*( !( ")" ) ANY ) ")$" ) as tid_var_paren_tok
+
+  tid_at_content = ( "@@" *( !( %x0A ) ANY ) ) as tid_at_tok
+  tid_at_line = line_start tid_at_content
+
+  tid_html_tag = ( "<" [ "/" ] 1*( !( ">" ) ANY ) ">" ) as tid_html_tag_tok
+  tid_backtick = ( %x60 1*( !( %x60 ) ANY ) %x60 ) as tid_backtick_tok
+  tid_entity = ( "&" *( !( ws / ";" ) ANY ) ";" ) as tid_entity_tok
+
+  tid_wl_open = ( "[[" ) as tid_wl_open_tok
+  tid_wl_name = ( 1*( !( "]" / "|" ) ANY ) ) as tid_wl_name_tok
+  tid_wl_close = ( "]]" ) as tid_wl_close_tok
+  tid_wikilink = tid_wl_open tid_wl_name tid_wl_close
+
+  tid_ext_open = ( "[[" ) as tid_ext_open_tok
+  tid_ext_name = ( 1*( !( "]" / "|" ) ANY ) ) as tid_ext_name_tok
+  tid_ext_pipe = ( "|" ) as tid_ext_pipe_tok
+  tid_ext_attr = ( 1*( !( "]" / "|" ) ANY ) ) as tid_ext_attr_tok
+  tid_ext_close = ( "]]" ) as tid_ext_close_tok
+  tid_extlink = tid_ext_open tid_ext_name tid_ext_pipe tid_ext_attr tid_ext_close
+
+  tid_tr_open = ( "{{" ) as tid_tr_open_tok
+  tid_tr_name = ( 1*( !( "}" ) ANY ) ) as tid_tr_name_tok
+  tid_tr_close = ( "}}" ) as tid_tr_close_tok
+  tid_transclusion = tid_tr_open tid_tr_name tid_tr_close
+
+  tid_url_wb = ( ( !< WORD &( word_char ) ) / ( &< WORD !( word_char ) ) )
+  tid_url_tail = 1*( !( ws / %x22 ) ANY )
+  tid_url_pat = ( "t" "p" [ "s" ] "://" tid_url_tail )
+  tid_url_2 = nonnl nonnl tid_url_pat
+  tid_url_1 = nonnl tid_url_pat
+  tid_url = ( tid_url_wb ( tid_url_2 / tid_url_1 / tid_url_pat ) ) as tid_url_tok
+
+  tid_words = ( 1*( word_char ) ) as tid_words_tok
+  tid_dot = ( nonnl ) as tid_dot_tok
+
+  tid_inline_root = tid_escape / tid_date / tid_italic / tid_sup / tid_sub / tid_underline / tid_bold / tid_strike / tid_var_angle / tid_var_dollar / tid_var_paren / tid_at_line / tid_html_tag / tid_backtick / tid_entity / tid_wikilink / tid_extlink / tid_transclusion / tid_url / tid_words / tid_dot
+  tid_nl_fallback = ( %x0A ) as tid_nl_fallback_tok
+
+  # ---- bullet group4 inline sub-lexer (single line, no newline spanning) ----
+  tid_g4_anchor = tid_at_content
+  tid_g4_italic_ws = ( ws ) as tid_g4_italic_ws_tok
+  tid_g4_italic_body = ( "//" 1*( !( "/" / %x0A ) ANY ) "//" ) as tid_g4_italic_tok
+  tid_g4_italic = tid_g4_italic_ws tid_g4_italic_body &( nonword_any )
+  tid_g4_sup_ws = ( ws ) as tid_g4_sup_ws_tok
+  tid_g4_sup_body = ( "^^" 1*( !( "^" / %x0A ) ANY ) "^^" ) as tid_g4_sup_tok
+  tid_g4_sup = tid_g4_sup_ws tid_g4_sup_body
+  tid_g4_sub_ws = ( ws ) as tid_g4_sub_ws_tok
+  tid_g4_sub_body = ( ",," 1*( !( "," / %x0A ) ANY ) ",," ) as tid_g4_sub_tok
+  tid_g4_sub = tid_g4_sub_ws tid_g4_sub_body
+  tid_g4_underline_ws = ( ws ) as tid_g4_underline_ws_tok
+  tid_g4_underline_body = ( "__" 1*( !( "_" / %x0A ) ANY ) "__" ) as tid_g4_underline_tok
+  tid_g4_underline = tid_g4_underline_ws tid_g4_underline_body
+  tid_g4_bold_ws = ( ws ) as tid_g4_bold_ws_tok
+  tid_g4_bold_body = ( "''" 1*( !( "'" / %x0A ) ANY ) "''" ) as tid_g4_bold_tok
+  tid_g4_bold = tid_g4_bold_ws tid_g4_bold_body &( nonword_any )
+  tid_g4_strike_ws = ( ws ) as tid_g4_strike_ws_tok
+  tid_g4_strike_body = ( "~~" 1*( !( "~" / %x0A ) ANY ) "~~" ) as tid_g4_strike_tok
+  tid_g4_strike = tid_g4_strike_ws tid_g4_strike_body &( nonword_any )
+  tid_g4_var_angle = ( "<<" 1*( !( ">" / %x0A ) ANY ) ">>" ) as tid_g4_var_angle_tok
+  tid_g4_var_dollar = ( "$$" 1*( !( "$" / %x0A ) ANY ) "$$" ) as tid_g4_var_dollar_tok
+  tid_g4_var_paren = ( "$(" 1*( !( ")" / %x0A ) ANY ) ")$" ) as tid_g4_var_paren_tok
+  tid_g4_html_tag = ( "<" [ "/" ] 1*( !( ">" / %x0A ) ANY ) ">" ) as tid_g4_html_tag_tok
+  tid_g4_backtick = ( %x60 1*( !( %x60 / %x0A ) ANY ) %x60 ) as tid_g4_backtick_tok
+  tid_g4_wl_open = ( "[[" ) as tid_g4_wl_open_tok
+  tid_g4_wl_name = ( 1*( !( "]" / "|" / %x0A ) ANY ) ) as tid_g4_wl_name_tok
+  tid_g4_wl_close = ( "]]" ) as tid_g4_wl_close_tok
+  tid_g4_wikilink = tid_g4_wl_open tid_g4_wl_name tid_g4_wl_close
+  tid_g4_ext_open = ( "[[" ) as tid_g4_ext_open_tok
+  tid_g4_ext_name = ( 1*( !( "]" / "|" / %x0A ) ANY ) ) as tid_g4_ext_name_tok
+  tid_g4_ext_pipe = ( "|" ) as tid_g4_ext_pipe_tok
+  tid_g4_ext_attr = ( 1*( !( "]" / "|" / %x0A ) ANY ) ) as tid_g4_ext_attr_tok
+  tid_g4_ext_close = ( "]]" ) as tid_g4_ext_close_tok
+  tid_g4_extlink = tid_g4_ext_open tid_g4_ext_name tid_g4_ext_pipe tid_g4_ext_attr tid_g4_ext_close
+  tid_g4_tr_open = ( "{{" ) as tid_g4_tr_open_tok
+  tid_g4_tr_name = ( 1*( !( "}" / %x0A ) ANY ) ) as tid_g4_tr_name_tok
+  tid_g4_tr_close = ( "}}" ) as tid_g4_tr_close_tok
+  tid_g4_transclusion = tid_g4_tr_open tid_g4_tr_name tid_g4_tr_close
+  tid_g4_words = ( 1*( word_char ) ) as tid_g4_words_tok
+  tid_g4_dot = ( nonnl ) as tid_g4_dot_tok
+  tid_g4_nl = ( %x0A ) as tid_g4_nl_tok
+
+  tid_g4_item = tid_g4_italic / tid_g4_sup / tid_g4_sub / tid_g4_underline / tid_g4_bold / tid_g4_strike / tid_g4_var_angle / tid_g4_var_dollar / tid_g4_var_paren / tid_g4_html_tag / tid_g4_backtick / tid_entity / tid_g4_wikilink / tid_g4_extlink / tid_g4_transclusion / tid_url / tid_g4_words / tid_g4_dot
+  tid_g4_first = tid_g4_anchor / tid_escape / tid_date / tid_g4_item
+  tid_g4_body = tid_g4_first *( !( %x0A ) tid_g4_item )
+  tid_g4_line = tid_g4_body tid_g4_nl
+
+  tid_bullet_tail_A = tid_b3_opt tid_g4_line
+  tid_bullet_tail_B = tid_b4_text tid_b4_ws
+  tid_bullet_rule = line_start tid_b1_opt tid_b2_marker ( tid_bullet_tail_A / tid_bullet_tail_B )
+
+  # ---- root ----
+  tid_root_item = tid_title_rule / tid_h1_rule / tid_h2_rule / tid_bullet_rule / tid_bt_rule / tid_tbl_h_rule / tid_tbl_cf_rule / tid_tbl_k_rule / tid_semi_rule / tid_cb10_rule / tid_cb11_rule / tid_style_rule / tid_keyword_rule / tid_inline_root / tid_nl_fallback
+  document = *( tid_root_item )
+
+  entry main: document
+  test main {
+    accept "title: Foo\n! Heading\n* item\n"
+    accept "a //i// b\n|a|h\n"
+    accept ""
+  }
+}

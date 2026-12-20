@@ -1,0 +1,330 @@
+# Jasmin assembly grammar for Semalume.
+# Port of Pygments 2.20.0 JasminLexer (pygments/lexers/jvm.py).
+
+grammar Jasmin version "1.0.0" edition 2 {
+  # ---- character classes ----
+  j_ws_ch = ( %x20 / %x09 / %x0A / %x0D )
+  j_sep_ch = ( %x20 / %x09 / %x0A / %x0D / ":" / "=" )
+  j_digit = ( %x30-39 )
+  j_hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  j_oct = ( %x30-37 )
+  j_ctrl = ( %x00-08 / %x0B-0C / %x0E-1F )
+  j_unq_ch = ( !( j_sep_ch / "." / ";" / "[" / "/" ) ANY )
+  j_nonsep_ch = ( !( j_sep_ch ) ANY )
+  j_unq = 1*( j_unq_ch )
+  j_nonsep = 1*( j_nonsep_ch )
+  j_D = ( "." / "/" )
+  j_break = &( j_sep_ch / !( ANY ) )
+  j_later_D_field = &( *( !( j_sep_ch / j_D ) ANY ) j_D )
+  j_later_D_inv = &( *( !( j_sep_ch / "(" / j_D ) ANY ) j_D )
+  j_last_semi = &( ";" !( *( !( j_sep_ch / ";" ) ANY ) ";" ) )
+  j_last_open = &( "(" !( *( !( j_sep_ch / "(" ) ANY ) "(" ) )
+  j_has_lparen = &( *( !( j_sep_ch / "(" ) ANY ) "(" )
+
+  # ---- shared token rules ----
+  j_ws_nlrun = ( 1*( %x0A ) ) as j_ws_nlrun
+  j_ws_nl = ( %x0A ) as j_ws_nl
+  j_ws_def = ( 1*( j_ws_ch ) ) as j_ws_def
+  j_ws_em = ( 1*( j_ws_ch ) ) as j_ws_em
+
+  j_sq_open_root = ( %x27 ) as j_sq_open_root
+  j_sq_open_def = ( %x27 ) as j_sq_open_def
+  j_sq_open_ai = ( %x27 ) as j_sq_open_ai
+  j_sq_close = ( %x27 ) as j_sq_close
+  j_sq_text = ( 1*( !( %x27 / "\\" ) ANY ) ) as j_sq_text
+  j_sq_escape = ( "\\u" 4( j_hexd ) ) as j_sq_escape
+  j_sq_err = ( "\\" ) as j_sq_err
+
+  j_dq_open = ( %x22 ) as j_dq_open
+  j_dq_close = ( %x22 ) as j_dq_close
+  j_dq_text = ( 1*( !( %x22 / "\\" ) ANY ) ) as j_dq_text
+  j_dq_esc_char = ( "\\" ( "n" / "r" / "t" / "f" / "b" / %x22 / %x27 / "\\" ) ) as j_dq_esc
+  j_dq_esc_u = ( "\\u" 4( j_hexd ) ) as j_dq_esc_u
+  j_dq_esc_o3 = ( "\\" %x30-33 j_oct j_oct ) as j_dq_esc_o3
+  j_dq_esc_o2a = ( "\\" %x30-33 j_oct ) as j_dq_esc_o2a
+  j_dq_esc_o2b = ( "\\" j_oct j_oct ) as j_dq_esc_o2b
+  j_dq_esc_o1 = ( "\\" j_oct ) as j_dq_esc_o1
+  j_dq_escape = j_dq_esc_char / j_dq_esc_u / j_dq_esc_o3 / j_dq_esc_o2a / j_dq_esc_o2b / j_dq_esc_o1
+  j_dq_err = ( "\\" ) as j_dq_err
+
+  j_quote_body = j_sq_escape / j_sq_text / j_sq_err
+  j_quote_region = *( j_quote_body ) [ j_sq_close ]
+  j_string_body = j_dq_escape / j_dq_text / j_dq_err
+  j_string_region = *( j_string_body ) [ j_dq_close ]
+
+  j_eq_tok = ( "=" ) as j_eq
+  j_colon_tok = ( ":" ) as j_colon
+  j_lparen_tok = ( "(" ) as j_lparen
+  j_rparen_tok = ( ")" ) as j_rparen
+  j_semi_tok = ( ";" ) as j_semi
+  j_lbrack_tok = ( 1*( "[" ) ) as j_lbrack
+  j_comment_tok = ( ";" *( !( %x0A ) ANY ) ) as j_comment
+  j_num_hex = ( [ ( "$+" / "$-" ) ] "0x" [ "-" ] 1*( j_hexd ) j_break ) as j_num_hex
+  j_num_int = ( [ ( ( "$+" / "$-" ) / "+" ) ] [ "-" ] 1*( j_digit ) j_break ) as j_num_int
+  j_num_float = ( [ "-" ] ( ( 1*( j_digit ) "." *( j_digit ) ) / ( "." 1*( j_digit ) ) ) [ ( ( "e" / "E" ) [ ( "-" / "+" ) ] 1*( j_digit ) ) ] [ ( "f" / "F" / "d" / "D" ) ] *( j_ctrl ) j_break ) as j_num_float
+  j_var_tok = ( "$" j_nonsep ) as j_var
+  j_error_char = ( ANY ) as j_error
+
+  j_kw_type_L = ( "L" ) as j_kw_type_L
+
+  # ---- keyword token rules ----
+  j_kw_annotation = ( ".annotation" j_break ) as j_kw_annotation
+  j_kw_catch = ( ".catch" j_break ) as j_kw_catch
+  j_kw_field = ( ".field" j_break ) as j_kw_field
+  j_kw_dotmethod = ( ".method" j_break ) as j_kw_dotmethod
+  j_kw_dotset = ( ".set" j_break ) as j_kw_dotset
+  j_kw_dotthrows = ( ".throws" j_break ) as j_kw_dotthrows
+  j_kw_is = ( "is" j_break ) as j_kw_is
+  j_kw_method = ( "method" j_break ) as j_kw_method
+  j_kw_multianewarray = ( ( "multianewarray" j_break ) / ( "newarray" j_break ) ) as j_kw_multianewarray
+  j_kw_tableswitch = ( "tableswitch" j_break ) as j_kw_tableswitch
+  j_kw_default = ( "default" j_break ) as j_kw_default
+  j_kw_dotend = ( ".end" j_break ) as j_kw_dotend
+  j_kw_all = ( "all" j_break ) as j_kw_all
+
+  j_kw_directive = ( ( ".attribute" j_break ) / ( ".bytecode" j_break ) / ( ".debug" j_break ) / ( ".deprecated" j_break ) / ( ".enclosing" j_break ) / ( ".interface" j_break ) / ( ".line" j_break ) / ( ".signature" j_break ) / ( ".source" j_break ) / ( ".stack" j_break ) / ( ".var" j_break ) / ( "abstract" j_break ) / ( "annotation" j_break ) / ( "bridge" j_break ) / ( "class" j_break ) / ( "default" j_break ) / ( "enum" j_break ) / ( "field" j_break ) / ( "final" j_break ) / ( "fpstrict" j_break ) / ( "interface" j_break ) / ( "native" j_break ) / ( "private" j_break ) / ( "protected" j_break ) / ( "public" j_break ) / ( "signature" j_break ) / ( "static" j_break ) / ( "synchronized" j_break ) / ( "synthetic" j_break ) / ( "transient" j_break ) / ( "varargs" j_break ) / ( "volatile" j_break ) ) as j_kw_directive
+  j_kw_clslike = ( ( ".class" j_break ) / ( ".implements" j_break ) / ( ".inner" j_break ) / ( ".super" j_break ) / ( "inner" j_break ) / ( "invisible" j_break ) / ( "invisibleparam" j_break ) / ( "outer" j_break ) / ( "visible" j_break ) / ( "visibleparam" j_break ) ) as j_kw_clslike
+  j_kw_endlimituse = ( ( ".end" j_break ) / ( ".limit" j_break ) / ( "use" j_break ) ) as j_kw_endlimituse
+  j_kw_fromto = ( ( "from" j_break ) / ( "offset" j_break ) / ( "to" j_break ) / ( "using" j_break ) ) as j_kw_fromto
+  j_kw_localsstack = ( ( "locals" j_break ) / ( "stack" j_break ) ) as j_kw_localsstack
+  j_kw_classnodots = ( ( "anewarray" j_break ) / ( "checkcast" j_break ) / ( "instanceof" j_break ) / ( "ldc" j_break ) / ( "ldc_w" j_break ) / ( "new" j_break ) ) as j_kw_classnodots
+  j_kw_invoke = ( ( "invokedynamic" j_break ) / ( "invokeinterface" j_break ) / ( "invokenonvirtual" j_break ) / ( "invokespecial" j_break ) / ( "invokestatic" j_break ) / ( "invokevirtual" j_break ) ) as j_kw_invoke
+  j_kw_getfield = ( ( "getfield" j_break ) / ( "putfield" j_break ) ) as j_kw_getfield
+  j_kw_getstatic = ( ( "getstatic" j_break ) / ( "putstatic" j_break ) ) as j_kw_getstatic
+  j_kw_fieldstatic = ( "static" j_break ) as j_kw_fieldstatic
+  j_nv_trigger = ( ( "locals" j_break ) / ( "method" j_break ) / ( "stack" j_break ) )
+  j_kw_nv = ( j_nv_trigger ) as j_kw_nv
+  j_verif_word = ( ( "Double" j_break ) / ( "Float" j_break ) / ( "Integer" j_break ) / ( "Long" j_break ) / ( "Null" j_break ) / ( "Top" j_break ) / ( "UninitializedThis" j_break ) )
+  j_kw_verif = ( j_verif_word ) as j_kw_verif
+  j_kw_object = ( "Object" j_break ) as j_kw_object
+  j_kw_uninit = ( "Uninitialized" j_break ) as j_kw_uninit
+  j_verif_trigger = ( j_verif_word / ( "Object" j_break ) / ( "Uninitialized" j_break ) )
+
+  # ---- instruction words ----
+  j_kw_instr = ( ( "aaload" j_break ) / ( "aastore" j_break ) / ( "aconst_null" j_break ) / ( "aload" j_break ) / ( "aload_0" j_break ) / ( "aload_1" j_break ) / ( "aload_2" j_break ) / ( "aload_3" j_break ) / ( "aload_w" j_break ) / ( "areturn" j_break ) / ( "arraylength" j_break ) / ( "astore" j_break ) / ( "astore_0" j_break ) / ( "astore_1" j_break ) / ( "astore_2" j_break ) / ( "astore_3" j_break ) / ( "astore_w" j_break ) / ( "athrow" j_break ) / ( "baload" j_break ) / ( "bastore" j_break ) / ( "bipush" j_break ) / ( "breakpoint" j_break ) / ( "caload" j_break ) / ( "castore" j_break ) / ( "d2f" j_break ) / ( "d2i" j_break ) / ( "d2l" j_break ) / ( "dadd" j_break ) / ( "daload" j_break ) / ( "dastore" j_break ) / ( "dcmpg" j_break ) / ( "dcmpl" j_break ) / ( "dconst_0" j_break ) / ( "dconst_1" j_break ) / ( "ddiv" j_break ) / ( "dload" j_break ) / ( "dload_0" j_break ) / ( "dload_1" j_break ) / ( "dload_2" j_break ) / ( "dload_3" j_break ) / ( "dload_w" j_break ) / ( "dmul" j_break ) / ( "dneg" j_break ) / ( "drem" j_break ) / ( "dreturn" j_break ) / ( "dstore" j_break ) / ( "dstore_0" j_break ) / ( "dstore_1" j_break ) / ( "dstore_2" j_break ) / ( "dstore_3" j_break ) / ( "dstore_w" j_break ) / ( "dsub" j_break ) / ( "dup" j_break ) / ( "dup2" j_break ) / ( "dup2_x1" j_break ) / ( "dup2_x2" j_break ) / ( "dup_x1" j_break ) / ( "dup_x2" j_break ) / ( "f2d" j_break ) / ( "f2i" j_break ) / ( "f2l" j_break ) / ( "fadd" j_break ) / ( "faload" j_break ) / ( "fastore" j_break ) / ( "fcmpg" j_break ) / ( "fcmpl" j_break ) / ( "fconst_0" j_break ) / ( "fconst_1" j_break ) / ( "fconst_2" j_break ) / ( "fdiv" j_break ) / ( "fload" j_break ) / ( "fload_0" j_break ) / ( "fload_1" j_break ) / ( "fload_2" j_break ) / ( "fload_3" j_break ) / ( "fload_w" j_break ) / ( "fmul" j_break ) / ( "fneg" j_break ) / ( "frem" j_break ) / ( "freturn" j_break ) / ( "fstore" j_break ) / ( "fstore_0" j_break ) / ( "fstore_1" j_break ) / ( "fstore_2" j_break ) / ( "fstore_3" j_break ) / ( "fstore_w" j_break ) / ( "fsub" j_break ) / ( "i2b" j_break ) / ( "i2c" j_break ) / ( "i2d" j_break ) / ( "i2f" j_break ) / ( "i2l" j_break ) / ( "i2s" j_break ) / ( "iadd" j_break ) / ( "iaload" j_break ) / ( "iand" j_break ) / ( "iastore" j_break ) / ( "iconst_0" j_break ) / ( "iconst_1" j_break ) / ( "iconst_2" j_break ) / ( "iconst_3" j_break ) / ( "iconst_4" j_break ) / ( "iconst_5" j_break ) / ( "iconst_m1" j_break ) / ( "idiv" j_break ) / ( "iinc" j_break ) / ( "iinc_w" j_break ) / ( "iload" j_break ) / ( "iload_0" j_break ) / ( "iload_1" j_break ) / ( "iload_2" j_break ) / ( "iload_3" j_break ) / ( "iload_w" j_break ) / ( "imul" j_break ) / ( "ineg" j_break ) / ( "int2byte" j_break ) / ( "int2char" j_break ) / ( "int2short" j_break ) / ( "ior" j_break ) / ( "irem" j_break ) / ( "ireturn" j_break ) / ( "ishl" j_break ) / ( "ishr" j_break ) / ( "istore" j_break ) / ( "istore_0" j_break ) / ( "istore_1" j_break ) / ( "istore_2" j_break ) / ( "istore_3" j_break ) / ( "istore_w" j_break ) / ( "isub" j_break ) / ( "iushr" j_break ) / ( "ixor" j_break ) / ( "l2d" j_break ) / ( "l2f" j_break ) / ( "l2i" j_break ) / ( "ladd" j_break ) / ( "laload" j_break ) / ( "land" j_break ) / ( "lastore" j_break ) / ( "lcmp" j_break ) / ( "lconst_0" j_break ) / ( "lconst_1" j_break ) / ( "ldc2_w" j_break ) / ( "ldiv" j_break ) / ( "lload" j_break ) / ( "lload_0" j_break ) / ( "lload_1" j_break ) / ( "lload_2" j_break ) / ( "lload_3" j_break ) / ( "lload_w" j_break ) / ( "lmul" j_break ) / ( "lneg" j_break ) / ( "lookupswitch" j_break ) / ( "lor" j_break ) / ( "lrem" j_break ) / ( "lreturn" j_break ) / ( "lshl" j_break ) / ( "lshr" j_break ) / ( "lstore" j_break ) / ( "lstore_0" j_break ) / ( "lstore_1" j_break ) / ( "lstore_2" j_break ) / ( "lstore_3" j_break ) / ( "lstore_w" j_break ) / ( "lsub" j_break ) / ( "lushr" j_break ) / ( "lxor" j_break ) / ( "monitorenter" j_break ) / ( "monitorexit" j_break ) / ( "nop" j_break ) / ( "pop" j_break ) / ( "pop2" j_break ) / ( "ret" j_break ) / ( "ret_w" j_break ) / ( "return" j_break ) / ( "saload" j_break ) / ( "sastore" j_break ) / ( "sipush" j_break ) / ( "swap" j_break ) ) as j_kw_instr
+  j_kw_goto = ( ( "goto" j_break ) / ( "goto_w" j_break ) / ( "if_acmpeq" j_break ) / ( "if_acmpne" j_break ) / ( "if_icmpeq" j_break ) / ( "if_icmpge" j_break ) / ( "if_icmpgt" j_break ) / ( "if_icmple" j_break ) / ( "if_icmplt" j_break ) / ( "if_icmpne" j_break ) / ( "ifeq" j_break ) / ( "ifge" j_break ) / ( "ifgt" j_break ) / ( "ifle" j_break ) / ( "iflt" j_break ) / ( "ifne" j_break ) / ( "ifnonnull" j_break ) / ( "ifnull" j_break ) / ( "jsr" j_break ) / ( "jsr_w" j_break ) ) as j_kw_goto
+
+  # ---- field / static / invocation / exception / class name patterns ----
+  j_fs_ns_pair = ( j_unq j_D j_later_D_field ) as j_fs_ns
+  j_fs_class_pair = ( j_unq j_D ) as j_fs_class
+  j_field_inst_tok = ( j_nonsep ) as j_field_inst
+  j_static_vclass_tok = ( j_nonsep ) as j_static_vclass
+  j_field_prefix = *( j_fs_ns_pair )
+  j_field_rule = ( j_field_prefix j_fs_class_pair j_field_inst_tok ) / ( j_field_prefix j_field_inst_tok )
+  j_static_rule = ( j_field_prefix j_fs_class_pair j_static_vclass_tok ) / ( j_field_prefix j_static_vclass_tok )
+
+  j_inv_ns_pair = ( j_unq j_D j_later_D_inv ) as j_inv_ns
+  j_inv_class_pair = ( j_unq j_D ) as j_inv_class
+  j_inv_func_tok = ( 1*( !( j_sep_ch ) !( j_last_open ) ANY ) ) as j_inv_func
+  j_inv_prefix = *( j_inv_ns_pair )
+  j_inv_call = j_inv_prefix ( ( j_inv_class_pair j_inv_func_tok j_lparen_tok ) / ( j_inv_func_tok j_lparen_tok ) )
+  j_inv_prefix_s = *( j_unq j_D j_later_D_inv )
+  j_inv_func_s = 1*( !( j_sep_ch ) !( j_last_open ) ANY )
+  j_inv_trig = j_inv_prefix_s ( ( j_unq j_D j_inv_func_s "(" ) / ( j_inv_func_s "(" ) )
+
+  j_method_name_tok = ( 1*( !( j_sep_ch ) !( j_last_open ) ANY ) ) as j_method_name
+  j_method_call = j_method_name_tok j_lparen_tok
+  j_method_trig = 1*( !( j_sep_ch ) !( j_last_open ) ANY ) "("
+
+  j_ex_ns_pair = ( j_unq j_D &( j_nonsep_ch ) ) as j_ex_ns
+  j_ex_name_tok = ( j_nonsep ) as j_ex_name
+  j_exception_rule = *( j_ex_ns_pair ) j_ex_name_tok
+
+  j_gen_cd_ns_pair = ( j_unq j_D &( j_nonsep_ch ) ) as j_gen_cd_ns
+  j_gen_cd_name = ( j_nonsep ) as j_gen_cd_name
+  j_generic_cd_rule = *( j_gen_cd_ns_pair ) j_gen_cd_name
+
+  j_gen_nd_ns_pair = ( j_unq "/" &( j_nonsep_ch ) ) as j_gen_nd_ns
+  j_gen_nd_name = ( j_nonsep ) as j_gen_nd_name
+  j_generic_nd_rule = *( j_gen_nd_ns_pair ) j_gen_nd_name
+
+  # class/convert-dots L rule
+  j_cls_cd_ns_pair = ( j_unq j_D ) as j_cls_cd_ns
+  j_cls_cd_ns_mid = ( j_unq j_D &( j_unq_ch ) ) as j_cls_cd_ns_mid
+  j_cls_cd_final = ( j_unq j_D &( ";" ) ) as j_cls_cd_final
+  j_g3_char = ( !( j_sep_ch ) !( j_last_semi ) ANY )
+  j_class_g3_tok = ( j_g3_char *( j_g3_char ) ) as j_cls_g3
+  j_class_cd_L_rule = j_kw_type_L ( ( *( j_cls_cd_ns_pair ) j_class_g3_tok j_semi_tok ) / ( *( j_cls_cd_ns_mid ) j_cls_cd_final j_semi_tok ) )
+
+  # class/no-dots L rule
+  j_cls_nd_ns_pair = ( j_unq "/" ) as j_cls_nd_ns
+  j_cls_nd_ns_mid = ( j_unq "/" &( j_unq_ch ) ) as j_cls_nd_ns_mid
+  j_cls_nd_final = ( j_unq "/" &( ";" ) ) as j_cls_nd_final
+  j_class_nd_L_rule = j_kw_type_L ( ( *( j_cls_nd_ns_pair ) j_class_g3_tok j_semi_tok ) / ( *( j_cls_nd_ns_mid ) j_cls_nd_final j_semi_tok ) )
+
+  # descriptor/convert-dots lazy L rule
+  j_desc_cd_ns_pair = ( j_unq j_D ) as j_desc_cd_ns
+  j_desc_cd_ns_mid = ( j_unq j_D &( j_unq_ch ) ) as j_desc_cd_ns_mid
+  j_desc_cd_final = ( j_unq j_D &( ";" ) ) as j_desc_cd_final
+  j_desc_lazy_first = ( !( j_sep_ch ) ANY )
+  j_desc_cd_g3 = ( j_desc_lazy_first *( !( j_sep_ch / ";" ) ANY ) ) as j_desc_cd_g3
+  j_desc_cd_L_rule = j_kw_type_L ( ( *( j_desc_cd_ns_pair ) j_desc_cd_g3 j_semi_tok ) / ( *( j_desc_cd_ns_mid ) j_desc_cd_final j_semi_tok ) )
+
+  # descriptor/no-dots greedy L rule
+  j_desc_nd_ns_pair = ( j_unq "/" ) as j_desc_nd_ns
+  j_desc_nd_ns_mid = ( j_unq "/" &( j_unq_ch ) ) as j_desc_nd_ns_mid
+  j_desc_nd_final = ( j_unq "/" &( ";" ) ) as j_desc_nd_final
+  j_desc_nd_L_rule = j_kw_type_L ( ( *( j_desc_nd_ns_pair ) j_class_g3_tok j_semi_tok ) / ( *( j_desc_nd_ns_mid ) j_desc_nd_final j_semi_tok ) )
+
+  j_dcd_type_tok = ( 1*( !( j_sep_ch / "[" / ")" / "L" ) ANY ) ) as j_dcd_type
+  j_dnd_type_tok = ( 1*( !( j_sep_ch / "[" / ")" / "L" ) ANY ) ) as j_dnd_type
+  j_label_name_tok = ( j_nonsep ) as j_label_name
+  j_var_name_tok = ( j_nonsep ) as j_var_name
+  j_table_name_tok = ( j_nonsep ) as j_table_name
+  j_annbody_name_tok = ( j_nonsep ) as j_annbody_name
+  j_annitems_name_tok = ( j_nonsep ) as j_annitems_name
+  j_root_label_name_tok = ( j_nonsep ) as j_root_label_name
+  j_root_label_ws_tok = ( 1*( %x20 / %x09 / %x0D ) ) as j_root_label_ws
+  j_root_name_tok = ( j_nonsep ) as j_root_name
+
+  # ---- state regions ----
+  j_label_region = *( j_default_body ) [ j_ws_nl / ( j_sq_open_def j_quote_region ) / j_label_name_tok ]
+  j_var_region = *( j_default_body ) [ j_ws_nl / ( j_sq_open_def j_quote_region ) / j_var_name_tok ]
+  j_field_region = *( j_default_body_nostatic ) [ ( j_kw_fieldstatic j_w_field_static ) / j_ws_nl / ( j_sq_open_def j_quote_region ) / j_field_rule ]
+  j_static_region = *( j_default_body ) [ j_ws_nl / ( j_sq_open_def j_quote_region ) / j_static_rule ]
+  j_exception_region = *( j_default_body ) [ j_ws_nl / ( j_sq_open_def j_quote_region ) / j_exception_rule ]
+  j_caught_exception_region = *( j_default_body ) [ j_kw_all / j_ws_nl / ( j_sq_open_def j_quote_region ) / j_exception_rule ]
+  j_class_convert_dots_region = *( j_default_body ) [ j_ws_nl / ( j_sq_open_def j_quote_region ) / j_class_cd_L_rule / j_generic_cd_rule ]
+  j_class_no_dots_region = *( j_default_body ) [ j_ws_nl / ( j_sq_open_def j_quote_region ) / ( j_lbrack_tok j_w_cnd_dnd ) / j_class_nd_L_rule / j_generic_nd_rule ]
+  j_dcd_body = j_default_body / j_lbrack_tok
+  j_dcd_region = *( j_dcd_body ) [ j_ws_nl / ( j_sq_open_def j_quote_region ) / j_desc_cd_L_rule / j_dcd_type_tok ]
+  j_dnd_body = j_default_body / j_lbrack_tok
+  j_dnd_region = *( j_dnd_body ) [ j_ws_nl / ( j_sq_open_def j_quote_region ) / j_desc_nd_L_rule / j_dnd_type_tok ]
+
+  j_desc_flat_alt = j_dcd_body / j_ws_nl / ( j_sq_open_def j_quote_region ) / j_desc_cd_L_rule / j_dcd_type_tok
+  j_descriptors_item = !( ")" ) ( j_desc_flat_alt )
+  j_descriptors_region = *( j_descriptors_item ) [ j_rparen_tok ]
+
+  j_verif_error = !( %x0A ) !( %x27 ) !( j_verif_trigger ) j_error_char
+  j_verif_body_item = j_default_body / j_verif_error
+  j_verification_region = *( j_verif_body_item ) [ j_ws_nl / ( j_sq_open_def j_quote_region ) / j_kw_verif / ( j_kw_object j_w_verif_cls ) / ( j_kw_uninit j_w_verif_label ) ]
+
+  j_nv_error = !( %x0A ) !( %x27 ) !( j_nv_trigger ) j_error_char
+  j_nv_body_item = j_default_body_nonv / j_nv_error
+  j_no_verification_region = *( j_nv_body_item ) [ j_kw_nv / j_ws_nl / ( j_sq_open_def j_quote_region ) ]
+
+  j_enclosing_method_region = *( j_ws_em ) [ ( j_has_lparen j_w_em_inv ) / j_w_em_cls ]
+
+  j_inv_body_item = j_default_body / j_inv_error
+  j_inv_error = !( %x0A ) !( %x27 ) !( j_inv_trig ) j_error_char
+  j_inv_call_exit = j_inv_call j_w_inv_desc j_w_inv_ret
+  j_invocation_region = *( j_inv_body_item ) [ j_ws_nl / ( j_sq_open_def j_quote_region ) / j_inv_call_exit ]
+
+  j_meth_error = !( %x0A ) !( %x27 ) !( j_method_trig ) j_error_char
+  j_meth_body_item = j_default_body / j_meth_error
+  j_method_call_exit = j_method_call j_w_meth_desc j_w_meth_ret
+  j_method_region = *( j_meth_body_item ) [ j_ws_nl / ( j_sq_open_def j_quote_region ) / j_method_call_exit ]
+
+  j_annotation_error = !( %x0A ) !( "default" j_break ) !( %x27 ) j_error_char
+  j_annotation_region = *( j_default_body_nod13 / j_annotation_error ) [ ( j_ws_nl j_w_ann_body ) / ( j_kw_default j_w_ann_default ) / ( j_sq_open_def j_quote_region ) ]
+
+  j_annbody_suffix = !( ".end" j_break ) !( %x27 ) j_annbody_name_tok j_w_ab_dnd j_w_ab_ai
+  j_annotation_body_region = *( j_ws_nlrun / j_default_body_noend / j_annbody_suffix ) [ j_kw_dotend / j_ws_nl / ( j_sq_open_def j_quote_region ) ]
+
+  j_ad_fallback = !( ".end" j_break ) !( %x27 ) !( %x0A ) &( ANY ) j_w_ad_dnd j_w_ad_ai
+  j_annotation_default_region = *( j_ws_nlrun / j_default_body_noend / j_ad_fallback ) [ j_kw_dotend / j_ws_nl / ( j_sq_open_def j_quote_region ) ]
+
+  j_ai_step = ( j_sq_open_ai j_quote_region ) / j_default_body / j_annitems_name_tok
+  j_annotation_items_region = *( j_ai_step ) [ j_ws_nl ]
+
+  j_table_suffix = !( "default" j_break ) !( %x27 ) j_table_name_tok
+  j_table_region = *( j_ws_nlrun / j_default_body_nod13 / j_table_suffix ) [ j_kw_default / j_ws_nl / ( j_sq_open_def j_quote_region ) ]
+
+  # ---- wrappers ----
+  j_w_d3 = ( j_string_region ) as w_d3
+  j_w_d5 = ( j_label_region ) as w_d5
+  j_w_d12 = ( j_annotation_region ) as w_d12
+  j_w_d14 = ( j_caught_exception_region ) as w_d14
+  j_w_d15 = ( j_class_convert_dots_region ) as w_d15
+  j_w_d16a = ( j_field_region ) as w_d16a
+  j_w_d16b = ( j_dcd_region ) as w_d16b
+  j_w_d17 = ( j_no_verification_region ) as w_d17
+  j_w_d18 = ( j_method_region ) as w_d18
+  j_w_d19 = ( j_var_region ) as w_d19
+  j_w_d20 = ( j_exception_region ) as w_d20
+  j_w_d21 = ( j_label_region ) as w_d21
+  j_w_d22a = ( j_var_region ) as w_d22a
+  j_w_d22b = ( j_dcd_region ) as w_d22b
+  j_w_d23 = ( j_verification_region ) as w_d23
+  j_w_d24 = ( j_enclosing_method_region ) as w_d24
+  j_w_d26 = ( j_class_no_dots_region ) as w_d26
+  j_w_d27 = ( j_invocation_region ) as w_d27
+  j_w_d28a = ( j_field_region ) as w_d28a
+  j_w_d28b = ( j_dnd_region ) as w_d28b
+  j_w_d29a = ( j_static_region ) as w_d29a
+  j_w_d29b = ( j_dnd_region ) as w_d29b
+  j_w_d30 = ( j_label_region ) as w_d30
+  j_w_d31 = ( j_dcd_region ) as w_d31
+  j_w_d32 = ( j_table_region ) as w_d32
+  j_w_field_static = ( j_static_region ) as w_field_static
+  j_w_cnd_dnd = ( j_dnd_region ) as w_cnd_dnd
+  j_w_verif_cls = ( j_class_no_dots_region ) as w_verif_cls
+  j_w_verif_label = ( j_label_region ) as w_verif_label
+  j_w_em_inv = ( j_invocation_region ) as w_em_inv
+  j_w_em_cls = ( j_class_convert_dots_region ) as w_em_cls
+  j_w_inv_desc = ( j_descriptors_region ) as w_inv_desc
+  j_w_inv_ret = ( j_dcd_region ) as w_inv_ret
+  j_w_meth_desc = ( j_descriptors_region ) as w_meth_desc
+  j_w_meth_ret = ( j_dcd_region ) as w_meth_ret
+  j_w_ann_body = ( j_annotation_body_region ) as w_ann_body
+  j_w_ann_default = ( j_annotation_default_region ) as w_ann_default
+  j_w_ab_dnd = ( j_dnd_region ) as w_ab_dnd
+  j_w_ab_ai = ( j_annotation_items_region ) as w_ab_ai
+  j_w_ad_dnd = ( j_dnd_region ) as w_ad_dnd
+  j_w_ad_ai = ( j_annotation_items_region ) as w_ad_ai
+
+  # ---- default state items ----
+  j_d3 = j_dq_open j_w_d3
+  j_d4 = j_eq_tok
+  j_d5 = j_colon_tok j_w_d5
+  j_d6 = !( %x0A ) j_ws_def
+  j_d7 = j_comment_tok
+  j_d8 = j_num_hex
+  j_d9 = j_num_int
+  j_d10 = j_num_float
+  j_d11 = j_var_tok
+  j_d12 = j_kw_annotation j_w_d12
+  j_d13 = j_kw_directive
+  j_d14 = j_kw_catch j_w_d14
+  j_d15 = j_kw_clslike j_w_d15
+  j_d16 = j_kw_field j_w_d16a j_w_d16b
+  j_d17 = j_kw_endlimituse j_w_d17
+  j_d18 = j_kw_dotmethod j_w_d18
+  j_d19 = j_kw_dotset j_w_d19
+  j_d20 = j_kw_dotthrows j_w_d20
+  j_d21 = j_kw_fromto j_w_d21
+  j_d22 = j_kw_is j_w_d22a j_w_d22b
+  j_d23 = j_kw_localsstack j_w_d23
+  j_d24 = j_kw_method j_w_d24
+  j_d25 = j_kw_instr
+  j_d26 = j_kw_classnodots j_w_d26
+  j_d27 = j_kw_invoke j_w_d27
+  j_d28 = j_kw_getfield j_w_d28a j_w_d28b
+  j_d29 = j_kw_getstatic j_w_d29a j_w_d29b
+  j_d30 = j_kw_goto j_w_d30
+  j_d31 = j_kw_multianewarray j_w_d31
+  j_d32 = j_kw_tableswitch j_w_d32
+
+  j_default_body = j_d3 / j_d4 / j_d5 / j_d6 / j_d7 / j_d8 / j_d9 / j_d10 / j_d11 / j_d12 / j_d13 / j_d14 / j_d15 / j_d16 / j_d17 / j_d18 / j_d19 / j_d20 / j_d21 / j_d22 / j_d23 / j_d24 / j_d25 / j_d26 / j_d27 / j_d28 / j_d29 / j_d30 / j_d31 / j_d32
+  j_default_body_nostatic = j_d3 / j_d4 / j_d5 / j_d6 / j_d7 / j_d8 / j_d9 / j_d10 / j_d11 / j_d12 / ( !( "static" j_break ) j_d13 ) / j_d14 / j_d15 / j_d16 / j_d17 / j_d18 / j_d19 / j_d20 / j_d21 / j_d22 / j_d23 / j_d24 / j_d25 / j_d26 / j_d27 / j_d28 / j_d29 / j_d30 / j_d31 / j_d32
+  j_default_body_nod13 = j_d3 / j_d4 / j_d5 / j_d6 / j_d7 / j_d8 / j_d9 / j_d10 / j_d11 / j_d12 / ( !( "default" j_break ) j_d13 ) / j_d14 / j_d15 / j_d16 / j_d17 / j_d18 / j_d19 / j_d20 / j_d21 / j_d22 / j_d23 / j_d24 / j_d25 / j_d26 / j_d27 / j_d28 / j_d29 / j_d30 / j_d31 / j_d32
+  j_default_body_noend = j_d3 / j_d4 / j_d5 / j_d6 / j_d7 / j_d8 / j_d9 / j_d10 / j_d11 / j_d12 / j_d13 / j_d14 / j_d15 / j_d16 / ( !( ".end" j_break ) j_d17 ) / j_d18 / j_d19 / j_d20 / j_d21 / j_d22 / j_d23 / j_d24 / j_d25 / j_d26 / j_d27 / j_d28 / j_d29 / j_d30 / j_d31 / j_d32
+  j_d23_nvguard = !( j_nv_trigger ) j_d23
+  j_d24_nvguard = !( j_nv_trigger ) j_d24
+  j_default_body_nonv = j_d3 / j_d4 / j_d5 / j_d6 / j_d7 / j_d8 / j_d9 / j_d10 / j_d11 / j_d12 / j_d13 / j_d14 / j_d15 / j_d16 / j_d17 / j_d18 / j_d19 / j_d20 / j_d21 / j_d22 / j_d23_nvguard / j_d24_nvguard / j_d25 / j_d26 / j_d27 / j_d28 / j_d29 / j_d30 / j_d31 / j_d32
+
+  # ---- root ----
+  j_root_label_r3 = j_root_label_name_tok [ j_root_label_ws_tok ] j_colon_tok
+  j_root_item = j_ws_nlrun / ( j_sq_open_root j_quote_region ) / j_default_body / j_root_label_r3 / j_root_name_tok
+  document = *( j_root_item )
+
+  entry main: document
+  test main {
+    accept ".method public foo(I)V\n  ldc \"hi\"\n  return\n.end method\n"
+    accept ".class public Foo\n.super java/lang/Object\n.end class\n"
+    accept ".field static x I\n"
+    accept ".annotation visible Lfoo;\n  value = 1\n.end annotation\n"
+    accept "myLabel: aload_0\n  invokevirtual Foo.bar()V\n"
+    accept ""
+  }
+}

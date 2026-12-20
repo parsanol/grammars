@@ -1,0 +1,264 @@
+# X++ grammar for Semalume.
+# Port of Pygments 2.20.0 XppLexer (pygments/lexers/dotnet.py).
+#
+# RegexLexer state notes:
+# - the class state after (class|struct|extends|implements)(\s+) is modelled
+#   by an optional Name.Class token directly after the keyword/whitespace;
+# - using(this) captures are re-lexed in root state: rule 2's return-type
+#   group is tokenized with a restricted XPP_CHARS/whitespace sub-lexer
+#   (with the class-state carried across units), rule 21's declaration tail
+#   is tokenized with a bounded root-token simulation that re-lexes nested
+#   declarations recursively up to the same closing semicolon, and the
+#   fieldNum/tableNum using groups expand to their fixed root token roles.
+grammar Xpp version "1.0.0" edition 2 {
+  # Python Unicode classes.
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_non_nl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  non_nl = ( !( %x0A ) ANY )
+  digit_ascii = %x30-39
+
+  # Pygments XppLexer.XPP_CHARS character classes.
+  # start: @? ( "_" | [^allexcept(Lu,Ll,Lt,Lm,Lo,Nl)] ) with NUL allowed
+  # cont:  [^allexcept(Lu,Ll,Lt,Lm,Lo,Nl,Nd,Pc,Cf,Mn,Mc)] (plus NUL)
+  xpp_letter = ( %p{L} / %p{Nl} )
+  xpp_start = ( "_" / xpp_letter / %x00 )
+  xpp_cont = ( xpp_letter / %p{Nd} / %p{Pc} / %p{Cf} / %p{Mn} / %p{Mc} / %x00 )
+  xpp_chars = ( [ "@" ] xpp_start *( xpp_cont ) )
+
+  # ASCII word-boundary lookbehind for Python \b leading guards
+  # (PARG lookbehind accepts only literal/character-class atoms).
+  xp_prev_nonword = ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A !< %xAA !< %xB2-B3 !< %xB5 !< %xB9-BA !< %xBC-BE !< %xC0-D6 !< %xD8-F6 !< %xF8-2C1 !< %x2C6-2D1 !< %x2E0-2E4 !< %x2EC !< %x2EE !< %x370-374 !< %x376-377 !< %x37A-37D !< %x37F !< %x386 !< %x388-38A !< %x38C !< %x38E-3A1 !< %x3A3-3F5 !< %x3F7-481 !< %x48A-52F !< %x531-556 !< %x559 !< %x560-588 !< %x5D0-5EA !< %x5EF-5F2 !< %x620-64A !< %x660-669 !< %x66E-66F !< %x671-6D3 !< %x6D5 !< %x6E5-6E6 !< %x6EE-6FC !< %x6FF !< %x710 !< %x712-72F !< %x74D-7A5 !< %x7B1 !< %x7C0-7EA !< %x7F4-7F5 !< %x7FA !< %x800-815 !< %x81A !< %x824 !< %x828 !< %x840-858 !< %x860-86A !< %x8A0-8B4 !< %x8B6-8C7 !< %x904-939 !< %x93D !< %x950 !< %x958-961 !< %x966-96F !< %x971-980 !< %x985-98C !< %x98F-990 !< %x993-9A8 !< %x9AA-9B0 !< %x9B2 !< %x9B6-9B9 !< %x9BD !< %x9CE !< %x9DC-9DD !< %x9DF-9E1 !< %x9E6-9F1 !< %x9F4-9F9 !< %x9FC !< %xA05-A0A !< %xA0F-A10 !< %xA13-A28 !< %xA2A-A30 !< %xA32-A33 !< %xA35-A36 !< %xA38-A39 !< %xA59-A5C !< %xA5E !< %xA66-A6F !< %xA72-A74 !< %xA85-A8D !< %xA8F-A91 !< %xA93-AA8 !< %xAAA-AB0 !< %xAB2-AB3 !< %xAB5-AB9 !< %xABD !< %xAD0 !< %xAE0-AE1 !< %xAE6-AEF !< %xAF9 !< %xB05-B0C !< %xB0F-B10 !< %xB13-B28 !< %xB2A-B30 !< %xB32-B33 !< %xB35-B39 !< %xB3D !< %xB5C-B5D !< %xB5F-B61 !< %xB66-B6F !< %xB71-B77 !< %xB83 !< %xB85-B8A !< %xB8E-B90 !< %xB92-B95 !< %xB99-B9A !< %xB9C !< %xB9E-B9F !< %xBA3-BA4 !< %xBA8-BAA !< %xBAE-BB9 !< %xBD0 !< %xBE6-BF2 !< %xC05-C0C !< %xC0E-C10 !< %xC12-C28 !< %xC2A-C39 !< %xC3D !< %xC58-C5A !< %xC60-C61 !< %xC66-C6F !< %xC78-C7E !< %xC80 !< %xC85-C8C !< %xC8E-C90 !< %xC92-CA8 !< %xCAA-CB3 !< %xCB5-CB9 !< %xCBD !< %xCDE !< %xCE0-CE1 !< %xCE6-CEF !< %xCF1-CF2 !< %xD04-D0C !< %xD0E-D10 !< %xD12-D3A !< %xD3D !< %xD4E !< %xD54-D56 !< %xD58-D61 !< %xD66-D78 !< %xD7A-D7F !< %xD85-D96 !< %xD9A-DB1 !< %xDB3-DBB !< %xDBD !< %xDC0-DC6 !< %xDE6-DEF !< %xE01-E30 !< %xE32-E33 !< %xE40-E46 !< %xE50-E59 !< %xE81-E82 !< %xE84 !< %xE86-E8A !< %xE8C-EA3 !< %xEA5 !< %xEA7-EB0 !< %xEB2-EB3 !< %xEBD !< %xEC0-EC4 !< %xEC6 !< %xED0-ED9 !< %xEDC-EDF !< %xF00 !< %xF20-F33 !< %xF40-F47 !< %xF49-F6C !< %xF88-F8C !< %x1000-102A !< %x103F-1049 !< %x1050-1055 !< %x105A-105D !< %x1061 !< %x1065-1066 !< %x106E-1070 !< %x1075-1081 !< %x108E !< %x1090-1099 !< %x10A0-10C5 !< %x10C7 !< %x10CD !< %x10D0-10FA !< %x10FC-1248 !< %x124A-124D !< %x1250-1256 !< %x1258 !< %x125A-125D !< %x1260-1288 !< %x128A-128D !< %x1290-12B0 !< %x12B2-12B5 !< %x12B8-12BE !< %x12C0 !< %x12C2-12C5 !< %x12C8-12D6 !< %x12D8-1310 !< %x1312-1315 !< %x1318-135A !< %x1369-137C !< %x1380-138F !< %x13A0-13F5 !< %x13F8-13FD !< %x1401-166C !< %x166F-167F !< %x1681-169A !< %x16A0-16EA !< %x16EE-16F8 !< %x1700-170C !< %x170E-1711 !< %x1720-1731 !< %x1740-1751 !< %x1760-176C !< %x176E-1770 !< %x1780-17B3 !< %x17D7 !< %x17DC !< %x17E0-17E9 !< %x17F0-17F9 !< %x1810-1819 !< %x1820-1878 !< %x1880-1884 !< %x1887-18A8 !< %x18AA !< %x18B0-18F5 !< %x1900-191E !< %x1946-196D !< %x1970-1974 !< %x1980-19AB !< %x19B0-19C9 !< %x19D0-19DA !< %x1A00-1A16 !< %x1A20-1A54 !< %x1A80-1A89 !< %x1A90-1A99 !< %x1AA7 !< %x1B05-1B33 !< %x1B45-1B4B !< %x1B50-1B59 !< %x1B83-1BA0 !< %x1BAE-1BE5 !< %x1C00-1C23 !< %x1C40-1C49 !< %x1C4D-1C7D !< %x1C80-1C88 !< %x1C90-1CBA !< %x1CBD-1CBF !< %x1CE9-1CEC !< %x1CEE-1CF3 !< %x1CF5-1CF6 !< %x1CFA !< %x1D00-1DBF !< %x1E00-1F15 !< %x1F18-1F1D !< %x1F20-1F45 !< %x1F48-1F4D !< %x1F50-1F57 !< %x1F59 !< %x1F5B !< %x1F5D !< %x1F5F-1F7D !< %x1F80-1FB4 !< %x1FB6-1FBC !< %x1FBE !< %x1FC2-1FC4 !< %x1FC6-1FCC !< %x1FD0-1FD3 !< %x1FD6-1FDB !< %x1FE0-1FEC !< %x1FF2-1FF4 !< %x1FF6-1FFC !< %x2070-2071 !< %x2074-2079 !< %x207F-2089 !< %x2090-209C !< %x2102 !< %x2107 !< %x210A-2113 !< %x2115 !< %x2119-211D !< %x2124 !< %x2126 !< %x2128 !< %x212A-212D !< %x212F-2139 !< %x213C-213F !< %x2145-2149 !< %x214E !< %x2150-2189 !< %x2460-249B !< %x24EA-24FF !< %x2776-2793 !< %x2C00-2C2E !< %x2C30-2C5E !< %x2C60-2CE4 !< %x2CEB-2CEE !< %x2CF2-2CF3 !< %x2CFD !< %x2D00-2D25 !< %x2D27 !< %x2D2D !< %x2D30-2D67 !< %x2D6F !< %x2D80-2D96 !< %x2DA0-2DA6 !< %x2DA8-2DAE !< %x2DB0-2DB6 !< %x2DB8-2DBE !< %x2DC0-2DC6 !< %x2DC8-2DCE !< %x2DD0-2DD6 !< %x2DD8-2DDE !< %x2E2F !< %x3005-3007 !< %x3021-3029 !< %x3031-3035 !< %x3038-303C !< %x3041-3096 !< %x309D-309F !< %x30A1-30FA !< %x30FC-30FF !< %x3105-312F !< %x3131-318E !< %x3192-3195 !< %x31A0-31BF !< %x31F0-31FF !< %x3220-3229 !< %x3248-324F !< %x3251-325F !< %x3280-3289 !< %x32B1-32BF !< %x3400-4DBF !< %x4E00-9FFC !< %xA000-A48C !< %xA4D0-A4FD !< %xA500-A60C !< %xA610-A62B !< %xA640-A66E !< %xA67F-A69D !< %xA6A0-A6EF !< %xA717-A71F !< %xA722-A788 !< %xA78B-A7BF !< %xA7C2-A7CA !< %xA7F5-A801 !< %xA803-A805 !< %xA807-A80A !< %xA80C-A822 !< %xA830-A835 !< %xA840-A873 !< %xA882-A8B3 !< %xA8D0-A8D9 !< %xA8F2-A8F7 !< %xA8FB !< %xA8FD-A8FE !< %xA900-A925 !< %xA930-A946 !< %xA960-A97C !< %xA984-A9B2 !< %xA9CF-A9D9 !< %xA9E0-A9E4 !< %xA9E6-A9FE !< %xAA00-AA28 !< %xAA40-AA42 !< %xAA44-AA4B !< %xAA50-AA59 !< %xAA60-AA76 !< %xAA7A !< %xAA7E-AAAF !< %xAAB1 !< %xAAB5-AAB6 !< %xAAB9-AABD !< %xAAC0 !< %xAAC2 !< %xAADB-AADD !< %xAAE0-AAEA !< %xAAF2-AAF4 !< %xAB01-AB06 !< %xAB09-AB0E !< %xAB11-AB16 !< %xAB20-AB26 !< %xAB28-AB2E !< %xAB30-AB5A !< %xAB5C-AB69 !< %xAB70-ABE2 !< %xABF0-ABF9 !< %xAC00-D7A3 !< %xD7B0-D7C6 !< %xD7CB-D7FB !< %xF900-FA6D !< %xFA70-FAD9 !< %xFB00-FB06 !< %xFB13-FB17 !< %xFB1D !< %xFB1F-FB28 !< %xFB2A-FB36 !< %xFB38-FB3C !< %xFB3E !< %xFB40-FB41 !< %xFB43-FB44 !< %xFB46-FBB1 !< %xFBD3-FD3D !< %xFD50-FD8F !< %xFD92-FDC7 !< %xFDF0-FDFB !< %xFE70-FE74 !< %xFE76-FEFC !< %xFF10-FF19 !< %xFF21-FF3A !< %xFF41-FF5A !< %xFF66-FFBE !< %xFFC2-FFC7 !< %xFFCA-FFCF !< %xFFD2-FFD7 !< %xFFDA-FFDC !< %x10000-1000B !< %x1000D-10026 !< %x10028-1003A !< %x1003C-1003D !< %x1003F-1004D !< %x10050-1005D !< %x10080-100FA !< %x10107-10133 !< %x10140-10178 !< %x1018A-1018B !< %x10280-1029C !< %x102A0-102D0 !< %x102E1-102FB !< %x10300-10323 !< %x1032D-1034A !< %x10350-10375 !< %x10380-1039D !< %x103A0-103C3 !< %x103C8-103CF !< %x103D1-103D5 !< %x10400-1049D !< %x104A0-104A9 !< %x104B0-104D3 !< %x104D8-104FB !< %x10500-10527 !< %x10530-10563 !< %x10600-10736 !< %x10740-10755 !< %x10760-10767 !< %x10800-10805 !< %x10808 !< %x1080A-10835 !< %x10837-10838 !< %x1083C !< %x1083F-10855 !< %x10858-10876 !< %x10879-1089E !< %x108A7-108AF !< %x108E0-108F2 !< %x108F4-108F5 !< %x108FB-1091B !< %x10920-10939 !< %x10980-109B7 !< %x109BC-109CF !< %x109D2-10A00 !< %x10A10-10A13 !< %x10A15-10A17 !< %x10A19-10A35 !< %x10A40-10A48 !< %x10A60-10A7E !< %x10A80-10A9F !< %x10AC0-10AC7 !< %x10AC9-10AE4 !< %x10AEB-10AEF !< %x10B00-10B35 !< %x10B40-10B55 !< %x10B58-10B72 !< %x10B78-10B91 !< %x10BA9-10BAF !< %x10C00-10C48 !< %x10C80-10CB2 !< %x10CC0-10CF2 !< %x10CFA-10D23 !< %x10D30-10D39 !< %x10E60-10E7E !< %x10E80-10EA9 !< %x10EB0-10EB1 !< %x10F00-10F27 !< %x10F30-10F45 !< %x10F51-10F54 !< %x10FB0-10FCB !< %x10FE0-10FF6 !< %x11003-11037 !< %x11052-1106F !< %x11083-110AF !< %x110D0-110E8 !< %x110F0-110F9 !< %x11103-11126 !< %x11136-1113F !< %x11144 !< %x11147 !< %x11150-11172 !< %x11176 !< %x11183-111B2 !< %x111C1-111C4 !< %x111D0-111DA !< %x111DC !< %x111E1-111F4 !< %x11200-11211 !< %x11213-1122B !< %x11280-11286 !< %x11288 !< %x1128A-1128D !< %x1128F-1129D !< %x1129F-112A8 !< %x112B0-112DE !< %x112F0-112F9 !< %x11305-1130C !< %x1130F-11310 !< %x11313-11328 !< %x1132A-11330 !< %x11332-11333 !< %x11335-11339 !< %x1133D !< %x11350 !< %x1135D-11361 !< %x11400-11434 !< %x11447-1144A !< %x11450-11459 !< %x1145F-11461 !< %x11480-114AF !< %x114C4-114C5 !< %x114C7 !< %x114D0-114D9 !< %x11580-115AE !< %x115D8-115DB !< %x11600-1162F !< %x11644 !< %x11650-11659 !< %x11680-116AA !< %x116B8 !< %x116C0-116C9 !< %x11700-1171A !< %x11730-1173B !< %x11800-1182B !< %x118A0-118F2 !< %x118FF-11906 !< %x11909 !< %x1190C-11913 !< %x11915-11916 !< %x11918-1192F !< %x1193F !< %x11941 !< %x11950-11959 !< %x119A0-119A7 !< %x119AA-119D0 !< %x119E1 !< %x119E3 !< %x11A00 !< %x11A0B-11A32 !< %x11A3A !< %x11A50 !< %x11A5C-11A89 !< %x11A9D !< %x11AC0-11AF8 !< %x11C00-11C08 !< %x11C0A-11C2E !< %x11C40 !< %x11C50-11C6C !< %x11C72-11C8F !< %x11D00-11D06 !< %x11D08-11D09 !< %x11D0B-11D30 !< %x11D46 !< %x11D50-11D59 !< %x11D60-11D65 !< %x11D67-11D68 !< %x11D6A-11D89 !< %x11D98 !< %x11DA0-11DA9 !< %x11EE0-11EF2 !< %x11FB0 !< %x11FC0-11FD4 !< %x12000-12399 !< %x12400-1246E !< %x12480-12543 !< %x13000-1342E !< %x14400-14646 !< %x16800-16A38 !< %x16A40-16A5E !< %x16A60-16A69 !< %x16AD0-16AED !< %x16B00-16B2F !< %x16B40-16B43 !< %x16B50-16B59 !< %x16B5B-16B61 !< %x16B63-16B77 !< %x16B7D-16B8F !< %x16E40-16E96 !< %x16F00-16F4A !< %x16F50 !< %x16F93-16F9F !< %x16FE0-16FE1 !< %x16FE3 !< %x17000-187F7 !< %x18800-18CD5 !< %x18D00-18D08 !< %x1B000-1B11E !< %x1B150-1B152 !< %x1B164-1B167 !< %x1B170-1B2FB !< %x1BC00-1BC6A !< %x1BC70-1BC7C !< %x1BC80-1BC88 !< %x1BC90-1BC99 !< %x1D2E0-1D2F3 !< %x1D360-1D378 !< %x1D400-1D454 !< %x1D456-1D49C !< %x1D49E-1D49F !< %x1D4A2 !< %x1D4A5-1D4A6 !< %x1D4A9-1D4AC !< %x1D4AE-1D4B9 !< %x1D4BB !< %x1D4BD-1D4C3 !< %x1D4C5-1D505 !< %x1D507-1D50A !< %x1D50D-1D514 !< %x1D516-1D51C !< %x1D51E-1D539 !< %x1D53B-1D53E !< %x1D540-1D544 !< %x1D546 !< %x1D54A-1D550 !< %x1D552-1D6A5 !< %x1D6A8-1D6C0 !< %x1D6C2-1D6DA !< %x1D6DC-1D6FA !< %x1D6FC-1D714 !< %x1D716-1D734 !< %x1D736-1D74E !< %x1D750-1D76E !< %x1D770-1D788 !< %x1D78A-1D7A8 !< %x1D7AA-1D7C2 !< %x1D7C4-1D7CB !< %x1D7CE-1D7FF !< %x1E100-1E12C !< %x1E137-1E13D !< %x1E140-1E149 !< %x1E14E !< %x1E2C0-1E2EB !< %x1E2F0-1E2F9 !< %x1E800-1E8C4 !< %x1E8C7-1E8CF !< %x1E900-1E943 !< %x1E94B !< %x1E950-1E959 !< %x1EC71-1ECAB !< %x1ECAD-1ECAF !< %x1ECB1-1ECB4 !< %x1ED01-1ED2D !< %x1ED2F-1ED3D !< %x1EE00-1EE03 !< %x1EE05-1EE1F !< %x1EE21-1EE22 !< %x1EE24 !< %x1EE27 !< %x1EE29-1EE32 !< %x1EE34-1EE37 !< %x1EE39 !< %x1EE3B !< %x1EE42 !< %x1EE47 !< %x1EE49 !< %x1EE4B !< %x1EE4D-1EE4F !< %x1EE51-1EE52 !< %x1EE54 !< %x1EE57 !< %x1EE59 !< %x1EE5B !< %x1EE5D !< %x1EE5F !< %x1EE61-1EE62 !< %x1EE64 !< %x1EE67-1EE6A !< %x1EE6C-1EE72 !< %x1EE74-1EE77 !< %x1EE79-1EE7C !< %x1EE7E !< %x1EE80-1EE89 !< %x1EE8B-1EE9B !< %x1EEA1-1EEA3 !< %x1EEA5-1EEA9 !< %x1EEAB-1EEBB !< %x1F100-1F10C !< %x1FBF0-1FBF9 !< %x20000-2A6DD !< %x2A700-2B734 !< %x2B740-2B81D !< %x2B820-2CEA1 !< %x2CEB0-2EBE0 !< %x2F800-2FA1D !< %x30000-3134A )
+
+  # ---- shared single-char re-lex roles (rule 1 group 3 using(this)) ----
+  xp_r1_using_ws = ( !( %x0A ) ws ) as xp_r1_using_ws
+  xp_r1_using_op = ( "+" / "-" / "*" / "/" / "%" / "&" / "|" / "^" / "<" / ">" / "?" / "!" / "~" / "=" ) as xp_r1_using_op
+  xp_r1_using_punct = ( "(" / ")" / "[" / "]" / ";" / ":" / "," / "." / "#" / "@" / "{" / "}" ) as xp_r1_using_punct
+  xp_r1_using_num = ( %x30-39 ) as xp_r1_using_num
+  xp_r1_using_name = ( xpp_start ) as xp_r1_using_name
+  xp_r1_using_err = ( !( %x0A ) ANY ) as xp_r1_using_err
+  xp_r1_using = xp_r1_using_ws / xp_r1_using_op / xp_r1_using_punct / xp_r1_using_num / xp_r1_using_name / xp_r1_using_err
+
+  # ---- rule 1: (\s*)\b(else|if)\b([^\n]) ----
+  xp_r1_ws_item = ( 1*( ws ) ) as xp_r1_ws
+  xp_r1_ws = [ xp_r1_ws_item ]
+  xp_r1_kw = ( "else" / "if" ) as xp_r1_kw
+  xp_rule1 = xp_r1_ws xp_prev_nonword xp_r1_kw !( word ) xp_r1_using
+
+  # ---- rule 2: method signature ----
+  xp_sig_indent_item = ( 1*( " " / %x09 ) ) as xp_sig_indent
+  xp_sig_indent = [ xp_sig_indent_item ]
+
+  # structural stop lookahead: XPP_CHARS (\s*) "("
+  xp_sig_stop_look = ( xpp_chars [ 1*( ws ) ] "(" )
+  xp_sig_method_name = ( xpp_chars ) as xp_sig_method_name
+  xp_sig_ws4_item = ( 1*( ws ) ) as xp_sig_ws4
+  xp_sig_ws4 = [ xp_sig_ws4_item ]
+  xp_sig_lparen = ( "(" ) as xp_sig_lparen
+  xp_sig_stop = xp_sig_method_name xp_sig_ws4 xp_sig_lparen
+
+  # T (XPP_CHARS token) root-lexing roles within the return-type group
+  xp_t_rule1_kw = ( "else" / "if" ) as xp_t_rule1_kw
+  xp_t_r1_nul = ( %x00 ) as xp_t_rule1_using_name
+  xp_t_r1_err = ( xpp_cont ) as xp_t_rule1_using_err
+  xp_t_rule1 = xp_prev_nonword xp_t_rule1_kw !( word ) ( xp_t_r1_nul / xp_t_r1_err )
+  xp_t_suffix = ( "f" / "l" / "F" / "L" / "d" / "D" )
+  xp_t_number = ( 1*( %x30-39 ) [ xp_t_suffix ] ) as xp_t_number
+  xp_t_keyword = ( ( ( "forceplaceholders" !( word ) ) / ( "forceselectorder" !( word ) ) / ( "insert_recordset" !( word ) ) / ( "update_recordset" !( word ) ) / ( "forcenestedloop" !( word ) ) / ( "pessimisticlock" !( word ) ) / ( "optimisticlock" !( word ) ) / ( "repeatableread" !( word ) ) / ( "validtimestate" !( word ) ) / ( "changecompany" !( word ) ) / ( "firstonly1000" !( word ) ) / ( "forceliterals" !( word ) ) / ( "crosscompany" !( word ) ) / ( "eventhandler" !( word ) ) / ( "firstonly100" !( word ) ) / ( "delete_from" !( word ) ) / ( "firstonly10" !( word ) ) / ( "breakpoint" !( word ) ) / ( "container" !( word ) ) / ( "firstfast" !( word ) ) / ( "firstonly" !( word ) ) / ( "forupdate" !( word ) ) / ( "interface" !( word ) ) / ( "notexists" !( word ) ) / ( "protected" !( word ) ) / ( "tablelock" !( word ) ) / ( "ttscommit" !( word ) ) / ( "abstract" !( word ) ) / ( "continue" !( word ) ) / ( "delegate" !( word ) ) / ( "ttsabort" !( word ) ) / ( "ttsbegin" !( word ) ) / ( "anytype" !( word ) ) / ( "default" !( word ) ) / ( "display" !( word ) ) / ( "element" !( word ) ) / ( "nofetch" !( word ) ) / ( "private" !( word ) ) / ( "reverse" !( word ) ) / ( "setting" !( word ) ) / ( "client" !( word ) ) / ( "exists" !( word ) ) / ( "public" !( word ) ) / ( "return" !( word ) ) / ( "select" !( word ) ) / ( "server" !( word ) ) / ( "static" !( word ) ) / ( "switch" !( word ) ) / ( "window" !( word ) ) / ( "async" !( word ) ) / ( "break" !( word ) ) / ( "byref" !( word ) ) / ( "catch" !( word ) ) / ( "count" !( word ) ) / ( "false" !( word ) ) / ( "final" !( word ) ) / ( "flush" !( word ) ) / ( "group" !( word ) ) / ( "maxof" !( word ) ) / ( "minof" !( word ) ) / ( "order" !( word ) ) / ( "outer" !( word ) ) / ( "pause" !( word ) ) / ( "print" !( word ) ) / ( "retry" !( word ) ) / ( "super" !( word ) ) / ( "throw" !( word ) ) / ( "where" !( word ) ) / ( "while" !( word ) ) / ( "case" !( word ) ) / ( "desc" !( word ) ) / ( "edit" !( word ) ) / ( "else" !( word ) ) / ( "from" !( word ) ) / ( "join" !( word ) ) / ( "like" !( word ) ) / ( "next" !( word ) ) / ( "null" !( word ) ) / ( "this" !( word ) ) / ( "true" !( word ) ) / ( "void" !( word ) ) / ( "asc" !( word ) ) / ( "avg" !( word ) ) / ( "div" !( word ) ) / ( "for" !( word ) ) / ( "mod" !( word ) ) / ( "new" !( word ) ) / ( "sum" !( word ) ) / ( "try" !( word ) ) / ( "as" !( word ) ) / ( "at" !( word ) ) / ( "by" !( word ) ) / ( "do" !( word ) ) / ( "if" !( word ) ) / ( "is" !( word ) ) ) ) as xp_t_keyword
+  xp_t_type = ( ( "boolean" !( word ) / "int" !( word ) / "int64" !( word ) / "str" !( word ) / "real" !( word ) / "guid" !( word ) / "date" !( word ) ) ) as xp_t_type
+  xp_t_name = ( xpp_start *( xpp_cont ) ) as xp_t_name
+  xp_t_error = ( xpp_cont ) as xp_t_error
+  xp_t_item = xp_t_rule1 / xp_t_number / xp_t_keyword / xp_t_type / xp_t_name / xp_t_error
+
+  xp_class_ahead = ( ( "class" / "struct" / "extends" / "implements" ) 1*( ws ) )
+  xp_sig_t_nonclass = !( xp_class_ahead ) xp_t_item
+  xp_sig_t_part = *( xp_sig_t_nonclass )
+  xp_sig_at = ( "@" ) as xp_sig_at
+  xp_sig_unit_head = [ xp_sig_at ] &( xpp_start )
+  xp_sig_class_kw = ( "class" / "struct" / "extends" / "implements" ) as xp_sig_class_kw
+  xp_sig_class_ws = ( 1*( ws ) ) as xp_sig_class_ws
+  xp_sig_class_tail = xp_sig_class_kw xp_sig_class_ws
+  xp_sig_bracket_open = ( "[" ) as xp_sig_bracket_open
+  xp_sig_bracket_close = ( "]" ) as xp_sig_bracket_close
+  xp_sig_brackets = xp_sig_bracket_open xp_sig_bracket_close
+  xp_sig_ws = ( 1*( ws ) ) as xp_sig_unit_ws
+  xp_sig_class_name = ( xpp_chars ) as xp_sig_class_name
+
+  xp_sig_unit_plain = xp_sig_unit_head xp_sig_t_part [ xp_sig_brackets ] xp_sig_ws
+  xp_sig_unit_class = xp_sig_unit_head xp_sig_t_part xp_sig_class_tail
+  xp_sig_unit_classified = xp_sig_class_name [ xp_sig_brackets ] xp_sig_ws
+  xp_sig_class_item = xp_sig_unit_class ( &( xp_sig_stop_look ) / xp_sig_unit_classified )
+  xp_sig_unit_item = xp_sig_unit_plain / xp_sig_class_item
+  xp_sig_units = xp_sig_unit_item *( !( xp_sig_stop_look ) xp_sig_unit_item )
+  xp_sig_body = xp_sig_units xp_sig_stop
+  xp_rule2 = line_start xp_sig_indent xp_sig_body
+  xp_rule2_inner = xp_sig_indent xp_sig_body
+
+  # ---- rule 3: ^(\s*)(\[)([^\n]*?)(\]) ----
+  xp_r3_ws_item = ( 1*( ws ) ) as xp_r3_ws
+  xp_r3_ws = [ xp_r3_ws_item ]
+  xp_r3_open = ( "[" ) as xp_r3_open
+  xp_r3_content_item = ( 1*( !( "]" / %x0A ) ANY ) ) as xp_r3_content
+  xp_r3_content = [ xp_r3_content_item ]
+  xp_r3_close = ( "]" ) as xp_r3_close
+  xp_rule3 = line_start xp_r3_ws xp_r3_open xp_r3_content xp_r3_close
+
+  # ---- rule 4/5/6/7/8 ----
+  xp_ws_non_nl = ( 1*( ws_non_nl ) ) as xp_ws_non_nl
+  xp_line_cont_bs = ( %x5C ) as xp_line_cont_bs
+  xp_line_cont_nl = ( %x0A ) as xp_line_cont_nl
+  xp_line_cont = xp_line_cont_bs xp_line_cont_nl
+  xp_comment_single = ( "//" *( !( %x0A ) ANY ) %x0A ) as xp_comment_single
+  xp_cm_nchar = ( !( "*" / %x0A ) ANY )
+  xp_cm_star = ( "*" !( "/" ) )
+  xp_comment_multi = ( "/" "*" *( xp_cm_nchar / xp_cm_star ) "*" "/" ) as xp_comment_multi
+  xp_newline = ( %x0A ) as xp_newline
+
+  # ---- rules 9/10: operators ----
+  xp_operator = ( "!=" / "&&" / "*=" / "++" / "+=" / "--" / "-=" / "/=" / "<<" / "<=" / "==" / ">=" / ">>" / "||" / "!" / "%" / "&" / "*" / "+" / "-" / "/" / "<" / "=" / ">" / "?" / "^" / "|" / "~" ) as xp_operator
+  xp_operator2 = ( "=~" / "!=" / "==" / "<<" / ">>" / "-" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "|" ) as xp_operator2
+
+  # ---- rules 11/12/13: punctuation (rule 13 @"..." is unreachable: @
+  # punctuation matches first and re-lexes the remainder as a rule 14 string) ----
+  xp_punct = ( "(" / ")" / "[" / "]" / ";" / ":" / "," / "." / "#" / "@" / "{" / "}" ) as xp_punct
+
+  # ---- rule 14: \$?"..." string ----
+  xp_str_bs2 = ( %x5C %x5C )
+  xp_str_bsesc = ( %x5C !( %x5C ) ANY )
+  xp_str_char = ( !( %x22 / %x5C / %x0A ) ANY )
+  xp_str_close = ( %x22 / %x0A )
+  xp_string = ( [ "$" ] %x22 *( xp_str_bs2 / xp_str_bsesc / xp_str_char ) xp_str_close ) as xp_string
+
+  # ---- rule 15: char literal ----
+  xp_char_lit = ( ( %x27 %x5C !( %x0A ) ANY %x27 ) / ( %x27 !( %x5C ) ANY %x27 ) ) as xp_char_lit
+
+  # ---- rule 16: number (decimal branch; hex branch is unreachable because
+  # the decimal branch always matches a leading digit) ----
+  xp_number = ( 1*( digit_ascii ) [ "." *( digit_ascii ) ] [ ( "e" / "E" ) ( "+" / "-" ) 1*( digit_ascii ) ] [ "f" / "l" / "F" / "L" / "d" / "D" ] ) as xp_number
+
+  # ---- rule 17/18: keywords and types ----
+  xp_keyword = ( ( ( "forceplaceholders" !( word ) ) / ( "forceselectorder" !( word ) ) / ( "insert_recordset" !( word ) ) / ( "update_recordset" !( word ) ) / ( "forcenestedloop" !( word ) ) / ( "pessimisticlock" !( word ) ) / ( "optimisticlock" !( word ) ) / ( "repeatableread" !( word ) ) / ( "validtimestate" !( word ) ) / ( "changecompany" !( word ) ) / ( "firstonly1000" !( word ) ) / ( "forceliterals" !( word ) ) / ( "crosscompany" !( word ) ) / ( "eventhandler" !( word ) ) / ( "firstonly100" !( word ) ) / ( "delete_from" !( word ) ) / ( "firstonly10" !( word ) ) / ( "breakpoint" !( word ) ) / ( "container" !( word ) ) / ( "firstfast" !( word ) ) / ( "firstonly" !( word ) ) / ( "forupdate" !( word ) ) / ( "interface" !( word ) ) / ( "notexists" !( word ) ) / ( "protected" !( word ) ) / ( "tablelock" !( word ) ) / ( "ttscommit" !( word ) ) / ( "abstract" !( word ) ) / ( "continue" !( word ) ) / ( "delegate" !( word ) ) / ( "ttsabort" !( word ) ) / ( "ttsbegin" !( word ) ) / ( "anytype" !( word ) ) / ( "default" !( word ) ) / ( "display" !( word ) ) / ( "element" !( word ) ) / ( "nofetch" !( word ) ) / ( "private" !( word ) ) / ( "reverse" !( word ) ) / ( "setting" !( word ) ) / ( "client" !( word ) ) / ( "exists" !( word ) ) / ( "public" !( word ) ) / ( "return" !( word ) ) / ( "select" !( word ) ) / ( "server" !( word ) ) / ( "static" !( word ) ) / ( "switch" !( word ) ) / ( "window" !( word ) ) / ( "async" !( word ) ) / ( "break" !( word ) ) / ( "byref" !( word ) ) / ( "catch" !( word ) ) / ( "count" !( word ) ) / ( "false" !( word ) ) / ( "final" !( word ) ) / ( "flush" !( word ) ) / ( "group" !( word ) ) / ( "maxof" !( word ) ) / ( "minof" !( word ) ) / ( "order" !( word ) ) / ( "outer" !( word ) ) / ( "pause" !( word ) ) / ( "print" !( word ) ) / ( "retry" !( word ) ) / ( "super" !( word ) ) / ( "throw" !( word ) ) / ( "where" !( word ) ) / ( "while" !( word ) ) / ( "case" !( word ) ) / ( "desc" !( word ) ) / ( "edit" !( word ) ) / ( "else" !( word ) ) / ( "from" !( word ) ) / ( "join" !( word ) ) / ( "like" !( word ) ) / ( "next" !( word ) ) / ( "null" !( word ) ) / ( "this" !( word ) ) / ( "true" !( word ) ) / ( "void" !( word ) ) / ( "asc" !( word ) ) / ( "avg" !( word ) ) / ( "div" !( word ) ) / ( "for" !( word ) ) / ( "mod" !( word ) ) / ( "new" !( word ) ) / ( "sum" !( word ) ) / ( "try" !( word ) ) / ( "as" !( word ) ) / ( "at" !( word ) ) / ( "by" !( word ) ) / ( "do" !( word ) ) / ( "if" !( word ) ) / ( "is" !( word ) ) ) ) as xp_keyword
+  xp_keyword_type = ( ( "boolean" !( word ) / "int" !( word ) / "int64" !( word ) / "str" !( word ) / "real" !( word ) / "guid" !( word ) / "date" !( word ) ) [ "?" ] ) as xp_keyword_type
+
+  # ---- rule 19: class declaration + class state ----
+  xp_class_kw = ( "class" / "struct" / "extends" / "implements" ) as xp_class_kw
+  xp_class_ws = ( 1*( ws ) ) as xp_class_ws
+  xp_class_name = ( xpp_chars ) as xp_class_name
+  xp_class_rule = xp_class_kw xp_class_ws [ xp_class_name ]
+  xp_in_class_ws = ( 1*( ws_non_nl ) ) as xp_class_ws
+  xp_in_class_rule = xp_class_kw xp_in_class_ws [ xp_class_name ]
+
+  # ---- rule 20: XPP_CHARS "::" ----
+  xp_class_ref_name = ( xpp_chars ) as xp_class_ref_name
+  xp_class_ref_colon = ( "::" ) as xp_class_ref_colon
+  xp_class_ref = xp_class_ref_name xp_class_ref_colon
+
+  # ---- rule 21: declaration with using(this) group 3 ----
+  # endpoint semicolon = last ";" before newline in the current line
+  xp_decl_semi_ahead = ( *( !( ";" / %x0A ) ANY ) ";" )
+  xp_decl_at_end = ( &< ";" !( xp_decl_semi_ahead ) )
+  xp_decl_g1_item = ( 1*( ws ) ) as xp_decl_ws
+  xp_decl_g1 = [ xp_decl_g1_item ]
+  xp_decl_g2 = ( 1*( word ) ) as xp_decl_name
+  xp_in_decl_g1_item = ( 1*( ws_non_nl ) ) as xp_decl_ws
+  xp_in_decl_g1 = [ xp_in_decl_g1_item ]
+
+  # inner (newline-free) token bodies for the using(this) group 3
+  xp_in_r1_ws_item = ( 1*( ws_non_nl ) ) as xp_r1_ws
+  xp_in_r1_ws = [ xp_in_r1_ws_item ]
+  xp_in_rule1 = xp_in_r1_ws xp_prev_nonword xp_r1_kw !( word ) xp_r1_using
+
+  xp_in_str_bs2 = ( %x5C %x5C )
+  xp_in_str_bsesc = ( %x5C !( %x5C / %x0A ) ANY )
+  xp_in_str_char = ( !( %x22 / %x5C / %x0A ) ANY )
+  xp_in_string = ( [ "$" ] %x22 *( xp_in_str_bs2 / xp_in_str_bsesc / xp_in_str_char ) %x22 ) as xp_in_string
+  xp_in_char_lit = ( ( %x27 %x5C !( %x0A ) ANY %x27 ) / ( %x27 !( %x5C / %x0A ) ANY %x27 ) ) as xp_in_char_lit
+  xp_in_error = ( !( %x0A ) ANY ) as xp_in_error
+
+  # fieldNum / tableNum (groups 22/23) - using(this) sub-groups expanded
+  xp_fieldnum_magic = ( "fieldNum" ) as xp_fieldnum_magic
+  xp_fieldnum_open = ( "(" ) as xp_fieldnum_open
+  xp_fieldnum_g1 = xp_fieldnum_magic xp_fieldnum_open
+  xp_fieldnum_class = ( xpp_chars ) as xp_fieldnum_class
+  xp_fld_ws_before_item = ( 1*( ws ) ) as xp_fld_ws_before
+  xp_fld_ws_before = [ xp_fld_ws_before_item ]
+  xp_fld_comma = ( "," ) as xp_fld_comma
+  xp_fld_ws_after_item = ( 1*( ws ) ) as xp_fld_ws_after
+  xp_fld_ws_after = [ xp_fld_ws_after_item ]
+  xp_fld_g3 = xp_fld_ws_before xp_fld_comma xp_fld_ws_after
+  xp_fieldnum_prop = ( xpp_chars ) as xp_fieldnum_prop
+  xp_fld_close_ws_item = ( 1*( ws ) ) as xp_fld_close_ws
+  xp_fld_close_ws = [ xp_fld_close_ws_item ]
+  xp_fld_close_paren = ( ")" ) as xp_fld_close_paren
+  xp_fld_g5 = xp_fld_close_ws xp_fld_close_paren
+  xp_fieldnum = xp_fieldnum_g1 xp_fieldnum_class xp_fld_g3 xp_fieldnum_prop xp_fld_g5
+
+  xp_tablenum_magic = ( "tableNum" ) as xp_tablenum_magic
+  xp_tablenum_open = ( "(" ) as xp_tablenum_open
+  xp_tablenum_g1 = xp_tablenum_magic xp_tablenum_open
+  xp_tablenum_class = ( xpp_chars ) as xp_tablenum_class
+  xp_tbl_close_ws_item = ( 1*( ws ) ) as xp_tbl_close_ws
+  xp_tbl_close_ws = [ xp_tbl_close_ws_item ]
+  xp_tbl_close_paren = ( ")" ) as xp_tbl_close_paren
+  xp_tbl_g3 = xp_tbl_close_ws xp_tbl_close_paren
+  xp_tablenum = xp_tablenum_g1 xp_tablenum_class xp_tbl_g3
+
+  # inner declaration (rule 21 inside using) - recursive via xp_decl_using
+  xp_in_decl = xp_in_decl_g1 xp_decl_g2 xp_decl_using
+
+  # guarded inner token steps; final endpoint token via at_end guard
+  xp_in_rule1_step = ( xp_in_rule1 &( xp_decl_semi_ahead ) ) / ( xp_in_rule1 &( xp_decl_at_end ) )
+  xp_in_punct_step = ( xp_punct &( xp_decl_semi_ahead ) ) / ( xp_punct &( xp_decl_at_end ) )
+  xp_in_decl_step = ( xp_in_decl &( xp_decl_semi_ahead ) ) / ( xp_in_decl &( xp_decl_at_end ) )
+  xp_in_rule2_step = ( xp_rule2_inner &( xp_decl_semi_ahead ) )
+  xp_in_ws_step = ( xp_ws_non_nl &( xp_decl_semi_ahead ) )
+  xp_in_comment_step = ( xp_comment_multi &( xp_decl_semi_ahead ) )
+  xp_in_op_step = ( xp_operator &( xp_decl_semi_ahead ) )
+  xp_in_op2_step = ( xp_operator2 &( xp_decl_semi_ahead ) )
+  xp_in_string_step = ( xp_in_string &( xp_decl_semi_ahead ) )
+  xp_in_char_step = ( xp_in_char_lit &( xp_decl_semi_ahead ) )
+  xp_in_number_step = ( xp_number &( xp_decl_semi_ahead ) )
+  xp_in_keyword_step = ( xp_keyword &( xp_decl_semi_ahead ) )
+  xp_in_type_step = ( xp_keyword_type &( xp_decl_semi_ahead ) )
+  xp_in_class_step = ( xp_in_class_rule &( xp_decl_semi_ahead ) )
+  xp_in_classref_step = ( xp_class_ref &( xp_decl_semi_ahead ) )
+  xp_in_fieldnum_step = ( xp_fieldnum &( xp_decl_semi_ahead ) )
+  xp_in_tablenum_step = ( xp_tablenum &( xp_decl_semi_ahead ) )
+  xp_in_runtime_step = ( xp_runtime_fn &( xp_decl_semi_ahead ) )
+  xp_in_compile_step = ( xp_compile_fn &( xp_decl_semi_ahead ) )
+  xp_in_name_step = ( xp_xpp_name &( xp_decl_semi_ahead ) )
+  xp_in_error_step = ( xp_in_error &( xp_decl_semi_ahead ) )
+
+  xp_in_rest_step = xp_in_ws_step / xp_in_comment_step / xp_in_op_step / xp_in_op2_step / xp_in_punct_step / xp_in_string_step / xp_in_char_step / xp_in_number_step / xp_in_keyword_step / xp_in_type_step / xp_in_class_step / xp_in_classref_step / xp_in_decl_step / xp_in_fieldnum_step / xp_in_tablenum_step / xp_in_runtime_step / xp_in_compile_step / xp_in_name_step / xp_in_error_step
+  xp_in_first_step = xp_in_rule1_step / xp_in_rule2_step / xp_in_rest_step
+  xp_in_later_step = xp_in_rule1_step / xp_in_rest_step
+  xp_in_stream = xp_in_first_step *( xp_in_later_step )
+
+  xp_decl_lead_ws = ( 1*( ws ) ) as xp_decl_lead_ws
+  xp_decl_using_start = &( word ) &( xp_decl_semi_ahead ) xp_in_stream
+  xp_decl_using = xp_decl_lead_ws xp_decl_using_start
+
+  xp_decl_rule = xp_decl_g1 xp_decl_g2 xp_decl_using
+
+  # ---- rules 24/25: magic functions ----
+  xp_runtime_fn = ( ( ( "getCurrentPartitionRecId" &( "(" ) ) / ( "getCurrentPartition" &( "(" ) ) / ( "fieldId2PName" &( "(" ) ) / ( "systemDateGet" &( "(" ) ) / ( "systemDateSet" &( "(" ) ) / ( "tableId2PName" &( "(" ) ) / ( "datetime2Str" &( "(" ) ) / ( "fieldId2Name" &( "(" ) ) / ( "fieldName2Id" &( "(" ) ) / ( "indexId2Name" &( "(" ) ) / ( "indexName2Id" &( "(" ) ) / ( "prmIsDefault" &( "(" ) ) / ( "str2Datetime" &( "(" ) ) / ( "tableId2Name" &( "(" ) ) / ( "tableName2Id" &( "(" ) ) / ( "corrFlagGet" &( "(" ) ) / ( "corrFlagSet" &( "(" ) ) / ( "refPrintAll" &( "(" ) ) / ( "anytoint64" &( "(" ) ) / ( "classIdGet" &( "(" ) ) / ( "_duration" &( "(" ) ) / ( "any2Int64" &( "(" ) ) / ( "anytodate" &( "(" ) ) / ( "anytoenum" &( "(" ) ) / ( "anytoguid" &( "(" ) ) / ( "anytoreal" &( "(" ) ) / ( "curUserId" &( "(" ) ) / ( "getPrefix" &( "(" ) ) / ( "int642Str" &( "(" ) ) / ( "sessionId" &( "(" ) ) / ( "setPrefix" &( "(" ) ) / ( "str2Int64" &( "(" ) ) / ( "strColSeq" &( "(" ) ) / ( "strPrompt" &( "(" ) ) / ( "any2Date" &( "(" ) ) / ( "any2Enum" &( "(" ) ) / ( "any2Guid" &( "(" ) ) / ( "any2Real" &( "(" ) ) / ( "anytoint" &( "(" ) ) / ( "anytostr" &( "(" ) ) / ( "char2Num" &( "(" ) ) / ( "date2Num" &( "(" ) ) / ( "date2Str" &( "(" ) ) / ( "dayOfMth" &( "(" ) ) / ( "decRound" &( "(" ) ) / ( "enum2str" &( "(" ) ) / ( "funcName" &( "(" ) ) / ( "guid2Str" &( "(" ) ) / ( "intvName" &( "(" ) ) / ( "intvNorm" &( "(" ) ) / ( "num2Char" &( "(" ) ) / ( "num2Date" &( "(" ) ) / ( "str2Date" &( "(" ) ) / ( "str2Enum" &( "(" ) ) / ( "str2Guid" &( "(" ) ) / ( "str2Time" &( "(" ) ) / ( "strAlpha" &( "(" ) ) / ( "strLTrim" &( "(" ) ) / ( "strNFind" &( "(" ) ) / ( "strRTrim" &( "(" ) ) / ( "time2Str" &( "(" ) ) / ( "uint2Str" &( "(" ) ) / ( "any2Int" &( "(" ) ) / ( "any2Str" &( "(" ) ) / ( "dayName" &( "(" ) ) / ( "dayOfWk" &( "(" ) ) / ( "dayOfYr" &( "(" ) ) / ( "int2Str" &( "(" ) ) / ( "intvMax" &( "(" ) ) / ( "mthName" &( "(" ) ) / ( "mthOfYr" &( "(" ) ) / ( "newGuid" &( "(" ) ) / ( "nextMth" &( "(" ) ) / ( "nextQtr" &( "(" ) ) / ( "num2Str" &( "(" ) ) / ( "prevMth" &( "(" ) ) / ( "prevQtr" &( "(" ) ) / ( "str2Int" &( "(" ) ) / ( "str2Num" &( "(" ) ) / ( "strFind" &( "(" ) ) / ( "strKeep" &( "(" ) ) / ( "strLine" &( "(" ) ) / ( "strPoke" &( "(" ) ) / ( "strScan" &( "(" ) ) / ( "timeNow" &( "(" ) ) / ( "curExt" &( "(" ) ) / ( "endMth" &( "(" ) ) / ( "intvNo" &( "(" ) ) / ( "mkDate" &( "(" ) ) / ( "nextYr" &( "(" ) ) / ( "prevYr" &( "(" ) ) / ( "strCmp" &( "(" ) ) / ( "strDel" &( "(" ) ) / ( "strFmt" &( "(" ) ) / ( "strIns" &( "(" ) ) / ( "strLen" &( "(" ) ) / ( "strLwr" &( "(" ) ) / ( "strRem" &( "(" ) ) / ( "strRep" &( "(" ) ) / ( "strUpr" &( "(" ) ) / ( "subStr" &( "(" ) ) / ( "typeOf" &( "(" ) ) / ( "wkOfYr" &( "(" ) ) / ( "cTerm" &( "(" ) ) / ( "dimOf" &( "(" ) ) / ( "exp10" &( "(" ) ) / ( "log10" &( "(" ) ) / ( "match" &( "(" ) ) / ( "power" &( "(" ) ) / ( "round" &( "(" ) ) / ( "runAs" &( "(" ) ) / ( "sleep" &( "(" ) ) / ( "today" &( "(" ) ) / ( "trunc" &( "(" ) ) / ( "acos" &( "(" ) ) / ( "asin" &( "(" ) ) / ( "atan" &( "(" ) ) / ( "beep" &( "(" ) ) / ( "cosh" &( "(" ) ) / ( "frac" &( "(" ) ) / ( "logN" &( "(" ) ) / ( "rate" &( "(" ) ) / ( "sinh" &( "(" ) ) / ( "tanh" &( "(" ) ) / ( "term" &( "(" ) ) / ( "year" &( "(" ) ) / ( "abs" &( "(" ) ) / ( "cos" &( "(" ) ) / ( "ddb" &( "(" ) ) / ( "exp" &( "(" ) ) / ( "idg" &( "(" ) ) / ( "max" &( "(" ) ) / ( "min" &( "(" ) ) / ( "pmt" &( "(" ) ) / ( "sin" &( "(" ) ) / ( "sln" &( "(" ) ) / ( "syd" &( "(" ) ) / ( "tan" &( "(" ) ) / ( "dg" &( "(" ) ) / ( "fV" &( "(" ) ) / ( "pt" &( "(" ) ) / ( "pv" &( "(" ) ) ) ) as xp_fn_magic_runtime
+  xp_compile_fn = ( ( ( "dimensionHierarchyLevelStr" &( "(" ) ) / ( "webDisplayContentItemStr" &( "(" ) ) / ( "dataEntityDataSourceStr" &( "(" ) ) / ( "webOutputContentItemStr" &( "(" ) ) / ( "dimensionHierarchyStr" &( "(" ) ) / ( "dimensionReferenceStr" &( "(" ) ) / ( "tableStaticMethodStr" &( "(" ) ) / ( "configurationKeyNum" &( "(" ) ) / ( "configurationKeyStr" &( "(" ) ) / ( "workflowApprovalStr" &( "(" ) ) / ( "workflowCategoryStr" &( "(" ) ) / ( "menuItemDisplayStr" &( "(" ) ) / ( "queryDatasourceStr" &( "(" ) ) / ( "tableCollectionStr" &( "(" ) ) / ( "tableFieldGroupStr" &( "(" ) ) / ( "formDataSourceStr" &( "(" ) ) / ( "menuItemActionStr" &( "(" ) ) / ( "menuItemOutputStr" &( "(" ) ) / ( "staticDelegateStr" &( "(" ) ) / ( "formDataFieldStr" &( "(" ) ) / ( "webActionItemStr" &( "(" ) ) / ( "webStaticFileStr" &( "(" ) ) / ( "extendedTypeNum" &( "(" ) ) / ( "extendedTypeStr" &( "(" ) ) / ( "staticMethodStr" &( "(" ) ) / ( "workflowTaskStr" &( "(" ) ) / ( "workflowTypeStr" &( "(" ) ) / ( "enumLiteralStr" &( "(" ) ) / ( "formControlStr" &( "(" ) ) / ( "licenseCodeNum" &( "(" ) ) / ( "licenseCodeStr" &( "(" ) ) / ( "measurementStr" &( "(" ) ) / ( "queryMethodStr" &( "(" ) ) / ( "tableMethodStr" &( "(" ) ) / ( "webSiteTempStr" &( "(" ) ) / ( "formMethodStr" &( "(" ) ) / ( "identifierStr" &( "(" ) ) / ( "ssrsReportStr" &( "(" ) ) / ( "webUrlItemStr" &( "(" ) ) / ( "webWebPartStr" &( "(" ) ) / ( "webletItemStr" &( "(" ) ) / ( "webpageDefStr" &( "(" ) ) / ( "websiteDefStr" &( "(" ) ) / ( "attributeStr" &( "(" ) ) / ( "privilegeStr" &( "(" ) ) / ( "webReportStr" &( "(" ) ) / ( "delegateStr" &( "(" ) ) / ( "resourceStr" &( "(" ) ) / ( "fieldPName" &( "(" ) ) / ( "literalStr" &( "(" ) ) / ( "measureStr" &( "(" ) ) / ( "tablePName" &( "(" ) ) / ( "webFormStr" &( "(" ) ) / ( "webMenuStr" &( "(" ) ) / ( "methodStr" &( "(" ) ) / ( "reportStr" &( "(" ) ) / ( "classNum" &( "(" ) ) / ( "classStr" &( "(" ) ) / ( "fieldNum" &( "(" ) ) / ( "fieldStr" &( "(" ) ) / ( "indexNum" &( "(" ) ) / ( "indexStr" &( "(" ) ) / ( "queryStr" &( "(" ) ) / ( "tableNum" &( "(" ) ) / ( "tableStr" &( "(" ) ) / ( "dutyStr" &( "(" ) ) / ( "enumCnt" &( "(" ) ) / ( "enumNum" &( "(" ) ) / ( "enumStr" &( "(" ) ) / ( "formStr" &( "(" ) ) / ( "maxDate" &( "(" ) ) / ( "menuStr" &( "(" ) ) / ( "roleStr" &( "(" ) ) / ( "tileStr" &( "(" ) ) / ( "maxInt" &( "(" ) ) / ( "minInt" &( "(" ) ) / ( "varStr" &( "(" ) ) ) ) as xp_fn_magic_compile
+
+  # ---- rule 26: XPP_CHARS Name ----
+  xp_xpp_name = ( xpp_chars ) as xp_xpp_name
+
+  # ---- RegexLexer fallback ----
+  xp_error = ( ANY ) as xp_error
+
+  root_item = xp_rule1 / xp_rule2 / xp_rule3 / xp_ws_non_nl / xp_line_cont / xp_comment_single / xp_comment_multi / xp_newline / xp_operator / xp_operator2 / xp_punct / xp_string / xp_char_lit / xp_number / xp_keyword / xp_keyword_type / xp_class_rule / xp_class_ref / xp_decl_rule / xp_fieldnum / xp_tablenum / xp_runtime_fn / xp_compile_fn / xp_xpp_name / xp_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "public void foo(int x) {\n  if x == 1 { return; }\n}\n"
+    accept "class Widget extends Base\n{\n  int count;\n}\n"
+    accept "fieldNum(CustTable, AccountNum) tableNum(CustTable)\n"
+    accept ""
+  }
+}

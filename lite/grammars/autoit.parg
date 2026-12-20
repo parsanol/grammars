@@ -1,0 +1,96 @@
+# AutoIt grammar for Semalume.
+# Port of Pygments 2.20.0 AutoItLexer (pygments/lexers/automation.py).
+#
+# Notes on the port:
+#  * Root rule order follows the Pygments root state exactly (comments,
+#    punctuation, operator words, variables, operators, commands, labels,
+#    builtin functions, macros, strings, numbers, names, escapes, garbage,
+#    then the unmatched-newline / unmatched-char fallbacks).
+#  * Keyword, builtin-function and macro tables are sorted longest-first so
+#    that a trailing \b guard retries the longer literal, matching regex
+#    backtracking (e.g. "exit"/"exitloop", "else"/"elseif", "@cr"/"@crlf").
+#  * Combined string states (stringescape + dqs/sqs) are modelled as regions
+#    whose alternatives follow the combined rule order; a newline ends the
+#    region and resets to root (leaving the newline to root's fallback).
+#  * Pygments \s is Unicode whitespace, \w is Unicode letters/numbers and
+#    underscore, and \d is Unicode decimal digits (Nd).
+#  * The root "_\\n" continuation rule is shadowed by the Name rule, and
+#    the builtInMarcros (macro) rule is shadowed by the earlier variable
+#    rule (every macro begins with @ + letter/underscore), both as in
+#    Pygments; the macro rule is kept defined but unreachable.
+
+grammar Autoit version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %x30-39 )
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  nd = ( %p{Nd} )
+  word = ( %p{L} / %p{N} / "_" )
+  line_start = ( !< ANY / &< %x0A )
+
+  # ---- comments ----
+  au_comment_line = ( ";" *( !( %x0A ) ANY ) %x0A ) as au_comment_line
+  au_comment_block = ( ( "#comments-start" / "#cs" ) *( !( "#comments-end" / "#ce" ) ANY ) ( "#comments-end" / "#ce" ) ) as au_comment_block
+
+  # ---- punctuation, operator words, variables, operators ----
+  au_punct = ( "[" / "]" / "{" / "}" / "(" / ")" / "," / ";" ) as au_punct
+  au_opword = ( ( "and" / "or" / "not" ) !( word ) ) as au_opword
+  au_variable = ( ( "$" / "|" / "@" ) ( %x41-5A / %x61-7A / "_" ) *( word ) ) as au_variable
+  au_operator = ( "!=" / "==" / ":=" / ".=" / "<<" / ">>" / ( "!" / "%" / "&" / "*" / "+" / "-" / "." / "/" / ":" / "<" / "=" / ">" / "?" / "^" / "|" / "~" ) ) as au_operator
+
+  # ---- commands: optional leading whitespace + keyword ----
+  au_cmd_ws = ( 1*( ws ) ) as au_cmd_ws
+  au_cmd_kw = ( ( ( %i"#include-once" !( word ) ) / ( %i"continueloop" !( word ) ) / ( %i"#endregion" !( word ) ) / ( %i"#forcedef" !( word ) ) / ( %i"#forceref" !( word ) ) / ( %i"endselect" !( word ) ) / ( %i"#include" !( word ) ) / ( %i"exitloop" !( word ) ) / ( %i"#region" !( word ) ) / ( %i"endfunc" !( word ) ) / ( %i"elseif" !( word ) ) / ( %i"global" !( word ) ) / ( %i"return" !( word ) ) / ( %i"select" !( word ) ) / ( %i"byref" !( word ) ) / ( %i"endif" !( word ) ) / ( %i"local" !( word ) ) / ( %i"until" !( word ) ) / ( %i"while" !( word ) ) / ( %i"case" !( word ) ) / ( %i"else" !( word ) ) / ( %i"exit" !( word ) ) / ( %i"func" !( word ) ) / ( %i"next" !( word ) ) / ( %i"step" !( word ) ) / ( %i"then" !( word ) ) / ( %i"wend" !( word ) ) / ( %i"and" !( word ) ) / ( %i"dim" !( word ) ) / ( %i"for" !( word ) ) / ( %i"not" !( word ) ) / ( %i"do" !( word ) ) / ( %i"if" !( word ) ) / ( %i"or" !( word ) ) / ( %i"to" !( word ) ) ) ) as au_cmd_kw
+  au_command = [ au_cmd_ws ] au_cmd_kw
+
+  # ---- labels: line-start whitespace then { ... } ----
+  au_label_ws = ( 1*( ws ) ) as au_label_ws
+  au_label = ( "{" ( !( ws ) ANY ) *( !( ws / "}" ) ANY ) "}" ) as au_label
+  au_label_line = line_start [ au_label_ws ] au_label
+
+  # ---- builtin functions and macros (longest-first) ----
+  au_function = ( ( %i"guictrlregisterlistviewsort" / %i"guictrlcreatelistviewitem" / %i"guictrlcreatetreeviewitem" / %i"guictrlcreatecontextmenu" / %i"onautoitexitunregister" / %i"guictrlcreatecheckbox" / %i"guictrlcreatelistview" / %i"guictrlcreatemenuitem" / %i"guictrlcreatemonthcal" / %i"guictrlcreateprogress" / %i"guictrlcreatetreeview" / %i"guictrlcreategraphic" / %i"guictrlcreatetabitem" / %i"guictrlsetdefbkcolor" / %i"onautoitexitregister" / %i"stringfromasciiarray" / %i"dllcallbackregister" / %i"guictrlcreatebutton" / %i"guictrlcreateslider" / %i"guictrlcreateupdown" / %i"inireadsectionnames" / %i"stringregexpreplace" / %i"drivegetfilesystem" / %i"filecreatentfslink" / %i"filecreateshortcut" / %i"guictrlcreatecombo" / %i"guictrlcreatedummy" / %i"guictrlcreategroup" / %i"guictrlcreateinput" / %i"guictrlcreatelabel" / %i"guictrlcreateradio" / %i"guictrlsendtodummy" / %i"guictrlsetdefcolor" / %i"guictrlsetresizing" / %i"guisetaccelerators" / %i"objcreateinterface" / %i"processsetpriority" / %i"soundsetwavevolume" / %i"stringtoasciiarray" / %i"trayitemsetonevent" / %i"winminimizeallundo" / %i"autoitwingettitle" / %i"autoitwinsettitle" / %i"consolewriteerror" / %i"dllcallbackgetptr" / %i"filefindfirstfile" / %i"guictrlcreatedate" / %i"guictrlcreateedit" / %i"guictrlcreateicon" / %i"guictrlcreatelist" / %i"guictrlcreatemenu" / %i"guictrlsetbkcolor" / %i"guictrlsetgraphic" / %i"guictrlsetonevent" / %i"trayitemgethandle" / %i"winmenuselectitem" / %i"controlgethandle" / %i"dllstructgetdata" / %i"dllstructgetsize" / %i"dllstructsetdata" / %i"filefindnextfile" / %i"filegetshortname" / %i"filerecycleempty" / %i"fileselectfolder" / %i"guictrlcreateavi" / %i"guictrlcreateobj" / %i"guictrlcreatepic" / %i"guictrlcreatetab" / %i"guictrlgethandle" / %i"guictrlsetcursor" / %i"guigetcursorinfo" / %i"httpsetuseragent" / %i"inirenamesection" / %i"processwaitclose" / %i"shellexecutewait" / %i"statusbargettext" / %i"trayitemgetstate" / %i"trayitemsetstate" / %i"traysetpauseicon" / %i"wingetclientsize" / %i"winwaitnotactive" / %i"adlibunregister" / %i"autoitsetoption" / %i"controlgetfocus" / %i"controllistview" / %i"controltreeview" / %i"dllcallbackfree" / %i"dllstructcreate" / %i"dllstructgetptr" / %i"drivespacetotal" / %i"filegetencoding" / %i"filegetlongname" / %i"filegetshortcut" / %i"guictrlgetstate" / %i"guictrlsetcolor" / %i"guictrlsetimage" / %i"guictrlsetlimit" / %i"guictrlsetstate" / %i"guictrlsetstyle" / %i"iniwritesection" / %i"processgetstats" / %i"stringtrimright" / %i"trayitemgettext" / %i"trayitemsettext" / %i"wingetclasslist" / %i"binarytostring" / %i"controlcommand" / %i"controldisable" / %i"controlgettext" / %i"controlsettext" / %i"dllcalladdress" / %i"drivegetserial" / %i"drivespacefree" / %i"filegetversion" / %i"fileopendialog" / %i"filesavedialog" / %i"guictrlrecvmsg" / %i"guictrlsendmsg" / %i"guictrlsetdata" / %i"guictrlsetfont" / %i"guiregistermsg" / %i"inireadsection" / %i"mouseclickdrag" / %i"mousegetcursor" / %i"sendkeepactive" / %i"stringisxdigit" / %i"stringtobinary" / %i"stringtrimleft" / %i"tcpclosesocket" / %i"traycreateitem" / %i"traycreatemenu" / %i"trayitemdelete" / %i"traysetonevent" / %i"traysettooltip" / %i"udpclosesocket" / %i"wingetcaretpos" / %i"winminimizeall" / %i"adlibregister" / %i"controlenable" / %i"controlgetpos" / %i"drivegetdrive" / %i"drivegetlabel" / %i"drivesetlabel" / %i"filechangedir" / %i"filegetattrib" / %i"filesetattrib" / %i"filewriteline" / %i"guictrldelete" / %i"guictrlsetpos" / %i"guictrlsettip" / %i"guisetbkcolor" / %i"guisetonevent" / %i"guistartgroup" / %i"pixelchecksum" / %i"pixelgetcolor" / %i"processexists" / %i"splashimageon" / %i"stringcompare" / %i"stringisalnum" / %i"stringisalpha" / %i"stringisascii" / %i"stringisdigit" / %i"stringisfloat" / %i"stringislower" / %i"stringisspace" / %i"stringisupper" / %i"stringreplace" / %i"stringstripcr" / %i"stringstripws" / %i"wingetprocess" / %i"winwaitactive" / %i"consolewrite" / %i"controlclick" / %i"controlfocus" / %i"drivegettype" / %i"filereadline" / %i"guisetcursor" / %i"httpsetproxy" / %i"processclose" / %i"shellexecute" / %i"splashtexton" / %i"stringformat" / %i"stringregexp" / %i"traysetclick" / %i"traysetstate" / %i"wingethandle" / %i"winwaitclose" / %i"consoleread" / %i"controlhide" / %i"controlmove" / %i"controlsend" / %i"controlshow" / %i"drivemapadd" / %i"drivemapdel" / %i"drivemapget" / %i"drivestatus" / %i"filegetsize" / %i"filegettime" / %i"fileinstall" / %i"filerecycle" / %i"filesettime" / %i"ftpsetproxy" / %i"guictrlread" / %i"guigetstyle" / %i"guisetcoord" / %i"guisetstate" / %i"guisetstyle" / %i"inetgetinfo" / %i"inetgetsize" / %i"isdllstruct" / %i"memgetstats" / %i"mousegetpos" / %i"pixelsearch" / %i"pluginclose" / %i"processlist" / %i"processwait" / %i"progressoff" / %i"progressset" / %i"setextended" / %i"stringaddcr" / %i"stringinstr" / %i"stringisint" / %i"stringlower" / %i"stringright" / %i"stringsplit" / %i"stringupper" / %i"tcpnametoip" / %i"tcpshutdown" / %i"trayseticon" / %i"udpshutdown" / %i"winactivate" / %i"wingetstate" / %i"wingettitle" / %i"winsetontop" / %i"winsetstate" / %i"winsettitle" / %i"winsettrans" / %i"blockinput" / %i"dirgetsize" / %i"filedelete" / %i"fileexists" / %i"filegetpos" / %i"filesetpos" / %i"guisetfont" / %i"guisethelp" / %i"guiseticon" / %i"isdeclared" / %i"mouseclick" / %i"mousewheel" / %i"pluginopen" / %i"progresson" / %i"regenumkey" / %i"regenumval" / %i"stderrread" / %i"stdinwrite" / %i"stdioclose" / %i"stdoutread" / %i"stringleft" / %i"tcpconnect" / %i"tcpstartup" / %i"traygetmsg" / %i"udpstartup" / %i"vargettype" / %i"wingettext" / %i"binarylen" / %i"binarymid" / %i"bitrotate" / %i"dircreate" / %i"dirremove" / %i"envupdate" / %i"fileclose" / %i"fileflush" / %i"filewrite" / %i"guicreate" / %i"guidelete" / %i"guigetmsg" / %i"guiswitch" / %i"hotkeyset" / %i"inetclose" / %i"inidelete" / %i"iskeyword" / %i"mousedown" / %i"mousemove" / %i"objcreate" / %i"regdelete" / %i"runaswait" / %i"soundplay" / %i"splashoff" / %i"stringlen" / %i"stringmid" / %i"tcpaccept" / %i"tcplisten" / %i"timerdiff" / %i"timerinit" / %i"winactive" / %i"winexists" / %i"wingetpos" / %i"bitshift" / %i"dllclose" / %i"filecopy" / %i"filemove" / %i"fileopen" / %i"fileread" / %i"inetread" / %i"iniwrite" / %i"inputbox" / %i"isbinary" / %i"isnumber" / %i"isstring" / %i"objevent" / %i"regwrite" / %i"seterror" / %i"shutdown" / %i"winclose" / %i"winflash" / %i"ceiling" / %i"clipget" / %i"clipput" / %i"dircopy" / %i"dirmove" / %i"dllcall" / %i"dllopen" / %i"execute" / %i"inetget" / %i"iniread" / %i"isadmin" / %i"isarray" / %i"isfloat" / %i"mouseup" / %i"objname" / %i"regread" / %i"runwait" / %i"srandom" / %i"tcprecv" / %i"tcpsend" / %i"tooltip" / %i"traytip" / %i"udpbind" / %i"udpopen" / %i"udprecv" / %i"udpsend" / %i"winkill" / %i"winlist" / %i"winmove" / %i"winwait" / %i"assign" / %i"binary" / %i"bitand" / %i"bitnot" / %i"bitxor" / %i"cdtray" / %i"envget" / %i"envset" / %i"isbool" / %i"ishwnd" / %i"msgbox" / %i"number" / %i"objget" / %i"random" / %i"string" / %i"ubound" / %i"bitor" / %i"break" / %i"floor" / %i"isint" / %i"isobj" / %i"isptr" / %i"round" / %i"runas" / %i"sleep" / %i"acos" / %i"ascw" / %i"asin" / %i"atan" / %i"beep" / %i"call" / %i"chrw" / %i"eval" / %i"hwnd" / %i"ping" / %i"send" / %i"sqrt" / %i"abs" / %i"asc" / %i"chr" / %i"cos" / %i"dec" / %i"exp" / %i"hex" / %i"int" / %i"log" / %i"mod" / %i"opt" / %i"ptr" / %i"run" / %i"sin" / %i"tan" ) !( word ) ) as au_function
+  au_macro = ( ( %i"@documentscommondir" / %i"@favoritescommondir" / %i"@startmenucommondir" / %i"@sw_showminnoactive" / %i"@programscommondir" / %i"@sw_shownoactivate" / %i"@appdatacommondir" / %i"@desktopcommondir" / %i"@scriptlinenumber" / %i"@startupcommondir" / %i"@sw_showmaximized" / %i"@sw_showminimized" / %i"@trayiconflashing" / %i"@programfilesdir" / %i"@trayiconvisible" / %i"@commonfilesdir" / %i"@desktoprefresh" / %i"@gui_ctrlhandle" / %i"@logondnsdomain" / %i"@mydocumentsdir" / %i"@scriptfullpath" / %i"@sw_showdefault" / %i"@userprofiledir" / %i"@autoitversion" / %i"@desktopheight" / %i"@gui_winhandle" / %i"@hotkeypressed" / %i"@osservicepack" / %i"@sw_shownormal" / %i"@com_eventobj" / %i"@computername" / %i"@desktopdepth" / %i"@desktopwidth" / %i"@favoritesdir" / %i"@gui_dragfile" / %i"@startmenudir" / %i"@logondomain" / %i"@logonserver" / %i"@programsdir" / %i"@sw_maximize" / %i"@sw_minimize" / %i"@appdatadir" / %i"@desktopdir" / %i"@exitmethod" / %i"@gui_ctrlid" / %i"@gui_dragid" / %i"@gui_dropid" / %i"@ipaddress1" / %i"@ipaddress2" / %i"@ipaddress3" / %i"@ipaddress4" / %i"@scriptname" / %i"@startupdir" / %i"@sw_disable" / %i"@sw_restore" / %i"@windowsdir" / %i"@workingdir" / %i"@autoitexe" / %i"@autoitpid" / %i"@autoitx64" / %i"@homedrive" / %i"@homeshare" / %i"@numparams" / %i"@osversion" / %i"@scriptdir" / %i"@sw_enable" / %i"@sw_showna" / %i"@sw_unlock" / %i"@systemdir" / %i"@compiled" / %i"@exitcode" / %i"@extended" / %i"@homepath" / %i"@kblayout" / %i"@username" / %i"@comspec" / %i"@cpuarch" / %i"@muilang" / %i"@osbuild" / %i"@sw_hide" / %i"@sw_lock" / %i"@sw_show" / %i"@tempdir" / %i"@tray_id" / %i"@osarch" / %i"@oslang" / %i"@ostype" / %i"@error" / %i"@crlf" / %i"@hour" / %i"@mday" / %i"@msec" / %i"@wday" / %i"@yday" / %i"@year" / %i"@min" / %i"@mon" / %i"@sec" / %i"@tab" / %i"@cr" / %i"@lf" ) !( word ) ) as au_macro
+
+  # ---- strings ----
+  au_str_dq_open = ( %x22 ) as au_str_dq_open
+  au_str_dq_escape = ( ( %x22 %x22 ) / ( %x60 ( "," / "%" / %x60 / "a" / "b" / "f" / "n" / "r" / "t" / "v" ) ) ) as au_str_dq_escape
+  au_str_dq_text = ( 1*( !( %x22 / %x0A ) ANY ) ) as au_str_dq_text
+  au_str_dq_close = ( %x22 ) as au_str_dq_close
+  au_str_nl = ( %x0A ) as au_str_nl
+  au_str_dq_region = *( au_str_dq_escape / au_str_dq_text ) [ ( au_str_dq_close / au_str_nl ) ]
+  au_string_dq = au_str_dq_open au_str_dq_region
+  au_str_sq_open = ( %x27 ) as au_str_sq_open
+  au_str_sq_escape = ( ( %x27 %x27 ) / ( %x60 ( "," / "%" / %x60 / "a" / "b" / "f" / "n" / "r" / "t" / "v" ) ) ) as au_str_sq_escape
+  au_str_sq_text = ( 1*( !( %x27 / %x0A ) ANY ) ) as au_str_sq_text
+  au_str_sq_close = ( %x27 ) as au_str_sq_close
+  au_str_sq_region = *( au_str_sq_escape / au_str_sq_text ) [ ( au_str_sq_close / au_str_nl ) ]
+  au_string_sq = au_str_sq_open au_str_sq_region
+
+  # ---- numbers ----
+  au_num_float1 = ( ( ( 1*( nd ) "." *( nd ) ) / ( *( nd ) "." 1*( nd ) ) ) [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) ] ) as au_num_float1
+  au_num_float2 = ( 1*( nd ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) as au_num_float2
+  au_num_oct = ( "0" 1*( nd ) ) as au_num_oct
+  au_num_hex = ( "0" ( "x" / "X" ) 1*( hexd ) ) as au_num_hex
+  au_num_long = ( 1*( nd ) "L" ) as au_num_long
+  au_num_int = ( 1*( nd ) ) as au_num_int
+
+  # ---- names and root escapes ----
+  au_name = ( ( %x41-5A / %x61-7A / "_" / "#" / "@" / "$" ) *( word / "#" / "@" / "$" ) ) as au_name
+  au_text_bs = ( %x5C / %x27 ) as au_text_bs
+  au_bt_escape = ( %x60 ( "," / "%" / %x60 / "a" / "b" / "f" / "n" / "r" / "t" / "v" / "-" / "+" / ";" ) ) as au_bt_escape
+  au_linecont = ( "_" %x0A ) as au_linecont
+  au_garbage = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} ) as au_garbage
+  au_nl = ( %x0A ) as au_nl
+  au_error = ( !( %x0A ) ANY ) as au_error
+
+  root_item = au_comment_line / au_comment_block / au_punct / au_opword / au_variable / au_operator / au_command / au_label_line / au_function / au_string_dq / au_string_sq / au_num_float1 / au_num_float2 / au_num_oct / au_num_hex / au_num_long / au_num_int / au_name / au_text_bs / au_bt_escape / au_linecont / au_garbage / au_nl / au_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "If $x = 1 Then MsgBox(0, \"hi\", 'ok') EndIf\n"
+    accept "; comment\n#cs block\n#ce\n  Label\n"
+    accept "0x1F 0123 12L 1.5 1e5\n"
+    accept ""
+  }
+}

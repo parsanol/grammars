@@ -1,0 +1,96 @@
+# MiniD grammar for Semalume.
+# Port of Pygments 2.20.0 MiniDLexer (pygments/lexers/d.py).
+
+grammar Minid version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  # \n -> Whitespace; \s+ -> Whitespace
+  cr_nl = ( %x0A ) as cr_nl
+  cr_ws = ( 1*( ws ) ) as cr_ws
+
+  # (//.*?)(\n) -> Comment.Single, Whitespace
+  cr_line_text = ( "//" *( !( %x0A ) ANY ) ) as cr_line_text
+  cr_line_nl = ( %x0A ) as cr_line_nl
+  cr_line = cr_line_text cr_line_nl
+
+  # /* ... */ nested comment (state 'nestedcomment')
+  cr_comment_open = ( "/*" ) as cr_comment_open
+  cr_comment_close = ( "*/" ) as cr_comment_close
+  cr_comment_text = ( 1*( !( "/" / "*" ) ANY ) ) as cr_comment_text
+  cr_comment_single_star = ( "*" !( "/" ) )
+  cr_comment_single_slash = ( "/" !( "*" ) )
+  cr_comment_single = ( cr_comment_single_star / cr_comment_single_slash ) as cr_comment_single
+  cr_comment_branch = cr_comment_open cr_comment_rest
+  cr_comment_rest = *( cr_comment_text / cr_comment_branch / cr_comment_single ) [ cr_comment_close ]
+  cr_comment = cr_comment_open cr_comment_rest
+
+  # words((...), suffix=r'\b') -> Keyword
+  cr_keyword_alt = ( ( "as" !( word ) ) / ( "assert" !( word ) ) / ( "break" !( word ) ) / ( "case" !( word ) ) / ( "catch" !( word ) ) / ( "class" !( word ) ) / ( "continue" !( word ) ) / ( "default" !( word ) ) / ( "do" !( word ) ) / ( "else" !( word ) ) / ( "finally" !( word ) ) / ( "for" !( word ) ) / ( "foreach" !( word ) ) / ( "function" !( word ) ) / ( "global" !( word ) ) / ( "namespace" !( word ) ) / ( "if" !( word ) ) / ( "import" !( word ) ) / ( "in" !( word ) ) / ( "is" !( word ) ) / ( "local" !( word ) ) / ( "module" !( word ) ) / ( "return" !( word ) ) / ( "scope" !( word ) ) / ( "super" !( word ) ) / ( "switch" !( word ) ) / ( "this" !( word ) ) / ( "throw" !( word ) ) / ( "try" !( word ) ) / ( "vararg" !( word ) ) / ( "while" !( word ) ) / ( "with" !( word ) ) / ( "yield" !( word ) ) )
+  cr_keyword = ( cr_keyword_alt ) as cr_keyword
+
+  # (false|true|null)\b -> Keyword.Constant
+  cr_constant = ( ( "false" !( word ) ) / ( "true" !( word ) ) / ( "null" !( word ) ) ) as cr_constant
+
+  # ([0-9][0-9_]*)(?=[.eE])(\.[0-9][0-9_]*)?([eE][+\-]?[0-9_]+)? -> Number.Float
+  cr_float_prefix = ( %x30-39 *( %x30-39 / "_" ) )
+  cr_float_frac = ( "." %x30-39 *( %x30-39 / "_" ) )
+  cr_float_exp = ( ( "e" / "E" ) [ "+" / "-" ] 1*( %x30-39 / "_" ) )
+  cr_float = ( cr_float_prefix &( "." / "e" / "E" ) [ cr_float_frac ] [ cr_float_exp ] ) as cr_float
+
+  # 0[bB][01][01_]* -> Number.Bin
+  cr_binary = ( "0" ( "b" / "B" ) ( %x30-31 ) *( %x30-31 / "_" ) ) as cr_binary
+
+  # 0[xX][0-9a-fA-F][0-9a-fA-F_]* -> Number.Hex
+  cr_hex = ( "0" ( "x" / "X" ) ( %x30-39 / %x41-46 / %x61-66 ) *( %x30-39 / %x41-46 / %x61-66 / "_" ) ) as cr_hex
+
+  # ([0-9][0-9_]*)(?![.eE]) -> Number.Integer
+  cr_integer = ( %x30-39 *( %x30-39 / "_" ) !( "." / "e" / "E" ) ) as cr_integer
+
+  # char literal: '(\\['"\\nrt]|\\xHH|\\[0-9]{1,3}|\\uHHHH|\\UHHHHHHHH|.)'
+  cr_char_esc_simple = ( "\\" ( "'" / %x22 / "\\" / "n" / "r" / "t" ) )
+  cr_char_esc_hex = ( "\\" "x" ( %x30-39 / %x41-46 / %x61-66 ) ( %x30-39 / %x41-46 / %x61-66 ) )
+  cr_char_esc_dec = ( "\\" 1*3( %x30-39 ) )
+  cr_char_esc_u = ( "\\" "u" 4*( %x30-39 / %x41-46 / %x61-66 ) )
+  cr_char_esc_U = ( "\\" "U" 8*( %x30-39 / %x41-46 / %x61-66 ) )
+  cr_char_any = ( !( %x0A ) ANY )
+  cr_char = ( %x27 ( cr_char_esc_simple / cr_char_esc_hex / cr_char_esc_dec / cr_char_esc_u / cr_char_esc_U / cr_char_any ) %x27 ) as cr_char
+
+  # Raw string forms. Pygments' greedy ("" | [^"])* regex backtracks to a
+  # shorter quote-pair when no later closing quote exists, so the body is a
+  # right-recursive unit/close choice (consume-unit first, then close).
+  # @"(""|[^"])*" -> String
+  cr_raw_dq_unit = ( ( %x22 %x22 ) / ( !( %x22 ) ANY ) )
+  cr_raw_dq_tail = ( cr_raw_dq_unit cr_raw_dq_tail ) / ( %x22 )
+  cr_raw_dq = ( "@" %x22 cr_raw_dq_tail ) as cr_raw_dq
+  # @`(``|[^`])*` -> String
+  cr_raw_bq_unit = ( "``" / ( !( "`" ) ANY ) )
+  cr_raw_bq_tail = ( cr_raw_bq_unit cr_raw_bq_tail ) / ( "`" )
+  cr_raw_bq = ( "@" "`" cr_raw_bq_tail ) as cr_raw_bq
+  # @'(''|[^'])*' -> String
+  cr_raw_sq_unit = ( "''" / ( !( %x27 ) ANY ) )
+  cr_raw_sq_tail = ( cr_raw_sq_unit cr_raw_sq_tail ) / ( %x27 )
+  cr_raw_sq = ( "@" %x27 cr_raw_sq_tail ) as cr_raw_sq
+  # "(\\\\|\\[^\\]|[^"\\])*" -> String
+  cr_dq = ( %x22 *( ( "\\" "\\" ) / ( "\\" !( "\\" ) ANY ) / ( !( %x22 / "\\" ) ANY ) ) %x22 ) as cr_dq
+
+  # operator / punctuation run (ordered as in Pygments)
+  cr_punct = ( "~=" / "^=" / "%=" / "*=" / "==" / "!=" / ">>>=" / ">>>" / ">>=" / ">>" / ">=" / "<=>" / "?=" / "->" / "<<=" / "<<" / "<=" / "++" / "+=" / "--" / "-=" / "||" / "|=" / "&&" / "&=" / ".." / "/=" / "-" / "/" / "." / "&" / "$" / "@" / "|" / "+" / "<" / ">" / "!" / "(" / ")" / "[" / "]" / "{" / "}" / "?" / "," / ";" / ":" / "=" / "*" / "%" / "^" / "~" / "#" / "\\" ) as cr_punct
+
+  # [a-zA-Z_]\w* -> Name
+  cr_name_start = ( %x41-5A / %x61-7A / "_" )
+  cr_name = ( cr_name_start *( %p{L} / %p{N} / "_" ) ) as cr_name
+
+  # RegexLexer fallback: unmatched character -> Error
+  cr_error = ( ANY ) as cr_error
+
+  cr_root_token = cr_nl / cr_ws / cr_line / cr_comment / cr_keyword / cr_constant / cr_float / cr_binary / cr_hex / cr_integer / cr_char / cr_raw_dq / cr_raw_bq / cr_raw_sq / cr_dq / cr_punct / cr_name / cr_error
+  document = *( cr_root_token )
+
+  entry main: document
+  test main {
+    accept "function main() {\n  // comment\n  var x = 0x1F + 1.5;\n  return x;\n}\n"
+    accept "/* outer /* inner */ */ class Foo {}\n"
+    accept ""
+  }
+}

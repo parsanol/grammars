@@ -1,0 +1,51 @@
+# Rd grammar for Semalume.
+# Port of Pygments 2.20.0 RdLexer (pygments/lexers/r.py).
+
+grammar Rd version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # \\[\\{}%] -> String.Escape
+  rd_escape = ( %x5C ( %x5C / "{" / "}" / "%" ) ) as rd_escape
+
+  # %.*$ -> Comment
+  rd_comment = ( "%" *( !( %x0A ) ANY ) ) as rd_comment
+
+  # \\(?:cr|l?dots|R|tab)\b -> Keyword.Constant
+  rd_kw_const = ( %x5C ( "cr" / [ "l" ] "dots" / "R" / "tab" ) !( word ) ) as rd_kw_const
+
+  # \\[a-zA-Z]+\b -> Keyword
+  rd_keyword = ( %x5C 1*( %x41-5A / %x61-7A ) !( word ) ) as rd_keyword
+
+  # ^\s*#(?:ifn?def|endif).*\b -> Comment.Preproc
+  # .*\b backtracks to the last word character of the line (or empty
+  # when the line has no word character); the tail rule reproduces that.
+  rd_line_nonword = ( !( word ) !( %x0A ) ANY )
+  word_ahead = ( &( *( rd_line_nonword ) word ) )
+  rd_preproc_tail = *( ( word ) / ( rd_line_nonword word_ahead ) )
+  rd_preproc = ( line_start *( ws ) "#" ( "ifdef" / "ifndef" / "endif" ) rd_preproc_tail ) as rd_preproc
+
+  # [{}] -> Name.Builtin
+  rd_brace = ( "{" / "}" ) as rd_brace
+
+  # [^\\%\n{}]+ -> Text
+  rd_text = ( 1*( !( %x5C / "%" / %x0A / "{" / "}" ) ANY ) ) as rd_text
+
+  # . -> Text
+  rd_other = ( !( %x0A ) ANY ) as rd_other
+
+  # unmatched newline fallback -> Whitespace
+  rd_nl = ( %x0A ) as rd_nl
+
+  root_item = rd_escape / rd_comment / rd_kw_const / rd_keyword / rd_preproc / rd_brace / rd_text / rd_other / rd_nl
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "\\name{x}\n% comment\n"
+    accept "\\cr \\dots \\ldots \\R \\tab\n"
+    accept "  #ifdef DEBUG\n"
+    accept ""
+  }
+}

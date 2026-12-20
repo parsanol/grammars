@@ -1,0 +1,102 @@
+# Visual Prolog grammar for Semalume.
+# Port of Pygments 2.20.0 VisualPrologLexer (pygments/lexers/vip.py).
+
+grammar VisualProlog version "1.0.0" edition 2 {
+  state vp_ctx: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  ascii_hex = ( %x30-39 / %x41-46 / %x61-66 )
+
+  vp_ws = ( 1*( ws ) ) as vp_ws set vp_ctx = "N"
+
+  ## Keyword tables (each alternative carries its trailing \b guard).
+  vp_kw_minor = ( ( "suspending" !( word ) ) / ( "procedure" !( word ) ) / ( "otherwise" !( word ) ) / ( "nondeterm" !( word ) ) / ( "externally" !( word ) ) / ( "erroneous" !( word ) ) / ( "anyflow" !( word ) ) / ( "orelse" !( word ) ) / ( "determ" !( word ) ) / ( "digits" !( word ) ) / ( "failure" !( word ) ) / ( "resolve" !( word ) ) / ( "single" !( word ) ) / ( "align" !( word ) ) / ( "bitsize" !( word ) ) / ( "guard" !( word ) ) / ( "multi" !( word ) ) / ( "from" !( word ) ) / ( "or" !( word ) ) / ( "as" !( word ) ) ) as vp_kw_minor set vp_ctx = "W"
+  vp_kw_major = ( ( "constructors" !( word ) ) / ( "properties" !( word ) ) / ( "predicates" !( word ) ) / ( "namespace" !( word ) ) / ( "interface" !( word ) ) / ( "implement" !( word ) ) / ( "constants" !( word ) ) / ( "inherits" !( word ) ) / ( "supports" !( word ) ) / ( "delegate" !( word ) ) / ( "domains" !( word ) ) / ( "monitor" !( word ) ) / ( "resolve" !( word ) ) / ( "clauses" !( word ) ) / ( "class" !( word ) ) / ( "where" !( word ) ) / ( "facts" !( word ) ) / ( "goal" !( word ) ) / ( "open" !( word ) ) ) as vp_kw_major set vp_ctx = "W"
+  vp_kw_directive = ( "#" ( ( "grammargenerate" !( word ) ) / ( "grammarinclude" !( word ) ) / ( "stringinclude" !( word ) ) / ( "bininclude" !( word ) ) / ( "orrequires" !( word ) ) / ( "externally" !( word ) ) / ( "elseif" !( word ) ) / ( "message" !( word ) ) / ( "options" !( word ) ) / ( "requires" !( word ) ) / ( "include" !( word ) ) / ( "export" !( word ) ) / ( "endif" !( word ) ) / ( "error" !( word ) ) / ( "else" !( word ) ) / ( "from" !( word ) ) / ( "then" !( word ) ) / ( "if" !( word ) ) ) ) as vp_kw_directive set vp_ctx = "W"
+
+  ## Base root-state rules.
+  vp_minorend = ( "end" 1*( ws ) ( ( "foreach" !( word ) ) / ( "if" !( word ) ) / ( "try" !( word ) ) ) ) as vp_kw_minor set vp_ctx = "W"
+  vp_end = ( "end" ) as vp_end_kw set vp_ctx = "W"
+  vp_kw_minor_exp = ( ( "otherwise" !( word ) ) / ( "externally" !( word ) ) / ( "erroneous" !( word ) ) / ( "failure" !( word ) ) / ( "finally" !( word ) ) / ( "foreach" !( word ) ) / ( "orelse" !( word ) ) / ( "elseif" !( word ) ) / ( "catch" !( word ) ) / ( "quot" !( word ) ) / ( "then" !( word ) ) / ( "else" !( word ) ) / ( "div" !( word ) ) / ( "mod" !( word ) ) / ( "rem" !( word ) ) / ( "and" !( word ) ) / ( "try" !( word ) ) / ( "or" !( word ) ) / ( "do" !( word ) ) / ( "if" !( word ) ) ) as vp_kw_minor_exp set vp_ctx = "W"
+
+  ## Numbers.
+  vp_hex_number = ( "0" ( "x" / "o" ) 1*( digit / %x41-46 / %x61-66 / "_" ) ) as vp_number set vp_ctx = "W"
+  digit_run = ( digit *( digit / "_" ) )
+  exp_part = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) )
+  vp_dec_number = ( ( [ digit_run ] "." digit_run [ exp_part ] ) / ( digit_run [ exp_part ] ) ) as vp_number set vp_ctx = "W"
+
+  ## Identifiers and variables.
+  vp_var_anon = ( "_" *( word ) ) as vp_var_anon set vp_ctx = "W"
+  vp_var_upper = ( %x41-5A *( word ) ) as vp_var set vp_ctx = "W"
+  vp_var_at = ( "@" 1*( word ) ) as vp_var set vp_ctx = "W"
+  vp_name_lower = ( %x61-7A *( word ) ) as vp_name set vp_ctx = "W"
+
+  ## Block comment state (nested).
+  vp_comment_doc = ( "@" ( ( "detail" !( word ) ) / ( "end" !( word ) ) / ( "short" !( word ) ) / ( "withdomain" !( word ) ) ) ) as vp_comment_preproc
+  vp_comment_at = ( "@" ) as vp_comment_at
+  vp_comment_text = ( 1*( !( "@" / "*" / "/" ) ANY ) ) as vp_comment_text
+  vp_comment_open = ( "/*" ) as vp_comment_open
+  vp_comment_close = ( "*/" ) as vp_comment_close
+  vp_comment_star = ( !( "*/" ) ( "*" / "/" ) ) as vp_comment_star
+  vp_comment_frame = *( vp_comment_doc / vp_comment_at / vp_comment_text / ( vp_comment_open vp_comment_frame ) / vp_comment_star ) [ vp_comment_close ]
+  vp_comment_region = vp_comment_open vp_comment_frame
+  vp_comment_root = vp_comment_region set vp_ctx = "N"
+
+  ## Line comment state (after %).
+  vp_commentline_open = ( "%" ) as vp_comment_open
+  vp_commentline_text = ( 1*( !( "@" / %x0A ) ANY ) ) as vp_comment_text
+  vp_commentline_region = vp_commentline_open *( vp_comment_doc / vp_comment_at / vp_commentline_text )
+  vp_commentline_root = vp_commentline_region set vp_ctx = "N"
+
+  ## Escape sequences shared by string strings.
+  vp_escape = ( ( "\\" "u" ascii_hex ascii_hex ascii_hex ascii_hex ) / ( "\\" ( "\\" / %x27 / %x22 / "n" / "t" / "r" ) ) ) as vp_string_escape
+
+  ## Double-quoted string state.
+  vp_string_open = ( %x22 ) as vp_string_open_sym
+  vp_string_text = ( 1*( !( %x22 / "\\" / %x0A ) ANY ) ) as vp_string_text
+  vp_string_close = ( %x22 ) as vp_string_close_sym
+  vp_string_newline = ( %x0A ) as vp_string_newline
+  vp_string_stray = ( "\\" ) as vp_string_error
+  vp_string_body = *( vp_escape / vp_string_text / vp_string_stray ) [ vp_string_close / vp_string_newline ]
+  vp_string_root = ( vp_string_open vp_string_body ) set vp_ctx = "N"
+
+  ## Single-quoted string state.
+  vp_sstring_open = ( %x27 ) as vp_sstring_open_sym
+  vp_sstring_text = ( 1*( !( %x27 / "\\" / %x0A ) ANY ) ) as vp_string_text
+  vp_sstring_close = ( %x27 ) as vp_sstring_close_sym
+  vp_sstring_newline = ( %x0A ) as vp_string_newline
+  vp_sstring_stray = ( "\\" ) as vp_string_error
+  vp_sstring_body = *( vp_escape / vp_sstring_text / vp_sstring_stray ) [ vp_sstring_close / vp_sstring_newline ]
+  vp_sstring_root = ( vp_sstring_open vp_sstring_body ) set vp_ctx = "N"
+
+  ## @"" string state.
+  vp_atstring_open = ( "@" %x22 ) as vp_atstring_open_sym
+  vp_atstring_escape = ( %x22 %x22 ) as vp_string_escape
+  vp_atstring_text = ( 1*( !( %x22 ) ANY ) ) as vp_string_text
+  vp_atstring_close = ( %x22 ) as vp_atstring_close_sym
+  vp_atstring_body = *( vp_atstring_escape / vp_atstring_text ) [ vp_atstring_close ]
+  vp_atstring_root = ( vp_atstring_open vp_atstring_body ) set vp_ctx = "N"
+
+  ## Operators, punctuation, fallback text.
+  vp_operator = ( 1*( "-" / "+" / "*" / "^" / "/" / "!" / "?" / "<" / ">" / "=" / "~" / ":" ) ) as vp_operator set vp_ctx = "N"
+  vp_punctuation = ( 1*( "$" / "," / "." / "[" / "]" / "|" / "(" / ")" / "{" / "}" / "\\" ) ) as vp_punctuation set vp_ctx = "N"
+  vp_text_word = ( %p{L} / %p{N} / "_" ) as vp_text set vp_ctx = "W"
+  vp_text_other = ( !( %x0A ) ANY ) as vp_text set vp_ctx = "N"
+
+  ## Root state. The \b-led "end <kw>" rule is only enabled when the
+  ## previous consumed character is not a Unicode word character.
+  vp_root_common = vp_kw_minor / vp_kw_major / vp_kw_directive / vp_ws / vp_end / vp_kw_minor_exp / vp_hex_number / vp_dec_number / vp_var_anon / vp_var_upper / vp_var_at / vp_name_lower / vp_comment_root / vp_commentline_root / vp_string_root / vp_sstring_root / vp_atstring_root / vp_operator / vp_punctuation / vp_text_word / vp_text_other
+  vp_root_normal = vp_kw_minor / vp_kw_major / vp_kw_directive / vp_ws / vp_minorend / vp_end / vp_kw_minor_exp / vp_hex_number / vp_dec_number / vp_var_anon / vp_var_upper / vp_var_at / vp_name_lower / vp_comment_root / vp_commentline_root / vp_string_root / vp_sstring_root / vp_atstring_root / vp_operator / vp_punctuation / vp_text_word / vp_text_other
+  vp_root_after = vp_kw_minor / vp_kw_major / vp_kw_directive / vp_ws / vp_end / vp_kw_minor_exp / vp_hex_number / vp_dec_number / vp_var_anon / vp_var_upper / vp_var_at / vp_name_lower / vp_comment_root / vp_commentline_root / vp_string_root / vp_sstring_root / vp_atstring_root / vp_operator / vp_punctuation / vp_text_word / vp_text_other
+  vp_root_dispatch = switch vp_ctx { "W" -> vp_root_after _ -> vp_root_normal }
+  document = ( set vp_ctx = "N" ) *( vp_root_dispatch )
+
+  entry main: document
+  test main {
+    accept "class foo : bar\npredicates\n  test : () determ.\nclauses\n  test() :- X = 1, write(X).\n"
+    accept "#include \"a.i\"\n% comment @short\n/* block /* nested */ @detail */\n"
+    accept "goal X = @\"a\"\"b\", Y = \"hi\\n\", Z = 'x', A = 0x1F, B = 1.5e2.\n"
+    accept ""
+  }
+}

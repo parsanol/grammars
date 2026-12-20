@@ -1,0 +1,163 @@
+# Python 2.x traceback grammar for Semalume.
+# Port of Pygments 2.20.0 Python2TracebackLexer (pygments/lexers/python.py),
+# with an inlined port of Pygments 2.20.0 Python2Lexer used for code lines
+# (indented 4-space source lines inside traceback frames).
+grammar Py2tb version "1.0.0" edition 2 {
+  state p2_stop1: string
+  state p2_stop2: string
+  py2tb_ls = ( !< ANY / &< %x0A / &< %x0D )
+  tb_line_any = ( *( !( %x0A ) ANY ) )
+
+  # ---- root state ----
+  tb_traceback_head = ( "Traceback" tb_line_any %x0A ) as tb_traceback
+  tb_root_traceback = ( py2tb_ls [ ( "^C" ) as tb_text ] tb_traceback_head ) py2tb_intb_region
+  tb_file_lookahead = ( py2tb_ls &( "  File " %x22 1*( !( %x22 ) ANY ) %x22 ", line " 1*( %p{Nd} ) ) ) py2tb_intb_region
+  tb_root_other = ( py2tb_ls *( !( %x0A ) ANY ) %x0A ) as tb_other
+  tb_root_err = ( !( %x0A ) ANY ) as tb_error
+  tb_root_nl = ( %x0A ) as tb_ws
+  tb_root_item = ( tb_root_traceback / tb_file_lookahead / tb_root_other / tb_root_err / tb_root_nl )
+  py2tb_document = *( tb_root_item )
+
+  # ---- intb state ----
+  tb_intb_r1 = py2tb_ls ( "  File " ) as tb_text_file ( %x22 1*( !( %x22 ) ANY ) %x22 ) as tb_builtin ( ", line " ) as tb_text_line ( 1*( %p{Nd} ) ) as tb_number ( ", in " ) as tb_text_in ( 1*( !( %x0A ) ANY ) ) as tb_name ( %x0A ) as tb_ws
+  tb_intb_r2 = py2tb_ls ( "  File " ) as tb_text_file ( %x22 1*( !( %x22 ) ANY ) %x22 ) as tb_builtin ( ", line " ) as tb_text_line ( 1*( %p{Nd} ) ) as tb_number ( %x0A ) as tb_ws
+  tb_marker_pat = ( 4*( %x20 ) *( %x20 ) "^" )
+  tb_marker = ( ( 4*( %x20 ) *( %x20 ) ) as tb_text ( "^" ) as tb_marker )
+  tb_chunk_set = ( set p2_stop1 = "\n" ) ( set p2_stop2 = "\n" )
+  tb_intb_r3 = py2tb_ls ( "    " ) as tb_text &( !( %x0A ) ANY ) tb_chunk_set p2_chunk ( %x0A ) as tb_ws [ tb_marker ]
+  tb_intb_r4 = py2tb_ls [ ( 1*( " " / %x09 ) ) as tb_text ] ( "..." ) as tb_comment ( %x0A ) as tb_ws
+  tb_intb_exit5_pat = ( py2tb_ls 1*( !( ":" ) ANY ) ": " 1*( !( %x0A ) ANY ) %x0A )
+  tb_intb_exit6_pat = ( py2tb_ls ( %x41-5A / %x61-7A / %x5F ) *( p2_word ) [ ":" ] %x0A )
+  tb_intb_r5 = py2tb_ls ( 1*( !( ":" ) ANY ) ) as tb_err_generic ( ": " ) as tb_text_colon ( 1*( !( %x0A ) ANY ) ) as tb_name ( %x0A ) as tb_ws
+  tb_intb_r6 = py2tb_ls ( ( %x41-5A / %x61-7A / %x5F ) *( p2_word ) ) as tb_err_generic ( [ ":" ] %x0A ) as tb_ws
+  tb_intb_fallback_err = ( !( tb_intb_exit5_pat ) !( tb_intb_exit6_pat ) !( %x0A ) ANY ) as tb_error
+  tb_intb_fallback_nl = ( %x0A ) as tb_ws
+  tb_intb_stay = ( tb_intb_r1 / tb_intb_r2 / tb_intb_r3 / tb_intb_r4 / tb_intb_fallback_err )
+  tb_intb_exit = ( tb_intb_r5 / tb_intb_r6 / tb_intb_fallback_nl )
+  py2tb_intb_region = *( tb_intb_stay ) [ tb_intb_exit ]
+
+  # ---- inlined Pygments Python2Lexer ----
+  p2_g = ( !( state p2_stop1 ) !( state p2_stop2 ) )
+  p2_ws = ( %x09-0D / %x20 / %x1C-1F / %x85 / %p{Z} )
+  p2_ws_nonl = ( %x09 / %x0B / %x0C / %x0D / %x20 / %x1C-1F / %x85 / %p{Z} )
+  p2_word = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  p2_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  p2_octd = %x30-37
+  p2_line_start = ( !< ANY / &< %x0A / &< %x0D )
+  p2_ident_first = ( %x41-5A / %x61-7A / %x5F )
+  p2_ident = ( p2_ident_first *( p2_word ) )
+  p2_ascii_digit = %x30-39
+  p2_doc_ws = ( 1*( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_ws ) ) as py_whitespace
+  p2_doc_affix_char = ( "r" / "R" / "u" / "U" / "b" / "B" )
+  p2_doc_affix = [ ( p2_doc_affix_char [ p2_doc_affix_char ] ) as py_string_affix ]
+  p2_triple_dq = ( %x22 %x22 %x22 )
+  p2_triple_sq = ( %x27 %x27 %x27 )
+  p2_doc_dq_body = ( p2_triple_dq *( ( !( state p2_stop1 ) !( state p2_stop2 ) ) !( p2_triple_dq ) ANY ) p2_triple_dq )
+  p2_doc_sq_body = ( p2_triple_sq *( ( !( state p2_stop1 ) !( state p2_stop2 ) ) !( p2_triple_sq ) ANY ) p2_triple_sq )
+  p2_docstring_d_core = [ p2_doc_ws ] [ p2_doc_affix ] ( p2_doc_dq_body ) as py_string_documentation
+  p2_docstring_s_core = [ p2_doc_ws ] [ p2_doc_affix ] ( p2_doc_sq_body ) as py_string_documentation
+  p2_docstring_d = ( p2_line_start p2_docstring_d_core )
+  p2_docstring_d_start = p2_docstring_d_core
+  p2_docstring_s = ( p2_line_start p2_docstring_s_core )
+  p2_docstring_s_start = p2_docstring_s_core
+  p2_newline_token = ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) as py_whitespace
+  p2_spacing_token = ( 1*( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_ws_nonl ) ) as py_text
+  p2_hashbang_token = ( "#!" 1*( ( !( state p2_stop1 ) !( state p2_stop2 ) ) !( %x0A ) ANY ) ) as py_comment_hashbang
+  p2_comment_token = ( "#" *( ( !( state p2_stop1 ) !( state p2_stop2 ) ) !( %x0A ) ANY ) ) as py_comment_line
+  p2_punct_token = ( ( "[" / "]" / "{" / "}" / ":" / "(" / ")" / "," / ";" ) ) as py_punctuation
+  p2_backslash_nl_token = ( %x5C ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) ) as py_text
+  p2_backslash_token = ( %x5C ) as py_text
+  p2_operator_word_token = ( ( "in" / "is" / "and" / "or" / "not" ) !( p2_word ) ) as py_operator_word
+  p2_operator_token = ( ( "!=" / "==" / "<<" / ">>" / ( "-" / "~" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "|" / "." ) ) ) as py_operator
+  p2_keyword_token = ( ( ( "yield from" !( p2_word ) ) / ( "continue" !( p2_word ) ) / ( "finally" !( p2_word ) ) / ( "assert" !( p2_word ) ) / ( "except" !( p2_word ) ) / ( "global" !( p2_word ) ) / ( "lambda" !( p2_word ) ) / ( "return" !( p2_word ) ) / ( "break" !( p2_word ) ) / ( "print" !( p2_word ) ) / ( "raise" !( p2_word ) ) / ( "while" !( p2_word ) ) / ( "yield" !( p2_word ) ) / ( "elif" !( p2_word ) ) / ( "else" !( p2_word ) ) / ( "exec" !( p2_word ) ) / ( "pass" !( p2_word ) ) / ( "with" !( p2_word ) ) / ( "del" !( p2_word ) ) / ( "for" !( p2_word ) ) / ( "try" !( p2_word ) ) / ( "as" !( p2_word ) ) / ( "if" !( p2_word ) ) ) ) as py_keyword
+  p2_kw_gap_token = ( 1*( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_ws ) / ( %x5C ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_ws ) ) ) as py_whitespace
+  p2_magicfunc_token = ( ( ( "__instancecheck__" !( p2_word ) ) / ( "__subclasscheck__" !( p2_word ) ) / ( "__getattribute__" !( p2_word ) ) / ( "__ifloordiv__" !( p2_word ) ) / ( "__rfloordiv__" !( p2_word ) ) / ( "__contains__" !( p2_word ) ) / ( "__delslice__" !( p2_word ) ) / ( "__floordiv__" !( p2_word ) ) / ( "__getslice__" !( p2_word ) ) / ( "__itruediv__" !( p2_word ) ) / ( "__reversed__" !( p2_word ) ) / ( "__rtruediv__" !( p2_word ) ) / ( "__setslice__" !( p2_word ) ) / ( "__complex__" !( p2_word ) ) / ( "__delattr__" !( p2_word ) ) / ( "__delitem__" !( p2_word ) ) / ( "__getattr__" !( p2_word ) ) / ( "__getitem__" !( p2_word ) ) / ( "__ilshift__" !( p2_word ) ) / ( "__irshift__" !( p2_word ) ) / ( "__missing__" !( p2_word ) ) / ( "__nonzero__" !( p2_word ) ) / ( "__rdivmod__" !( p2_word ) ) / ( "__rlshift__" !( p2_word ) ) / ( "__rrshift__" !( p2_word ) ) / ( "__setattr__" !( p2_word ) ) / ( "__setitem__" !( p2_word ) ) / ( "__truediv__" !( p2_word ) ) / ( "__unicode__" !( p2_word ) ) / ( "__coerce__" !( p2_word ) ) / ( "__delete__" !( p2_word ) ) / ( "__divmod__" !( p2_word ) ) / ( "__invert__" !( p2_word ) ) / ( "__lshift__" !( p2_word ) ) / ( "__rshift__" !( p2_word ) ) / ( "__enter__" !( p2_word ) ) / ( "__float__" !( p2_word ) ) / ( "__index__" !( p2_word ) ) / ( "__call__" !( p2_word ) ) / ( "__exit__" !( p2_word ) ) / ( "__hash__" !( p2_word ) ) / ( "__iadd__" !( p2_word ) ) / ( "__iand__" !( p2_word ) ) / ( "__idiv__" !( p2_word ) ) / ( "__imod__" !( p2_word ) ) / ( "__imul__" !( p2_word ) ) / ( "__init__" !( p2_word ) ) / ( "__ipow__" !( p2_word ) ) / ( "__isub__" !( p2_word ) ) / ( "__iter__" !( p2_word ) ) / ( "__ixor__" !( p2_word ) ) / ( "__long__" !( p2_word ) ) / ( "__radd__" !( p2_word ) ) / ( "__rand__" !( p2_word ) ) / ( "__rcmp__" !( p2_word ) ) / ( "__rdiv__" !( p2_word ) ) / ( "__repr__" !( p2_word ) ) / ( "__rmod__" !( p2_word ) ) / ( "__rmul__" !( p2_word ) ) / ( "__rpow__" !( p2_word ) ) / ( "__rsub__" !( p2_word ) ) / ( "__rxor__" !( p2_word ) ) / ( "__abs__" !( p2_word ) ) / ( "__add__" !( p2_word ) ) / ( "__and__" !( p2_word ) ) / ( "__cmp__" !( p2_word ) ) / ( "__del__" !( p2_word ) ) / ( "__div__" !( p2_word ) ) / ( "__get__" !( p2_word ) ) / ( "__hex__" !( p2_word ) ) / ( "__int__" !( p2_word ) ) / ( "__iop__" !( p2_word ) ) / ( "__ior__" !( p2_word ) ) / ( "__len__" !( p2_word ) ) / ( "__mod__" !( p2_word ) ) / ( "__mul__" !( p2_word ) ) / ( "__neg__" !( p2_word ) ) / ( "__new__" !( p2_word ) ) / ( "__oct__" !( p2_word ) ) / ( "__pos__" !( p2_word ) ) / ( "__pow__" !( p2_word ) ) / ( "__rop__" !( p2_word ) ) / ( "__ror__" !( p2_word ) ) / ( "__set__" !( p2_word ) ) / ( "__str__" !( p2_word ) ) / ( "__sub__" !( p2_word ) ) / ( "__xor__" !( p2_word ) ) / ( "__eq__" !( p2_word ) ) / ( "__ge__" !( p2_word ) ) / ( "__gt__" !( p2_word ) ) / ( "__le__" !( p2_word ) ) / ( "__lt__" !( p2_word ) ) / ( "__ne__" !( p2_word ) ) / ( "__op__" !( p2_word ) ) / ( "__or__" !( p2_word ) ) ) ) as py_name_function_magic
+  p2_magicvar_token = ( ( ( "__metaclass__" !( p2_word ) ) / ( "__defaults__" !( p2_word ) ) / ( "__closure__" !( p2_word ) ) / ( "__globals__" !( p2_word ) ) / ( "__weakref__" !( p2_word ) ) / ( "__module__" !( p2_word ) ) / ( "__bases__" !( p2_word ) ) / ( "__class__" !( p2_word ) ) / ( "__slots__" !( p2_word ) ) / ( "__code__" !( p2_word ) ) / ( "__dict__" !( p2_word ) ) / ( "__file__" !( p2_word ) ) / ( "__func__" !( p2_word ) ) / ( "__name__" !( p2_word ) ) / ( "__self__" !( p2_word ) ) / ( "__doc__" !( p2_word ) ) / ( "__mro__" !( p2_word ) ) ) ) as py_name_variable_magic
+  p2_function_name_token = ( p2_ident ) as py_name_function
+  p2_class_name_token = ( p2_ident ) as py_name_class
+  p2_name_token = ( p2_ident ) as py_name
+  p2_decorator_token = ( "@" *( ( p2_word / "." ) ) ) as py_name_decorator
+  p2_funcname_region = *( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_magicfunc_token ) [ ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_function_name_token ]
+  p2_classname_noise = ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) !( p2_ident_first ) !( %x0A ) ANY ) as py_error
+  p2_classname_exit = ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_ident ) as py_name_class ) / ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) as py_whitespace )
+  p2_classname_region = *( p2_classname_noise ) [ p2_classname_exit ]
+  p2_import_ws_token = ( 1*( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x20 ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x09 ) / ( %x5C ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) ) ) as py_text
+  p2_import_as_token = ( "as" !( p2_word ) ) as py_keyword_namespace
+  p2_import_comma_token = ( "," ) as py_operator
+  p2_import_ns_token = ( p2_ident_first *( ( p2_word / "." ) ) ) as py_name_namespace
+  p2_import_region = *( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ( p2_import_ws_token / p2_import_as_token / p2_import_comma_token / p2_import_ns_token ) )
+  p2_fi_import_pat = ( "import" !( p2_word ) )
+  p2_fi_none_pat = ( "None" !( p2_word ) )
+  p2_fi_import_token = ( "import" !( p2_word ) ) as py_keyword_namespace
+  p2_fi_none_token = ( "None" !( p2_word ) ) as py_name_builtin
+  p2_fi_ws_token = ( 1*( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x20 ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x09 ) / ( %x5C ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) ) ) as py_text
+  p2_fi_ns_token = ( ( %x41-5A / %x61-7A / %x5F / "." ) *( ( p2_word / "." ) ) ) as py_name_namespace
+  p2_fi_exit = ( p2_fi_import_token / p2_fi_none_token )
+  p2_fi_cont = ( p2_fi_ws_token / &( !( p2_fi_import_pat / p2_fi_none_pat ) ) p2_fi_ns_token )
+  p2_fromimport_region = *( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_fi_cont ) [ ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_fi_exit ]
+  p2_builtin_token = ( !< "." ( ( "staticmethod" !( p2_word ) ) / ( "classmethod" !( p2_word ) ) / ( "__import__" !( p2_word ) ) / ( "basestring" !( p2_word ) ) / ( "isinstance" !( p2_word ) ) / ( "issubclass" !( p2_word ) ) / ( "bytearray" !( p2_word ) ) / ( "enumerate" !( p2_word ) ) / ( "frozenset" !( p2_word ) ) / ( "raw_input" !( p2_word ) ) / ( "callable" !( p2_word ) ) / ( "execfile" !( p2_word ) ) / ( "property" !( p2_word ) ) / ( "reversed" !( p2_word ) ) / ( "compile" !( p2_word ) ) / ( "complex" !( p2_word ) ) / ( "delattr" !( p2_word ) ) / ( "getattr" !( p2_word ) ) / ( "globals" !( p2_word ) ) / ( "hasattr" !( p2_word ) ) / ( "setattr" !( p2_word ) ) / ( "unicode" !( p2_word ) ) / ( "buffer" !( p2_word ) ) / ( "coerce" !( p2_word ) ) / ( "divmod" !( p2_word ) ) / ( "filter" !( p2_word ) ) / ( "intern" !( p2_word ) ) / ( "locals" !( p2_word ) ) / ( "object" !( p2_word ) ) / ( "reduce" !( p2_word ) ) / ( "reload" !( p2_word ) ) / ( "sorted" !( p2_word ) ) / ( "unichr" !( p2_word ) ) / ( "xrange" !( p2_word ) ) / ( "apply" !( p2_word ) ) / ( "bytes" !( p2_word ) ) / ( "float" !( p2_word ) ) / ( "input" !( p2_word ) ) / ( "range" !( p2_word ) ) / ( "round" !( p2_word ) ) / ( "slice" !( p2_word ) ) / ( "super" !( p2_word ) ) / ( "tuple" !( p2_word ) ) / ( "bool" !( p2_word ) ) / ( "dict" !( p2_word ) ) / ( "eval" !( p2_word ) ) / ( "exit" !( p2_word ) ) / ( "file" !( p2_word ) ) / ( "hash" !( p2_word ) ) / ( "iter" !( p2_word ) ) / ( "list" !( p2_word ) ) / ( "long" !( p2_word ) ) / ( "next" !( p2_word ) ) / ( "open" !( p2_word ) ) / ( "repr" !( p2_word ) ) / ( "type" !( p2_word ) ) / ( "vars" !( p2_word ) ) / ( "abs" !( p2_word ) ) / ( "all" !( p2_word ) ) / ( "any" !( p2_word ) ) / ( "bin" !( p2_word ) ) / ( "chr" !( p2_word ) ) / ( "cmp" !( p2_word ) ) / ( "dir" !( p2_word ) ) / ( "hex" !( p2_word ) ) / ( "int" !( p2_word ) ) / ( "len" !( p2_word ) ) / ( "map" !( p2_word ) ) / ( "max" !( p2_word ) ) / ( "min" !( p2_word ) ) / ( "oct" !( p2_word ) ) / ( "ord" !( p2_word ) ) / ( "pow" !( p2_word ) ) / ( "set" !( p2_word ) ) / ( "str" !( p2_word ) ) / ( "sum" !( p2_word ) ) / ( "zip" !( p2_word ) ) / ( "id" !( p2_word ) ) ) ) as py_name_builtin
+  p2_pseudo_token = ( !< "." ( ( ( "NotImplemented" !( p2_word ) ) / ( "Ellipsis" !( p2_word ) ) / ( "False" !( p2_word ) ) / ( "None" !( p2_word ) ) / ( "True" !( p2_word ) ) / ( "self" !( p2_word ) ) / ( "cls" !( p2_word ) ) ) ) ) as py_name_builtin
+  p2_exception_token = ( !< "." ( ( "PendingDeprecationWarning" !( p2_word ) ) / ( "UnicodeTranslateError" !( p2_word ) ) / ( "NotImplementedError" !( p2_word ) ) / ( "DeprecationWarning" !( p2_word ) ) / ( "FloatingPointError" !( p2_word ) ) / ( "UnicodeDecodeError" !( p2_word ) ) / ( "UnicodeEncodeError" !( p2_word ) ) / ( "KeyboardInterrupt" !( p2_word ) ) / ( "UnboundLocalError" !( p2_word ) ) / ( "ZeroDivisionError" !( p2_word ) ) / ( "EnvironmentError" !( p2_word ) ) / ( "IndentationError" !( p2_word ) ) / ( "ArithmeticError" !( p2_word ) ) / ( "OverflowWarning" !( p2_word ) ) / ( "AssertionError" !( p2_word ) ) / ( "AttributeError" !( p2_word ) ) / ( "ReferenceError" !( p2_word ) ) / ( "RuntimeWarning" !( p2_word ) ) / ( "UnicodeWarning" !( p2_word ) ) / ( "BaseException" !( p2_word ) ) / ( "FutureWarning" !( p2_word ) ) / ( "GeneratorExit" !( p2_word ) ) / ( "ImportWarning" !( p2_word ) ) / ( "OverflowError" !( p2_word ) ) / ( "StandardError" !( p2_word ) ) / ( "StopIteration" !( p2_word ) ) / ( "SyntaxWarning" !( p2_word ) ) / ( "RuntimeError" !( p2_word ) ) / ( "UnicodeError" !( p2_word ) ) / ( "WindowsError" !( p2_word ) ) / ( "ImportError" !( p2_word ) ) / ( "LookupError" !( p2_word ) ) / ( "MemoryError" !( p2_word ) ) / ( "SyntaxError" !( p2_word ) ) / ( "SystemError" !( p2_word ) ) / ( "UserWarning" !( p2_word ) ) / ( "IndexError" !( p2_word ) ) / ( "SystemExit" !( p2_word ) ) / ( "ValueError" !( p2_word ) ) / ( "Exception" !( p2_word ) ) / ( "NameError" !( p2_word ) ) / ( "TypeError" !( p2_word ) ) / ( "EOFError" !( p2_word ) ) / ( "KeyError" !( p2_word ) ) / ( "TabError" !( p2_word ) ) / ( "VMSError" !( p2_word ) ) / ( "IOError" !( p2_word ) ) / ( "OSError" !( p2_word ) ) / ( "Warning" !( p2_word ) ) ) ) as py_name_exception
+  p2_backtick_token = ( "`" *( ( !( state p2_stop1 ) !( state p2_stop2 ) ) !( "`" / %x0A ) ANY ) "`" ) as py_string_backtick
+  p2_str_escape_token = ( %x5C ( ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) / ( "N{" *( ( !( state p2_stop1 ) !( state p2_stop2 ) ) !( "}" / %x0A ) ANY ) ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) "}" ) ) / ( "u" 4*4( p2_hex ) ) / ( "U" 8*8( p2_hex ) ) / ( "x" 2*2( p2_hex ) ) / ( ( p2_octd p2_octd p2_octd ) / ( p2_octd p2_octd ) / p2_octd ) ) ) as py_string_escape
+  p2_pct_interp_pat = ( "%" [ ( "(" 1*( p2_word ) ")" ) ] *( ( "-" / "#" / "0" / " " / "+" ) ) [ ( ( 1*( %x30-39 ) / "*" ) ) ] [ ( "." ( ( 1*( %x30-39 ) / "*" ) ) ) ] [ ( "h" / "l" / "L" ) ] ( "E" / "F" / "G" / "X" / "c" / "d" / "e" / "f" / "g" / "i" / "o" / "r" / "s" / "u" / "x" / "%" ) )
+  p2_str_content_d = ( 1*( ( !( state p2_stop1 ) !( state p2_stop2 ) ) !( %x5C / %x27 / %x22 / "%" / %x0A ) ANY ) ) as py_string_double
+  p2_str_content_s = ( 1*( ( !( state p2_stop1 ) !( state p2_stop2 ) ) !( %x5C / %x27 / %x22 / "%" / %x0A ) ANY ) ) as py_string_single
+  p2_str_quote_d = ( %x5C / %x27 / %x22 ) as py_string_double
+  p2_str_quote_s = ( %x5C / %x27 / %x22 ) as py_string_single
+  p2_str_pct_d = ( p2_pct_interp_pat ) as py_string_interpolation
+  p2_str_pct_s = ( p2_pct_interp_pat ) as py_string_interpolation
+  p2_str_percent_d = ( "%" ) as py_string_double
+  p2_str_percent_s = ( "%" ) as py_string_single
+  p2_raw_escape_dq = ( ( ( %x5C %x5C ) / ( %x5C %x22 ) / ( %x5C ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) ) ) as py_string_escape
+  p2_raw_escape_sq = ( ( ( %x5C %x5C ) / ( %x5C %x27 ) / ( %x5C ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) ) ) as py_string_escape
+  p2_str_del_dq = ( %x22 ) as py_string_double
+  p2_str_del_sq = ( %x27 ) as py_string_single
+  p2_str_del_tdq = ( %x22 %x22 %x22 ) as py_string_double
+  p2_str_del_tsq = ( %x27 %x27 %x27 ) as py_string_single
+  p2_dqs_raw_region = *( &( !( ( %x22 ) / %x0A ) ) ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_raw_escape_dq ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_pct_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_content_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_quote_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_percent_d ) ) ) [ ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ( %x22 ) as py_string_double ) ) / ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) as py_whitespace ) ]
+  p2_sqs_raw_region = *( &( !( ( %x27 ) / %x0A ) ) ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_raw_escape_sq ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_pct_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_content_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_quote_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_percent_s ) ) ) [ ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ( %x27 ) as py_string_single ) ) / ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) as py_whitespace ) ]
+  p2_tdqs_raw_region = *( &( !( ( %x22 %x22 %x22 ) ) ) ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_pct_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_content_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_quote_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_percent_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) as py_string_double ) ) ) ) [ ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ( %x22 %x22 %x22 ) as py_string_double ) ) ]
+  p2_tsqs_raw_region = *( &( !( ( %x27 %x27 %x27 ) ) ) ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_pct_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_content_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_quote_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_percent_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) as py_string_single ) ) ) ) [ ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ( %x27 %x27 %x27 ) as py_string_single ) ) ]
+  p2_dqs_nonraw_region = *( &( !( ( %x22 ) / %x0A ) ) ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_escape_token ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_raw_escape_dq ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_pct_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_content_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_quote_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_percent_d ) ) ) [ ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ( %x22 ) as py_string_double ) ) / ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) as py_whitespace ) ]
+  p2_sqs_nonraw_region = *( &( !( ( %x27 ) / %x0A ) ) ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_escape_token ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_raw_escape_sq ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_pct_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_content_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_quote_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_percent_s ) ) ) [ ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ( %x27 ) as py_string_single ) ) / ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) as py_whitespace ) ]
+  p2_tdqs_nonraw_region = *( &( !( ( %x22 %x22 %x22 ) ) ) ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_escape_token ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_pct_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_content_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_quote_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_percent_d ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) as py_string_double ) ) ) ) [ ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ( %x22 %x22 %x22 ) as py_string_double ) ) ]
+  p2_tsqs_nonraw_region = *( &( !( ( %x27 %x27 %x27 ) ) ) ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_escape_token ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_pct_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_content_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_quote_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_str_percent_s ) / ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) %x0A ) as py_string_single ) ) ) ) [ ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ( %x27 %x27 %x27 ) as py_string_single ) ) ]
+  p2_raw_prefix = ( ( %i"ur" ) / ( %i"br" ) / ( %i"ru" ) / ( %i"rb" ) / "r" / "R" ) as py_string_affix
+  p2_nonraw_prefix_opt = ( "u" / "U" / "b" / "B" ) as py_string_affix
+  p2_open_raw_tdq = p2_raw_prefix p2_str_del_tdq p2_tdqs_raw_region
+  p2_open_raw_tsq = p2_raw_prefix p2_str_del_tsq p2_tsqs_raw_region
+  p2_open_raw_dq = p2_raw_prefix p2_str_del_dq p2_dqs_raw_region
+  p2_open_raw_sq = p2_raw_prefix p2_str_del_sq p2_sqs_raw_region
+  p2_open_nr_tdq_p = p2_nonraw_prefix_opt p2_str_del_tdq p2_tdqs_nonraw_region
+  p2_open_nr_tdq = p2_str_del_tdq p2_tdqs_nonraw_region
+  p2_open_nr_tsq_p = p2_nonraw_prefix_opt p2_str_del_tsq p2_tsqs_nonraw_region
+  p2_open_nr_tsq = p2_str_del_tsq p2_tsqs_nonraw_region
+  p2_open_nr_dq_p = p2_nonraw_prefix_opt p2_str_del_dq p2_dqs_nonraw_region
+  p2_open_nr_dq = p2_str_del_dq p2_dqs_nonraw_region
+  p2_open_nr_sq_p = p2_nonraw_prefix_opt p2_str_del_sq p2_sqs_nonraw_region
+  p2_open_nr_sq = p2_str_del_sq p2_sqs_nonraw_region
+  p2_num_float1 = ( ( ( 1*( %p{Nd} ) "." *( %p{Nd} ) ) / ( *( %p{Nd} ) "." 1*( %p{Nd} ) ) ) [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ) ] [ "j" ] ) as py_number_float
+  p2_num_float2 = ( 1*( %p{Nd} ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) [ "j" ] ) as py_number_float
+  p2_num_oct = ( "0" 1*( %x30-37 ) [ "j" ] ) as py_number_oct
+  p2_num_bin = ( "0" ( "b" / "B" ) 1*( "0" / "1" ) ) as py_number_bin
+  p2_num_hex = ( "0" ( "x" / "X" ) 1*( p2_hex ) ) as py_number_hex
+  p2_num_long = ( 1*( %p{Nd} ) "L" ) as py_number_long
+  p2_num_int = ( 1*( %p{Nd} ) [ "j" ] ) as py_number_integer
+  p2_error_token = ( ( ( !( state p2_stop1 ) !( state p2_stop2 ) ) ANY ) as py_error )
+  p2_def_rule =  ( "def" ) as py_keyword p2_kw_gap_token p2_funcname_region
+  p2_class_rule =  ( "class" ) as py_keyword p2_kw_gap_token p2_classname_region
+  p2_from_rule =  ( "from" ) as py_keyword_namespace p2_kw_gap_token p2_fromimport_region
+  p2_import_rule =  ( "import" ) as py_keyword_namespace p2_kw_gap_token p2_import_region
+  p2_root_item = ( p2_newline_token / p2_docstring_d / p2_docstring_s / p2_spacing_token / p2_comment_token / p2_punct_token / p2_backslash_nl_token / p2_backslash_token / p2_operator_word_token / p2_operator_token / p2_keyword_token / p2_def_rule / p2_class_rule / p2_from_rule / p2_import_rule / p2_num_float1 / p2_num_float2 / p2_num_oct / p2_num_bin / p2_num_hex / p2_num_long / p2_num_int / p2_operator_token / p2_punct_token / p2_operator_word_token / p2_keyword_token / p2_builtin_token / p2_pseudo_token / p2_exception_token / p2_magicfunc_token / p2_magicvar_token / p2_backtick_token / p2_open_raw_tdq / p2_open_raw_tsq / p2_open_raw_dq / p2_open_raw_sq / p2_open_nr_tdq_p / p2_open_nr_tdq / p2_open_nr_tsq_p / p2_open_nr_tsq / p2_open_nr_dq_p / p2_open_nr_dq / p2_open_nr_sq_p / p2_open_nr_sq / p2_name_token / p2_decorator_token / p2_error_token )
+  p2_root_item_start = ( p2_newline_token / p2_docstring_d_start / p2_docstring_s_start / p2_spacing_token / p2_hashbang_token / p2_comment_token / p2_punct_token / p2_backslash_nl_token / p2_backslash_token / p2_operator_word_token / p2_operator_token / p2_keyword_token / p2_def_rule / p2_class_rule / p2_from_rule / p2_import_rule / p2_num_float1 / p2_num_float2 / p2_num_oct / p2_num_bin / p2_num_hex / p2_num_long / p2_num_int / p2_operator_token / p2_punct_token / p2_operator_word_token / p2_keyword_token / p2_builtin_token / p2_pseudo_token / p2_exception_token / p2_magicfunc_token / p2_magicvar_token / p2_backtick_token / p2_open_raw_tdq / p2_open_raw_tsq / p2_open_raw_dq / p2_open_raw_sq / p2_open_nr_tdq_p / p2_open_nr_tdq / p2_open_nr_tsq_p / p2_open_nr_tsq / p2_open_nr_dq_p / p2_open_nr_dq / p2_open_nr_sq_p / p2_open_nr_sq / p2_name_token / p2_decorator_token / p2_error_token )
+  p2_chunk = [ ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_root_item_start ] *( ( !( state p2_stop1 ) !( state p2_stop2 ) ) p2_root_item )
+
+  entry main: py2tb_document
+  test main {
+    accept "Traceback (most recent call last):\n  File \"a.py\", line 3, in <module>\n    x = 1\n    ^\nZeroDivisionError: division by zero\n"
+    accept "  File \"x.py\", line 12\n    pass\n"
+    accept "hello\nmore\n"
+    accept ""
+  }
+}

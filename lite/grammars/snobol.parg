@@ -1,0 +1,94 @@
+# Snobol4 grammar for Semalume.
+# Port of Pygments 2.20.0 SnobolLexer (pygments/lexers/snobol.py).
+#
+# Lexer states are recursive regions: root -> statement -> goto/heredoc.
+# Regex backtracking behaviours are modelled explicitly:
+#   * \s*\n matches the whitespace run through its last newline (split off
+#     the trailing non-newline whitespace);
+#   * [0-9]+(?=[^.EeDd]) backtracks one digit when its lookahead fails;
+#   * the Python \b / [^\w.] guard (Unicode-aware) is a ctx state slot.
+
+grammar Snobol version "1.0.0" edition 2 {
+  state ctx: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_nn = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  wd = ( word / "$" )
+  ws_nl = ( 1*( *( ws_nn ) %x0A ) )
+
+  # ---- root state ----
+  sn_comment_star = ( "*" *( !( %x0A ) ANY ) %x0A ) as sn_comment_star
+  sn_punct_lead = ( ( "+" / "." ) " " ) as sn_punct_lead set ctx = "N"
+  sn_comment_dash = ( "-" *( !( %x0A ) ANY ) %x0A ) as sn_comment_dash
+  sn_end_label = ( "END" ws_nl ) as sn_end_label
+
+  # [A-Za-z$][\w$]* -> Name.Label; split by final character class so ctx
+  # reflects whether the last character is a word char (B) or $ (N).
+  sn_label_first = ( %x41-5A / %x61-7A / "$" )
+  sn_label_letter = ( %x41-5A / %x61-7A )
+  sn_label_rest_almost = *( wd &( wd ) )
+  sn_label_b = ( ( sn_label_letter !( wd ) ) / ( sn_label_first sn_label_rest_almost word ) ) as sn_label_b set ctx = "B"
+  sn_label_n = ( ( "$" !( wd ) ) / ( sn_label_first sn_label_rest_almost "$" ) ) as sn_label_n set ctx = "N"
+
+  sn_root_ws = ( 1*( ws ) ) as sn_root_ws set ctx = "N"
+  sn_root_error = ( ANY ) as sn_root_error
+
+  # ---- heredoc state: everything after the END line ----
+  sn_heredoc_line = ( *( !( %x0A ) ANY ) %x0A ) as sn_heredoc_line
+  sn_heredoc_error = ( ANY ) as sn_heredoc_error
+  sn_heredoc_region = *( sn_heredoc_line / sn_heredoc_error )
+
+  # ---- goto state ----
+  sn_colon = ( ":" ) as sn_colon
+  sn_goto_pop = ( ws_nl ) as sn_goto_pop
+  sn_goto_ws = ( 1*( ws ) ) as sn_goto_ws
+  sn_goto_fs = ( "F" / "S" ) as sn_goto_fs
+  sn_goto_lparen = ( "(" ) as sn_goto_lparen
+  sn_goto_label = ( ( %x41-5A / %x61-7A ) *( word / "." ) ) as sn_goto_label
+  sn_goto_rparen = ( ")" ) as sn_goto_rparen
+  sn_goto_paren = sn_goto_lparen sn_goto_label sn_goto_rparen
+  sn_goto_error = ( ANY ) as sn_goto_error
+  sn_goto_item = sn_goto_ws / sn_goto_fs / sn_goto_paren / sn_goto_error
+  sn_goto_region = sn_colon *( !( sn_goto_pop ) sn_goto_item ) [ sn_goto_pop ]
+
+  # ---- statement state ----
+  sn_stmt_pop = ( ws_nl ) as sn_stmt_pop
+  sn_stmt_ws = ( 1*( ws ) ) as sn_stmt_ws set ctx = "N"
+  sn_b_gap = ( word / "." )
+  sn_builtin_core = ( ( "LT" &( !( sn_b_gap ) ANY ) ) / ( "LE" &( !( sn_b_gap ) ANY ) ) / ( "EQ" &( !( sn_b_gap ) ANY ) ) / ( "NE" &( !( sn_b_gap ) ANY ) ) / ( "GE" &( !( sn_b_gap ) ANY ) ) / ( "GT" &( !( sn_b_gap ) ANY ) ) / ( "INTEGER" &( !( sn_b_gap ) ANY ) ) / ( "IDENT" &( !( sn_b_gap ) ANY ) ) / ( "DIFFER" &( !( sn_b_gap ) ANY ) ) / ( "LGT" &( !( sn_b_gap ) ANY ) ) / ( "SIZE" &( !( sn_b_gap ) ANY ) ) / ( "REPLACE" &( !( sn_b_gap ) ANY ) ) / ( "TRIM" &( !( sn_b_gap ) ANY ) ) / ( "DUPL" &( !( sn_b_gap ) ANY ) ) / ( "REMDR" &( !( sn_b_gap ) ANY ) ) / ( "DATE" &( !( sn_b_gap ) ANY ) ) / ( "TIME" &( !( sn_b_gap ) ANY ) ) / ( "EVAL" &( !( sn_b_gap ) ANY ) ) / ( "APPLY" &( !( sn_b_gap ) ANY ) ) / ( "OPSYN" &( !( sn_b_gap ) ANY ) ) / ( "LOAD" &( !( sn_b_gap ) ANY ) ) / ( "UNLOAD" &( !( sn_b_gap ) ANY ) ) / ( "LEN" &( !( sn_b_gap ) ANY ) ) / ( "SPAN" &( !( sn_b_gap ) ANY ) ) / ( "BREAK" &( !( sn_b_gap ) ANY ) ) / ( "ANY" &( !( sn_b_gap ) ANY ) ) / ( "NOTANY" &( !( sn_b_gap ) ANY ) ) / ( "TAB" &( !( sn_b_gap ) ANY ) ) / ( "RTAB" &( !( sn_b_gap ) ANY ) ) / ( "REM" &( !( sn_b_gap ) ANY ) ) / ( "POS" &( !( sn_b_gap ) ANY ) ) / ( "RPOS" &( !( sn_b_gap ) ANY ) ) / ( "FAIL" &( !( sn_b_gap ) ANY ) ) / ( "FENCE" &( !( sn_b_gap ) ANY ) ) / ( "ABORT" &( !( sn_b_gap ) ANY ) ) / ( "ARB" &( !( sn_b_gap ) ANY ) ) / ( "ARBNO" &( !( sn_b_gap ) ANY ) ) / ( "BAL" &( !( sn_b_gap ) ANY ) ) / ( "SUCCEED" &( !( sn_b_gap ) ANY ) ) / ( "INPUT" &( !( sn_b_gap ) ANY ) ) / ( "OUTPUT" &( !( sn_b_gap ) ANY ) ) / ( "TERMINAL" &( !( sn_b_gap ) ANY ) ) )
+  sn_stmt_builtin = ( sn_builtin_core ) as sn_stmt_builtin set ctx = "B"
+  sn_stmt_name = ( ( %x41-5A / %x61-7A ) *( word / "." ) ) as sn_stmt_name set ctx = "B"
+  sn_stmt_op_dot = ( "." ) as sn_stmt_op_dot set ctx = "B"
+  sn_stmt_op_other = ( "**" / "?" / "$" / "!" / "%" / "*" / "/" / "#" / "+" / "-" / "@" / "|" / "&" / "\\" / "=" ) as sn_stmt_op_other set ctx = "N"
+  sn_stmt_string_double = ( %x22 *( !( %x22 ) ANY ) %x22 ) as sn_stmt_string_double set ctx = "N"
+  sn_stmt_string_single = ( %x27 *( !( %x27 ) ANY ) %x27 ) as sn_stmt_string_single set ctx = "N"
+  sn_stmt_int_excl = ( "." / "E" / "e" / "D" / "d" )
+  sn_stmt_int_a = ( 1*( digit ) &( !( sn_stmt_int_excl ) ANY ) )
+  sn_stmt_int_b = ( 1*( digit &( digit ) ) &( digit &( ( "." / "E" / "e" / "D" / "d" ) / !( ANY ) ) ) )
+  sn_stmt_int = ( sn_stmt_int_a / sn_stmt_int_b ) as sn_stmt_int set ctx = "B"
+  sn_stmt_float = ( 1*( digit ) [ "." *( digit ) ] [ ( "E" / "e" / "D" / "d" ) [ "+" / "-" ] 1*( digit ) ] ) as sn_stmt_float set ctx = "B"
+  sn_stmt_punct = ( "(" / ")" / "<" / ">" / "," / ";" ) as sn_stmt_punct set ctx = "N"
+  sn_stmt_error_b = ( ( word / "." ) ) as sn_stmt_error_b set ctx = "B"
+  sn_stmt_error_n = ( !( word / "." ) ANY ) as sn_stmt_error_n set ctx = "N"
+
+  sn_stmt_item_n = ( sn_stmt_ws / sn_stmt_builtin / sn_stmt_name / sn_stmt_op_dot / sn_stmt_op_other / sn_stmt_string_double / sn_stmt_string_single / sn_stmt_int / sn_stmt_float / sn_stmt_punct / sn_stmt_error_b / sn_stmt_error_n )
+  sn_stmt_item_b = ( sn_stmt_ws / sn_stmt_name / sn_stmt_op_dot / sn_stmt_op_other / sn_stmt_string_double / sn_stmt_string_single / sn_stmt_int / sn_stmt_float / sn_stmt_punct / sn_stmt_error_b / sn_stmt_error_n )
+  sn_stmt_dispatch = switch ctx { "B" -> sn_stmt_item_b _ -> sn_stmt_item_n }
+  sn_stmt_step = !( sn_stmt_pop / sn_colon ) sn_stmt_dispatch
+  sn_stmt_end = [ sn_goto_region / sn_stmt_pop ]
+  sn_statement_region = *( sn_stmt_step ) sn_stmt_end
+
+  # ---- root state transitions ----
+  sn_root_item = sn_comment_star / ( sn_punct_lead sn_statement_region ) / sn_comment_dash / ( sn_end_label sn_heredoc_region ) / ( sn_label_b sn_statement_region ) / ( sn_label_n sn_statement_region ) / ( sn_root_ws sn_statement_region ) / sn_root_error
+  document = ( set ctx = "N" ) *( sn_root_item )
+
+  entry main: document
+  test main {
+    accept "* comment\nLABEL X = 'abc' :S(ok) F(end)\nok\n"
+    accept "+ X = 1 + 2\nEND\nanything goes here\n"
+    accept "  SIZE(INPUT) 42.5\n"
+    accept ". X = 12.5\n"
+    accept ""
+  }
+}

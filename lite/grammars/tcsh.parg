@@ -1,0 +1,88 @@
+# Tcsh shell grammar for Semalume.
+# Port of Pygments 2.20.0 TcshLexer (pygments/lexers/shell.py).
+# The Pygments state machine (root: basic, interp, data; paren; curly;
+# backticks) is modeled as recursive regions with ordered captures.
+
+grammar Tcsh version "1.0.0" edition 2 {
+  state tcsh_hd_delim: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  # ---- basic: keywords and builtins (trailing whitespace joins the token
+  # when followed by a word character, matching Pygments' \s*\b) ----
+  kw_alt = ( "continue" / "breaksw" / "default" / "foreach" / "switch" / "break" / "endif" / "endsw" / "while" / "case" / "else" / "goto" / "then" / "end" / "if" )
+  kw_ws = ( 1*( ws ) &( word ) )
+  keyword_tok = ( ( kw_alt kw_ws ) / ( kw_alt !( word ) ) ) as tcsh_keyword
+
+  builtin_alt = ( "uncomplete" / "builtins" / "complete" / "filetest" / "getspath" / "getxvers" / "hashstat" / "printenv" / "rootnode" / "setxvers" / "universe" / "unsetenv" / "watchlog" / "bindkey" / "history" / "migrate" / "setpath" / "suspend" / "unalias" / "unlimit" / "caller" / "echotc" / "logout" / "newgrp" / "notify" / "onintr" / "rehash" / "repeat" / "setenv" / "source" / "telltc" / "unhash" / "alias" / "alloc" / "chdir" / "inlib" / "limit" / "login" / "nohup" / "pushd" / "sched" / "settc" / "setty" / "shift" / "umask" / "unset" / "where" / "which" / "dirs" / "echo" / "eval" / "exec" / "exit" / "glob" / "jobs" / "kill" / "ls-F" / "nice" / "popd" / "stop" / "time" / "wait" / "warp" / "bye" / "hup" / "log" / "set" / "ver" / "bg" / "cd" / "fg" )
+  builtin_ws = ( 1*( ws ) &( word ) )
+  builtin_tok = ( ( builtin_alt builtin_ws ) / ( builtin_alt !( word ) ) ) as tcsh_builtin
+
+  comment_tok = ( "#" *( !( %x0A ) ANY ) ) as tcsh_comment
+  escape_tok = ( %x5C ANY ) as tcsh_escape
+
+  # Pygments assignment captures whitespace as Text, not Whitespace.
+  assign_name = ( 1*( word ) ) as tcsh_assign_name
+  assign_sp = ( 1*( ws ) ) as tcsh_assign_sp
+  assign_eq = ( "=" ) as tcsh_assign_eq
+  assign_construct = ( assign_name assign_sp assign_eq / assign_name assign_eq )
+
+  op_run = ( 1*( %x5B / %x5D / %x7B / %x7D / %x28 / %x29 / "=" ) ) as tcsh_operator
+
+  # Pygments: <<\s*('?)\\?(\w+)[\w\W]+?\2 — the delimiter word is held in a
+  # state slot for verbatim matching at the terminator.
+  hd_open = ( "<<" *( ws ) [ %x27 ] [ %x5C ] )
+  hd_set = ( set tcsh_hd_delim = ( 1*( word ) ) )
+  hd_close = state tcsh_hd_delim
+  heredoc_tok = ( ( hd_open hd_set 1*( !( hd_close ) ANY ) hd_close ) as tcsh_heredoc )
+
+  semi_tok = ( ";" ) as tcsh_semi
+
+  # ---- interp: $(...), ${...}, `...` ----
+  paren_open = ( "$(" ) as tcsh_paren_open
+  paren_close = ( ")" ) as tcsh_paren_close
+  paren_body = *( !( ")" ) ( paren_construct / root_item ) ) [ paren_close ]
+  paren_construct = paren_open paren_body
+
+  curly_open = ( "$" "{" [ "#" ] ) as tcsh_curly_open
+  curly_close = ( "}" ) as tcsh_curly_close
+  curly_colonminus = ( ":-" ) as tcsh_curly_colonminus
+  curly_var = ( 1*( word ) ) as tcsh_curly_var
+  curly_punct = ( 1*( !( "}" / ":" / %x22 / %x27 / %x60 / "$" ) ANY ) ) as tcsh_curly_punct
+  curly_colon = ( ":" ) as tcsh_curly_colon
+  curly_body = *( !( "}" ) ( curly_colonminus / curly_var / curly_punct / curly_colon / root_item ) ) [ curly_close ]
+  curly_construct = curly_open curly_body
+
+  backtick_open = ( %x60 ) as tcsh_backtick_open
+  backtick_close = ( %x60 ) as tcsh_backtick_close
+  backtick_body = *( !( %x60 ) ( backtick_construct / root_item ) ) [ backtick_close ]
+  backtick_construct = backtick_open backtick_body
+
+  # ---- data: strings, whitespace, text, variables ----
+  dq_escape = ( %x5C ANY )
+  dq_text = ( !( %x22 / %x5C ) ANY )
+  dq_construct = ( ( %x22 *( dq_escape / dq_text ) %x22 ) as tcsh_dq )
+
+  sq_escape = ( %x5C ANY )
+  sq_text = ( !( %x27 / %x5C ) ANY )
+  sq_construct = ( ( %x27 *( sq_escape / sq_text ) %x27 ) as tcsh_sq )
+
+  ws_text = ( 1*( ws ) ) as tcsh_ws_text
+  plain_text = ( 1*( !( "=" / ws / %x5B / %x5D / %x7B / %x7D / %x28 / %x29 / "$" / %x22 / %x27 / %x60 / %x5C / ";" / "#" ) ANY ) ) as tcsh_text
+  var_tok = ( "$" [ "#" ] ( 1*( word ) / !( %x0A ) ANY ) ) as tcsh_var
+
+  error_char = ( ANY ) as tcsh_error
+
+  # ---- ordered root (Pygments root = basic, interp, data) ----
+  root_item = keyword_tok / builtin_tok / comment_tok / escape_tok / assign_construct / op_run / heredoc_tok / semi_tok / paren_construct / curly_construct / backtick_construct / dq_construct / sq_construct / ws_text / plain_text / var_tok / error_char
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "#!/bin/tcsh\nset x = 1\necho $x\n"
+    accept "if ( $x ) then\n  echo ok\nendif\n"
+    accept "echo \"hi $x\" `date`\n"
+    accept "echo ${argv} ${#argv}\n"
+    accept ""
+  }
+}

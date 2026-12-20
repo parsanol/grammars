@@ -1,0 +1,46 @@
+# MOOCode grammar for Semalume.
+# Port of Pygments 2.20.0 MOOCodeLexer (pygments/lexers/scripting.py).
+
+grammar Moocode version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  word_behind = ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" )
+
+  mo_number_zero = ( "0" ) as mo_number_zero
+  mo_number_full = ( %x31-39 *( %x30-39 / "_" ) ) as mo_number_full
+
+  mo_str_item = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) )
+  mo_string = ( %x22 *( mo_str_item ) %x22 ) as mo_string
+
+  mo_exception = ( "E_PERM" / "E_DIV" ) as mo_exception
+  mo_entity_hash = ( "#" 1*( "-" / %x30-39 ) ) as mo_entity_hash
+  mo_entity_var = ( "$" 1*( word ) ) as mo_entity_var
+
+  mo_kw_alt = ( ( "if" !( word ) ) / ( "else" !( word ) ) / ( "elseif" !( word ) ) / ( "endif" !( word ) ) / ( "for" !( word ) ) / ( "endfor" !( word ) ) / ( "fork" !( word ) ) / ( "endfork" !( word ) ) / ( "while" !( word ) ) / ( "endwhile" !( word ) ) / ( "break" !( word ) ) / ( "continue" !( word ) ) / ( "return" !( word ) ) / ( "try" !( word ) ) / ( "except" !( word ) ) / ( "endtry" !( word ) ) / ( "finally" !( word ) ) / ( "in" !( word ) ) )
+  mo_keyword = ( word_behind ( mo_kw_alt ) ) as mo_keyword
+
+  mo_builtin_alt = ( "random" / "length" )
+  mo_builtin = ( mo_builtin_alt ) as mo_builtin
+  mo_instance_alt = ( "player" / "caller" / "this" / "args" )
+  mo_instance = ( mo_instance_alt ) as mo_instance
+
+  mo_ws_text = ( 1*( ws ) ) as mo_ws_text
+  mo_operator = ( 1*( "!" / ";" / "=" / "," / "{" / "}" / "&" / "|" / ":" / "." / "[" / "]" / "@" / "(" / ")" / "<" / ">" / "?" ) ) as mo_operator
+
+  mo_func_name = ( 1*( word ) ) as mo_func_name
+  mo_func_op = ( "(" ) as mo_func_op
+  mo_call = mo_func_name mo_func_op
+
+  mo_variable = ( 1*( word ) ) as mo_variable
+  mo_error = ( ANY ) as mo_error
+
+  root_item = mo_number_zero / mo_number_full / mo_string / mo_exception / mo_entity_hash / mo_entity_var / mo_keyword / mo_builtin / mo_instance / mo_ws_text / mo_operator / mo_call / mo_variable / mo_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "if (player == #12) return random(10); endif\n"
+    accept "x = \"str\"; $var = E_PERM;\n"
+    accept ""
+  }
+}

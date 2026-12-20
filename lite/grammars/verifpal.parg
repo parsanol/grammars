@@ -1,0 +1,115 @@
+# Verifpal grammar for Semalume.
+# Port of Pygments 2.20.0 VerifpalLexer (pygments/lexers/verifpal.py).
+
+grammar Verifpal version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  eol = ( &( %x0A ) / !( ANY ) )
+  non_nl = ( !( %x0A ) ANY )
+
+  # Root: //.*$ -> Comment.Single
+  vp_comment = ( "//" *( non_nl ) ) as vp_comment
+
+  # (principal)( +)(\w+)( *)(\[)(.*)$
+  vp_principal_kw = ( "principal" ) as vp_principal_kw
+  vp_principal_ws1 = ( 1*( " " ) ) as vp_principal_ws1
+  vp_principal_name = ( 1*( word ) ) as vp_principal_name
+  vp_principal_ws2 = ( *( " " ) ) as vp_principal_ws2
+  vp_principal_open = ( "[" ) as vp_principal_open
+  vp_principal_rest = ( *( non_nl ) ) as vp_principal_rest
+  vp_principal = vp_principal_kw vp_principal_ws1 vp_principal_name vp_principal_ws2 vp_principal_open vp_principal_rest eol
+
+  # (attacker)( *)(\[)( *)(passive|active)( *)(\])( *)$
+  vp_attacker_kw = ( "attacker" ) as vp_attacker_kw
+  vp_attacker_ws1 = ( *( " " ) ) as vp_attacker_ws1
+  vp_attacker_open = ( "[" ) as vp_attacker_open
+  vp_attacker_ws2 = ( *( " " ) ) as vp_attacker_ws2
+  vp_attacker_mode = ( "passive" / "active" ) as vp_attacker_mode
+  vp_attacker_ws3 = ( *( " " ) ) as vp_attacker_ws3
+  vp_attacker_close = ( "]" ) as vp_attacker_close
+  vp_attacker_ws4 = ( *( " " ) ) as vp_attacker_ws4
+  vp_attacker = vp_attacker_kw vp_attacker_ws1 vp_attacker_open vp_attacker_ws2 vp_attacker_mode vp_attacker_ws3 vp_attacker_close vp_attacker_ws4 eol
+
+  # (knows)( +)(private|public)( +) -> shared
+  vp_knows_kw = ( "knows" ) as vp_knows_kw
+  vp_knows_ws1 = ( 1*( " " ) ) as vp_knows_ws1
+  vp_knows_const = ( "private" / "public" ) as vp_knows_const
+  vp_knows_ws2 = ( 1*( " " ) ) as vp_knows_ws2
+  vp_knows = vp_knows_kw vp_knows_ws1 vp_knows_const vp_knows_ws2 vp_shared_region
+
+  # (queries)( +)(\[) -> queries
+  vp_queries_kw = ( "queries" ) as vp_queries_kw
+  vp_queries_ws1 = ( 1*( " " ) ) as vp_queries_ws1
+  vp_queries_open = ( "[" ) as vp_queries_open
+  vp_queries = vp_queries_kw vp_queries_ws1 vp_queries_open vp_queries_state
+
+  # (\w+)( +)(->|→)( *)(\w+)( *)(\:) -> shared
+  vp_arrow_left = ( 1*( word ) ) as vp_arrow_left
+  vp_arrow_ws1 = ( 1*( " " ) ) as vp_arrow_ws1
+  vp_arrow_op = ( "->" / "→" ) as vp_arrow_op
+  vp_arrow_ws2 = ( *( " " ) ) as vp_arrow_ws2
+  vp_arrow_right = ( 1*( word ) ) as vp_arrow_right
+  vp_arrow_ws3 = ( *( " " ) ) as vp_arrow_ws3
+  vp_arrow_colon = ( ":" ) as vp_arrow_colon
+  vp_arrow = vp_arrow_left vp_arrow_ws1 vp_arrow_op vp_arrow_ws2 vp_arrow_right vp_arrow_ws3 vp_arrow_colon vp_shared_region
+
+  # words(('generates', 'leaks'), suffix=r'\b') -> shared
+  vp_kw_genleak = ( ( "generates" / "leaks" ) !( word ) ) as vp_kw_genleak
+  vp_genleak = vp_kw_genleak vp_shared_region
+
+  # words(('phase', 'precondition'), suffix=r'\b')
+  vp_kw_phase = ( ( "phase" / "precondition" ) !( word ) ) as vp_kw_phase
+
+  # [\[\(\)\]\?:=→^,]
+  vp_punct = ( "[" / "(" / ")" / "]" / "?" / ":" / "=" / "→" / "^" / "," ) as vp_punct
+
+  # ->
+  vp_arrow_punct = ( "->" ) as vp_arrow_punct
+
+  # words(('password',), suffix=r'\b')
+  vp_password = ( "password" !( word ) ) as vp_password
+
+  # Builtin functions, suffix \b.
+  vp_builtin = ( ( "AEAD_DEC" !( word ) ) / ( "AEAD_ENC" !( word ) ) / ( "ASSERT" !( word ) ) / ( "BLIND" !( word ) ) / ( "CONCAT" !( word ) ) / ( "DEC" !( word ) ) / ( "ENC" !( word ) ) / ( "G" !( word ) ) / ( "HASH" !( word ) ) / ( "HKDF" !( word ) ) / ( "MAC" !( word ) ) / ( "PKE_DEC" !( word ) ) / ( "PKE_ENC" !( word ) ) / ( "PW_HASH" !( word ) ) / ( "RINGSIGN" !( word ) ) / ( "RINGSIGNVERIF" !( word ) ) / ( "SHAMIR_JOIN" !( word ) ) / ( "SHAMIR_SPLIT" !( word ) ) / ( "SIGN" !( word ) ) / ( "SIGNVERIF" !( word ) ) / ( "SPLIT" !( word ) ) / ( "UNBLIND" !( word ) ) / ( "_" !( word ) ) / ( "nil" !( word ) ) ) as vp_builtin
+
+  # \s+ -> Whitespace
+  vp_ws = ( 1*( ws ) ) as vp_ws
+
+  # \w+ -> Name.Variable
+  vp_var = ( 1*( word ) ) as vp_var
+
+  # RegexLexer fallback: Error per non-newline char.
+  vp_error = ( ANY ) as vp_error
+
+  # shared state:
+  #   [\^\[\],] -> Punctuation
+  #   ' +' -> Whitespace
+  #   \w+ -> Name.Variable
+  #   default('#pop')
+  vp_shared_punct = ( "[" / "]" / "^" / "," ) as vp_shared_punct
+  vp_shared_ws = ( 1*( " " ) ) as vp_shared_ws
+  vp_shared_word = ( 1*( word ) ) as vp_shared_word
+  vp_shared_item = vp_shared_punct / vp_shared_ws / vp_shared_word
+  vp_shared_region = *( vp_shared_item )
+
+  # queries state:
+  #   \s+ -> Name.Variable
+  #   query words with suffix '( )' -> Keyword.Pseudo, Whitespace, then shared
+  #   default('#pop')
+  vp_queries_ws = ( 1*( ws ) ) as vp_queries_ws
+  vp_query_kw = ( "confidentiality?" / "authentication?" / "freshness?" / "unlinkability?" / "equivalence?" ) as vp_query_kw
+  vp_query_kw_ws = ( " " ) as vp_query_kw_ws
+  vp_query_kw_rule = vp_query_kw vp_query_kw_ws vp_shared_region
+  vp_queries_item = vp_queries_ws / vp_query_kw_rule
+  vp_queries_state = *( vp_queries_item )
+
+  root_item = vp_comment / vp_principal / vp_attacker / vp_knows / vp_queries / vp_arrow / vp_genleak / vp_kw_phase / vp_punct / vp_arrow_punct / vp_password / vp_builtin / vp_ws / vp_var / vp_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "principal Alice [\nknows private key\nqueries [confidentiality? authentication?]\n"
+    accept "a -> b:\n"
+    accept ""
+  }
+}

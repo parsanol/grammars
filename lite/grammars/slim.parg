@@ -1,0 +1,331 @@
+# Slim template language grammar for Semalume.
+# Port of Rouge::Lexers::Slim (Rouge 5.1.0).
+# The RegexLexer state stack is modelled as a flat mode machine with PARG
+# state slots: `mode` selects the current state rules, `block_mode` and
+# `last_indent` model the Indentation mixin's block state, and `retmode`
+# records the state to return to when an interpolation closes. Embedded Ruby,
+# HTML tags, and the ruby/javascript filters are modelled by inline subsets
+# (see manifest provenance.deviations for the documented gaps).
+grammar Slim version "1.0.0" edition 2 {
+  state block_mode: string
+  state last_indent: string
+  state mode: string
+  state retmode: string
+  # ---- character classes ----
+  ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_no_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  space_tab = ( %x20 / %x09 )
+  digit = ( %x30-39 )
+  hexdigit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_char = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C / %x200D )
+  wordc = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  h_ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ruby_char = ( wordc / "!" / "?" / "@" / "$" )
+  dot_unit = ( "\\" %x0A / !( %x0A ) ANY )
+  non_nl_char = ( !( %x0A ) ANY )
+
+  glue ws ws_no_nl space_tab digit hexdigit word_char wordc h_ascii_word ruby_char dot_unit non_nl_char
+
+  error_tok = ( ANY ) as error_tok
+
+  # ---- shared Slim tokens ----
+  css_class_rule = ( ( "." *( wordc / "-" ) ) as class_tok ) set mode = "tag"
+  css_id_rule = ( ( "#" ( %x41-5A / %x61-7A ) *( wordc / ":" / "-" ) ) as function_tok ) set mode = "tag"
+  content_comment_rule = ( ( "/" *( dot_unit ) ) as comment_tok ) set mode = "indented_block"
+  content_doctype_rule = ( ( "doctype" ) as ns_tok ( ( 1*( ws ) ) as doctype_ws_tok ) [ ( ( 1*( non_nl_char ) ) as doctype_rest_tok ) ] ) set mode = "root"
+  filter_header_ruby = ( ( "ruby" ":" 1*( *( ws_no_nl ) %x0A ) ) as filter_header_tok ) set block_mode = "filter_ruby" set mode = "root"
+  filter_header_js = ( ( "javascript" ":" 1*( *( ws_no_nl ) %x0A ) ) as filter_header_tok ) set block_mode = "filter_js" set mode = "root"
+  filter_header_other = ( ( *( wordc ) ":" 1*( *( ws_no_nl ) %x0A ) ) as filter_header_tok ) set block_mode = "filter_other" set mode = "root"
+  content_plain_rule = ( ( ( "|" / "'" ) &( ws ) ) as punct_tok ) set block_mode = "plain" set mode = "plain_block"
+  content_rubyline_rule = ( ( "-" / "==" / "=" ) as punct_tok ) set mode = "ruby_line"
+
+  dyn_paren_rule = ( ( "*" ) as dyn_paren_star_tok ) 1*( &( ruby_char ) ruby_token ) ( "(" ) as dyn_paren_lparen_tok *( !( ")" / %x0A ) ruby_token ) ( ")" ) as dyn_paren_rparen_tok set mode = "tag"
+  dyn_word_rule = ( ( "*" ) as dyn_word_star_tok ) 1*( &( ruby_char ) ruby_token ) set mode = "tag"
+
+  entity_rule = ( "&" *( !( ws ) !( ";" ) ANY ) ";" ) as entity_tok
+
+  # ---- inline HTML subset (Rouge::Lexers::HTML) ----
+  h_name_start = ( %p{L} / ":" / "_" / "-" )
+  h_name_rest = ( word_char / ":" / "." / %x00B7 / "-" )
+  h_name = ( h_name_start *( h_name_rest ) )
+  h_attr_name_start = ( %p{L} / ":" / "_" / "[" / "]" / "(" / ")" / "*" / "." / "-" )
+  h_attr_name_rest = ( word_char / ":" / "." / %x00B7 / "[" / "]" / "(" / ")" / "*" / "-" )
+  h_attr_name = ( h_attr_name_start *( h_attr_name_rest ) )
+  html_close_tag_rule = ( ( "</" h_name ">" ) as html_tag_tok )
+  html_tag_start_tok = ( ( "<" *( ws ) h_name ) as html_tag_start_tok )
+  html_text_tok_rule = ( ( 1*( ws ) ) as html_text_tok )
+  html_attr_eq_tok = ( ( h_attr_name *( ws ) "=" *( ws ) ) as html_attr_tok )
+  html_attr_dq_tok = ( ( %x22 *( !( %x22 ) ANY ) %x22 ) as html_attr_value_tok )
+  html_attr_sq_tok = ( ( %x27 *( !( %x27 ) ANY ) %x27 ) as html_attr_value_tok )
+  html_attr_unquoted_tok = ( ( 1*( !( ws / ">" ) ANY ) ) as html_attr_value_tok )
+  html_attr_with_value_rule = ( html_attr_eq_tok ( html_attr_dq_tok / html_attr_sq_tok / html_attr_unquoted_tok ) )
+  html_attr_bare_tok = ( ( h_attr_name ) as html_attr_bare_tok )
+  html_tag_end_tok = ( ( [ "/" ] *( ws ) ">" ) as html_tag_end_tok )
+  html_open_tag_rule = html_tag_start_tok *( html_text_tok_rule / html_attr_with_value_rule / html_attr_bare_tok ) html_tag_end_tok
+  html_inline_tag = ( html_close_tag_rule / html_open_tag_rule )
+
+  # ---- content state ----
+  content_html_rule = ( html_inline_tag ) set mode = "root"
+  content_tag_rule = ( ( 1*( wordc ) ) as tag_tok ) set mode = "tag"
+  content_error_rule = ( ( ANY ) as content_error_tok ) set mode = "content"
+  content_choice = ( css_class_rule / css_id_rule / content_comment_rule / content_doctype_rule / filter_header_ruby / filter_header_js / filter_header_other / content_plain_rule / content_rubyline_rule / dyn_paren_rule / dyn_word_rule / content_html_rule / content_tag_rule / content_error_rule )
+  step_content = ( content_choice ) as step_content
+
+  # ---- tag state ----
+  tag_newline_reset = ( ( !< "\\" %x0A ) as tag_nl_tok ) set mode = "root"
+  tag_interp_open = ( ( "#{" ) as interp_open_tok ) set retmode = "tag" set mode = "ruby_interp"
+  tag_angle_rule = ( "<" / ">" ) as punct_tok
+  tag_ws_rule = ( ( 1*( ws_no_nl ) ) as whitespace_tok )
+  tag_splat_word_rule = ( ( "*" ) as tag_splat_star_tok ) 1*( &( ruby_char ) ruby_token )
+  tag_splat_brace_rule = ( ( "*" ) as tag_brace_star_tok ) ( "{" ) as ruby_lbrace_tok 1*( !( "}" / %x0A ) ruby_token ) ( "}" ) as ruby_rbrace_tok
+  tag_attr_rule = ( ( ( 1*( wordc / "-" ) ) as attr_name_tok ) [ ( ( 1*( ws ) ) as attr_ws_tok ) ] ( ( "=" ) as attr_eq_tok ) ) set mode = "html_attr"
+  tag_ruby_value_rule = ( ( "=" ) as tag_eq_tok ) 1*( ruby_token )
+  tag_dot_text_rule = ( dot_unit ) as text_tok
+  step_tag = ( css_class_rule / css_id_rule / tag_newline_reset / tag_interp_open / tag_angle_rule / tag_ws_rule / tag_splat_word_rule / tag_splat_brace_rule / tag_attr_rule / tag_ruby_value_rule / entity_rule / tag_dot_text_rule / error_tok ) as step_tag
+
+  # ---- html_attr state ----
+  html_attr_sq_rule = ( ( *( ws ) %x27 *( !( %x27 ) dot_unit ) %x27 ) as attr_string_tok ) set mode = "tag"
+  html_attr_dq_rule = ( ( *( ws ) %x22 *( !( %x22 ) dot_unit ) %x22 ) as attr_string_tok ) set mode = "tag"
+  html_attr_paren_rule = ( 1*( &( ruby_char ) ruby_token ) ( "(" ) as attr_paren_open_tok *( !( ")" / %x0A ) ruby_token ) ( ")" ) as attr_paren_close_tok ) set mode = "tag"
+  html_attr_chars_rule = ( 1*( &( ruby_char ) ruby_token ) ) set mode = "tag"
+  html_attr_ws_rule = ( ( 1*( ws ) ) as whitespace_tok )
+  step_html_attr = ( html_attr_sq_rule / html_attr_dq_rule / html_attr_paren_rule / html_attr_chars_rule / html_attr_ws_rule / error_tok ) as step_html_attr
+
+  # ---- ruby_line state ----
+  ruby_line_newline_reset = ( ( !< "\\" %x0A ) as ruby_line_nl_tok ) set mode = "root"
+  ruby_line_cont_rule = ( ( ( "," / "\\" ) as ruby_cont_punct_tok ) ( ( 1*( *( ws_no_nl ) %x0A ) ) as ruby_cont_ws_tok ) )
+  ruby_line_pipe_escape = ( " " "|" *( space_tab ) %x0A ) as string_escape_tok
+  step_ruby_line = ( ruby_line_newline_reset / ruby_line_cont_rule / ruby_line_pipe_escape / ruby_token / error_tok ) as step_ruby_line
+
+  # ---- plain_block state ----
+  plain_interp_open = ( ( "#{" ) as plain_interp_open_tok ) set retmode = "plain_block" set mode = "ruby_interp"
+  plain_newline_reset = ( ( !< "\\" %x0A ) as plain_nl_tok ) set mode = "root"
+  plain_dot_rule = ( dot_unit ) as text_tok
+  step_plain_block = ( plain_interp_open / html_inline_tag / entity_rule / plain_dot_rule / plain_newline_reset / error_tok ) as step_plain_block
+
+  # ---- filter block states ----
+  filter_ruby_interp_open = ( ( "#{" ) as filter_ruby_interp_open_tok ) set retmode = "filter_ruby" set mode = "ruby_interp"
+  filter_ruby_newline_reset = ( ( !< "\\" %x0A ) as filter_ruby_nl_tok ) set mode = "root"
+  step_filter_ruby = ( filter_ruby_interp_open / filter_ruby_newline_reset / ruby_token / error_tok ) as step_filter_ruby
+
+  filter_js_interp_open = ( ( "#{" ) as filter_js_interp_open_tok ) set retmode = "filter_js" set mode = "ruby_interp"
+  filter_js_newline_reset = ( ( !< "\\" %x0A ) as filter_js_nl_tok ) set mode = "root"
+  js_token_all = ( js_dq_string / js_sq_string / js_comment_line / js_comment_block / js_comment_html / js_ws / js_operator_multi / js_operator_single / js_punct / js_call_keyword_tok / js_call_function_tok / js_keyword_tok / js_decl_tok / js_reserved_tok / js_const_tok / js_builtin_tok / js_ident / js_float / js_hex / js_oct / js_bin / js_integer / js_error )
+  step_filter_js = ( filter_js_interp_open / filter_js_newline_reset / js_token_all / error_tok ) as step_filter_js
+
+  filter_other_interp_open = ( ( "#{" ) as filter_other_interp_open_tok ) set retmode = "filter_other" set mode = "ruby_interp"
+  filter_other_newline_reset = ( ( !< "\\" %x0A ) as filter_other_nl_tok ) set mode = "root"
+  filter_other_text_rule = ( ( 1*( !( %x0A / ( "#" &( "{" ) ) ) ANY ) ) as decorator_tok )
+  step_filter_other = ( filter_other_interp_open / filter_other_newline_reset / filter_other_text_rule / error_tok ) as step_filter_other
+
+  # ---- indented_block state ----
+  indented_newline_reset = ( ( !< "\\" %x0A ) as indented_nl_tok ) set mode = "root"
+  step_indented_block = ( indented_newline_reset / error_tok ) as step_indented_block
+
+  # ---- ruby_interp states ----
+  interp_close_tag = ( ( ( "}" ) as interp_close_tok ) set mode = "tag" ) as interp_close_tag
+  interp_close_plain = ( ( ( "}" ) as interp_close_tok ) set mode = "plain_block" ) as interp_close_plain
+  interp_close_fr = ( ( ( "}" ) as interp_close_tok ) set mode = "filter_ruby" ) as interp_close_fr
+  interp_close_fj = ( ( ( "}" ) as interp_close_tok ) set mode = "filter_js" ) as interp_close_fj
+  interp_close_fo = ( ( ( "}" ) as interp_close_tok ) set mode = "filter_other" ) as interp_close_fo
+  interp_close_switch = switch retmode { "tag" -> interp_close_tag "plain_block" -> interp_close_plain "filter_ruby" -> interp_close_fr "filter_js" -> interp_close_fj "filter_other" -> interp_close_fo _ -> interp_close_tag }
+  interp_newline_tok = ( %x0A ) as interp_nl_tok
+  interp_brace_group_rule = ( ( "{" ) as interp_lbrace_tok ) *( interp_brace_group_rule / interp_newline_tok / ruby_token_no_braces ) ( "}" ) as interp_rbrace_tok
+  step_ruby_interp = ( interp_close_switch / interp_brace_group_rule / interp_newline_tok / ruby_token_no_braces ) as step_ruby_interp
+
+  # ---- ruby token loop helpers ----
+  ruby_any_rule = ruby_token
+
+  # ---- root state and mode dispatch ----
+  root_blank_line = ( 1*( *( ws_no_nl ) %x0A ) ) as root_blank_tok
+  root_content_nz = ( ( set last_indent = ( ( 1*( ws_no_nl ) ) as indent_tok ) ) set block_mode = "" set mode = "content" )
+  root_content_z = ( ( &( !( ws_no_nl ) ) &( ANY ) ) set last_indent = "" set block_mode = "" content_choice )
+  root_plain_extends = ( &( state last_indent 1*( ws_no_nl ) ) ( ( 1*( ws_no_nl ) ) as indent_block_tok ) set mode = "plain_block" )
+  root_fr_extends = ( &( state last_indent 1*( ws_no_nl ) ) ( ( 1*( ws_no_nl ) ) as indent_block_tok ) set mode = "filter_ruby" )
+  root_fj_extends = ( &( state last_indent 1*( ws_no_nl ) ) ( ( 1*( ws_no_nl ) ) as indent_block_tok ) set mode = "filter_js" )
+  root_fo_extends = ( &( state last_indent 1*( ws_no_nl ) ) ( ( 1*( ws_no_nl ) ) as indent_block_tok ) set mode = "filter_other" )
+  root_plain_branch = ( root_plain_extends / root_content_nz / root_content_z ) as root_plain_branch
+  root_fr_branch = ( root_fr_extends / root_content_nz / root_content_z ) as root_fr_branch
+  root_fj_branch = ( root_fj_extends / root_content_nz / root_content_z ) as root_fj_branch
+  root_fo_branch = ( root_fo_extends / root_content_nz / root_content_z ) as root_fo_branch
+  root_default_branch = ( root_content_nz / root_content_z ) as root_default_branch
+  root_indent_dispatch = switch block_mode { "plain" -> root_plain_branch "filter_ruby" -> root_fr_branch "filter_js" -> root_fj_branch "filter_other" -> root_fo_branch _ -> root_default_branch }
+  step_root = ( root_blank_line / root_indent_dispatch ) as step_root
+
+  # ---- Ruby inline subset ----
+  # ---- Ruby inline subset ----
+  ruby_ws_tok = ( 1*( %x20 / %x09 / %x0D ) ) as ruby_ws_tok
+  ruby_comment_tok = ( "#" *( !( %x0A ) ANY ) ) as ruby_comment_tok
+  ruby_comment_rl_tok = ( "#" *( ( !( %x0A / space_tab ) ANY ) / ( space_tab &( *( space_tab ) !( %x0A ) &( ANY ) ) ) ) ) as ruby_comment_rl_tok
+  ruby_regex_tok = ( "/" *( ( "\\" ANY ) / !( "/" / %x0A / "#" ) ANY ) "/" *( "m" / "i" / "x" / "o" / "u" / "n" / "s" / "e" ) ) as ruby_regex_tok
+
+  ruby_letter_start = ( %p{L} / "_" )
+  ruby_word_char = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C-200D )
+  ruby_decimal = ( 1*( digit ) *( "_" 1*( digit ) ) )
+  ruby_exp = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) )
+  ruby_oct_tok = ( "0" [ "_" ] 1*( %x30-37 ) *( "_" 1*( %x30-37 ) ) ) as ruby_oct_tok
+  ruby_hex_tok = ( "0x" 1*( %x30-39 / %x41-46 / %x61-66 ) *( "_" 1*( %x30-39 / %x41-46 / %x61-66 ) ) ) as ruby_hex_tok
+  ruby_bin_tok = ( "0b" 1*( "0" / "1" ) *( "_" 1*( "0" / "1" ) ) ) as ruby_bin_tok
+  ruby_float_tok = ( ruby_decimal ( ( "." ruby_decimal [ ruby_exp ] ) / ruby_exp ) ) as ruby_float_tok
+  ruby_int_tok = ( ruby_decimal ) as ruby_int_tok
+
+  ruby_var_class_tok = ( "@@" ruby_letter_start *( ruby_word_char ) ) as ruby_var_class_tok
+  ruby_var_instance_tok = ( "@" ruby_letter_start *( ruby_word_char ) ) as ruby_var_instance_tok
+  ruby_var_global_tok = ( "$" 1*( ruby_word_char ) ) as ruby_var_global_tok
+  ruby_var_global_special_tok = ( "$" ( "!" / "@" / "&" / "`" / "'" / "+" / "~" / "=" / "/" / "\\" / "," / ";" / "." / "<" / ">" / "_" / "*" / "$" / "?" / ":" / %x22 ) ) as ruby_var_global_special_tok
+  ruby_var_dash_tok = ( "$-" ( "0" / "a" / "d" / "F" / "i" / "I" / "l" / "p" / "v" / "w" ) ) as ruby_var_dash_tok
+  ruby_coloncolon_tok = ( "::" ) as ruby_coloncolon_tok
+
+  ruby_symbol_plain_tok = ( ":" [ "@" ] [ "@" ] ruby_letter_start *( ruby_word_char ) [ ( "?" / "!" ) ] ) as ruby_symbol_plain_tok
+  ruby_symbol_special_tok = ( ":" ( "**" / ( ( "-" / "+" ) "@" ) / "/" / "%" / "&" / "|" / "^" / "`" / "~" / ( "[" "]" [ "=" ] ) / "<<" / ">>" / ( "<" [ ( "=" / ">" ) ] ) / "===" ) ) as ruby_symbol_special_tok
+  ruby_symbol_single_tok = ( ":'" *( ( "\\" ANY ) / !( "'" / %x0A ) ANY ) "'" ) as ruby_symbol_single_tok
+  ruby_symdq_open_tok = ( ":" %x22 ) as ruby_symdq_open_tok
+  ruby_symdq_close_tok = ( %x22 ) as ruby_symdq_close_tok
+  ruby_symdq_text_tok = ( 1*( !( "\\" / %x22 / "#" / %x0A ) ANY ) ) as ruby_symdq_text_tok
+  ruby_symdq_bare_tok = ( "\\" / "#" ) as ruby_symdq_bare_tok
+  ruby_symbol_dq = ruby_symdq_open_tok *( ruby_dq_escape_tok / ruby_symdq_text_tok / ruby_symdq_bare_tok ) [ ruby_symdq_close_tok ]
+
+  ruby_label_tok = ( ( %p{Ll} / "_" ) *( ruby_word_char ) [ ( "?" / "!" ) ] ":" 1*( ws_no_nl ) ) as ruby_label_tok
+
+  ruby_single_string_tok = ( %x27 *( ( "\\" ANY ) / !( %x27 / %x0A ) ANY ) %x27 ) as ruby_single_string_tok
+
+  ruby_dq_open_tok = ( %x22 ) as ruby_dq_open_tok
+  ruby_dq_close_tok = ( %x22 ) as ruby_dq_close_tok
+  ruby_dq_escape_tok = ( "\\" !( %x0A ) ANY ) as ruby_dq_escape_tok
+  ruby_dq_text_tok = ( 1*( !( "\\" / %x22 / "#" / %x0A ) ANY ) ) as ruby_dq_text_tok
+  ruby_dq_bare_tok = ( "\\" / "#" ) as ruby_dq_bare_tok
+  ruby_double_string = ruby_dq_open_tok *( ruby_dq_escape_tok / ruby_dq_text_tok / ruby_dq_bare_tok ) [ ruby_dq_close_tok ]
+
+  ruby_bt_open_tok = ( "`" ) as ruby_bt_open_tok
+  ruby_bt_close_tok = ( "`" ) as ruby_bt_close_tok
+  ruby_bt_text_tok = ( 1*( !( "\\" / "`" / "#" / %x0A ) ANY ) ) as ruby_bt_text_tok
+  ruby_bt_bare_tok = ( "\\" / "#" ) as ruby_bt_bare_tok
+  ruby_backtick_string = ruby_bt_open_tok *( ruby_dq_escape_tok / ruby_bt_text_tok / ruby_bt_bare_tok ) [ ruby_bt_close_tok ]
+
+
+  ruby_keyword_tok = ( ("defined?" !( h_ascii_word )) / ("ensure" !( h_ascii_word / ( "?" / "!" ) )) / ("rescue" !( h_ascii_word / ( "?" / "!" ) )) / ("return" !( h_ascii_word / ( "?" / "!" ) )) / ("unless" !( h_ascii_word / ( "?" / "!" ) )) / ("BEGIN" !( h_ascii_word / ( "?" / "!" ) )) / ("alias" !( h_ascii_word / ( "?" / "!" ) )) / ("begin" !( h_ascii_word / ( "?" / "!" ) )) / ("break" !( h_ascii_word / ( "?" / "!" ) )) / ("elsif" !( h_ascii_word / ( "?" / "!" ) )) / ("raise" !( h_ascii_word / ( "?" / "!" ) )) / ("retry" !( h_ascii_word / ( "?" / "!" ) )) / ("super" !( h_ascii_word / ( "?" / "!" ) )) / ("undef" !( h_ascii_word / ( "?" / "!" ) )) / ("until" !( h_ascii_word / ( "?" / "!" ) )) / ("while" !( h_ascii_word / ( "?" / "!" ) )) / ("yield" !( h_ascii_word / ( "?" / "!" ) )) / ("case" !( h_ascii_word / ( "?" / "!" ) )) / ("else" !( h_ascii_word / ( "?" / "!" ) )) / ("next" !( h_ascii_word / ( "?" / "!" ) )) / ("redo" !( h_ascii_word / ( "?" / "!" ) )) / ("then" !( h_ascii_word / ( "?" / "!" ) )) / ("when" !( h_ascii_word / ( "?" / "!" ) )) / ("END" !( h_ascii_word / ( "?" / "!" ) )) / ("end" !( h_ascii_word / ( "?" / "!" ) )) / ("for" !( h_ascii_word / ( "?" / "!" ) )) / ("do" !( h_ascii_word / ( "?" / "!" ) )) / ("if" !( h_ascii_word / ( "?" / "!" ) )) / ("in" !( h_ascii_word / ( "?" / "!" ) )) ) as ruby_keyword_tok
+  ruby_keyword_pseudo_tok = ( ("module_function" !( h_ascii_word / ( "?" / "!" ) )) / ("alias_method" !( h_ascii_word / ( "?" / "!" ) )) / ("protected" !( h_ascii_word / ( "?" / "!" ) )) / ("__FILE__" !( h_ascii_word / ( "?" / "!" ) )) / ("__LINE__" !( h_ascii_word / ( "?" / "!" ) )) / ("include" !( h_ascii_word / ( "?" / "!" ) )) / ("private" !( h_ascii_word / ( "?" / "!" ) )) / ("extend" !( h_ascii_word / ( "?" / "!" ) )) / ("public" !( h_ascii_word / ( "?" / "!" ) )) / ("catch" !( h_ascii_word / ( "?" / "!" ) )) / ("false" !( h_ascii_word / ( "?" / "!" ) )) / ("raise" !( h_ascii_word / ( "?" / "!" ) )) / ("throw" !( h_ascii_word / ( "?" / "!" ) )) / ("attr" !( h_ascii_word / ( "?" / "!" ) )) / ("loop" !( h_ascii_word / ( "?" / "!" ) )) / ("true" !( h_ascii_word / ( "?" / "!" ) )) / ("nil" !( h_ascii_word / ( "?" / "!" ) )) ) as ruby_keyword_pseudo_tok
+  ruby_operator_word_tok = ( ( "not" / "and" / "or" ) !( h_ascii_word ) ) as ruby_operator_word_tok
+  ruby_builtin_q_tok = ( ( ("protected_method_defined" ) / ("private_method_defined" ) / ("public_method_defined" ) / ("method_defined" ) / ("const_defined" ) / ("block_given" ) / ("instance_of" ) / ("respond_to" ) / ("autoload" ) / ("iterator" ) / ("include" ) / ("kind_of" ) / ("tainted" ) / ("frozen" ) / ("equal" ) / ("is_a" ) / ("eql" ) / ("nil" ) ) "?" ) as ruby_builtin_tok
+  ruby_builtin_b_tok = ( ( ("chomp" ) / ("chop" ) / ("exit" ) / ("gsub" ) / ("sub" ) ) "!" ) as ruby_builtin_tok
+  ruby_builtin_g_tok = ( ("protected_instance_methods" !( h_ascii_word )) / ("private_instance_methods" !( h_ascii_word )) / ("public_instance_methods" !( h_ascii_word )) / ("instance_variable_get" !( h_ascii_word )) / ("instance_variable_set" !( h_ascii_word )) / ("private_class_method" !( h_ascii_word )) / ("public_class_method" !( h_ascii_word )) / ("instance_variables" !( h_ascii_word )) / ("protected_methods" !( h_ascii_word )) / ("singleton_methods" !( h_ascii_word )) / ("global_variables" !( h_ascii_word )) / ("included_modules" !( h_ascii_word )) / ("instance_methods" !( h_ascii_word )) / ("require_relative" !( h_ascii_word )) / ("class_variables" !( h_ascii_word )) / ("instance_method" !( h_ascii_word )) / ("local_variables" !( h_ascii_word )) / ("private_methods" !( h_ascii_word )) / ("method_missing" !( h_ascii_word )) / ("public_methods" !( h_ascii_word )) / ("set_trace_func" !( h_ascii_word )) / ("attr_accessor" !( h_ascii_word )) / ("const_missing" !( h_ascii_word )) / ("instance_eval" !( h_ascii_word )) / ("attr_reader" !( h_ascii_word )) / ("attr_writer" !( h_ascii_word )) / ("module_eval" !( h_ascii_word )) / ("untrace_var" !( h_ascii_word )) / ("class_eval" !( h_ascii_word )) / ("ancestors" !( h_ascii_word )) / ("const_get" !( h_ascii_word )) / ("const_set" !( h_ascii_word )) / ("constants" !( h_ascii_word )) / ("object_id" !( h_ascii_word )) / ("readlines" !( h_ascii_word )) / ("trace_var" !( h_ascii_word )) / ("__send__" !( h_ascii_word )) / ("autoload" !( h_ascii_word )) / ("readline" !( h_ascii_word )) / ("at_exit" !( h_ascii_word )) / ("binding" !( h_ascii_word )) / ("display" !( h_ascii_word )) / ("inspect" !( h_ascii_word )) / ("methods" !( h_ascii_word )) / ("require" !( h_ascii_word )) / ("sprintf" !( h_ascii_word )) / ("syscall" !( h_ascii_word )) / ("untaint" !( h_ascii_word )) / ("__id__" !( h_ascii_word )) / ("callcc" !( h_ascii_word )) / ("caller" !( h_ascii_word )) / ("extend" !( h_ascii_word )) / ("format" !( h_ascii_word )) / ("freeze" !( h_ascii_word )) / ("lambda" !( h_ascii_word )) / ("method" !( h_ascii_word )) / ("printf" !( h_ascii_word )) / ("select" !( h_ascii_word )) / ("system" !( h_ascii_word )) / ("abort" !( h_ascii_word )) / ("catch" !( h_ascii_word )) / ("chomp" !( h_ascii_word )) / ("clone" !( h_ascii_word )) / ("print" !( h_ascii_word )) / ("raise" !( h_ascii_word )) / ("sleep" !( h_ascii_word )) / ("split" !( h_ascii_word )) / ("srand" !( h_ascii_word )) / ("taint" !( h_ascii_word )) / ("throw" !( h_ascii_word )) / ("chop" !( h_ascii_word )) / ("eval" !( h_ascii_word )) / ("exec" !( h_ascii_word )) / ("exit" !( h_ascii_word )) / ("fail" !( h_ascii_word )) / ("fork" !( h_ascii_word )) / ("getc" !( h_ascii_word )) / ("gets" !( h_ascii_word )) / ("gsub" !( h_ascii_word )) / ("hash" !( h_ascii_word )) / ("load" !( h_ascii_word )) / ("loop" !( h_ascii_word )) / ("name" !( h_ascii_word )) / ("open" !( h_ascii_word )) / ("proc" !( h_ascii_word )) / ("putc" !( h_ascii_word )) / ("puts" !( h_ascii_word )) / ("rand" !( h_ascii_word )) / ("scan" !( h_ascii_word )) / ("self" !( h_ascii_word )) / ("send" !( h_ascii_word )) / ("test" !( h_ascii_word )) / ("to_a" !( h_ascii_word )) / ("to_s" !( h_ascii_word )) / ("trap" !( h_ascii_word )) / ("warn" !( h_ascii_word )) / ("dup" !( h_ascii_word )) / ("sub" !( h_ascii_word )) / ("id" !( h_ascii_word )) / ("p" !( h_ascii_word )) ) as ruby_builtin_tok
+
+  ruby_range_tok = ( ".." / "..." ) as ruby_operator_tok
+  ruby_constant_tok = ( %p{Lu} *( %p{L} / %p{Nd} / "_" ) ) as ruby_constant_tok
+  ruby_method_dot_tok = ( "." ) as ruby_method_dot_tok
+  ruby_method_spaces_tok = ( 1*( %x20 / %x09 ) ) as ruby_method_spaces_tok
+  ruby_method_name_tok = ( ( ( %p{Ll} / "_" ) *( ruby_word_char ) [ ( "?" / "!" ) ] ) / ( "**" / "[" "]" [ "=" ] / "*" / "%" / "&" / "^" / "`" / "~" / "+" / "-" / "/" / "[" / "<" / ">" / "=" ) ) as ruby_method_name_tok
+  ruby_method_call = ruby_method_dot_tok [ ruby_method_spaces_tok ] ruby_method_name_tok
+  ruby_ident_bang_tok = ( ruby_letter_start *( ruby_word_char ) ( "?" / "!" ) ) as ruby_ident_bang_tok
+  ruby_ident_plain_tok = ( ruby_letter_start *( ruby_word_char ) ) as ruby_ident_plain_tok
+  ruby_operator_multi_tok = ( "**" / "<<" / ">>" / ">=" / "<=" / "<=>" / "=~" / "===" / "!~" / "&&" / "||" / "&" / "." / "<" / ">" ) as ruby_operator_tok
+  ruby_operator_single_tok = ( ( "-" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "!" / "^" / "|" / "~" ) [ "=" ] ) as ruby_operator_tok
+  ruby_ternary_tok = ( "?" ) as ruby_punct_tok
+  ruby_open_punct_tok = ( "[" / "(" / "{" / "," / ":" / "\\" / ";" / "/" ) as ruby_punct_tok
+  ruby_close_punct_tok = ( "]" / ")" / "}" ) as ruby_punct_tok
+  ruby_error_tok = ( !( %x0A ) ANY ) as ruby_error_tok
+
+  ruby_token_core = ruby_ws_tok / ruby_comment_tok / ruby_regex_tok / ruby_oct_tok / ruby_hex_tok / ruby_bin_tok / ruby_float_tok / ruby_int_tok / ruby_var_class_tok / ruby_var_instance_tok / ruby_var_global_tok / ruby_var_global_special_tok / ruby_var_dash_tok / ruby_coloncolon_tok / ruby_symbol_plain_tok / ruby_symbol_special_tok / ruby_symbol_single_tok / ruby_symbol_dq / ruby_label_tok / ruby_single_string_tok / ruby_double_string / ruby_backtick_string / ruby_keyword_tok / ruby_keyword_pseudo_tok / ruby_operator_word_tok / ruby_builtin_q_tok / ruby_builtin_b_tok / ruby_builtin_g_tok / ruby_range_tok / ruby_constant_tok / ruby_method_call / ruby_ident_bang_tok / ruby_ident_plain_tok / ruby_operator_multi_tok / ruby_operator_single_tok / ruby_ternary_tok
+  ruby_token = ruby_token_core / ruby_open_punct_tok / ruby_close_punct_tok / ruby_error_tok
+  ruby_token_core_rl = ruby_ws_tok / ruby_comment_rl_tok / ruby_regex_tok / ruby_oct_tok / ruby_hex_tok / ruby_bin_tok / ruby_float_tok / ruby_int_tok / ruby_var_class_tok / ruby_var_instance_tok / ruby_var_global_tok / ruby_var_global_special_tok / ruby_var_dash_tok / ruby_coloncolon_tok / ruby_symbol_plain_tok / ruby_symbol_special_tok / ruby_symbol_single_tok / ruby_symbol_dq / ruby_label_tok / ruby_single_string_tok / ruby_double_string / ruby_backtick_string / ruby_keyword_tok / ruby_keyword_pseudo_tok / ruby_operator_word_tok / ruby_builtin_q_tok / ruby_builtin_b_tok / ruby_builtin_g_tok / ruby_range_tok / ruby_constant_tok / ruby_method_call / ruby_ident_bang_tok / ruby_ident_plain_tok / ruby_operator_multi_tok / ruby_operator_single_tok / ruby_ternary_tok
+  ruby_token_rl = ruby_token_core_rl / ruby_open_punct_tok / ruby_close_punct_tok / ruby_error_tok
+
+  ruby_open_punct_nb_tok = ( "[" / "(" / "," / ":" / "\\" / ";" / "/" ) as ruby_punct_tok
+  ruby_close_punct_nb_tok = ( "]" / ")" ) as ruby_punct_tok
+  ruby_error_nb_tok = ( !( %x0A / "{" / "}" ) ANY ) as ruby_error_tok
+  ruby_token_no_braces = ruby_token_core / ruby_open_punct_nb_tok / ruby_close_punct_nb_tok / ruby_error_nb_tok
+
+  ruby_open_punct_bk_tok = ( "[" / "(" / "{" / "," / ":" / "\\" / ";" / "/" ) as ruby_punct_tok
+  ruby_close_punct_bk_tok = ( ")" / "}" ) as ruby_punct_tok
+  ruby_error_bk_tok = ( !( %x0A / "]" ) ANY ) as ruby_error_tok
+  ruby_token_no_bracket_close = ruby_token_core / ruby_open_punct_bk_tok / ruby_close_punct_bk_tok / ruby_error_bk_tok
+
+
+  # ---- Javascript inline subset ----
+  js_id_start = ( %p{L} / %p{Nl} / "$" / "_" )
+  js_id_cont = ( word_char )
+  js_id = ( js_id_start *( js_id_cont ) )
+  js_keyword_alt = ( "instanceof" !( js_id_cont ) / "continue" !( js_id_cont ) / "debugger" !( js_id_cont ) / "default" !( js_id_cont ) / "finally" !( js_id_cont ) / "delete" !( js_id_cont ) / "export" !( js_id_cont ) / "import" !( js_id_cont ) / "return" !( js_id_cont ) / "switch" !( js_id_cont ) / "typeof" !( js_id_cont ) / "async" !( js_id_cont ) / "await" !( js_id_cont ) / "break" !( js_id_cont ) / "catch" !( js_id_cont ) / "super" !( js_id_cont ) / "throw" !( js_id_cont ) / "while" !( js_id_cont ) / "yield" !( js_id_cont ) / "case" !( js_id_cont ) / "else" !( js_id_cont ) / "from" !( js_id_cont ) / "this" !( js_id_cont ) / "void" !( js_id_cont ) / "for" !( js_id_cont ) / "new" !( js_id_cont ) / "try" !( js_id_cont ) / "do" !( js_id_cont ) / "if" !( js_id_cont ) / "in" !( js_id_cont ) / "of" !( js_id_cont ) )
+  js_decl_alt = ( "constructor" !( js_id_cont ) / "function" !( js_id_cont ) / "extends" !( js_id_cont ) / "static" !( js_id_cont ) / "class" !( js_id_cont ) / "const" !( js_id_cont ) / "with" !( js_id_cont ) / "get" !( js_id_cont ) / "let" !( js_id_cont ) / "set" !( js_id_cont ) / "var" !( js_id_cont ) )
+  js_reserved_alt = ( "implements" !( js_id_cont ) / "interface" !( js_id_cont ) / "protected" !( js_id_cont ) / "package" !( js_id_cont ) / "private" !( js_id_cont ) / "public" !( js_id_cont ) / "enum" !( js_id_cont ) )
+  js_const_alt = ( "undefined" !( js_id_cont ) / "Infinity" !( js_id_cont ) / "false" !( js_id_cont ) / "null" !( js_id_cont ) / "true" !( js_id_cont ) / "NaN" !( js_id_cont ) )
+  js_builtin_alt = ( "Uint16ClampedArray" !( js_id_cont ) / "Uint32ClampedArray" !( js_id_cont ) / "decodeURIComponent" !( js_id_cont ) / "encodeURIComponent" !( js_id_cont ) / "Uint8ClampedArray" !( js_id_cont ) / "Float32Array" !( js_id_cont ) / "Float64Array" !( js_id_cont ) / "ArrayBuffer" !( js_id_cont ) / "Uint16Array" !( js_id_cont ) / "Uint32Array" !( js_id_cont ) / "Int16Array" !( js_id_cont ) / "Int32Array" !( js_id_cont ) / "Uint8Array" !( js_id_cont ) / "parseFloat" !( js_id_cont ) / "Int8Array" !( js_id_cont ) / "decodeURI" !( js_id_cont ) / "encodeURI" !( js_id_cont ) / "navigator" !( js_id_cont ) / "DataView" !( js_id_cont ) / "Function" !( js_id_cont ) / "Packages" !( js_id_cont ) / "document" !( js_id_cont ) / "isFinite" !( js_id_cont ) / "netscape" !( js_id_cont ) / "parseInt" !( js_id_cont ) / "Boolean" !( js_id_cont ) / "Promise" !( js_id_cont ) / "Reflect" !( js_id_cont ) / "WeakMap" !( js_id_cont ) / "WeakSet" !( js_id_cont ) / "Number" !( js_id_cont ) / "Object" !( js_id_cont ) / "RegExp" !( js_id_cont ) / "String" !( js_id_cont ) / "Symbol" !( js_id_cont ) / "global" !( js_id_cont ) / "window" !( js_id_cont ) / "Array" !( js_id_cont ) / "Error" !( js_id_cont ) / "Error" !( js_id_cont ) / "Proxy" !( js_id_cont ) / "isNaN" !( js_id_cont ) / "Date" !( js_id_cont ) / "Math" !( js_id_cont ) / "eval" !( js_id_cont ) / "self" !( js_id_cont ) / "Map" !( js_id_cont ) / "Set" !( js_id_cont ) / "sun" !( js_id_cont ) )
+
+  js_ws = ( 1*( ws_no_nl ) ) as js_ws
+  js_comment_line = ( "//" *( !%x0A ANY ) ) as js_comment_line
+  js_comment_block = ( "/*" *( !( "*/" / %x0A ) ANY ) [ "*/" ] ) as js_comment_block
+  js_comment_html = ( "<!--" ) as js_comment_html
+
+  js_paren_lookahead = &( "(" *( !")" ANY ) ")" )
+  js_call_keyword = ( ( js_keyword_alt ) !( js_id_cont ) *( %x20 / %x09 ) ) &( js_paren_lookahead )
+  js_call_keyword_tok = ( js_call_keyword ) as js_call_keyword_tok
+  js_call_function = ( [ "#" ] js_id *( %x20 / %x09 ) ) &( js_paren_lookahead )
+  js_call_function_tok = ( js_call_function ) as js_call_function_tok
+
+  js_keyword_tok = ( ( js_keyword_alt ) !( js_id_cont ) ) as js_keyword_tok
+  js_decl_tok = ( ( js_decl_alt ) !( js_id_cont ) ) as js_decl_tok
+  js_reserved_tok = ( ( js_reserved_alt ) !( js_id_cont ) ) as js_reserved_tok
+  js_const_tok = ( ( js_const_alt ) !( js_id_cont ) ) as js_const_tok
+  js_builtin_tok = ( ( js_builtin_alt ) !( js_id_cont ) ) as js_builtin_tok
+  js_ident = ( js_id ) as js_ident
+
+  js_operator_multi = ( "++" / "--" / "~" / "??=" / "??" / "&&" / "||" / ( %x5C &( %x0A ) ) / "<<" / ">>>" / ">>" / "===" / "!==" ) as js_operator
+  js_operator_single = ( ( "-" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" / "!" / "=" ) [ "=" ] ) as js_operator_single
+  js_punct = ( "?." / "(" / "[" / "," / ")" / "]" / "." / ";" / "{" / "}" / "?" / ":" ) as js_punct
+  js_dq_open = ( %x22 ) as js_dq_open
+  js_dq_close = ( %x22 ) as js_dq_close
+  js_dq_escape = ( %x5C [ ( %x5C / "n" / "r" / "t" / %x22 ) ] ) as js_dq_escape
+  js_dq_text = ( 1*( !( %x5C / %x22 / %x0A / ( "#" &( "{" ) ) ) ANY ) ) as js_dq_text
+  js_dq_string = js_dq_open *( js_dq_escape / js_dq_text ) [ js_dq_close ]
+  js_sq_open = ( %x27 ) as js_sq_open
+  js_sq_close = ( %x27 ) as js_sq_close
+  js_sq_escape = ( %x5C [ ( %x5C / "n" / "r" / "t" / %x27 ) ] ) as js_sq_escape
+  js_sq_text = ( 1*( !( %x5C / %x27 / %x0A / ( "#" &( "{" ) ) ) ANY ) ) as js_sq_text
+  js_sq_string = js_sq_open *( js_sq_escape / js_sq_text ) [ js_sq_close ]
+
+  js_float = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] [ ( "f" / "d" ) ] ) as js_float
+  js_hex = ( "0" ( "x" / "X" ) 1*( hexdigit ) ) as js_hex
+  js_oct = ( "0" ( "o" / "O" ) ( %x30-37 ) *( %x30-37 / "_" ) ) as js_oct
+  js_bin = ( "0" ( "b" / "B" ) ( "0" / "1" ) *( "0" / "1" / "_" ) ) as js_bin
+  js_integer = ( 1*( digit ) ) as js_integer
+
+  js_error = ( !( %x0A / ( "#" &( "{" ) ) ) ANY ) as js_error
+
+  # ---- mode step dispatcher ----
+  step = switch mode {
+    "root" -> step_root
+    "content" -> step_content
+    "tag" -> step_tag
+    "html_attr" -> step_html_attr
+    "ruby_line" -> step_ruby_line
+    "plain_block" -> step_plain_block
+    "indented_block" -> step_indented_block
+    "filter_ruby" -> step_filter_ruby
+    "filter_js" -> step_filter_js
+    "filter_other" -> step_filter_other
+    "ruby_interp" -> step_ruby_interp
+    _ -> error_tok
+  }
+
+  reset_slots = ( set mode = "root" set block_mode = "" set last_indent = "" set retmode = "tag" )
+  keep_alive = ( %x01 step_root ) / ( %x02 step_content ) / ( %x03 step_tag ) / ( %x04 step_html_attr ) / ( %x05 step_ruby_line ) / ( %x06 step_plain_block ) / ( %x07 step_indented_block ) / ( %x08 step_filter_ruby ) / ( %x09 step_filter_js ) / ( %x0A step_filter_other ) / ( %x0B step_ruby_interp ) / ( %x0C root_plain_branch ) / ( %x0D root_fr_branch ) / ( %x0E root_fj_branch ) / ( %x0F root_fo_branch ) / ( %x10 root_default_branch ) / ( %x11 interp_close_tag ) / ( %x12 interp_close_plain ) / ( %x13 interp_close_fr ) / ( %x14 interp_close_fj ) / ( %x15 interp_close_fo ) / ( %x16 error_tok )
+  document = reset_slots *( step ) [ keep_alive ]
+
+  entry main: document
+  test main {
+    accept ""
+    accept "doctype html
+html
+  body
+    h1.title Welcome
+"
+    accept "p Hello \#{name}
+"
+    accept "- x = 1
+= link_to \"Home\", root_path
+"
+    accept "javascript:
+  var x = 1;
+"
+  }
+}

@@ -1,0 +1,228 @@
+# Kal grammar for Semalume.
+# Port of Pygments 2.20.0 KalLexer (pygments/lexers/javascript.py).
+# RegexLexer states are modelled as recursive regions.
+
+grammar Kal version "1.0.0" edition 2 {
+  # ---- character classes ----
+  kal_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  kal_word = ( %p{L} / %p{N} / "_" )
+  kal_bstart = ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A )
+  kal_bprevword = ( &< %x30-39 / &< %x41-5A / &< %x5F / &< %x61-7A )
+  kal_bs_nodot = ( !< "." !< "$" )
+  kal_kw_start = ( !< "." !< "$" )
+
+  # ---- boundary stops (zero-width) ----
+  kal_bstop_W = ( !( kal_word ) )
+  kal_bstop_N = ( &( kal_word ) )
+
+  # ---- whitespace / comments ----
+  kal_ws_run = ( 1*( kal_ws ) ) as kal_ws_tok
+  kal_ws_scan_nl = ( %x0A / ( kal_ws kal_ws_scan_nl ) )
+  kal_ws_then_nl = ( &( kal_ws_scan_nl ) )
+  kal_comment_block = ( "###" !( "#" ) ANY *( !( "###" ) ANY ) "###" ) as kal_comment_block_tok
+  kal_hash_comment = ( ( "#" !( "##" !( "#" ) ANY ) *( !( %x0A ) ANY ) ) as kal_comment_line_tok ( %x0A ) as kal_comment_nl_tok )
+  kal_cw_item = ( kal_ws_run / kal_comment_block / kal_hash_comment )
+
+  # ---- regex literal ----
+  kal_re_escape = ( "\\" ANY )
+  kal_re_plain = ( !( "[" / "/" / "\\" / %x0A ) ANY )
+  kal_re_inner_plain = ( !( "]" / "\\" / %x0A ) ANY )
+  kal_re_bracket = ( "[" *( kal_re_escape / kal_re_inner_plain ) "]" )
+  kal_re_unit = ( kal_re_escape / kal_re_plain / kal_re_bracket )
+  kal_re_flags = ( ( 1*( "g" / "i" / "m" / "u" / "y" / "s" / "d" ) !( kal_word ) ) / !( kal_word ) )
+  kal_regex_literal = ( "/" !( " " ) 1*( kal_re_unit ) "/" kal_re_flags ) as kal_regex_tok
+
+  # ---- operators ----
+  kal_operator = ( "?" / ":" / ( "_" &( %x0A ) ) / "==" / "=" / "!=" / ( "-" !( ">" ) ) / ( ( "<" / ">" / "+" / "*" / "/" / "-" ) [ "=" ] ) ) as kal_operator_tok
+  kal_operator_word = ( ( ( kal_bstart ( "and" / "or" ) !( kal_word ) ) / ( kal_bstart "isnt" !( kal_word ) ) / ( kal_bstart "is" !( kal_word ) ) / ( kal_bstart "not" !( kal_word ) ) / ( kal_bstart "but" !( kal_word ) ) / ( kal_bstart "bitwise" !( kal_word ) ) / ( kal_bstart "mod" !( kal_word ) ) / ( kal_bprevword "^" &( kal_word ) ) / ( kal_bstart "xor" !( kal_word ) ) / ( kal_bstart "exists" !( kal_word ) ) / ( kal_bstart "doesnt" 1*( kal_ws ) "exist" !( kal_word ) ) ) ) as kal_operator_word_tok
+
+  # ---- parenthesized function call before > ----
+  kal_fn_paren_group = ( "(" 1*( !( "(" / ")" ) ANY ) ")" ) as kal_function_tok
+  kal_gt_ws = [ ( 1*( kal_ws ) ) as kal_ws_gt_tok ]
+  kal_gt_sign = ( ">" ) as kal_punct_gt_tok
+  kal_paren_gt = ( kal_fn_paren_group kal_gt_ws kal_gt_sign )
+
+  # ---- punctuation ----
+  kal_punct_open = ( "{" / "(" ) as kal_punct_open_tok
+  kal_punct_close = ( "}" / ")" / "]" / "." / "," ) as kal_punct_close_tok
+
+  # ---- function declaration state ----
+  kal_func_decl_kw = ( kal_bstart ( "function" / "method" / "task" ) !( kal_word ) ) as kal_kw_decl_tok
+  kal_fdef_name = ( ( %x41-5A / %x61-7A / "_" / "$" ) *( kal_word / "$" ) ) as kal_fdef_func_tok
+  kal_fdef_ws_opt = [ ( 1*( kal_ws ) ) as kal_fdef_ws_tok ]
+  kal_fdef_error = ( !( "$" / %x41-5A / %x61-7A / "_" / %x0A ) ANY ) as kal_fdef_err_tok
+  kal_fdef_loop = ( kal_cw_item / kal_fdef_error )
+  kal_functiondef_region = *( kal_fdef_loop ) [ ( kal_fdef_name [ kal_fdef_ws_opt ] ) ]
+  kal_func_decl = kal_func_decl_kw kal_functiondef_region
+
+  # ---- class declaration state ----
+  kal_class_decl_kw = ( kal_bstart "class" !( kal_word ) ) as kal_kw_decl_class_tok
+  kal_cd_inh_kw1 = ( kal_bstart "inherits" ) as kal_kw_inh1_tok
+  kal_cd_inh_ws = ( 1*( kal_ws ) ) as kal_ws_inh_tok
+  kal_cd_inh_kw2 = ( "from" !( kal_word ) ) as kal_kw_inh2_tok
+  kal_cd_inherits_rule = ( kal_cd_inh_kw1 kal_cd_inh_ws kal_cd_inh_kw2 )
+
+  kal_s0_word = ( %x41-5A / %x61-7A / "_" )
+  kal_i_tail_W = ( ( kal_word kal_i_tail_W ) / ( "$" kal_i_tail_N ) / kal_bstop_W )
+  kal_i_tail_N = ( ( kal_word kal_i_tail_W ) / ( "$" kal_i_tail_N ) / kal_bstop_N )
+  kal_ident_b = ( kal_s0_word kal_i_tail_W / "$" kal_i_tail_N )
+
+  kal_cd_rule2_ahead = ( &( kal_ident_b kal_ws_scan_nl ) )
+  kal_cd_pop_rule = ( ( kal_ident_b ) as kal_class_pop_tok ) &( kal_ws_then_nl )
+  kal_cd_rule3 = ( kal_ident_b ) as kal_class_tok
+  kal_cd_error = ( !( "$" / %x41-5A / %x61-7A / "_" / %x0A ) ANY ) as kal_cd_err_tok
+  kal_cd_loop_item = ( kal_cd_inherits_rule / ( !( kal_cd_rule2_ahead ) kal_cd_rule3 ) / kal_cw_item / kal_cd_error )
+  kal_classdef_region = *( kal_cd_loop_item ) [ kal_cd_pop_rule ]
+  kal_class_decl = kal_class_decl_kw kal_classdef_region
+
+  # ---- waitfor state ----
+  kal_wf_safe = ( kal_bstart ( "safe" ) &( kal_ws ) ) as kal_kw_wf1_tok
+  kal_wf_ws0 = [ ( 1*( kal_ws ) ) as kal_ws_wf0_tok ]
+  kal_wf_wait = ( ( "wait" ) &( kal_ws ) ) as kal_kw_wf2_tok
+  kal_wf_ws1 = ( 1*( kal_ws ) ) as kal_ws_wf1_tok
+  kal_wf_for = ( "for" !( kal_word ) ) as kal_kw_wf3_tok
+  kal_wf_alt_safe = ( kal_wf_safe kal_wf_ws0 kal_wf_wait kal_wf_ws1 kal_wf_for )
+  kal_wf_alt_plain = ( kal_bstart kal_wf_ws0 kal_wf_wait kal_wf_ws1 kal_wf_for )
+  kal_waitfor_from = ( kal_bstart "from" !( kal_word ) ) as kal_keyword_from_tok
+  kal_wf_error = ( !( %x0A ) ANY ) as kal_wf_err_tok
+  kal_wf_nl = ( %x0A ) as kal_wf_nl_tok
+  kal_waitfor_item = ( kal_waitfor_from / ( !( %x0A ) kal_root_item ) / kal_wf_error )
+  kal_waitfor_region = *( kal_waitfor_item ) [ kal_wf_nl ]
+  kal_waitfor_construct = ( kal_wf_alt_safe / kal_wf_alt_plain ) kal_waitfor_region
+
+  # ---- me / this ----
+  kal_s0_dollar = ( "$" )
+  kal_tail2_W = ( ( kal_word kal_tail2_W ) / ( "." kal_tail2_N ) / ( "$" kal_tail2_N ) / kal_bstop_W )
+  kal_tail2_N = ( ( kal_word kal_tail2_W ) / ( "." kal_tail2_N ) / ( "$" kal_tail2_N ) / kal_bstop_N )
+  kal_me_base = ( "me" / "this" )
+  kal_me_suffix = ( "." ( kal_s0_word kal_tail2_W / kal_s0_dollar kal_tail2_N ) )
+  kal_instance_rule = ( ( kal_me_base kal_me_suffix ) / ( kal_me_base kal_bstop_W ) ) as kal_instance_tok
+  kal_instance = kal_bstart kal_instance_rule
+
+  # ---- compound keyword rules ----
+  kal_run_kw = ( "run" ) as kal_kw_run_tok
+  kal_ws_run_a = ( 1*( kal_ws ) ) as kal_ws_run_a_tok
+  kal_in_kw = ( "in" ) as kal_kw_in_tok
+  kal_ws_run_b = ( 1*( kal_ws ) ) as kal_ws_run_b_tok
+  kal_parallel_kw = ( "parallel" ) as kal_kw_par_tok
+  kal_run_rule = ( kal_bs_nodot kal_run_kw kal_ws_run_a kal_in_kw kal_ws_run_b kal_parallel_kw !( kal_word ) )
+
+  kal_for_kw_a = ( "for" ) as kal_kw_for_a_tok
+  kal_ws_for_a = ( 1*( kal_ws ) ) as kal_ws_for_a_tok
+  kal_for_opt_series = ( "parallel" / "series" ) as kal_kw_for_opt_tok
+  kal_for_rule_a = ( kal_bs_nodot kal_for_kw_a kal_ws_for_a kal_for_opt_series !( kal_word ) )
+  kal_for_kw_b = ( "for" ) as kal_kw_for_b_tok
+  kal_ws_for_b = ( 1*( kal_ws ) ) as kal_ws_for_b_tok
+  kal_for_rule_b = ( kal_bs_nodot kal_for_kw_b kal_ws_for_b &( kal_word ) )
+  kal_for_rule = ( kal_for_rule_a / kal_for_rule_b )
+
+  kal_except_kw_a = ( "except" ) as kal_kw_exc_a_tok
+  kal_except_ws_a = ( 1*( kal_ws ) ) as kal_ws_exc_a_tok
+  kal_except_opt = ( "when" ) as kal_kw_exc_opt_tok
+  kal_except_rule_a = ( kal_bs_nodot kal_except_kw_a kal_except_ws_a kal_except_opt !( kal_word ) )
+  kal_except_rule_b = ( kal_bs_nodot kal_except_kw_a kal_except_ws_a &( kal_word ) )
+  kal_except_rule = ( kal_except_rule_a / kal_except_rule_b )
+
+  kal_fail_kw_a = ( "fail" ) as kal_kw_fail_a_tok
+  kal_fail_ws_a = ( 1*( kal_ws ) ) as kal_ws_fail_a_tok
+  kal_fail_opt = ( "with" ) as kal_kw_fail_opt_tok
+  kal_fail_rule_a = ( kal_bs_nodot kal_fail_kw_a kal_fail_ws_a kal_fail_opt !( kal_word ) )
+  kal_fail_rule_b = ( kal_bs_nodot kal_fail_kw_a kal_fail_ws_a &( kal_word ) )
+  kal_fail_rule = ( kal_fail_rule_a / kal_fail_rule_b )
+
+  kal_inh_kw_a = ( "inherits" ) as kal_kw_inhr_a_tok
+  kal_inh_ws_a = ( 1*( kal_ws ) ) as kal_ws_inhr_a_tok
+  kal_inh_opt = ( "from" ) as kal_kw_inhr_opt_tok
+  kal_inh_rule_a = ( kal_bs_nodot kal_inh_kw_a kal_inh_ws_a kal_inh_opt !( kal_word ) )
+  kal_inh_rule_b = ( kal_bs_nodot kal_inh_kw_a kal_inh_ws_a &( kal_word ) )
+  kal_inh_rule = ( kal_inh_rule_a / kal_inh_rule_b )
+
+  # ---- keyword / constant / builtin lists ----
+  kal_keyword_rule = ( ( kal_kw_start "in" !( kal_word ) ) / ( kal_kw_start "of" !( kal_word ) ) / ( kal_kw_start "while" !( kal_word ) ) / ( kal_kw_start "until" !( kal_word ) ) / ( kal_kw_start "break" !( kal_word ) ) / ( kal_kw_start "return" !( kal_word ) ) / ( kal_kw_start "continue" !( kal_word ) ) / ( kal_kw_start "when" !( kal_word ) ) / ( kal_kw_start "if" !( kal_word ) ) / ( kal_kw_start "unless" !( kal_word ) ) / ( kal_kw_start "else" !( kal_word ) ) / ( kal_kw_start "otherwise" !( kal_word ) ) / ( kal_kw_start "throw" !( kal_word ) ) / ( kal_kw_start "raise" !( kal_word ) ) / ( kal_kw_start "try" !( kal_word ) ) / ( kal_kw_start "catch" !( kal_word ) ) / ( kal_kw_start "finally" !( kal_word ) ) / ( kal_kw_start "new" !( kal_word ) ) / ( kal_kw_start "delete" !( kal_word ) ) / ( kal_kw_start "typeof" !( kal_word ) ) / ( kal_kw_start "instanceof" !( kal_word ) ) / ( kal_kw_start "super" !( kal_word ) ) ) as kal_keyword_tok
+
+  kal_constant_rule = ( ( kal_kw_start "true" !( kal_word ) ) / ( kal_kw_start "false" !( kal_word ) ) / ( kal_kw_start "yes" !( kal_word ) ) / ( kal_kw_start "no" !( kal_word ) ) / ( kal_kw_start "on" !( kal_word ) ) / ( kal_kw_start "off" !( kal_word ) ) / ( kal_kw_start "null" !( kal_word ) ) / ( kal_kw_start "nothing" !( kal_word ) ) / ( kal_kw_start "none" !( kal_word ) ) / ( kal_kw_start "NaN" !( kal_word ) ) / ( kal_kw_start "Infinity" !( kal_word ) ) / ( kal_kw_start "undefined" !( kal_word ) ) ) as kal_constant_tok
+
+  kal_builtin_rule = ( ( "Array" !( kal_word ) ) / ( "Boolean" !( kal_word ) ) / ( "Date" !( kal_word ) ) / ( "Error" !( kal_word ) ) / ( "Function" !( kal_word ) ) / ( "Math" !( kal_word ) ) / ( "Number" !( kal_word ) ) / ( "Object" !( kal_word ) ) / ( "RegExp" !( kal_word ) ) / ( "String" !( kal_word ) ) / ( "decodeURI" !( kal_word ) ) / ( "decodeURIComponent" !( kal_word ) ) / ( "encodeURI" !( kal_word ) ) / ( "encodeURIComponent" !( kal_word ) ) / ( "eval" !( kal_word ) ) / ( "isFinite" !( kal_word ) ) / ( "isNaN" !( kal_word ) ) / ( "isSafeInteger" !( kal_word ) ) / ( "parseFloat" !( kal_word ) ) / ( "parseInt" !( kal_word ) ) / ( "document" !( kal_word ) ) / ( "window" !( kal_word ) ) / ( "globalThis" !( kal_word ) ) / ( "Symbol" !( kal_word ) ) / ( "print" !( kal_word ) ) ) as kal_builtin_tok
+
+  # ---- variable rule ----
+  kal_v_g3 = ( ":" / "=" / ( ( "+" / "-" / "*" / "/" ) "=" ) )
+  kal_v_stop_W = ( !( kal_word ) )
+  kal_v_stop_N = ( &( kal_word ) / &( 1*( kal_ws ) kal_word ) / &( 1*( kal_ws ) kal_v_g3 kal_word ) / &( kal_v_g3 kal_word ) )
+  kal_v_tail_W = ( ( kal_word kal_v_tail_W ) / ( ( "." / "$" ) kal_v_tail_N ) / kal_v_stop_W )
+  kal_v_tail_N = ( ( kal_word kal_v_tail_W ) / ( ( "." / "$" ) kal_v_tail_N ) / kal_v_stop_N )
+  kal_variable_rule = ( kal_v_s0_word kal_v_tail_W / kal_v_s0_dollar kal_v_tail_N ) as kal_variable_tok
+  kal_v_s0_word = ( %x41-5A / %x61-7A / "_" )
+  kal_v_s0_dollar = ( "$" )
+
+  # ---- numbers ----
+  kal_float = ( 1*( %x30-39 ) "." 1*( %x30-39 ) [ ( "e" / "E" ) 1*( %x30-39 ) ] [ ( "f" / "d" ) ] ) as kal_number_float_tok
+  kal_hex = ( "0x" 1*( %x30-39 / %x61-66 / %x41-46 ) ) as kal_number_hex_tok
+  kal_integer = ( 1*( %x30-39 ) ) as kal_number_int_tok
+
+  # ---- strings ----
+  kal_strings_text = ( 1*( !( "#" / "\\" / "'" / "\"" ) ANY ) ) as kal_string_text_tok
+
+  kal_dqs_close = ( "\"" ) as kal_dqs_close_tok
+  kal_dqs_special = ( ( "\\" ANY ) / "'" ) as kal_dqs_special_tok
+  kal_dqs_error = ( ANY ) as kal_dqs_err_tok
+  kal_interp_open = ( "#{" ) as kal_interp_open_tok
+  kal_interp_close = ( "}" ) as kal_interp_close_tok
+  kal_interp_error = ( !( "}" / %x0A ) ANY ) as kal_interp_err_tok
+  kal_interp_item = ( ( !( "}" ) kal_root_item ) / kal_interp_error )
+  kal_interp_region = *( kal_interp_item ) [ kal_interp_close ]
+  kal_dqs_item = ( kal_dqs_special / ( kal_interp_open kal_interp_region ) / kal_strings_text / kal_dqs_error )
+  kal_dqs_region = *( !( "\"" ) kal_dqs_item ) [ kal_dqs_close ]
+
+  kal_sqs_close = ( "'" ) as kal_sqs_close_tok
+  kal_sqs_special = ( "#" / ( "\\" ANY ) / "\"" ) as kal_sqs_special_tok
+  kal_sqs_error = ( ANY ) as kal_sqs_err_tok
+  kal_sqs_item = ( kal_sqs_special / kal_strings_text / kal_sqs_error )
+  kal_sqs_region = *( !( "'" ) kal_sqs_item ) [ kal_sqs_close ]
+
+  kal_tdqs_close = ( "\"\"\"" ) as kal_tdqs_close_tok
+  kal_tdqs_special = ( ( "\\" ANY ) / "'" / "\"" ) as kal_tdqs_special_tok
+  kal_tdqs_error = ( ANY ) as kal_tdqs_err_tok
+  kal_tdqs_item = ( kal_tdqs_special / ( kal_interp_open kal_interp_region ) / kal_strings_text / kal_tdqs_error )
+  kal_tdqs_region = *( !( "\"\"\"" ) kal_tdqs_item ) [ kal_tdqs_close ]
+
+  kal_tsqs_close = ( "'''" ) as kal_tsqs_close_tok
+  kal_tsqs_special = ( "#" / ( "\\" ANY ) / "'" / "\"" ) as kal_tsqs_special_tok
+  kal_tsqs_error = ( ANY ) as kal_tsqs_err_tok
+  kal_tsqs_item = ( kal_tsqs_special / kal_strings_text / kal_tsqs_error )
+  kal_tsqs_region = *( !( "'''" ) kal_tsqs_item ) [ kal_tsqs_close ]
+
+  kal_open_tdqs_tok = ( "\"\"\"" ) as kal_open_tdqs_tok
+  kal_open_tsqs_tok = ( "'''" ) as kal_open_tsqs_tok
+  kal_open_dqs_tok = ( "\"" ) as kal_open_dqs_tok
+  kal_open_sqs_tok = ( "'" ) as kal_open_sqs_tok
+  kal_tdqs_construct = kal_open_tdqs_tok kal_tdqs_region
+  kal_tsqs_construct = kal_open_tsqs_tok kal_tsqs_region
+  kal_dqs_construct = kal_open_dqs_tok kal_dqs_region
+  kal_sqs_construct = kal_open_sqs_tok kal_sqs_region
+
+  # ---- list comprehension state ----
+  kal_lc_property = ( kal_bstart ( "property" / "value" ) !( kal_word ) ) as kal_keyword_lc_tok
+  kal_lc_error = ( !( "]" / %x0A ) ANY ) as kal_lc_err_tok
+  kal_lc_item = ( kal_lc_property / ( !( "]" ) kal_root_item ) / kal_lc_error )
+  kal_listcomp_open = ( "[" ) as kal_open_bracket_tok
+  kal_listcomp_close = ( "]" ) as kal_close_bracket_tok
+  kal_listcomp_region = *( kal_lc_item ) [ kal_listcomp_close ]
+  kal_listcomp_construct = kal_listcomp_open kal_listcomp_region
+
+  # ---- root ----
+  kal_root_item = ( kal_cw_item / kal_regex_literal / kal_operator / kal_operator_word / kal_paren_gt / kal_punct_open / kal_listcomp_construct / kal_punct_close / kal_func_decl / kal_class_decl / kal_waitfor_construct / kal_instance / kal_run_rule / kal_for_rule / kal_except_rule / kal_fail_rule / kal_inh_rule / kal_keyword_rule / kal_constant_rule / kal_builtin_rule / kal_variable_rule / kal_float / kal_hex / kal_integer / kal_tdqs_construct / kal_tsqs_construct / kal_dqs_construct / kal_sqs_construct )
+  kal_operator_word_uni = ( ( "^" &( kal_word ) ) ) as kal_operator_word_tok
+  kal_root_item_after_uni = ( kal_cw_item / kal_regex_literal / kal_operator / kal_operator_word_uni / kal_paren_gt / kal_punct_open / kal_listcomp_construct / kal_punct_close / kal_run_rule / kal_for_rule / kal_except_rule / kal_fail_rule / kal_inh_rule / kal_keyword_rule / kal_constant_rule / kal_builtin_rule / kal_variable_rule / kal_float / kal_hex / kal_integer / kal_tdqs_construct / kal_tsqs_construct / kal_dqs_construct / kal_sqs_construct )
+  kal_uniword_char = ( &( %p{L} / %p{N} / %p{M} / "_" ) !( %x30-39 / %x41-5A / %x61-7A / "_" ) ANY )
+  kal_uniword_run = ( 1*( kal_uniword_char ) ) as kal_root_err_tok
+  kal_root_error = ( !( %x0A ) ANY ) as kal_root_err_tok
+  document = *( kal_root_item / ( kal_uniword_run [ kal_root_item_after_uni ] ) / kal_root_error )
+
+  entry main: document
+  test main {
+    accept "function foo(x)\n  return x + 1\nend\n"
+    accept "\"hello #{name}\" 'single'\n"
+    accept "for x in y\n  run in parallel\n"
+    accept ""
+  }
+}

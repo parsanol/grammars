@@ -1,0 +1,50 @@
+# Numba IR grammar for Semalume.
+# Port of Pygments 2.20.0 NumbaIRLexer (pygments/lexers/numbair.py).
+
+grammar NumbaIR version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  eol = ( &( %x0A ) / &( %x0D ) / !( ANY ) )
+
+  nb_label_kw = ( "label" ) as nb_label_keyword
+  nb_label_name = ( " " 1*( digit ) ) as nb_label_name
+  nb_label_colon = ( ":" ) as nb_label_punct
+  nb_label = nb_label_kw nb_label_name nb_label_colon eol
+
+  nb_eq = ( "=" ) as nb_operator
+  nb_ws = ( 1*( ws ) ) as nb_whitespace
+
+  nb_kw = ( ( "branch" " " ) / ( "call" " " ) / ( "del" " " ) / ( "jump" " " ) ) as nb_keyword
+
+  nb_ident = ( "$" 1*( %x41-5A / %x61-7A / digit / "." / "_" ) ) as nb_variable
+
+  nb_fun_or_var = ( 1*( %x41-5A / %x61-7A / "_" ) *( %x41-5A / %x61-7A / digit ) )
+
+  nb_fun_name = ( nb_fun_or_var ) as nb_function
+  nb_fun_paren = ( "(" ) as nb_fun_punct
+  nb_fun_call = nb_fun_name nb_fun_paren
+
+  nb_attr_name = ( nb_fun_or_var ) as nb_attribute
+  nb_attr_eq = ( "=" ) as nb_attr_punct
+  nb_attr_assign = nb_attr_name nb_attr_eq
+
+  nb_const = ( nb_fun_or_var ) as nb_constant
+
+  nb_number = ( 1*( digit ) ) as nb_number
+
+  nb_string = ( "<" *( !( ">" / %x0A / %x0D ) ANY ) ">" ) as nb_string
+
+  nb_punct = ( ( "=" / "<" / ">" / "{" / "}" / "[" / "]" / "(" / ")" / "*" / "." / "," / "!" / "'" / ":" ) / ( "x" !( word ) ) ) as nb_punct
+  nb_error = ( ANY ) as nb_invalid
+
+  root_item = nb_label / nb_eq / nb_ws / nb_kw / nb_ident / nb_fun_call / nb_attr_assign / nb_const / nb_number / nb_string / nb_punct / nb_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "label 0:\n$0.1 = x\n$0.2 = foo($0.1)\ndel $0.1\n"
+    accept "branch 3\nlabel 3:\ncall bar(a=1)\n"
+    accept ""
+  }
+}

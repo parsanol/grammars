@@ -1,0 +1,96 @@
+# Hybris grammar for Semalume.
+# Port of Pygments 2.20.0 HybrisLexer (pygments/lexers/scripting.py).
+
+grammar Hybris version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_non_nl = ( %x09 / %x0B-0C / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  ident = ( ( %x41-5A / %x61-7A / "_" ) *( word ) )
+  nl = ( %x0D %x0A / %x0A )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  digit = %x30-39
+  hex_lower = ( %x30-39 / %x61-66 )
+
+  # ---- method signature (first root rule) ----
+  # ^(\s*(?:function|method|operator\s+)+?)([a-zA-Z_]\w*)(\s*)(\()
+  hyb_mf_atom = ( "function" / "method" / ( "operator" 1*( ws ) ) )
+  hyb_mf_suffix = ( ident *( ws ) "(" )
+  hyb_mf_atoms = hyb_mf_atom ( &( hyb_mf_suffix ) / hyb_mf_atoms )
+  hyb_mf_ws = ( 1*( ws ) ) as hyb_method_ws
+  hyb_method_kw = ( *( ws ) hyb_mf_atoms ) as hyb_method_kw
+  hyb_method_name = ( ident ) as hyb_method_name
+  hyb_method_paren = ( "(" ) as hyb_method_paren
+  hyb_method = line_start hyb_method_kw hyb_method_name [ hyb_mf_ws ] hyb_method_paren
+
+  # ---- whitespace / comments ----
+  hyb_ws = ( 1*( ws_non_nl ) ) as hyb_ws
+  hyb_comment_line = ( "//" *( !( nl ) ANY ) nl ) as hyb_comment_line
+  hyb_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as hyb_comment_block
+
+  # ---- decorator ----
+  hyb_decorator = ( "@" ( %x41-5A / %x61-7A / "_" ) *( word / "." ) ) as hyb_decorator
+
+  # ---- keywords ----
+  hyb_keyword = ( ( "break" !( word ) ) / ( "case" !( word ) ) / ( "catch" !( word ) ) / ( "next" !( word ) ) / ( "default" !( word ) ) / ( "do" !( word ) ) / ( "else" !( word ) ) / ( "finally" !( word ) ) / ( "for" !( word ) ) / ( "foreach" !( word ) ) / ( "of" !( word ) ) / ( "unless" !( word ) ) / ( "if" !( word ) ) / ( "new" !( word ) ) / ( "return" !( word ) ) / ( "switch" !( word ) ) / ( "me" !( word ) ) / ( "throw" !( word ) ) / ( "try" !( word ) ) / ( "while" !( word ) ) ) as hyb_keyword
+
+  hyb_keyword_decl = ( ( "extends" !( word ) ) / ( "private" !( word ) ) / ( "protected" !( word ) ) / ( "public" !( word ) ) / ( "static" !( word ) ) / ( "throws" !( word ) ) / ( "function" !( word ) ) / ( "method" !( word ) ) / ( "operator" !( word ) ) ) as hyb_keyword_decl
+
+  hyb_keyword_const = ( ( "true" !( word ) ) / ( "false" !( word ) ) / ( "null" !( word ) ) / ( "__FILE__" !( word ) ) / ( "__LINE__" !( word ) ) / ( "__VERSION__" !( word ) ) / ( "__LIB_PATH__" !( word ) ) / ( "__INC_PATH__" !( word ) ) ) as hyb_keyword_const
+
+  # ---- class / import states ----
+  hyb_class_kw = ( "class" / "struct" ) as hyb_class_kw
+  hyb_class_ws = ( 1*( ws ) ) as hyb_class_ws
+  hyb_class_name = ( ident ) as hyb_class_name
+  hyb_class_state_nl = ( nl ) as hyb_class_state_nl
+  hyb_class_error = ( 1*( !( nl ) !( %x41-5A / %x61-7A / "_" ) ANY ) ) as hyb_class_error
+  hyb_class_body = [ hyb_class_error ] [ ( hyb_class_name ) / ( hyb_class_state_nl ) ]
+  hyb_class_rule = hyb_class_kw hyb_class_ws hyb_class_body
+
+  hyb_import_kw = ( "import" / "include" ) as hyb_import_kw
+  hyb_import_ws = ( 1*( ws ) ) as hyb_import_ws
+  hyb_import_name = ( 1*( word / "." ) [ "*" ] ) as hyb_import_name
+  hyb_import_state_nl = ( nl ) as hyb_import_state_nl
+  hyb_import_error = ( 1*( !( nl ) !( word / "." ) ANY ) ) as hyb_import_error
+  hyb_import_body = [ hyb_import_error ] [ ( hyb_import_name ) / ( hyb_import_state_nl ) ]
+  hyb_import_rule = hyb_import_kw hyb_import_ws hyb_import_body
+
+  # ---- builtins ----
+  hyb_builtin = ( ( "gc_collect" !( word ) ) / ( "gc_mm_items" !( word ) ) / ( "gc_mm_usage" !( word ) ) / ( "gc_collect_threshold" !( word ) ) / ( "urlencode" !( word ) ) / ( "urldecode" !( word ) ) / ( "base64encode" !( word ) ) / ( "base64decode" !( word ) ) / ( "sha1" !( word ) ) / ( "crc32" !( word ) ) / ( "sha2" !( word ) ) / ( "md5" !( word ) ) / ( "md5_file" !( word ) ) / ( "acos" !( word ) ) / ( "asin" !( word ) ) / ( "atan" !( word ) ) / ( "atan2" !( word ) ) / ( "ceil" !( word ) ) / ( "cos" !( word ) ) / ( "cosh" !( word ) ) / ( "exp" !( word ) ) / ( "fabs" !( word ) ) / ( "floor" !( word ) ) / ( "fmod" !( word ) ) / ( "log" !( word ) ) / ( "log10" !( word ) ) / ( "pow" !( word ) ) / ( "sin" !( word ) ) / ( "sinh" !( word ) ) / ( "sqrt" !( word ) ) / ( "tan" !( word ) ) / ( "tanh" !( word ) ) / ( "isint" !( word ) ) / ( "isfloat" !( word ) ) / ( "ischar" !( word ) ) / ( "isstring" !( word ) ) / ( "isarray" !( word ) ) / ( "ismap" !( word ) ) / ( "isalias" !( word ) ) / ( "typeof" !( word ) ) / ( "sizeof" !( word ) ) / ( "toint" !( word ) ) / ( "tostring" !( word ) ) / ( "fromxml" !( word ) ) / ( "toxml" !( word ) ) / ( "binary" !( word ) ) / ( "pack" !( word ) ) / ( "load" !( word ) ) / ( "eval" !( word ) ) / ( "var_names" !( word ) ) / ( "var_values" !( word ) ) / ( "user_functions" !( word ) ) / ( "dyn_functions" !( word ) ) / ( "methods" !( word ) ) / ( "call" !( word ) ) / ( "call_method" !( word ) ) / ( "mknod" !( word ) ) / ( "mkfifo" !( word ) ) / ( "mount" !( word ) ) / ( "umount2" !( word ) ) / ( "umount" !( word ) ) / ( "ticks" !( word ) ) / ( "usleep" !( word ) ) / ( "sleep" !( word ) ) / ( "time" !( word ) ) / ( "strtime" !( word ) ) / ( "strdate" !( word ) ) / ( "dllopen" !( word ) ) / ( "dlllink" !( word ) ) / ( "dllcall" !( word ) ) / ( "dllcall_argv" !( word ) ) / ( "dllclose" !( word ) ) / ( "env" !( word ) ) / ( "exec" !( word ) ) / ( "fork" !( word ) ) / ( "getpid" !( word ) ) / ( "wait" !( word ) ) / ( "popen" !( word ) ) / ( "pclose" !( word ) ) / ( "exit" !( word ) ) / ( "kill" !( word ) ) / ( "pthread_create" !( word ) ) / ( "pthread_create_argv" !( word ) ) / ( "pthread_exit" !( word ) ) / ( "pthread_join" !( word ) ) / ( "pthread_kill" !( word ) ) / ( "smtp_send" !( word ) ) / ( "http_get" !( word ) ) / ( "http_post" !( word ) ) / ( "http_download" !( word ) ) / ( "socket" !( word ) ) / ( "bind" !( word ) ) / ( "listen" !( word ) ) / ( "accept" !( word ) ) / ( "getsockname" !( word ) ) / ( "getpeername" !( word ) ) / ( "settimeout" !( word ) ) / ( "connect" !( word ) ) / ( "server" !( word ) ) / ( "recv" !( word ) ) / ( "send" !( word ) ) / ( "close" !( word ) ) / ( "print" !( word ) ) / ( "println" !( word ) ) / ( "printf" !( word ) ) / ( "input" !( word ) ) / ( "readline" !( word ) ) / ( "serial_open" !( word ) ) / ( "serial_fcntl" !( word ) ) / ( "serial_get_attr" !( word ) ) / ( "serial_get_ispeed" !( word ) ) / ( "serial_get_ospeed" !( word ) ) / ( "serial_set_attr" !( word ) ) / ( "serial_set_ispeed" !( word ) ) / ( "serial_set_ospeed" !( word ) ) / ( "serial_write" !( word ) ) / ( "serial_read" !( word ) ) / ( "serial_close" !( word ) ) / ( "xml_load" !( word ) ) / ( "xml_parse" !( word ) ) / ( "fopen" !( word ) ) / ( "fseek" !( word ) ) / ( "ftell" !( word ) ) / ( "fsize" !( word ) ) / ( "fread" !( word ) ) / ( "fwrite" !( word ) ) / ( "fgets" !( word ) ) / ( "fclose" !( word ) ) / ( "file" !( word ) ) / ( "readdir" !( word ) ) / ( "pcre_replace" !( word ) ) / ( "size" !( word ) ) / ( "pop" !( word ) ) / ( "unmap" !( word ) ) / ( "has" !( word ) ) / ( "keys" !( word ) ) / ( "values" !( word ) ) / ( "length" !( word ) ) / ( "find" !( word ) ) / ( "substr" !( word ) ) / ( "replace" !( word ) ) / ( "split" !( word ) ) / ( "trim" !( word ) ) / ( "remove" !( word ) ) / ( "contains" !( word ) ) / ( "join" !( word ) ) ) as hyb_builtin
+
+  # ---- keyword types ----
+  hyb_type = ( ( "MethodReference" !( word ) ) / ( "Runner" !( word ) ) / ( "Dll" !( word ) ) / ( "Thread" !( word ) ) / ( "Pipe" !( word ) ) / ( "Process" !( word ) ) / ( "Runnable" !( word ) ) / ( "CGI" !( word ) ) / ( "ClientSocket" !( word ) ) / ( "Socket" !( word ) ) / ( "ServerSocket" !( word ) ) / ( "File" !( word ) ) / ( "Console" !( word ) ) / ( "Directory" !( word ) ) / ( "Exception" !( word ) ) ) as hyb_type
+
+  # ---- strings ----
+  hyb_string = ( %x22 *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) ) %x22 ) as hyb_string
+  hyb_char = ( ( %x27 %x5C ANY %x27 ) / ( %x27 !( %x5C ) ANY %x27 ) / ( %x27 %x5C "u" 4( hex_lower ) %x27 ) ) as hyb_char
+
+  # ---- attributes / labels / names ----
+  hyb_attr_dot = ( "." ) as hyb_attr_dot
+  hyb_attr_name = ( ident ) as hyb_attr_name
+  hyb_attr_rule = hyb_attr_dot hyb_attr_name
+  hyb_label = ( ident ":" ) as hyb_label
+  hyb_name = ( ( %x41-5A / %x61-7A / "_" / "$" ) *( word ) ) as hyb_name
+
+  # ---- operator run ----
+  hyb_operator = ( 1*( "~" / "^" / "*" / "!" / "%" / "&" / "[" / "]" / "(" / ")" / "{" / "}" / "<" / ">" / "|" / "+" / "=" / ":" / ";" / "," / "." / "/" / "?" / "-" / "@" ) ) as hyb_operator
+
+  # ---- numbers ----
+  hyb_float = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] [ "f" / "d" ] ) as hyb_float
+  hyb_hex = ( "0x" 1*( hex_lower ) ) as hyb_hex
+  hyb_int = ( 1*( digit ) [ "L" ] ) as hyb_int
+
+  # ---- newline / fallback ----
+  hyb_nl = ( nl ) as hyb_nl
+  hyb_root_error = ( ANY ) as hyb_root_error
+
+  root_item = hyb_method / hyb_ws / hyb_comment_line / hyb_comment_block / hyb_decorator / hyb_keyword / hyb_keyword_decl / hyb_keyword_const / hyb_class_rule / hyb_import_rule / hyb_builtin / hyb_type / hyb_string / hyb_char / hyb_attr_rule / hyb_label / hyb_name / hyb_operator / hyb_float / hyb_hex / hyb_int / hyb_nl / hyb_root_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "operator foo()\n"
+    accept "class Foo\nimport a.b*\n"
+    accept "// c\n/* b */\nx = 1.5f + 0x1f + 42L\n"
+    accept ""
+  }
+}

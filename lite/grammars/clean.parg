@@ -1,0 +1,123 @@
+# Clean programming language grammar for Semalume.
+# Port of Rouge::Lexers::Clean (Rouge 5.1.0). Keyword table generated from
+# Rouge's Clean.keywords set (trailing identifier-continuation guard).
+grammar Clean version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  oct_digit = ( %x30-37 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ascii_lower = ( %x61-7A )
+  ascii_upper = ( %x41-5A )
+  ident_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x60 )
+  # Ruby \b uses Unicode word characters (\w itself is ASCII).
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x200C / %x200D )
+
+  ## Whitespace (Rouge /\s+/ -> Text::Whitespace).
+  spacing = ( 1*( ws_char ) ) as spacing
+
+  ## Comments.
+  line_doc_comment = ( "//*" *( !( %x0A ) ANY ) ) as line_doc_comment
+  line_comment = ( "//" *( !( %x0A ) ANY ) ) as line_comment
+
+  doc_block_open = ( "/**" ) as doc_block_open
+  doc_close = ( "*/" ) as doc_close
+  doc_line = ( "//" *( !( %x0A ) ANY ) ) as doc_line
+  doc_nested_open = ( "/*" ) as doc_nested_open
+  doc_text = ( 1*( !( "*" / "/" ) ANY ) ) as doc_text
+  doc_single = ( !( "*/" / "//" / "/*" ) ( "*" / "/" ) ) as doc_single
+
+  # Nested comment body (Rouge :comment state), all of one block role.
+  block_raw_line = ( "//" *( !( %x0A ) ANY ) )
+  block_raw_text = ( 1*( !( "*" / "/" ) ANY ) )
+  block_raw_single = ( !( "*/" / "//" / "/*" ) ( "*" / "/" ) )
+  block_tail_raw = *( block_raw_line / ( "/*" block_tail_raw ) / block_raw_text / block_raw_single ) [ "*/" ]
+  block_tail_region = ( &( ANY ) block_tail_raw ) as block_tail_region
+
+  doc_body = *( doc_line / ( doc_nested_open [ block_tail_region ] ) / doc_text / doc_single ) [ doc_close ]
+  doc_block = ( doc_block_open doc_body ) as doc_block_group
+  block_comment = ( "/*" block_tail_raw ) as block_comment
+
+  ## Numbers in basic (octal, hexadecimal) and common literal forms.
+  oct_number = ( [ ( "+" / "~" / "-" ) ] "0" 1*( oct_digit ) ) as oct_number
+  hex_number = ( [ ( "+" / "~" / "-" ) ] "0" "x" 1*( hex_digit ) ) as hex_number
+
+  ## Character literal in common_literals / basic.
+  char_lit = ( %x27 ( !( %x27 / "\\" ) ANY / ( "\\" ( ( "x" 1*( hex_digit ) ) / 1*( digit ) / ( !( %x0A ) ANY ) ) ) ) %x27 ) as char_lit
+
+  ## Floats and integers.
+  float_decimal = ( [ ( "+" / "~" / "-" ) ] 1*( digit ) "." 1*( digit ) [ ( "E" ) [ ( "+" / "-" ) ] 1*( digit ) ] !( boundary_char ) ) as float_decimal
+  float_exponent = ( [ ( "+" / "~" / "-" ) ] 1*( digit ) "E" [ ( "+" / "-" ) ] 1*( digit ) !( boundary_char ) ) as float_exponent
+  integer = ( [ ( "+" / "~" / "-" ) ] 1*( digit ) ) as integer
+
+  ## Escape sequences shared by :string and :charlist.
+  escape_x = ( "\\" %i"x" hex_digit [ hex_digit ] ) as escape_x
+  escape_d = ( "\\" %i"d" [ digit ] [ digit ] [ digit ] ) as escape_d
+  escape_zero = ( "\\" "0" [ oct_digit ] [ oct_digit ] [ oct_digit ] ) as escape_zero
+  escape_oct = ( "\\" oct_digit [ oct_digit ] [ oct_digit ] ) as escape_oct
+  escape_simple = ( "\\" ( "n" / "r" / "f" / "b" / "t" / "v" / "\\" / %x22 / %x27 ) ) as escape_simple
+  clean_escape = escape_x / escape_d / escape_zero / escape_oct / escape_simple
+
+  ## Double-quoted string state (:string).
+  string_open = ( %x22 ) as string_open
+  string_close = ( %x22 ) as string_close
+  string_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as string_text
+  string_bad_bs = ( "\\" ) as string_bad_bs
+  string_region = ( string_open *( clean_escape / string_bad_bs / string_text ) [ string_close ] ) as string_region_group
+
+  ## Character list state (:charlist) opened by [ ' with a closing '] on line.
+  charlist_open_quote = ( %x27 ) as charlist_open_quote
+  punctuation_open_bracket = ( "[" ) as punctuation_open_bracket
+  charlist_open = punctuation_open_bracket [ spacing ] charlist_open_quote &( *( !( %x27 "]" / %x0A ) ANY ) %x27 "]" )
+  charlist_close_quote = ( %x27 ) as charlist_close_quote
+  charlist_close_bracket = ( "]" ) as charlist_close_bracket
+  charlist_close = charlist_close_quote charlist_close_bracket
+  charlist_text = ( 1*( !( "\\" / %x27 ) ANY ) ) as charlist_text
+  charlist_bad_bs = ( "\\" ) as charlist_bad_bs
+  charlist_bad_quote = ( %x27 !( "]" ) ) as charlist_bad_quote
+  charlist_body = *( clean_escape / charlist_bad_bs / charlist_bad_quote / charlist_text ) [ charlist_close ]
+  charlist_region = ( charlist_open charlist_body ) as charlist_region_group
+
+  ## ABC code block states (:abc and :abc_rest_of_line).
+  abc_open = ( "code" [ 1*( ws_char ) "inline" ] *( ws_char ) "{" ) as abc_open
+  abc_pipe_comment = ( "|" *( !( %x0A ) ANY ) ) as abc_pipe_comment
+  abc_stay = spacing / abc_pipe_comment / char_lit / float_decimal / float_exponent / integer / string_region
+  abc_brace_close = ( "}" ) as abc_brace_close
+  abc_dot_keyword = ( "." *( ascii_word ) ) as abc_dot_keyword
+  abc_word_builtin = ( 1*( ascii_word ) ) as abc_word_builtin
+  abc_push = abc_dot_keyword / abc_word_builtin
+  abc_error = ( !( ascii_word / "." / "}" ) ANY ) as abc_error
+  abc_rest_newline = ( %x0A ) as abc_rest_newline
+  abc_rest_close = ( "}" ) as abc_rest_close
+  abc_rest_space = ( !( %x0A ) 1*( ws_char ) ) as abc_rest_space
+  abc_nonspace_run = ( !( "}" ) 1*( !( ws_char ) ANY ) ) as abc_nonspace_run
+  abc_rest_stay = abc_rest_space / abc_pipe_comment / char_lit / float_decimal / float_exponent / integer / string_region / abc_nonspace_run
+  abc_segment_newline = ( abc_push *( abc_rest_stay ) abc_rest_newline ) as abc_segment_newline_group
+  abc_segment_close = ( abc_push *( abc_rest_stay ) ( abc_rest_close / &( !ANY ) ) ) as abc_segment_close_group
+  abc_region = ( *( abc_stay / abc_segment_newline / abc_error ) [ abc_brace_close / abc_segment_close ] )
+  abc_block = ( abc_open abc_region ) as abc_block_group
+
+  ## Keywords, names, constants, type names.
+  lower_keyword = ( ( ( "a" ( "s" !( ident_cont ) ) ) / ( "c" ( ( "a" ( "s" ( "e" !( ident_cont ) ) ) ) / ( "c" ( "a" ( "l" ( "l" !( ident_cont ) ) ) ) ) / ( "l" ( "a" ( "s" ( "s" !( ident_cont ) ) ) ) ) / ( "o" ( "d" ( "e" !( ident_cont ) ) ) ) ) ) / ( "d" ( ( "e" ( ( "f" ( "i" ( "n" ( "i" ( "t" ( "i" ( "o" ( "n" !( ident_cont ) ) ) ) ) ) ) ) ) / ( "r" ( "i" ( "v" ( "e" !( ident_cont ) ) ) ) ) ) ) / ( "y" ( "n" ( "a" ( "m" ( "i" ( "c" !( ident_cont ) ) ) ) ) ) ) ) ) / ( "e" ( "x" ( "p" ( "o" ( "r" ( "t" !( ident_cont ) ) ) ) ) ) ) / ( "f" ( ( "o" ( "r" ( "e" ( "i" ( "g" ( "n" !( ident_cont ) ) ) ) ) ) ) / ( "r" ( "o" ( "m" !( ident_cont ) ) ) ) ) ) / ( "g" ( "e" ( "n" ( "e" ( "r" ( "i" ( "c" !( ident_cont ) ) ) ) ) ) ) ) / ( "i" ( ( "f" !( ident_cont ) ) / ( "m" ( "p" ( ( "l" ( "e" ( "m" ( "e" ( "n" ( "t" ( "a" ( "t" ( "i" ( "o" ( "n" !( ident_cont ) ) ) ) ) ) ) ) ) ) ) ) / ( "o" ( "r" ( "t" !( ident_cont ) ) ) ) ) ) ) / ( "n" ( !( ident_cont ) / ( "f" ( "i" ( "x" ( !( ident_cont ) / ( "l" !( ident_cont ) ) / ( "r" !( ident_cont ) ) ) ) ) ) / ( "l" ( "i" ( "n" ( "e" !( ident_cont ) ) ) ) ) / ( "s" ( "t" ( "a" ( "n" ( "c" ( "e" !( ident_cont ) ) ) ) ) ) ) ) ) ) ) / ( "l" ( "e" ( "t" !( ident_cont ) ) ) ) / ( "m" ( "o" ( "d" ( "u" ( "l" ( "e" !( ident_cont ) ) ) ) ) ) ) / ( "o" ( ( "f" !( ident_cont ) ) / ( "t" ( "h" ( "e" ( "r" ( "w" ( "i" ( "s" ( "e" !( ident_cont ) ) ) ) ) ) ) ) ) ) ) / ( "q" ( "u" ( "a" ( "l" ( "i" ( "f" ( "i" ( "e" ( "d" !( ident_cont ) ) ) ) ) ) ) ) ) ) / ( "s" ( ( "p" ( "e" ( "c" ( "i" ( "a" ( "l" !( ident_cont ) ) ) ) ) ) ) / ( "t" ( "d" ( "c" ( "a" ( "l" ( "l" !( ident_cont ) ) ) ) ) ) ) / ( "y" ( "s" ( "t" ( "e" ( "m" !( ident_cont ) ) ) ) ) ) ) ) / ( "w" ( ( "h" ( "e" ( "r" ( "e" !( ident_cont ) ) ) ) ) / ( "i" ( "t" ( "h" !( ident_cont ) ) ) ) ) ) ) ) as lower_keyword
+  name_lower = ( *( "_" ) ascii_lower *( ident_cont ) ) as name_lower
+  upper_constant = ( "True" !( ident_cont ) / "False" !( ident_cont ) ) as upper_constant
+  upper_type = ( *( "_" ) ascii_upper *( ident_cont ) ) as upper_type
+
+  ## Remaining punctuation and the underscore-boundary rule.
+  punctuation = ( !( ascii_word / ws_char / %x60 ) ANY ) as punctuation
+  underscore_punct = ( "_" !( boundary_char ) ) as underscore_punct
+  root_error = ( ANY ) as root_error
+
+  token = spacing / line_doc_comment / line_comment / doc_block / block_comment / oct_number / hex_number / char_lit / float_decimal / float_exponent / integer / string_region / charlist_region / abc_block / lower_keyword / name_lower / upper_constant / upper_type / punctuation / underscore_punct / root_error
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "module Example\n\n//* doc\n== f :: Int -> Int\nf x = x + 1\n"
+    accept "code inline {\n  .foo 1.5 + 0x1F\n}\n"
+    accept "[ 'a' 'b' ] [ 'x\\n' ]\n"
+    accept "/** a /* b */ c */ /* ml */ //* d\n"
+    accept "'c' \"str\\n\" 1.5E2 0o17 0x1F\n"
+    accept ""
+  }
+}

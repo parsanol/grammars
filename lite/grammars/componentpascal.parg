@@ -1,0 +1,58 @@
+# Component Pascal grammar for Semalume.
+# Port of Pygments 2.20.0 ComponentPascalLexer (pygments/lexers/oberon.py).
+#
+# RegexLexer single root state (flags MULTILINE | DOTALL). Order of includes:
+# whitespace, comments, punctuation, numliterals, strings, operators,
+# builtins, identifiers. Punctuation (':' and '.') precedes operators, so
+# ':=' and '..' are split into Punctuation + Operator / two Punctuation.
+# Builtin keyword rules carry only a trailing \b (no leading boundary).
+grammar Componentpascal version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  ascii_digit = ( %x30-39 )
+  hex_upper = ( %x30-39 / %x41-46 )
+
+  cp_ws_tok = ( 1*( ws ) ) as cp_ws_tok
+
+  # \(\*([^$].*?)\*\) with DOTALL
+  cp_comment_tok = ( "(*" ( !( "$" ) ANY ) *( !( "*)" ) ANY ) "*)" ) as cp_comment_tok
+
+  cp_punct_tok = ( "(" / ")" / "[" / "]" / "{" / "}" / "," / "." / ":" / ";" / "|" ) as cp_punct_tok
+
+  # numliterals
+  cp_num_hex_x = ( 1*( hex_upper ) "X" !( word ) ) as cp_num_hex_x
+  cp_num_hex_hl = ( 1*( hex_upper ) ( "H" / "L" ) !( word ) ) as cp_num_hex_hl
+  cp_num_float_exp = ( 1*( ascii_digit ) "." 1*( ascii_digit ) "E" ( "+" / "-" ) 1*( ascii_digit ) ) as cp_num_float_exp
+  cp_num_float = ( 1*( ascii_digit ) "." 1*( ascii_digit ) ) as cp_num_float
+  cp_num_int = ( 1*( ascii_digit ) ) as cp_num_int
+
+  # strings
+  cp_sq_string = ( %x27 *( !( %x0A / %x27 ) ANY ) %x27 ) as cp_sq_string
+  cp_dq_string = ( %x22 *( !( %x0A / %x22 ) ANY ) %x22 ) as cp_dq_string
+
+  # operators (':=' and '..' are unreachable: punctuation precedes operators)
+  cp_operator_tok = ( "+" / "-" / "*" / "/" / "=" / "#" / "<" / ">" / "^" / "&" / "~" / "$" ) as cp_operator_tok
+
+  # builtin keyword types (trailing \b only)
+  cp_kw_type = ( ( "SHORTCHAR" !( word ) ) / ( "SHORTREAL" !( word ) ) / ( "SHORTINT" !( word ) ) / ( "BOOLEAN" !( word ) ) / ( "INTEGER" !( word ) ) / ( "LONGINT" !( word ) ) / ( "ANYPTR" !( word ) ) / ( "ANYREC" !( word ) ) / ( "BYTE" !( word ) ) / ( "CHAR" !( word ) ) / ( "REAL" !( word ) ) / ( "SET" !( word ) ) ) as cp_kw_type
+
+  # builtin reserved words (longest-first, each with trailing \b)
+  cp_kw_reserved = ( ( "EXTENSIBLE" !( word ) ) / ( "PROCEDURE" !( word ) ) / ( "ABSTRACT" !( word ) ) / ( "SHORTCHAR" !( word ) ) / ( "SHORTINT" !( word ) ) / ( "LIMITED" !( word ) ) / ( "POINTER" !( word ) ) / ( "REPEAT" !( word ) ) / ( "RETURN" !( word ) ) / ( "ASSERT" !( word ) ) / ( "MODULE" !( word ) ) / ( "RECORD" !( word ) ) / ( "ARRAY" !( word ) ) / ( "CONST" !( word ) ) / ( "ELSIF" !( word ) ) / ( "EMPTY" !( word ) ) / ( "END" !( word ) ) / ( "ENTIER" !( word ) ) / ( "IMPORT" !( word ) ) / ( "WHILE" !( word ) ) / ( "BEGIN" !( word ) ) / ( "CLOSE" !( word ) ) / ( "SHORT" !( word ) ) / ( "UNTIL" !( word ) ) / ( "WITH" !( word ) ) / ( "ABS" !( word ) ) / ( "ASH" !( word ) ) / ( "BITS" !( word ) ) / ( "CASE" !( word ) ) / ( "ELSE" !( word ) ) / ( "EXCL" !( word ) ) / ( "EXIT" !( word ) ) / ( "HALT" !( word ) ) / ( "INCL" !( word ) ) / ( "LOOP" !( word ) ) / ( "THEN" !( word ) ) / ( "TYPE" !( word ) ) / ( "BY" !( word ) ) / ( "CAP" !( word ) ) / ( "CHR" !( word ) ) / ( "DEC" !( word ) ) / ( "DIV" !( word ) ) / ( "FOR" !( word ) ) / ( "INC" !( word ) ) / ( "LEN" !( word ) ) / ( "LONG" !( word ) ) / ( "MAX" !( word ) ) / ( "MIN" !( word ) ) / ( "MOD" !( word ) ) / ( "NEW" !( word ) ) / ( "ODD" !( word ) ) / ( "ORD" !( word ) ) / ( "OUT" !( word ) ) / ( "SIZE" !( word ) ) / ( "DO" !( word ) ) / ( "IF" !( word ) ) / ( "IN" !( word ) ) / ( "IS" !( word ) ) / ( "OF" !( word ) ) / ( "OR" !( word ) ) / ( "TO" !( word ) ) / ( "VAR" !( word ) ) ) as cp_kw_reserved
+
+  cp_const_tok = ( ( "TRUE" !( word ) ) / ( "FALSE" !( word ) ) / ( "NIL" !( word ) ) / ( "INF" !( word ) ) ) as cp_const_tok
+
+  cp_ident_tok = ( ( %x41-5A / %x61-7A / "_" / "$" ) *( word / "$" ) ) as cp_ident_tok
+
+  cp_error_tok = ( ANY ) as cp_error_tok
+
+  root_item = cp_ws_tok / cp_comment_tok / cp_punct_tok / cp_num_hex_x / cp_num_hex_hl / cp_num_float_exp / cp_num_float / cp_num_int / cp_sq_string / cp_dq_string / cp_operator_tok / cp_kw_type / cp_kw_reserved / cp_const_tok / cp_ident_tok / cp_error_tok
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "MODULE Foo;\n  x := 1 + 2;\nEND Foo.\n"
+    accept "(* comment *)\nVAR i: INTEGER;\n"
+    accept "1AX 1.5E+3 123 \"s\" 'c'\n"
+    accept ""
+  }
+}

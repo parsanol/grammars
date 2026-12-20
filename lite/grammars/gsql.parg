@@ -1,0 +1,110 @@
+# GSQL grammar for Semalume.
+# Port of Pygments 2.20.0 GSQLLexer (pygments/lexers/gsql.py).
+#
+# The lexer is a single root state with re.MULTILINE | re.IGNORECASE.
+# Patterns are flattened in Pygments rule order. The relation rule's
+# bygroups(Operator, using(this), Operator) re-lexes its middle group in
+# root state: the middle span is delimited by the greedy rightmost
+# ":" [word]? ")" [ws]? "-" suffix, and its tokens are produced by the same
+# root token rules (nested gsql_rel_* region below).
+
+grammar Gsql version "1.0.0" edition 2 {
+  ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  alpha = ( %x41-5A / %x61-7A )
+
+  rel_ws = ( [ ws_char ] )
+  rel_cand = ( ":" [ word ] ")" rel_ws "-" )
+
+  ## ---- comments ----
+  gsql_comment_line = ( "#" *( !( %x0A ) ANY ) ) as gsql_comment_line
+  gsql_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as gsql_comment_block
+
+  ## ---- keywords (case-insensitive, (?<!\.) prefix, \b suffix) ----
+  gsql_keyword = ( !< "." ( %i"ACCUM" !( word ) / %i"AND" !( word ) / %i"ANY" !( word ) / %i"API" !( word ) / %i"AS" !( word ) / %i"ASC" !( word ) / %i"AVG" !( word ) / %i"BAG" !( word ) / %i"BATCH" !( word ) / %i"BETWEEN" !( word ) / %i"BOOL" !( word ) / %i"BOTH" !( word ) / %i"BREAK" !( word ) / %i"BY" !( word ) / %i"CASE" !( word ) / %i"CATCH" !( word ) / %i"COALESCE" !( word ) / %i"COMPRESS" !( word ) / %i"CONTINUE" !( word ) / %i"COUNT" !( word ) / %i"CREATE" !( word ) / %i"DATETIME" !( word ) / %i"DATETIME_ADD" !( word ) / %i"DATETIME_SUB" !( word ) / %i"DELETE" !( word ) / %i"DESC" !( word ) / %i"DISTRIBUTED" !( word ) / %i"DO" !( word ) / %i"DOUBLE" !( word ) / %i"EDGE" !( word ) / %i"ELSE" !( word ) / %i"END" !( word ) / %i"ESCAPE" !( word ) / %i"EXCEPTION" !( word ) / %i"FALSE" !( word ) / %i"FILE" !( word ) / %i"FILTER" !( word ) / %i"FLOAT" !( word ) / %i"FOREACH" !( word ) / %i"FOR" !( word ) / %i"FROM" !( word ) / %i"GRAPH" !( word ) / %i"GROUP" !( word ) / %i"GSQL_INT_MAX" !( word ) / %i"GSQL_INT_MIN" !( word ) / %i"GSQL_UINT_MAX" !( word ) / %i"HAVING" !( word ) / %i"IF" !( word ) / %i"IN" !( word ) / %i"INSERT" !( word ) / %i"INT" !( word ) / %i"INTERPRET" !( word ) / %i"INTERSECT" !( word ) / %i"INTERVAL" !( word ) / %i"INTO" !( word ) / %i"IS" !( word ) / %i"ISEMPTY" !( word ) / %i"JSONARRAY" !( word ) / %i"JSONOBJECT" !( word ) / %i"LASTHOP" !( word ) / %i"LEADING" !( word ) / %i"LIKE" !( word ) / %i"LIMIT" !( word ) / %i"LIST" !( word ) / %i"LOAD_ACCUM" !( word ) / %i"LOG" !( word ) / %i"MAP" !( word ) / %i"MATCH" !( word ) / %i"MAX" !( word ) / %i"MIN" !( word ) / %i"MINUS" !( word ) / %i"NOT" !( word ) / %i"NOW" !( word ) / %i"NULL" !( word ) / %i"OFFSET" !( word ) / %i"OR" !( word ) / %i"ORDER" !( word ) / %i"PATH" !( word ) / %i"PER" !( word ) / %i"PINNED" !( word ) / %i"POST_ACCUM" !( word ) / %i"POST-ACCUM" !( word ) / %i"PRIMARY_ID" !( word ) / %i"PRINT" !( word ) / %i"QUERY" !( word ) / %i"RAISE" !( word ) / %i"RANGE" !( word ) / %i"REPLACE" !( word ) / %i"RESET_COLLECTION_ACCUM" !( word ) / %i"RETURN" !( word ) / %i"RETURNS" !( word ) / %i"RUN" !( word ) / %i"SAMPLE" !( word ) / %i"SELECT" !( word ) / %i"SELECT_VERTEX" !( word ) / %i"SET" !( word ) / %i"SRC" !( word ) / %i"STATIC" !( word ) / %i"STRING" !( word ) / %i"SUM" !( word ) / %i"SYNTAX" !( word ) / %i"TARGET" !( word ) / %i"TAGSTGT" !( word ) / %i"THEN" !( word ) / %i"TO" !( word ) / %i"TO_CSV" !( word ) / %i"TO_DATETIME" !( word ) / %i"TRAILING" !( word ) / %i"TRIM" !( word ) / %i"TRUE" !( word ) / %i"TRY" !( word ) / %i"TUPLE" !( word ) / %i"TYPEDEF" !( word ) / %i"UINT" !( word ) / %i"UNION" !( word ) / %i"UPDATE" !( word ) / %i"VALUES" !( word ) / %i"VERTEX" !( word ) / %i"WHEN" !( word ) / %i"WHERE" !( word ) / %i"WHILE" !( word ) / %i"WITH" !( word ) ) ) as gsql_keyword
+
+  ## ---- clauses ----
+  gsql_clause = ( %i"accum" / %i"having" / %i"limit" / %i"order" / %i"postAccum" / %i"sample" / %i"where" ) as gsql_clause
+
+  ## ---- accums ----
+  gsql_accum = ( %i"andaccum" / %i"arrayaccum" / %i"avgaccum" / %i"bagaccum" / %i"bitwiseandaccum" / %i"bitwiseoraccum" / %i"groupbyaccum" / %i"heapaccum" / %i"listaccum" / %i"MapAccum" / %i"maxaccum" / %i"minaccum" / %i"oraccum" / %i"setaccum" / %i"sumaccum" ) as gsql_accum
+
+  ## ---- relation: (-\s?)(\(.*\:\w?\))(\s?-) ----
+  # Greedy suffix selection: the chosen colon is the rightmost candidate
+  # that is followed by [ws]? "-".
+  rel_cand_scan = ( rel_cand / ( !( %x0A ) ANY rel_cand_scan ) )
+  rel_cand_later = ( !( %x0A ) ANY rel_cand_scan )
+  rel_rightmost_cand = ( &( rel_cand ) !( rel_cand_later ) )
+
+  # Nested re-lexing (using(this)) sees text truncated at the enclosing
+  # group2 end, so the globally-rightmost candidate (the enclosing suffix)
+  # is not a candidate inside. rel_cand_i_* is the candidate set with that
+  # final candidate excluded.
+  rel_cand_i_found = ( rel_cand rel_cand_later )
+  rel_cand_i_scan = ( rel_cand_i_found / ( !( %x0A ) ANY rel_cand_i_scan ) )
+  rel_cand_i_later = ( !( %x0A ) ANY rel_cand_i_scan )
+  rel_rightmost_cand_i = ( &( rel_cand_i_found ) !( rel_cand_i_later ) )
+
+  rel_inner_stay = ( !( rel_rightmost_cand ) gsql_root_token_i )
+  rel_inner_loop = *( rel_inner_stay )
+  rel_inner_stay_n = ( !( rel_rightmost_cand_i ) gsql_root_token_i )
+  rel_inner_loop_n = *( rel_inner_stay_n )
+
+  rel_open = ( "(" ) as rel_open
+  rel_lead = ( "-" [ ws_char ] ) as rel_lead
+  rel_trail = ( [ ws_char ] "-" ) as rel_trail
+
+  rel_suffix_colon = ( ":" ) as rel_suffix_colon
+  rel_suffix_close = ( ")" ) as rel_suffix_close
+  rel_suffix_under = ( "_" ) as rel_suffix_under
+  rel_suffix_alpha = ( alpha ) as rel_suffix_alpha
+  rel_suffix_digit = ( digit ) as rel_suffix_digit
+  rel_suffix_other = ( word ) as rel_suffix_other
+  rel_suffix_word = rel_suffix_under / rel_suffix_alpha / rel_suffix_digit / rel_suffix_other
+  rel_suffix = rel_suffix_colon [ rel_suffix_word ] rel_suffix_close rel_trail
+
+  gsql_relation = rel_lead rel_open rel_inner_loop rel_suffix
+  gsql_relation_nested = rel_lead rel_open rel_inner_loop_n rel_suffix
+
+  ## ---- arrows ----
+  gsql_arrow = ( "->" / "<-" ) as gsql_arrow
+
+  ## ---- punctuation ----
+  gsql_punct = ( "." / "*" / "{" / "}" / "[" / "]" / "<" / ">" / "_" ) as gsql_punct
+
+  ## ---- strings ----
+  gsql_string = ( %x22 *( ( !( %x22 / %x5C ) ANY ) / ( %x5C !( %x0A ) ANY ) ) %x22 ) as gsql_string
+
+  ## ---- variables ----
+  gsql_var = ( "@" [ "@" ] 1*( word ) ) as gsql_var
+
+  ## ---- whitespace ----
+  gsql_ws = ( 1*( ws_char ) ) as gsql_ws
+
+  ## ---- barewords and numbers ----
+  gsql_bareword = ( alpha *( word ) ) as gsql_bareword
+  gsql_number = ( ( 1*( digit ) "." 1*( digit ) ) / 1*( digit ) ) as gsql_number
+
+  ## ---- operators ----
+  gsql_c1 = ( !( %x30-39 / "|" / "/" / "-" ) ANY )
+  gsql_c3 = ( !( ">" / "|" / "/" ) ANY )
+  gsql_op_long = ( "$" / ( gsql_c1 ( ( "-=" gsql_c3 ) / ( "+=" gsql_c3 ) / ( "*=" gsql_c3 ) / ( "\\=" gsql_c3 ) / ( "=" gsql_c3 ) / ( "==" gsql_c3 ) / ( "===" gsql_c3 ) / ( "+" gsql_c3 ) / ( "-" gsql_c3 ) / ( "*" gsql_c3 ) / ( "\\" gsql_c3 ) / ( "+=" gsql_c3 ) / ( ">" gsql_c3 ) / ( "<" gsql_c3 ) ) ) ) as gsql_op_long
+  gsql_op_short = ( "|" / "(" / ")" / "," / ";" / "=" / "-" / "+" / "*" / "/" / ">" / "<" / ":" ) as gsql_op_short
+
+  ## ---- RegexLexer fallback ----
+  gsql_error = ( ANY ) as gsql_error
+
+  ## ---- root state (flattened include order) ----
+  gsql_root_token = gsql_comment_line / gsql_comment_block / gsql_keyword / gsql_clause / gsql_accum / gsql_relation / gsql_arrow / gsql_punct / gsql_string / gsql_var / gsql_ws / gsql_bareword / gsql_number / gsql_op_long / gsql_op_short / gsql_error
+  gsql_root_token_i = gsql_comment_line / gsql_comment_block / gsql_keyword / gsql_clause / gsql_accum / gsql_relation_nested / gsql_arrow / gsql_punct / gsql_string / gsql_var / gsql_ws / gsql_bareword / gsql_number / gsql_op_long / gsql_op_short / gsql_error
+
+  document = *( gsql_root_token )
+
+  entry main: document
+  test main {
+    accept "CREATE QUERY countFriends() FOR GRAPH socialNet {\n  SumAccum<INT> @@count;\n  all = {Person.*};\n  result = SELECT t FROM all:s -(Knows:e)-> Person:t WHERE s.gender == \"male\" ACCUM @@count += 1;\n  PRINT @@count;\n}\n"
+    accept "# comment\n/* block\ncomment */\n"
+    accept ""
+  }
+}

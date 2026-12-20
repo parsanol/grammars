@@ -1,0 +1,116 @@
+# AutoHotkey grammar for Semalume.
+# Port of Pygments 2.20.0 AutohotkeyLexer (pygments/lexers/automation.py).
+# Lexer flags: re.MULTILINE. RegexLexer states (root, incomment,
+# incontinuation, combined string state) are modelled as recursive regions.
+# Python MULTILINE '^' matches at start of input or after LF only.
+
+grammar Autohotkey version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  garbage_char = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  line_start = ( !< ANY / &< %x0A )
+  eol_text = ( *( !( %x0A ) ANY ) )
+
+  ahk_lead_ws = ( 1*( ws ) ) as ahk_text_indent
+
+  # ---- incomment state ----
+  ahk_ic_close = ( line_start *( ws ) "*/" )
+  ahk_ic_text = ( 1*( !( "*" ) ANY ) )
+  ahk_ic_star = ( "*" )
+  ahk_incomment_body = ( *( !( ahk_ic_close ) ( ahk_ic_text / ahk_ic_star ) ) [ ahk_ic_close ] )
+  ahk_comment_block = ( "/*" ahk_incomment_body ) as ahk_comment_block
+
+  # ---- incontinuation state ----
+  ahk_cont_close = ( line_start *( ws ) ")" )
+  ahk_cont_nonparen = ( !( ")" ) ANY )
+  ahk_cont_rparen = ( ")" )
+  ahk_incont_body = ( *( !( ahk_cont_close ) ( ahk_cont_nonparen / ahk_cont_rparen ) ) [ ahk_cont_close ] )
+  ahk_cont_region = ( "(" ahk_incont_body ) as ahk_generic_region
+
+  # ---- root rules in Pygments order ----
+  # 1. ^(\s*)(/\*)
+  ahk_block_open = line_start [ ahk_lead_ws ] ahk_comment_block
+
+  # 2. ^(\s*)(\()
+  ahk_continuation = line_start [ ahk_lead_ws ] ahk_cont_region
+
+  # 3. \s+;.*?$
+  ahk_comment_ws = ( 1*( ws ) ";" eol_text ) as ahk_comment_line
+
+  # 4. ^;.*?$
+  ahk_comment_line = ( line_start ";" eol_text ) as ahk_comment_line2
+
+  # 5. []{}(),;[]
+  ahk_punct = ( "]" / "[" / "{" / "}" / "(" / ")" / "," / ";" ) as ahk_punct
+
+  # 6. (in|is|and|or|not)\b
+  ahk_op_word = ( ( "in" !( word ) ) / ( "is" !( word ) ) / ( "and" !( word ) ) / ( "or" !( word ) ) / ( "not" !( word ) ) ) as ahk_operator_word
+
+  # 7. \%[a-zA-Z_#@$][\w#@$]*\%
+  ahk_var_percent = ( "%" ( %x41-5A / %x61-7A / "_" / "#" / "@" / "$" ) *( word / "#" / "@" / "$" ) "%" ) as ahk_var_percent
+
+  # 8. !=|==|:=|\.=|<<|>>|[-~+/*%=<>&^|?:!.]
+  ahk_operator = ( "!=" / "==" / ":=" / ".=" / "<<" / ">>" / "~" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "|" / "?" / ":" / "!" / "." / "-" ) as ahk_operator
+
+  # 9. commands: ^(\s*)(word)\b (case-insensitive)
+  ahk_command_word = ( ( %i"#AllowSameLineComments" !( word ) ) / ( %i"#HotkeyModifierTimeout" !( word ) ) / ( %i"#MaxHotkeysPerInterval" !( word ) ) / ( %i"#MaxThreadsPerHotkey" !( word ) ) / ( %i"SetDefaultMouseSpeed" !( word ) ) / ( %i"SetStoreCapslockMode" !( word ) ) / ( %i"DetectHiddenWindows" !( word ) ) / ( %i"FileCreateShortcut" !( word ) ) / ( %i"SetScrollLockState" !( word ) ) / ( %i"SoundGetWaveVolume" !( word ) ) / ( %i"SoundSetWaveVolume" !( word ) ) / ( %i"WinMinimizeAllUndo" !( word ) ) / ( %i"#ClipboardTimeout" !( word ) ) / ( %i"#InstallKeybdHook" !( word ) ) / ( %i"#InstallMouseHook" !( word ) ) / ( %i"#MaxThreadsBuffer" !( word ) ) / ( %i"#WinActivateForce" !( word ) ) / ( %i"SetTitleMatchMode" !( word ) ) / ( %i"URLDownloadToFile" !( word ) ) / ( %i"WinActivateBottom" !( word ) ) / ( %i"WinGetActiveStats" !( word ) ) / ( %i"WinGetActiveTitle" !( word ) ) / ( %i"WinMenuSelectItem" !( word ) ) / ( %i"DetectHiddenText" !( word ) ) / ( %i"FileRecycleEmpty" !( word ) ) / ( %i"FileSelectFolder" !( word ) ) / ( %i"IfGreaterOrEqual" !( word ) ) / ( %i"SetCapslockState" !( word ) ) / ( %i"StatusBarGetText" !( word ) ) / ( %i"WinWaitNotActive" !( word ) ) / ( %i"#HotkeyInterval" !( word ) ) / ( %i"#IfWinNotActive" !( word ) ) / ( %i"#SingleInstance" !( word ) ) / ( %i"ControlGetFocus" !( word ) ) / ( %i"FileGetShortcut" !( word ) ) / ( %i"GroupDeactivate" !( word ) ) / ( %i"SetControlDelay" !( word ) ) / ( %i"SetNumlockState" !( word ) ) / ( %i"StringCaseSense" !( word ) ) / ( %i"StringTrimRight" !( word ) ) / ( %i"#IfWinNotExist" !( word ) ) / ( %i"ControlGetText" !( word ) ) / ( %i"ControlSendRaw" !( word ) ) / ( %i"ControlSetText" !( word ) ) / ( %i"DriveSpaceFree" !( word ) ) / ( %i"FileGetVersion" !( word ) ) / ( %i"FileSelectFile" !( word ) ) / ( %i"IfWinNotActive" !( word ) ) / ( %i"MouseClickDrag" !( word ) ) / ( %i"StringTrimLeft" !( word ) ) / ( %i"WinMinimizeAll" !( word ) ) / ( %i"#IncludeAgain" !( word ) ) / ( %i"ControlGetPos" !( word ) ) / ( %i"FileCreateDir" !( word ) ) / ( %i"FileGetAttrib" !( word ) ) / ( %i"FileRemoveDir" !( word ) ) / ( %i"FileSetAttrib" !( word ) ) / ( %i"GroupActivate" !( word ) ) / ( %i"GuiControlGet" !( word ) ) / ( %i"IfLessOrEqual" !( word ) ) / ( %i"IfNotInString" !( word ) ) / ( %i"IfWinNotExist" !( word ) ) / ( %i"PixelGetColor" !( word ) ) / ( %i"SetBatchLines" !( word ) ) / ( %i"SetMouseDelay" !( word ) ) / ( %i"SetWorkingDir" !( word ) ) / ( %i"SplashTextOff" !( word ) ) / ( %i"StatusBarWait" !( word ) ) / ( %i"StringReplace" !( word ) ) / ( %i"WinWaitActive" !( word ) ) / ( %i"#CommentFlag" !( word ) ) / ( %i"#ErrorStdOut" !( word ) ) / ( %i"#IfWinActive" !( word ) ) / ( %i"ControlClick" !( word ) ) / ( %i"ControlFocus" !( word ) ) / ( %i"FileReadLine" !( word ) ) / ( %i"SplashTextOn" !( word ) ) / ( %i"StringGetPos" !( word ) ) / ( %i"WinWaitClose" !( word ) ) / ( %i"#EscapeChar" !( word ) ) / ( %i"#IfWinExist" !( word ) ) / ( %i"#KeyHistory" !( word ) ) / ( %i"#MaxThreads" !( word ) ) / ( %i"#NoTrayIcon" !( word ) ) / ( %i"#Persistent" !( word ) ) / ( %i"ControlMove" !( word ) ) / ( %i"ControlSend" !( word ) ) / ( %i"FileCopyDir" !( word ) ) / ( %i"FileGetSize" !( word ) ) / ( %i"FileGetTime" !( word ) ) / ( %i"FileInstall" !( word ) ) / ( %i"FileMoveDir" !( word ) ) / ( %i"FileRecycle" !( word ) ) / ( %i"FileSetTime" !( word ) ) / ( %i"GetKeyState" !( word ) ) / ( %i"IfWinActive" !( word ) ) / ( %i"ImageSearch" !( word ) ) / ( %i"ListHotkeys" !( word ) ) / ( %i"MouseGetPos" !( word ) ) / ( %i"OutputDebug" !( word ) ) / ( %i"PixelSearch" !( word ) ) / ( %i"PostMessage" !( word ) ) / ( %i"SendMessage" !( word ) ) / ( %i"SetKeyDelay" !( word ) ) / ( %i"SetWinDelay" !( word ) ) / ( %i"SplashImage" !( word ) ) / ( %i"StringLower" !( word ) ) / ( %i"StringRight" !( word ) ) / ( %i"StringSplit" !( word ) ) / ( %i"StringUpper" !( word ) ) / ( %i"WinActivate" !( word ) ) / ( %i"WinGetClass" !( word ) ) / ( %i"WinGetTitle" !( word ) ) / ( %i"WinMaximize" !( word ) ) / ( %i"WinMinimize" !( word ) ) / ( %i"WinSetTitle" !( word ) ) / ( %i"#Hotstring" !( word ) ) / ( %i"BlockInput" !( word ) ) / ( %i"ControlGet" !( word ) ) / ( %i"FileAppend" !( word ) ) / ( %i"FileDelete" !( word ) ) / ( %i"FormatTime" !( word ) ) / ( %i"GroupClose" !( word ) ) / ( %i"GuiControl" !( word ) ) / ( %i"IfInString" !( word ) ) / ( %i"IfNotEqual" !( word ) ) / ( %i"IfNotExist" !( word ) ) / ( %i"IfWinExist" !( word ) ) / ( %i"KeyHistory" !( word ) ) / ( %i"MouseClick" !( word ) ) / ( %i"StringLeft" !( word ) ) / ( %i"WinGetText" !( word ) ) / ( %i"WinRestore" !( word ) ) / ( %i"CoordMode" !( word ) ) / ( %i"EnvUpdate" !( word ) ) / ( %i"IfGreater" !( word ) ) / ( %i"IniDelete" !( word ) ) / ( %i"ListLines" !( word ) ) / ( %i"MouseMove" !( word ) ) / ( %i"RegDelete" !( word ) ) / ( %i"SendEvent" !( word ) ) / ( %i"SendInput" !( word ) ) / ( %i"SetFormat" !( word ) ) / ( %i"SoundBeep" !( word ) ) / ( %i"SoundPlay" !( word ) ) / ( %i"SplitPath" !( word ) ) / ( %i"StringLen" !( word ) ) / ( %i"StringMid" !( word ) ) / ( %i"Transform" !( word ) ) / ( %i"WinGetPos" !( word ) ) / ( %i"#Include" !( word ) ) / ( %i"#UseHook" !( word ) ) / ( %i"AutoTrim" !( word ) ) / ( %i"ClipWait" !( word ) ) / ( %i"Continue" !( word ) ) / ( %i"Critical" !( word ) ) / ( %i"DriveGet" !( word ) ) / ( %i"FileCopy" !( word ) ) / ( %i"FileMove" !( word ) ) / ( %i"FileRead" !( word ) ) / ( %i"GroupAdd" !( word ) ) / ( %i"IfMsgBox" !( word ) ) / ( %i"IniWrite" !( word ) ) / ( %i"InputBox" !( word ) ) / ( %i"ListVars" !( word ) ) / ( %i"Progress" !( word ) ) / ( %i"RegWrite" !( word ) ) / ( %i"SendMode" !( word ) ) / ( %i"SendPlay" !( word ) ) / ( %i"SetTimer" !( word ) ) / ( %i"Shutdown" !( word ) ) / ( %i"SoundGet" !( word ) ) / ( %i"SoundSet" !( word ) ) / ( %i"WinClose" !( word ) ) / ( %i"#MaxMem" !( word ) ) / ( %i"Control" !( word ) ) / ( %i"EnvMult" !( word ) ) / ( %i"ExitApp" !( word ) ) / ( %i"IfEqual" !( word ) ) / ( %i"IfExist" !( word ) ) / ( %i"IniRead" !( word ) ) / ( %i"KeyWait" !( word ) ) / ( %i"Process" !( word ) ) / ( %i"RegRead" !( word ) ) / ( %i"RunWait" !( word ) ) / ( %i"SendRaw" !( word ) ) / ( %i"Suspend" !( word ) ) / ( %i"ToolTip" !( word ) ) / ( %i"TrayTip" !( word ) ) / ( %i"WinHide" !( word ) ) / ( %i"WinKill" !( word ) ) / ( %i"WinMove" !( word ) ) / ( %i"WinShow" !( word ) ) / ( %i"WinWait" !( word ) ) / ( %i"#LTrim" !( word ) ) / ( %i"#NoEnv" !( word ) ) / ( %i"EnvAdd" !( word ) ) / ( %i"EnvDiv" !( word ) ) / ( %i"EnvGet" !( word ) ) / ( %i"EnvSet" !( word ) ) / ( %i"EnvSub" !( word ) ) / ( %i"Hotkey" !( word ) ) / ( %i"IfLess" !( word ) ) / ( %i"MsgBox" !( word ) ) / ( %i"OnExit" !( word ) ) / ( %i"Random" !( word ) ) / ( %i"Reload" !( word ) ) / ( %i"Repeat" !( word ) ) / ( %i"Return" !( word ) ) / ( %i"SetEnv" !( word ) ) / ( %i"SysGet" !( word ) ) / ( %i"Thread" !( word ) ) / ( %i"WinGet" !( word ) ) / ( %i"WinSet" !( word ) ) / ( %i"global" !( word ) ) / ( %i"static" !( word ) ) / ( %i"Break" !( word ) ) / ( %i"Click" !( word ) ) / ( %i"Drive" !( word ) ) / ( %i"Gosub" !( word ) ) / ( %i"Input" !( word ) ) / ( %i"Pause" !( word ) ) / ( %i"RunAs" !( word ) ) / ( %i"Sleep" !( word ) ) / ( %i"While" !( word ) ) / ( %i"local" !( word ) ) / ( %i"Edit" !( word ) ) / ( %i"Else" !( word ) ) / ( %i"Exit" !( word ) ) / ( %i"Goto" !( word ) ) / ( %i"Loop" !( word ) ) / ( %i"Menu" !( word ) ) / ( %i"Send" !( word ) ) / ( %i"Sort" !( word ) ) / ( %i"Gui" !( word ) ) / ( %i"If " &( word ) ) / ( %i"Run" !( word ) ) ) as ahk_builtin_command
+  ahk_command = line_start [ ahk_lead_ws ] ahk_command_word
+
+  # 10. labels: (^\s*)([^:\s("]+?:{1,2})
+  ahk_label_a_word = ( 1*( !( ":" / ws / "(" / %x22 ) ANY ) ( "::" / ":" ) ) as ahk_label_a
+  ahk_label_a = line_start [ ahk_lead_ws ] ahk_label_a_word
+
+  # 11. labels: (^\s*)(::[^:\s]+?::)
+  ahk_label_b_word = ( "::" 1*( !( ":" / ws ) ANY ) "::" ) as ahk_label_b_tok
+  ahk_label_b = line_start [ ahk_lead_ws ] ahk_label_b_word
+
+  # 12. builtInFunctions (case-insensitive)
+  ahk_builtin_fn = ( ( %i"RegisterCallback" !( word ) ) / ( %i"ComObjParameter" !( word ) ) / ( %i"LV_SetImageList" !( word ) ) / ( %i"TV_GetSelection" !( word ) ) / ( %i"VarSetCapacity" !( word ) ) / ( %i"ComObjConnect" !( word ) ) / ( %i"ComObjActive" !( word ) ) / ( %i"ComObjCreate" !( word ) ) / ( %i"ComObjEnwrap" !( word ) ) / ( %i"ComObjUnwrap" !( word ) ) / ( %i"LV_DeleteCol" !( word ) ) / ( %i"LV_InsertCol" !( word ) ) / ( %i"LV_ModifyCol" !( word ) ) / ( %i"RegExReplace" !( word ) ) / ( %i"TV_GetParent" !( word ) ) / ( %i"WriteNumType" !( word ) ) / ( %i"ComObjArray" !( word ) ) / ( %i"ComObjError" !( word ) ) / ( %i"ComObjValue" !( word ) ) / ( %i"GetCapacity" !( word ) ) / ( %i"GetKeyState" !( word ) ) / ( %i"LV_GetCount" !( word ) ) / ( %i"ReadNumType" !( word ) ) / ( %i"SB_SetParts" !( word ) ) / ( %i"SetCapacity" !( word ) ) / ( %i"TV_GetChild" !( word ) ) / ( %i"TV_GetCount" !( word ) ) / ( %i"ComObjType" !( word ) ) / ( %i"GetAddress" !( word ) ) / ( %i"IL_Destroy" !( word ) ) / ( %i"LV_GetNext" !( word ) ) / ( %i"LV_GetText" !( word ) ) / ( %i"RegExMatch" !( word ) ) / ( %i"SB_SetIcon" !( word ) ) / ( %i"SB_SetText" !( word ) ) / ( %i"TV_GetNext" !( word ) ) / ( %i"TV_GetPrev" !( word ) ) / ( %i"TV_GetText" !( word ) ) / ( %i"ComObjGet" !( word ) ) / ( %i"FileExist" !( word ) ) / ( %i"IL_Create" !( word ) ) / ( %i"LV_Delete" !( word ) ) / ( %i"LV_Insert" !( word ) ) / ( %i"LV_Modify" !( word ) ) / ( %i"OnMessage" !( word ) ) / ( %i"TV_Delete" !( word ) ) / ( %i"TV_Modify" !( word ) ) / ( %i"WinActive" !( word ) ) / ( %i"WriteLine" !( word ) ) / ( %i"FileOpen" !( word ) ) / ( %i"IsObject" !( word ) ) / ( %i"MaxIndex" !( word ) ) / ( %i"MinIndex" !( word ) ) / ( %i"RawWrite" !( word ) ) / ( %i"ReadLine" !( word ) ) / ( %i"WinExist" !( word ) ) / ( %i"_NewEnum" !( word ) ) / ( %i"DllCall" !( word ) ) / ( %i"IsLabel" !( word ) ) / ( %i"RawRead" !( word ) ) / ( %i"IL_Add" !( word ) ) / ( %i"Insert" !( word ) ) / ( %i"IsFunc" !( word ) ) / ( %i"LV_Add" !( word ) ) / ( %i"NumGet" !( word ) ) / ( %i"NumPut" !( word ) ) / ( %i"Object" !( word ) ) / ( %i"Remove" !( word ) ) / ( %i"StrGet" !( word ) ) / ( %i"StrLen" !( word ) ) / ( %i"StrPut" !( word ) ) / ( %i"SubStr" !( word ) ) / ( %i"TV_Add" !( word ) ) / ( %i"TV_Get" !( word ) ) / ( %i"Close" !( word ) ) / ( %i"Floor" !( word ) ) / ( %i"InStr" !( word ) ) / ( %i"LTrim" !( word ) ) / ( %i"RTrim" !( word ) ) / ( %i"Round" !( word ) ) / ( %i"Write" !( word ) ) / ( %i"ACos" !( word ) ) / ( %i"ASin" !( word ) ) / ( %i"ATan" !( word ) ) / ( %i"Ceil" !( word ) ) / ( %i"Next" !( word ) ) / ( %i"Read" !( word ) ) / ( %i"Seek" !( word ) ) / ( %i"Sqrt" !( word ) ) / ( %i"Tell" !( word ) ) / ( %i"Trim" !( word ) ) / ( %i"Abs" !( word ) ) / ( %i"Asc" !( word ) ) / ( %i"Chr" !( word ) ) / ( %i"Cos" !( word ) ) / ( %i"Exp" !( word ) ) / ( %i"Log" !( word ) ) / ( %i"Mod" !( word ) ) / ( %i"Sin" !( word ) ) / ( %i"Tan" !( word ) ) / ( %i"Ln" !( word ) ) ) as ahk_builtin_fn
+
+  # 13. builtInVariables (case-insensitive)
+  ahk_builtin_var = ( ( %i"A_LoopFileTimeAccessed" !( word ) ) / ( %i"A_LoopFileTimeModified" !( word ) ) / ( %i"A_TimeSincePriorHotkey" !( word ) ) / ( %i"A_DetectHiddenWindows" !( word ) ) / ( %i"A_LoopFileTimeCreated" !( word ) ) / ( %i"A_LoopRegTimeModified" !( word ) ) / ( %i"A_TimeSinceThisHotkey" !( word ) ) / ( %i"A_TitleMatchModeSpeed" !( word ) ) / ( %i"A_DefaultMouseSpeed" !( word ) ) / ( %i"A_LoopFileShortName" !( word ) ) / ( %i"A_LoopFileShortPath" !( word ) ) / ( %i"A_DetectHiddenText" !( word ) ) / ( %i"A_LoopFileFullPath" !( word ) ) / ( %i"A_LoopFileLongPath" !( word ) ) / ( %i"A_TimeIdlePhysical" !( word ) ) / ( %i"A_GuiControlEvent" !( word ) ) / ( %i"A_StartMenuCommon" !( word ) ) / ( %i"A_StringCaseSense" !( word ) ) / ( %i"A_ThisMenuItemPos" !( word ) ) / ( %i"A_LoopFileAttrib" !( word ) ) / ( %i"A_LoopFileSizeKB" !( word ) ) / ( %i"A_LoopFileSizeMB" !( word ) ) / ( %i"A_ProgramsCommon" !( word ) ) / ( %i"A_ScriptFullPath" !( word ) ) / ( %i"A_TitleMatchMode" !( word ) ) / ( %i"A_AppDataCommon" !( word ) ) / ( %i"A_DesktopCommon" !( word ) ) / ( %i"A_FormatInteger" !( word ) ) / ( %i"A_LoopRegSubkey" !( word ) ) / ( %i"A_NumBatchLines" !( word ) ) / ( %i"A_StartupCommon" !( word ) ) / ( %i"A_ComputerName" !( word ) ) / ( %i"A_ControlDelay" !( word ) ) / ( %i"A_FileEncoding" !( word ) ) / ( %i"A_LoopFileName" !( word ) ) / ( %i"A_LoopFileSize" !( word ) ) / ( %i"A_LoopReadLine" !( word ) ) / ( %i"A_ProgramFiles" !( word ) ) / ( %i"A_ScreenHeight" !( word ) ) / ( %i"A_ThisMenuItem" !( word ) ) / ( %i"A_FormatFloat" !( word ) ) / ( %i"A_IsSuspended" !( word ) ) / ( %i"A_LoopFileDir" !( word ) ) / ( %i"A_LoopFileExt" !( word ) ) / ( %i"A_LoopRegName" !( word ) ) / ( %i"A_LoopRegType" !( word ) ) / ( %i"A_MyDocuments" !( word ) ) / ( %i"A_PriorHotkey" !( word ) ) / ( %i"A_ScreenWidth" !( word ) ) / ( %i"A_AhkVersion" !( word ) ) / ( %i"A_BatchLines" !( word ) ) / ( %i"A_ExitReason" !( word ) ) / ( %i"A_GuiControl" !( word ) ) / ( %i"A_IPAddress1" !( word ) ) / ( %i"A_IPAddress2" !( word ) ) / ( %i"A_IPAddress3" !( word ) ) / ( %i"A_IPAddress4" !( word ) ) / ( %i"A_IconHidden" !( word ) ) / ( %i"A_IconNumber" !( word ) ) / ( %i"A_IsCompiled" !( word ) ) / ( %i"A_IsCritical" !( word ) ) / ( %i"A_LineNumber" !( word ) ) / ( %i"A_LoopRegKey" !( word ) ) / ( %i"A_MouseDelay" !( word ) ) / ( %i"A_ScriptName" !( word ) ) / ( %i"A_ThisHotkey" !( word ) ) / ( %i"A_WorkingDir" !( word ) ) / ( %i"ClipboardAll" !( word ) ) / ( %i"ProgramFiles" !( word ) ) / ( %i"A_EventInfo" !( word ) ) / ( %i"A_GuiHeight" !( word ) ) / ( %i"A_IsUnicode" !( word ) ) / ( %i"A_LastError" !( word ) ) / ( %i"A_LoopField" !( word ) ) / ( %i"A_OSVersion" !( word ) ) / ( %i"A_ScriptDir" !( word ) ) / ( %i"A_StartMenu" !( word ) ) / ( %i"A_ThisLabel" !( word ) ) / ( %i"A_TickCount" !( word ) ) / ( %i"A_AutoTrim" !( word ) ) / ( %i"A_GuiEvent" !( word ) ) / ( %i"A_GuiWidth" !( word ) ) / ( %i"A_IconFile" !( word ) ) / ( %i"A_IsPaused" !( word ) ) / ( %i"A_KeyDelay" !( word ) ) / ( %i"A_Language" !( word ) ) / ( %i"A_LineFile" !( word ) ) / ( %i"A_Programs" !( word ) ) / ( %i"A_ThisFunc" !( word ) ) / ( %i"A_ThisMenu" !( word ) ) / ( %i"A_TimeIdle" !( word ) ) / ( %i"A_UserName" !( word ) ) / ( %i"A_WinDelay" !( word ) ) / ( %i"ErrorLevel" !( word ) ) / ( %i"A_AhkPath" !( word ) ) / ( %i"A_AppData" !( word ) ) / ( %i"A_Desktop" !( word ) ) / ( %i"A_EndChar" !( word ) ) / ( %i"A_ISAdmin" !( word ) ) / ( %i"A_IconTip" !( word ) ) / ( %i"A_PtrSize" !( word ) ) / ( %i"A_Startup" !( word ) ) / ( %i"Clipboard" !( word ) ) / ( %i"A_CaretX" !( word ) ) / ( %i"A_CaretY" !( word ) ) / ( %i"A_Cursor" !( word ) ) / ( %i"A_NowUTC" !( word ) ) / ( %i"A_OSType" !( word ) ) / ( %i"A_WinDir" !( word ) ) / ( %i"A_Index" !( word ) ) / ( %i"A_Space" !( word ) ) / ( %i"A_YWeek" !( word ) ) / ( %i"ComSpec" !( word ) ) / ( %i"A_DDDD" !( word ) ) / ( %i"A_GuiX" !( word ) ) / ( %i"A_GuiY" !( word ) ) / ( %i"A_Hour" !( word ) ) / ( %i"A_MDAY" !( word ) ) / ( %i"A_MMMM" !( word ) ) / ( %i"A_MSec" !( word ) ) / ( %i"A_Temp" !( word ) ) / ( %i"A_WDay" !( word ) ) / ( %i"A_YDay" !( word ) ) / ( %i"A_YEAR" !( word ) ) / ( %i"A_YYYY" !( word ) ) / ( %i"A_DDD" !( word ) ) / ( %i"A_Gui" !( word ) ) / ( %i"A_MMM" !( word ) ) / ( %i"A_Min" !( word ) ) / ( %i"A_Mon" !( word ) ) / ( %i"A_Now" !( word ) ) / ( %i"A_Sec" !( word ) ) / ( %i"A_Tab" !( word ) ) / ( %i"False" !( word ) ) / ( %i"A_DD" !( word ) ) / ( %i"A_MM" !( word ) ) / ( %i"True" !( word ) ) ) as ahk_builtin_var
+
+  # 14. string with combined stringescape/dqs rules
+  ahk_string_quote = ( %x22 ) as ahk_string_quote
+  ahk_string_escape = ( %x22 %x22 / ( %x60 ( "," / "%" / %x60 / "a" / "b" / "f" / "n" / "r" / "t" / "v" ) ) ) as ahk_string_escape
+  ahk_string_close = ( %x22 ) as ahk_string_close
+  ahk_string_text = ( 1*( !( %x22 / %x0A ) ANY ) ) as ahk_string_text
+  ahk_ws_nl = ( %x0A ) as ahk_ws_nl
+  ahk_string_region = *( ahk_string_escape / ahk_string_text ) [ ahk_string_close / ahk_ws_nl ]
+  ahk_string = ahk_string_quote ahk_string_region
+
+  # 15-20. numbers
+  ahk_number_float1 = ( ( ( 1*( digit ) "." *( digit ) ) / ( *( digit ) "." 1*( digit ) ) ) [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ) ] ) as ahk_number_float
+  ahk_number_float2 = ( 1*( digit ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ) as ahk_number_float2
+  ahk_number_oct = ( "0" 1*( digit ) ) as ahk_number_oct
+  ahk_number_hex = ( "0" ( "x" / "X" ) 1*( %x30-39 / %x41-46 / %x61-66 ) ) as ahk_number_hex
+  ahk_number_long = ( 1*( digit ) "L" ) as ahk_number_long
+  ahk_number_integer = ( 1*( digit ) ) as ahk_number_integer
+
+  # 21. name
+  ahk_name = ( ( %x41-5A / %x61-7A / "_" / "#" / "@" / "$" ) *( word / "#" / "@" / "$" ) ) as ahk_name
+
+  # 22. \\|\'
+  ahk_text_char = ( "\\" / %x27 ) as ahk_text
+
+  # 23. \`([,%`abfnrtv\-+;])
+  ahk_escape_tok = ( %x60 ( "," / "%" / %x60 / "a" / "b" / "f" / "n" / "r" / "t" / "v" / "-" / "+" / ";" ) ) as ahk_escape_tok
+
+  # 24. garbage: [^\S\n]
+  ahk_garbage = ( 1*( garbage_char ) ) as ahk_text_garbage
+
+  # 25-26. RegexLexer fallback: newline -> Whitespace, other -> Error
+  ahk_nl_fallback = ( %x0A ) as ahk_ws_fallback
+  ahk_error = ( ANY ) as ahk_error
+
+  document_item = ( ahk_block_open / ahk_continuation / ahk_comment_ws / ahk_comment_line / ahk_punct / ahk_op_word / ahk_var_percent / ahk_operator / ahk_command / ahk_label_a / ahk_label_b / ahk_builtin_fn / ahk_builtin_var / ahk_string / ahk_number_float1 / ahk_number_float2 / ahk_number_oct / ahk_number_hex / ahk_number_long / ahk_number_integer / ahk_name / ahk_text_char / ahk_escape_tok / ahk_garbage / ahk_nl_fallback / ahk_error )
+  document = *( document_item )
+
+  entry main: document
+  test main {
+    accept "MsgBox, \"Hello World\"\nLoop, 3 {\n  Send, abc`n\n}\n"
+    accept "; comment\nx := 1.5 + 0x1F\n"
+    accept ""
+  }
+}

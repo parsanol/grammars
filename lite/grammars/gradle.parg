@@ -1,0 +1,106 @@
+# Gradle programming language grammar for Semalume.
+# Port of Rouge::Lexers::Gradle (Rouge 5.1.0), inheriting Groovy.
+grammar Gradle version "1.0.0" edition 2 {
+  ws_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_non_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ascii_ident_rest = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  alpha_ident = ( ( %x41-5A / %x5F / %x61-7A ) *( ascii_ident_rest ) )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+
+  # Shebang (only at start of input), whitespace and comments.
+  shebang = ( "#!" *( !( %x0A ) ANY ) ) as comment_preproc
+  spacing = ( 1*( ws_non_nl ) ) as spacing
+  newline = ( %x0A ) as newline
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as comment_block
+
+  # Keyword tables generated from Rouge's Groovy lists.
+  keyword_core = ( "configuration" / "dependencies" / "repositories" / "allprojects" / "buildscript" / "subprojects" / "instanceof" / "publishing" / "sourceSets" / "artifacts" / "continue" / "default" / "finally" / "assert" / "return" / "switch" / "break" / "catch" / "throw" / "while" / "case" / "else" / "goto" / "this" / "for" / "new" / "try" / "as" / "do" / "if" / "in" )
+  keyword_word = ( keyword_core !( ascii_ident_rest ) ) as keyword_word
+  declaration_core = ( ( "a" "bstract" ) / ( "c" "onst" ) / ( "e" "xtends" ) / ( "f" "inal" ) / ( "i" "mplements" ) / ( "n" "ative" ) / ( "p" ( "rotected" / "rivate" / "ublic" ) ) / ( "s" ( "ynchronized" / "trictfp" / "tatic" / "uper" ) ) / ( "t" ( "ransient" / "hrows" ) ) / ( "v" "olatile" ) )
+  declaration_word = ( declaration_core !( ascii_ident_rest ) ) as declaration_word
+  type_core = ( "ExtraPropertiesExtension" / "ArtifactResolutionQuery" / "ComponentSelectionRules" / "IvyModuleDescriptorSpec" / "PluginDependenciesSpec" / "IncrementalTaskInputs" / "PluginDependencySpec" / "PublishingExtension" / "TextResourceFactory" / "ComponentSelection" / "ConventionProperty" / "ResolutionStrategy" / "MavenArtifactSet" / "MavenPublication" / "ResourceHandler" / "SourceSetOutput" / "ExtensionAware" / "IvyArtifactSet" / "IvyPublication" / "Configuration" / "JavaToolChain" / "MavenArtifact" / "IvyArtifact" / "SourceSet" / "MavenPom" / "Settings" / "Project" / "boolean" / "Gradle" / "Script" / "double" / "float" / "short" / "Task" / "byte" / "char" / "long" / "void" / "def" / "int" / "var" )
+  type_word = ( type_core !( ascii_ident_rest ) ) as type_word
+  constant_core = ( ( "f" "alse" ) / ( "n" "ull" ) / ( "t" "rue" ) )
+  constant_word = ( constant_core !( ascii_ident_rest ) ) as constant_word
+
+  # :class and :import state continuations.
+  class_keyword = ( ( "class" / "interface" / "trait" / "enum" / "record" ) !( boundary_char ) ) as class_keyword
+  class_spacing = ( 1*( ws_all ) ) as class_spacing
+  class_error_char = ( 1*( !( ascii_word / ws_all ) ANY ) ) as class_error_char
+  class_name = ( 1*( ascii_word ) ) as class_name
+  class_tail = *( class_spacing / class_error_char ) [ class_name ]
+  class_decl = class_keyword class_tail
+
+  import_keyword = ( ( "package" / "import" ) !( boundary_char ) ) as import_keyword
+  import_spacing = ( 1*( ws_all ) ) as import_spacing
+  import_error_char = ( 1*( !( ascii_word / "." / ws_all ) ANY ) ) as import_error_char
+  import_name = ( 1*( ascii_word / "." ) [ "*" ] ) as import_name
+  import_tail = *( import_spacing / import_error_char ) [ import_name ]
+  import_decl = import_keyword import_tail
+
+  # Strings and character literals.
+  triple_double = ( %x22 %x22 %x22 *( !( %x22 %x22 %x22 ) ANY ) %x22 %x22 %x22 ) as triple_double
+  triple_single = ( %x27 %x27 %x27 *( !( %x27 %x27 %x27 ) ANY ) %x27 %x27 %x27 ) as triple_single
+
+  dq_unit = ( ( %x5C !%x0A ANY ) / ( %x5C %x0A ) / ( !( %x5C / %x0A ) ANY ) )
+  string_double = ( %x22 *( !( %x22 ) dq_unit ) %x22 ) as string_double
+  sq_unit = ( ( %x5C !%x0A ANY ) / ( %x5C %x0A ) / ( !( %x5C / %x0A ) ANY ) )
+  string_single = ( %x27 *( !( %x27 ) sq_unit ) %x27 ) as string_single
+
+  dollar_slash = ( "$/" *( !( "/$" ) ( ( "$" ANY ) / ANY ) ) "/$" ) as dollar_slash
+  slash_unit = ( ( %x5C !%x0A ANY ) / ( %x5C %x0A ) / ( !( %x5C / %x0A ) ANY ) )
+  slash_string = ( "/" *( !( "/" ) slash_unit ) "/" ) as slash_string
+
+  char_lit = ( %x27 ( ( %x5C "u" 4*( %x30-39 / %x61-66 ) ) / ( %x5C !%x0A ANY ) / ( !%x5C ANY ) ) %x27 ) as char_lit
+
+  # Member access, labels and names.
+  decorator = ( "@" ascii_word *( ascii_word / "." ) ) as decorator
+  dot_operator = ( "." ) as dot_operator
+  attribute_name = ( alpha_ident ) as attribute_name
+  dot_attr = dot_operator attribute_name
+  label = ( alpha_ident ":" ) as label
+  ident = ( ( %x24 / %x41-5A / %x5F / %x61-7A ) *( ascii_ident_rest ) ) as ident
+  operator = ( "~" / "^" / "*" / "!" / "%" / "&" / "[" / "]" / "(" / ")" / "{" / "}" / "<" / ">" / "|" / "+" / "=" / ":" / ";" / "," / "." / "/" / "?" / "-" ) as operator
+
+  # Numeric literals.
+  float_num = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] [ ( "f" / "d" ) ] ) as float_num
+  hex_num = ( "0" "x" 1*( %x30-39 / %x61-66 ) ) as hex_num
+  int_num = ( 1*( digit ) [ "L" ] ) as int_num
+
+  # Method signature: line-anchored return arguments, method name,
+  # whitespace and "(". Group 1 is re-lexed with the base rules.
+  sig_leading_ws = ( 1*( ws_all ) ) as sig_leading_ws
+  sig_unit_ws = ( 1*( ws_all ) ) as sig_unit_ws
+  sig_trailing_ws = ( 1*( ws_all ) ) as sig_trailing_ws
+  sig_ident = ( alpha_ident ) as sig_ident
+  sig_operator = ( "." / "[" / "]" ) as sig_operator
+  sig_u_start_char = ascii_word
+  sig_u_token = class_keyword / import_keyword / keyword_word / declaration_word / type_word / constant_word / dot_attr / sig_ident / sig_operator / float_num / hex_num / int_num
+  sig_u_chunk = 1*( sig_u_token )
+  sig_unit = &( sig_u_start_char ) sig_u_chunk sig_unit_ws
+  sig_method_name_raw = ( 1*( ascii_word ) )
+  sig_method_candidate = sig_method_name_raw *( ws_all ) "("
+  method_name = ( sig_method_name_raw ) as method_name
+  method_paren = ( "(" ) as method_paren
+  sig_prefix_tail = &( sig_method_candidate ) / ( sig_unit sig_prefix_tail )
+  line_start_guard = ( !< ANY / &< %x0A )
+  method_signature = line_start_guard [ sig_leading_ws ] sig_unit sig_prefix_tail &( sig_method_candidate ) method_name [ sig_trailing_ws ] method_paren
+
+  error_char = ( ANY ) as error_char
+
+  token = method_signature / spacing / comment_line / comment_block / decorator / class_decl / import_decl / triple_double / triple_single / string_double / string_single / dollar_slash / slash_string / char_lit / dot_attr / label / keyword_word / declaration_word / type_word / constant_word / ident / operator / float_num / hex_num / int_num / newline / error_char
+  document = [ shebang ] *( token )
+
+  entry main: document
+  test main {
+    accept "package com.example\n\nimport groovy.transform.CompileStatic\n\nclass Hello {\n  static void main(String[] args) {\n    def x = 0x1f + 42L + 1.5f\n    println \"hi\\n\"\n  }\n}\n"
+    accept "// line\n/* block */ def s = 'a'; def t = \"$x\"; def r = /ab\\/c/\n"
+    accept "#!/usr/bin/env groovy\nassert true\n"
+    accept "plugins { id 'java' }\nallprojects {\n  repositories { mavenCentral() }\n}\nsubprojects {\n  sourceSets { main { java { srcDirs = ['src'] } } }\n}\ntask clean(type: Delete) {\n  doLast { println 'done' }\n}\n"
+    accept "buildscript { dependencies { classpath 'g:a:1' } }\npublishing { publications { create('m', MavenPublication) { } } }\n"
+    accept ""
+  }
+}

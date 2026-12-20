@@ -1,0 +1,164 @@
+# Sed (stream editor) grammar for Semalume.
+# Port of Rouge::Lexers::Sed (Rouge 5.1.0).
+#
+# Rouge's Sed lexer is a RegexLexer with root/addr_range/command/text/flags
+# states plus two delegated sub-lexers (Regex and Replacement). The main
+# state stack never grows beyond [root] plus one transient state
+# (command/flags/text), so regions are modeled recursively here. Dynamic
+# delimiters are carried with PARG state slots (`set` / `state`); the Regex
+# sub-lexer's bracket state persists across delegated chunks via a state slot
+# (Rouge keeps the sub-lexer's state stack across delegate() calls). Every
+# leaf capture has a unique name and classification maps each to its canonical
+# semantic role.
+grammar Sed version "1.0.0" edition 2 {
+  state delim: string
+  state rx_state: string
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = %x30-39
+
+  # ---- whitespace mixin (also mixed into :command and :addr_range) ----
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment = ( "#" *( !%x0A ANY ) %x0A ) as comment
+  semicolon = ( ";" ) as semicolon
+
+  # ---- address range tokens (:root / :addr_range) ----
+  addr_number = ( 1*( digit ) ) as addr_number
+  addr_punct = ( "$" / "," / "~" / "+" / "!" ) as addr_punct
+
+  addr_slash_open = ( "/" ) as addr_slash_open set delim = "/"
+  addr_slash_close = ( &( state delim ) ANY ) as addr_slash_close
+  addr_slash_regex = addr_slash_open rx_root_chunk addr_slash_close
+
+  addr_alt_bs = ( "\\" ) as addr_alt_bs
+  addr_alt_delim = ( set delim = ( !( %x0A ) ANY ) as addr_alt_delim )
+  addr_alt_close = ( &( state delim ) ANY ) as addr_alt_close
+  addr_alt_regex = addr_alt_bs addr_alt_delim rx_root_chunk addr_alt_close
+
+  # ---- delegated Regex sub-lexer (state :root), tokenized inside a chunk ----
+  # Chunk boundary is the main delimiter held in state slot `delim`; a
+  # backslash escapes the following character for chunk splitting. Rouge's
+  # Regex sub-lexer instance keeps its :brackets / :brackets_int state stack
+  # across delegated chunks, so the bracket state is held in state slot
+  # `rx_state` ("root", "bracket" just after "[", "brackets_int" inside "[...") and
+  # re-entered at the start of every chunk.
+  rx_noop = ( &( ANY ) / !( ANY ) )
+  rx_guard_false = !( rx_noop )
+  # StateSwitch arms resolve to Named atoms, which the compiler only
+  # synthesizes for capture-free rules — so the switch arms are zero-width
+  # guards and the capture-bearing resume rules follow the guard.
+  rx_chunk_entry = ( switch rx_state { "bracket" -> rx_noop _ -> rx_guard_false } rx_resume_bracket / switch rx_state { "brackets_int" -> rx_noop _ -> rx_guard_false } rx_resume_brackets_int / rx_noop )
+  rx_resume_bracket = rx_bracket_caret ( set rx_state = "brackets_int" ) rx_bracket_content / &( state delim ) / ( set rx_state = "brackets_int" ) rx_bracket_content
+  rx_resume_brackets_int = rx_bracket_content
+  rx_root_chunk = rx_chunk_entry *( rx_root_unit )
+  rx_root_unit = !( state delim ) ( rx_root_escape / rx_bracket_region / rx_root_operator / rx_root_punct / rx_root_regex / rx_root_newline )
+
+  rx_root_escape_plain = ( "\\" !%x0A ANY ) as rx_root_escape_plain
+  rx_root_escape_nl_bs = ( "\\" &( %x0A ) ) as rx_root_escape_nl_bs
+  rx_root_escape_nl_nl = ( %x0A ) as rx_root_escape_nl_nl
+  rx_root_bs_alone = ( "\\" ) as rx_root_bs_alone
+  rx_root_escape = rx_root_escape_plain / ( rx_root_escape_nl_bs rx_root_escape_nl_nl ) / rx_root_bs_alone
+
+  rx_root_operator = ( "$" / "^" / "." / "*" ) as rx_root_operator
+  rx_root_punct = ( "(" / ")" ) as rx_root_punct
+  rx_root_regex = ( !( %x0A ) ANY ) as rx_root_regex
+  rx_root_newline = ( %x0A ) as rx_root_newline
+
+  # ---- delegated Regex sub-lexer (:brackets / :brackets_int) ----
+  # After "[": Rouge's :brackets state first tests "^", else zero-width
+  # goto :brackets_int. When the chunk ends right after "[", the state
+  # must stay "bracket" for the next chunk to retry the caret test.
+  rx_bracket_region = rx_bracket_open ( set rx_state = "bracket" ) rx_bracket_after_open
+  rx_bracket_after_open = rx_bracket_caret ( set rx_state = "brackets_int" ) rx_bracket_content / &( state delim ) / ( set rx_state = "brackets_int" ) rx_bracket_content
+  rx_bracket_open = ( "[" ) as rx_bracket_open
+  rx_bracket_caret = !( state delim ) ( "^" ) as rx_bracket_caret
+  rx_bracket_content = *( rx_bracket_item ) [ rx_bracket_close ]
+  rx_bracket_close = !( state delim ) ( "]" ) as rx_bracket_close ( set rx_state = "root" )
+
+  rx_bracket_item = !( state delim ) ( rx_bracket_range / rx_bracket_pair_nl / rx_bracket_pair_regex / rx_bracket_bs_alone / rx_bracket_regex / rx_bracket_newline )
+  rx_bracket_range = ( !%x0A ANY !( state delim ) "-" !( state delim ) !%x0A ANY ) as rx_bracket_range
+  rx_bracket_pair_nl_bs = ( "\\" ) as rx_bracket_pair_nl_bs
+  rx_bracket_pair_nl_nl = ( %x0A ) as rx_bracket_pair_nl_nl
+  rx_bracket_pair_nl = ( rx_bracket_pair_nl_bs rx_bracket_pair_nl_nl )
+  rx_bracket_pair_regex = ( "\\" !%x0A !( "]" ) ANY ) as rx_bracket_pair_regex
+  rx_bracket_bs_alone = ( "\\" ) as rx_bracket_bs_alone
+  rx_bracket_regex = ( !( %x0A ) !( "]" ) ANY ) as rx_bracket_regex
+  rx_bracket_newline = ( %x0A ) as rx_bracket_newline
+
+  # ---- delegated Replacement sub-lexer ----
+  repl_amp = ( "&" ) as repl_amp
+  repl_escape = ( "\\" ANY ) as repl_escape
+  repl_text = ( 1*( !( state delim ) !( "\\" / "&" ) ANY ) ) as repl_text
+  repl_unit = !( state delim ) ( repl_escape / repl_amp / repl_text )
+  repl_chunk = *( repl_unit )
+
+  # ---- command state ----
+  cmd_s_kw = ( "s" ) as cmd_s_kw
+  cmd_s_delim_open = ( set delim = ( ANY ) as cmd_s_delim_open )
+  cmd_s_delim_pat_close = ( &( state delim ) ANY ) as cmd_s_delim_pat_close
+  cmd_s_delim_repl_close = ( &( state delim ) ANY ) as cmd_s_delim_repl_close
+  s_command = cmd_s_kw cmd_s_delim_open rx_root_chunk cmd_s_delim_pat_close repl_chunk cmd_s_delim_repl_close flags_region
+
+  cmd_y_kw = ( "y" ) as cmd_y_kw
+  cmd_y_delim_open = ( set delim = ( ANY ) as cmd_y_delim_open )
+  cmd_y_delim_mid = ( &( state delim ) ANY ) as cmd_y_delim_mid
+  cmd_y_delim_close = ( &( state delim ) ANY ) as cmd_y_delim_close
+  y_command = cmd_y_kw cmd_y_delim_open repl_chunk cmd_y_delim_mid repl_chunk cmd_y_delim_close
+
+  cmd_aic_kw = ( "a" / "i" / "c" ) as cmd_aic_kw
+  cmd_aic_ws = ( 1*( ws_char ) ) as cmd_aic_ws
+  aic_command = cmd_aic_kw [ cmd_aic_ws ] text_region
+
+  cmd_pd = ( "p" / "d" ) as cmd_pd
+
+  q_char = ( "q" / "Q" / "l" / "L" ) as q_char
+  q_ws = ( 1*( ws_char ) ) as q_ws
+  q_num = ( 1*( digit ) ) as q_num
+  q_command = q_char q_ws q_num
+
+  pop_char = ( "=" / "{" / "}" / "D" / "g" / "G" / "h" / "H" / "l" / "n" / "P" / "q" / "x" ) as pop_char
+
+  file_kw = ( "r" / "R" / "w" / "W" ) as file_kw
+  file_ws = ( 1*( ws_char ) ) as file_ws
+  file_name = ( 1*( !( ws_char ) ANY ) ) as file_name
+  file_command = file_kw file_ws file_name
+
+  label_kw = ( ":" / "b" / "t" / "T" ) as label_kw
+  label_ws = ( 1*( ws_char ) ) as label_ws
+  label_name = ( 1*( !( ws_char ) ANY ) ) as label_name
+  label_command = label_kw label_ws label_name
+
+  command_error = ( ANY ) as command_error
+
+  command_end = comment / semicolon / s_command / y_command / aic_command / q_command / pop_char / file_command / label_command
+  command_stay = !( &( command_end ) ) ( spacing / cmd_pd / command_error )
+  command_region = ( command_stay *( command_stay ) [ command_end ] / command_end )
+
+  # ---- flags state (entered by the s command) ----
+  flag_gp = ( 1*( "g" / "p" ) ) as flag_gp
+  flag_w_kw = ( "w" / "W" ) as flag_w_kw
+  flag_w_ws = ( 1*( ws_char ) ) as flag_w_ws
+  flag_w_name = ( 1*( !( ws_char ) ANY ) ) as flag_w_name
+  flag_w = flag_w_kw flag_w_ws flag_w_name
+  flags_region = *( flag_w ) [ flag_gp ]
+
+  # ---- text state (entered by a/i/c) ----
+  text_text = ( 1*( !( "\\" / %x0A ) ANY ) ) as text_text
+  text_escape_nl = ( "\\" %x0A ) as text_escape_nl
+  text_backslash = ( "\\" ) as text_backslash
+  text_newline = ( %x0A ) as text_newline
+  text_region = *( text_text / text_escape_nl / text_backslash ) [ text_newline ]
+
+  # ---- root document ----
+  root_item = spacing / comment / semicolon / addr_number / addr_punct / addr_slash_regex / addr_alt_regex / command_region
+  keep_switches = ( &( ANY ) !( ANY ) rx_noop rx_guard_false )
+  document = ( set delim = "/" ) ( set rx_state = "root" ) *( root_item ) [ keep_switches ]
+
+  entry main: document
+
+  test main {
+    accept "s/foo/bar/g\n1,2d\n/re/!p\n"
+    accept "y/abc/xyz/\na hello\\\nworld\n"
+    accept ":label\nq 5\nr file.txt\n"
+    accept ""
+  }
+}

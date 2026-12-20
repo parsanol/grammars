@@ -1,0 +1,165 @@
+# ActionScript programming language grammar for Semalume.
+# Port of Rouge::Lexers::Actionscript (Rouge 5.1.0).
+#
+# Rouge's RegexLexer states (root, comment/whitespace mixin, expr_start,
+# regex, regex_end, regex_group, statement, object, ternary) are modeled as
+# recursive state-lifetime regions. The Ruby char class in root rule 6 is
+# `[:\-<>+*%&|\^/!=]` whose unescaped hyphen forms the range `:-<` (':',
+# ';', '<'), so ';' is an Operator (via rule 6) and the later ';' rule is
+# shadowed; the grammar reproduces that behavior.
+grammar Actionscript version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ascii_alpha_start = ( "$" / %x41-5A / %x5F / %x61-7A )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  as_id = ( ascii_alpha_start *( ascii_word ) )
+
+  # Comments and whitespace.
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as comment_block
+  newline = ( %x0A ) as newline
+
+  # Shebang: /\A\s*#!.*?\n/m (leading whitespace may include newlines).
+  comment_preproc_shebang = ( !< ANY *( ws_char ) "#!" *( !( %x0A ) ANY ) %x0A ) as comment_preproc_shebang
+
+  # Keyword / reserved / constant / builtin tables generated from Rouge's
+  # ActionScript lists (longest-first so PEG alternatives do not shadow
+  # longer words that share a prefix).
+  keywords_lit = ( "break" / ("c" ("ontinue" / "atch" / "ase")) / ("d" ("efault" / "elete" / "o")) / "else" / ("f" ("inally" / "or")) / ("i" ("f" / "n" / "s")) / "new" / "return" / "switch" / ("t" ("ypeof" / "hrow" / "his" / "ry")) / ("w" ("hile" / "ith")) )
+  declarations_lit = ( "function" / "var" / "with" )
+  reserved_lit = ( ("c" ("lass" / "onst")) / "dynamic" / "extends" / ("f" ("lash_proxy" / "inal")) / "get" / ("i" ("mplements" / "nterface" / "nternal" / "nclude" / "mport")) / ("n" ("amespace" / "ative")) / ("o" ("bject_proxy" / "verride")) / ("p" ("rotected" / "ackage" / "rivate" / "ublic")) / ("s" ("tatic" / "uper" / "et")) / "trace" )
+  constants_lit = ( "Infinity" / "NaN" / "false" / "null" / "true" / "undefined" )
+  builtins_lit = ( "Class" / "Function" / "Math" / "Object" / "RegExp" / ("d" ("ecodeURIComponent" / "ecodeURI")) / ("e" ("ncodeURIComponent" / "ncodeURI" / "val")) / ("i" ("sFinite" / "sNaN")) / ("p" ("arseFloat" / "arseInt")) / "this" / "void" )
+
+  keyword_id = ( keywords_lit !( ascii_word ) ) as keyword_id
+  declaration_id = ( declarations_lit !( ascii_word ) ) as declaration_id
+  reserved_id = ( reserved_lit !( ascii_word ) ) as reserved_id
+  constant_id = ( constants_lit !( ascii_word ) ) as constant_id
+  builtin_id = ( builtins_lit !( ascii_word ) ) as builtin_id
+  name_id = ( as_id ) as name_id
+
+  # Numeric literals.
+  number_float = ( [ "-" ] 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] [ ( "f" / "d" ) ] ) as number_float
+  number_hex = ( "0" "x" 1*( hex_digit ) ) as number_hex
+  number_integer = ( [ "-" ] 1*( digit ) ) as number_integer
+
+  # Strings (Rouge Str::Double / Str::Single regexes).
+  sq_item = ( %x5C %x5C / %x5C %x27 / !( %x27 ) ANY )
+  string_single = ( %x27 *( sq_item ) %x27 ) as string_single
+  dq_item = ( %x5C %x5C / %x5C %x22 / !( %x22 ) ANY )
+  string_double = ( %x22 *( dq_item ) %x22 ) as string_double
+
+  # Operators. Rule order and the `:-<` range quirk are reproduced.
+  operator_multi = ( "++" / "--" / "~" / "&&" / "||" / ( %x5C &( %x0A ) ) / "<<" / ">>" [ ">" ] / "===" / "!==" ) as operator_multi
+  operator_simple = ( ( ":" / ";" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" / "!" / "=" ) [ "=" ] ) as operator_simple
+  punct_open_expr = ( "(" / "[" / "," ) as punct_open_expr
+  punct_close_stay = ( ")" / "]" / "." ) as punct_close_stay
+  question_punct = ( "?" ) as question_punct
+  brace_punct = ( "{" / "}" ) as brace_punct
+
+  # Regex states (:regex, :regex_end, :regex_group).
+  regex_open = ( "/" ) as regex_open
+  regex_close_slash = ( "/" ) as regex_close_slash
+  regex_flags = ( 1*( "g" / "i" / "m" ) ) as regex_flags
+  regex_end_level = [ regex_flags ]
+  regex_close_step = regex_close_slash regex_end_level
+  regex_err_nonl_nl = ( !( "/" ) ANY %x0A ) as regex_err_nonl_nl
+  regex_err_nl = ( %x0A ) as regex_err_nl
+  regex_close_pat = "/"
+  regex_err_nonl_nl_pat = ( !( "/" ) ANY %x0A )
+  regex_err_nl_pat = %x0A
+  regex_terminal_start_pat = regex_close_pat / regex_err_nonl_nl_pat / regex_err_nl_pat
+  regex_group_open_neg = ( "[" "^" ) as regex_group_open_neg
+  regex_group_open = ( "[" ) as regex_group_open
+  regex_group_open_token = regex_group_open_neg / regex_group_open
+  regex_group_abort_pat = ( !( "/" ) ANY %x0A )
+  regex_group_abort = ( !( "/" ) ANY %x0A ) as regex_group_abort
+  regex_group_close = ( "]" ) as regex_group_close
+  regex_group_slash_escape = ( "/" ) as regex_group_slash_escape
+  regex_group_backslash_escape = ( %x5C !( %x0A ) ANY ) as regex_group_backslash_escape
+  regex_group_char = ( !( %x0A ) ANY ) as regex_group_char
+  regex_group_lone_newline = ( %x0A ) as regex_group_lone_newline
+  regex_group_safe_item = !( regex_group_abort_pat ) !( "]" ) ( regex_group_slash_escape / regex_group_backslash_escape / regex_group_char / regex_group_lone_newline )
+  regex_group_body_normal = *( regex_group_safe_item ) !( regex_group_abort_pat ) regex_group_close
+  regex_group_body_abort = *( regex_group_safe_item ) regex_group_abort
+  regex_group_normal = regex_group_open_token regex_group_body_normal
+  regex_group_abort_step = regex_group_open_token regex_group_body_abort
+  regex_escape_backslash = ( %x5C !( %x0A ) ANY ) as regex_escape_backslash
+  regex_escape_group_prefix = ( "(" "?" ( ":" / "=" / "<" / "!" ) ) as regex_escape_group_prefix
+  regex_escape_quantifier = ( "{" 1*( digit / "," ) "}" ) as regex_escape_quantifier
+  regex_escape_paren_q = ( "(" / ")" / "?" ) as regex_escape_paren_q
+  regex_char = ( !( %x0A ) !( "[" ) ANY ) as regex_char
+  regex_stay_item = !( regex_terminal_start_pat ) ( regex_group_normal / regex_escape_backslash / regex_escape_group_prefix / regex_escape_quantifier / regex_escape_paren_q / regex_char )
+  regex_terminal = regex_close_step / regex_err_nonl_nl / regex_err_nl / regex_group_abort_step
+  regex_level = *( regex_stay_item ) [ regex_terminal ]
+
+  # :statement state (label, braces, then expr_start mixin).
+  label_name = ( as_id ) as label_name
+  label_colon = ( ":" ) as label_colon
+  label_rule = label_name [ spacing ] label_colon
+  brace_stay = ( "{" / "}" ) as brace_stay
+  statement_regex_step = regex_open regex_level
+  statement_level = *( statement_stay ) [ statement_regex_step ]
+  statement_stay = label_rule / brace_stay / spacing / comment_line / comment_block
+
+  # :expr_start state: comments/whitespace, regex (goto :regex), object push,
+  # or pop.
+  expr_start_stay = spacing / comment_line / comment_block / object_push_construct
+  expr_start_regex_step = regex_open regex_level
+  expr_start_level = *( expr_start_stay ) [ expr_start_regex_step ]
+  object_open_token = ( "{" ) as object_open_token
+  object_push_construct = object_open_token object_level
+
+  # :object state (comment/whitespace mixin, close -> statement, attribute
+  # label push expr_start, colon, then root mixin).
+  object_close_token = ( "}" ) as object_close_token
+  object_close = object_close_token statement_level
+  attribute_name = ( as_id ) as attribute_name
+  attribute_colon = ( ":" ) as attribute_colon
+  attribute_step = attribute_name [ spacing ] attribute_colon expr_start_level
+  object_colon = ( ":" ) as object_colon
+  object_stay = !( "}" ) ( spacing / comment_line / comment_block / attribute_step / object_colon / root_mixin_step )
+  object_level = *( object_stay ) [ object_close ]
+
+  # :ternary state (colon -> expr_start, then root mixin).
+  ternary_colon_token = ( ":" ) as ternary_colon_token
+  ternary_colon = ternary_colon_token expr_start_level
+  ternary_stay = !( ":" ) root_mixin_step
+  ternary_level = *( ternary_stay ) [ ternary_colon ]
+
+  # Zero-width post-newline expr_start trigger (root rule 3).
+  r3_space = &< %x0A spacing expr_start_level
+  r3_slash_comment = &< %x0A ( comment_line / comment_block ) expr_start_level
+  r3_slash_other = &< %x0A expr_start_regex_step
+  r3_html_error = ( &< %x0A &( "<" "!" "-" "-" ) "<" ) as r3_html_error
+  r3_construct = r3_space / r3_slash_comment / r3_slash_other / r3_html_error
+
+  # Constructs for root rules that push states.
+  shebang_construct = comment_preproc_shebang statement_level
+  newline_construct = newline statement_level
+  operator_multi_construct = operator_multi expr_start_level
+  operator_simple_construct = operator_simple expr_start_level
+  punct_open_expr_construct = punct_open_expr expr_start_level
+  question_construct = question_punct expr_start_level ternary_level
+  brace_construct = brace_punct statement_level
+  keyword_id_construct = keyword_id expr_start_level
+  declaration_id_construct = declaration_id expr_start_level
+
+  error_char = ( ANY ) as error_char
+
+  # Root state, including the mixin used by :object and :ternary.
+  root_mixin_step = shebang_construct / newline_construct / r3_construct / spacing / comment_line / comment_block / operator_multi_construct / operator_simple_construct / punct_open_expr_construct / punct_close_stay / question_construct / brace_construct / keyword_id_construct / declaration_id_construct / reserved_id / constant_id / builtin_id / name_id / number_float / number_hex / number_integer / string_double / string_single / error_char
+
+  document = *( root_mixin_step )
+
+  entry main: document
+  test main {
+    accept "package com.example {\n  public class Greeter {\n    public function hello(name:String):String {\n      var x:int = 42;\n      return \"Hello, \" + name;\n    }\n  }\n}\n"
+    accept "var r = /ab+c/gi;\nvar o = {a: 1, b: \"x\"};\nvar t = cond ? x : y;\nlabel: for (var i = 0; i < 10; i++) {}\n"
+    accept "// line\n/* block */ x = a / b; y = -1.5; z = 0x1F;\n"
+    accept "#!/usr/bin/env as3\nvar a = 1\n"
+    accept ""
+  }
+}

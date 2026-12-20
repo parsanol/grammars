@@ -1,0 +1,135 @@
+# Boo grammar for Semalume.
+# Port of Pygments 2.20.0 BooLexer (pygments/lexers/dotnet.py).
+#
+# RegexLexer root state (flags MULTILINE) plus states comment (nesting),
+# funcname, classname and namespace, modelled as recursive regions. States
+# funcname/classname/namespace share Pygments' fallback semantics: unmatched
+# non-newline characters yield Error and keep the state; an unmatched newline
+# yields Whitespace and resets the stack to root; an identifier token pops.
+grammar Boo version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  ascii_digit = ( %x30-39 )
+  ident_start = ( %x41-5A / %x61-7A / "_" )
+
+  # 1: \s+
+  boo_ws_tok = ( 1*( ws ) ) as boo_ws_tok
+
+  # 2: (#|//).*$
+  boo_comment_line_tok = ( ( "#" / "//" ) *( !( %x0A ) ANY ) ) as boo_comment_line_tok
+
+  # 3: /[*] push comment (nested via #push/#pop)
+  boo_cm_open_tok = ( "/*" ) as boo_cm_open_tok
+  boo_cm_close_tok = ( "*/" ) as boo_cm_close_tok
+  boo_cm_char_tok = ( !( "/*" / "*/" ) ANY ) as boo_cm_char_tok
+  boo_cm_inside = *( ( boo_cm_open_tok boo_cm_inside ) / boo_cm_char_tok ) [ boo_cm_close_tok ]
+  boo_comment_step = boo_cm_open_tok boo_cm_inside
+
+  # 4: []{}:(),.;[] -> Punctuation
+  boo_punct_tok = ( "]" / "{" / "}" / ":" / "(" / ")" / "," / "." / ";" / "[" ) as boo_punct_tok
+
+  # 5: (\\)(\n) -> Text, Whitespace
+  boo_cont_bslash_tok = ( %x5C ) as boo_cont_bslash_tok
+  boo_cont_nl_tok = ( %x0A ) as boo_cont_nl_tok
+  boo_continuation = boo_cont_bslash_tok boo_cont_nl_tok
+
+  # 6: \\ -> Text
+  boo_bslash_tok = ( %x5C ) as boo_bslash_tok
+
+  # 7: (in|is|and|or|not)\b -> Operator.Word
+  boo_opword_tok = ( ( ( "in" !( word ) ) / ( "is" !( word ) ) / ( "and" !( word ) ) / ( "or" !( word ) ) / ( "not" !( word ) ) ) ) as boo_opword_tok
+
+  # 8: /(\\\\|\\[^\\]|[^/\\\s])/ -> String.Regex
+  boo_re1_item = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( "/" / %x5C / ws ) ANY ) )
+  boo_regex1_tok = ( "/" boo_re1_item "/" ) as boo_regex1_tok
+
+  # 9: @/(\\\\|\\[^\\]|[^/\\])*/ -> String.Regex
+  boo_re2_item = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( "/" / %x5C ) ANY ) )
+  boo_regex2_tok = ( "@/" *( boo_re2_item ) "/" ) as boo_regex2_tok
+
+  # 10: =~|!=|==|<<|>>|[-+/*%=<>&^|] -> Operator
+  boo_operator_tok = ( "=~" / "!=" / "==" / "<<" / ">>" / "-" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "|" ) as boo_operator_tok
+
+  # 11: keywords (trailing \b, no leading boundary)
+  boo_keyword_tok = ( ( ( "abstract" !( word ) ) / ( "callable" !( word ) ) / ( "constructor" !( word ) ) / ( "destructor" !( word ) ) / ( "interface" !( word ) ) / ( "internal" !( word ) ) / ( "override" !( word ) ) / ( "partial" !( word ) ) / ( "private" !( word ) ) / ( "protected" !( word ) ) / ( "public" !( word ) ) / ( "static" !( word ) ) / ( "struct" !( word ) ) / ( "transient" !( word ) ) / ( "virtual" !( word ) ) / ( "continue" !( word ) ) / ( "otherwise" !( word ) ) / ( "ensure" !( word ) ) / ( "except" !( word ) ) / ( "import" !( word ) ) / ( "return" !( word ) ) / ( "super" !( word ) ) / ( "break" !( word ) ) / ( "given" !( word ) ) / ( "unless" !( word ) ) / ( "while" !( word ) ) / ( "from" !( word ) ) / ( "enum" !( word ) ) / ( "event" !( word ) ) / ( "final" !( word ) ) / ( "yield" !( word ) ) / ( "raise" !( word ) ) / ( "pass" !( word ) ) / ( "elif" !( word ) ) / ( "else" !( word ) ) / ( "cast" !( word ) ) / ( "goto" !( word ) ) / ( "ref" !( word ) ) / ( "try" !( word ) ) / ( "when" !( word ) ) / ( "as" !( word ) ) / ( "do" !( word ) ) / ( "get" !( word ) ) / ( "of" !( word ) ) / ( "set" !( word ) ) / ( "isa" !( word ) ) / ( "and" !( word ) ) / ( "for" !( word ) ) / ( "if" !( word ) ) / ( "in" !( word ) ) / ( "is" !( word ) ) / ( "not" !( word ) ) / ( "or" !( word ) ) ) ) as boo_keyword_tok
+
+  # 12: def(?=\s+\(.*?\)) -> Keyword (no state push)
+  boo_def_head_tok = ( "def" &( 1*( ws ) "(" *( !( %x0A / ")" ) ANY ) ")" ) ) as boo_def_head_tok
+
+  # 13: (def)(\s+) push funcname
+  boo_def_kw_tok = ( "def" ) as boo_def_kw_tok
+  boo_def_ws_tok = ( 1*( ws ) ) as boo_def_ws_tok
+  boo_state_error_tok = ( !( %x0A / ident_start ) ANY ) as boo_state_error_tok
+  boo_state_nl_tok = ( %x0A ) as boo_state_nl_tok
+  boo_fn_name_tok = ( ident_start *( word ) ) as boo_fn_name_tok
+  boo_func_region = *( boo_state_error_tok ) [ ( boo_fn_name_tok / boo_state_nl_tok ) ]
+  boo_def_step = boo_def_kw_tok boo_def_ws_tok boo_func_region
+
+  # 14: (class)(\s+) push classname
+  boo_class_kw_tok = ( "class" ) as boo_class_kw_tok
+  boo_class_ws_tok = ( 1*( ws ) ) as boo_class_ws_tok
+  boo_class_name_tok = ( ident_start *( word ) ) as boo_class_name_tok
+  boo_class_region = *( boo_state_error_tok ) [ ( boo_class_name_tok / boo_state_nl_tok ) ]
+  boo_class_step = boo_class_kw_tok boo_class_ws_tok boo_class_region
+
+  # 15: (namespace)(\s+) push namespace
+  boo_ns_kw_tok = ( "namespace" ) as boo_ns_kw_tok
+  boo_ns_ws_tok = ( 1*( ws ) ) as boo_ns_ws_tok
+  boo_ns_name_tok = ( ident_start *( word / "." ) ) as boo_ns_name_tok
+  boo_ns_region = *( boo_state_error_tok ) [ ( boo_ns_name_tok / boo_state_nl_tok ) ]
+  boo_ns_step = boo_ns_kw_tok boo_ns_ws_tok boo_ns_region
+
+  # 16: (?<!\.)(builtins)\b -> Name.Builtin
+  boo_builtin_tok = ( !< "." ( ( "normalArrayIndexing" !( word ) ) / ( "rawArrayIndexing" !( word ) ) / ( "__switch__" !( word ) ) / ( "enumerate" !( word ) ) / ( "unchecked" !( word ) ) / ( "yieldAll" !( word ) ) / ( "property" !( word ) ) / ( "required" !( word ) ) / ( "typeof" !( word ) ) / ( "assert" !( word ) ) / ( "checked" !( word ) ) / ( "filter" !( word ) ) / ( "getter" !( word ) ) / ( "matrix" !( word ) ) / ( "using" !( word ) ) / ( "__eval__" !( word ) ) / ( "false" !( word ) ) / ( "array" !( word ) ) / ( "print" !( word ) ) / ( "range" !( word ) ) / ( "true" !( word ) ) / ( "null" !( word ) ) / ( "self" !( word ) ) / ( "lock" !( word ) ) / ( "len" !( word ) ) / ( "map" !( word ) ) / ( "max" !( word ) ) / ( "min" !( word ) ) / ( "zip" !( word ) ) ) ) as boo_builtin_tok
+
+  # 17: """(\\.|\\"|.*?)""" -> String.Double (earliest closing """ on line)
+  boo_triple_tok = ( %x22 %x22 %x22 *( !( ( %x22 %x22 %x22 ) / %x0A ) ANY ) %x22 %x22 %x22 ) as boo_triple_tok
+
+  # 18: "(\\\\|\\[^\\]|[^"\\])*" -> String.Double
+  boo_dq_item = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) )
+  boo_dq_string_tok = ( %x22 *( boo_dq_item ) %x22 ) as boo_dq_string_tok
+
+  # 19: '(\\\\|\\[^\\]|[^'\\])*' -> String.Single
+  boo_sq_item = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x27 / %x5C ) ANY ) )
+  boo_sq_string_tok = ( %x27 *( boo_sq_item ) %x27 ) as boo_sq_string_tok
+
+  # 20: [a-zA-Z_]\w* -> Name
+  boo_ident_tok = ( ident_start *( word ) ) as boo_ident_tok
+
+  # 21: (\d+\.\d*|\d*\.\d+)([fF][+-]?[0-9]+)? -> Number.Float
+  boo_float_a = ( 1*( digit ) "." *( digit ) )
+  boo_float_b = ( *( digit ) "." 1*( digit ) )
+  boo_float_suffix = ( ( "f" / "F" ) [ ( "+" / "-" ) ] 1*( ascii_digit ) )
+  boo_float_tok = ( ( boo_float_a / boo_float_b ) [ boo_float_suffix ] ) as boo_float_tok
+
+  # 22: [0-9][0-9.]*(ms?|d|h|s) -> Number
+  boo_duration_tok = ( ascii_digit *( ascii_digit / "." ) ( ( "m" [ "s" ] ) / "d" / "h" / "s" ) ) as boo_duration_tok
+
+  # 23: 0\d+ -> Number.Oct
+  boo_oct_tok = ( "0" 1*( digit ) ) as boo_oct_tok
+
+  # 24: 0x[a-fA-F0-9]+ -> Number.Hex
+  boo_hex_tok = ( "0x" 1*( %x30-39 / %x61-66 / %x41-46 ) ) as boo_hex_tok
+
+  # 25: \d+L -> Number.Integer.Long
+  boo_long_tok = ( 1*( digit ) "L" ) as boo_long_tok
+
+  # 26: \d+ -> Number.Integer
+  boo_int_tok = ( 1*( digit ) ) as boo_int_tok
+
+  # fallback
+  boo_error_tok = ( !( %x0A ) ANY ) as boo_error_tok
+
+  root_item = boo_ws_tok / boo_comment_line_tok / boo_comment_step / boo_punct_tok / boo_continuation / boo_bslash_tok / boo_opword_tok / boo_regex1_tok / boo_regex2_tok / boo_operator_tok / boo_keyword_tok / boo_def_head_tok / boo_def_step / boo_class_step / boo_ns_step / boo_builtin_tok / boo_triple_tok / boo_dq_string_tok / boo_sq_string_tok / boo_ident_tok / boo_float_tok / boo_duration_tok / boo_oct_tok / boo_hex_tok / boo_long_tok / boo_int_tok / boo_error_tok
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "import System\n# comment\n"
+    accept "def foo(x):\n  return x in y\n"
+    accept "class Foo:\nnamespace A.B.C\n"
+    accept "/* a /* nested */ b */\n"
+    accept ""
+  }
+}

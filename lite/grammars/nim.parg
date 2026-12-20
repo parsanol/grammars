@@ -1,0 +1,192 @@
+# Nim programming language grammar for Semalume.
+# Port of Rouge::Lexers::Nim (Rouge 5.1.0), a 1-1 port of Pygments NimrodLexer.
+# Keyword/operator/type tables are generated from Rouge's Nim lists with
+# Rouge's optional-underscore expansion and trailing word-boundary check.
+grammar Nim version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ascii_alnum = ( %x30-39 / %x41-5A / %x61-7A )
+  ascii_letter = ( %x41-5A / %x61-7A )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = ( %x30-37 )
+  # Ruby \b uses Unicode word characters, unlike \w (ASCII only).
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x200C / %x200D )
+
+  ## Whitespace (Rouge /\s+/ -> Text).
+  spacing = ( 1*( ws_char ) ) as spacing
+
+
+  ## Comments. Rouge maps ## lines to Str::Doc (string.documentation) and
+  ## # lines to Comment.
+  string_doc = ( "##" *( !( %x0A ) ANY ) ) as string_doc
+
+  comment_line = ( "#" *( !( %x0A ) ANY ) ) as comment_line
+
+
+  ## Operators and punctuation, in Rouge's alternation order.
+  operator = ( 1*( %x21 / %x24 / %x25 / %x26 / %x2A / %x2B / %x2D / %x2F / %x3C / %x3D / %x3E / %x3F / %x40 / %x5B / %x5C / %x5D / %x7C / %x7E ) ) as operator
+
+  punctuation = ( ".." / "." / "," / "{." / "(." / "{" / "}" / "(" / ")" / ":" / "^" / "`" / ";" ) as punctuation
+
+
+  ## Escape sequences.
+  str_escape_set = ( %x5C / "a" / "b" / "c" / "e" / "f" / "n" / "r" / "t" / "v" / "l" / %x22 / %x27 )
+  esc_x = ( "x" hex_digit hex_digit )
+  esc_dec = ( digit [ digit ] [ digit ] )
+  string_escape_dq = ( "\\" ( str_escape_set / %x0A / esc_x / esc_dec ) ) as string_escape_dq
+
+  string_escape_ch = ( "\\" ( str_escape_set / esc_x / esc_dec ) ) as string_escape_ch
+
+
+  ## Shared string content. Interpolation requires a non-$ predecessor.
+  string_interp = ( !< %x24 "$" 1*( ascii_word / "#" ) ) as string_interp
+
+  string_text = ( 1*( !( "\\" / %x27 / %x22 / "$" / %x0A ) ANY ) ) as string_text
+
+  string_special_bs_sq = ( "\\" / %x27 ) as string_special_bs_sq
+
+  string_dollar = ( "$" ) as string_dollar
+
+
+  ## Double-quoted string state (:dqs).
+  dq_open = ( %x22 ) as dq_open
+
+  dq_close = ( %x22 ) as dq_close
+
+  dq_newline = ( %x0A ) as dq_newline
+
+  dq_region = dq_open *( string_escape_dq / string_interp / string_text / string_special_bs_sq / string_dollar / dq_newline ) [ dq_close ]
+
+  ## Raw string state (:rdqs), opened by word-chars followed by a quote.
+  rdqs_open = ( 1*( ascii_word ) %x22 ) as rdqs_open
+
+  rdqs_close = ( %x22 !( %x22 ) ) as rdqs_close
+
+  rdqs_escape_quote = ( %x22 ) as rdqs_escape_quote
+
+  rdqs_newline = ( %x0A ) as rdqs_newline
+
+  rdqs_region = rdqs_open *( string_interp / string_text / string_special_bs_sq / string_dollar / rdqs_newline ) [ ( rdqs_close / rdqs_escape_quote ) ]
+
+  ## Triple-quoted string state (:tdqs).
+  tdqs_open = ( %x22 %x22 %x22 ) as tdqs_open
+
+  tdqs_close_raw = ( %x22 %x22 %x22 !( %x22 ) )
+  tdqs_close = ( tdqs_close_raw ) as tdqs_close
+
+  tdqs_quote_item = ( !( tdqs_close_raw ) %x22 ) as tdqs_quote_item
+
+  tdqs_newline = ( %x0A ) as tdqs_newline
+
+  tdqs_region = tdqs_open *( string_interp / string_text / string_special_bs_sq / string_dollar / tdqs_newline / tdqs_quote_item ) [ tdqs_close ]
+
+  ## Character literal state (:chars).
+  char_open = ( %x27 ) as char_open
+
+  char_close = ( %x27 ) as char_close
+
+  char_text = ( 1*( !( %x27 / %x0A / "\\" ) ANY ) ) as char_text
+
+  char_backslash = ( "\\" ) as char_backslash
+
+  char_newline = ( %x0A ) as char_newline
+
+  char_region = char_open *( string_escape_ch / char_backslash / char_text / char_newline ) [ char_close ]
+
+  ## Keyword tables.
+  opword = ( ( ( "a" [ "_" ] ( "n" [ "_" ] ( "d" [ "_" ] !( boundary_char ) ) ) ) / ( "d" [ "_" ] ( "i" [ "_" ] ( "v" [ "_" ] !( boundary_char ) ) ) ) / ( "i" [ "_" ] ( ( "n" [ "_" ] !( boundary_char ) ) / ( "s" [ "_" ] ( !( boundary_char ) / ( "n" [ "_" ] ( "o" [ "_" ] ( "t" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) / ( "m" [ "_" ] ( "o" [ "_" ] ( "d" [ "_" ] !( boundary_char ) ) ) ) / ( "n" [ "_" ] ( "o" [ "_" ] ( "t" [ "_" ] ( !( boundary_char ) / ( "i" [ "_" ] ( "n" [ "_" ] !( boundary_char ) ) ) ) ) ) ) / ( "o" [ "_" ] ( "r" [ "_" ] !( boundary_char ) ) ) / ( "s" [ "_" ] ( "h" [ "_" ] ( ( "l" [ "_" ] !( boundary_char ) ) / ( "r" [ "_" ] !( boundary_char ) ) ) ) ) / ( "x" [ "_" ] ( "o" [ "_" ] ( "r" [ "_" ] !( boundary_char ) ) ) ) ) ) as opword
+
+  keyword = ( ( ( "a" [ "_" ] ( ( "d" [ "_" ] ( "d" [ "_" ] ( "r" [ "_" ] !( boundary_char ) ) ) ) / ( "s" [ "_" ] ( !( boundary_char ) / ( "m" [ "_" ] !( boundary_char ) ) ) ) / ( "t" [ "_" ] ( "o" [ "_" ] ( "m" [ "_" ] ( "i" [ "_" ] ( "c" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) / ( "b" [ "_" ] ( ( "i" [ "_" ] ( "n" [ "_" ] ( "d" [ "_" ] !( boundary_char ) ) ) ) / ( "l" [ "_" ] ( "o" [ "_" ] ( "c" [ "_" ] ( "k" [ "_" ] !( boundary_char ) ) ) ) ) / ( "r" [ "_" ] ( "e" [ "_" ] ( "a" [ "_" ] ( "k" [ "_" ] !( boundary_char ) ) ) ) ) ) ) / ( "c" [ "_" ] ( ( "a" [ "_" ] ( "s" [ "_" ] ( ( "e" [ "_" ] !( boundary_char ) ) / ( "t" [ "_" ] !( boundary_char ) ) ) ) ) / ( "o" [ "_" ] ( "n" [ "_" ] ( ( "s" [ "_" ] ( "t" [ "_" ] !( boundary_char ) ) ) / ( "t" [ "_" ] ( "i" [ "_" ] ( "n" [ "_" ] ( "u" [ "_" ] ( "e" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "v" [ "_" ] ( "e" [ "_" ] ( "r" [ "_" ] ( "t" [ "_" ] ( "e" [ "_" ] ( "r" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) ) ) ) ) / ( "d" [ "_" ] ( ( "e" [ "_" ] ( "f" [ "_" ] ( "e" [ "_" ] ( "r" [ "_" ] !( boundary_char ) ) ) ) ) / ( "i" [ "_" ] ( "s" [ "_" ] ( ( "c" [ "_" ] ( "a" [ "_" ] ( "r" [ "_" ] ( "d" [ "_" ] !( boundary_char ) ) ) ) ) / ( "t" [ "_" ] ( "i" [ "_" ] ( "n" [ "_" ] ( "c" [ "_" ] ( "t" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) ) / ( "o" [ "_" ] !( boundary_char ) ) ) ) / ( "e" [ "_" ] ( ( "l" [ "_" ] ( ( "i" [ "_" ] ( "f" [ "_" ] !( boundary_char ) ) ) / ( "s" [ "_" ] ( "e" [ "_" ] !( boundary_char ) ) ) ) ) / ( "n" [ "_" ] ( ( "d" [ "_" ] !( boundary_char ) ) / ( "u" [ "_" ] ( "m" [ "_" ] !( boundary_char ) ) ) ) ) / ( "x" [ "_" ] ( ( "c" [ "_" ] ( "e" [ "_" ] ( "p" [ "_" ] ( "t" [ "_" ] !( boundary_char ) ) ) ) ) / ( "p" [ "_" ] ( "o" [ "_" ] ( "r" [ "_" ] ( "t" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) ) / ( "f" [ "_" ] ( ( "i" [ "_" ] ( "n" [ "_" ] ( "a" [ "_" ] ( "l" [ "_" ] ( "l" [ "_" ] ( "y" [ "_" ] !( boundary_char ) ) ) ) ) ) ) / ( "o" [ "_" ] ( "r" [ "_" ] !( boundary_char ) ) ) / ( "r" [ "_" ] ( "o" [ "_" ] ( "m" [ "_" ] !( boundary_char ) ) ) ) / ( "u" [ "_" ] ( "n" [ "_" ] ( "c" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "g" [ "_" ] ( "e" [ "_" ] ( "n" [ "_" ] ( "e" [ "_" ] ( "r" [ "_" ] ( "i" [ "_" ] ( "c" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) / ( "i" [ "_" ] ( ( "f" [ "_" ] !( boundary_char ) ) / ( "m" [ "_" ] ( "p" [ "_" ] ( "o" [ "_" ] ( "r" [ "_" ] ( "t" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "n" [ "_" ] ( ( "c" [ "_" ] ( "l" [ "_" ] ( "u" [ "_" ] ( "d" [ "_" ] ( "e" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "t" [ "_" ] ( "e" [ "_" ] ( "r" [ "_" ] ( "f" [ "_" ] ( "a" [ "_" ] ( "c" [ "_" ] ( "e" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) ) ) / ( "t" [ "_" ] ( "e" [ "_" ] ( "r" [ "_" ] ( "a" [ "_" ] ( "t" [ "_" ] ( "o" [ "_" ] ( "r" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) ) ) / ( "l" [ "_" ] ( "e" [ "_" ] ( "t" [ "_" ] !( boundary_char ) ) ) ) / ( "m" [ "_" ] ( ( "a" [ "_" ] ( "c" [ "_" ] ( "r" [ "_" ] ( "o" [ "_" ] !( boundary_char ) ) ) ) ) / ( "e" [ "_" ] ( "t" [ "_" ] ( "h" [ "_" ] ( "o" [ "_" ] ( "d" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "i" [ "_" ] ( "x" [ "_" ] ( "i" [ "_" ] ( "n" [ "_" ] !( boundary_char ) ) ) ) ) ) ) / ( "n" [ "_" ] ( "i" [ "_" ] ( "l" [ "_" ] !( boundary_char ) ) ) ) / ( "o" [ "_" ] ( ( "b" [ "_" ] ( "j" [ "_" ] ( "e" [ "_" ] ( "c" [ "_" ] ( "t" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "f" [ "_" ] !( boundary_char ) ) / ( "u" [ "_" ] ( "t" [ "_" ] !( boundary_char ) ) ) ) ) / ( "p" [ "_" ] ( ( "r" [ "_" ] ( "o" [ "_" ] ( "c" [ "_" ] !( boundary_char ) ) ) ) / ( "t" [ "_" ] ( "r" [ "_" ] !( boundary_char ) ) ) ) ) / ( "r" [ "_" ] ( ( "a" [ "_" ] ( "i" [ "_" ] ( "s" [ "_" ] ( "e" [ "_" ] !( boundary_char ) ) ) ) ) / ( "e" [ "_" ] ( ( "f" [ "_" ] !( boundary_char ) ) / ( "t" [ "_" ] ( "u" [ "_" ] ( "r" [ "_" ] ( "n" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) ) / ( "s" [ "_" ] ( "t" [ "_" ] ( "a" [ "_" ] ( "t" [ "_" ] ( "i" [ "_" ] ( "c" [ "_" ] !( boundary_char ) ) ) ) ) ) ) / ( "t" [ "_" ] ( ( "e" [ "_" ] ( "m" [ "_" ] ( "p" [ "_" ] ( "l" [ "_" ] ( "a" [ "_" ] ( "t" [ "_" ] ( "e" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) / ( "r" [ "_" ] ( "y" [ "_" ] !( boundary_char ) ) ) / ( "u" [ "_" ] ( "p" [ "_" ] ( "l" [ "_" ] ( "e" [ "_" ] !( boundary_char ) ) ) ) ) / ( "y" [ "_" ] ( "p" [ "_" ] ( "e" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "u" [ "_" ] ( "s" [ "_" ] ( "i" [ "_" ] ( "n" [ "_" ] ( "g" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "v" [ "_" ] ( "a" [ "_" ] ( "r" [ "_" ] !( boundary_char ) ) ) ) / ( "w" [ "_" ] ( ( "h" [ "_" ] ( ( "e" [ "_" ] ( "n" [ "_" ] !( boundary_char ) ) ) / ( "i" [ "_" ] ( "l" [ "_" ] ( "e" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "i" [ "_" ] ( "t" [ "_" ] ( "h" [ "_" ] ( !( boundary_char ) / ( "o" [ "_" ] ( "u" [ "_" ] ( "t" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) ) ) / ( "y" [ "_" ] ( "i" [ "_" ] ( "e" [ "_" ] ( "l" [ "_" ] ( "d" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) as keyword
+
+  keyword_namespace = ( ( ( "f" [ "_" ] ( "r" [ "_" ] ( "o" [ "_" ] ( "m" [ "_" ] !( boundary_char ) ) ) ) ) / ( "i" [ "_" ] ( ( "m" [ "_" ] ( "p" [ "_" ] ( "o" [ "_" ] ( "r" [ "_" ] ( "t" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "n" [ "_" ] ( "c" [ "_" ] ( "l" [ "_" ] ( "u" [ "_" ] ( "d" [ "_" ] ( "e" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) ) ) ) as keyword_namespace
+
+  var_decl_keyword = ( "v" [ "_" ] "a" [ "_" ] "r" [ "_" ] !( boundary_char ) ) as var_decl_keyword
+
+  keyword_type = ( ( ( "a" [ "_" ] ( "r" [ "_" ] ( "r" [ "_" ] ( "a" [ "_" ] ( "y" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "b" [ "_" ] ( "o" [ "_" ] ( "o" [ "_" ] ( "l" [ "_" ] !( boundary_char ) ) ) ) ) / ( "c" [ "_" ] ( "h" [ "_" ] ( "a" [ "_" ] ( "r" [ "_" ] !( boundary_char ) ) ) ) ) / ( "f" [ "_" ] ( "l" [ "_" ] ( "o" [ "_" ] ( "a" [ "_" ] ( "t" [ "_" ] ( !( boundary_char ) / ( "3" [ "_" ] ( "2" [ "_" ] !( boundary_char ) ) ) / ( "6" [ "_" ] ( "4" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) ) / ( "i" [ "_" ] ( "n" [ "_" ] ( "t" [ "_" ] ( !( boundary_char ) / ( "1" [ "_" ] ( "6" [ "_" ] !( boundary_char ) ) ) / ( "3" [ "_" ] ( "2" [ "_" ] !( boundary_char ) ) ) / ( "6" [ "_" ] ( "4" [ "_" ] !( boundary_char ) ) ) / ( "8" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "r" [ "_" ] ( "a" [ "_" ] ( "n" [ "_" ] ( "g" [ "_" ] ( "e" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "s" [ "_" ] ( ( "e" [ "_" ] ( ( "q" [ "_" ] !( boundary_char ) ) / ( "t" [ "_" ] !( boundary_char ) ) ) ) / ( "t" [ "_" ] ( "r" [ "_" ] ( "i" [ "_" ] ( "n" [ "_" ] ( "g" [ "_" ] !( boundary_char ) ) ) ) ) ) ) ) ) ) as keyword_type
+
+  keyword_pseudo = ( ( ( "f" [ "_" ] ( "a" [ "_" ] ( "l" [ "_" ] ( "s" [ "_" ] ( "e" [ "_" ] !( boundary_char ) ) ) ) ) ) / ( "n" [ "_" ] ( "i" [ "_" ] ( "l" [ "_" ] !( boundary_char ) ) ) ) / ( "t" [ "_" ] ( "r" [ "_" ] ( "u" [ "_" ] ( "e" [ "_" ] !( boundary_char ) ) ) ) ) ) ) as keyword_pseudo
+
+
+  ## proc keyword + :funcname state.
+  proc_head = ( "p" [ "_" ] "r" [ "_" ] "o" [ "_" ] "c" [ "_" ] ws_char ) as proc_head
+
+  func_ident = ( ascii_letter *( ascii_alnum / ( "_" ascii_alnum ) ) ) as func_ident
+
+  btahead = ( *( !( %x60 / %x0A ) ANY ) %x60 )
+  func_bt_char = ( !( %x0A ) ANY &( btahead ) )
+  func_backtick = ( %x60 1*( func_bt_char ) %x60 ) as func_backtick
+
+  func_stop = func_ident / func_backtick
+  func_skip = ( !( func_stop ) ANY ) as func_skip
+
+  proc_region = proc_head !( "(" / "[" / "]" ) *( func_skip ) [ func_stop ]
+
+  ## Identifiers. Rouge guards this rule with a \b (Unicode word boundary);
+  ## because PARG lookbehind rejects Unicode categories, the grammar models
+  ## the after-word condition with an explicit boundary region: after a
+  ## boundary-ending number token, the identifier rule is suppressed until
+  ## a token ending in a non-word character is consumed.
+  ident = ( ascii_letter *( ascii_alnum / ( "_" ascii_alnum ) ) ) as ident
+
+
+  ## Numbers.
+  int_suffix_long = ( [ %x27 ] ( "i" / "I" ) ( "32" / "64" ) ) as int_suffix_long
+
+  int_suffix_short = ( [ %x27 ] ( "i" / "I" ) ( "8" / "16" ) ) as int_suffix_short
+
+  int_suffix_unsigned = ( [ %x27 ] ( "u" / "U" ) ) as int_suffix_unsigned
+
+  int_suffixes = *( int_suffix_long / int_suffix_short / int_suffix_unsigned )
+
+  float_lookahead = ( ( "." / "e" / "E" ) / ( [ %x27 ] ( "f" / "F" ) ( "32" / "64" ) ) )
+  float_prefix = ( digit *( digit / "_" ) ) as float_prefix
+
+  float_fraction = ( "." !( "." ) *( digit / "_" ) ) as float_fraction
+
+  float_exponent = ( ( "e" / "E" ) [ ( "+" / "-" ) ] digit *( digit / "_" ) ) as float_exponent
+
+  float_suffix = ( [ %x27 ] ( "f" / "F" ) ( "32" / "64" ) ) as float_suffix
+
+  float_number = float_prefix &( float_lookahead ) *( float_fraction / float_exponent ) *( float_suffix )
+  # A float can end in a bare fraction dot (non-word character); otherwise
+  # it ends in a digit or underscore (Ruby \w word character).
+  float_dot_ended = ( float_number &< "." )
+  float_boundary_ended = ( float_number !( &< "." ) )
+
+  hex_prefix = ( "0" ( "x" / "X" ) hex_digit *( hex_digit / "_" ) ) as hex_prefix
+
+  bin_prefix = ( "0" ( "b" / "B" ) ( "0" / "1" ) *( "0" / "1" / "_" ) ) as bin_prefix
+
+  oct_prefix = ( "0" "o" oct_digit *( oct_digit / "_" ) ) as oct_prefix
+
+  int_prefix = ( digit *( digit / "_" ) ) as int_prefix
+
+  hex_number = hex_prefix int_suffixes
+  bin_number = bin_prefix int_suffixes
+  oct_number = oct_prefix int_suffixes
+  decimal_number = int_prefix int_suffixes
+
+  ## Unmatched line remainder (Rouge /.+$/ -> Error).
+  error_line = ( 1*( !( %x0A ) ANY ) ) as error_line
+
+
+  ## Root token ordering before the identifier rule.
+  normal_prefix = string_doc / comment_line / operator / punctuation / rdqs_region / tdqs_region / dq_region / char_region / opword / proc_region / keyword / keyword_namespace / var_decl_keyword / keyword_type / keyword_pseudo
+
+  ## After-boundary state: identifier suppressed; numbers stay in this
+  ## state, any other token exits back to the normal root loop.
+  boundary_rest = [ normal_prefix / float_dot_ended / ( float_boundary_ended boundary_rest ) / ( hex_number boundary_rest ) / ( bin_number boundary_rest ) / ( oct_number boundary_rest ) / ( decimal_number boundary_rest ) / spacing / error_line ]
+
+  ## Normal root loop in Rouge's exact rule order.
+  document = *( normal_prefix / ident / float_dot_ended / ( float_boundary_ended boundary_rest ) / ( hex_number boundary_rest ) / ( bin_number boundary_rest ) / ( oct_number boundary_rest ) / ( decimal_number boundary_rest ) / spacing / error_line )
+
+  entry main: document
+  test main {
+    accept "proc greet(name: string) = echo \"hi, \" & name\n"
+    accept "## doc\n# comment\nvar x = 0x1F + 42.5e2'i32\n"
+    accept "let c = 'a'; let s = r\"raw\"; let t = \"\"\"tri\np\"\"\"\n"
+    accept "123abc 1.5abc 1.abc"
+    accept ""
+  }
+}

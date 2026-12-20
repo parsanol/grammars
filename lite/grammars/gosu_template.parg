@@ -1,0 +1,153 @@
+# Gosu template grammar for Semalume.
+# Port of Pygments 2.20.0 GosuTemplateLexer (pygments/lexers/jvm.py), which
+# invokes GosuLexer.get_tokens_unprocessed(text, stack=['templateText']).
+# The grammar models GosuLexer starting in its templateText state; the
+# templateText state and its embedded Gosu expression states share the
+# recursive region structure of the gosu port.
+
+grammar GosuTemplate version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_no_nl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  ascii_start = ( %x41-5A / %x61-7A / "_" )
+  name_start = ( ascii_start / "$" )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # ---- whitespace, comments, decorator ----
+  gs_ws_nonl = ( 1*( ws_no_nl ) ) as gs_ws_tok
+  gs_newline = ( %x0A ) as gs_newline_tok
+  gs_comment_line = ( "//" *( !( %x0A ) ANY ) %x0A ) as gs_comment_line_tok
+  gs_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as gs_comment_block_tok
+  gs_decorator = ( "@" ascii_start *( word / "." ) ) as gs_decorator_tok
+
+  # ---- keyword tables ----
+  gs_kw_keyword_alt = ( ( "in" !( word ) ) / ( "as" !( word ) ) / ( "typeof" !( word ) ) / ( "statictypeof" !( word ) ) / ( "typeis" !( word ) ) / ( "typeas" !( word ) ) / ( "if" !( word ) ) / ( "else" !( word ) ) / ( "foreach" !( word ) ) / ( "for" !( word ) ) / ( "index" !( word ) ) / ( "while" !( word ) ) / ( "do" !( word ) ) / ( "continue" !( word ) ) / ( "break" !( word ) ) / ( "return" !( word ) ) / ( "try" !( word ) ) / ( "catch" !( word ) ) / ( "finally" !( word ) ) / ( "this" !( word ) ) / ( "throw" !( word ) ) / ( "new" !( word ) ) / ( "switch" !( word ) ) / ( "case" !( word ) ) / ( "default" !( word ) ) / ( "eval" !( word ) ) / ( "super" !( word ) ) / ( "outer" !( word ) ) / ( "classpath" !( word ) ) / ( "using" !( word ) ) )
+  gs_keyword = ( gs_kw_keyword_alt ) as gs_keyword_tok
+
+  gs_decl_alt = ( ( "var" !( word ) ) / ( "delegate" !( word ) ) / ( "construct" !( word ) ) / ( "function" !( word ) ) / ( "private" !( word ) ) / ( "internal" !( word ) ) / ( "protected" !( word ) ) / ( "public" !( word ) ) / ( "abstract" !( word ) ) / ( "override" !( word ) ) / ( "final" !( word ) ) / ( "static" !( word ) ) / ( "extends" !( word ) ) / ( "transient" !( word ) ) / ( "implements" !( word ) ) / ( "represents" !( word ) ) / ( "readonly" !( word ) ) )
+  gs_declaration = ( gs_decl_alt ) as gs_declaration_tok
+
+  gs_prop_kw = ( "property" ) as gs_prop_kw_tok
+  gs_prop_ws = ( 1*( ws ) ) as gs_prop_ws_tok
+  gs_prop_getset = ( "get" / "set" ) as gs_prop_getset_tok
+  gs_property_rule = gs_prop_kw gs_prop_ws [ gs_prop_getset ]
+
+  gs_type_alt = ( ( "boolean" !( word ) ) / ( "byte" !( word ) ) / ( "char" !( word ) ) / ( "double" !( word ) ) / ( "float" !( word ) ) / ( "int" !( word ) ) / ( "long" !( word ) ) / ( "short" !( word ) ) / ( "void" !( word ) ) / ( "block" !( word ) ) )
+  gs_type_kw = ( gs_type_alt ) as gs_type_kw_tok
+
+  gs_package_kw = ( "package" ) as gs_package_kw_tok
+  gs_package_ws = ( 1*( ws ) ) as gs_package_ws_tok
+  gs_package_rule = gs_package_kw gs_package_ws
+
+  gs_const_alt = ( ( "true" !( word ) ) / ( "false" !( word ) ) / ( "null" !( word ) ) / ( "NaN" !( word ) ) / ( "Infinity" !( word ) ) )
+  gs_const_kw = ( gs_const_alt ) as gs_const_kw_tok
+
+  gs_class_kw = ( "class" / "interface" / "enhancement" / "enum" ) as gs_class_kw_tok
+  gs_class_ws = ( 1*( ws ) ) as gs_class_ws_tok
+  gs_class_name = ( ascii_start *( word ) ) as gs_class_name_tok
+  gs_class_rule = gs_class_kw gs_class_ws gs_class_name
+
+  gs_uses_kw = ( "uses" ) as gs_uses_kw_tok
+  gs_uses_ws = ( 1*( ws ) ) as gs_uses_ws_tok
+  gs_uses_ns = ( 1*( word / "." ) [ "*" ] ) as gs_uses_ns_tok
+  gs_uses_rule = gs_uses_kw gs_uses_ws gs_uses_ns
+
+  # ---- string and template states ----
+  gs_string_open = ( %x22 ) as gs_string_open_tok
+  gs_string_close = ( %x22 ) as gs_string_close_tok
+  gs_tmpl_escape = ( ( %x5C "<" ) / ( %x5C "$" ) ) as gs_tmpl_escape_tok
+  gs_tmpl_ext_head = ( "<%@" 1*( ws ) ) as gs_tmpl_ext_head_tok
+  gs_tmpl_ext_kw = ( "extends" / "params" ) as gs_tmpl_ext_kw_tok
+  gs_tmpl_comment = ( "<%!--" *( !( "--%>" ) ANY ) "--%>" ) as gs_tmpl_comment_tok
+  gs_tmpl_open = ( "<%" ) as gs_tmpl_open_tok
+  gs_tmpl_shorthand_open = ( "${" ) as gs_tmpl_shorthand_open_tok
+  gs_tmpl_dot = ( ANY ) as gs_tmpl_dot_tok
+
+  gs_tmpl_ext = gs_tmpl_ext_head gs_tmpl_ext_kw gs_stmpl_region
+  gs_tmpl_open_construct = gs_tmpl_open gs_stmpl_region
+  gs_tmpl_shorthand_construct = gs_tmpl_shorthand_open gs_sts_region
+
+  gs_template_item = gs_tmpl_escape / gs_tmpl_ext / gs_tmpl_comment / gs_tmpl_open_construct / gs_tmpl_shorthand_construct / gs_tmpl_dot
+  gs_string_body = *( !( %x22 ) gs_template_item ) [ gs_string_close ]
+  gs_string_unit = gs_string_open gs_string_body
+
+  gs_st_quote = ( %x22 ) as gs_st_quote_tok
+  gs_st_pop = ( "%>" ) as gs_st_pop_tok
+  gs_st_quote_string = gs_st_quote gs_string_body
+  gs_stmpl_region = *( !( "%>" ) ( gs_st_quote_string / gs_root_item ) ) [ gs_st_pop ]
+
+  gs_sts_open = ( "{" ) as gs_sts_open_tok
+  gs_sts_close = ( "}" ) as gs_sts_close_tok
+  gs_sts_nested = gs_sts_open gs_sts_region
+  gs_sts_quote_string = gs_string_open gs_string_body
+  gs_sts_item = gs_sts_quote_string / gs_sts_nested / gs_root_item
+  gs_sts_region = *( !( "}" ) gs_sts_item ) [ gs_sts_close ]
+
+  # ---- attributes, names, operators, numbers ----
+  gs_attr_prefix = ( [ "?" ] ( "." / "#" ) ) as gs_attr_prefix_tok
+  gs_attr_name = ( ascii_start *( word ) ) as gs_attr_name_tok
+  gs_attr_rule = gs_attr_prefix gs_attr_name
+
+  gs_colon_prefix = ( ":" ) as gs_colon_prefix_tok
+  gs_colon_name = ( ascii_start *( word ) ) as gs_colon_name_tok
+  gs_colon_rule = gs_colon_prefix gs_colon_name
+
+  gs_name = ( name_start *( word ) ) as gs_name_tok
+
+  gs_operator_alt = ( "and" / "or" / "not" / %x5C / "~" / "^" / "*" / "!" / "%" / "&" / "[" / "]" / "(" / ")" / "{" / "}" / "<" / ">" / "|" / "+" / "=" / ":" / ";" / "," / "." / "/" / "?" / "-" )
+  gs_operator = ( gs_operator_alt ) as gs_operator_tok
+
+  gs_float = ( 1*( digit ) "." 1*( digit ) [ ( ( "e" / "E" ) 1*( digit ) ) ] [ ( "f" / "d" ) ] ) as gs_float_tok
+  gs_integer = ( 1*( digit ) ) as gs_integer_tok
+  gs_error = ( ANY ) as gs_error_tok
+
+  # ---- method signature rule (line start) ----
+  gs_tail_raw = ascii_start *( word ) *( ws ) "("
+
+  # group1 (modifier prefix) re-lexed in root state
+  gs_g1_lead_ws_run = ( 1*( ws ) ) as gs_g1_lead_ws_tok
+  gs_g1_lead_ws_opt = [ gs_g1_lead_ws_run ]
+
+  gs_g1_attr_prefix = ( "." ) as gs_g1_attr_prefix_tok
+  gs_g1_attr_name = ( ascii_start *( word ) ) as gs_g1_attr_name_tok
+  gs_g1_attr = gs_g1_attr_prefix gs_g1_attr_name
+
+  gs_g1_name = ( ascii_start *( word ) ) as gs_g1_name_tok
+  gs_g1_operator = ( "." / "[" / "]" ) as gs_g1_operator_tok
+  gs_g1_error = ( word / "." / "[" / "]" ) as gs_g1_error_tok
+  gs_g1_uses_ns = ( 1*( word / "." ) ) as gs_g1_uses_ns_tok
+
+  gs_g1_ws_run = ( 1*( ws ) ) as gs_g1_ws_tok
+  gs_g1_ws_token = gs_g1_ws_run &( ascii_start )
+  gs_prev_ws_guard = ( &< %x20 / &< %x09 / &< %x0A / &< %x0B / &< %x0C / &< %x0D / &< %x1C / &< %x1D / &< %x1E / &< %x1F / &< %x85 )
+  gs_g1_stop_guard = ( gs_prev_ws_guard &( gs_tail_raw ) )
+  gs_g1_property_tok = gs_prop_kw gs_prop_ws ( &( gs_tail_raw ) / ( &( ascii_start ) [ gs_prop_getset ] ) )
+  gs_g1_package_tok = gs_package_kw gs_package_ws &( ascii_start )
+  gs_g1_class_tok = gs_class_kw gs_class_ws !( gs_tail_raw ) gs_class_name
+  gs_g1_uses_tok = gs_uses_kw gs_uses_ws !( gs_tail_raw ) &( ascii_start ) gs_g1_uses_ns
+
+  gs_g1_token = gs_g1_ws_token / gs_keyword / gs_declaration / gs_g1_property_tok / gs_type_kw / gs_g1_package_tok / gs_const_kw / gs_g1_class_tok / gs_g1_uses_tok / gs_g1_attr / gs_g1_name / gs_g1_operator / gs_float / gs_integer / gs_g1_error
+  gs_g1_rest = *( !( gs_g1_stop_guard ) gs_g1_token )
+  gs_g1_loop = gs_g1_token gs_g1_rest
+
+  gs_method_name = ( ascii_start *( word ) ) as gs_method_name_tok
+  gs_method_ws_run = ( 1*( ws ) ) as gs_method_ws_tok
+  gs_method_ws_opt = [ gs_method_ws_run ]
+  gs_method_paren = ( "(" ) as gs_method_paren_tok
+  gs_method_tail = gs_method_name gs_method_ws_opt gs_method_paren
+  gs_method_rule = line_start gs_g1_lead_ws_opt &( ascii_start ) gs_g1_loop gs_method_tail
+
+  gs_root_item = gs_method_rule / gs_ws_nonl / gs_comment_line / gs_comment_block / gs_decorator / gs_keyword / gs_declaration / gs_property_rule / gs_type_kw / gs_package_rule / gs_const_kw / gs_class_rule / gs_uses_rule / gs_string_unit / gs_attr_rule / gs_colon_rule / gs_name / gs_operator / gs_float / gs_integer / gs_newline / gs_error
+  document = *( gs_root_item )
+
+  gs_template_document = *( gs_template_item )
+
+  entry main: gs_template_document
+  test main {
+    accept "Hello ${x + 1}!\n"
+    accept "<% var x = 1 %> <%!-- comment --%> <\\< \\$>\n"
+    accept "<%@ extends Base %>\n"
+    accept ""
+  }
+}

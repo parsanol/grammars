@@ -1,0 +1,211 @@
+# ADL grammar for Semalume.
+# Port of Pygments 2.20.0 AdlLexer / OdinLexer / AtomsLexer (pygments/lexers/archetype.py).
+
+grammar Adl version "1.0.0" edition 2 {
+  state adl_od_st: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  octd = ( %x30-37 )
+  ndig = %p{Nd}
+  eof = !( ANY )
+  adl_ls = ( !< ANY / &< %x0A )
+  adl_sp = ( " " / %x09 )
+  adl_nws = !( %x0A ) ws
+  adl_nws_run = 1*( adl_nws )
+  adl_nl = ( %x0A )
+
+  # ---- shared predicates / value regexes ----
+  adl_sign = [ ( "+" / "-" ) ]
+  adl_ymd = ( "Y" / "y" / "M" / "m" / "W" / "w" / "D" / "d" )
+  adl_hms = ( "H" / "h" / "M" / "m" / "S" / "s" )
+  adl_letter = ( %x41-5A / %x61-7A )
+
+  adl_od_date_o1 = ( 4( ndig ) "-" 2( ndig ) "-" 2( ndig ) [ "T" ] ) as adl_od_date_o1
+  adl_od_date_o2 = ( 2( ndig ) ":" 2( ndig ) ":" 2( ndig ) [ "." 1*( ndig ) ] [ ( ( "+" / "-" ) 4( ndig ) ) / "Z" ] ) as adl_od_date_o2
+  adl_od_dur_unit_ymd = *( ndig ) ( ( "." 1*( ndig ) ) adl_ymd / adl_ymd )
+  adl_od_dur_unit_hms = *( ndig ) ( ( "." 1*( ndig ) ) adl_hms / adl_hms )
+  adl_od_dur_hms_count = [ adl_od_dur_unit_hms [ adl_od_dur_unit_hms [ adl_od_dur_unit_hms ] ] ]
+  adl_od_date_o3 = ( "P" ( ( adl_od_dur_unit_ymd [ adl_od_dur_unit_ymd [ adl_od_dur_unit_ymd ] ] ) [ "T" adl_od_dur_hms_count ] / "T" adl_od_dur_hms_count ) ) as adl_od_date_o3
+  adl_od_float_o4 = ( adl_sign 1*( ndig ) "." *( ndig ) ( "e" / "E" ) adl_sign 1*( ndig ) / adl_sign "." 1*( ndig ) ( "e" / "E" ) adl_sign 1*( ndig ) / adl_sign 1*( ndig ) ( "e" / "E" ) adl_sign 1*( ndig ) ) as adl_od_float_o4
+  adl_od_float_o5 = ( adl_sign *( ndig ) "." 1*( ndig ) [ "%" ] ) as adl_od_float_o5
+  adl_od_hex_o6 = ( "0x" 1*( hexd ) ) as adl_od_hex_o6
+  adl_od_int_o7 = ( adl_sign 1*( ndig ) [ "%" ] ) as adl_od_int_o7
+  adl_od_ordered_value = adl_od_date_o1 / adl_od_date_o2 / adl_od_date_o3 / adl_od_float_o4 / adl_od_float_o5 / adl_od_hex_o6 / adl_od_int_o7
+  adl_od_bool = ( ( "T" / "t" ) "rue" / ( "F" / "f" ) "alse" ) as adl_od_bool
+
+  adl_od_char_a1 = ( "\\" !( %x0A ) ANY %x27 )
+  adl_od_char_a2_3 = ( "\\" 3( octd ) %x27 )
+  adl_od_char_a2_2 = ( "\\" 2( octd ) %x27 )
+  adl_od_char_a2_1 = ( "\\" 1( octd ) %x27 )
+  adl_od_char_a3_2 = ( "\\x" 2( hexd ) %x27 )
+  adl_od_char_a3_1 = ( "\\x" 1( hexd ) %x27 )
+  adl_od_char_a4 = ( !( "\\" / %x27 / %x0A ) ANY %x27 )
+  adl_od_char_lit = ( %x27 ( adl_od_char_a1 / adl_od_char_a2_3 / adl_od_char_a2_2 / adl_od_char_a2_1 / adl_od_char_a3_2 / adl_od_char_a3_1 / adl_od_char_a4 ) ) as adl_od_char_lit
+  adl_od_str_quote = ( %x22 ) as adl_od_str_quote
+  adl_od_str_single = ( "\\" / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 )
+  adl_od_str_escx = ( "x" 4( hexd ) / "x" 3( hexd ) / "x" 2( hexd ) )
+  adl_od_str_escu = ( "u" 4( hexd ) )
+  adl_od_str_escU = ( "U" 8( hexd ) )
+  adl_od_str_esco = ( 3( octd ) / 2( octd ) / 1( octd ) )
+  adl_od_str_escape = ( "\\" ( adl_od_str_single / adl_od_str_escx / adl_od_str_escu / adl_od_str_escU / adl_od_str_esco ) ) as adl_od_str_escape
+  adl_od_str_text = ( 1*( !( "\\" / %x22 / %x0A ) ANY ) ) as adl_od_str_text
+  adl_od_str_bs = ( "\\" ) as adl_od_str_bs
+  adl_od_uri_open = ( %x61-7A *( %x61-7A / %x30-39 / "+" / "." / "-" ) ":" ) as adl_od_uri_open
+  adl_od_uri_text = ( 1*( !( "," / ">" / ws / %x0A ) ANY ) ) as adl_od_uri_text
+  adl_od_uri_term = ( ( "," / ">" / adl_nws ) ) as adl_od_uri_term
+  adl_od_tc_open = ( "[" ) as adl_od_tc_open
+  adl_od_tc_left = ( ( word ) *( word / "-" ) [ "(" 1*( !( ")" / %x0A ) ANY ) ")" ] ) as adl_od_tc_left
+  adl_od_tc_colons = ( "::" ) as adl_od_tc_colons
+  adl_od_tc_right = ( ( word ) *( word / "-" ) ) as adl_od_tc_right
+  adl_od_tc_close = ( "]" ) as adl_od_tc_close
+  adl_od_term_code = adl_od_tc_open adl_od_tc_left adl_od_tc_colons adl_od_tc_right adl_od_tc_close
+  adl_od_pipe = ( "|" ) as adl_od_pipe
+  adl_od_dots = ( "..." ) as adl_od_dots
+
+  adl_od_ws_run = adl_nws_run as adl_od_ws_run
+  adl_od_comment = ( "--" *( !( %x0A ) ANY ) ) as adl_od_comment
+  adl_od_slash = ( "/" ) as adl_od_slash
+  adl_od_lbracket = ( "[" ) as adl_od_lbracket
+  adl_od_name = ( ( %x61-7A / "_" ) *( word ) ) as adl_od_name
+  adl_od_eq = ( "=" ) as adl_od_eq
+  adl_od_paren = ( "(" ) as adl_od_paren
+  adl_od_comma = ( "," ) as adl_od_comma
+  adl_od_lt = ( "<" ) as adl_od_lt
+  adl_od_gt = ( ">" ) as adl_od_gt
+  adl_od_semi = ( ";" ) as adl_od_semi
+  adl_od_error = ( !( %x0A ) ANY ) as adl_od_error
+  adl_od_nl_root = ( %x0A ) as adl_od_nl_root
+  adl_od_nl_path = ( %x0A ) as adl_od_nl_path
+  adl_od_nl_key = ( %x0A ) as adl_od_nl_key
+  adl_od_nl_uri = ( %x0A ) as adl_od_nl_uri
+  adl_od_nl_int = ( %x0A ) as adl_od_nl_int
+  adl_od_nl_cast = ( %x0A ) as adl_od_nl_cast
+  adl_od_nl_str = ( %x0A ) as adl_od_nl_str
+  adl_od_path_gt = ( ">" ) as adl_od_path_gt
+  adl_od_path_word = ( ( %x61-7A / "_" ) *( word ) ) as adl_od_path_word
+  adl_od_path_slash = ( "/" ) as adl_od_path_slash
+  adl_od_path_lbracket = ( "[" ) as adl_od_path_lbracket
+  adl_od_path_ws1 = ( 1*( adl_sp ) ) as adl_od_path_ws1
+  adl_od_path_comma = ( "," ) as adl_od_path_comma
+  adl_od_path_ws2 = ( 1*( adl_sp ) ) as adl_od_path_ws2
+  adl_od_path_ws = adl_nws_run as adl_od_path_ws
+  adl_od_path_error = ( !( %x0A ) ANY ) as adl_od_path_error
+  adl_od_key_close = ( "]" ) as adl_od_key_close
+  adl_od_key_error = ( !( %x0A ) ANY ) as adl_od_key_error
+  adl_od_cast_close = ( ")" ) as adl_od_cast_close
+  adl_od_cast_text = ( 1*( !( ")" / %x0A ) ANY ) ) as adl_od_cast_text
+  adl_od_int_dots = ( ".." ) as adl_od_int_dots
+  adl_od_int_cmp = ( ( "<" / "=" / ">" ) *( " " ) ) as adl_od_int_cmp
+  adl_od_int_pm = ( "+/-" ) as adl_od_int_pm
+  adl_od_int_ws = adl_nws_run as adl_od_int_ws
+  adl_od_int_error = ( !( %x0A ) ANY ) as adl_od_int_error
+
+  adl_od_tok_root = ( adl_od_nl_root set adl_od_st = "done" / adl_od_ws_run / adl_od_comment / adl_od_bool / adl_od_ordered_value / adl_od_str_quote set adl_od_st = "sroot" / adl_od_char_lit / adl_od_uri_open set adl_od_st = "uroot" / adl_od_term_code / adl_od_pipe set adl_od_st = "iroot" / adl_od_dots / adl_od_slash set adl_od_st = "path" / adl_od_lbracket set adl_od_st = "kroot" / adl_od_name / adl_od_eq / adl_od_paren set adl_od_st = "tcast" / adl_od_comma / adl_od_lt / adl_od_gt / adl_od_semi / adl_od_error )
+
+  adl_od_tok_path = ( adl_od_path_gt set adl_od_st = "root" / adl_od_path_word / adl_od_path_slash / adl_od_path_lbracket set adl_od_st = "kpath" / ( [ adl_od_path_ws1 ] adl_od_path_comma [ adl_od_path_ws2 ] ) set adl_od_st = "root" / adl_od_path_ws set adl_od_st = "root" / adl_od_nl_path set adl_od_st = "done" / adl_od_path_error )
+
+  adl_od_tok_kroot = ( adl_od_ordered_value / adl_od_bool / adl_od_str_quote set adl_od_st = "skroot" / adl_od_char_lit / adl_od_uri_open set adl_od_st = "ukroot" / adl_od_term_code / adl_od_pipe set adl_od_st = "ikroot" / adl_od_dots / adl_od_key_close set adl_od_st = "root" / adl_od_nl_key set adl_od_st = "done" / adl_od_key_error )
+  adl_od_tok_kpath = ( adl_od_ordered_value / adl_od_bool / adl_od_str_quote set adl_od_st = "skpath" / adl_od_char_lit / adl_od_uri_open set adl_od_st = "ukpath" / adl_od_term_code / adl_od_pipe set adl_od_st = "ikpath" / adl_od_dots / adl_od_key_close set adl_od_st = "path" / adl_od_nl_key set adl_od_st = "done" / adl_od_key_error )
+
+  adl_od_tok_sroot = ( adl_od_str_quote set adl_od_st = "root" / adl_od_str_escape / adl_od_str_text / adl_od_str_bs / adl_od_nl_str set adl_od_st = "done" )
+  adl_od_tok_skroot = ( adl_od_str_quote set adl_od_st = "kroot" / adl_od_str_escape / adl_od_str_text / adl_od_str_bs / adl_od_nl_str set adl_od_st = "done" )
+  adl_od_tok_skpath = ( adl_od_str_quote set adl_od_st = "kpath" / adl_od_str_escape / adl_od_str_text / adl_od_str_bs / adl_od_nl_str set adl_od_st = "done" )
+
+  adl_od_tok_uroot = ( adl_od_uri_term set adl_od_st = "root" / adl_od_uri_text / adl_od_nl_uri set adl_od_st = "done" )
+  adl_od_tok_ukroot = ( adl_od_uri_term set adl_od_st = "kroot" / adl_od_uri_text / adl_od_nl_uri set adl_od_st = "done" )
+  adl_od_tok_ukpath = ( adl_od_uri_term set adl_od_st = "kpath" / adl_od_uri_text / adl_od_nl_uri set adl_od_st = "done" )
+
+  adl_od_tok_iroot = ( adl_od_pipe set adl_od_st = "root" / adl_od_ordered_value / adl_od_int_dots / adl_od_int_cmp / adl_od_int_pm / adl_od_int_ws / adl_od_nl_int set adl_od_st = "done" / adl_od_int_error )
+  adl_od_tok_ikroot = ( adl_od_pipe set adl_od_st = "kroot" / adl_od_ordered_value / adl_od_int_dots / adl_od_int_cmp / adl_od_int_pm / adl_od_int_ws / adl_od_nl_int set adl_od_st = "done" / adl_od_int_error )
+  adl_od_tok_ikpath = ( adl_od_pipe set adl_od_st = "kpath" / adl_od_ordered_value / adl_od_int_dots / adl_od_int_cmp / adl_od_int_pm / adl_od_int_ws / adl_od_nl_int set adl_od_st = "done" / adl_od_int_error )
+
+  adl_od_tok_tcast = ( adl_od_cast_close set adl_od_st = "root" / adl_od_cast_text / adl_od_nl_cast set adl_od_st = "done" )
+
+  adl_od_stop = !( ANY ) &( ANY )
+  adl_od_step = switch adl_od_st { "root" -> adl_od_tok_root "path" -> adl_od_tok_path "kroot" -> adl_od_tok_kroot "kpath" -> adl_od_tok_kpath "sroot" -> adl_od_tok_sroot "skroot" -> adl_od_tok_skroot "skpath" -> adl_od_tok_skpath "uroot" -> adl_od_tok_uroot "ukroot" -> adl_od_tok_ukroot "ukpath" -> adl_od_tok_ukpath "iroot" -> adl_od_tok_iroot "ikroot" -> adl_od_tok_ikroot "ikpath" -> adl_od_tok_ikpath "tcast" -> adl_od_tok_tcast _ -> adl_od_stop }
+  adl_od_line_pat = ( ( 1*( adl_sp ) *( !( %x0A ) ANY ) %x0A ) / %x0A )
+  adl_odin_o3 = &( adl_od_line_pat ) ( set adl_od_st = "root" ) adl_od_step *( adl_od_step )
+
+  # ---- ADL root rules ----
+  adl_heading_keyword = ( ( "archetype" / "template_overlay" / "operational_template" / "template" / ( "speciali" ( "s" / "z" ) "e" ) ) ) as adl_heading_root
+  adl_heading_odin = ( ( "language" / "description" / "ontology" / "terminology" / "annotations" / "component_terminologies" / "revision_history" ) *( adl_sp ) %x0A ) as adl_heading_odin
+  adl_heading_cadl = ( "definition" *( adl_sp ) %x0A ) as adl_heading_cadl
+  adl_heading_rules = ( "rules" *( adl_sp ) %x0A ) as adl_heading_rules
+
+  adl_arc_ws = ( 1*( adl_sp ) ) as adl_arc_ws
+  adl_arc_name = ( adl_letter 1*100( word ) )
+  adl_arc_dash = ( "-" adl_arc_name )
+  adl_arc_tail = [ ( "-" 1*( %x61-7A ) [ ( "." 1*( ndig ) ) ] ) ]
+  adl_arc_part = ( adl_arc_name 2( adl_arc_dash ) "." ( word *( word / "-" ) ) ".v" 1*( ndig ) 0*2( ( "." 1*( ndig ) ) ) adl_arc_tail )
+  adl_arc_prefix = ( adl_arc_name *( ( "." adl_arc_name ) ) "::" )
+  adl_arc_full = ( adl_arc_prefix adl_arc_part / adl_arc_part )
+  adl_archetype_id = ( adl_arc_full ) as adl_archetype_decorator
+
+  adl_ws_char = ws
+  adl_wsnl_body = ( adl_ws_char adl_wsnl_body ) / ( %x0A )
+  adl_wsnl = adl_wsnl_body as adl_ws_nl
+  adl_comment_ws = ( 1*( adl_sp ) ) as adl_comment_ws
+  adl_comment = ( "--" *( !( %x0A ) ANY ) ) as adl_comment
+  adl_root_error = ( ANY ) as adl_root_error
+
+  adl_o1_head = ( ( "language" / "description" / "ontology" / "terminology" / "annotations" / "component_terminologies" / "revision_history" ) ) as adl_odin_heading
+  adl_o1_tail = ( *( adl_sp ) %x0A ) as adl_odin_heading_ws
+  adl_odin_o1 = adl_ls adl_o1_head adl_o1_tail
+  adl_o2_head = ( "definition" ) as adl_odin_def_heading
+  adl_o2_tail = ( *( adl_sp ) %x0A ) as adl_odin_def_ws
+  adl_cadl_line = ( ( ( 1*( adl_sp ) *( !( %x0A ) ANY ) %x0A ) / %x0A ) ) as adl_cadl_line
+  adl_odin_o2 = adl_ls adl_o2_head adl_o2_tail *( adl_cadl_line )
+  adl_o4_prefix = ( *( !( %x22 ) ANY ) %x22 ) as adl_o4_string
+  adl_o4_suffix = ( ">" *( adl_sp ) %x0A ) as adl_o4_punct
+  adl_odin_o4 = adl_ls adl_o4_prefix adl_o4_suffix
+  adl_odin_delim_pat = ( adl_ls 9( "-" ) *( "-" ) %x0A )
+  adl_odin_delim = adl_odin_delim_pat as adl_odin_delim_text
+  adl_odin_o6 = adl_ls ( *( !( %x0A ) ANY ) %x0A ) as adl_o6_string
+  adl_odin_o6_guarded = !( adl_odin_delim ) adl_odin_o6
+  adl_odin_item = adl_odin_o1 / adl_odin_o2 / adl_odin_o3 / adl_odin_o4 / adl_odin_o6_guarded
+  adl_odin_state = *( adl_odin_item ) [ adl_odin_delim ]
+  adl_rules_line = ( ( 1*( adl_sp ) *( !( %x0A ) ANY ) %x0A ) ) as adl_rules_line
+
+  # ---- metadata state ----
+  adl_meta_ws = ( 1*( adl_sp ) ) as adl_meta_ws
+  adl_meta_open = ( "(" ) as adl_meta_open
+  adl_meta_close = ( ")" ) as adl_meta_close
+  adl_meta_semi = ( ";" ) as adl_meta_semi
+  adl_meta_bool = ( ( "T" / "t" ) "rue" / ( "F" / "f" ) "alse" ) as adl_meta_bool
+  adl_meta_num = ( 1*( ndig ) *( ( "." 1*( ndig ) ) ) ) as adl_meta_number
+  adl_meta_guid = ( 1*36( hexd ) 3*( ( "-" 1*36( hexd ) ) ) ) as adl_meta_guid
+  adl_meta_word = ( 1*( word ) ) as adl_meta_word
+  adl_meta_eq = ( "=" ) as adl_meta_eq
+  adl_str_quote = ( %x22 ) as adl_str_open
+  adl_str_single = ( "\\" / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 )
+  adl_str_escx = ( "x" 4( hexd ) / "x" 3( hexd ) / "x" 2( hexd ) )
+  adl_str_escu = ( "u" 4( hexd ) )
+  adl_str_escU = ( "U" 8( hexd ) )
+  adl_str_esco = ( 3( octd ) / 2( octd ) / 1( octd ) )
+  adl_str_escape = ( "\\" ( adl_str_single / adl_str_escx / adl_str_escu / adl_str_escU / adl_str_esco ) ) as adl_str_escape
+  adl_str_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as adl_str_text
+  adl_str_bs = ( "\\" ) as adl_str_bs
+  adl_str_close = ( %x22 ) as adl_str_close
+  adl_string_state = *( adl_str_escape / adl_str_text / adl_str_bs ) [ adl_str_close ]
+  adl_meta_str = adl_str_quote adl_string_state
+  adl_meta_item = adl_meta_semi / adl_meta_bool / adl_meta_num / adl_meta_guid / adl_meta_word / adl_meta_str / adl_meta_eq / adl_meta_ws
+  adl_meta_state = *( adl_meta_item ) [ adl_meta_close ]
+
+  adl_r1 = adl_ls adl_heading_keyword
+  adl_r2 = adl_ls adl_heading_odin adl_odin_state
+  adl_r3 = adl_ls adl_heading_cadl *( adl_cadl_line )
+  adl_r4 = adl_ls adl_heading_rules *( adl_rules_line )
+  adl_r5 = [ adl_arc_ws ] adl_archetype_id
+  adl_r6 = [ adl_meta_ws ] adl_meta_open adl_meta_state
+  adl_r7 = adl_wsnl
+  adl_r8 = adl_ls [ adl_comment_ws ] adl_comment
+  root_item = adl_r1 / adl_r2 / adl_r3 / adl_r4 / adl_r5 / adl_r6 / adl_r7 / adl_r8 / adl_root_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "archetype (adl_version=1.4)\n\topenEHR-EHR-OBSERVATION.blood_pressure.v1\n\nlanguage\n\toriginal_language = <[ISO_639-1::en]>\n\ndefinition\n\tOBSERVATION[at0000] matches {1}\n\nontology\n\tterm_definitions = <\n\t\t[\"en\"] = <\"x\">\n\t>\n"
+    accept ""
+  }
+}

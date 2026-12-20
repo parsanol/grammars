@@ -1,0 +1,68 @@
+# JAGS grammar for Semalume.
+# Port of Pygments 2.20.0 JagsLexer (pygments/lexers/modeling.py).
+#
+# Notes:
+# - The builtins alternation is emitted in source order with the Pygments
+#   lookahead \s*\( attached per alternative (regex alternation backtracks
+#   into later alternatives when the lookahead fails).  The [dpq]... regex
+#   classes are expanded to literal d/p/q alternatives.
+# - Pygments 2.20.0's operator rule has a missing alternation bar between
+#   the escaped pipe pair and the ampersand class: \|\|[&]{2} matches the
+#   literal text "||&&" (not "||"/"&&").  Ported verbatim.
+# - Names: [a-zA-Z][\w.]*\b -> leading ASCII letter, then runs of word
+#   characters/dots ending in a word character (trailing dots are not part
+#   of the match).
+
+grammar JAGS version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  jags_wordchar = ( %p{L} / %p{N} / "_" )
+  jags_alpha = ( %x41-5A / %x61-7A )
+  jags_digit = ( %x30-39 )
+
+  # comments
+  jags_mlcomment = ( "/*" *( !( "*/" ) ANY ) "*/" ) as jags_mlcomment
+  jags_comment = ( "#" *( !( %x0A ) ANY ) ) as jags_comment
+
+  # whitespace: \s+
+  jags_ws = ( 1*( ws ) ) as jags_ws
+
+  # block start: (model|data)(\s+)(\{)
+  jags_kw_ns = ( "model" / "data" ) as jags_kw_ns
+  jags_ns_ws = ( 1*( ws ) ) as jags_ns_ws
+  jags_ns_brace = ( "{" ) as jags_ns_brace
+  jags_block_start = jags_kw_ns jags_ns_ws jags_ns_brace
+
+  # reserved words
+  jags_kw_decl = ( "var" !( jags_wordchar / "." ) ) as jags_kw_decl
+  jags_kw_reserved = ( ( "for" / "in" ) !( jags_wordchar / "." ) ) as jags_kw_reserved
+
+  # builtin names with (?=\s*\() lookahead
+  jags_builtin_la = *( ws ) "("
+  jags_builtin = ( ( "abs" &( jags_builtin_la ) ) / ( "arccos" &( jags_builtin_la ) ) / ( "arccosh" &( jags_builtin_la ) ) / ( "arcsin" &( jags_builtin_la ) ) / ( "arcsinh" &( jags_builtin_la ) ) / ( "arctan" &( jags_builtin_la ) ) / ( "arctanh" &( jags_builtin_la ) ) / ( "cos" &( jags_builtin_la ) ) / ( "cosh" &( jags_builtin_la ) ) / ( "cloglog" &( jags_builtin_la ) ) / ( "equals" &( jags_builtin_la ) ) / ( "exp" &( jags_builtin_la ) ) / ( "icloglog" &( jags_builtin_la ) ) / ( "ifelse" &( jags_builtin_la ) ) / ( "ilogit" &( jags_builtin_la ) ) / ( "log" &( jags_builtin_la ) ) / ( "logfact" &( jags_builtin_la ) ) / ( "loggam" &( jags_builtin_la ) ) / ( "logit" &( jags_builtin_la ) ) / ( "phi" &( jags_builtin_la ) ) / ( "pow" &( jags_builtin_la ) ) / ( "probit" &( jags_builtin_la ) ) / ( "round" &( jags_builtin_la ) ) / ( "sin" &( jags_builtin_la ) ) / ( "sinh" &( jags_builtin_la ) ) / ( "sqrt" &( jags_builtin_la ) ) / ( "step" &( jags_builtin_la ) ) / ( "tan" &( jags_builtin_la ) ) / ( "tanh" &( jags_builtin_la ) ) / ( "trunc" &( jags_builtin_la ) ) / ( "inprod" &( jags_builtin_la ) ) / ( "interp.lin" &( jags_builtin_la ) ) / ( "logdet" &( jags_builtin_la ) ) / ( "max" &( jags_builtin_la ) ) / ( "mean" &( jags_builtin_la ) ) / ( "min" &( jags_builtin_la ) ) / ( "prod" &( jags_builtin_la ) ) / ( "sum" &( jags_builtin_la ) ) / ( "sd" &( jags_builtin_la ) ) / ( "inverse" &( jags_builtin_la ) ) / ( "rank" &( jags_builtin_la ) ) / ( "sort" &( jags_builtin_la ) ) / ( "t" &( jags_builtin_la ) ) / ( "acos" &( jags_builtin_la ) ) / ( "acosh" &( jags_builtin_la ) ) / ( "asin" &( jags_builtin_la ) ) / ( "asinh" &( jags_builtin_la ) ) / ( "atan" &( jags_builtin_la ) ) / ( "T" &( jags_builtin_la ) ) / ( "I" &( jags_builtin_la ) ) / ( "dbern" &( jags_builtin_la ) ) / ( "pbern" &( jags_builtin_la ) ) / ( "qbern" &( jags_builtin_la ) ) / ( "dbeta" &( jags_builtin_la ) ) / ( "pbeta" &( jags_builtin_la ) ) / ( "qbeta" &( jags_builtin_la ) ) / ( "ddchiqsqr" &( jags_builtin_la ) ) / ( "pdchiqsqr" &( jags_builtin_la ) ) / ( "qdchiqsqr" &( jags_builtin_la ) ) / ( "dddexp" &( jags_builtin_la ) ) / ( "pddexp" &( jags_builtin_la ) ) / ( "qddexp" &( jags_builtin_la ) ) / ( "ddexp" &( jags_builtin_la ) ) / ( "pdexp" &( jags_builtin_la ) ) / ( "qdexp" &( jags_builtin_la ) ) / ( "ddf" &( jags_builtin_la ) ) / ( "pdf" &( jags_builtin_la ) ) / ( "qdf" &( jags_builtin_la ) ) / ( "dgamma" &( jags_builtin_la ) ) / ( "pgamma" &( jags_builtin_la ) ) / ( "qgamma" &( jags_builtin_la ) ) / ( "dgen.gamma" &( jags_builtin_la ) ) / ( "pgen.gamma" &( jags_builtin_la ) ) / ( "qgen.gamma" &( jags_builtin_la ) ) / ( "dlogis" &( jags_builtin_la ) ) / ( "plogis" &( jags_builtin_la ) ) / ( "qlogis" &( jags_builtin_la ) ) / ( "dlnorm" &( jags_builtin_la ) ) / ( "plnorm" &( jags_builtin_la ) ) / ( "qlnorm" &( jags_builtin_la ) ) / ( "dnegbin" &( jags_builtin_la ) ) / ( "pnegbin" &( jags_builtin_la ) ) / ( "qnegbin" &( jags_builtin_la ) ) / ( "dnchisqr" &( jags_builtin_la ) ) / ( "pnchisqr" &( jags_builtin_la ) ) / ( "qnchisqr" &( jags_builtin_la ) ) / ( "dnorm" &( jags_builtin_la ) ) / ( "pnorm" &( jags_builtin_la ) ) / ( "qnorm" &( jags_builtin_la ) ) / ( "dpar" &( jags_builtin_la ) ) / ( "ppar" &( jags_builtin_la ) ) / ( "qpar" &( jags_builtin_la ) ) / ( "dpois" &( jags_builtin_la ) ) / ( "ppois" &( jags_builtin_la ) ) / ( "qpois" &( jags_builtin_la ) ) / ( "dweib" &( jags_builtin_la ) ) / ( "pweib" &( jags_builtin_la ) ) / ( "qweib" &( jags_builtin_la ) ) / ( "dt" &( jags_builtin_la ) ) / ( "dunif" &( jags_builtin_la ) ) / ( "dbetabin" &( jags_builtin_la ) ) / ( "dbin" &( jags_builtin_la ) ) / ( "dcat" &( jags_builtin_la ) ) / ( "dhyper" &( jags_builtin_la ) ) / ( "ddirch" &( jags_builtin_la ) ) / ( "dmnorm" &( jags_builtin_la ) ) / ( "dwish" &( jags_builtin_la ) ) / ( "dmt" &( jags_builtin_la ) ) / ( "dmulti" &( jags_builtin_la ) ) / ( "dbinom" &( jags_builtin_la ) ) / ( "dchisq" &( jags_builtin_la ) ) / ( "dnbinom" &( jags_builtin_la ) ) / ( "dweibull" &( jags_builtin_la ) ) / ( "ddirich" &( jags_builtin_la ) ) ) as jags_builtin
+
+  # names: [a-zA-Z][\w.]*\b
+  jags_name = ( jags_alpha *( ( 1*( jags_wordchar ) ) / ( 1*( "." ) 1*( jags_wordchar ) ) ) ) as jags_name
+
+  # numbers: [-+]?[0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?
+  jags_exp = ( %i"e" [ "+" / "-" ] 1*( jags_digit ) )
+  jags_num_core = ( ( 1*( jags_digit ) "." 1*( jags_digit ) ) / ( "." 1*( jags_digit ) ) / ( 1*( jags_digit ) ) ) [ jags_exp ]
+  jags_number = ( [ "+" / "-" ] jags_num_core ) as jags_number
+
+  # punctuation and operators
+  jags_punct = ( "[" / "]" / "(" / ")" / ":" / "," / ";" ) as jags_punct
+  jags_op_assign = ( "<-" / "~" ) as jags_op_assign
+  jags_op_other = ( "+" / "-" / "*" / "/" / "||&&" / ( "=" / "<" / ">" ) [ "=" ] / "^" / ( "%" *( !( "%" / %x0A ) ANY ) "%" ) ) as jags_op_other
+  jags_brace = ( "{" / "}" ) as jags_brace
+
+  jags_error = ( ANY ) as jags_error
+
+  root_item = jags_mlcomment / jags_comment / jags_ws / jags_block_start / jags_kw_decl / jags_kw_reserved / jags_builtin / jags_name / jags_number / jags_punct / jags_op_assign / jags_op_other / jags_brace / jags_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "model { for (i in 1:N) { y[i] ~ dnorm(mu, tau) } }\n"
+    accept "var x; data { x <- 1.5 }\n"
+    accept ""
+  }
+}

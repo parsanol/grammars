@@ -1,0 +1,134 @@
+# Smithy IDL grammar for Semalume.
+# Port of Pygments 2.20.0 SmithyLexer (pygments/lexers/smithy.py).
+
+grammar Smithy version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # identifier = [A-Za-z0-9_\.#$-]+
+  sm_ident_c = ( %x30-39 / %x41-5A / %x61-7A / "_" / "." / "#" / "$" / "-" )
+  sm_ident_w = ( %x30-39 / %x41-5A / %x61-7A / "_" )
+  sm_ident_n = ( "." / "#" / "$" / "-" )
+  nonws = ( !( ws ) ANY )
+
+  # identifier+ \b with Python greedy regex backtracking:
+  #   EW: maximal run ending in a word char, next char non-word
+  #   EN: maximal run ending in a non-word char, next char word
+  #   BWW: drop trailing word-char run (prefix ends non-word, suffix W+ then word)
+  #   BNN: drop trailing non-word-char run (prefix ends word, suffix N+ then non-word)
+  sm_ident_ew = ( 1*( sm_ident_c ) &< WORD !( word ) )
+  sm_ident_en = ( 1*( sm_ident_c ) !< WORD &( word ) )
+  sm_ident_bww_stop = ( 1*( sm_ident_w ) &( word ) )
+  sm_ident_bww = ( 1*( ( !( sm_ident_bww_stop ) sm_ident_c ) ) &( sm_ident_bww_stop ) )
+  sm_ident_bnn_stop = ( 1*( sm_ident_n ) !( word ) )
+  sm_ident_bnn = ( 1*( ( !( sm_ident_bnn_stop ) sm_ident_c ) ) &( sm_ident_bnn_stop ) )
+  sm_ident_b = ( sm_ident_ew / sm_ident_en / sm_ident_bww / sm_ident_bnn )
+
+  # ---- comments ----
+  sm_comment_doc = ( "///" *( !( %x0A ) ANY ) ) as sm_comment_doc
+  sm_comment = ( "//" *( !( %x0A ) ANY ) ) as sm_comment
+  sm_decorator_at = ( "@" *( %x30-39 / %x41-5A / %x61-7A / "." / "#" / "-" ) ) as sm_decorator_at
+  sm_decorator_eq = ( "=" ) as sm_decorator_eq
+
+  # ---- $version line ----
+  sm_kw_version = ( "$version" ) as sm_kw_version
+  sm_version_colon = ( ":" ) as sm_version_colon
+  sm_version_value = ( 1*( !( %x0A ) ANY ) ) as sm_version_value
+  sm_version_rule = line_start sm_kw_version sm_version_colon sm_version_value
+
+  # ---- namespace line ----
+  sm_kw_namespace = ( "namespace" ) as sm_kw_namespace
+  sm_class_namespace = ( 1*( ws ) sm_ident_b ) as sm_class_namespace
+  sm_namespace_rule = line_start sm_kw_namespace sm_class_namespace
+
+  # ---- simple shapes ----
+  sm_simple_alt = ( "use" / "byte" / "short" / "integer" / "long" / "float" / "document" / "double" / "bigInteger" / "bigDecimal" / "boolean" / "blob" / "string" / "timestamp" )
+  sm_kw_simple = ( sm_simple_alt ) as sm_kw_simple
+  sm_class_simple = ( 1*( ws ) sm_ident_b ) as sm_class_simple
+  sm_simple_rule = line_start sm_kw_simple sm_class_simple
+
+  # ---- aggregate shapes ----
+  sm_agg_alt = ( "apply" / "list" / "map" / "set" / "structure" / "union" / "resource" / "operation" / "service" / "trait" )
+  sm_kw_agg = ( sm_agg_alt ) as sm_kw_agg
+  sm_class_agg = ( 1*( ws ) 1*( sm_ident_c ) ) as sm_class_agg
+  sm_aggregate_rule = line_start sm_kw_agg sm_class_agg
+
+  # ---- metadata ----
+  sm_meta_kw = ( "metadata" ) as sm_meta_kw
+  sm_meta_ws1 = ( 1*( ws ) ) as sm_meta_ws1
+
+  # branch A: \S+ (\s+) =  (whitespace then '=')
+  sm_meta_class_a = ( 1*( nonws ) ) as sm_meta_class_a
+  sm_meta_ws_a = ( 1*( ws ) ) as sm_meta_ws_a
+  sm_meta_eq_a = ( "=" ) as sm_meta_eq_a
+  sm_meta_branch_a = sm_meta_class_a sm_meta_ws_a sm_meta_eq_a
+
+  # branch B: \S+ backtracked to a trailing '=' inside the non-whitespace run
+  sm_meta_eq_stop = ( "=" *( ( !( ws / "=" ) ANY ) ) &( ws / !( ANY ) ) )
+  sm_meta_class_b = ( 1*( ( !( sm_meta_eq_stop ) nonws ) ) ) as sm_meta_class_b
+  sm_meta_eq_b = ( "=" ) as sm_meta_eq_b
+  sm_meta_branch_b = sm_meta_class_b sm_meta_eq_b
+
+  # branch C: "..." (\s*) =
+  sm_meta_class_c = ( %x22 1*( !( %x22 ) ANY ) %x22 ) as sm_meta_class_c
+  sm_meta_ws_c = ( 1*( ws ) ) as sm_meta_ws_c
+  sm_meta_eq_c = ( "=" ) as sm_meta_eq_c
+  sm_meta_branch_c = sm_meta_class_c [ sm_meta_ws_c ] sm_meta_eq_c
+
+  sm_metadata_rule = line_start sm_meta_kw sm_meta_ws1 ( sm_meta_branch_a / sm_meta_branch_b / sm_meta_branch_c )
+
+  # ---- constants ----
+  sm_keyword_const = ( "true" / "false" / "null" ) as sm_keyword_const
+
+  # ---- numbers ----
+  sm_int_part = ( "0" / ( ( %x31-39 ) *( digit ) ) )
+  sm_number = ( [ "-" ] sm_int_part [ "." 1*( digit ) ] [ ( "e" / "E" ) [ "+" / "-" ] 1*( digit ) ] ) as sm_number
+
+  # ---- label / identifier ----
+  sm_label = ( 1*( sm_ident_c ) ":" ) as sm_label
+  sm_ident = ( 1*( sm_ident_c ) ) as sm_ident
+
+  # ---- brackets ----
+  sm_lb = ( "[" ) as sm_lb
+  sm_rb = ( "]" ) as sm_rb
+  sm_lp = ( "(" ) as sm_lp
+  sm_rp = ( ")" ) as sm_rp
+  sm_lc = ( "{" ) as sm_lc
+  sm_rc = ( "}" ) as sm_rc
+
+  # ---- strings ----
+  sm_string_doc = ( %x22 %x22 %x22 *( ( %x5C %x5C ) / ( %x0A ) / ( %x5C %x22 ) ) %x22 %x22 %x22 ) as sm_string_doc
+
+  sm_dq_chunk = ( ( %x5C %x5C ) / ( %x0A ) / ( %x5C %x22 ) / ( !( %x22 ) ANY ) )
+  sm_dq_last_bq = ( %x5C %x22 *( !( %x22 ) ANY ) )
+  sm_dq_fb_body = *( ( !( sm_dq_last_bq ) sm_dq_chunk ) )
+  sm_string_dq_normal = ( %x22 *( sm_dq_chunk ) %x22 )
+  sm_string_dq_fallback = ( %x22 sm_dq_fb_body %x5C %x22 )
+  sm_string_double = ( sm_string_dq_normal / sm_string_dq_fallback ) as sm_string_double
+
+  sm_sq_chunk = ( ( %x5C %x5C ) / ( %x0A ) / ( %x5C %x27 ) / ( !( %x27 ) ANY ) )
+  sm_sq_last_bq = ( %x5C %x27 *( !( %x27 ) ANY ) )
+  sm_sq_fb_body = *( ( !( sm_sq_last_bq ) sm_sq_chunk ) )
+  sm_string_sq_normal = ( %x27 *( sm_sq_chunk ) %x27 )
+  sm_string_sq_fallback = ( %x27 sm_sq_fb_body %x5C %x27 )
+  sm_string_single = ( sm_string_sq_normal / sm_string_sq_fallback ) as sm_string_single
+
+  # ---- punctuation / whitespace / fallback ----
+  sm_punct = ( 1*( ":" / "," ) ) as sm_punct
+  sm_ws = ( 1*( ws ) ) as sm_ws
+  sm_error = ( ANY ) as sm_error
+
+  root_item = sm_comment_doc / sm_comment / sm_decorator_at / sm_decorator_eq / sm_version_rule / sm_namespace_rule / sm_simple_rule / sm_aggregate_rule / sm_metadata_rule / sm_keyword_const / sm_number / sm_label / sm_ident / sm_lb / sm_rb / sm_lp / sm_rp / sm_lc / sm_rc / sm_string_doc / sm_string_double / sm_string_single / sm_punct / sm_ws / sm_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "namespace foo\n"
+    accept "structure Foo{\n  bar: String\n}\n"
+    accept "/// doc\n// c\n@foo.bar\n"
+    accept "$version: 1.0\nmetadata foo = 1\n"
+    accept ""
+  }
+}

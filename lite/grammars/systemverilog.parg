@@ -1,0 +1,144 @@
+# SystemVerilog grammar for Semalume.
+# Port of Pygments 2.20.0 SystemVerilogLexer (pygments/lexers/hdl.py).
+# RegexLexer root, string, macro and import states. Line-start rules use
+# Pygments MULTILINE ^ semantics; \s classes are Unicode whitespace; \w is
+# Unicode word; regex backtracking around lazy comments and trailing \b is
+# modeled with lookahead-scanned terminators. The preproc and builtin word
+# lists in Pygments are shadowed by the earlier Name.Constant (`ident) and
+# punctuation ($) rules, so they are unreachable and omitted here.
+grammar Systemverilog version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  nl = ( %x0D %x0A / %x0A / %x0D )
+  digit = %p{Nd}
+  word_char = ( %p{L} / %p{N} / "_" )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = %x30-37
+  ident_start = ( %x41-5A / %x61-7A / "_" )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # ---- shared captures ----
+  sv_ws_opt = ( 1*( ws ) ) as sv_ws_opt_tok
+  sv_ws_plus = ( 1*( ws ) ) as sv_ws_plus_tok
+  sv_ws_run = ( 1*( ws ) ) as sv_ws_tok
+
+  # ---- line-start directives ----
+  sv_define_lit = ( "`define" ) as sv_define_lit_tok
+  sv_package_lit = ( "package" ) as sv_package_kw_tok
+  sv_import_lit = ( "import" ) as sv_import_kw_tok
+
+  sv_macro_cont_nl = ( &< %x5C nl ) as sv_macro_cont_nl
+  sv_macro_end_nl = ( nl ) as sv_macro_end_nl
+  sv_macro_run = ( 1*( !( "/" / nl ) ANY ) ) as sv_macro_run
+  sv_macro_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as sv_macro_block
+  sv_macro_line_comment = ( "//" *( !( nl ) ANY ) ) as sv_macro_line_comment
+  sv_macro_single_slash = ( "/" !( "/" ) ) as sv_macro_single_slash
+  sv_macro_cont_item = sv_macro_block / sv_macro_single_slash / sv_macro_run / sv_macro_cont_nl
+  sv_macro_region = *( sv_macro_cont_item ) [ sv_macro_line_comment / sv_macro_end_nl ]
+
+  sv_import_name_pat = ( 1*( word_char / ":" ) [ "*" ] )
+  sv_import_name = ( sv_import_name_pat ) as sv_import_name_tok
+  sv_import_err = ( !( word_char / ":" ) !( nl ) ANY ) as sv_import_err_tok
+  sv_import_nl = ( nl ) as sv_import_nl_tok
+  sv_import_region = *( sv_import_err ) [ sv_import_name / sv_import_nl ]
+
+  sv_define_rule = line_start [ sv_ws_opt ] sv_define_lit sv_macro_region
+  sv_package_rule = line_start [ sv_ws_opt ] sv_package_lit sv_ws_plus
+  sv_import_rule = line_start [ sv_ws_opt ] sv_import_lit sv_ws_plus sv_import_region
+
+  # ---- line continuation ----
+  sv_line_cont = ( "\\" ) as sv_line_cont_esc ( nl ) as sv_line_cont_nl
+
+  # ---- comments ----
+  sv_comment_term_pat = ( !( "\\" ) ANY ) nl
+  sv_comment_tail = *( !( sv_comment_term_pat ) ANY ) sv_comment_term_pat
+  sv_single_comment = ( "/" [ ( "\\" nl ) ] "/" ( nl / sv_comment_tail ) ) as sv_single_comment
+
+  sv_block_close_pat = "*" [ ( "\\" nl ) ] "/"
+  sv_multi_comment = ( "/" [ ( "\\" nl ) ] "*" *( !( sv_block_close_pat ) ANY ) sv_block_close_pat ) as sv_multi_comment
+
+  # ---- punctuation / strings ----
+  sv_punct_braces = ( "{" / "}" / "#" / "@" ) as sv_punct_braces_tok
+
+  sv_string_open = ( "L" %x22 / %x22 ) as sv_string_open_tok
+  sv_string_close = ( %x22 ) as sv_string_close_tok
+  sv_escape_seq_pat = ( "\\" ( ( "\\" / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / ( "x" 2*4( hex_digit ) ) / ( 1*3( oct_digit ) ) ) )
+  sv_string_escape = ( sv_escape_seq_pat ) as sv_string_escape_tok
+  sv_string_text = ( 1*( !( "\\" / %x22 / nl ) ANY ) ) as sv_string_text_tok
+  sv_string_cont = ( "\\" ) as sv_string_cont_esc ( nl ) as sv_string_cont_nl
+  sv_string_stray = ( "\\" ) as sv_string_stray_tok
+  sv_string_end_nl = ( nl ) as sv_string_end_nl_tok
+  sv_string_item = sv_string_escape / sv_string_text / sv_string_cont / sv_string_stray
+  sv_string_region = sv_string_open *( sv_string_item ) [ sv_string_close / sv_string_end_nl ]
+
+  sv_char_body = ( ( "x" 1*2( hex_digit ) ) / ( 1*3( oct_digit ) ) / ( !( nl ) ANY ) )
+  sv_char_plain = ( !( "\\" / %x27 / nl ) ANY )
+  sv_char_lit = ( [ "L" ] %x27 ( "\\" sv_char_body / sv_char_plain ) %x27 ) as sv_char_lit_tok
+
+  # ---- numbers ----
+  sv_float_exp = ( ( 1*( digit ) "." *( digit ) / "." 1*( digit ) / 1*( digit ) ) ( "e" / "E" ) [ "+" / "-" ] 1*( digit ) [ "l" / "L" ] ) as sv_float_exp_tok
+  sv_float = ( ( 1*( digit ) "." *( digit ) / "." 1*( digit ) / ( 1*( digit ) ( "f" / "F" ) ) ) [ "f" / "F" ] ) as sv_float_tok
+
+  sv_based_size = [ ( ( %x31-39 ) *( %x30-39 / "_" ) ) ]
+  sv_bin_first = ( "x" / "X" / "z" / "Z" / "?" / "0" / "1" )
+  sv_bin_cont = ( "_" / "x" / "X" / "z" / "Z" / "?" / "0" / "1" )
+  sv_oct_first = ( "x" / "X" / "z" / "Z" / "?" / %x30-37 )
+  sv_oct_cont = ( "_" / "x" / "X" / "z" / "Z" / "?" / %x30-37 )
+  sv_dec_first = ( "x" / "X" / "z" / "Z" / "?" / %x30-39 )
+  sv_dec_cont = ( "_" / "x" / "X" / "z" / "Z" / "?" / %x30-39 )
+  sv_hex_first = ( "x" / "X" / "z" / "Z" / "?" / %x30-39 / %x41-46 / %x61-66 )
+  sv_hex_cont = ( "_" / "x" / "X" / "z" / "Z" / "?" / %x30-39 / %x41-46 / %x61-66 )
+
+  sv_num_bin = ( sv_based_size *( ws ) %x27 [ ( "s" / "S" ) ] ( "b" / "B" ) *( ws ) sv_bin_first *( sv_bin_cont ) ) as sv_num_bin_tok
+  sv_num_oct = ( sv_based_size *( ws ) %x27 [ ( "s" / "S" ) ] ( "o" / "O" ) *( ws ) sv_oct_first *( sv_oct_cont ) ) as sv_num_oct_tok
+  sv_num_dec = ( sv_based_size *( ws ) %x27 [ ( "s" / "S" ) ] ( "d" / "D" ) *( ws ) sv_dec_first *( sv_dec_cont ) ) as sv_num_dec_tok
+  sv_num_hex = ( sv_based_size *( ws ) %x27 [ ( "s" / "S" ) ] ( "h" / "H" ) *( ws ) sv_hex_first *( sv_hex_cont ) ) as sv_num_hex_tok
+  sv_num_single = ( %x27 ( "0" / "1" / "x" / "X" / "z" / "Z" ) ) as sv_num_single_tok
+  sv_int = ( ( %x30-39 ) *( %x30-39 / "_" ) ) as sv_int_tok
+
+  # ---- operators / punctuation ----
+  sv_operator = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) as sv_operator_tok
+  sv_opword_alt = ( ( "inside" !( word_char ) ) / ( "dist" !( word_char ) ) )
+  sv_opword = sv_opword_alt as sv_opword_tok
+  sv_punct = ( "(" / ")" / "[" / "]" / "," / "." / ";" / "'" / "$" ) as sv_punct_tok
+
+  # ---- identifiers and declarations ----
+  sv_name_constant = ( "`" ident_start *( word_char ) ) as sv_name_constant_tok
+  sv_ident_pat = ( ident_start *( word_char ) )
+  sv_class_kw = ( "class" ) as sv_class_kw_tok
+  sv_decl_ws = ( 1*( ws ) ) as sv_decl_ws_tok
+  sv_class_name = ( sv_ident_pat ) as sv_class_name_tok
+  sv_class_decl = sv_class_kw sv_decl_ws sv_class_name
+  sv_extends_kw = ( "extends" ) as sv_extends_kw_tok
+  sv_extends_name = ( sv_ident_pat ) as sv_extends_name_tok
+  sv_extends_decl = sv_extends_kw sv_decl_ws sv_extends_name
+  sv_endclass_kw = ( "endclass" !( word_char ) ) as sv_endclass_kw_tok
+  sv_endclass_ws1 = ( 1*( ws ) ) as sv_endclass_ws1_tok
+  sv_endclass_ws2 = ( 1*( ws ) ) as sv_endclass_ws2_tok
+  sv_endclass_colon = ( ":" ) as sv_endclass_colon_tok
+  sv_endclass_tail = [ sv_endclass_ws1 ] sv_endclass_colon [ sv_endclass_ws2 ] sv_class_name
+  sv_endclass_decl = sv_endclass_kw [ sv_endclass_tail ]
+
+  sv_keyword_alt = ( ( "pulsestyle_ondetect" !( word_char ) ) / ( "pulsestyle_onevent" !( word_char ) ) / ( "noshowcancelled" !( word_char ) ) / ( "sync_accept_on" !( word_char ) ) / ( "sync_reject_on" !( word_char ) ) / ( "showcancelled" !( word_char ) ) / ( "timeprecision" !( word_char ) ) / ( "always_latch" !( word_char ) ) / ( "endinterface" !( word_char ) ) / ( "endprimitive" !( word_char ) ) / ( "illegal_bins" !( word_char ) ) / ( "interconnect" !( word_char ) ) / ( "randsequence" !( word_char ) ) / ( "s_eventually" !( word_char ) ) / ( "s_until_with" !( word_char ) ) / ( "always_comb" !( word_char ) ) / ( "endclocking" !( word_char ) ) / ( "endfunction" !( word_char ) ) / ( "endgenerate" !( word_char ) ) / ( "endproperty" !( word_char ) ) / ( "endsequence" !( word_char ) ) / ( "first_match" !( word_char ) ) / ( "ignore_bins" !( word_char ) ) / ( "macromodule" !( word_char ) ) / ( "constraint" !( word_char ) ) / ( "covergroup" !( word_char ) ) / ( "coverpoint" !( word_char ) ) / ( "endchecker" !( word_char ) ) / ( "endpackage" !( word_char ) ) / ( "endprogram" !( word_char ) ) / ( "endspecify" !( word_char ) ) / ( "eventually" !( word_char ) ) / ( "implements" !( word_char ) ) / ( "localparam" !( word_char ) ) / ( "s_nexttime" !( word_char ) ) / ( "throughout" !( word_char ) ) / ( "until_with" !( word_char ) ) / ( "wait_order" !( word_char ) ) / ( "accept_on" !( word_char ) ) / ( "always_ff" !( word_char ) ) / ( "automatic" !( word_char ) ) / ( "endconfig" !( word_char ) ) / ( "endmodule" !( word_char ) ) / ( "interface" !( word_char ) ) / ( "intersect" !( word_char ) ) / ( "join_none" !( word_char ) ) / ( "parameter" !( word_char ) ) / ( "primitive" !( word_char ) ) / ( "protected" !( word_char ) ) / ( "reject_on" !( word_char ) ) / ( "specparam" !( word_char ) ) / ( "clocking" !( word_char ) ) / ( "continue" !( word_char ) ) / ( "deassign" !( word_char ) ) / ( "defparam" !( word_char ) ) / ( "endgroup" !( word_char ) ) / ( "endtable" !( word_char ) ) / ( "forkjoin" !( word_char ) ) / ( "function" !( word_char ) ) / ( "generate" !( word_char ) ) / ( "instance" !( word_char ) ) / ( "join_any" !( word_char ) ) / ( "nexttime" !( word_char ) ) / ( "priority" !( word_char ) ) / ( "property" !( word_char ) ) / ( "pulldown" !( word_char ) ) / ( "randcase" !( word_char ) ) / ( "restrict" !( word_char ) ) / ( "rtranif0" !( word_char ) ) / ( "rtranif1" !( word_char ) ) / ( "s_always" !( word_char ) ) / ( "scalared" !( word_char ) ) / ( "sequence" !( word_char ) ) / ( "timeunit" !( word_char ) ) / ( "vectored" !( word_char ) ) / ( "wildcard" !( word_char ) ) / ( "checker" !( word_char ) ) / ( "context" !( word_char ) ) / ( "default" !( word_char ) ) / ( "disable" !( word_char ) ) / ( "endcase" !( word_char ) ) / ( "endtask" !( word_char ) ) / ( "foreach" !( word_char ) ) / ( "forever" !( word_char ) ) / ( "implies" !( word_char ) ) / ( "include" !( word_char ) ) / ( "initial" !( word_char ) ) / ( "liblist" !( word_char ) ) / ( "library" !( word_char ) ) / ( "matches" !( word_char ) ) / ( "modport" !( word_char ) ) / ( "negedge" !( word_char ) ) / ( "nettype" !( word_char ) ) / ( "package" !( word_char ) ) / ( "posedge" !( word_char ) ) / ( "program" !( word_char ) ) / ( "release" !( word_char ) ) / ( "s_until" !( word_char ) ) / ( "specify" !( word_char ) ) / ( "strong0" !( word_char ) ) / ( "strong1" !( word_char ) ) / ( "tranif0" !( word_char ) ) / ( "tranif1" !( word_char ) ) / ( "typedef" !( word_char ) ) / ( "unique0" !( word_char ) ) / ( "untyped" !( word_char ) ) / ( "virtual" !( word_char ) ) / ( "always" !( word_char ) ) / ( "assert" !( word_char ) ) / ( "assign" !( word_char ) ) / ( "assume" !( word_char ) ) / ( "before" !( word_char ) ) / ( "binsof" !( word_char ) ) / ( "bufif0" !( word_char ) ) / ( "bufif1" !( word_char ) ) / ( "config" !( word_char ) ) / ( "design" !( word_char ) ) / ( "expect" !( word_char ) ) / ( "export" !( word_char ) ) / ( "extern" !( word_char ) ) / ( "genvar" !( word_char ) ) / ( "global" !( word_char ) ) / ( "highz0" !( word_char ) ) / ( "highz1" !( word_char ) ) / ( "ifnone" !( word_char ) ) / ( "import" !( word_char ) ) / ( "incdir" !( word_char ) ) / ( "medium" !( word_char ) ) / ( "module" !( word_char ) ) / ( "notif0" !( word_char ) ) / ( "notif1" !( word_char ) ) / ( "output" !( word_char ) ) / ( "packed" !( word_char ) ) / ( "pullup" !( word_char ) ) / ( "repeat" !( word_char ) ) / ( "return" !( word_char ) ) / ( "static" !( word_char ) ) / ( "strong" !( word_char ) ) / ( "struct" !( word_char ) ) / ( "tagged" !( word_char ) ) / ( "unique" !( word_char ) ) / ( "within" !( word_char ) ) / ( "alias" !( word_char ) ) / ( "begin" !( word_char ) ) / ( "break" !( word_char ) ) / ( "casex" !( word_char ) ) / ( "casez" !( word_char ) ) / ( "cover" !( word_char ) ) / ( "cross" !( word_char ) ) / ( "final" !( word_char ) ) / ( "force" !( word_char ) ) / ( "inout" !( word_char ) ) / ( "input" !( word_char ) ) / ( "large" !( word_char ) ) / ( "local" !( word_char ) ) / ( "pull0" !( word_char ) ) / ( "pull1" !( word_char ) ) / ( "randc" !( word_char ) ) / ( "rcmos" !( word_char ) ) / ( "rnmos" !( word_char ) ) / ( "rpmos" !( word_char ) ) / ( "rtran" !( word_char ) ) / ( "small" !( word_char ) ) / ( "solve" !( word_char ) ) / ( "super" !( word_char ) ) / ( "table" !( word_char ) ) / ( "union" !( word_char ) ) / ( "until" !( word_char ) ) / ( "weak0" !( word_char ) ) / ( "weak1" !( word_char ) ) / ( "while" !( word_char ) ) / ( "bind" !( word_char ) ) / ( "bins" !( word_char ) ) / ( "case" !( word_char ) ) / ( "cell" !( word_char ) ) / ( "cmos" !( word_char ) ) / ( "edge" !( word_char ) ) / ( "else" !( word_char ) ) / ( "enum" !( word_char ) ) / ( "fork" !( word_char ) ) / ( "join" !( word_char ) ) / ( "nand" !( word_char ) ) / ( "nmos" !( word_char ) ) / ( "null" !( word_char ) ) / ( "pmos" !( word_char ) ) / ( "pure" !( word_char ) ) / ( "rand" !( word_char ) ) / ( "soft" !( word_char ) ) / ( "task" !( word_char ) ) / ( "this" !( word_char ) ) / ( "tran" !( word_char ) ) / ( "wait" !( word_char ) ) / ( "weak" !( word_char ) ) / ( "with" !( word_char ) ) / ( "xnor" !( word_char ) ) / ( "and" !( word_char ) ) / ( "buf" !( word_char ) ) / ( "end" !( word_char ) ) / ( "for" !( word_char ) ) / ( "iff" !( word_char ) ) / ( "let" !( word_char ) ) / ( "new" !( word_char ) ) / ( "nor" !( word_char ) ) / ( "not" !( word_char ) ) / ( "ref" !( word_char ) ) / ( "use" !( word_char ) ) / ( "xor" !( word_char ) ) / ( "do" !( word_char ) ) / ( "if" !( word_char ) ) / ( "or" !( word_char ) ) )
+  sv_keyword = sv_keyword_alt as sv_keyword_tok
+
+  sv_type_alt = ( ( "shortreal" !( word_char ) ) / ( "realtime" !( word_char ) ) / ( "shortint" !( word_char ) ) / ( "unsigned" !( word_char ) ) / ( "chandle" !( word_char ) ) / ( "integer" !( word_char ) ) / ( "longint" !( word_char ) ) / ( "supply0" !( word_char ) ) / ( "supply1" !( word_char ) ) / ( "signed" !( word_char ) ) / ( "string" !( word_char ) ) / ( "triand" !( word_char ) ) / ( "trireg" !( word_char ) ) / ( "const" !( word_char ) ) / ( "event" !( word_char ) ) / ( "logic" !( word_char ) ) / ( "trior" !( word_char ) ) / ( "uwire" !( word_char ) ) / ( "byte" !( word_char ) ) / ( "real" !( word_char ) ) / ( "time" !( word_char ) ) / ( "tri0" !( word_char ) ) / ( "tri1" !( word_char ) ) / ( "type" !( word_char ) ) / ( "void" !( word_char ) ) / ( "wand" !( word_char ) ) / ( "wire" !( word_char ) ) / ( "bit" !( word_char ) ) / ( "int" !( word_char ) ) / ( "reg" !( word_char ) ) / ( "tri" !( word_char ) ) / ( "var" !( word_char ) ) / ( "wor" !( word_char ) ) )
+  sv_type = sv_type_alt as sv_type_tok
+
+  sv_label = ( sv_ident_pat ":" !( ":" ) ) as sv_label_tok
+  sv_name = ( [ "$" ] ident_start *( word_char ) ) as sv_name_tok
+  sv_nonws = ( !( ws ) ANY )
+  sv_bs_name = ( "\\" 1*( sv_nonws ) ) as sv_bs_name_tok
+
+  sv_error = ( ANY ) as sv_error_tok
+
+  sv_root_item = sv_define_rule / sv_package_rule / sv_import_rule / sv_ws_run / sv_line_cont / sv_single_comment / sv_multi_comment / sv_punct_braces / sv_string_region / sv_char_lit / sv_float_exp / sv_float / sv_num_bin / sv_num_oct / sv_num_dec / sv_num_hex / sv_num_single / sv_int / sv_operator / sv_opword / sv_punct / sv_name_constant / sv_keyword / sv_class_decl / sv_extends_decl / sv_endclass_decl / sv_type / sv_label / sv_name / sv_bs_name / sv_error
+  document = *( sv_root_item )
+
+  entry main: document
+  test main {
+    accept "module m;\n  logic [7:0] a = 8'hFF;\n  always_ff @(posedge clk) a <= a + 1;\nendmodule\n"
+    accept "`define WIDTH 8\n// comment\n/* block */\n"
+    accept "class Foo;\nendclass : Bar\n"
+    accept ""
+  }
+}

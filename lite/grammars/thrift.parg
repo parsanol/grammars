@@ -1,0 +1,96 @@
+# Thrift grammar for Semalume.
+# Port of Rouge::Lexers::Thrift (Rouge 5.1.0).
+#
+# Rouge's states are modeled declaratively:
+#   :comments_and_whitespace -> whitespace, # and // line comments, /* */ block
+#   :comment                 -> recursive block-comment body region
+#   :namespace_scope         -> namespace scope/alias state after `namespace\s+`
+#   :namespace_name          -> one namespace name then return to root
+#   :root                    -> all root tokens in Rouge's rule order
+# Keyword tables are generated from Rouge 5.1.0 Thrift declarations,
+# keywords, types, and constants.
+grammar Thrift version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  word_start = ( %x41-5A / %x5F / %x61-7A )
+  non_nl = ( !( %x0A ) ANY )
+
+  # ---- :comments_and_whitespace ----
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment_hash = ( "#" *( non_nl ) ) as comment_hash
+  comment_slash = ( "//" *( non_nl ) ) as comment_slash
+
+  # Block comment: open "/*", body rules ([^*]+ / \*+\/ / \*+), close pops.
+  comment_block_open = ( "/*" ) as comment_block_open
+  comment_block_text = ( 1*( !"*" ANY ) ) as comment_block_text
+  comment_block_star = ( 1*( "*" ) ) as comment_block_star
+  block_close_core = ( 1*( "*" ) "/" )
+  comment_block_close = ( block_close_core ) as comment_block_close
+  comment_block_item = !( block_close_core ) ( comment_block_text / comment_block_star )
+  comment_block = comment_block_open *( comment_block_item ) [ comment_block_close ]
+
+  cw_token = spacing / comment_hash / comment_slash / comment_block
+
+  # ---- identifier and boundary helpers ----
+  # id = [a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)*
+  id_pattern = ( word_start *( word_char ) *( "." 1*( word_char ) ) )
+  # A keyword must not be a prefix of a longer id, including dotted ids.
+  id_boundary = !( ( word_char ) / ( "." word_char ) )
+  # namespace_name = [a-zA-Z_][a-zA-Z0-9_.-]*
+  namespace_name_pattern = ( word_start *( word_char / "." / "-" ) )
+
+  # ---- :namespace_scope / :namespace_name ----
+  namespace_kw = ( "namespace" ) as namespace_kw
+  namespace_ws = ( 1*( ws_char ) ) as namespace_ws
+  ns_star = ( "*" ) as ns_star
+  nscope_id = ( id_pattern ) as nscope_id
+  namespace_name_tok = ( namespace_name_pattern ) as namespace_name_tok
+  nname_region = *( cw_token ) [ namespace_name_tok ]
+  nscope_region = *( cw_token ) [ ( ns_star / nscope_id ) nname_region ]
+  namespace_decl = namespace_kw namespace_ws nscope_region
+
+  # ---- type declaration groups: enum/exception/service/struct/union ----
+  type_decl_kw = ( "enum" / "exception" / "service" / "struct" / "union" ) as type_decl_kw
+  type_decl_ws = ( 1*( ws_char ) ) as type_decl_ws
+  type_decl_name = ( id_pattern ) as type_decl_name
+  type_decl = type_decl_kw type_decl_ws type_decl_name
+
+  # ---- strings ----
+  string_double = ( %x22 *( ( "\\" non_nl ) / ( !( %x22 / "\\" / %x0A ) ANY ) ) %x22 ) as string_double
+  string_single = ( %x27 *( ( "\\" non_nl ) / ( !( %x27 / "\\" / %x0A ) ANY ) ) %x27 ) as string_single
+
+  # ---- numbers ----
+  # [\+-]?0x[0-9a-f]+ (case-insensitive)
+  hex_num = ( [ "+" / "-" ] "0" ( "x" / "X" ) 1*( hex_digit ) ) as hex_num
+  # [\+-]?(?:(?:\d+\.\d+|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+)
+  float_decimal = ( ( 1*( digit ) "." 1*( digit ) ) / ( "." 1*( digit ) ) )
+  float_exponent = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) )
+  float_num = ( [ "+" / "-" ] ( ( float_decimal [ float_exponent ] ) / ( 1*( digit ) float_exponent ) ) ) as float_num
+  int_num = ( [ "+" / "-" ] 1*( digit ) ) as int_num
+
+  # ---- keyword tables (Rouge callback classification) ----
+  declaration_word = ( ( "const" / "cpp_include" / "enum" / "exception" / "include" / "namespace" / "service" / "struct" / "typedef" / "union" ) id_boundary ) as declaration_word
+  keyword_word = ( ( "async" / "cpp_type" / "extends" / "oneway" / "optional" / "required" / "throws" / "xsd_all" / "xsd_attrs" / "xsd_nillable" / "xsd_optional" ) id_boundary ) as keyword_word
+  type_word = ( ( "binary" / "bool" / "byte" / "double" / "i16" / "i32" / "i64" / "i8" / "list" / "map" / "set" / "string" / "uuid" / "void" ) id_boundary ) as type_word
+  constant_word = ( ( "false" / "true" ) id_boundary ) as constant_word
+  id_name = ( id_pattern ) as id_name
+
+  # ---- root operators, punctuation, fallback ----
+  operator = ( ( "&" / "=" / "+" / "-" ) ) as operator
+  punctuation = ( ":" / ";" / "," / "{" / "}" / "(" / ")" / "<" / ">" / "[" / "]" ) as punctuation
+  error_char = ( ANY ) as error_char
+
+  # ---- :root token order ----
+  root_token = cw_token / namespace_decl / type_decl / string_double / string_single / hex_num / float_num / int_num / declaration_word / keyword_word / type_word / constant_word / id_name / operator / punctuation / error_char
+  document = *( root_token )
+
+  entry main: document
+  test main {
+    accept "namespace java com.example.foo\nstruct Foo {\n  1: i32 x\n}\n"
+    accept "namespace * com.example-name\nconst double x = -1.5e3 + 0X1F + .5\n"
+    accept "/* block */ # hash\n// slash\nservice S extends B {}\n"
+    accept ""
+  }
+}

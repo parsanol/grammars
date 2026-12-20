@@ -1,0 +1,215 @@
+# Opa grammar for Semalume.
+# Port of Pygments 2.20.0 OpaLexer (pygments/lexers/ml.py).
+
+grammar Opa version "1.0.0" edition 2 {
+  # ---- character classes ----
+  opa_ws_ch = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  opa_wc_ch = ( %p{L} / %p{N} / "_" )
+  opa_nd = %p{Nd}
+  opa_d09 = %x30-39
+  opa_hex_ascii = ( %x30-39 / %x41-46 / %x61-66 )
+  opa_opre_ch = ( "." / "=" / "-" / "<" / ">" / "," / "@" / "~" / "%" / "/" / "+" / "?" / "*" / "&" / "^" / "!" )
+  opa_punc_ch = ( "(" / ")" / "[" / "]" / "," / ";" / "|" )
+  opa_ident_re = ( ( ( %x41-5A / %x61-7A / "_" ) *( opa_wc_ch ) ) / ( "`" *( !( "`" ) ANY ) "`" ) )
+  opa_prev_not_word = ( !< ANY / ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" ) )
+
+  # ---- whitespace and comments ----
+  opa_sp_ws = ( 1*( opa_ws_ch ) ) as opa_sp_ws
+  opa_comment_line = ( "//" *( !( %x0A ) ANY ) ) as opa_comment_line
+  opa_comment_open_tok = ( "/*" ) as opa_comment_open
+  opa_comment_close_tok = ( "*/" ) as opa_comment_close
+  opa_nc_text = ( 1*( !( "/" / "*" ) ANY ) ) as opa_nc_text
+  opa_nc_single_tok = ( !( "/*" / "*/" ) ( "/" / "*" ) ) as opa_nc_single
+  opa_comment_open_item = opa_comment_open_tok opa_w_nested_comment
+  opa_nested_comment_region = *( opa_nc_text / opa_comment_open_item / opa_nc_single_tok ) [ opa_comment_close_tok ]
+  opa_sp_item = opa_comment_open_item / opa_comment_line / opa_sp_ws
+
+  # ---- keywords ----
+  opa_keyword = ( opa_prev_not_word ( ( "and" !( opa_wc_ch ) ) / ( "as" !( opa_wc_ch ) ) / ( "begin" !( opa_wc_ch ) ) / ( "case" !( opa_wc_ch ) ) / ( "client" !( opa_wc_ch ) ) / ( "css" !( opa_wc_ch ) ) / ( "database" !( opa_wc_ch ) ) / ( "db" !( opa_wc_ch ) ) / ( "do" !( opa_wc_ch ) ) / ( "else" !( opa_wc_ch ) ) / ( "end" !( opa_wc_ch ) ) / ( "external" !( opa_wc_ch ) ) / ( "forall" !( opa_wc_ch ) ) / ( "function" !( opa_wc_ch ) ) / ( "if" !( opa_wc_ch ) ) / ( "import" !( opa_wc_ch ) ) / ( "match" !( opa_wc_ch ) ) / ( "module" !( opa_wc_ch ) ) / ( "or" !( opa_wc_ch ) ) / ( "package" !( opa_wc_ch ) ) / ( "parser" !( opa_wc_ch ) ) / ( "rec" !( opa_wc_ch ) ) / ( "server" !( opa_wc_ch ) ) / ( "then" !( opa_wc_ch ) ) / ( "type" !( opa_wc_ch ) ) / ( "val" !( opa_wc_ch ) ) / ( "with" !( opa_wc_ch ) ) / ( "xml_parser" !( opa_wc_ch ) ) ) ) as opa_keyword
+
+  # ---- directive ----
+  opa_at_a = ( "@" ( %x41-5A / %x61-7A / "_" ) *( opa_wc_ch ) !( opa_wc_ch ) ) as opa_at_a
+  opa_at_b = ( "@" ( "`" *( !( "`" ) ANY ) "`" ) &( opa_wc_ch ) ) as opa_at_b
+  opa_at_item = opa_at_a / opa_at_b
+
+  # ---- numbers ----
+  opa_num_float1 = ( [ "-" ] ( !( %x0A ) ANY ) 1*( opa_nd ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( opa_nd ) ) as opa_num_float1
+  opa_num_float2 = ( [ "-" ] 1*( opa_nd ) ( !( %x0A ) ANY ) *( opa_nd ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( opa_nd ) ) as opa_num_float2
+  opa_num_float3 = ( [ "-" ] 1*( opa_nd ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( opa_nd ) ) as opa_num_float3
+  opa_num_hex = ( "0" ( "x" / "X" ) 1*( opa_nd / %x41-46 / %x61-66 ) ) as opa_num_hex
+  opa_num_oct = ( "0" ( "o" / "O" ) 1*( %x30-37 ) ) as opa_num_oct
+  opa_num_bin = ( "0" ( "b" / "B" ) 1*( %x30 / %x31 ) ) as opa_num_bin
+  opa_num_int = ( 1*( opa_nd ) ) as opa_num_int
+  opa_num_color = ( ( "#" 6( opa_hex_ascii ) ) / ( "#" 5( opa_hex_ascii ) ) / ( "#" 4( opa_hex_ascii ) ) / ( "#" 3( opa_hex_ascii ) ) ) as opa_num_color
+  opa_numbers = opa_num_float1 / opa_num_float2 / opa_num_float3 / opa_num_hex / opa_num_oct / opa_num_bin / opa_num_int / opa_num_color
+
+  # ---- double-quoted strings ----
+  opa_dq_open_tok = ( %x22 ) as opa_dq_open
+  opa_str_text = ( 1*( !( "\\" / %x22 / "{" ) ANY ) ) as opa_str_text
+  opa_str_close = ( %x22 ) as opa_str_close
+  opa_str_lbrace_tok = ( "{" ) as opa_str_lbrace
+  opa_esc_class = ( "\\" ( "\\" / %x22 / %x27 / "n" / "t" / "r" / "}" ) ) as opa_esc_class
+  opa_esc_dec = ( "\\" 3( opa_d09 ) ) as opa_esc_dec
+  opa_esc_hex = ( "\\x" 2( opa_hex_ascii ) ) as opa_esc_hex
+  opa_str_escape = opa_esc_class / opa_esc_dec / opa_esc_hex
+  opa_str_err = ( "\\" ) as opa_str_err
+  opa_str_lbrace_item = opa_str_lbrace_tok opa_w_root_frame
+  opa_string_region = *( opa_str_text / opa_str_lbrace_item / opa_str_escape / opa_str_err ) [ opa_str_close ]
+  opa_w_string = ( opa_string_region ) as w_string
+  opa_string_item = opa_dq_open_tok opa_w_string
+
+  # ---- single-quoted strings (html attr values) ----
+  opa_ssq_open_tok = ( %x27 ) as opa_ssq_open
+  opa_sstr_text = ( 1*( !( "\\" / %x27 / "{" ) ANY ) ) as opa_sstr_text
+  opa_sstr_close = ( %x27 ) as opa_sstr_close
+  opa_single_string_region = *( opa_sstr_text / opa_str_lbrace_item / opa_str_escape / opa_str_err ) [ opa_sstr_close ]
+  opa_w_single_string = ( opa_single_string_region ) as w_single_string
+  opa_ssq_item = opa_ssq_open_tok opa_w_single_string
+
+  # ---- char literals ----
+  opa_char_a = ( "\\" ( "\\" / %x22 / %x27 / "n" / "t" / "b" / "r" / %x20 ) )
+  opa_char_b = ( "\\" 3( opa_d09 ) )
+  opa_char_c = ( "\\x" 2( opa_hex_ascii ) )
+  opa_char_d = ( !( %x0A ) ANY )
+  opa_char_tok = ( %x27 ( opa_char_a / opa_char_b / opa_char_c / opa_char_d ) %x27 ) as opa_char
+
+  # ---- braces / root frame ----
+  opa_lbrace_tok = ( "{" ) as opa_lbrace_oper
+  opa_rbrace_tok = ( "}" ) as opa_rbrace_oper
+  opa_lbrace_item = opa_lbrace_tok opa_w_root_frame
+  opa_root_frame = *( opa_root_body_item ) [ opa_rbrace_tok ]
+  opa_w_root_frame = ( opa_root_frame ) as w_root_frame
+
+  # ---- html ----
+  opa_html_lt_tok = ( "<" &( %x41-5A / %x61-7A / ">" ) ) as opa_html_lt
+  opa_html_item = opa_html_lt_tok opa_w_html_open
+  opa_html_tagname_tok = ( 1*( opa_wc_ch / "-" / ":" ) ) as opa_html_tagname
+  opa_html_gt_tok = ( ">" ) as opa_html_gt
+  opa_html_slashgt_tok = ( "/>" ) as opa_html_slashgt
+  opa_html_text_tok = ( 1*( !( "<" / "{" ) ANY ) ) as opa_html_text
+  opa_html_comment_open = ( "<!--" ) as opa_html_comment_open
+  opa_html_comment_text = ( 1*( !( "-" ) ANY ) ) as opa_html_comment_text
+  opa_html_comment_dash = ( !( "-->" ) "-" ) as opa_html_comment_dash
+  opa_html_comment_close = ( "-->" ) as opa_html_comment_close
+  opa_html_comment_region = *( opa_html_comment_text / opa_html_comment_dash ) [ opa_html_comment_close ]
+  opa_html_comment_item = opa_html_comment_open opa_w_html_comment
+  opa_html_endopen = ( "</" ) as opa_html_endopen
+  opa_html_tagchars = *( opa_wc_ch / "-" / ":" )
+  opa_html_endtag_s = opa_html_tagchars ">"
+  opa_html_endtag_tok = ( opa_html_endtag_s ) as opa_html_endtag
+  opa_html_endnl_tok = ( %x0A ) as opa_html_endnl
+  opa_html_end_err = ( !( %x0A ) !( opa_html_endtag_s ) ANY ) as opa_html_enderr
+  opa_html_end_region = *( opa_html_end_err ) [ ( opa_html_endtag_tok / ( opa_html_endnl_tok opa_w_reset_tail ) ) ]
+  opa_html_content_region = *( opa_html_comment_item / ( !( "</" ) opa_html_lt_item ) / opa_html_lbrace_item / opa_html_text_tok ) [ ( opa_html_endopen opa_w_html_end ) ]
+  opa_html_lt_item = opa_html_lt_content_tok opa_w_html_open
+  opa_html_lt_content_tok = ( "<" ) as opa_html_lt_c
+  opa_html_lbrace_item = opa_str_lbrace_tok opa_w_root_frame
+  opa_html_gt_content_region = opa_html_gt_tok opa_w_html_content
+  opa_html_openerr = ( !( %x0A ) !( ">" ) !( opa_wc_ch / "-" / ":" ) ANY ) as opa_html_openerr
+  opa_html_open_nl_tok = ( %x0A ) as opa_html_open_nl
+  opa_html_open_reset = opa_html_open_nl_tok opa_w_reset_tail
+  opa_html_open_region = *( opa_html_openerr ) [ ( opa_html_tagname_tok opa_w_html_attr ) / ( opa_html_gt_tok opa_w_html_content ) / opa_html_open_reset ]
+  opa_root_tail = *( opa_root_item )
+  opa_w_reset_tail = ( opa_root_tail ) as w_reset_tail
+  opa_html_attr_ws = ( 1*( opa_ws_ch ) ) as opa_html_attr_ws
+  opa_html_attr_name = ( 1*( opa_wc_ch / "-" / ":" ) "=" ) as opa_html_attr_name
+  opa_html_attrval_item = opa_html_attr_name opa_w_html_attr_value
+  opa_html_attr_err = ( !( "/>" / ">" ) ANY ) as opa_html_attr_err
+  opa_html_attr_body = opa_html_attr_ws / opa_html_attrval_item / opa_html_attr_err
+  opa_html_attr_region = *( opa_html_attr_body ) [ ( opa_html_slashgt_tok / ( opa_html_gt_tok opa_w_html_content ) ) ]
+  opa_html_attr_value_region = *( opa_html_hv_err ) [ ( opa_hv_sq_branch / opa_hv_dq_branch / opa_hv_hashident_branch / opa_hv_hashbrace_branch / opa_hv_unq_tok / opa_hv_lbrace_branch ) ]
+  opa_html_hv_err = ( "=" / "<" / ">" / "`" ) as opa_hv_err
+  opa_hv_sq_branch = opa_ssq_item
+  opa_hv_dq_open = ( %x22 ) as opa_hv_dq_open
+  opa_hv_dq_branch = opa_hv_dq_open opa_w_string
+  opa_hv_hashident_tok = ( "#" opa_ident_re ) as opa_hv_hashident
+  opa_hv_hashident_branch = opa_hv_hashident_tok
+  opa_hv_hashbrace_branch = opa_hash_brace_tok opa_w_root_frame
+  opa_hv_unq_tok = ( 1*( !( %x22 / %x27 / "{" / "`" / "=" / "<" / ">" ) ANY ) ) as opa_hv_unq
+  opa_hv_lbrace_branch = opa_str_lbrace_tok opa_w_root_frame
+
+  # ---- db path / arrow / namespace / equals / operators ----
+  opa_dbpath = ( [ ( "@" / "?" / "!" ) ] 1*( "/" 1*( opa_wc_ch ) ) [ "[" "_" "]" ] ) as opa_dbpath
+  opa_larrow_tok = ( "<-" !( opa_opre_ch ) ) as opa_larrow
+  opa_namespace_tok = ( opa_prev_not_word ( %x41-5A *( opa_wc_ch ) ) &( "." ) ) as opa_namespace
+  opa_eq_tok = ( "=" !( opa_opre_ch ) ) as opa_eq_tok
+  opa_operator_tok = ( 1*( opa_opre_ch ) ) as opa_operator
+  opa_punctuation_tok = ( 1*( opa_punc_ch ) ) as opa_punctuation
+  opa_colon_tok = ( ":" ) as opa_colon_oper
+  opa_colon_item = opa_colon_tok opa_w_type
+  opa_typevar_tok = ( %x27 opa_ident_re ) as opa_kwtype_typevar
+  opa_hash_ident_tok = ( "#" opa_ident_re ) as opa_hash_ident
+  opa_hash_brace_tok = ( "#" &( "{" ) ) as opa_hash_brace
+  opa_ident_tok = ( opa_ident_re ) as opa_ident
+  opa_error_char = ( !( "}" ) ANY ) as opa_error
+
+  # ---- type states ----
+  opa_type_arrow_tok = ( "->" ) as opa_kwtype_arrow
+  opa_type_lparen_tok = ( "(" ) as opa_kwtype_lparen
+  opa_type_rparen_tok = ( ")" ) as opa_kwtype_rparen
+  opa_type_lbrace_tok = ( "{" ) as opa_kwtype_lbrace
+  opa_type_rbrace_tok = ( "}" ) as opa_kwtype_rbrace
+  opa_type_rec_open_tok = ( [ "~" ] "{" ) as opa_kwtype_recopen
+  opa_type_ident_tok = ( opa_ident_re ) as opa_kwtype_ident
+  opa_type_slash_tok = ( "/" ) as opa_kwtype_slash
+  opa_type_tt_text = ( 1*( !( "(" / ")" / "/" / "*" ) ANY ) ) as opa_tt_text
+  opa_type_tt_slash = ( "/" / "*" ) as opa_tt_slash
+  opa_type_tr_text = ( 1*( !( "{" / "}" / "/" / "*" ) ANY ) ) as opa_tr_text
+  opa_type_tr_slash = ( "/" / "*" ) as opa_tr_slash
+
+  opa_type_lparen_item = opa_type_lparen_tok opa_w_type_tuple_rec
+  opa_type_tuple_region = *( opa_sp_item / opa_type_tt_text / opa_type_tt_slash / opa_type_lparen_item ) [ opa_type_rparen_tok ]
+  opa_type_lbrace_item = opa_type_lbrace_tok opa_w_type_record_rec
+  opa_type_record_region = *( opa_sp_item / opa_type_tr_text / opa_type_tr_slash / opa_type_lbrace_item ) [ opa_type_rbrace_tok ]
+
+  opa_type1_exit = ( opa_type_lparen_tok opa_w_type_tuple ) / ( opa_type_rec_open_tok opa_w_type_record ) / ( opa_type_ident_tok opa_type_lparen_tok opa_w_type_tuple ) / ( opa_type_ident_tok )
+  opa_type1_region = *( opa_sp_item / opa_typevar_tok ) [ opa_type1_exit ]
+
+  opa_w_type1_slash = ( opa_type1_region ) as w_type1_slash
+  opa_tws_tail = *( opa_sp_item ) opa_type_slash_tok opa_w_type1_slash
+  opa_w_tws_tail = ( opa_tws_tail ) as w_tws_tail
+  opa_tws_region = opa_type1_region [ opa_w_tws_tail ]
+
+  opa_lhs_region = *( opa_sp_item ) [ ( opa_type_arrow_tok opa_w_type ) / ( &( "," ) opa_w_type_arrow ) ]
+
+  opa_look_arrow_before_colon = *( !( ":" / "->" ) ANY ) "->"
+  opa_comma_arrow_tok = ( "," &( opa_look_arrow_before_colon ) ) as opa_kwtype_comma
+  opa_type_arrow_region = *( opa_sp_item / ( opa_comma_arrow_tok opa_w_tws ) ) [ ( opa_type_arrow_tok opa_w_type ) ]
+
+  opa_type_region = *( opa_sp_item / opa_type_arrow_tok ) opa_w_tws opa_w_lhs
+
+  # ---- wrappers ----
+  opa_w_nested_comment = ( opa_nested_comment_region ) as w_nested_comment
+  opa_w_html_comment = ( opa_html_comment_region ) as w_html_comment
+  opa_w_html_end = ( opa_html_end_region ) as w_html_end
+  opa_w_html_content = ( opa_html_content_region ) as w_html_content
+  opa_w_html_open = ( opa_html_open_region ) as w_html_open
+  opa_w_html_attr = ( opa_html_attr_region ) as w_html_attr
+  opa_w_html_attr_value = ( opa_html_attr_value_region ) as w_html_attr_value
+  opa_w_type_tuple = ( opa_type_tuple_region ) as w_type_tuple
+  opa_w_type_record = ( opa_type_record_region ) as w_type_record
+  opa_w_type_tuple_rec = ( opa_type_tuple_region ) as w_type_tuple_rec
+  opa_w_type_record_rec = ( opa_type_record_region ) as w_type_record_rec
+  opa_w_tws = ( opa_tws_region ) as w_tws
+  opa_w_lhs = ( opa_lhs_region ) as w_lhs
+  opa_w_type_arrow = ( opa_type_arrow_region ) as w_type_arrow
+  opa_w_type = ( opa_type_region ) as w_type
+
+  # ---- root ----
+  opa_root_body_item = opa_sp_item / opa_keyword / opa_at_item / opa_numbers / opa_string_item / opa_char_tok / opa_lbrace_item / opa_html_item / opa_dbpath / opa_larrow_tok / opa_namespace_tok / opa_eq_tok / opa_operator_tok / opa_punctuation_tok / opa_colon_item / opa_typevar_tok / opa_hash_ident_tok / opa_hash_brace_tok / opa_ident_tok / opa_error_char
+  opa_root_item = opa_root_body_item / opa_rbrace_tok
+  document = *( opa_root_item )
+
+  entry main: document
+  test main {
+    accept "x = 1 + 2\nfunction int f(int x) { x + 1 }\n"
+    accept "type t = {int a; string b}\n"
+    accept "x : int -> string\n"
+    accept "s = \"hello {x} world\"\n"
+    accept "db /foo/bar <- 1\n"
+    accept "<div class=\"x\">hi {y}</div>\n"
+    accept "/* a /* b */ c */\n"
+    accept "x = 0xFF + 0o7 + 0b101 + 1.5e3\n"
+    accept ""
+  }
+}

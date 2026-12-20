@@ -1,0 +1,159 @@
+# Vyper grammar for Semalume.
+# Port of Pygments 2.20.0 VyperLexer (pygments/lexers/vyper.py).
+#
+# Python's \b is a Unicode word boundary (\w = %p{L}/%p{N}/"_"); the leading
+# \b of the word-table / numeric / name rules is modelled with a
+# previous-character state (vy_mode "W" = previous char is a word character,
+# "B" otherwise). Trailing \b is a !( word ) lookahead.
+
+grammar Vyper version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+  ascii_ident_start = ( %x41-5A / %x5F / %x61-7A )
+  ascii_ident_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+
+  state vy_mode: string
+
+  # whitespace / line continuation / comments / strings
+  vy_ws = ( 1*( ws ) ) as vy_ws
+  vy_cont_bs = ( %x5C ) as vy_cont_bs
+  vy_cont_nl = ( %x0A / %x0D %x0A / %x0D ) as vy_cont_nl
+  vy_cont = vy_cont_bs vy_cont_nl
+
+  vy_comment = ( "#" *( !( %x0A ) ANY ) ) as vy_comment
+
+  vy_mlc_open = ( %x22 %x22 %x22 ) as vy_mlc_open
+  vy_mlc_text = ( 1*( !( %x22 ) ANY ) ) as vy_mlc_text
+  vy_mlc_quote = ( %x22 !( %x22 %x22 ) ) as vy_mlc_quote
+  vy_mlc_close = ( %x22 %x22 %x22 ) as vy_mlc_close
+  vy_mlc_region = vy_mlc_open *( vy_mlc_text / vy_mlc_quote ) [ vy_mlc_close ]
+
+  vy_sq_open = ( %x27 ) as vy_sq_open
+  vy_sq_text = ( 1*( !( %x5C / %x27 ) ANY ) ) as vy_sq_text
+  vy_sq_close = ( %x27 ) as vy_sq_close
+  vy_sq_escape = ( %x5C !( %x0A ) ANY ) as vy_sq_escape
+  vy_sq_error_bs = ( %x5C !( !( %x0A ) ANY ) ) as vy_sq_error_bs
+  vy_sq_region = vy_sq_open *( vy_sq_text / vy_sq_escape / vy_sq_error_bs ) [ vy_sq_close ]
+
+  vy_dq_open = ( %x22 ) as vy_dq_open
+  vy_dq_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as vy_dq_text
+  vy_dq_close = ( %x22 ) as vy_dq_close
+  vy_dq_escape = ( %x5C !( %x0A ) ANY ) as vy_dq_escape
+  vy_dq_error_bs = ( %x5C !( !( %x0A ) ANY ) ) as vy_dq_error_bs
+  vy_dq_region = vy_dq_open *( vy_dq_text / vy_dq_escape / vy_dq_error_bs ) [ vy_dq_close ]
+
+  # def / event / import special forms (bygroups)
+  vy_def_kw = ( "def" ) as vy_def_kw
+  vy_def_ws = ( 1*( ws ) ) as vy_def_ws
+  vy_def_name = ( ascii_ident_start *( ascii_ident_cont ) ) as vy_def_name
+  vy_def = vy_def_kw vy_def_ws vy_def_name
+
+  vy_event_kw = ( "event" / "struct" / "interface" / "log" ) as vy_event_kw
+  vy_event_ws = ( 1*( ws ) ) as vy_event_ws
+  vy_event_name = ( ascii_ident_start *( ascii_ident_cont ) ) as vy_event_name
+  vy_event = vy_event_kw vy_event_ws vy_event_name
+
+  vy_import_from = ( "from" ) as vy_import_from
+  vy_import_ws1 = ( 1*( ws ) ) as vy_import_ws1
+  vy_import_ns = ( "vyper." 1*( word ) ) as vy_import_ns
+  vy_import_ws2 = ( 1*( ws ) ) as vy_import_ws2
+  vy_import_kw = ( "import" ) as vy_import_kw
+  vy_import_ws3 = ( 1*( ws ) ) as vy_import_ws3
+  vy_import_name = ( 1*( word ) ) as vy_import_name
+  vy_import = vy_import_from vy_import_ws1 vy_import_ns vy_import_ws2 vy_import_kw vy_import_ws3 vy_import_name
+
+  # numeric literals
+  vy_hex = ( "0x" 1*( hex ) !( word ) ) as vy_hex
+  vy_int_alt1 = ( 1*3( digit ) *( "_" 3( digit ) ) !( word ) )
+  vy_int_alt2 = ( 1*( digit ) !( word ) )
+  vy_int = ( vy_int_alt1 / vy_int_alt2 ) as vy_int
+
+  # word tables (generated from Pygments' words() lists)
+  vy_keyword = ( ( "assert" !( word ) / "def" !( word ) / "e" ( "l" ( "if" !( word ) / "se" !( word ) ) / "vent" !( word ) / "xtcall" !( word ) ) / "f" ( "or" !( word ) / "rom" !( word ) ) / "i" ( "f" !( word ) / "mp" ( "lements" !( word ) / "ort" !( word ) ) / "n" ( !( word ) / ( "dexed" !( word ) / "terface" !( word ) ) ) ) / "log" !( word ) / "pass" !( word ) / "r" ( "aise" !( word ) / "eturn" !( word ) ) / "st" ( "aticcall" !( word ) / "ruct" !( word ) ) / "while" !( word ) ) ) as vy_keyword
+  vy_visibility = ( ( "constant" !( word ) / "immutable" !( word ) / "nonpayable" !( word ) / "p" ( "rivate" !( word ) / "u" ( "blic" !( word ) / "re" !( word ) ) ) / "view" !( word ) ) ) as vy_visibility
+  vy_builtin = ( ( "_abi_" ( "decode" !( word ) / "encode" !( word ) ) / "a" ( "bs" !( word ) / "s_wei_value" !( word ) ) / "b" ( "itwise_" ( "and" !( word ) / "not" !( word ) / "or" !( word ) / "xor" !( word ) ) / "lockhash" !( word ) ) / "c" ( "eil" !( word ) / "on" ( "cat" !( word ) / "vert" !( word ) ) / "reate_" ( "copy_of" !( word ) / "from_blueprint" !( word ) / "minimal_proxy_to" !( word ) ) ) / "e" ( "c" ( "add" !( word ) / "mul" !( word ) / "recover" !( word ) ) / "mpty" !( word ) / "xtract32" !( word ) ) / "floor" !( word ) / "isqrt" !( word ) / "keccak256" !( word ) / "len" !( word ) / "m" ( "ax" ( !( word ) / "_value" !( word ) ) / "ethod_id" !( word ) / "in" ( !( word ) / "_value" !( word ) ) ) / "p" ( "ow_mod256" !( word ) / "rint" !( word ) ) / "range" !( word ) / "s" ( "h" ( "a256" !( word ) / "ift" !( word ) ) / "lice" !( word ) / "qrt" !( word ) ) / "u" ( "int2" ( "56_" ( "addmod" !( word ) / "mulmod" !( word ) ) / "str" !( word ) ) / "nsafe_" ( "add" !( word ) / "div" !( word ) / "mul" !( word ) / "sub" !( word ) ) ) ) ) as vy_builtin
+  vy_pseudo = ( ( "block." ( "number" !( word ) / "timestamp" !( word ) ) / "msg." ( "gas" !( word ) / "sender" !( word ) / "value" !( word ) ) ) ) as vy_pseudo
+  vy_types = ( ( "String" !( word ) / "address" !( word ) / "b" ( "ool" !( word ) / "ytes" ( !( word ) / ( "1" ( !( word ) / ( "0" !( word ) / "1" !( word ) / "2" !( word ) / "3" !( word ) / "4" !( word ) / "5" !( word ) / "6" !( word ) / "7" !( word ) / "8" !( word ) / "9" !( word ) ) ) / "2" ( !( word ) / ( "0" !( word ) / "1" !( word ) / "2" !( word ) / "3" !( word ) / "4" !( word ) / "5" !( word ) / "6" !( word ) / "7" !( word ) / "8" !( word ) / "9" !( word ) ) ) / "3" ( !( word ) / ( "0" !( word ) / "1" !( word ) / "2" !( word ) ) ) / "4" !( word ) / "5" !( word ) / "6" !( word ) / "7" !( word ) / "8" !( word ) / "9" !( word ) ) ) ) / "decimal" !( word ) / "enum" !( word ) / "int" ( !( word ) / ( "1" ( "28" !( word ) / "6" !( word ) ) / "256" !( word ) / "32" !( word ) / "64" !( word ) / "8" !( word ) ) ) / "str" ( "ing" !( word ) / "uct" !( word ) ) / "uint" ( !( word ) / ( "1" ( "28" !( word ) / "6" !( word ) ) / "256" !( word ) / "32" !( word ) / "64" !( word ) / "8" !( word ) ) ) ) ) as vy_types
+
+  # indexed(...) form (bygroups)
+  vy_idx_kw = ( "indexed" !( word ) ) as vy_idx_kw
+  vy_idx_ws1 = ( *( ws ) ) as vy_idx_ws1
+  vy_idx_lp = ( "(" ) as vy_idx_lp
+  vy_idx_ws2 = ( *( ws ) ) as vy_idx_ws2
+  vy_idx_name = ( 1*( word ) ) as vy_idx_name
+  vy_idx_ws3 = ( *( ws ) ) as vy_idx_ws3
+  vy_idx_rp = ( ")" ) as vy_idx_rp
+  vy_indexed = vy_idx_kw vy_idx_ws1 vy_idx_lp vy_idx_ws2 vy_idx_name vy_idx_ws3 vy_idx_rp
+
+  # operators / punctuation
+  vy_operator = ( "+" / "-" / "*" / "/" / ( "<" [ "=" ] ) / ( ">" [ "=" ] ) / "==" / "!=" / "=" / "|" / "&" / "%" ) as vy_operator
+  vy_punct = ( "." / "," / ":" / ";" / "(" / ")" / "[" / "]" / "{" / "}" ) as vy_punct
+
+  # decorator / magic / constants / types
+  vy_decorator_w = ( "@" 1*( word / "." ) !< "." ) as vy_decorator_w
+  vy_decorator_b = ( "@" 1*( word / "." ) &< "." ) as vy_decorator_b
+
+  # __\w+__ with Python regex greedy backtracking: \w+ consumes the longest
+  # run that still lets the closing "__" match.
+  vy_magic_end = ( ( word vy_magic_end ) / "__" )
+  vy_magic_body = ( word vy_magic_end )
+  vy_magic = ( "__" vy_magic_body ) as vy_magic
+
+  vy_empty_bytes32 = ( "EMPTY_BYTES32" ) as vy_empty_bytes32
+  vy_erc20 = ( "ERC20" !( word ) ) as vy_erc20
+  vy_self = ( "self" !( word ) ) as vy_self
+  vy_bytes_type = ( "Bytes[" 1*( digit ) "]" ) as vy_bytes_type
+
+  vy_name_colon = ( ascii_ident_start *( word ) ":" ) as vy_name_colon
+  vy_name = ( ascii_ident_start *( word ) !( word ) ) as vy_name
+
+  vy_error_w = ( &( word ) ANY ) as vy_error_w
+  vy_error_b = ( !( word ) ANY ) as vy_error_b
+
+  # item wrappers carrying the mode update for the next position
+  vy_i_ws = vy_ws ( set vy_mode = "B" )
+  vy_i_cont = vy_cont ( set vy_mode = "B" )
+  vy_i_comment = vy_comment ( set vy_mode = "B" )
+  vy_i_mlc = vy_mlc_region ( set vy_mode = "B" )
+  vy_i_sq = vy_sq_region ( set vy_mode = "B" )
+  vy_i_dq = vy_dq_region ( set vy_mode = "B" )
+  vy_i_def = vy_def ( set vy_mode = "W" )
+  vy_i_event = vy_event ( set vy_mode = "W" )
+  vy_i_import = vy_import ( set vy_mode = "W" )
+  vy_i_hex = vy_hex ( set vy_mode = "W" )
+  vy_i_int = vy_int ( set vy_mode = "W" )
+  vy_i_keyword = vy_keyword ( set vy_mode = "W" )
+  vy_i_visibility = vy_visibility ( set vy_mode = "W" )
+  vy_i_builtin = vy_builtin ( set vy_mode = "W" )
+  vy_i_pseudo = vy_pseudo ( set vy_mode = "W" )
+  vy_i_types = vy_types ( set vy_mode = "W" )
+  vy_i_indexed = vy_indexed ( set vy_mode = "B" )
+  vy_i_operator = vy_operator ( set vy_mode = "B" )
+  vy_i_punct = vy_punct ( set vy_mode = "B" )
+  vy_i_decorator_w = vy_decorator_w ( set vy_mode = "W" )
+  vy_i_decorator_b = vy_decorator_b ( set vy_mode = "B" )
+  vy_i_magic = vy_magic ( set vy_mode = "W" )
+  vy_i_empty_bytes32 = vy_empty_bytes32 ( set vy_mode = "W" )
+  vy_i_erc20 = vy_erc20 ( set vy_mode = "W" )
+  vy_i_self = vy_self ( set vy_mode = "W" )
+  vy_i_bytes_type = vy_bytes_type ( set vy_mode = "B" )
+  vy_i_name_colon = vy_name_colon ( set vy_mode = "B" )
+  vy_i_name = vy_name ( set vy_mode = "W" )
+  vy_i_error_w = vy_error_w ( set vy_mode = "W" )
+  vy_i_error_b = vy_error_b ( set vy_mode = "B" )
+
+  vy_step_b = vy_i_ws / vy_i_cont / vy_i_comment / vy_i_mlc / vy_i_sq / vy_i_dq / vy_i_def / vy_i_event / vy_i_import / vy_i_hex / vy_i_int / vy_i_keyword / vy_i_visibility / vy_i_builtin / vy_i_pseudo / vy_i_types / vy_i_indexed / vy_i_operator / vy_i_punct / vy_i_decorator_w / vy_i_decorator_b / vy_i_magic / vy_i_empty_bytes32 / vy_i_erc20 / vy_i_self / vy_i_bytes_type / vy_i_name_colon / vy_i_name / vy_i_error_w / vy_i_error_b
+  vy_step_w = vy_i_ws / vy_i_cont / vy_i_comment / vy_i_mlc / vy_i_sq / vy_i_dq / vy_i_def / vy_i_event / vy_i_import / vy_i_operator / vy_i_punct / vy_i_decorator_w / vy_i_decorator_b / vy_i_magic / vy_i_empty_bytes32 / vy_i_bytes_type / vy_i_error_w / vy_i_error_b
+
+  vy_dispatch = switch vy_mode { "W" -> vy_step_w _ -> vy_step_b }
+  document = ( set vy_mode = "B" ) *( vy_dispatch )
+
+  entry main: document
+  test main {
+    accept "def foo(x: uint256) -> bool:\n    return True\n"
+    accept "from vyper.math import Min\n"
+    accept "x: public(uint256)\n"
+  }
+}

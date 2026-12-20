@@ -1,0 +1,199 @@
+# reStructuredText grammar for Semalume.
+# Port of Pygments 2.20.0 RstLexer (pygments/lexers/markup.py).
+
+grammar Restructuredtext version "1.0.0" edition 2 {
+  state rst_cb_ind: string
+  state rst_ind_n3: string
+  state rst_ind_n4: string
+  state rst_over: string
+  state rst_src_ind: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  any_non_nl = ( !( %x0A ) ANY )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  sp_tab = ( " " / %x09 )
+  alpha_num_cls = ( %x41-5A / %x61-7A / %x30-39 )
+
+  # ---- literal closing delimiter lookahead ----
+  rst_lit_suffix_char = ( "-" / "/" / ":" / "." / "," / ";" / " " / %x0A / %x00 / %x2010 / %x2011 / %x2012 / %x2013 / %x2014 / %xA0 / %x27 / %x22 / ")" / "]" / "}" / ">" / %x2019 / %x201D / %xBB / "!" / "?" )
+  rst_lit_suffix = ( !( ANY ) / &( rst_lit_suffix_char ) )
+  rst_lit_open = ( "``" ) as rst_lit_open
+  rst_lit_close = ( "``" rst_lit_suffix ) as rst_lit_close
+  rst_lit_tick = ( "`" ) as rst_lit_tick
+  rst_ilit_text = ( 1*( !( "`" / %x0A ) ANY ) ) as rst_ilit_text
+  rst_rlit_text = ( 1*( !( "`" ) ANY ) ) as rst_rlit_text
+  rst_inl_lit_body = *( !( rst_lit_close ) ( rst_ilit_text / rst_lit_tick ) ) [ rst_lit_close ]
+  rst_inline_literal = rst_lit_open rst_inl_lit_body
+  rst_root_lit_body = *( !( rst_lit_close ) ( rst_rlit_text / rst_lit_tick ) ) [ rst_lit_close ]
+  rst_root_literal = rst_lit_open rst_root_lit_body
+
+  # ---- inline rules ----
+  rst_inl_escape = ( %x5C !( %x0A ) ANY ) as rst_inl_escape
+  rst_rt_tail_pat = ( "`" "_" [ "_" ] )
+  rst_inl_rt_tail = ( rst_rt_tail_pat ) as rst_inl_rt_tail
+  rst_rt_target_pat = ( "<" 1*( !( ">" rst_rt_tail_pat ) any_non_nl ) ">" )
+  rst_inl_rt_target = ( rst_rt_target_pat ) as rst_inl_rt_target
+  rst_inl_rt_head = ( "`" 1*( !( rst_rt_target_pat rst_rt_tail_pat ) any_non_nl ) ) as rst_inl_rt_head
+  rst_inl_ref_target = rst_inl_rt_head rst_inl_rt_target rst_inl_rt_tail
+  rst_inl_ref = ( "`" 1*( !( "`_" ) any_non_nl ) "`" "_" [ "_" ] ) as rst_inl_ref
+  rst_inl_role_content = ( "`" 1*( !( "`" / %x0A ) ANY ) "`" ) as rst_inl_role_content
+  rst_role_char = ( alpha_num_cls / ":" / "-" )
+  rst_inl_role_attr = ( ":" rst_role_char *( !( ":" ) rst_role_char ) ":" ) as rst_inl_role_attr
+  rst_inl_role_attr2 = ( ":" 1*( !( ":" &( "`" ) ) rst_role_char ) ":" ) as rst_inl_role_attr2
+  rst_inl_role = rst_inl_role_content [ rst_inl_role_attr ]
+  rst_inl_role2 = rst_inl_role_attr2 rst_inl_role_content
+  rst_inl_strong = ( "**" any_non_nl *( !( "**" ) any_non_nl ) "**" ) as rst_inl_strong
+  rst_inl_emph = ( "*" any_non_nl *( !( "*" ) any_non_nl ) "*" ) as rst_inl_emph
+  rst_inl_foot = ( "[" *( !( "]_" ) any_non_nl ) "]_" ) as rst_inl_foot
+  rst_inl_tag = ( "<" 1*( !( ">" ) any_non_nl ) ">" ) as rst_inl_tag
+  rst_inl_text_run = ( 1*( !( %x5C / %x0A / "[" / "*" / "`" / ":" ) ANY ) ) as rst_inl_text_run
+  rst_inl_any = ( !( %x0A ) ANY ) as rst_inl_any
+  rst_inl_closed_body = *( !( rst_lit_close ) ( rst_ilit_text / rst_lit_tick ) ) rst_lit_close
+  rst_lit_closes_on_line = ( "``" *( !( rst_lit_close ) ( rst_ilit_text / rst_lit_tick ) ) rst_lit_close )
+  rst_inl_unclosed_guard = ( &( "``" ) !( rst_lit_closes_on_line ) )
+  rst_inl_unclosed_eol = ( "``" *( !( %x0A ) ANY ) ) as rst_inl_unclosed
+  rst_inl_unclosed_nl = ( "``" *( !( %x0A ) ANY ) %x0A ) as rst_inl_unclosed_nl
+  rst_inl_nl_ws = ( %x0A ) as rst_inl_nl_ws
+  rst_inl_line_item = rst_inl_escape / ( rst_lit_open rst_inl_closed_body ) / rst_inl_ref_target / rst_inl_ref / rst_inl_role / rst_inl_role2 / rst_inl_strong / rst_inl_emph / rst_inl_foot / rst_inl_tag / rst_inl_text_run / rst_inl_any
+  rst_inl_line = *( !( rst_inl_unclosed_guard ) rst_inl_line_item ) [ rst_inl_unclosed_eol ]
+  rst_inl_line_nl = *( !( rst_inl_unclosed_guard ) rst_inl_line_item ) ( rst_inl_unclosed_nl / rst_inl_nl_ws )
+  rst_root_inl_item = rst_inl_escape / rst_root_literal / rst_inl_ref_target / rst_inl_ref / rst_inl_role / rst_inl_role2 / rst_inl_strong / rst_inl_emph / rst_inl_foot / rst_inl_tag / rst_inl_text_run / rst_inl_any
+
+  # ---- headings ----
+  rst_h0_run = ( 1*( "=" ) / 1*( "-" ) / 1*( "`" ) / 1*( ":" ) / 1*( "." ) / 1*( %x27 ) / 1*( %x22 ) / 1*( "~" ) / 1*( "^" ) / 1*( "_" ) / 1*( "*" ) / 1*( "+" ) / 1*( "#" ) )
+  rst_h0_dec = ( set rst_over = ( rst_h0_run ) ) as rst_h0_dec
+  rst_h0_dec2 = ( state rst_over ) as rst_h0_dec2
+  rst_h0_sp = ( *( sp_tab ) %x0A ) as rst_h0_sp
+  rst_h0_title = ( 1*( any_non_nl ) ) as rst_h0_title
+  rst_h0_nl1 = ( %x0A ) as rst_h0_nl1
+  rst_h0_nl2 = ( %x0A ) as rst_h0_nl2
+  rst_h0_rule = line_start rst_h0_dec rst_h0_sp rst_h0_title rst_h0_nl1 rst_h0_dec2 rst_h0_nl2
+
+  rst_h1_title = ( !( ws ) ANY *( any_non_nl ) ) as rst_h1_title
+  rst_h1_nl1 = ( %x0A ) as rst_h1_nl1
+  rst_h1_under = ( 3*( "=" ) / 3*( "-" ) / 3*( "`" ) / 3*( ":" ) / 3*( "." ) / 3*( %x27 ) / 3*( %x22 ) / 3*( "~" ) / 3*( "^" ) / 3*( "_" ) / 3*( "*" ) / 3*( "+" ) / 3*( "#" ) ) as rst_h1_under
+  rst_h1_nl2 = ( %x0A ) as rst_h1_nl2
+  rst_h1_rule = line_start rst_h1_title rst_h1_nl1 rst_h1_under rst_h1_nl2
+
+  # ---- lists ----
+  rst_b_ind = ( *( ws ) ) as rst_b_ind
+  rst_b_mark = ( "-" / "*" / "+" ) as rst_b_mark
+  rst_bullet_rule = line_start rst_b_ind rst_b_mark &( " " !( %x0A ) ANY ) rst_inl_line_nl
+
+  rst_n1_ind = ( *( ws ) ) as rst_n1_ind
+  rst_n1_mark = ( 1*( %x30-39 / "#" / "i" / "v" / "x" / "l" / "c" / "m" / "I" / "V" / "X" / "L" / "C" / "M" ) "." ) as rst_n1_mark
+  rst_num1_rule = line_start rst_n1_ind rst_n1_mark &( " " !( %x0A ) ANY ) rst_inl_line_nl
+
+  rst_n2_ind = ( *( ws ) ) as rst_n2_ind
+  rst_n2_mark = ( [ "(" ] 1*( %x30-39 / "#" / "i" / "v" / "x" / "l" / "c" / "m" / "I" / "V" / "X" / "L" / "C" / "M" ) ")" ) as rst_n2_mark
+  rst_num2_rule = line_start rst_n2_ind rst_n2_mark &( " " !( %x0A ) ANY ) rst_inl_line_nl
+
+  rst_n3_ind = ( set rst_ind_n3 = ( *( ws ) ) ) as rst_n3_ind
+  rst_n3_mark = ( 1*( %x41-5A ) "." ) as rst_n3_mark
+  rst_num3_rule = line_start rst_n3_ind rst_n3_mark &( " " !( %x0A ) ANY ) rst_inl_line_nl &( state rst_ind_n3 "  " 1*( any_non_nl ) %x0A )
+
+  rst_n4_ind = ( set rst_ind_n4 = ( *( ws ) ) ) as rst_n4_ind
+  rst_n4_mark = ( [ "(" ] 1*( %x41-5A / %x61-7A ) ")" ) as rst_n4_mark
+  rst_num4_rule = line_start rst_n4_ind rst_n4_mark &( " " !( %x0A ) ANY ) rst_inl_line_nl &( state rst_ind_n4 "  " 1*( any_non_nl ) %x0A )
+
+  rst_lb_ind = ( *( ws ) ) as rst_lb_ind
+  rst_lb_pipe = ( "|" ) as rst_lb_pipe
+  rst_lineblock_rule = line_start rst_lb_ind rst_lb_pipe &( " " !( %x0A ) ANY ) rst_inl_line_nl
+
+  # ---- sourcecode directive ----
+  rst_src_g1 = ( *( " " ) ".." ) as rst_src_g1
+  rst_src_g2 = ( 1*( ws ) ) as rst_src_g2
+  rst_src_g3 = ( [ "source" ] "code" [ "-block" ] ) as rst_src_g3
+  rst_src_g4 = ( "::" ) as rst_src_g4
+  rst_src_g5 = ( 1*( sp_tab ) ) as rst_src_g5
+  rst_src_g6 = ( 1*( any_non_nl ) ) as rst_src_g6
+  rst_src_g7 = ( %x0A *( sp_tab ) %x0A ) as rst_src_g7
+  rst_src_g8 = ( set rst_src_ind = ( 1*( sp_tab ) ) ) as rst_src_g8
+  rst_src_g9 = ( 1*( any_non_nl ) ) as rst_src_g9
+  rst_src_g10 = ( %x0A ) as rst_src_g10
+  rst_src_line_ind = ( state rst_src_ind *( any_non_nl ) %x0A )
+  rst_src_line_empty = ( %x0A )
+  rst_src_g11 = ( 1*( rst_src_line_ind / rst_src_line_empty ) ) as rst_src_g11
+  rst_src_rule = line_start rst_src_g1 [ rst_src_g2 ] rst_src_g3 rst_src_g4 [ rst_src_g5 ] rst_src_g6 rst_src_g7 rst_src_g8 [ rst_src_g9 ] rst_src_g10 rst_src_g11
+
+  # ---- generic directive ----
+  rst_dir_g1 = ( *( " " ) ".." ) as rst_dir_g1
+  rst_dir_g2 = ( 1*( ws ) ) as rst_dir_g2
+  rst_dir_g3 = ( ( word / ":" / "-" ) *( !( "::" ) ( word / ":" / "-" ) ) ) as rst_dir_g3
+  rst_dir_g4 = ( "::" ) as rst_dir_g4
+  rst_dir_g5 = ( 1*( sp_tab ) ) as rst_dir_g5
+  rst_directive_rule = line_start rst_dir_g1 [ rst_dir_g2 ] rst_dir_g3 rst_dir_g4 [ rst_dir_g5 ] rst_inl_line
+
+  # ---- reference target ----
+  rst_ref_g1 = ( *( " " ) ".." ) as rst_ref_g1
+  rst_ref_g2 = ( 1*( ws ) ) as rst_ref_g2
+  rst_ref_unit = ( ( %x5C !( %x0A ) ANY ) / ( !( %x5C / ":" ) ANY ) )
+  rst_ref_g3 = ( "_" 1*( rst_ref_unit ) ":" ) as rst_ref_g3
+  rst_reftarget_rule = line_start rst_ref_g1 [ rst_ref_g2 ] rst_ref_g3 rst_inl_line
+
+  # ---- footnote / citation target ----
+  rst_foot_g1 = ( *( " " ) ".." ) as rst_foot_g1
+  rst_foot_g2 = ( 1*( ws ) ) as rst_foot_g2
+  rst_has_rbracket = ( *( !( "]" / %x0A ) ANY ) "]" )
+  rst_foot_body_item = ( "]" &( rst_has_rbracket ) ) / ( !( "]" / %x0A ) ANY )
+  rst_foot_g3 = ( "[" 1*( rst_foot_body_item ) "]" ) as rst_foot_g3
+  rst_footnote_rule = line_start rst_foot_g1 [ rst_foot_g2 ] rst_foot_g3 rst_inl_line
+
+  # ---- substitution definition ----
+  rst_sub_g1 = ( *( " " ) ".." ) as rst_sub_g1
+  rst_sub_g2 = ( 1*( ws ) ) as rst_sub_g2
+  rst_has_pipe = ( *( !( "|" / %x0A ) ANY ) "|" )
+  rst_sub_body_item = ( "|" &( rst_has_pipe ) ) / ( !( "|" / %x0A ) ANY )
+  rst_sub_g3 = ( "|" 1*( rst_sub_body_item ) "|" ) as rst_sub_g3
+  rst_sub_g4 = ( 1*( ws ) ) as rst_sub_g4
+  rst_sub_g5 = ( ( word / ":" / "-" ) *( !( "::" ) ( word / ":" / "-" ) ) ) as rst_sub_g5
+  rst_sub_g6 = ( "::" ) as rst_sub_g6
+  rst_sub_g7 = ( 1*( sp_tab ) ) as rst_sub_g7
+  rst_subdef_rule = line_start rst_sub_g1 [ rst_sub_g2 ] rst_sub_g3 [ rst_sub_g4 ] rst_sub_g5 rst_sub_g6 [ rst_sub_g7 ] rst_inl_line
+
+  # ---- comment ----
+  rst_comment_head = ( *( " " ) ".." *( any_non_nl ) )
+  rst_comment_cont_line = ( 1*( " " ) *( any_non_nl ) %x0A )
+  rst_comment_blank = ( %x0A )
+  rst_comment_cont = ( %x0A 1*( rst_comment_cont_line / rst_comment_blank ) )
+  rst_comment = ( line_start rst_comment_head [ rst_comment_cont ] ) as rst_comment
+
+  # ---- field list ----
+  rst_fld_g1 = ( 1*( " " ) ) as rst_fld_g1
+  rst_fld_g2 = ( ":" 1*( ( "\\\\" ) / ( "\\:" ) / ( !( ":" / %x0A ) ANY ) ) ":" ) as rst_fld_g2
+  rst_fld_g3 = ( 1*( sp_tab ) ) as rst_fld_g3
+  rst_field_rule = line_start [ rst_fld_g1 ] rst_fld_g2 &( ws ) [ rst_fld_g3 ]
+
+  # ---- definition list ----
+  rst_def_look = ( !( ws ) ANY *( any_non_nl ) !< "::" %x0A )
+  rst_def_look2 = ( 1*( " " ) *( any_non_nl ) %x0A )
+  rst_deflist_rule = line_start &( rst_def_look ) rst_inl_line_nl &( rst_def_look2 ) rst_inl_line_nl
+
+  # ---- code blocks ----
+  rst_cb_g1 = ( "::" ) as rst_cb_g1
+  rst_cb_g2 = ( %x0A *( sp_tab ) %x0A ) as rst_cb_g2
+  rst_cb_g3 = ( set rst_cb_ind = ( 1*( sp_tab ) ) ) as rst_cb_g3
+  rst_cb_g4 = ( 1*( any_non_nl ) ) as rst_cb_g4
+  rst_cb_g5 = ( %x0A ) as rst_cb_g5
+  rst_cb_ind_line = ( state rst_cb_ind *( any_non_nl ) %x0A )
+  rst_cb_empty_line = ( %x0A )
+  rst_cb_g6 = ( 1*( rst_cb_ind_line / rst_cb_empty_line ) ) as rst_cb_g6
+  rst_codeblock_rule = rst_cb_g1 rst_cb_g2 rst_cb_g3 [ rst_cb_g4 ] rst_cb_g5 rst_cb_g6
+  rst_cb_fb_g3 = ( set rst_cb_ind = ( " " / %x09 ) ) as rst_cb_fb_g3
+  rst_cb_fb_g4 = ( 1*( any_non_nl ) ) as rst_cb_fb_g4
+  rst_codeblock_fb_rule = rst_cb_g1 rst_cb_g2 rst_cb_fb_g3 [ rst_cb_fb_g4 ] rst_cb_g5 rst_cb_g6
+
+  rst_root_nl_ws = ( %x0A ) as rst_root_nl_ws
+
+  rst_root_item = rst_h0_rule / rst_h1_rule / rst_bullet_rule / rst_num1_rule / rst_num2_rule / rst_num3_rule / rst_num4_rule / rst_lineblock_rule / rst_src_rule / rst_directive_rule / rst_reftarget_rule / rst_footnote_rule / rst_subdef_rule / rst_comment / rst_field_rule / rst_deflist_rule / rst_codeblock_rule / rst_codeblock_fb_rule / rst_root_inl_item / rst_root_nl_ws
+  document = *( rst_root_item )
+
+  entry main: document
+  test main {
+    accept "Title\n=====\n\nText *em* ``code``\n"
+    accept "* item one\n  cont\n"
+    accept ".. note:: inline\n"
+    accept ".. code:: unknown\n\n    raw\n    more\n"
+    accept ""
+  }
+}

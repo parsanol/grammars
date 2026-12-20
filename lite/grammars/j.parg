@@ -1,0 +1,241 @@
+# J programming language grammar for Semalume.
+# Port of Rouge::Lexers::J (Rouge 5.1.0).
+#
+# Rouge's J lexer is a RegexLexer with root, expr, str, def_next,
+# expl_def, q_expr, q_str, note, noun, code and delimiter states plus
+# the @def_body and @note_next flags. The stack regions are modeled
+# as recursive grammar regions (a pushed state runs until its pop
+# condition returns to the caller); @note_next is carried as a PARG
+# state slot (nf = Y/N). The primitive verb/noun/modifier table from
+# Rouge's primitive_table is expanded per character and inflection.
+grammar J version "1.0.0" edition 2 {
+  state nf: string
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_h = ( %x20 / %x09 )
+  ws_h_cr = ( %x20 / %x09 / %x0D )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x200C / %x200D )
+  ascii_alpha = ( %x41-5A / %x61-7A )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  digit = %x30-39
+  bol_guard = ( !< ANY / &< %x0A )
+
+  # ---- expression tokens (Rouge :expr state) ----
+  text_ws_token = ( 1*( ws_char ) ) as text_ws_token
+  expr_error_token = ( ANY ) as expr_error_token
+  expr_nb_token = ( "NB." !( "." / ":" ) *( !( %x0A ) ANY ) ) as expr_nb_token
+  expr_quote_open_token = ( "'" ) as expr_quote_open_token
+  str_escape_token = ( "''" ) as str_escape_token
+  str_text_token = ( 1*( !( "'" / %x0A ) ANY ) ) as str_text_token
+  str_close_token = ( "'" ) as str_close_token
+  str_region = *( str_escape_token / str_text_token ) [ str_close_token ]
+  expr_quote_region = ( expr_quote_open_token str_region_wrap )
+
+  # ---- q_expr / q_str (quoted expression bodies of explicit definitions) ----
+  qexpr_pair_token = ( "''" ) as qexpr_pair_token
+  qexpr_comment_token = ( "NB." !( "." / ":" ) *( ( !( "'" / %x0A ) ANY ) / "''" ) ) as qexpr_comment_token
+  qexpr_punct_token = ( "'" ) as qexpr_punct_token
+  qstr_escape_token = ( "''''" ) as qstr_escape_token
+  qstr_text_token = ( 1*( !( "'" / %x0A ) ANY ) ) as qstr_text_token
+  qstr_normal_close_token = ( "''" ) as qstr_normal_close_token
+  qexpr_eol_stop = ( &( %x0A / !( ANY ) ) )
+  qstr_scan = *( qstr_escape_token / qstr_text_token )
+  qexpr_pair_normal = ( qexpr_pair_token qstr_scan qstr_normal_close_token )
+  qexpr_pair_end = ( qexpr_pair_token qstr_scan ( qexpr_punct_token / qexpr_eol_stop ) )
+  qexpr_normal_item = ( &( !( %x0A ) ANY ) ( qexpr_comment_token / expr_noquote ) )
+  qexpr_tail = ( q_expr_region_wrap ) as qexpr_tail
+  q_expr_region = ( qexpr_pair_normal qexpr_tail ) / qexpr_pair_end / qexpr_punct_token / ( qexpr_normal_item qexpr_tail ) / qexpr_eol_stop
+
+  # ---- delimiter (line consisting of optional ws + ')' + ws/CR + EOL) ----
+  delim_lead_token = ( 1*( ws_h ) ) as delim_lead_token
+  delim_rparen_token = ( ")" ) as delim_rparen_token
+  delim_trail_token = ( *( ws_h_cr ) ( %x0A / !( ANY ) ) ) as delim_trail_token
+  delimiter_rule = ( bol_guard [ delim_lead_token ] delim_rparen_token delim_trail_token )
+  delim_probe = ( bol_guard *( ws_h ) ")" *( ws_h_cr ) ( %x0A / !( ANY ) ) )
+
+  # ---- note / noun line bodies and code state ----
+  note_line_token = ( 1*( !( %x0A ) ANY ) [ %x0A ] ) as note_line_token
+  noun_line_token = ( 1*( !( %x0A ) ANY ) [ %x0A ] ) as noun_line_token
+  block_newline_error_token = ( %x0A ) as block_newline_error_token
+  note_nonend_item = ( !( delim_probe ) ( note_line_token / block_newline_error_token ) )
+  note_region = *( note_nonend_item ) [ delimiter_rule ]
+  noun_nonend_item = ( !( delim_probe ) ( noun_line_token / block_newline_error_token ) )
+  noun_region = *( noun_nonend_item ) [ delimiter_rule ]
+
+  colon_lead_token = ( 1*( ws_h ) ) as colon_lead_token
+  colon_mark_token = ( ":" ) as colon_mark_token
+  colon_trail_token = ( 1*( ws_h_cr ) ) as colon_trail_token
+  code_colon_rule = ( bol_guard [ colon_lead_token ] colon_mark_token [ colon_trail_token ] &( %x0A / !( ANY ) ) )
+  code_item = ( !( delim_probe ) ( code_colon_rule / expr_item ) )
+  code_region = *( code_item ) [ delimiter_rule ]
+
+  # ---- def_next / expl_def continuations ----
+  def_next_newline_token = ( %x0A ) as def_next_newline_token
+  dn_expl_code_zero_end = ( header_code_kind_token header_ws_token header_nonexpl_op_token [ header_trail_token ] expl_zero_token def_next_region_wrap code_region_wrap )
+  dn_expl_noun_zero_end = ( header_noun_kind_token header_ws_token header_nonexpl_op_token [ header_trail_token ] expl_zero_token def_next_region_wrap noun_region_wrap )
+  dn_expl_code_quote_cont = ( header_code_kind_token header_ws_token header_nonexpl_op_token [ header_trail_token ] expl_quote_punct_token q_expr_region_wrap )
+  dn_expl_noun_quote_cont = ( header_noun_kind_token header_ws_token header_nonexpl_op_token [ header_trail_token ] expl_quote_string_token str_region_wrap )
+  dn_expl_code_pop_cont = ( header_code_kind_token header_ws_token header_nonexpl_op_token [ header_trail_token ] )
+  dn_expl_noun_pop_cont = ( header_noun_kind_token header_ws_token header_nonexpl_op_token [ header_trail_token ] )
+  def_next_tail = ( def_next_seq ) as def_next_tail
+  def_next_seq = ( def_next_newline_token / dn_define_code_end / dn_define_noun_end / dn_expl_code_zero_end / dn_expl_noun_zero_end / ( dn_expl_code_quote_cont def_next_tail ) / ( dn_expl_noun_quote_cont def_next_tail ) / ( dn_expl_code_pop_cont def_next_tail ) / ( dn_expl_noun_pop_cont def_next_tail ) / ( note_rule def_next_tail ) / ( root_arg_letter_token def_next_tail ) / ( expr_item def_next_tail ) / !( ANY ) )
+  dn_define_code_end = header_define_code_rule
+  dn_define_noun_end = header_define_noun_rule
+  def_next_region = def_next_seq
+  expl_zero_token = ( "0" !( boundary_char ) !( "." / ":" ) ) as expl_zero_token
+  expl_quote_punct_token = ( "'" ) as expl_quote_punct_token
+  expl_quote_string_token = ( "'" ) as expl_quote_string_token
+  expl_def_code_cont = [ ( expl_zero_token def_next_region_wrap code_region_wrap ) / ( expl_quote_punct_token q_expr_region_wrap ) ]
+  expl_def_noun_cont = [ ( expl_zero_token def_next_region_wrap noun_region_wrap ) / ( expl_quote_string_token str_region_wrap ) ]
+
+  # ---- definition headers ----
+  header_noun_kind_token = ( "noun" / "0" ) as header_noun_kind_token
+  header_code_kind_token = ( "adverb" / "conjunction" / "dyad" / "monad" / "verb" / "13" / "1" / "2" / "3" / "4" ) as header_code_kind_token
+  header_ws_token = ( 1*( ws_h ) ) as header_ws_token
+  header_define_op_token = ( "define" !( boundary_char ) !( "." / ":" ) ) as header_define_op_token
+  header_nonexpl_op_token = ( ( "def" !( boundary_char ) !( "." / ":" ) ) / ( ":" !( "." / ":" ) ) ) as header_nonexpl_op_token
+  header_trail_token = ( 1*( ws_h ) ) as header_trail_token
+  header_expl_code_rule = ( header_code_kind_token header_ws_token header_nonexpl_op_token [ header_trail_token ] expl_def_code_cont )
+  header_expl_noun_rule = ( header_noun_kind_token header_ws_token header_nonexpl_op_token [ header_trail_token ] expl_def_noun_cont )
+  header_define_code_rule = ( header_code_kind_token header_ws_token header_define_op_token [ header_trail_token ] def_next_region_wrap code_region_wrap )
+  header_define_noun_rule = ( header_noun_kind_token header_ws_token header_define_op_token [ header_trail_token ] def_next_region_wrap noun_region_wrap )
+
+  # ---- Note rule (sets the note-next flag) ----
+  note_lead_token = ( 1*( ws_h ) ) as note_lead_token
+  note_kw_token = ( "Note" !( boundary_char ) !( "." / ":" ) ) as note_kw_token
+  note_trail_run_token = ( 1*( ws_h_cr ) ) as note_trail_run_token
+  note_trail_bt_run_token = ( 1*( ws_h_cr &( ws_h_cr ) ) ) as note_trail_bt_run_token
+  note_trail_c1 = ( &( !( ws_h_cr ) !( "=" ( "." / ":" ) ) &( !( %x0A ) ANY ) ) )
+  note_trail_c2 = ( &( ws_h_cr *( ws_h_cr ) !( "=" ( "." / ":" ) ) &( !( %x0A ) ANY ) ) )
+  note_trail_c3 = ( &( ws_h_cr *( ws_h_cr ) ( "=" ( "." / ":" ) / &( %x0A ) / !( ANY ) ) ) )
+  note_trail_step = ( note_trail_c1 / ( note_trail_c2 note_trail_run_token ) / ( note_trail_c3 [ note_trail_bt_run_token ] ) )
+  note_rule = ( bol_guard [ note_lead_token ] note_kw_token note_trail_step set nf = "Y" )
+  root_arg_letter_token = ( ( "m" / "n" / "u" / "v" / "x" / "y" ) !( boundary_char ) !( "." / ":" ) ) as root_arg_letter_token
+  root_newline_token = ( %x0A ) as root_newline_token
+  root_newline_push_rule = ( root_newline_token set nf = "N" note_region_wrap )
+
+  # ---- number / colon tokens (Rouge :expr rules 3 and 4) ----
+  num_colon_error_token = ( ( digit / ( "_" [ digit ] ) ) ":" 1*( "." / ":" ) ) as num_colon_error_token
+  num_colon_verb_token = ( ( digit / ( "_" [ digit ] ) ) ":" ) as num_colon_verb_token
+  num_error_token = ( ( digit / "_" ) *( ascii_word / "." ) ":" *( "." / ":" ) ) as num_error_token
+  number_token = ( ( digit / "_" ) *( ascii_word / "." ) ) as number_token
+
+  # ---- control-word / identifier rules (Rouge :expr rule 7) ----
+  ctrl_under_for_kw_token = ( "for_" ) as ctrl_under_for_kw_token
+  ctrl_under_for_id_token = ( 1*( ascii_word ) ) as ctrl_under_for_id_token
+  ctrl_under_for_dot_token = ( "." ) as ctrl_under_for_dot_token
+  ctrl_under_for_rule = ( ctrl_under_for_kw_token ctrl_under_for_id_token ctrl_under_for_dot_token !( "." / ":" ) )
+  ctrl_under_goto_kw_token = ( "goto_" ) as ctrl_under_goto_kw_token
+  ctrl_under_goto_id_token = ( 1*( ascii_word ) ) as ctrl_under_goto_id_token
+  ctrl_under_goto_dot_token = ( "." ) as ctrl_under_goto_dot_token
+  ctrl_under_goto_rule = ( ctrl_under_goto_kw_token ctrl_under_goto_id_token ctrl_under_goto_dot_token !( "." / ":" ) )
+  ctrl_under_label_kw_token = ( "label_" ) as ctrl_under_label_kw_token
+  ctrl_under_label_id_token = ( 1*( ascii_word ) ) as ctrl_under_label_id_token
+  ctrl_under_label_dot_token = ( "." ) as ctrl_under_label_dot_token
+  ctrl_under_label_rule = ( ctrl_under_label_kw_token ctrl_under_label_id_token ctrl_under_label_dot_token !( "." / ":" ) )
+  ctrl_plain_0_kw_token = ( "assert" ) as ctrl_plain_0_kw_token
+  ctrl_plain_0_dot_token = ( "." ) as ctrl_plain_0_dot_token
+  ctrl_plain_0_rule = ( ctrl_plain_0_kw_token ctrl_plain_0_dot_token !( "." / ":" ) )
+  ctrl_plain_1_kw_token = ( "break" ) as ctrl_plain_1_kw_token
+  ctrl_plain_1_dot_token = ( "." ) as ctrl_plain_1_dot_token
+  ctrl_plain_1_rule = ( ctrl_plain_1_kw_token ctrl_plain_1_dot_token !( "." / ":" ) )
+  ctrl_plain_2_kw_token = ( "case" ) as ctrl_plain_2_kw_token
+  ctrl_plain_2_dot_token = ( "." ) as ctrl_plain_2_dot_token
+  ctrl_plain_2_rule = ( ctrl_plain_2_kw_token ctrl_plain_2_dot_token !( "." / ":" ) )
+  ctrl_plain_3_kw_token = ( "catch" ) as ctrl_plain_3_kw_token
+  ctrl_plain_3_dot_token = ( "." ) as ctrl_plain_3_dot_token
+  ctrl_plain_3_rule = ( ctrl_plain_3_kw_token ctrl_plain_3_dot_token !( "." / ":" ) )
+  ctrl_plain_4_kw_token = ( "catchd" ) as ctrl_plain_4_kw_token
+  ctrl_plain_4_dot_token = ( "." ) as ctrl_plain_4_dot_token
+  ctrl_plain_4_rule = ( ctrl_plain_4_kw_token ctrl_plain_4_dot_token !( "." / ":" ) )
+  ctrl_plain_5_kw_token = ( "catcht" ) as ctrl_plain_5_kw_token
+  ctrl_plain_5_dot_token = ( "." ) as ctrl_plain_5_dot_token
+  ctrl_plain_5_rule = ( ctrl_plain_5_kw_token ctrl_plain_5_dot_token !( "." / ":" ) )
+  ctrl_plain_6_kw_token = ( "continue" ) as ctrl_plain_6_kw_token
+  ctrl_plain_6_dot_token = ( "." ) as ctrl_plain_6_dot_token
+  ctrl_plain_6_rule = ( ctrl_plain_6_kw_token ctrl_plain_6_dot_token !( "." / ":" ) )
+  ctrl_plain_7_kw_token = ( "do" ) as ctrl_plain_7_kw_token
+  ctrl_plain_7_dot_token = ( "." ) as ctrl_plain_7_dot_token
+  ctrl_plain_7_rule = ( ctrl_plain_7_kw_token ctrl_plain_7_dot_token !( "." / ":" ) )
+  ctrl_plain_8_kw_token = ( "else" ) as ctrl_plain_8_kw_token
+  ctrl_plain_8_dot_token = ( "." ) as ctrl_plain_8_dot_token
+  ctrl_plain_8_rule = ( ctrl_plain_8_kw_token ctrl_plain_8_dot_token !( "." / ":" ) )
+  ctrl_plain_9_kw_token = ( "elseif" ) as ctrl_plain_9_kw_token
+  ctrl_plain_9_dot_token = ( "." ) as ctrl_plain_9_dot_token
+  ctrl_plain_9_rule = ( ctrl_plain_9_kw_token ctrl_plain_9_dot_token !( "." / ":" ) )
+  ctrl_plain_10_kw_token = ( "end" ) as ctrl_plain_10_kw_token
+  ctrl_plain_10_dot_token = ( "." ) as ctrl_plain_10_dot_token
+  ctrl_plain_10_rule = ( ctrl_plain_10_kw_token ctrl_plain_10_dot_token !( "." / ":" ) )
+  ctrl_plain_11_kw_token = ( "fcase" ) as ctrl_plain_11_kw_token
+  ctrl_plain_11_dot_token = ( "." ) as ctrl_plain_11_dot_token
+  ctrl_plain_11_rule = ( ctrl_plain_11_kw_token ctrl_plain_11_dot_token !( "." / ":" ) )
+  ctrl_plain_12_kw_token = ( "for" ) as ctrl_plain_12_kw_token
+  ctrl_plain_12_dot_token = ( "." ) as ctrl_plain_12_dot_token
+  ctrl_plain_12_rule = ( ctrl_plain_12_kw_token ctrl_plain_12_dot_token !( "." / ":" ) )
+  ctrl_plain_13_kw_token = ( "if" ) as ctrl_plain_13_kw_token
+  ctrl_plain_13_dot_token = ( "." ) as ctrl_plain_13_dot_token
+  ctrl_plain_13_rule = ( ctrl_plain_13_kw_token ctrl_plain_13_dot_token !( "." / ":" ) )
+  ctrl_plain_14_kw_token = ( "return" ) as ctrl_plain_14_kw_token
+  ctrl_plain_14_dot_token = ( "." ) as ctrl_plain_14_dot_token
+  ctrl_plain_14_rule = ( ctrl_plain_14_kw_token ctrl_plain_14_dot_token !( "." / ":" ) )
+  ctrl_plain_15_kw_token = ( "select" ) as ctrl_plain_15_kw_token
+  ctrl_plain_15_dot_token = ( "." ) as ctrl_plain_15_dot_token
+  ctrl_plain_15_rule = ( ctrl_plain_15_kw_token ctrl_plain_15_dot_token !( "." / ":" ) )
+  ctrl_plain_16_kw_token = ( "throw" ) as ctrl_plain_16_kw_token
+  ctrl_plain_16_dot_token = ( "." ) as ctrl_plain_16_dot_token
+  ctrl_plain_16_rule = ( ctrl_plain_16_kw_token ctrl_plain_16_dot_token !( "." / ":" ) )
+  ctrl_plain_17_kw_token = ( "try" ) as ctrl_plain_17_kw_token
+  ctrl_plain_17_dot_token = ( "." ) as ctrl_plain_17_dot_token
+  ctrl_plain_17_rule = ( ctrl_plain_17_kw_token ctrl_plain_17_dot_token !( "." / ":" ) )
+  ctrl_plain_18_kw_token = ( "while" ) as ctrl_plain_18_kw_token
+  ctrl_plain_18_dot_token = ( "." ) as ctrl_plain_18_dot_token
+  ctrl_plain_18_rule = ( ctrl_plain_18_kw_token ctrl_plain_18_dot_token !( "." / ":" ) )
+  ctrl_plain_19_kw_token = ( "whilst" ) as ctrl_plain_19_kw_token
+  ctrl_plain_19_dot_token = ( "." ) as ctrl_plain_19_dot_token
+  ctrl_plain_19_rule = ( ctrl_plain_19_kw_token ctrl_plain_19_dot_token !( "." / ":" ) )
+  ident_name_branch_token = ( ascii_alpha *( ascii_word ) !( "." / ":" ) ) as ident_name_branch_token
+  ident_error_token = ( ascii_alpha *( ascii_word ) ( "." / ":" ) *( "." / ":" ) ) as ident_error_token
+
+  # ---- primitive characters (interaction of rule 2 with the table) ----
+  prim_punct_char = ( "!" / "\"" / "#" / "$" / "%" / "&" / "(" / ")" / "*" / "+" / "," / "-" / "." / "/" / ":" / ";" / "<" / "=" / ">" / "?" / "@" / "[" / "\\" / "]" / "^" / "`" / "{" / "|" / "}" / "~" )
+  prim_keyword_constant = ( "a" !( boundary_char ) "." !( "." / ":" ) / "a" !( boundary_char ) ":" !( "." / ":" ) ) as prim_keyword_constant
+  prim_function_token = ( "!" !( "." / ":" ) / "\"" "." !( "." / ":" ) / "\"" ":" !( "." / ":" ) / "#" !( "." / ":" ) / "#" "." !( "." / ":" ) / "#" ":" !( "." / ":" ) / "$" !( "." / ":" ) / "$" "." !( "." / ":" ) / "$" ":" !( "." / ":" ) / "%" !( "." / ":" ) / "%" "." !( "." / ":" ) / "%" ":" !( "." / ":" ) / "*" !( "." / ":" ) / "*" "." !( "." / ":" ) / "*" ":" !( "." / ":" ) / "+" !( "." / ":" ) / "+" "." !( "." / ":" ) / "+" ":" !( "." / ":" ) / "," !( "." / ":" ) / "," "." !( "." / ":" ) / "," ":" !( "." / ":" ) / "-" !( "." / ":" ) / "-" "." !( "." / ":" ) / "-" ":" !( "." / ":" ) / "/" ":" !( "." / ":" ) / ";" !( "." / ":" ) / ";" ":" !( "." / ":" ) / "<" !( "." / ":" ) / "<" "." !( "." / ":" ) / "<" ":" !( "." / ":" ) / "=" !( "." / ":" ) / ">" !( "." / ":" ) / ">" "." !( "." / ":" ) / ">" ":" !( "." / ":" ) / "?" !( "." / ":" ) / "?" "." !( "." / ":" ) / "[" !( "." / ":" ) / "[" ":" !( "." / ":" ) / "\\" ":" !( "." / ":" ) / "]" !( "." / ":" ) / "^" !( "." / ":" ) / "^" "." !( "." / ":" ) / "{" !( "." / ":" ) / "{" "." !( "." / ":" ) / "{" ":" !( "." / ":" ) / "{" "::" !( "." / ":" ) / "|" !( "." / ":" ) / "|" "." !( "." / ":" ) / "|" ":" !( "." / ":" ) / "}" "." !( "." / ":" ) / "}" ":" !( "." / ":" ) / "~" "." !( "." / ":" ) / "~" ":" !( "." / ":" ) / "A" !( boundary_char ) "." !( "." / ":" ) / "C" !( boundary_char ) "." !( "." / ":" ) / "E" !( boundary_char ) "." !( "." / ":" ) / "I" !( boundary_char ) "." !( "." / ":" ) / "L" !( boundary_char ) "." !( "." / ":" ) / "Z" !( boundary_char ) ":" !( "." / ":" ) / "e" !( boundary_char ) "." !( "." / ":" ) / "i" !( boundary_char ) "." !( "." / ":" ) / "i" !( boundary_char ) ":" !( "." / ":" ) / "j" !( boundary_char ) "." !( "." / ":" ) / "o" !( boundary_char ) "." !( "." / ":" ) / "p" !( boundary_char ) "." !( "." / ":" ) / "p" !( boundary_char ) ":" !( "." / ":" ) / "p" !( boundary_char ) ".." !( "." / ":" ) / "q" !( boundary_char ) ":" !( "." / ":" ) / "r" !( boundary_char ) "." !( "." / ":" ) / "s" !( boundary_char ) ":" !( "." / ":" ) / "u" !( boundary_char ) "." !( "." / ":" ) / "u" !( boundary_char ) ":" !( "." / ":" ) / "v" !( boundary_char ) "." !( "." / ":" ) / "x" !( boundary_char ) ":" !( "." / ":" ) ) as prim_function_token
+  prim_operator_token = ( "!" "." !( "." / ":" ) / "!" ":" !( "." / ":" ) / "\"" !( "." / ":" ) / "&" !( "." / ":" ) / "&" "." !( "." / ":" ) / "&" ":" !( "." / ":" ) / "&" ".:" !( "." / ":" ) / "." !( "." / ":" ) / "." "." !( "." / ":" ) / "." ":" !( "." / ":" ) / "/" !( "." / ":" ) / "/" "." !( "." / ":" ) / ":" !( "." / ":" ) / ":" "." !( "." / ":" ) / ":" ":" !( "." / ":" ) / ";" "." !( "." / ":" ) / "@" !( "." / ":" ) / "@" "." !( "." / ":" ) / "@" ":" !( "." / ":" ) / "\\" !( "." / ":" ) / "\\" "." !( "." / ":" ) / "^" ":" !( "." / ":" ) / "`" !( "." / ":" ) / "`" ":" !( "." / ":" ) / "}" !( "." / ":" ) / "}" "::" !( "." / ":" ) / "~" !( "." / ":" ) / "D" !( boundary_char ) "." !( "." / ":" ) / "D" !( boundary_char ) ":" !( "." / ":" ) / "F" !( boundary_char ) "." !( "." / ":" ) / "F" !( boundary_char ) ":" !( "." / ":" ) / "F" !( boundary_char ) ".." !( "." / ":" ) / "F" !( boundary_char ) ".:" !( "." / ":" ) / "F" !( boundary_char ) ":." !( "." / ":" ) / "F" !( boundary_char ) "::" !( "." / ":" ) / "H" !( boundary_char ) "." !( "." / ":" ) / "L" !( boundary_char ) ":" !( "." / ":" ) / "M" !( boundary_char ) "." !( "." / ":" ) / "S" !( boundary_char ) ":" !( "." / ":" ) / "T" !( boundary_char ) "." !( "." / ":" ) / "b" !( boundary_char ) "." !( "." / ":" ) / "d" !( boundary_char ) "." !( "." / ":" ) / "f" !( boundary_char ) "." !( "." / ":" ) / "t" !( boundary_char ) "." !( "." / ":" ) / "t" !( boundary_char ) ":" !( "." / ":" ) ) as prim_operator_token
+  prim_punctuation_token = ( "(" !( "." / ":" ) / ")" !( "." / ":" ) / "=" "." !( "." / ":" ) / "=" ":" !( "." / ":" ) ) as prim_punctuation_token
+  prim_name_token = ( "A" !( boundary_char ) !( "." / ":" ) / "B" !( boundary_char ) !( "." / ":" ) / "C" !( boundary_char ) !( "." / ":" ) / "D" !( boundary_char ) !( "." / ":" ) / "E" !( boundary_char ) !( "." / ":" ) / "F" !( boundary_char ) !( "." / ":" ) / "G" !( boundary_char ) !( "." / ":" ) / "H" !( boundary_char ) !( "." / ":" ) / "I" !( boundary_char ) !( "." / ":" ) / "J" !( boundary_char ) !( "." / ":" ) / "K" !( boundary_char ) !( "." / ":" ) / "L" !( boundary_char ) !( "." / ":" ) / "M" !( boundary_char ) !( "." / ":" ) / "N" !( boundary_char ) !( "." / ":" ) / "O" !( boundary_char ) !( "." / ":" ) / "P" !( boundary_char ) !( "." / ":" ) / "Q" !( boundary_char ) !( "." / ":" ) / "R" !( boundary_char ) !( "." / ":" ) / "S" !( boundary_char ) !( "." / ":" ) / "T" !( boundary_char ) !( "." / ":" ) / "U" !( boundary_char ) !( "." / ":" ) / "V" !( boundary_char ) !( "." / ":" ) / "W" !( boundary_char ) !( "." / ":" ) / "X" !( boundary_char ) !( "." / ":" ) / "Y" !( boundary_char ) !( "." / ":" ) / "Z" !( boundary_char ) !( "." / ":" ) / "a" !( boundary_char ) !( "." / ":" ) / "b" !( boundary_char ) !( "." / ":" ) / "c" !( boundary_char ) !( "." / ":" ) / "d" !( boundary_char ) !( "." / ":" ) / "e" !( boundary_char ) !( "." / ":" ) / "f" !( boundary_char ) !( "." / ":" ) / "g" !( boundary_char ) !( "." / ":" ) / "h" !( boundary_char ) !( "." / ":" ) / "i" !( boundary_char ) !( "." / ":" ) / "j" !( boundary_char ) !( "." / ":" ) / "k" !( boundary_char ) !( "." / ":" ) / "l" !( boundary_char ) !( "." / ":" ) / "o" !( boundary_char ) !( "." / ":" ) / "p" !( boundary_char ) !( "." / ":" ) / "q" !( boundary_char ) !( "." / ":" ) / "r" !( boundary_char ) !( "." / ":" ) / "s" !( boundary_char ) !( "." / ":" ) / "t" !( boundary_char ) !( "." / ":" ) / "w" !( boundary_char ) !( "." / ":" ) / "z" !( boundary_char ) !( "." / ":" ) ) as prim_name_token
+  prim_param_token = ( "m" !( boundary_char ) !( "." / ":" ) / "n" !( boundary_char ) !( "." / ":" ) / "u" !( boundary_char ) !( "." / ":" ) / "v" !( boundary_char ) !( "." / ":" ) / "x" !( boundary_char ) !( "." / ":" ) / "y" !( boundary_char ) !( "." / ":" ) ) as prim_param_token
+  prim_invalid_token = ( "!" ".." !( "." / ":" ) / "!" ".:" !( "." / ":" ) / "!" ":." !( "." / ":" ) / "!" "::" !( "." / ":" ) / "\"" ".." !( "." / ":" ) / "\"" ".:" !( "." / ":" ) / "\"" ":." !( "." / ":" ) / "\"" "::" !( "." / ":" ) / "#" ".." !( "." / ":" ) / "#" ".:" !( "." / ":" ) / "#" ":." !( "." / ":" ) / "#" "::" !( "." / ":" ) / "$" ".." !( "." / ":" ) / "$" ".:" !( "." / ":" ) / "$" ":." !( "." / ":" ) / "$" "::" !( "." / ":" ) / "%" ".." !( "." / ":" ) / "%" ".:" !( "." / ":" ) / "%" ":." !( "." / ":" ) / "%" "::" !( "." / ":" ) / "&" ".." !( "." / ":" ) / "&" ":." !( "." / ":" ) / "&" "::" !( "." / ":" ) / "(" "." !( "." / ":" ) / "(" ":" !( "." / ":" ) / "(" ".." !( "." / ":" ) / "(" ".:" !( "." / ":" ) / "(" ":." !( "." / ":" ) / "(" "::" !( "." / ":" ) / ")" "." !( "." / ":" ) / ")" ":" !( "." / ":" ) / ")" ".." !( "." / ":" ) / ")" ".:" !( "." / ":" ) / ")" ":." !( "." / ":" ) / ")" "::" !( "." / ":" ) / "*" ".." !( "." / ":" ) / "*" ".:" !( "." / ":" ) / "*" ":." !( "." / ":" ) / "*" "::" !( "." / ":" ) / "+" ".." !( "." / ":" ) / "+" ".:" !( "." / ":" ) / "+" ":." !( "." / ":" ) / "+" "::" !( "." / ":" ) / "," ".." !( "." / ":" ) / "," ".:" !( "." / ":" ) / "," ":." !( "." / ":" ) / "," "::" !( "." / ":" ) / "-" ".." !( "." / ":" ) / "-" ".:" !( "." / ":" ) / "-" ":." !( "." / ":" ) / "-" "::" !( "." / ":" ) / "." ".." !( "." / ":" ) / "." ".:" !( "." / ":" ) / "." ":." !( "." / ":" ) / "." "::" !( "." / ":" ) / "/" ".." !( "." / ":" ) / "/" ".:" !( "." / ":" ) / "/" ":." !( "." / ":" ) / "/" "::" !( "." / ":" ) / ":" ".." !( "." / ":" ) / ":" ".:" !( "." / ":" ) / ":" ":." !( "." / ":" ) / ":" "::" !( "." / ":" ) / ";" ".." !( "." / ":" ) / ";" ".:" !( "." / ":" ) / ";" ":." !( "." / ":" ) / ";" "::" !( "." / ":" ) / "<" ".." !( "." / ":" ) / "<" ".:" !( "." / ":" ) / "<" ":." !( "." / ":" ) / "<" "::" !( "." / ":" ) / "=" ".." !( "." / ":" ) / "=" ".:" !( "." / ":" ) / "=" ":." !( "." / ":" ) / "=" "::" !( "." / ":" ) / ">" ".." !( "." / ":" ) / ">" ".:" !( "." / ":" ) / ">" ":." !( "." / ":" ) / ">" "::" !( "." / ":" ) / "?" ":" !( "." / ":" ) / "?" ".." !( "." / ":" ) / "?" ".:" !( "." / ":" ) / "?" ":." !( "." / ":" ) / "?" "::" !( "." / ":" ) / "@" ".." !( "." / ":" ) / "@" ".:" !( "." / ":" ) / "@" ":." !( "." / ":" ) / "@" "::" !( "." / ":" ) / "[" "." !( "." / ":" ) / "[" ".." !( "." / ":" ) / "[" ".:" !( "." / ":" ) / "[" ":." !( "." / ":" ) / "[" "::" !( "." / ":" ) / "\\" ".." !( "." / ":" ) / "\\" ".:" !( "." / ":" ) / "\\" ":." !( "." / ":" ) / "\\" "::" !( "." / ":" ) / "]" "." !( "." / ":" ) / "]" ":" !( "." / ":" ) / "]" ".." !( "." / ":" ) / "]" ".:" !( "." / ":" ) / "]" ":." !( "." / ":" ) / "]" "::" !( "." / ":" ) / "^" ".." !( "." / ":" ) / "^" ".:" !( "." / ":" ) / "^" ":." !( "." / ":" ) / "^" "::" !( "." / ":" ) / "`" "." !( "." / ":" ) / "`" ".." !( "." / ":" ) / "`" ".:" !( "." / ":" ) / "`" ":." !( "." / ":" ) / "`" "::" !( "." / ":" ) / "{" ".." !( "." / ":" ) / "{" ".:" !( "." / ":" ) / "{" ":." !( "." / ":" ) / "|" ".." !( "." / ":" ) / "|" ".:" !( "." / ":" ) / "|" ":." !( "." / ":" ) / "|" "::" !( "." / ":" ) / "}" ".." !( "." / ":" ) / "}" ".:" !( "." / ":" ) / "}" ":." !( "." / ":" ) / "~" ".." !( "." / ":" ) / "~" ".:" !( "." / ":" ) / "~" ":." !( "." / ":" ) / "~" "::" !( "." / ":" ) / "A" !( boundary_char ) ":" !( "." / ":" ) / "A" !( boundary_char ) ".." !( "." / ":" ) / "A" !( boundary_char ) ".:" !( "." / ":" ) / "A" !( boundary_char ) ":." !( "." / ":" ) / "A" !( boundary_char ) "::" !( "." / ":" ) / "B" !( boundary_char ) "." !( "." / ":" ) / "B" !( boundary_char ) ":" !( "." / ":" ) / "B" !( boundary_char ) ".." !( "." / ":" ) / "B" !( boundary_char ) ".:" !( "." / ":" ) / "B" !( boundary_char ) ":." !( "." / ":" ) / "B" !( boundary_char ) "::" !( "." / ":" ) / "C" !( boundary_char ) ":" !( "." / ":" ) / "C" !( boundary_char ) ".." !( "." / ":" ) / "C" !( boundary_char ) ".:" !( "." / ":" ) / "C" !( boundary_char ) ":." !( "." / ":" ) / "C" !( boundary_char ) "::" !( "." / ":" ) / "D" !( boundary_char ) ".." !( "." / ":" ) / "D" !( boundary_char ) ".:" !( "." / ":" ) / "D" !( boundary_char ) ":." !( "." / ":" ) / "D" !( boundary_char ) "::" !( "." / ":" ) / "E" !( boundary_char ) ":" !( "." / ":" ) / "E" !( boundary_char ) ".." !( "." / ":" ) / "E" !( boundary_char ) ".:" !( "." / ":" ) / "E" !( boundary_char ) ":." !( "." / ":" ) / "E" !( boundary_char ) "::" !( "." / ":" ) / "G" !( boundary_char ) "." !( "." / ":" ) / "G" !( boundary_char ) ":" !( "." / ":" ) / "G" !( boundary_char ) ".." !( "." / ":" ) / "G" !( boundary_char ) ".:" !( "." / ":" ) / "G" !( boundary_char ) ":." !( "." / ":" ) / "G" !( boundary_char ) "::" !( "." / ":" ) / "H" !( boundary_char ) ":" !( "." / ":" ) / "H" !( boundary_char ) ".." !( "." / ":" ) / "H" !( boundary_char ) ".:" !( "." / ":" ) / "H" !( boundary_char ) ":." !( "." / ":" ) / "H" !( boundary_char ) "::" !( "." / ":" ) / "I" !( boundary_char ) ":" !( "." / ":" ) / "I" !( boundary_char ) ".." !( "." / ":" ) / "I" !( boundary_char ) ".:" !( "." / ":" ) / "I" !( boundary_char ) ":." !( "." / ":" ) / "I" !( boundary_char ) "::" !( "." / ":" ) / "J" !( boundary_char ) "." !( "." / ":" ) / "J" !( boundary_char ) ":" !( "." / ":" ) / "J" !( boundary_char ) ".." !( "." / ":" ) / "J" !( boundary_char ) ".:" !( "." / ":" ) / "J" !( boundary_char ) ":." !( "." / ":" ) / "J" !( boundary_char ) "::" !( "." / ":" ) / "K" !( boundary_char ) "." !( "." / ":" ) / "K" !( boundary_char ) ":" !( "." / ":" ) / "K" !( boundary_char ) ".." !( "." / ":" ) / "K" !( boundary_char ) ".:" !( "." / ":" ) / "K" !( boundary_char ) ":." !( "." / ":" ) / "K" !( boundary_char ) "::" !( "." / ":" ) / "L" !( boundary_char ) ".." !( "." / ":" ) / "L" !( boundary_char ) ".:" !( "." / ":" ) / "L" !( boundary_char ) ":." !( "." / ":" ) / "L" !( boundary_char ) "::" !( "." / ":" ) / "M" !( boundary_char ) ":" !( "." / ":" ) / "M" !( boundary_char ) ".." !( "." / ":" ) / "M" !( boundary_char ) ".:" !( "." / ":" ) / "M" !( boundary_char ) ":." !( "." / ":" ) / "M" !( boundary_char ) "::" !( "." / ":" ) / "N" !( boundary_char ) "." !( "." / ":" ) / "N" !( boundary_char ) ":" !( "." / ":" ) / "N" !( boundary_char ) ".." !( "." / ":" ) / "N" !( boundary_char ) ".:" !( "." / ":" ) / "N" !( boundary_char ) ":." !( "." / ":" ) / "N" !( boundary_char ) "::" !( "." / ":" ) / "O" !( boundary_char ) "." !( "." / ":" ) / "O" !( boundary_char ) ":" !( "." / ":" ) / "O" !( boundary_char ) ".." !( "." / ":" ) / "O" !( boundary_char ) ".:" !( "." / ":" ) / "O" !( boundary_char ) ":." !( "." / ":" ) / "O" !( boundary_char ) "::" !( "." / ":" ) / "P" !( boundary_char ) "." !( "." / ":" ) / "P" !( boundary_char ) ":" !( "." / ":" ) / "P" !( boundary_char ) ".." !( "." / ":" ) / "P" !( boundary_char ) ".:" !( "." / ":" ) / "P" !( boundary_char ) ":." !( "." / ":" ) / "P" !( boundary_char ) "::" !( "." / ":" ) / "Q" !( boundary_char ) "." !( "." / ":" ) / "Q" !( boundary_char ) ":" !( "." / ":" ) / "Q" !( boundary_char ) ".." !( "." / ":" ) / "Q" !( boundary_char ) ".:" !( "." / ":" ) / "Q" !( boundary_char ) ":." !( "." / ":" ) / "Q" !( boundary_char ) "::" !( "." / ":" ) / "R" !( boundary_char ) "." !( "." / ":" ) / "R" !( boundary_char ) ":" !( "." / ":" ) / "R" !( boundary_char ) ".." !( "." / ":" ) / "R" !( boundary_char ) ".:" !( "." / ":" ) / "R" !( boundary_char ) ":." !( "." / ":" ) / "R" !( boundary_char ) "::" !( "." / ":" ) / "S" !( boundary_char ) "." !( "." / ":" ) / "S" !( boundary_char ) ".." !( "." / ":" ) / "S" !( boundary_char ) ".:" !( "." / ":" ) / "S" !( boundary_char ) ":." !( "." / ":" ) / "S" !( boundary_char ) "::" !( "." / ":" ) / "T" !( boundary_char ) ":" !( "." / ":" ) / "T" !( boundary_char ) ".." !( "." / ":" ) / "T" !( boundary_char ) ".:" !( "." / ":" ) / "T" !( boundary_char ) ":." !( "." / ":" ) / "T" !( boundary_char ) "::" !( "." / ":" ) / "U" !( boundary_char ) "." !( "." / ":" ) / "U" !( boundary_char ) ":" !( "." / ":" ) / "U" !( boundary_char ) ".." !( "." / ":" ) / "U" !( boundary_char ) ".:" !( "." / ":" ) / "U" !( boundary_char ) ":." !( "." / ":" ) / "U" !( boundary_char ) "::" !( "." / ":" ) / "V" !( boundary_char ) "." !( "." / ":" ) / "V" !( boundary_char ) ":" !( "." / ":" ) / "V" !( boundary_char ) ".." !( "." / ":" ) / "V" !( boundary_char ) ".:" !( "." / ":" ) / "V" !( boundary_char ) ":." !( "." / ":" ) / "V" !( boundary_char ) "::" !( "." / ":" ) / "W" !( boundary_char ) "." !( "." / ":" ) / "W" !( boundary_char ) ":" !( "." / ":" ) / "W" !( boundary_char ) ".." !( "." / ":" ) / "W" !( boundary_char ) ".:" !( "." / ":" ) / "W" !( boundary_char ) ":." !( "." / ":" ) / "W" !( boundary_char ) "::" !( "." / ":" ) / "X" !( boundary_char ) "." !( "." / ":" ) / "X" !( boundary_char ) ":" !( "." / ":" ) / "X" !( boundary_char ) ".." !( "." / ":" ) / "X" !( boundary_char ) ".:" !( "." / ":" ) / "X" !( boundary_char ) ":." !( "." / ":" ) / "X" !( boundary_char ) "::" !( "." / ":" ) / "Y" !( boundary_char ) "." !( "." / ":" ) / "Y" !( boundary_char ) ":" !( "." / ":" ) / "Y" !( boundary_char ) ".." !( "." / ":" ) / "Y" !( boundary_char ) ".:" !( "." / ":" ) / "Y" !( boundary_char ) ":." !( "." / ":" ) / "Y" !( boundary_char ) "::" !( "." / ":" ) / "Z" !( boundary_char ) "." !( "." / ":" ) / "Z" !( boundary_char ) ".." !( "." / ":" ) / "Z" !( boundary_char ) ".:" !( "." / ":" ) / "Z" !( boundary_char ) ":." !( "." / ":" ) / "Z" !( boundary_char ) "::" !( "." / ":" ) / "a" !( boundary_char ) ".." !( "." / ":" ) / "a" !( boundary_char ) ".:" !( "." / ":" ) / "a" !( boundary_char ) ":." !( "." / ":" ) / "a" !( boundary_char ) "::" !( "." / ":" ) / "b" !( boundary_char ) ":" !( "." / ":" ) / "b" !( boundary_char ) ".." !( "." / ":" ) / "b" !( boundary_char ) ".:" !( "." / ":" ) / "b" !( boundary_char ) ":." !( "." / ":" ) / "b" !( boundary_char ) "::" !( "." / ":" ) / "c" !( boundary_char ) "." !( "." / ":" ) / "c" !( boundary_char ) ":" !( "." / ":" ) / "c" !( boundary_char ) ".." !( "." / ":" ) / "c" !( boundary_char ) ".:" !( "." / ":" ) / "c" !( boundary_char ) ":." !( "." / ":" ) / "c" !( boundary_char ) "::" !( "." / ":" ) / "d" !( boundary_char ) ":" !( "." / ":" ) / "d" !( boundary_char ) ".." !( "." / ":" ) / "d" !( boundary_char ) ".:" !( "." / ":" ) / "d" !( boundary_char ) ":." !( "." / ":" ) / "d" !( boundary_char ) "::" !( "." / ":" ) / "e" !( boundary_char ) ":" !( "." / ":" ) / "e" !( boundary_char ) ".." !( "." / ":" ) / "e" !( boundary_char ) ".:" !( "." / ":" ) / "e" !( boundary_char ) ":." !( "." / ":" ) / "e" !( boundary_char ) "::" !( "." / ":" ) / "f" !( boundary_char ) ":" !( "." / ":" ) / "f" !( boundary_char ) ".." !( "." / ":" ) / "f" !( boundary_char ) ".:" !( "." / ":" ) / "f" !( boundary_char ) ":." !( "." / ":" ) / "f" !( boundary_char ) "::" !( "." / ":" ) / "g" !( boundary_char ) "." !( "." / ":" ) / "g" !( boundary_char ) ":" !( "." / ":" ) / "g" !( boundary_char ) ".." !( "." / ":" ) / "g" !( boundary_char ) ".:" !( "." / ":" ) / "g" !( boundary_char ) ":." !( "." / ":" ) / "g" !( boundary_char ) "::" !( "." / ":" ) / "h" !( boundary_char ) "." !( "." / ":" ) / "h" !( boundary_char ) ":" !( "." / ":" ) / "h" !( boundary_char ) ".." !( "." / ":" ) / "h" !( boundary_char ) ".:" !( "." / ":" ) / "h" !( boundary_char ) ":." !( "." / ":" ) / "h" !( boundary_char ) "::" !( "." / ":" ) / "i" !( boundary_char ) ".." !( "." / ":" ) / "i" !( boundary_char ) ".:" !( "." / ":" ) / "i" !( boundary_char ) ":." !( "." / ":" ) / "i" !( boundary_char ) "::" !( "." / ":" ) / "j" !( boundary_char ) ":" !( "." / ":" ) / "j" !( boundary_char ) ".." !( "." / ":" ) / "j" !( boundary_char ) ".:" !( "." / ":" ) / "j" !( boundary_char ) ":." !( "." / ":" ) / "j" !( boundary_char ) "::" !( "." / ":" ) / "k" !( boundary_char ) "." !( "." / ":" ) / "k" !( boundary_char ) ":" !( "." / ":" ) / "k" !( boundary_char ) ".." !( "." / ":" ) / "k" !( boundary_char ) ".:" !( "." / ":" ) / "k" !( boundary_char ) ":." !( "." / ":" ) / "k" !( boundary_char ) "::" !( "." / ":" ) / "l" !( boundary_char ) "." !( "." / ":" ) / "l" !( boundary_char ) ":" !( "." / ":" ) / "l" !( boundary_char ) ".." !( "." / ":" ) / "l" !( boundary_char ) ".:" !( "." / ":" ) / "l" !( boundary_char ) ":." !( "." / ":" ) / "l" !( boundary_char ) "::" !( "." / ":" ) / "m" !( boundary_char ) "." !( "." / ":" ) / "m" !( boundary_char ) ":" !( "." / ":" ) / "m" !( boundary_char ) ".." !( "." / ":" ) / "m" !( boundary_char ) ".:" !( "." / ":" ) / "m" !( boundary_char ) ":." !( "." / ":" ) / "m" !( boundary_char ) "::" !( "." / ":" ) / "n" !( boundary_char ) "." !( "." / ":" ) / "n" !( boundary_char ) ":" !( "." / ":" ) / "n" !( boundary_char ) ".." !( "." / ":" ) / "n" !( boundary_char ) ".:" !( "." / ":" ) / "n" !( boundary_char ) ":." !( "." / ":" ) / "n" !( boundary_char ) "::" !( "." / ":" ) / "o" !( boundary_char ) ":" !( "." / ":" ) / "o" !( boundary_char ) ".." !( "." / ":" ) / "o" !( boundary_char ) ".:" !( "." / ":" ) / "o" !( boundary_char ) ":." !( "." / ":" ) / "o" !( boundary_char ) "::" !( "." / ":" ) / "p" !( boundary_char ) ".:" !( "." / ":" ) / "p" !( boundary_char ) ":." !( "." / ":" ) / "p" !( boundary_char ) "::" !( "." / ":" ) / "q" !( boundary_char ) "." !( "." / ":" ) / "q" !( boundary_char ) ".." !( "." / ":" ) / "q" !( boundary_char ) ".:" !( "." / ":" ) / "q" !( boundary_char ) ":." !( "." / ":" ) / "q" !( boundary_char ) "::" !( "." / ":" ) / "r" !( boundary_char ) ":" !( "." / ":" ) / "r" !( boundary_char ) ".." !( "." / ":" ) / "r" !( boundary_char ) ".:" !( "." / ":" ) / "r" !( boundary_char ) ":." !( "." / ":" ) / "r" !( boundary_char ) "::" !( "." / ":" ) / "s" !( boundary_char ) "." !( "." / ":" ) / "s" !( boundary_char ) ".." !( "." / ":" ) / "s" !( boundary_char ) ".:" !( "." / ":" ) / "s" !( boundary_char ) ":." !( "." / ":" ) / "s" !( boundary_char ) "::" !( "." / ":" ) / "t" !( boundary_char ) ".." !( "." / ":" ) / "t" !( boundary_char ) ".:" !( "." / ":" ) / "t" !( boundary_char ) ":." !( "." / ":" ) / "t" !( boundary_char ) "::" !( "." / ":" ) / "u" !( boundary_char ) ".." !( "." / ":" ) / "u" !( boundary_char ) ".:" !( "." / ":" ) / "u" !( boundary_char ) ":." !( "." / ":" ) / "u" !( boundary_char ) "::" !( "." / ":" ) / "v" !( boundary_char ) ":" !( "." / ":" ) / "v" !( boundary_char ) ".." !( "." / ":" ) / "v" !( boundary_char ) ".:" !( "." / ":" ) / "v" !( boundary_char ) ":." !( "." / ":" ) / "v" !( boundary_char ) "::" !( "." / ":" ) / "w" !( boundary_char ) "." !( "." / ":" ) / "w" !( boundary_char ) ":" !( "." / ":" ) / "w" !( boundary_char ) ".." !( "." / ":" ) / "w" !( boundary_char ) ".:" !( "." / ":" ) / "w" !( boundary_char ) ":." !( "." / ":" ) / "w" !( boundary_char ) "::" !( "." / ":" ) / "x" !( boundary_char ) "." !( "." / ":" ) / "x" !( boundary_char ) ".." !( "." / ":" ) / "x" !( boundary_char ) ".:" !( "." / ":" ) / "x" !( boundary_char ) ":." !( "." / ":" ) / "x" !( boundary_char ) "::" !( "." / ":" ) / "y" !( boundary_char ) "." !( "." / ":" ) / "y" !( boundary_char ) ":" !( "." / ":" ) / "y" !( boundary_char ) ".." !( "." / ":" ) / "y" !( boundary_char ) ".:" !( "." / ":" ) / "y" !( boundary_char ) ":." !( "." / ":" ) / "y" !( boundary_char ) "::" !( "." / ":" ) / "z" !( boundary_char ) "." !( "." / ":" ) / "z" !( boundary_char ) ":" !( "." / ":" ) / "z" !( boundary_char ) ".." !( "." / ":" ) / "z" !( boundary_char ) ".:" !( "." / ":" ) / "z" !( boundary_char ) ":." !( "." / ":" ) / "z" !( boundary_char ) "::" !( "." / ":" ) / ( ( "!" / "\"" / "#" / "$" / "%" / "&" / "(" / ")" / "*" / "+" / "," / "-" / "." / "/" / ":" / ";" / "<" / "=" / ">" / "?" / "@" / "[" / "\\" / "]" / "^" / "`" / "{" / "|" / "}" / "~" ) / ( ascii_alpha !( boundary_char ) ) ) ( "." / ":" ) ( "." / ":" ) ( "." / ":" ) *( "." / ":" ) ) as prim_invalid_token
+
+  # ---- expression item lists (Rouge :expr rule order) ----
+  expr_before_quote = ( text_ws_token / prim_keyword_constant / prim_function_token / prim_operator_token / prim_punctuation_token / prim_name_token / prim_param_token / prim_invalid_token / num_colon_error_token / num_colon_verb_token / num_error_token / number_token )
+  expr_after_quote = ( expr_nb_token / ctrl_under_for_rule / ctrl_under_goto_rule / ctrl_under_label_rule / ctrl_plain_0_rule / ctrl_plain_1_rule / ctrl_plain_2_rule / ctrl_plain_3_rule / ctrl_plain_4_rule / ctrl_plain_5_rule / ctrl_plain_6_rule / ctrl_plain_7_rule / ctrl_plain_8_rule / ctrl_plain_9_rule / ctrl_plain_10_rule / ctrl_plain_11_rule / ctrl_plain_12_rule / ctrl_plain_13_rule / ctrl_plain_14_rule / ctrl_plain_15_rule / ctrl_plain_16_rule / ctrl_plain_17_rule / ctrl_plain_18_rule / ctrl_plain_19_rule / ident_name_branch_token / ident_error_token / expr_error_token )
+  expr_noquote = ( expr_before_quote / expr_after_quote )
+  expr_item = ( expr_before_quote / expr_quote_region / expr_after_quote )
+
+  # ---- root state ----
+  root_nonnewline_item = ( header_expl_code_rule / header_expl_noun_rule / header_define_code_rule / header_define_noun_rule / note_rule / root_arg_letter_token / expr_item )
+  root_step_n = ( root_newline_token / root_nonnewline_item )
+  root_step_y = ( root_newline_push_rule / root_nonnewline_item )
+  root_step_n_target = ( root_step_n ) as root_step_n_target
+  root_step_y_target = ( root_step_y ) as root_step_y_target
+  root_step = switch nf {
+    "Y" -> root_step_y_target
+    _ -> root_step_n_target
+  }
+  keep_alive = ( !( ANY ) root_step_y_target ) / ( !( ANY ) root_step_n_target )
+  document = ( set nf = "N" ) *( root_step ) [ keep_alive ]
+
+  entry main: document
+  test main {
+    accept "NB. comment\nfoo =: 3 : 0\n  y + 1\n)\n"
+    accept "verb define\n  x + y\n)\n"
+    accept "a. a: a.. a:: 1: 12: 'abc' 'a''b'\n"
+    accept ""
+  }
+  def_next_region_wrap = ( def_next_region ) as def_next_region_wrap
+  code_region_wrap = ( code_region ) as code_region_wrap
+  noun_region_wrap = ( noun_region ) as noun_region_wrap
+  note_region_wrap = ( note_region ) as note_region_wrap
+  q_expr_region_wrap = ( q_expr_region ) as q_expr_region_wrap
+  str_region_wrap = ( str_region ) as str_region_wrap
+}

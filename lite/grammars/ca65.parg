@@ -1,0 +1,63 @@
+# ca65 assembler grammar for Semalume.
+# Port of Pygments 2.20.0 Ca65Lexer (pygments/lexers/asm.py).
+
+grammar Ca65 version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  alpha = ( %x41-5A / %x61-7A )
+  digit = ( %x30-39 )
+  ndigit = ( %p{Nd} )
+  hexd = ( digit / %x41-46 / %x61-66 )
+
+  # ;.* (no DOTALL: dot excludes newline)
+  ca_comment = ( ";" *( !( %x0A ) ANY ) ) as ca_comment
+
+  # \s+
+  ca_ws = ( 1*( ws ) ) as ca_ws
+
+  # [a-z_.@$][\w.@$]*:  (IGNORECASE)
+  ca_label = ( ( alpha / "_" / "." / "@" / "$" ) *( word / "." / "@" / "$" ) ":" ) as ca_label
+
+  # keywords (IGNORECASE) with \b
+  ca_kw_alt = ( %i"lda" / %i"ldx" / %i"ldy" / %i"sta" / %i"stx" / %i"sty" / %i"inc" / %i"inx" / %i"iny" / %i"dec" / %i"dex" / %i"dey" / %i"asl" / %i"lsr" / %i"rol" / %i"ror" / %i"adc" / %i"sbc" / %i"cmp" / %i"cpx" / %i"cpy" / %i"clc" / %i"clv" / %i"cld" / %i"cli" / %i"sec" / %i"sed" / %i"sei" / %i"jmp" / %i"jsr" / %i"bne" / %i"beq" / %i"bpl" / %i"bmi" / %i"bvc" / %i"bvs" / %i"bcc" / %i"bcs" / %i"pla" / %i"pha" / %i"plp" / %i"php" / %i"rti" / %i"rts" / %i"brk" / %i"nop" / %i"tax" / %i"tay" / %i"txa" / %i"tya" / %i"txs" / %i"tsx" / %i"and" / %i"ora" / %i"eor" / %i"bit" )
+  ca_keyword = ( ca_kw_alt !( word ) ) as ca_keyword
+
+  # \.\w+
+  ca_pseudo = ( "." 1*( word ) ) as ca_pseudo
+
+  # [-+~*/^&|!<>=]
+  ca_operator = ( "-" / "+" / "~" / "*" / "/" / "^" / "&" / "|" / "!" / "<" / ">" / "=" ) as ca_operator
+
+  # "[^"\n]*.   (last char is any non-newline character; possessive backtracking emulation)
+  ca_string = ( %x22 ( *( !( %x22 / %x0A ) ANY ) %x22 / 1*( !( %x22 / %x0A ) ANY ) ) ) as ca_string
+
+  # '[^'\n]*.
+  ca_char = ( %x27 ( *( !( %x27 / %x0A ) ANY ) %x27 / 1*( !( %x27 / %x0A ) ANY ) ) ) as ca_char
+
+  # \$[0-9a-f]+|[0-9a-f]+h\b  (IGNORECASE)
+  ca_hex = ( "$" 1*( hexd ) / 1*( hexd ) ( "h" / "H" ) !( word ) ) as ca_hex
+
+  # \d+
+  ca_int = ( 1*( ndigit ) ) as ca_int
+
+  # %[01]+
+  ca_bin = ( "%" 1*( "0" / "1" ) ) as ca_bin
+
+  # [#,.:()=\[\]]
+  ca_punct = ( "#" / "," / "." / ":" / "(" / ")" / "=" / "[" / "]" ) as ca_punct
+
+  # [a-z_.@$][\w.@$]*  (IGNORECASE)
+  ca_name = ( ( alpha / "_" / "." / "@" / "$" ) *( word / "." / "@" / "$" ) ) as ca_name
+
+  ca_error = ( ANY ) as ca_error
+
+  root_item = ca_comment / ca_ws / ca_label / ca_keyword / ca_pseudo / ca_operator / ca_string / ca_char / ca_hex / ca_int / ca_bin / ca_punct / ca_name / ca_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "; comment\nlabel: lda #$1f\n.byte $10, %1010, 12\n"
+    accept "Start: LDA ($00),Y ; load\n  bne Start\n"
+    accept ""
+  }
+}

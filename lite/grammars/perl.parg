@@ -1,0 +1,306 @@
+# Perl grammar for Semalume.
+# Port of Rouge::Lexers::Perl (Rouge 5.1.0).
+# Lexer states are modelled as recursive regions and explicit rules; dynamic
+# regex/quote delimiters use PARG parse-state slots (set/state).
+grammar Perl version "1.0.0" edition 2 {
+  state hd_tag: string
+  state q_q_delim: string
+  state rx_end: string
+  # Ruby \s, \w and \h character classes (ASCII).
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_no_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ascii_alpha = ( %x41-5A / %x61-7A )
+  ascii_digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = ( %x30-37 )
+  line_start_guard = ( !< ANY / &< %x0A )
+
+  ## Whitespace, comments and POD.
+  comment_line = ( "#" *( !( %x0A ) ANY ) ) as comment_line
+  text_ws = ( 1*( ws_char ) ) as text_ws
+  pod_comment = ( line_start_guard "=" 1*( ascii_alpha / ascii_digit ) 1*( ws_char ) *( !( %x0A "=cut" ) ANY ) %x0A "=cut" ) as comment_block
+
+  ## format header and :format state.
+  format_kw = ( "format" ) as keyword_format
+  format_ws1 = ( 1*( ws_char ) ) as text_format_w1
+  format_name = ( 1*( ascii_alpha / ascii_digit / "_" ) ) as name_format
+  format_ws2 = ( 1*( ws_char ) ) as text_format_w2
+  format_eq = ( "=" ) as punct_format_eq
+  format_ws3 = ( 1*( ( *( ws_no_nl ) ) %x0A ) ) as text_format_w3
+  format_close_pat = ( "." %x0A )
+  format_line = ( !( format_close_pat ) *( !( %x0A ) ANY ) %x0A ) as string_format_line
+  format_err = ( !( format_close_pat ) ANY ) as error_format
+  format_close = ( format_close_pat ) as string_format_close
+  format_body = *( format_line / format_err ) [ format_close ]
+  format_construct = format_kw format_ws1 format_name [ format_ws2 ] format_eq format_ws3 format_body
+
+  ## Keyword and operator-word lookup (\w+ then set membership).
+  keyword_core = ( ( "case" !( word_char ) ) / ( "continue" !( word_char ) ) / ( "do" !( word_char ) ) / ( "else" !( word_char ) ) / ( "elsif" !( word_char ) ) / ( "for" !( word_char ) ) / ( "foreach" !( word_char ) ) / ( "if" !( word_char ) ) / ( "last" !( word_char ) ) / ( "my" !( word_char ) ) / ( "next" !( word_char ) ) / ( "our" !( word_char ) ) / ( "redo" !( word_char ) ) / ( "reset" !( word_char ) ) / ( "then" !( word_char ) ) / ( "unless" !( word_char ) ) / ( "until" !( word_char ) ) / ( "while" !( word_char ) ) / ( "use" !( word_char ) ) / ( "print" !( word_char ) ) / ( "new" !( word_char ) ) / ( "BEGIN" !( word_char ) ) / ( "CHECK" !( word_char ) ) / ( "INIT" !( word_char ) ) / ( "END" !( word_char ) ) / ( "return" !( word_char ) ) )
+  keyword_token = ( keyword_core ) as keyword_word
+  operator_word_core = ( ( "eq" !( word_char ) ) / ( "lt" !( word_char ) ) / ( "gt" !( word_char ) ) / ( "le" !( word_char ) ) / ( "ge" !( word_char ) ) / ( "ne" !( word_char ) ) / ( "not" !( word_char ) ) / ( "and" !( word_char ) ) / ( "or" !( word_char ) ) / ( "cmp" !( word_char ) ) )
+  operator_word_token = ( operator_word_core ) as operator_word
+  word_lookup = keyword_token / operator_word_token
+
+  ## fat_comma lookahead and :fat_comma state.
+  fat_look_comment = ( *( ws_char ) "#" *( !( %x0A ) ANY ) %x0A )
+  fat_look = ( ( ascii_alpha / "_" ) *( word_char ) *( fat_look_comment ) *( ws_char ) "=>" )
+  fat_comma_word = ( 1*( word_char ) ) as string_fat_word
+  fat_comma_ws = ( 1*( ws_char ) ) as text_fat_ws
+  fat_comma_err = ( !( "=>" ) ANY ) as error_fat
+  fat_comma_term = ( "=>" ) as op_fat
+  fat_comma_region = *( comment_line / fat_comma_word / fat_comma_ws / fat_comma_err ) [ fat_comma_term ]
+  fat_comma_construct = &( fat_look ) fat_comma_word *( comment_line / fat_comma_word / fat_comma_ws / fat_comma_err ) [ fat_comma_term ]
+
+  ## Shared regex machinery.
+  affix_stry = ( "s" / "tr" / "y" ) as string_affix_stry
+  affix_m = ( "m" ) as string_affix_m
+  op_ws_opt = ( 1*( ws_char ) ) as text_op_ws
+  flags_char = ( "m" / "s" / "i" / "x" / "p" / "o" / "d" / "u" / "a" / "l" / "n" / "g" / "c" / "r" )
+  rx_flags_a = ( 1*( flags_char ) ) as string_affix_a
+  rx_flags_b = ( 1*( flags_char ) ) as string_affix_b
+
+  ## Dynamic-delimiter regex body rules (variant a).
+  rx_escape_a = ( ( "\\" %x30-37 %x30-37 %x30-37 ) / ( "\\" "x" hex_digit hex_digit ) / ( "\\" !( %x0A ) ANY [ "{" 1*( word_char ) "}" ] ) ) as string_escape_a
+  rx_quantifier_a = ( "{" 1*( ascii_digit ) [ "," 1*( ascii_digit ) ] "}" ) as operator_rx_quant_a
+  rx_op_a = ( "?" / "." / "|" / ( ( "*" / "+" ) [ "?" ] ) ) as operator_rx_a
+  rx_paren1_a = ( "(" [ "?" [ "=" / "!" / "<" / ":" ] ] ) as punctuation_rx_paren_a
+  rx_paren2_a = ( "(" "?" "<" "!" ) as punctuation_rx_paren2_a
+  rx_brace_a = ( "{" / "}" / ")" ) as punctuation_rx_brace_a
+  rx_text_a = ( !( %x0A ) ANY ) as string_regexp_text_a
+  rx_newline_a = ( %x0A ) as error_rx_newline_a
+  cc_open_a = ( "[" [ "^" ] ) as punctuation_cc_open_a
+  cc_caret_a = ( "^" ) as punctuation_cc_caret_a
+  cc_dash_pre_a = ( "-" ) as string_regexp_cc_dash_a
+  cc_dash_punct_a = ( "-" !( "]" ) ) as punctuation_cc_dash_a
+  cc_text_a = ( 1*( !( "-" / "]" / "\\" ) ANY ) ) as string_regexp_cc_text_a
+  cc_err_a = ( !( "]" ) ANY ) as error_cc_a
+  cc_close_a = ( "]" ) as punctuation_cc_close_a
+  rx_char_class_a = cc_open_a [ ( cc_caret_a / cc_dash_pre_a ) ] *( ( rx_escape_a / cc_dash_punct_a / cc_text_a / cc_err_a ) ) [ cc_close_a ]
+  rx_shared_item_a = rx_escape_a / rx_quantifier_a / rx_char_class_a / rx_op_a / rx_paren1_a / rx_paren2_a / rx_brace_a / rx_text_a / rx_newline_a
+  rx_step_a = !( state rx_end ) rx_shared_item_a
+  rx_close_a = ( &( state rx_end ) ANY ) as string_delimiter_close_a
+  rx_body_a = *( rx_step_a ) [ rx_close_a ]
+
+
+  ## Dynamic-delimiter regex body rules (variant b).
+  rx_escape_b = ( ( "\\" %x30-37 %x30-37 %x30-37 ) / ( "\\" "x" hex_digit hex_digit ) / ( "\\" !( %x0A ) ANY [ "{" 1*( word_char ) "}" ] ) ) as string_escape_b
+  rx_quantifier_b = ( "{" 1*( ascii_digit ) [ "," 1*( ascii_digit ) ] "}" ) as operator_rx_quant_b
+  rx_op_b = ( "?" / "." / "|" / ( ( "*" / "+" ) [ "?" ] ) ) as operator_rx_b
+  rx_paren1_b = ( "(" [ "?" [ "=" / "!" / "<" / ":" ] ] ) as punctuation_rx_paren_b
+  rx_paren2_b = ( "(" "?" "<" "!" ) as punctuation_rx_paren2_b
+  rx_brace_b = ( "{" / "}" / ")" ) as punctuation_rx_brace_b
+  rx_text_b = ( !( %x0A ) ANY ) as string_regexp_text_b
+  rx_newline_b = ( %x0A ) as error_rx_newline_b
+  cc_open_b = ( "[" [ "^" ] ) as punctuation_cc_open_b
+  cc_caret_b = ( "^" ) as punctuation_cc_caret_b
+  cc_dash_pre_b = ( "-" ) as string_regexp_cc_dash_b
+  cc_dash_punct_b = ( "-" !( "]" ) ) as punctuation_cc_dash_b
+  cc_text_b = ( 1*( !( "-" / "]" / "\\" ) ANY ) ) as string_regexp_cc_text_b
+  cc_err_b = ( !( "]" ) ANY ) as error_cc_b
+  cc_close_b = ( "]" ) as punctuation_cc_close_b
+  rx_char_class_b = cc_open_b [ ( cc_caret_b / cc_dash_pre_b ) ] *( ( rx_escape_b / cc_dash_punct_b / cc_text_b / cc_err_b ) ) [ cc_close_b ]
+  rx_shared_item_b = rx_escape_b / rx_quantifier_b / rx_char_class_b / rx_op_b / rx_paren1_b / rx_paren2_b / rx_brace_b / rx_text_b / rx_newline_b
+  rx_step_b = !( state rx_end ) rx_shared_item_b
+  rx_close_b = ( &( state rx_end ) ANY ) as string_delimiter_close_b
+  rx_body_b = *( rx_step_b ) [ rx_close_b ]
+
+  ## Balanced-delimiter second-part state (:balanced_regex).
+  balanced_ws = ( 1*( ws_char ) ) as text_balanced_ws
+  balanced_p_lbrace = ( "{" ) as string_delimiter_bal ( set rx_end = "}" )
+  balanced_p_lbrack = ( "[" ) as string_delimiter_bal ( set rx_end = "]" )
+  balanced_p_lparen = ( "(" ) as string_delimiter_bal ( set rx_end = ")" )
+  balanced_p_lt = ( "<" ) as string_delimiter_bal ( set rx_end = ">" )
+  balanced_other = ( set rx_end = ( !( ws_char ) ANY ) ) as string_delimiter_bal
+  balanced_delim = balanced_p_lbrace / balanced_p_lbrack / balanced_p_lparen / balanced_p_lt / balanced_other
+  balanced_part = [ balanced_ws ] [ ( balanced_delim rx_body_b [ rx_flags_b ] ) ]
+
+  ## m{...}... and m/.../.
+  m_delim_lbrace = [ op_ws_opt ] ( "{" ) as string_delimiter_open ( set rx_end = "}" ) rx_body_a [ rx_flags_a ]
+  m_delim_lbrack = [ op_ws_opt ] ( "[" ) as string_delimiter_open ( set rx_end = "]" ) rx_body_a [ rx_flags_a ]
+  m_delim_lparen = [ op_ws_opt ] ( "(" ) as string_delimiter_open ( set rx_end = ")" ) rx_body_a [ rx_flags_a ]
+  m_delim_lt = [ op_ws_opt ] ( "<" ) as string_delimiter_open ( set rx_end = ">" ) rx_body_a [ rx_flags_a ]
+  m_delim_nonword = [ op_ws_opt ] ( set rx_end = ( !( word_char / ws_char ) ANY ) ) as string_delimiter_open rx_body_a [ rx_flags_a ]
+  m_delim_word = op_ws_opt ( set rx_end = ( word_char ) ) as string_delimiter_open rx_body_a [ rx_flags_a ]
+  m_after_affix = m_delim_lbrace / m_delim_lbrack / m_delim_lparen / m_delim_lt / m_delim_nonword / m_delim_word
+  m_construct = affix_m m_after_affix
+
+  ## s/tr/y with paired and unpaired delimiters.
+  stry_paired_lbrace = [ op_ws_opt ] ( "{" ) as string_delimiter_open ( set rx_end = "}" ) rx_body_a [ rx_flags_a ] balanced_part
+  stry_paired_lbrack = [ op_ws_opt ] ( "[" ) as string_delimiter_open ( set rx_end = "]" ) rx_body_a [ rx_flags_a ] balanced_part
+  stry_paired_lparen = [ op_ws_opt ] ( "(" ) as string_delimiter_open ( set rx_end = ")" ) rx_body_a [ rx_flags_a ] balanced_part
+  stry_paired_lt = [ op_ws_opt ] ( "<" ) as string_delimiter_open ( set rx_end = ">" ) rx_body_a [ rx_flags_a ] balanced_part
+  stry_nonword = [ op_ws_opt ] ( set rx_end = ( !( word_char / ws_char ) ANY ) ) as string_delimiter_open rx_body_a [ rx_flags_a ] rx_body_b [ rx_flags_b ]
+  stry_word = op_ws_opt ( set rx_end = ( word_char ) ) as string_delimiter_open rx_body_a [ rx_flags_a ] rx_body_b [ rx_flags_b ]
+  stry_after_affix = stry_paired_lbrace / stry_paired_lbrack / stry_paired_lparen / stry_paired_lt / stry_nonword / stry_word
+  stry_construct = affix_stry stry_after_affix
+
+  ## :expr_start region and slash regex.
+  slash_open = ( "/" ) as string_delimiter_slash ( set rx_end = "/" )
+  slash_regex_construct = slash_open rx_body_a [ rx_flags_a ]
+  expr_start_region = *( comment_line / text_ws / pod_comment / slash_regex_construct )
+
+  ## Pseudo builtins.
+  pseudo_builtin = ( ( "__DIE__" !( word_char ) ) / ( "__WARN__" !( word_char ) ) / ( "DATA" !( word_char ) ) / ( "STDIN" !( word_char ) ) / ( "STDOUT" !( word_char ) ) / ( "STDERR" !( word_char ) ) ) as builtin_pseudo
+
+  ## Heredoc <<TAG ... TAG (outer capture is a single token).
+  hd_ident = ( ( ascii_alpha / "_" ) *( word_char ) )
+  hd_term_ahead = ( %x0A state hd_tag %x0A )
+  hd_tail = ( [ ";" ] %x0A *( !( hd_term_ahead ) ANY ) &( hd_term_ahead ) %x0A 1*( !( %x0A ) ANY ) %x0A )
+  heredoc_construct = ( "<<" ( set hd_tag = ( hd_ident ) ) hd_tail / "<<" "'" ( set hd_tag = ( hd_ident ) ) "'" hd_tail / "<<" "\"" ( set hd_tag = ( hd_ident ) ) "\"" hd_tail ) as string_heredoc
+
+  ## __END__ / __DATA__ and :end_part state.
+  end_marker = ( ( "__END__" / "__DATA__" ) !( word_char ) ) as comment_preproc_marker
+  end_rest = ( 1*( ANY ) ) as comment_preproc_rest
+  end_data_construct = end_marker [ end_rest ]
+
+  ## Variables.
+  var_global_caret = ( "$^" ( "A" / "D" / "E" / "F" / "H" / "I" / "L" / "M" / "O" / "P" / "S" / "T" / "W" / "X" ) ) as var_global_caret
+  var_global_special = ( "$" ( "\\" / "\"" / "'" / "[" / "]" / "&" / "`" / "+" / "*" / "." / "," / ";" / "=" / "%" / "~" / "?" / "@" / "$" / "!" / "<" / ">" / "(" / "^" / "|" / "/" / "_" / "-" ) !( word_char ) ) as var_global_special
+  var_sigil_look = &( ( ascii_alpha / "{" / "[" / ";" ) )
+  var_sigil_token = ( ( "$" / "@" / "%" / "&" / "*" ) *( "$" / "@" / "%" / "&" / "*" / "#" / "_" ) ) as var_sigil
+  var_ns_token = ( 1*( word_char ) "::" ) as var_ns
+  var_name_token = ( 1*( word_char / ":" ) ) as var_name
+  var_pop_punct = ( "{" / "[" / ")" / "," / ";" ) as punct_varname_pop
+  var_ws = ( 1*( ws_char ) ) as text_varname_ws
+  var_err = ( !( ws_char / word_char / ":" / "{" / "[" / ")" / "," / ";" ) ANY ) as error_varname
+  var_pop_token = var_pop_punct / var_name_token
+  varname_region = *( var_ws / var_ns_token / var_err ) [ var_pop_token ]
+  var_sigil_construct = var_sigil_token var_sigil_look varname_region
+  var_pop_start = ( "$" / "@" / "%" / "&" / "*" )
+
+  ## Operators and expr_start attachment.
+  op_multi_tok = ( "[]" / "**" / "::" / "<<" / ">>" / ">=" / "<=" / "<=>" / "===" / "!=" / "=~" / "!~" / "&&" / "&" / "||" / "..." / ".." / "." ) as operator_multi
+  multi_op_construct = op_multi_tok expr_start_region
+  op_single_rx = ( ( "-" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "|" / "!" / "\\" / "~" ) [ "=" ] ) as operator_single
+  single_op_construct = op_single_rx expr_start_region
+
+  ## Numbers.
+  number_oct = ( "0" [ "_" ] 1*( oct_digit ) *( "_" 1*( oct_digit ) ) ) as number_oct
+  number_hex = ( "0x" 1*( hex_digit ) *( "_" 1*( hex_digit ) ) ) as number_hex
+  number_bin = ( "0b" 1*( "0" / "1" ) *( "_" 1*( "0" / "1" ) ) ) as number_bin
+  float_prefixA = *( ascii_digit / "_" )
+  float_after = ( 1*( ascii_digit ) *( "_" *( ascii_digit ) ) )
+  float_exp = ( %i"e" [ "+" / "-" ] 1*( ascii_digit ) )
+  number_float = ( ( float_prefixA "." float_after ) [ float_exp ] ) as number_float
+  number_float_e = ( 1*( ascii_digit ) *( "_" *( ascii_digit ) ) %i"e" [ "+" / "-" ] 1*( ascii_digit ) *( "_" *( ascii_digit ) ) ) as number_float_e
+  number_integer = ( 1*( ascii_digit ) *( "_" 1*( ascii_digit ) ) ) as number_integer
+
+  ## Strings: single, double, backtick.
+  sq_open = ( "'" ) as punct_sq_open
+  sq_escape = ( "\\" ( "\\" / "'" ) ) as string_escape_sq
+  sq_text = ( 1*( !( "\\" / "'" ) ANY ) ) as string_single_text
+  sq_backslash = ( "\\" ) as string_single_backslash
+  sq_close = ( "'" ) as punct_sq_close
+  sq_construct = sq_open *( sq_escape / sq_text / sq_backslash ) [ sq_close ]
+
+  interp_open_tok = ( ( "$" / "@" ) "{" ) as string_interp_open
+  interp_ws = ( 1*( ws_char ) ) as text_interp_ws
+  interp_ident = ( ( ascii_alpha / "_" ) *( word_char ) ) as string_interp_ident
+  interp_close = ( "}" ) as string_interp_close
+  interp_err = ( !( "}" ) ANY ) as error_interp
+  interp_region = *( interp_ws / interp_ident / interp_err ) [ interp_close ]
+  string_intp_brace = interp_open_tok interp_region
+  string_intp_var = ( ( "$" / "@" ) ( ascii_alpha / "_" ) *( word_char ) ) as string_interp_var
+  string_intp_construct = string_intp_brace / string_intp_var
+
+  dq_open = ( "\"" ) as punct_dq_open
+  dq_esc_a = ( "\\" ( "\\" / "t" / "n" / "r" / "a" / "b" / "e" / "f" / "l" / "u" / "L" / "U" / "E" / "\"" / "$" / "@" ) )
+  dq_esc_b = ( "\\" "0" ascii_digit ascii_digit )
+  dq_esc_c = ( "\\" "o" "{" 1*( ascii_digit ) "}" )
+  dq_esc_d = ( "\\" "x" hex_digit hex_digit )
+  dq_esc_e = ( "\\" "x" "{" 1*( hex_digit ) "}" )
+  dq_esc_f = ( "\\" "c" !( %x0A ) ANY )
+  dq_esc_g = ( "\\" "N" "{" 1*( !( "}" ) ANY ) "}" )
+  dq_esc_j = ( "\\" )
+  dq_escape = ( dq_esc_a / dq_esc_b / dq_esc_c / dq_esc_d / dq_esc_e / dq_esc_f / dq_esc_g / dq_esc_j ) as string_escape_dq
+  dq_text = ( !( "\\" / "\"" ) ANY ) as string_dq_text
+  dq_close = ( "\"" ) as punct_dq_close
+  dq_construct = dq_open *( string_intp_construct / dq_escape / dq_text ) [ dq_close ]
+
+  bq_open = ( "`" ) as punct_bq_open
+  bq_escape = ( ( "\\" ( "\\" / "t" / "n" / "r" / "`" ) ) / ( "\\" ) ) as string_escape_bq
+  bq_text = ( !( "\\" / "`" ) ANY ) as string_backtick_text
+  bq_close = ( "`" ) as punct_bq_close
+  bq_construct = bq_open *( string_intp_construct / bq_escape / bq_text ) [ bq_close ]
+
+  ## Angle regex literal (rule preserved; shadowed upstream by < operator).
+  angle_regex = ( "<" 1*( !( ws_char / ">" ) ANY ) ">" ) as string_regexp_angle
+
+  ## q-strings.
+
+  q_cb_prefix = ( ( "qq" / "qw" / "qr" / "qx" / "q" ) "{" )
+  q_cb_esc = ( ( "\\" ( "{" / "}" ) ) / "\\" )
+  q_cb_text = ( 1*( !( "{" / "}" / "\\" ) ANY ) )
+  q_cb_inner = *( q_cb_esc / q_cb_text / ( q_cb_nested ) ) [ "}" ]
+  q_cb_nested = "{" q_cb_inner
+  q_cb_construct = ( q_cb_prefix q_cb_inner ) as string_other_cb
+
+  q_rb_prefix = ( ( "qq" / "qw" / "qr" / "qx" / "q" ) "(" )
+  q_rb_esc = ( ( "\\" ( "(" / ")" ) ) / "\\" )
+  q_rb_text = ( 1*( !( "(" / ")" / "\\" ) ANY ) )
+  q_rb_inner = *( q_rb_esc / q_rb_text / ( q_rb_nested ) ) [ ")" ]
+  q_rb_nested = "(" q_rb_inner
+  q_rb_construct = ( q_rb_prefix q_rb_inner ) as string_other_rb
+
+  q_sb_prefix = ( ( "qq" / "qw" / "qr" / "qx" / "q" ) "[" )
+  q_sb_esc = ( ( "\\" ( "[" / "]" ) ) / "\\" )
+  q_sb_text = ( 1*( !( "[" / "]" / "\\" ) ANY ) )
+  q_sb_inner = *( q_sb_esc / q_sb_text / ( q_sb_nested ) ) [ "]" ]
+  q_sb_nested = "[" q_sb_inner
+  q_sb_construct = ( q_sb_prefix q_sb_inner ) as string_other_sb
+
+  q_lt_prefix = ( ( "qq" / "qw" / "qr" / "qx" / "q" ) "<" )
+  q_lt_esc = ( ( "\\" ( "<" / ">" ) ) / "\\" )
+  q_lt_text = ( 1*( !( "<" / ">" / "\\" ) ANY ) )
+  q_lt_inner = *( q_lt_esc / q_lt_text / ( q_lt_nested ) ) [ ">" ]
+  q_lt_nested = "<" q_lt_inner
+  q_lt_construct = ( q_lt_prefix q_lt_inner ) as string_other_lt
+
+  qprefix_l = ( "qq" / "qw" / "qr" / "qx" / "q" )
+  q_dyn_construct = ( qprefix_l ( set q_q_delim = ( !( word_char ) ANY ) ) *( !( state q_q_delim ) ANY ) ( &( state q_q_delim ) ANY ) ) as string_other_dyn
+
+  ## package / sub states.
+  modulename_name = ( ( ascii_alpha / "_" ) *( word_char ) ) as name_namespace_pkg
+  modulename_err = ( !( ascii_alpha / "_" ) ANY ) as error_modulename
+  modulename_region = *( modulename_err ) [ modulename_name ]
+  package_construct = ( "package" !( word_char ) ) as keyword_package modulename_region
+
+  funcname_name = ( ( ascii_alpha / "_" ) *( word_char ) [ "!" / "?" ] ) as name_function_sub
+  funcname_ws = ( 1*( ws_char ) ) as text_funcname_ws
+  funcname_paren = ( "(" *( "$" / "@" / "%" ) ")" ) as punct_funcname_paren
+  funcname_arg_ws = ( 1*( ws_char ) ) as text_funcname_arg_ws
+  funcname_args = funcname_paren [ funcname_arg_ws ]
+  funcname_brace_pop = ( *( !( %x0A / "{" ) ANY ) "{" ) as punct_funcname_brace
+  funcname_semi_pop = ( ";" ) as punct_funcname_semi
+  funcname_term = funcname_brace_pop / funcname_semi_pop
+  funcname_err_step = ( !( funcname_term ) ANY ) as error_funcname
+  funcname_region = *( funcname_name / funcname_ws / funcname_args / funcname_err_step ) [ funcname_term ]
+  sub_construct = ( "sub" !( word_char ) ) as keyword_sub funcname_region
+
+  ## Parenthesised expr_start and remaining punctuation.
+  paren_open = ( "(" ) as punctuation_paren_open
+  paren_construct = paren_open expr_start_region
+  root_punct = ( ")" / "[" / "]" / ":" / ";" / "," / "<" / ">" / "/" / "?" / "{" / "}" ) as punctuation_root
+
+  ## Builtins and :name state.
+  builtin_core = ( ( "a" ( "ccept" / "larm" / "tan2" / "bs" ) ) / ( "b" ( "inmode" / "less" / "ind" ) ) / ( "c" ( "losedir" / "ontinue" / "onnect" / "aller" / "hroot" / "hdir" / "hmod" / "homp" / "hown" / "lose" / "rypt" / "hop" / "hr" / "os" ) ) / ( "d" ( "bmclose" / "bmopen" / "efined" / "elete" / "ump" / "ie" ) ) / ( "e" ( "ndprotoent" / "ndhostent" / "ndservent" / "ndnetent" / "ndgrent" / "ndpwent" / "xists" / "ach" / "val" / "xec" / "xit" / "of" / "xp" ) ) / ( "f" ( "ormline" / "ileno" / "ormat" / "cntl" / "lock" / "ork" ) ) / ( "g" ( "etprotobynumber" / "etprotobyname" / "ethostbyaddr" / "ethostbyname" / "etservbyname" / "etservbyport" / "etnetbyaddr" / "etnetbyname" / "etpeername" / "etpriority" / "etprotoent" / "etsockname" / "ethostent" / "etservent" / "etsockopt" / "etnetent" / "etgrent" / "etgrgid" / "etgrnam" / "etlogin" / "etpwent" / "etpwnam" / "etpwuid" / "etpgrp" / "etppid" / "mtime" / "etc" / "lob" / "oto" / "rep" ) ) / ( "h" ( "ex" ) ) / ( "i" ( "mport" / "ndex" / "octl" / "nt" ) ) / ( "j" ( "oin" ) ) / ( "k" ( "eys" / "ill" ) ) / ( "l" ( "ocaltime" / "cfirst" / "ength" / "isten" / "ocal" / "stat" / "ast" / "ink" / "og" / "c" ) ) / ( "m" ( "sgctl" / "sgget" / "sgrcv" / "sgsnd" / "kdir" / "ap" / "y" ) ) / ( "n" ( "ext" / "o" ) ) / ( "o" ( "pendir" / "pen" / "ct" / "rd" / "ur" ) ) / ( "p" ( "rototype" / "ackage" / "rintf" / "ack" / "ipe" / "ush" / "op" / "os" ) ) / ( "q" ( "uotemeta" ) ) / ( "r" ( "ewinddir" / "eadline" / "eadlink" / "eadpipe" / "eaddir" / "equire" / "everse" / "ename" / "index" / "mdir" / "and" / "ead" / "ecv" / "edo" / "ef" ) ) / ( "s" ( "etpriority" / "etprotoent" / "ethostent" / "etservent" / "etsockopt" / "ocketpair" / "etnetent" / "etgrent" / "etpwent" / "hmwrite" / "hutdown" / "yswrite" / "eekdir" / "etpgrp" / "hmread" / "printf" / "ymlink" / "yscall" / "ysopen" / "ysread" / "ysseek" / "calar" / "elect" / "emctl" / "emget" / "hmctl" / "hmget" / "ocket" / "plice" / "ubstr" / "ystem" / "emop" / "hift" / "leep" / "plit" / "rand" / "tudy" / "eek" / "end" / "ort" / "qrt" / "tat" / "in" ) ) / ( "t" ( "runcate" / "elldir" / "imes" / "ell" / "ied" / "ime" / "ie" / "r" ) ) / ( "u" ( "cfirst" / "nshift" / "nlink" / "npack" / "mask" / "ndef" / "ntie" / "time" / "c" ) ) / ( "v" ( "alues" / "ec" ) ) / ( "w" ( "antarray" / "aitpid" / "rite" / "ait" / "arn" ) ) )
+  builtin_token = ( builtin_core !( word_char ) ) as builtin_name
+  name_ns_tok = ( 1*( word_char ) "::" ) as name_namespace
+  name_var_tok = ( 1*( word_char / ":" ) ) as name_variable
+  name_region = ( 1*( name_ns_tok ) [ name_var_tok ] ) / name_var_tok
+
+  error_char = ( ANY ) as error_char
+
+  ## Root rule order mirrors Rouge's state :root.
+  root_item = comment_line / text_ws / pod_comment / format_construct / word_lookup / fat_comma_construct / stry_construct / m_construct / pseudo_builtin / heredoc_construct / end_data_construct / var_global_caret / var_global_special / var_sigil_construct / multi_op_construct / single_op_construct / number_oct / number_hex / number_bin / number_float / number_float_e / number_integer / sq_construct / dq_construct / bq_construct / angle_regex / q_cb_construct / q_rb_construct / q_sb_construct / q_lt_construct / q_dyn_construct / package_construct / sub_construct / paren_construct / root_punct / builtin_token / name_region / error_char
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "my $x = 1; print \"hi $x\";\n"
+    accept "s/foo/bar/g; $x =~ /a[bc]+/i;\n"
+    accept "q{hi} <<EOS;\nbody\nEOS\n"
+    accept ""
+  }
+}

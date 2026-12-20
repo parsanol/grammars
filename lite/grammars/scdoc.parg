@@ -1,0 +1,99 @@
+# scdoc grammar for Semalume.
+# Port of Pygments 2.20.0 ScdocLexer (pygments/lexers/scdoc.py).
+# The root-state bullets and numbered lists use `using(this, state='inline')`
+# on their trailing group; this is modeled as a bounded recursive inline
+# region (sc_iline_ge1) that lexes one line in inline-state rule order.
+
+grammar Scdoc version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_no_nl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eol_guard = ( &( %x0A ) / !( ANY ) )
+
+  # ------------------------------------------------------------------
+  # Root state anchored rules (MULTILINE ^)
+  # ------------------------------------------------------------------
+
+  # ^(;.+\n)
+  sc_comment = ( line_start ";" 1*( !( %x0A ) ANY ) %x0A ) as sc_comment
+
+  # ^(#)([^#].+\n)
+  sc_heading = line_start ( "#" ) as sc_heading_hash ( !( "#" ) ANY 1*( !( %x0A ) ANY ) %x0A ) as sc_heading_text
+
+  # ^(#{2})(.+\n)
+  sc_subheading = line_start ( "##" ) as sc_subheading_hash ( 1*( !( %x0A ) ANY ) %x0A ) as sc_subheading_text
+
+  # ^(\s*)([*-])(\s)(.+\n)  with group 4 lexed in inline state
+  sc_bullet = line_start ( *( ws ) ) as sc_bullet_indent ( "*" / "-" ) as sc_bullet_marker ( ws ) as sc_bullet_sep sc_iline_ge1
+
+  # ^(\s*)(\.+\.)( .+\n)  with group 3 lexed in inline state
+  sc_numbered = line_start ( *( ws ) ) as sc_numbered_indent ( "." "." *( "." ) ) as sc_numbered_marker sc_numbered_body
+  # Inline-state tokenization of a group starting with the literal space.
+  sc_num_u_nl = ( " " ) as sc_num_unl_lead ( "_" 1*( !( "_" / %x0A ) ANY ) "_" ) as sc_num_unl_mark ( %x0A ) as sc_num_unl_trail
+  sc_num_u_item = ( " " ) as sc_num_u_lead ( "_" 1*( !( "_" / %x0A ) ANY ) "_" ) as sc_num_u_mark ( !( word ) !( %x0A ) ANY ) as sc_num_u_trail
+  sc_num_b_nl = ( " " ) as sc_num_bnl_lead ( "*" 1*( !( "*" / %x0A ) ANY ) "*" ) as sc_num_bnl_mark ( %x0A ) as sc_num_bnl_trail
+  sc_num_b_item = ( " " ) as sc_num_b_lead ( "*" 1*( !( "*" / %x0A ) ANY ) "*" ) as sc_num_b_mark ( !( word ) !( %x0A ) ANY ) as sc_num_b_trail
+  sc_num_space = ( " " ) as sc_num_space
+  sc_numbered_body = sc_num_u_nl / ( sc_num_u_item sc_iline_ge0 ) / sc_num_b_nl / ( sc_num_b_item sc_iline_ge0 ) / ( sc_num_space sc_iline_ge1 )
+
+  # ^(\s*>\s)(.+\n)
+  sc_quote = line_start ( *( ws ) ">" ws ) as sc_quote_prefix ( 1*( !( %x0A ) ANY ) %x0A ) as sc_quote_text
+
+  # ^(```\n)([\w\W]*?)(^```$)
+  sc_textblock_close_look = ( line_start "```" eol_guard )
+  sc_textblock = line_start ( "```" %x0A ) as sc_textblock_open ( *( !( sc_textblock_close_look ) ANY ) ) as sc_textblock_text line_start ( "```" eol_guard ) as sc_textblock_close
+
+  # ------------------------------------------------------------------
+  # Bounded one-line inline region (using(this, state='inline') group)
+  # ------------------------------------------------------------------
+
+  # Inline-style token rules that do not consume the line-ending newline.
+  sc_iline_escape = ( "\\" !( %x0A ) ANY ) as sc_iline_escape
+  sc_iline_u_item = ( ws_no_nl ) as sc_iline_u_lead ( "_" 1*( !( "_" / %x0A ) ANY ) "_" ) as sc_iline_u_mark ( !( word ) !( %x0A ) ANY ) as sc_iline_u_trail
+  sc_iline_b_item = ( ws_no_nl ) as sc_iline_b_lead ( "*" 1*( !( "*" / %x0A ) ANY ) "*" ) as sc_iline_b_mark ( !( word ) !( %x0A ) ANY ) as sc_iline_b_trail
+  sc_iline_code_item = ( %x60 1*( !( %x60 / %x0A ) ANY ) %x60 ) as sc_iline_code
+  sc_iline_text_item = ( 1*( !( "\\" / ws ) ANY ) ) as sc_iline_text
+  sc_iline_any_item = ( !( %x0A ) ANY ) as sc_iline_any
+
+  sc_iline_item = sc_iline_escape / sc_iline_u_item / sc_iline_b_item / sc_iline_code_item / sc_iline_text_item / sc_iline_any_item
+
+  # Inline-style token rules whose trailing (\W|\n) consumes the final newline.
+  sc_iline_u_nl = ( ws_no_nl ) as sc_iline_unl_lead ( "_" 1*( !( "_" / %x0A ) ANY ) "_" ) as sc_iline_unl_mark ( %x0A ) as sc_iline_unl_trail
+  sc_iline_b_nl = ( ws_no_nl ) as sc_iline_bnl_lead ( "*" 1*( !( "*" / %x0A ) ANY ) "*" ) as sc_iline_bnl_mark ( %x0A ) as sc_iline_bnl_trail
+  sc_iline_plain_nl = ( %x0A ) as sc_iline_plain_nl
+
+  # Lookahead shapes for the newline-terminated emphasis rules so the item
+  # repetition stops before the leading whitespace they consume.
+  sc_iline_nl_u_start = ws_no_nl "_" 1*( !( "_" / %x0A ) ANY ) "_" %x0A
+  sc_iline_nl_b_start = ws_no_nl "*" 1*( !( "*" / %x0A ) ANY ) "*" %x0A
+  sc_iline_nl_emph_start = sc_iline_nl_u_start / sc_iline_nl_b_start
+
+  sc_iline_items = *( !( sc_iline_nl_emph_start ) sc_iline_item )
+  # At least zero non-newline characters before the terminating newline.
+  sc_iline_ge0 = sc_iline_items ( sc_iline_u_nl / sc_iline_b_nl / sc_iline_plain_nl )
+  # At least one non-newline character before the terminating newline (.+\n).
+  sc_iline_ge1 = sc_iline_u_nl / sc_iline_b_nl / ( sc_iline_item sc_iline_items ( sc_iline_u_nl / sc_iline_b_nl / sc_iline_plain_nl ) )
+
+  # ------------------------------------------------------------------
+  # Inline state rules included at the end of root (unbounded)
+  # ------------------------------------------------------------------
+
+  sc_inline_escape = ( "\\" !( %x0A ) ANY ) as sc_escape
+  sc_inline_underline = ( ws ) as sc_u_lead ( "_" 1*( !( "_" ) ANY ) "_" ) as sc_u_mark ( !( word ) ANY ) as sc_u_trail
+  sc_inline_bold = ( ws ) as sc_b_lead ( "*" 1*( !( "*" ) ANY ) "*" ) as sc_b_mark ( !( word ) ANY ) as sc_b_trail
+  sc_inline_code = ( %x60 1*( !( %x60 ) ANY ) %x60 ) as sc_code
+  sc_inline_text = ( 1*( !( "\\" / ws ) ANY ) ) as sc_inline_text
+  sc_inline_dot = ( !( %x0A ) ANY ) as sc_inline_dot
+  sc_nl_ws = ( %x0A ) as sc_ws
+
+  root_item = sc_comment / sc_heading / sc_subheading / sc_bullet / sc_numbered / sc_quote / sc_textblock / sc_inline_escape / sc_inline_underline / sc_inline_bold / sc_inline_code / sc_inline_text / sc_inline_dot / sc_nl_ws
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "; comment\n# Heading\n## Sub\n* item _em_ `code`\n.. num *bold*\n> quote\n```\ncode\n```\n"
+    accept "plain _emph_ *strong* x\\*y\n"
+    accept ""
+  }
+}

@@ -1,0 +1,111 @@
+# K programming language grammar for Semalume.
+# Port of Pygments 2.20.0 KLexer (pygments/lexers/q.py).
+# States: root, functions, parentheses, brackets, comments, strings.
+
+grammar K version "1.0.0" edition 2 {
+  # ---- character classes ----
+  kws_ws = ( %x09-0D / %x1C-20 / %x85 / %xA0 / %x1680 / %x2000-200A / %x2028-2029 / %x202F / %x205F / %x3000 )
+  kws_ws_nonl = ( %x09 / %x0B-0D / %x1C-20 / %x85 / %xA0 / %x1680 / %x2000-200A / %x2028-2029 / %x202F / %x205F / %x3000 )
+  kws_line_start = ( !< ANY / &< %x0A )
+  kws_digit = ( %x30-39 )
+  kws_word = ( %p{L} / %p{N} / "_" )
+  kws_ascii_alpha = ( %x41-5A / %x61-7A )
+  kws_hex_low = ( %x30-39 / %x61-66 )
+  kws_hex_any = ( %x30-39 / %x41-46 / %x61-66 )
+  kws_opchar = ( "-" / "." / "~" / "=" / "!" / "@" / "#" / "$" / "%" / "^" / "&" / "*" / "_" / "+" / "|" / "," / "<" / ">" / "?" / "/" / %x5C / ":" / %x27 )
+  # (?<!\S): not preceded by a non-whitespace character (or at input start)
+  kws_not_after_nonws = ( !< %x00-08 !< %x0E-1B !< %x21-84 !< %x86-9F !< %xA1-167F !< %x1681-1FFF !< %x200B-2027 !< %x202A-202E !< %x2030-205E !< %x2060-2FFF !< %x3001-10FFFF )
+
+  # ---- whitespace state ----
+  kws_hashbang = ( kws_line_start "#!" *( !( %x0A ) ANY ) ) as kws_hashbang
+  kws_comment_header = ( kws_line_start "/" 1*( *( kws_ws_nonl ) %x0A ) ) as kws_comment_ml
+  kws_comment_body = ( 1*( !( %x5C ) ANY ) ) as kws_comment_body
+  kws_comment_bs = ( !( kws_line_start ) %x5C ) as kws_comment_bs
+  kws_comment_pop = ( kws_line_start %x5C ) as kws_comment_pop
+  kws_comments_tail = *( kws_comment_body / kws_comment_bs ) [ kws_comment_pop ]
+  kws_comment_block = kws_comment_header kws_comments_tail
+  kws_comment_single = ( kws_not_after_nonws "/" *( !( %x0A ) ANY ) ) as kws_comment_single
+  kws_ws_run = ( 1*( kws_ws ) ) as kws_ws
+
+  # ---- string state ----
+  kws_string_open = ( %x22 ) as kws_string_open
+  kws_string_close = ( %x22 ) as kws_string_close
+  kws_string_content = ( 1*( !( %x22 / %x5C ) ANY ) ) as kws_string
+  kws_string_escape = ( %x5C !( %x0A ) ANY ) as kws_string_escape
+  kws_string_error = ( %x5C ) as kws_error
+  kws_string_tail = *( kws_string_content / kws_string_escape / kws_string_error ) [ kws_string_close ]
+  kws_string_region = kws_string_open kws_string_tail
+
+  # ---- keywords ----
+  kws_keyword_lit = ( "delete" !( kws_word ) / "enlist" !( kws_word ) / "getenv" !( kws_word ) / "insert" !( kws_word ) / "select" !( kws_word ) / "setenv" !( kws_word ) / "update" !( kws_word ) / "within" !( kws_word ) / "hopen" !( kws_word ) / "while" !( kws_word ) / "acos" !( kws_word ) / "asin" !( kws_word ) / "atan" !( kws_word ) / "binr" !( kws_word ) / "exec" !( kws_word ) / "exit" !( kws_word ) / "from" !( kws_word ) / "last" !( kws_word ) / "like" !( kws_word ) / "sqrt" !( kws_word ) / "wavg" !( kws_word ) / "wsum" !( kws_word ) / "xexp" !( kws_word ) / "abs" !( kws_word ) / "avg" !( kws_word ) / "bin" !( kws_word ) / "cor" !( kws_word ) / "cos" !( kws_word ) / "cov" !( kws_word ) / "dev" !( kws_word ) / "div" !( kws_word ) / "exp" !( kws_word ) / "log" !( kws_word ) / "max" !( kws_word ) / "min" !( kws_word ) / "prd" !( kws_word ) / "sin" !( kws_word ) / "sum" !( kws_word ) / "tan" !( kws_word ) / "var" !( kws_word ) / "by" !( kws_word ) / "do" !( kws_word ) / "if" !( kws_word ) / "in" !( kws_word ) / "ss" !( kws_word ) ) as kws_keyword
+
+  # ---- declarations ----
+  kws_preproc_ts = ( kws_line_start %x5C "t" [ "s" ] ) as kws_preproc
+  kws_preproc_slash = kws_line_start ( %x5C kws_word 1*( kws_ws ) *( !( "/" / %x0A ) ANY ) ) as kws_preproc ( "/" *( !( %x0A ) ANY ) ) as kws_comment_single
+  kws_preproc_line = ( kws_line_start %x5C kws_word *( !( %x0A ) ANY ) ) as kws_preproc
+  kws_prompt = ( kws_line_start kws_ascii_alpha ")" ) as kws_prompt
+
+  kws_fn_name = ( [ "." ] kws_ascii_alpha *( kws_word / "." ) ) as kws_function_name
+  kws_ws_opt2 = [ ( 1*( kws_ws ) ) as kws_ws2 ]
+  kws_op_decl = ( ( kws_opchar ":" ) / ":" ) as kws_operator_decl
+  kws_ws_opt3 = [ ( 1*( kws_ws ) ) as kws_ws3 ]
+  kws_fn_open = ( "{" ) as kws_punct_fn_open
+  kws_function_decl = kws_fn_name kws_ws_opt2 kws_op_decl kws_ws_opt3 kws_fn_open kws_brace_tail
+
+  kws_var_name = ( [ "." ] kws_ascii_alpha *( kws_word / "." ) ) as kws_variable_name
+  kws_variable_decl = kws_var_name kws_ws_opt2 kws_op_decl
+
+  kws_open_brace = ( "{" ) as kws_punct_open kws_brace_tail
+  kws_open_paren = ( "(" ) as kws_punct_open kws_paren_tail
+  kws_open_bracket = ( "[" ) as kws_punct_open kws_bracket_tail
+
+  kws_exception_id = ( kws_ascii_alpha *( kws_word / "." ) )
+  kws_exception = ( %x27 "`" [ kws_exception_id ] ) as kws_exception
+  kws_file_symbol = ( "`" ":" [ ( ( kws_ascii_alpha / "/" ) *( kws_word / "." / "/" ) ) ] ) as kws_symbol
+  kws_symbol = ( "`" [ ( kws_ascii_alpha *( kws_word / "." ) ) ] ) as kws_symbol
+
+  # ---- numbers ----
+  kws_number_bin = ( 1*( "0" / "1" ) "b" ) as kws_number_bin
+  kws_number_null = ( "0" ( "n" / "N" / "w" / "W" ) [ ( "c" / "e" / "f" / "g" / "h" / "i" / "j" / "m" / "n" / "d" / "z" / "u" / "v" / "t" / "p" ) ] ) as kws_number_null
+  kws_date_part = ( ( 4*4( kws_digit ) "." 2*2( kws_digit ) "." 2*2( kws_digit ) ) / ( 1*( kws_digit ) ) )
+  kws_number_timestamp = ( kws_date_part "D" [ ( kws_digit [ ( kws_digit [ ( ":" 2*2( kws_digit ) [ ( ":" 2*2( kws_digit ) [ ( "." *( kws_digit ) ) ] ) ] ) ] ) ] ) ] ) as kws_number_timestamp
+  kws_number_datetime = ( 4*4( kws_digit ) "." 2*2( kws_digit ) ( "m" / ( "." 2*2( kws_digit ) [ ( "T" [ ( 2*2( kws_digit ) ":" 2*2( kws_digit ) [ ( ":" 2*2( kws_digit ) [ ( "." *( kws_digit ) ) ] ) ] ) ] ) ] ) ) ) as kws_number_datetime
+  kws_number_time = ( 2*2( kws_digit ) ":" 2*2( kws_digit ) [ ( ":" 2*2( kws_digit ) [ ( "." 1*3( kws_digit ) ) ] ) ] ) as kws_number_time
+  kws_number_guid = ( 8*8( kws_hex_low ) "-" 4*4( kws_hex_low ) "-" 4*4( kws_hex_low ) "-" 4*4( kws_hex_low ) "-" 12*12( kws_hex_low ) ) as kws_number_guid
+  kws_number_bytes = ( "0x" 1*( kws_hex_any ) ) as kws_number_bytes
+  kws_number_float_a = ( ( ( *( kws_digit ) [ "." ] 1*( kws_digit ) ) / ( 1*( kws_digit ) [ "." ] *( kws_digit ) ) ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( kws_digit ) [ ( "e" / "f" ) ] ) as kws_number_float_a
+  kws_number_float_b = ( ( ( *( kws_digit ) "." 1*( kws_digit ) ) / ( 1*( kws_digit ) "." *( kws_digit ) ) ) [ ( "e" / "f" ) ] ) as kws_number_float_b
+  kws_number_float_c = ( 1*( kws_digit ) ( "e" / "f" ) ) as kws_number_float_c
+  kws_number_char = ( 1*( kws_digit ) "c" ) as kws_number_char
+  kws_number_int = ( 1*( kws_digit ) ( "i" / "h" / "t" / "u" / "v" ) ) as kws_number_int
+  kws_number_long = ( 1*( kws_digit ) [ ( "j" / "n" / "p" ) ] ) as kws_number_long
+
+  # ---- names, operators, punctuation ----
+  kws_name = ( kws_ascii_alpha *( kws_word / "." ) ) as kws_name
+  kws_operator = ( "-" / "=" / "+" / "*" / "#" / "$" / "%" / "@" / "!" / "~" / "^" / "&" / ":" / "." / "," / "<" / ">" / "'" / %x5C / "|" / "/" / "?" / "_" ) as kws_operator
+  kws_semi = ( ";" ) as kws_semi
+  kws_error = ( ANY ) as kws_error
+
+  # ---- recursive states (root items + state-specific closer) ----
+  kws_paren_err = ( !( ")" ) ANY ) as kws_error
+  kws_paren_tail = *( kws_core / kws_paren_err ) [ kws_close_paren ]
+  kws_close_paren = ( ")" ) as kws_close_paren
+  kws_brace_err = ( !( "}" ) ANY ) as kws_error
+  kws_brace_tail = *( kws_core / kws_brace_err ) [ kws_close_brace ]
+  kws_close_brace = ( "}" ) as kws_close_brace
+  kws_bracket_err = ( !( "]" ) ANY ) as kws_error
+  kws_bracket_tail = *( kws_core / kws_bracket_err ) [ kws_close_bracket ]
+  kws_close_bracket = ( "]" ) as kws_close_bracket
+
+  kws_core = kws_hashbang / kws_comment_block / kws_comment_single / kws_ws_run / kws_string_region / kws_keyword_lit / kws_preproc_ts / kws_preproc_slash / kws_preproc_line / kws_prompt / kws_function_decl / kws_variable_decl / kws_open_brace / kws_open_paren / kws_open_bracket / kws_exception / kws_file_symbol / kws_symbol / kws_number_bin / kws_number_null / kws_number_timestamp / kws_number_datetime / kws_number_time / kws_number_guid / kws_number_bytes / kws_number_float_a / kws_number_float_b / kws_number_float_c / kws_number_char / kws_number_int / kws_number_long / kws_name / kws_operator / kws_semi
+
+  root_item = kws_core / kws_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "f:{[x] x+1}\n"
+    accept "a:1; b:\"hello\\nworld\"\n"
+    accept ""
+  }
+}

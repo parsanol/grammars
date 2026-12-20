@@ -1,0 +1,113 @@
+# Xtend grammar for Semalume.
+# Port of Pygments 2.20.0 XtendLexer (pygments/lexers/jvm.py).
+
+grammar Xtend version "1.0.0" edition 2 {
+  xt_space = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  xt_ws_non_nl_char = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  xt_word_char = ( %p{L} / %p{N} / "_" )
+  xt_asc_start = ( %x41-5A / %x5F / %x61-7A )
+
+  glue xt_space xt_ws_non_nl_char xt_word_char xt_asc_start
+
+  # ---- whitespace, comments, strings ----
+  xt_ws = ( 1*( xt_ws_non_nl_char ) ) as xt_ws
+  xt_nl = ( %x0A ) as xt_nl
+  xt_comment_line = ( "//" *( !( %x0A ) ANY ) ) as xt_comment_single
+  xt_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as xt_comment_block
+  xt_string_double = ( "\"" *( ( %x5C ANY ) / !( "\"" / %x5C ) ANY ) "\"" ) as xt_string_double
+  xt_string_single = ( "'" *( ( %x5C ANY ) / !( "'" / %x5C ) ANY ) "'" ) as xt_string_single
+
+  # ---- keyword tables ----
+  xt_keyword = ( "assert" !( xt_word_char ) / "break" !( xt_word_char ) / "case" !( xt_word_char ) / "catch" !( xt_word_char ) / "continue" !( xt_word_char ) / "default" !( xt_word_char ) / "do" !( xt_word_char ) / "else" !( xt_word_char ) / "finally" !( xt_word_char ) / "for" !( xt_word_char ) / "if" !( xt_word_char ) / "goto" !( xt_word_char ) / "instanceof" !( xt_word_char ) / "new" !( xt_word_char ) / "return" !( xt_word_char ) / "switch" !( xt_word_char ) / "this" !( xt_word_char ) / "throw" !( xt_word_char ) / "try" !( xt_word_char ) / "while" !( xt_word_char ) / "IF" !( xt_word_char ) / "ELSE" !( xt_word_char ) / "ELSEIF" !( xt_word_char ) / "ENDIF" !( xt_word_char ) / "FOR" !( xt_word_char ) / "ENDFOR" !( xt_word_char ) / "SEPARATOR" !( xt_word_char ) / "BEFORE" !( xt_word_char ) / "AFTER" !( xt_word_char ) ) as xt_keyword
+  xt_decl = ( "def" !( xt_word_char ) / "abstract" !( xt_word_char ) / "const" !( xt_word_char ) / "enum" !( xt_word_char ) / "extends" !( xt_word_char ) / "final" !( xt_word_char ) / "implements" !( xt_word_char ) / "native" !( xt_word_char ) / "private" !( xt_word_char ) / "protected" !( xt_word_char ) / "public" !( xt_word_char ) / "static" !( xt_word_char ) / "strictfp" !( xt_word_char ) / "super" !( xt_word_char ) / "synchronized" !( xt_word_char ) / "throws" !( xt_word_char ) / "transient" !( xt_word_char ) / "volatile" !( xt_word_char ) / "val" !( xt_word_char ) / "var" !( xt_word_char ) ) as xt_decl
+  xt_type = ( "boolean" !( xt_word_char ) / "byte" !( xt_word_char ) / "char" !( xt_word_char ) / "double" !( xt_word_char ) / "float" !( xt_word_char ) / "int" !( xt_word_char ) / "long" !( xt_word_char ) / "short" !( xt_word_char ) / "void" !( xt_word_char ) ) as xt_type
+  xt_constant = ( "true" !( xt_word_char ) / "false" !( xt_word_char ) / "null" !( xt_word_char ) ) as xt_constant
+  xt_class_kw = ( "class" !( xt_word_char ) / "interface" !( xt_word_char ) ) as xt_class_kw
+  xt_package_kw = ( "package" ) as xt_package_kw
+  xt_package_ws = ( 1*( xt_space ) ) as xt_package_ws
+  xt_import_kw = ( "import" ) as xt_import_kw
+  xt_import_ws = ( 1*( xt_space ) ) as xt_import_ws
+  xt_class_ws = ( 1*( xt_space ) ) as xt_class_ws
+
+  # ---- other root tokens ----
+  xt_decorator = ( "@" xt_asc_start *( xt_word_char / "." ) ) as xt_decorator
+  xt_label = ( xt_asc_start *( xt_word_char ) ":" ) as xt_label
+  xt_name = ( ( %x41-5A / %x5F / %x61-7A / "$" ) *( xt_word_char ) ) as xt_name
+  xt_operator = ( "~" / "^" / "*" / "!" / "%" / "&" / "[" / "]" / "(" / ")" / "{" / "}" / "<" / ">" / "|" / "+" / "=" / ":" / ";" / "," / "." / "/" / "?" / "-" ) as xt_operator
+  xt_float = ( 1*( %x30-39 ) "." 1*( %x30-39 ) [ ( "e" / "E" ) 1*( %x30-39 ) ] [ ( "f" / "d" ) ] ) as xt_float
+  xt_hex = ( "0x" 1*( %x30-39 / %x41-46 / %x61-66 ) ) as xt_hex
+  xt_int = ( 1*( %x30-39 ) [ "L" ] ) as xt_int
+  xt_error = ( ANY ) as xt_error
+
+  # ---- class state ----
+  xt_class_name = ( xt_asc_start *( xt_word_char ) ) as xt_class_name
+  xt_class_error = ( !( %x0A ) !( %x41-5A ) !( %x5F ) !( %x61-7A ) ANY ) as xt_class_error
+  xt_class_reset_nl = ( %x0A ) as xt_class_reset_nl
+  xt_class_region = *( xt_class_error ) [ xt_class_name / xt_class_reset_nl ]
+
+  # ---- import state ----
+  xt_import_name = ( 1*( xt_word_char / "." ) [ "*" ] ) as xt_import_name
+  xt_import_error = ( !( %x0A ) !( xt_word_char ) !( "." ) ANY ) as xt_import_error
+  xt_import_reset_nl = ( %x0A ) as xt_import_reset_nl
+  xt_import_region = *( xt_import_error ) [ xt_import_name / xt_import_reset_nl ]
+
+  # ---- template state ----
+  xt_template_open_triple = ( "'''" ) as xt_template_open_triple
+  xt_template_open_guil = ( %xBB ) as xt_template_open_guil
+  xt_template_close_triple = ( "'''" ) as xt_template_close_triple
+  xt_template_close_guil = ( %xAB ) as xt_template_close_guil
+  xt_template_char = ( !( "'''" ) !( %xAB ) ANY ) as xt_template_char
+  xt_template_region = *( xt_template_char ) [ xt_template_close_triple / xt_template_close_guil ]
+
+  # ---- method-signature re-lexing (Pygments using(this) on group 1) ----
+  state xt_pending: string
+  xt_line_start = ( !< ANY / &< %x0A )
+  xt_pending_reset = ( set xt_pending = "root" )
+  xt_root_head = ( set xt_pending = "root" )
+  xt_class_head = ( xt_class_name ( set xt_pending = "root" ) )
+  xt_import_head = ( xt_import_name ( set xt_pending = "root" ) )
+  sig_head = switch xt_pending { "class" -> xt_class_head "import" -> xt_import_head _ -> xt_root_head }
+  sig_raw_chunk = ( xt_asc_start *( xt_word_char / "." / "[" / "]" ) )
+  sig_raw_ws = ( 1*( xt_space ) )
+  sig_method_name_raw = ( ( %x41-5A / %x5F / %x61-7A / "$" ) *( xt_word_char / "$" ) )
+  sig_method_rest = ( sig_method_name_raw *( xt_space ) "(" )
+  sig_is_final_look = ( sig_raw_chunk sig_raw_ws sig_method_rest )
+  sig_end_look = ( ( "package" / "class" / "interface" / "import" ) 1*( xt_space ) )
+  xt_sig_operator = ( "." / "[" / "]" ) as xt_sig_operator
+  xt_relex_error = ( xt_word_char / "." / "[" / "]" ) as xt_relex_error
+  sig_name_item = !( sig_end_look ) !( "$" ) xt_name
+  sig_error_item = !( sig_end_look ) xt_relex_error
+  sig_chunk_token_item = xt_keyword / xt_decl / xt_type / xt_constant / sig_name_item / xt_sig_operator / xt_float / xt_hex / xt_int / sig_error_item
+  sig_chunk_tokens = *( sig_chunk_token_item )
+  sig_ws_run = 1*( xt_ws / xt_nl )
+  sig_ws_ending = ( sig_ws_run ( set xt_pending = "root" ) )
+  sig_package_ending = ( xt_package_kw xt_package_ws ( set xt_pending = "root" ) )
+  sig_class_ending = ( xt_class_kw xt_class_ws ( set xt_pending = "class" ) )
+  sig_import_ending = ( xt_import_kw xt_import_ws ( set xt_pending = "import" ) )
+  sig_ending = sig_ws_ending / sig_package_ending / sig_class_ending / sig_import_ending
+  sig_unit_body = sig_head sig_chunk_tokens sig_ending
+  sig_final_unit = &( xt_asc_start ) &( sig_is_final_look ) sig_unit_body
+  sig_nonfinal_unit = &( xt_asc_start ) !( sig_is_final_look ) sig_unit_body &( xt_asc_start )
+  sig_units = *( sig_nonfinal_unit ) sig_final_unit
+  sig_lead_ws = *( xt_ws / xt_nl )
+  sig_group1 = sig_lead_ws sig_units
+  xt_name_function = ( ( %x41-5A / %x5F / %x61-7A / "$" ) *( xt_word_char / "$" ) ) as xt_name_function
+  xt_method_ws = ( 1*( xt_space ) ) as xt_method_ws
+  xt_lparen = ( "(" ) as xt_lparen
+  xt_method_signature = xt_line_start xt_pending_reset sig_group1 xt_name_function [ xt_method_ws ] xt_lparen
+
+  glue xt_line_start xt_pending_reset xt_root_head xt_class_head xt_import_head sig_head sig_raw_chunk sig_raw_ws sig_method_name_raw sig_method_rest sig_is_final_look sig_end_look sig_name_item sig_error_item sig_chunk_token_item sig_chunk_tokens sig_ws_run sig_ws_ending sig_package_ending sig_class_ending sig_import_ending sig_ending sig_unit_body sig_final_unit sig_nonfinal_unit sig_units sig_lead_ws sig_group1
+
+  # ---- root ----
+  xt_root_item = xt_method_signature / xt_ws / ( xt_comment_line xt_nl ) / xt_comment_block / xt_decorator / xt_keyword / xt_decl / xt_type / ( xt_package_kw xt_package_ws ) / xt_constant / ( xt_class_kw xt_class_ws xt_class_region ) / ( xt_import_kw xt_import_ws xt_import_region ) / ( xt_template_open_triple xt_template_region ) / ( xt_template_open_guil xt_template_region ) / xt_string_double / xt_string_single / xt_label / xt_name / xt_operator / xt_float / xt_hex / xt_int / xt_nl / xt_error
+
+  document = *( xt_root_item )
+
+  entry main: document
+  test main {
+    accept "public static int foo() {\n}\n"
+    accept "class Foo { }\nimport java.util.*;\n"
+    accept "def <T> T foo(T x) { }\n"
+    accept ""
+  }
+}

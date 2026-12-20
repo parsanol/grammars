@@ -1,0 +1,48 @@
+# pacman.conf grammar for Semalume.
+# Port of Pygments 2.20.0 PacmanConfLexer (pygments/lexers/configs.py).
+
+grammar Pacmanconf version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  sp_tab = ( " " / %x09 )
+  word = ( %p{L} / %p{N} / "_" )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eol = ( &( %x0A ) / &( %x0D ) / !( ANY ) )
+
+  # #.*$
+  pac_comment = ( "#" *( !( %x0A / %x0D ) ANY ) ) as pac_comment
+
+  # ^(\s*)(\[.*?\])(\s*)$
+  pac_ws1_rule = ( ( 1*( sp_tab ) ) ) as pac_ws1
+  pac_section_close = ( "]" &( *( sp_tab ) eol ) )
+  pac_section_kw = ( "[" *( !( %x0A / %x0D / pac_section_close ) ANY ) "]" ) as pac_keyword
+  pac_ws2_rule = ( ( 1*( sp_tab ) ) ) as pac_ws2
+  pac_section = line_start [ pac_ws1_rule ] pac_section_kw [ pac_ws2_rule ] eol
+
+  # (\w+)(\s*)(=)
+  pac_attr = ( 1*( word ) ) as pac_attr
+  pac_ws_assign_rule = ( ( 1*( ws ) ) ) as pac_ws_assign
+  pac_eq = ( "=" ) as pac_eq
+  pac_assign = pac_attr [ pac_ws_assign_rule ] pac_eq
+
+  # ^(\s*)(\w+)(\s*)$
+  pac_flag_ws1_rule = ( ( 1*( sp_tab ) ) ) as pac_flag_ws1
+  pac_flag_attr = ( 1*( word ) ) as pac_flag_attr
+  pac_flag_ws2_rule = ( ( 1*( sp_tab ) ) ) as pac_flag_ws2
+  pac_flag = line_start [ pac_flag_ws1_rule ] pac_flag_attr [ pac_flag_ws2_rule ] eol
+
+  # words(('$repo', '$arch', '%o', '%u'), suffix=r'\b')
+  pac_var = ( ( "$repo" / "$arch" / "%o" / "%u" ) !( word ) ) as pac_var
+
+  pac_ws = ( 1*( ws ) ) as pac_ws
+  pac_text = ( !( %x0A ) ANY ) as pac_text
+
+  root_item = pac_comment / pac_section / pac_assign / pac_flag / pac_var / pac_ws / pac_text
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "# comment\n[options]\nColor\nArchitecture = auto\n$arch %o\n"
+    accept "[options]\nInclude = /etc/x\n"
+    accept ""
+  }
+}

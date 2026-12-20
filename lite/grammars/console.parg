@@ -1,0 +1,345 @@
+# Console grammar for Semalume.
+# Port of Rouge::Lexers::ConsoleLexer (Rouge 5.1.0).
+#
+# Each console line is classified exactly as Rouge's process_line: elision
+# lines (only dots or <...>) are Comment; lines containing a prompt end
+# character ($ # > ;) split off the prompt (Generic::Prompt), any leading
+# whitespace after it (Text::Whitespace), and delegate the remainder to the
+# Shell grammar; all other lines are output (Generic::Output).  The embedded
+# Shell rules are copied from the shell language port with root_ws restricted
+# to one line; the line's newline is emitted as text.
+# Shell grammar for Semalume.
+# Port of Rouge::Lexers::Shell (Rouge 5.1.0).
+# Recursive regions model Rouge's :double_quotes, :single_quotes, :ansi_string,
+# :curly, :paren_interp/:paren_inner, :curly_interp/:curly_inner, :math, :case/
+# :case_stanza, :backticks, and :heredoc/:heredoc_nl lexer states.
+grammar Console version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_no_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  non_nl_any = ( !( %x0A ) ANY )
+  trail_ws_nl = ( 1*( *( ws_no_nl ) %x0A ) )
+
+  # ---- Basic state ----
+  root_comment = ( "#" *( !( %x0A ) ANY ) ) as root_comment
+  keyword_alt = ( "continue" / "function" / "return" / "select" / "until" / "while" / "done" / "elif" / "else" / "esac" / "then" / "for" / "do" / "fi" / "if" / "in" )
+  kw_suffix = ( ( 1*( ws_no_nl ) &( word_char ) ) / !( word_char ) )
+  root_keyword = ( keyword_alt kw_suffix ) as root_keyword
+  case_kw = ( "case" !( word_char ) ) as case_kw
+  builtin_alt = ( "dircolors" / "sha224sum" / "sha256sum" / "sha384sum" / "sha512sum" / "basename" / "complete" / "hostname" / "printenv" / "readlink" / "readonly" / "realpath" / "truncate" / "unexpand" / "builtin" / "command" / "compgen" / "declare" / "dirname" / "getopts" / "history" / "install" / "logname" / "mapfile" / "pathchk" / "sha1sum" / "suspend" / "timeout" / "typeset" / "unalias" / "base32" / "base64" / "caller" / "chroot" / "csplit" / "disown" / "enable" / "expand" / "export" / "factor" / "groups" / "gunzip" / "hostid" / "logout" / "md5sum" / "mkfifo" / "mktemp" / "numfmt" / "printf" / "runcon" / "source" / "stdbuf" / "ulimit" / "unlink" / "uptime" / "whoami" / "alias" / "b2sum" / "break" / "chcon" / "chgrp" / "chmod" / "chown" / "cksum" / "false" / "local" / "mkdir" / "mknod" / "nohup" / "nproc" / "paste" / "pushd" / "rmdir" / "shift" / "shopt" / "shred" / "sleep" / "split" / "times" / "touch" / "tsort" / "umask" / "uname" / "unset" / "users" / "arch" / "bind" / "comm" / "date" / "dirs" / "echo" / "eval" / "exec" / "exit" / "expr" / "fold" / "grep" / "gzip" / "hash" / "head" / "help" / "jobs" / "join" / "kill" / "link" / "nice" / "popd" / "read" / "shuf" / "sort" / "stat" / "stty" / "sudo" / "sync" / "tail" / "test" / "time" / "trap" / "true" / "type" / "uniq" / "vdir" / "wait" / "awk" / "cat" / "cut" / "dir" / "env" / "fmt" / "let" / "ptx" / "pwd" / "sed" / "seq" / "set" / "sum" / "tac" / "tar" / "tee" / "tty" / "who" / "yes" / "bg" / "cd" / "cp" / "dd" / "df" / "du" / "fc" / "fg" / "id" / "ln" / "ls" / "mv" / "nl" / "od" / "pr" / "rm" / "tr" / "wc" )
+  builtin_suffix = ( ( 1*( ws_no_nl ) &( word_char ) ) / ( !( word_char ) !( "." / "-" ) ) )
+  root_builtin = ( builtin_alt builtin_suffix ) as root_builtin
+  root_dot_builtin = ( "." &( ws_char ) ) as root_dot_builtin
+  var_word = ( 1*( word_char ) ) as var_word
+  assign_eq = ( "=" ) as assign_eq
+  root_assignment = var_word assign_eq
+  op_char = ( %x5B / %x5D / %x7B / %x7D / %x28 / %x29 / %x21 / %x3D / %x3E ) as op_char
+  op_andor = ( "&&" / "||" ) as op_andor
+  op_here = ( "<<<" ) as op_here
+
+  # ---- Data state ----
+  root_ws = ( 1*( %x09 / %x0B / %x0C / %x0D / %x20 ) ) as root_ws
+  root_escape_dot = ( %x5C non_nl_any ) as root_escape_dot
+  root_star = ( "*" ) as root_star
+  root_semicolon = ( ";" ) as root_semicolon
+  root_tag = ( ( "--" 1*( word_char / "-" ) ) / ( "-" 1*( word_char / "-" ) ) ) as root_tag
+  root_text = ( 1*( !( "=" / "*" / ws_char / "{" / "}" / "(" / ")" / "$" / %x22 / %x27 / %x60 / ";" / %x5C / "<" ) ANY ) ) as root_text
+  root_lt = ( "<" ) as root_lt
+  sh_error_item = ( ANY ) as sh_error_item
+
+  # ---- :interp mixin rules ----
+  interp_escape_line = ( %x5C &( %x0A / !( ANY ) ) ) as interp_escape_line
+  interp_escape_dot = ( %x5C non_nl_any ) as interp_escape_dot
+  interp_variable = ( "$" ( "#" 1*( word_char ) / "#" non_nl_any / 1*( word_char ) / non_nl_any ) ) as interp_variable
+  interp_item = interp_escape_line / interp_escape_dot / math_construct / paren_interp_construct / curly_interp_construct / curly_construct / backtick_construct / interp_variable
+
+  # ---- :math ----
+  math_open = ( "$((" ) as math_open
+  math_close = ( "))" ) as math_close
+  math_operator = ( "<<" / ">>" / ( %x2D / %x2B / "*" / "/" / "%" / "^" / "|" / "&" / "!" ) ) as math_operator
+  math_number = ( 1*( %x30-39 ) [ "#" 1*( word_char ) ] ) as math_number
+  math_body = *( !( "))" ) ( math_operator / math_number / root_item ) ) [ math_close ]
+  math_construct = math_open math_body
+
+  # ---- :paren_interp / :paren_inner ----
+  paren_interp_open = ( "$(" ) as paren_interp_open
+  paren_interp_close = ( ")" ) as paren_interp_close
+  paren_interp_construct = paren_interp_open paren_interp_body
+  paren_inner_open = ( "(" ) as paren_inner_open
+  paren_inner_close = ( ")" ) as paren_inner_close
+  paren_inner_construct = paren_inner_open paren_inner_body
+  paren_inner_body = *( !( ")" ) ( paren_inner_construct / root_item ) ) [ paren_inner_close ]
+  paren_interp_body = *( !( ")" ) ( paren_inner_construct / root_item ) ) [ paren_interp_close ]
+
+  # ---- :curly ----
+  curly_open = ( "${" [ "#" ] ) as curly_open
+  curly_close = ( "}" ) as curly_close
+  curly_colonminus = ( ":-" ) as curly_colonminus
+  curly_var = ( 1*( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as curly_var
+  curly_punct = ( 1*( !( "}" / ":" / %x22 / %x27 / "$" ) ANY ) ) as curly_punct
+  curly_body = *( !( "}" ) ( curly_colonminus / curly_var / curly_punct / root_item ) ) [ curly_close ]
+  curly_construct = curly_open curly_body
+
+  # ---- :curly_interp / :curly_inner ----
+  curly_interp_open = ( "${" ( ws_char / "|" ) ) as curly_interp_open
+  curly_interp_close = ( "}" ) as curly_interp_close
+  curly_inner_open = ( "{" ) as curly_inner_open
+  curly_inner_close = ( "}" ) as curly_inner_close
+  curly_inner_construct = curly_inner_open curly_inner_body
+  curly_inner_body = *( !( "}" ) ( curly_inner_construct / root_item ) ) [ curly_inner_close ]
+  curly_interp_body = *( !( "}" ) ( curly_inner_construct / root_item ) ) [ curly_interp_close ]
+  curly_interp_construct = curly_interp_open curly_interp_body
+
+  # ---- :backticks ----
+  backtick_open = ( %x60 ) as backtick_open
+  backtick_close = ( %x60 ) as backtick_close
+  backtick_body = *( !( %x60 ) root_item ) [ backtick_close ]
+  backtick_construct = backtick_open backtick_body
+
+  # ---- strings ----
+  dq_open = ( [ "$" ] %x22 ) as dq_open
+  dq_close_raw = ( "$#" %x22 / "$" %x22 / %x22 )
+  dq_close = ( dq_close_raw ) as dq_close
+  dq_text = ( 1*( !( %x22 / %x60 / %x5C / "$" ) ANY ) ) as dq_text
+  dq_body = *( !( dq_close_raw ) ( interp_item / dq_text / sh_error_item ) ) [ dq_close ]
+  dq_construct = dq_open dq_body
+
+  sq_open = ( %x27 ) as sq_open
+  sq_close = ( %x27 ) as sq_close
+  sq_text = ( 1*( !( %x27 ) ANY ) ) as sq_text
+  sq_body = *( sq_text ) [ sq_close ]
+  sq_construct = sq_open sq_body
+
+  ansi_open = ( "$" %x27 ) as ansi_open
+  ansi_close = ( %x27 ) as ansi_close
+  ansi_escape = ( %x5C non_nl_any ) as ansi_escape
+  ansi_text = ( 1*( !( %x5C / %x27 ) ANY ) ) as ansi_text
+  ansi_fallback = ( 1*( !( %x27 ) ANY ) ) as ansi_fallback
+  ansi_body = *( !( %x27 ) ( ansi_escape / ansi_text / ansi_fallback ) ) [ ansi_close ]
+  ansi_construct = ansi_open ansi_body
+
+  # ---- :case / :case_stanza ----
+  case_close_raw = ( "esac" !( word_char ) )
+  case_close = ( case_close_raw ) as case_close
+  case_pipe = ( "|" ) as case_pipe
+  stanza_paren = ( ")" ) as stanza_paren
+  stanza_close = ( ";;" ) as stanza_close
+  case_stanza_body = *( !( ";;" ) root_item ) [ stanza_close ]
+  case_stanza_construct = stanza_paren case_stanza_body
+  case_body = *( !( case_close_raw ) ( case_pipe / case_stanza_construct / root_item ) ) [ case_close ]
+  case_construct = case_kw case_body
+
+  # ---- :heredoc state items ----
+  heredoc_text = ( 1*( !( "$" / %x0A / %x5C ) ANY ) ) as heredoc_text
+  heredoc_dollar = ( "$" ) as heredoc_dollar
+  heredoc_nl_token = ( %x0A ) as heredoc_nl_token
+  heredoc_item_non_nl = heredoc_text / interp_escape_line / interp_escape_dot / math_construct / paren_interp_construct / curly_interp_construct / curly_construct / interp_variable / heredoc_dollar
+  heredoc_line_chunk = ( heredoc_nl_token / 1*( heredoc_item_non_nl ) [ heredoc_nl_token ] )
+
+  # ---- heredoc header primitives ----
+  hd_op = ( "<<-" / "<<" ) as hd_op
+  hd_ws = ( 1*( ws_char ) ) as hd_ws
+  hd_bs = ( %x5C ) as hd_bs
+  hd_sq_open = ( %x27 ) as hd_sq_open
+  hd_sq_close = ( %x27 ) as hd_sq_close
+  hd_dq_open = ( %x22 ) as hd_dq_open
+  hd_dq_close = ( %x22 ) as hd_dq_close
+  hd_word_any = ( 1*( word_char ) ) as hd_word_any
+  hd_check_any_word = ( 1*( word_char ) )
+  heredoc_end_any_check = *( ws_char ) hd_check_any_word trail_ws_nl
+  heredoc_end_any = ( *( ws_char ) hd_check_any_word trail_ws_nl ) as heredoc_end_any
+  heredoc_after_nl_any = *( !( heredoc_end_any_check ) heredoc_line_chunk ) [ heredoc_end_any ]
+  heredoc_body_any = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_any ]
+  hd_hdr_any = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_any hd_sq_close / hd_dq_open [ hd_bs ] hd_word_any hd_dq_close / hd_bs hd_word_any / hd_word_any )
+  heredoc_construct_any = hd_hdr_any heredoc_body_any
+# ---- heredoc delimiter EOF ----
+heredoc_eq_eof = ( "EOF" !( word_char ) )
+hd_word_eof = ( heredoc_eq_eof ) as hd_word_eof
+heredoc_end_check_eof = *( ws_char ) heredoc_eq_eof trail_ws_nl
+heredoc_end_eof = ( *( ws_char ) heredoc_eq_eof trail_ws_nl ) as heredoc_end_eof
+heredoc_nonterm_eof = ( *( ws_char ) !( heredoc_eq_eof ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_eof
+heredoc_after_nl_eof = *( !( heredoc_end_check_eof ) ( heredoc_nonterm_eof / heredoc_line_chunk ) ) [ heredoc_end_eof ]
+heredoc_body_eof = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_eof ]
+hd_hdr_eof = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_eof hd_sq_close / hd_dq_open [ hd_bs ] hd_word_eof hd_dq_close / hd_bs hd_word_eof / hd_word_eof )
+heredoc_construct_eof = hd_hdr_eof heredoc_body_eof
+# ---- heredoc delimiter EOT ----
+heredoc_eq_eot = ( "EOT" !( word_char ) )
+hd_word_eot = ( heredoc_eq_eot ) as hd_word_eot
+heredoc_end_check_eot = *( ws_char ) heredoc_eq_eot trail_ws_nl
+heredoc_end_eot = ( *( ws_char ) heredoc_eq_eot trail_ws_nl ) as heredoc_end_eot
+heredoc_nonterm_eot = ( *( ws_char ) !( heredoc_eq_eot ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_eot
+heredoc_after_nl_eot = *( !( heredoc_end_check_eot ) ( heredoc_nonterm_eot / heredoc_line_chunk ) ) [ heredoc_end_eot ]
+heredoc_body_eot = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_eot ]
+hd_hdr_eot = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_eot hd_sq_close / hd_dq_open [ hd_bs ] hd_word_eot hd_dq_close / hd_bs hd_word_eot / hd_word_eot )
+heredoc_construct_eot = hd_hdr_eot heredoc_body_eot
+# ---- heredoc delimiter END ----
+heredoc_eq_end = ( "END" !( word_char ) )
+hd_word_end = ( heredoc_eq_end ) as hd_word_end
+heredoc_end_check_end = *( ws_char ) heredoc_eq_end trail_ws_nl
+heredoc_end_end = ( *( ws_char ) heredoc_eq_end trail_ws_nl ) as heredoc_end_end
+heredoc_nonterm_end = ( *( ws_char ) !( heredoc_eq_end ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_end
+heredoc_after_nl_end = *( !( heredoc_end_check_end ) ( heredoc_nonterm_end / heredoc_line_chunk ) ) [ heredoc_end_end ]
+heredoc_body_end = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_end ]
+hd_hdr_end = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_end hd_sq_close / hd_dq_open [ hd_bs ] hd_word_end hd_dq_close / hd_bs hd_word_end / hd_word_end )
+heredoc_construct_end = hd_hdr_end heredoc_body_end
+# ---- heredoc delimiter HEREDOC ----
+heredoc_eq_heredoc = ( "HEREDOC" !( word_char ) )
+hd_word_heredoc = ( heredoc_eq_heredoc ) as hd_word_heredoc
+heredoc_end_check_heredoc = *( ws_char ) heredoc_eq_heredoc trail_ws_nl
+heredoc_end_heredoc = ( *( ws_char ) heredoc_eq_heredoc trail_ws_nl ) as heredoc_end_heredoc
+heredoc_nonterm_heredoc = ( *( ws_char ) !( heredoc_eq_heredoc ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_heredoc
+heredoc_after_nl_heredoc = *( !( heredoc_end_check_heredoc ) ( heredoc_nonterm_heredoc / heredoc_line_chunk ) ) [ heredoc_end_heredoc ]
+heredoc_body_heredoc = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_heredoc ]
+hd_hdr_heredoc = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_heredoc hd_sq_close / hd_dq_open [ hd_bs ] hd_word_heredoc hd_dq_close / hd_bs hd_word_heredoc / hd_word_heredoc )
+heredoc_construct_heredoc = hd_hdr_heredoc heredoc_body_heredoc
+# ---- heredoc delimiter TEXT ----
+heredoc_eq_text = ( "TEXT" !( word_char ) )
+hd_word_text = ( heredoc_eq_text ) as hd_word_text
+heredoc_end_check_text = *( ws_char ) heredoc_eq_text trail_ws_nl
+heredoc_end_text = ( *( ws_char ) heredoc_eq_text trail_ws_nl ) as heredoc_end_text
+heredoc_nonterm_text = ( *( ws_char ) !( heredoc_eq_text ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_text
+heredoc_after_nl_text = *( !( heredoc_end_check_text ) ( heredoc_nonterm_text / heredoc_line_chunk ) ) [ heredoc_end_text ]
+heredoc_body_text = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_text ]
+hd_hdr_text = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_text hd_sq_close / hd_dq_open [ hd_bs ] hd_word_text hd_dq_close / hd_bs hd_word_text / hd_word_text )
+heredoc_construct_text = hd_hdr_text heredoc_body_text
+# ---- heredoc delimiter DATA ----
+heredoc_eq_data = ( "DATA" !( word_char ) )
+hd_word_data = ( heredoc_eq_data ) as hd_word_data
+heredoc_end_check_data = *( ws_char ) heredoc_eq_data trail_ws_nl
+heredoc_end_data = ( *( ws_char ) heredoc_eq_data trail_ws_nl ) as heredoc_end_data
+heredoc_nonterm_data = ( *( ws_char ) !( heredoc_eq_data ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_data
+heredoc_after_nl_data = *( !( heredoc_end_check_data ) ( heredoc_nonterm_data / heredoc_line_chunk ) ) [ heredoc_end_data ]
+heredoc_body_data = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_data ]
+hd_hdr_data = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_data hd_sq_close / hd_dq_open [ hd_bs ] hd_word_data hd_dq_close / hd_bs hd_word_data / hd_word_data )
+heredoc_construct_data = hd_hdr_data heredoc_body_data
+# ---- heredoc delimiter INPUT ----
+heredoc_eq_input = ( "INPUT" !( word_char ) )
+hd_word_input = ( heredoc_eq_input ) as hd_word_input
+heredoc_end_check_input = *( ws_char ) heredoc_eq_input trail_ws_nl
+heredoc_end_input = ( *( ws_char ) heredoc_eq_input trail_ws_nl ) as heredoc_end_input
+heredoc_nonterm_input = ( *( ws_char ) !( heredoc_eq_input ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_input
+heredoc_after_nl_input = *( !( heredoc_end_check_input ) ( heredoc_nonterm_input / heredoc_line_chunk ) ) [ heredoc_end_input ]
+heredoc_body_input = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_input ]
+hd_hdr_input = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_input hd_sq_close / hd_dq_open [ hd_bs ] hd_word_input hd_dq_close / hd_bs hd_word_input / hd_word_input )
+heredoc_construct_input = hd_hdr_input heredoc_body_input
+# ---- heredoc delimiter OUTPUT ----
+heredoc_eq_output = ( "OUTPUT" !( word_char ) )
+hd_word_output = ( heredoc_eq_output ) as hd_word_output
+heredoc_end_check_output = *( ws_char ) heredoc_eq_output trail_ws_nl
+heredoc_end_output = ( *( ws_char ) heredoc_eq_output trail_ws_nl ) as heredoc_end_output
+heredoc_nonterm_output = ( *( ws_char ) !( heredoc_eq_output ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_output
+heredoc_after_nl_output = *( !( heredoc_end_check_output ) ( heredoc_nonterm_output / heredoc_line_chunk ) ) [ heredoc_end_output ]
+heredoc_body_output = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_output ]
+hd_hdr_output = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_output hd_sq_close / hd_dq_open [ hd_bs ] hd_word_output hd_dq_close / hd_bs hd_word_output / hd_word_output )
+heredoc_construct_output = hd_hdr_output heredoc_body_output
+# ---- heredoc delimiter SQL ----
+heredoc_eq_sql = ( "SQL" !( word_char ) )
+hd_word_sql = ( heredoc_eq_sql ) as hd_word_sql
+heredoc_end_check_sql = *( ws_char ) heredoc_eq_sql trail_ws_nl
+heredoc_end_sql = ( *( ws_char ) heredoc_eq_sql trail_ws_nl ) as heredoc_end_sql
+heredoc_nonterm_sql = ( *( ws_char ) !( heredoc_eq_sql ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_sql
+heredoc_after_nl_sql = *( !( heredoc_end_check_sql ) ( heredoc_nonterm_sql / heredoc_line_chunk ) ) [ heredoc_end_sql ]
+heredoc_body_sql = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_sql ]
+hd_hdr_sql = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_sql hd_sq_close / hd_dq_open [ hd_bs ] hd_word_sql hd_dq_close / hd_bs hd_word_sql / hd_word_sql )
+heredoc_construct_sql = hd_hdr_sql heredoc_body_sql
+# ---- heredoc delimiter JSON ----
+heredoc_eq_json = ( "JSON" !( word_char ) )
+hd_word_json = ( heredoc_eq_json ) as hd_word_json
+heredoc_end_check_json = *( ws_char ) heredoc_eq_json trail_ws_nl
+heredoc_end_json = ( *( ws_char ) heredoc_eq_json trail_ws_nl ) as heredoc_end_json
+heredoc_nonterm_json = ( *( ws_char ) !( heredoc_eq_json ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_json
+heredoc_after_nl_json = *( !( heredoc_end_check_json ) ( heredoc_nonterm_json / heredoc_line_chunk ) ) [ heredoc_end_json ]
+heredoc_body_json = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_json ]
+hd_hdr_json = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_json hd_sq_close / hd_dq_open [ hd_bs ] hd_word_json hd_dq_close / hd_bs hd_word_json / hd_word_json )
+heredoc_construct_json = hd_hdr_json heredoc_body_json
+# ---- heredoc delimiter YAML ----
+heredoc_eq_yaml = ( "YAML" !( word_char ) )
+hd_word_yaml = ( heredoc_eq_yaml ) as hd_word_yaml
+heredoc_end_check_yaml = *( ws_char ) heredoc_eq_yaml trail_ws_nl
+heredoc_end_yaml = ( *( ws_char ) heredoc_eq_yaml trail_ws_nl ) as heredoc_end_yaml
+heredoc_nonterm_yaml = ( *( ws_char ) !( heredoc_eq_yaml ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_yaml
+heredoc_after_nl_yaml = *( !( heredoc_end_check_yaml ) ( heredoc_nonterm_yaml / heredoc_line_chunk ) ) [ heredoc_end_yaml ]
+heredoc_body_yaml = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_yaml ]
+hd_hdr_yaml = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_yaml hd_sq_close / hd_dq_open [ hd_bs ] hd_word_yaml hd_dq_close / hd_bs hd_word_yaml / hd_word_yaml )
+heredoc_construct_yaml = hd_hdr_yaml heredoc_body_yaml
+# ---- heredoc delimiter PYTHON ----
+heredoc_eq_python = ( "PYTHON" !( word_char ) )
+hd_word_python = ( heredoc_eq_python ) as hd_word_python
+heredoc_end_check_python = *( ws_char ) heredoc_eq_python trail_ws_nl
+heredoc_end_python = ( *( ws_char ) heredoc_eq_python trail_ws_nl ) as heredoc_end_python
+heredoc_nonterm_python = ( *( ws_char ) !( heredoc_eq_python ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_python
+heredoc_after_nl_python = *( !( heredoc_end_check_python ) ( heredoc_nonterm_python / heredoc_line_chunk ) ) [ heredoc_end_python ]
+heredoc_body_python = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_python ]
+hd_hdr_python = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_python hd_sq_close / hd_dq_open [ hd_bs ] hd_word_python hd_dq_close / hd_bs hd_word_python / hd_word_python )
+heredoc_construct_python = hd_hdr_python heredoc_body_python
+# ---- heredoc delimiter RUBY ----
+heredoc_eq_ruby = ( "RUBY" !( word_char ) )
+hd_word_ruby = ( heredoc_eq_ruby ) as hd_word_ruby
+heredoc_end_check_ruby = *( ws_char ) heredoc_eq_ruby trail_ws_nl
+heredoc_end_ruby = ( *( ws_char ) heredoc_eq_ruby trail_ws_nl ) as heredoc_end_ruby
+heredoc_nonterm_ruby = ( *( ws_char ) !( heredoc_eq_ruby ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_ruby
+heredoc_after_nl_ruby = *( !( heredoc_end_check_ruby ) ( heredoc_nonterm_ruby / heredoc_line_chunk ) ) [ heredoc_end_ruby ]
+heredoc_body_ruby = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_ruby ]
+hd_hdr_ruby = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_ruby hd_sq_close / hd_dq_open [ hd_bs ] hd_word_ruby hd_dq_close / hd_bs hd_word_ruby / hd_word_ruby )
+heredoc_construct_ruby = hd_hdr_ruby heredoc_body_ruby
+# ---- heredoc delimiter SHELL ----
+heredoc_eq_shell = ( "SHELL" !( word_char ) )
+hd_word_shell = ( heredoc_eq_shell ) as hd_word_shell
+heredoc_end_check_shell = *( ws_char ) heredoc_eq_shell trail_ws_nl
+heredoc_end_shell = ( *( ws_char ) heredoc_eq_shell trail_ws_nl ) as heredoc_end_shell
+heredoc_nonterm_shell = ( *( ws_char ) !( heredoc_eq_shell ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_shell
+heredoc_after_nl_shell = *( !( heredoc_end_check_shell ) ( heredoc_nonterm_shell / heredoc_line_chunk ) ) [ heredoc_end_shell ]
+heredoc_body_shell = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_shell ]
+hd_hdr_shell = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_shell hd_sq_close / hd_dq_open [ hd_bs ] hd_word_shell hd_dq_close / hd_bs hd_word_shell / hd_word_shell )
+heredoc_construct_shell = hd_hdr_shell heredoc_body_shell
+# ---- heredoc delimiter SCRIPT ----
+heredoc_eq_script = ( "SCRIPT" !( word_char ) )
+hd_word_script = ( heredoc_eq_script ) as hd_word_script
+heredoc_end_check_script = *( ws_char ) heredoc_eq_script trail_ws_nl
+heredoc_end_script = ( *( ws_char ) heredoc_eq_script trail_ws_nl ) as heredoc_end_script
+heredoc_nonterm_script = ( *( ws_char ) !( heredoc_eq_script ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_script
+heredoc_after_nl_script = *( !( heredoc_end_check_script ) ( heredoc_nonterm_script / heredoc_line_chunk ) ) [ heredoc_end_script ]
+heredoc_body_script = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_script ]
+hd_hdr_script = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_script hd_sq_close / hd_dq_open [ hd_bs ] hd_word_script hd_dq_close / hd_bs hd_word_script / hd_word_script )
+heredoc_construct_script = hd_hdr_script heredoc_body_script
+# ---- heredoc delimiter CONFIG ----
+heredoc_eq_config = ( "CONFIG" !( word_char ) )
+hd_word_config = ( heredoc_eq_config ) as hd_word_config
+heredoc_end_check_config = *( ws_char ) heredoc_eq_config trail_ws_nl
+heredoc_end_config = ( *( ws_char ) heredoc_eq_config trail_ws_nl ) as heredoc_end_config
+heredoc_nonterm_config = ( *( ws_char ) !( heredoc_eq_config ) 1*( word_char ) trail_ws_nl ) as heredoc_nonterm_config
+heredoc_after_nl_config = *( !( heredoc_end_check_config ) ( heredoc_nonterm_config / heredoc_line_chunk ) ) [ heredoc_end_config ]
+heredoc_body_config = *( heredoc_item_non_nl ) [ heredoc_nl_token heredoc_after_nl_config ]
+hd_hdr_config = hd_op [ hd_ws ] ( hd_sq_open [ hd_bs ] hd_word_config hd_sq_close / hd_dq_open [ hd_bs ] hd_word_config hd_dq_close / hd_bs hd_word_config / hd_word_config )
+heredoc_construct_config = hd_hdr_config heredoc_body_config
+  heredoc_construct = ( heredoc_construct_eof / heredoc_construct_eot / heredoc_construct_end / heredoc_construct_heredoc / heredoc_construct_text / heredoc_construct_data / heredoc_construct_input / heredoc_construct_output / heredoc_construct_sql / heredoc_construct_json / heredoc_construct_yaml / heredoc_construct_python / heredoc_construct_ruby / heredoc_construct_shell / heredoc_construct_script / heredoc_construct_config / heredoc_construct_any )
+
+  root_item = root_comment / root_keyword / case_construct / root_builtin / root_dot_builtin / root_assignment / op_char / op_andor / op_here / heredoc_construct / root_ws / root_escape_dot / dq_construct / ansi_construct / sq_construct / root_star / root_semicolon / root_tag / root_text / root_lt / interp_item / sh_error_item
+  # ---- console line processing (port of Rouge::Lexers::ConsoleLexer) ----
+  nl = %x0A
+  ws_no_nl_char = ( %x20 / %x09 / %x0D / %x0C / %x0B )
+  prompt_char = ( !( nl / "$" / "#" / ">" / ";" ) ANY )
+  prompt_tok = ( *( prompt_char ) ( "$" / "#" / ">" / ";" ) ) as prompt_tok
+  elision_lead = *( ws_no_nl_char )
+  elision_dots = ( "<" 1*( "." ) ">" / 1*( "." ) )
+  elision_line = ( elision_lead elision_dots *( ws_no_nl_char ) [ nl ] ) as elision_tok
+  prompt_ws_to_end_tok = ( ( 1*( ws_no_nl_char ) nl ) / ( 1*( ws_no_nl_char ) &( !( ANY ) ) ) ) as console_ws_tok
+  prompt_nl_only_tok = ( nl ) as console_ws_tok
+  console_ws_lead_tok = ( 1*( ws_no_nl_char ) ) as console_ws_tok
+  prompt_eof_end = &( !( ANY ) )
+  shell_nl_tok = ( nl ) as shell_nl_tok
+  shell_line_region = *( !( nl ) root_item ) [ shell_nl_tok ]
+  prompt_line = prompt_tok ( prompt_ws_to_end_tok / prompt_nl_only_tok / prompt_eof_end / ( [ console_ws_lead_tok ] shell_line_region ) )
+  output_line = ( ( 1*( !( nl ) ANY ) [ nl ] ) / nl ) as output_tok
+  console_line = elision_line / prompt_line / output_line
+
+  document = *( console_line )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "$ ls -la\noutput\n$ echo hi\n"
+    accept "user@host:~$ make\n...\n<...>\n"
+    accept "\n$ \n# not comment\n"
+  }
+}

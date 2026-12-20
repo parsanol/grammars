@@ -1,0 +1,136 @@
+# Hexdump grammar for Semalume.
+# Port of Pygments 2.20.0 HexdumpLexer (pygments/lexers/hexdump.py).
+#
+# RegexLexer states: root, offset-mode, piped-strings, bracket-strings,
+# nonpiped-strings. offset-mode is an included sub-region that ends at the
+# first whitespace character; the other three states never pop (no pop rule
+# in upstream), so each is modelled as a terminal region consuming the rest
+# of the document. bygroups groups are separate captures per role.
+
+grammar Hexdump version "1.0.0" edition 2 {
+  hd = ( %x30-39 / %x41-48 / %x61-68 )
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  nonnl = ( !( %x0A ) ANY )
+  eol = ( &( %x0A ) / !( ANY ) )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # ---- shared pieces ----
+  hd_nl = ( %x0A ) as hd_nl
+  hd_ws1 = ( ws ) as hd_ws1
+  hd_ws2 = ( 2( ws ) ) as hd_ws2
+  hd_ws3 = ( 3( ws ) ) as hd_ws3
+
+  hd_gt_open = ( ">" ) as hd_gt_open
+  hd_lt_close = ( "<" ) as hd_lt_close
+  hd_pipe_open = ( "|" ) as hd_pipe_open
+  hd_pipe_close = ( "|" ) as hd_pipe_close
+
+  hd_str16 = ( 16( nonnl ) ) as hd_str16
+  hd_str20 = ( 20( nonnl ) ) as hd_str20
+
+  # content 1..15/1..16 chars closed by a delimiter at EOL (greedy .{n,m}
+  # backtracks to the last delimiter before end of line)
+  hd_br_eol = ( "<" eol )
+  hd_pipe_eol = ( "|" eol )
+  hd_str15_br = ( 1*15( !( hd_br_eol ) nonnl ) ) as hd_str15_br
+  hd_str15_pipe = ( 1*15( !( hd_pipe_eol ) nonnl ) ) as hd_str15_pipe
+  hd_content16_br = ( 1*16( !( hd_br_eol ) nonnl ) ) as hd_content16_br
+  hd_content16_pipe = ( 1*16( !( hd_pipe_eol ) nonnl ) ) as hd_content16_pipe
+
+  hd_star_item = line_start ( "*" ) as hd_star
+
+  # ---- hex byte pairs ----
+  hd_hexdash_a = ( 2( hd ) ) as hd_hexdash_a
+  hd_hexdash_dash = ( "-" ) as hd_hexdash_dash
+  hd_hexdash_b = ( 2( hd ) ) as hd_hexdash_b
+  hd_hexdash = hd_hexdash_a hd_hexdash_dash hd_hexdash_b
+  hd_hex2 = ( 2( hd ) ) as hd_hex2
+
+  # ---- offset rules ----
+  hd_off_label = ( 1*( hd ) ) as hd_off_label
+  hd_off_colon = ( ":" ) as hd_off_colon
+  hd_om_label = ( 1*( hd ) ) as hd_om_label
+  hd_om_colon = ( ":" ) as hd_om_colon
+  hd_om_ws = ( ws ) as hd_om_ws
+  hd_om_error = ( !( ws ) !( hd ) !( ":" ) ANY ) as hd_om_error
+  hd_om_item = hd_om_label / hd_om_colon / hd_om_error
+  hd_offset_mode = *( hd_om_item ) [ hd_om_ws ]
+  hd_offset_multi = line_start hd_off_label hd_off_colon hd_offset_mode
+  hd_off_label_plain = ( 1*( hd ) ) as hd_off_label_plain
+  hd_offset_plain = line_start hd_off_label_plain
+
+  # ---- nonpiped long string: (\s{19,})(.{1,20}?)$ ----
+  # Greedy \s{19,} backtracks to the largest whitespace-prefix position
+  # whose remainder to EOL is 1..20 chars.
+  hd_np_tail = ( 1*20( nonnl ) eol )
+  hd_np_extra = ( ws hd_np_extra / &( hd_np_tail ) )
+  hd_np_long_ws = ( 19( ws ) hd_np_extra ) as hd_np_long_ws
+  hd_np_long_str = ( 1*20( nonnl ) ) as hd_np_long_str
+  hd_np_long = hd_np_long_ws hd_np_long_str eol
+
+  # ---- root state rules ----
+  hd_root_br16_3 = hd_ws3 hd_gt_open hd_str16 hd_lt_close eol
+  hd_root_br16_2 = hd_ws2 hd_gt_open hd_str16 hd_lt_close eol
+  hd_root_br16 = ( hd_root_br16_3 hd_bracket_region ) / ( hd_root_br16_2 hd_bracket_region )
+
+  hd_root_pipe16_3 = hd_ws3 hd_pipe_open hd_str16 hd_pipe_close eol
+  hd_root_pipe16_2 = hd_ws2 hd_pipe_open hd_str16 hd_pipe_close eol
+  hd_root_pipe16 = ( hd_root_pipe16_3 hd_piped_region ) / ( hd_root_pipe16_2 hd_piped_region )
+
+  hd_root_br15_3 = hd_ws3 hd_gt_open hd_str15_br hd_lt_close eol
+  hd_root_br15_2 = hd_ws2 hd_gt_open hd_str15_br hd_lt_close eol
+  hd_root_br15 = hd_root_br15_3 / hd_root_br15_2
+
+  hd_root_pipe15_3 = hd_ws3 hd_pipe_open hd_str15_pipe hd_pipe_close eol
+  hd_root_pipe15_2 = hd_ws2 hd_pipe_open hd_str15_pipe hd_pipe_close eol
+  hd_root_pipe15 = hd_root_pipe15_3 / hd_root_pipe15_2
+
+  hd_str15_ws = ( 1*15( nonnl ) ) as hd_str15_ws
+  hd_str1_20 = ( 1*20( nonnl ) ) as hd_str1_20
+  hd_root_ws15_3 = hd_ws3 hd_str15_ws eol
+  hd_root_ws15_2 = hd_ws2 hd_str15_ws eol
+  hd_root_ws15 = hd_root_ws15_3 / hd_root_ws15_2
+
+  hd_root_np20_316 = hd_ws3 hd_str16 eol
+  hd_root_np20_320 = hd_ws3 hd_str20 eol
+  hd_root_np20_216 = hd_ws2 hd_str16 eol
+  hd_root_np20_220 = hd_ws2 hd_str20 eol
+  hd_root_np20 = ( hd_root_np20_316 / hd_root_np20_320 / hd_root_np20_216 / hd_root_np20_220 ) hd_nonpiped_region
+
+  hd_root_error = ( ANY ) as hd_root_error
+
+  hd_root_item = hd_nl / hd_offset_multi / hd_offset_plain / hd_hexdash / hd_hex2 / hd_root_br16 / hd_root_pipe16 / hd_root_br15 / hd_root_pipe15 / hd_root_ws15 / hd_root_np20 / hd_ws1 / hd_star_item / hd_root_error
+
+  # ---- piped-strings state (terminal) ----
+  hd_state_pipe16_3 = hd_ws3 hd_pipe_open hd_content16_pipe hd_pipe_close eol
+  hd_state_pipe16_2 = hd_ws2 hd_pipe_open hd_content16_pipe hd_pipe_close eol
+  hd_state_pipe16 = hd_state_pipe16_3 / hd_state_pipe16_2
+  hd_piped_error = ( ANY ) as hd_piped_error
+  hd_piped_item = hd_nl / hd_offset_multi / hd_offset_plain / hd_hex2 / hd_state_pipe16 / hd_ws1 / hd_star_item / hd_piped_error
+  hd_piped_region = *( hd_piped_item )
+
+  # ---- bracket-strings state (terminal) ----
+  hd_state_br16_3 = hd_ws3 hd_gt_open hd_content16_br hd_lt_close eol
+  hd_state_br16_2 = hd_ws2 hd_gt_open hd_content16_br hd_lt_close eol
+  hd_state_br16 = hd_state_br16_3 / hd_state_br16_2
+  hd_bracket_error = ( ANY ) as hd_bracket_error
+  hd_bracket_item = hd_nl / hd_offset_multi / hd_offset_plain / hd_hex2 / hd_state_br16 / hd_ws1 / hd_star_item / hd_bracket_error
+  hd_bracket_region = *( hd_bracket_item )
+
+  # ---- nonpiped-strings state (terminal) ----
+  hd_np_tail20_3 = hd_ws3 hd_str1_20 eol
+  hd_np_tail20_2 = hd_ws2 hd_str1_20 eol
+  hd_np_tail20 = hd_np_tail20_3 / hd_np_tail20_2
+  hd_nonpiped_error = ( ANY ) as hd_nonpiped_error
+  hd_nonpiped_item = hd_nl / hd_offset_multi / hd_offset_plain / hd_hexdash / hd_hex2 / hd_np_long / hd_np_tail20 / hd_ws1 / hd_star_item / hd_nonpiped_error
+  hd_nonpiped_region = *( hd_nonpiped_item )
+
+  document = *( hd_root_item )
+
+  entry main: document
+  test main {
+    accept "00000000  7f 45 4c 46 02 01 01 00  00 00 00 00 00 00 00 00  |.ELF............|\n"
+    accept "00000000: 7f45 4c46 0201 0100\n"
+    accept ""
+  }
+}

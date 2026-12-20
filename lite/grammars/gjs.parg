@@ -1,0 +1,413 @@
+# GJS (Ember template tag) grammar for Semalume.
+# Port of Rouge::Lexers::Gjs (Rouge 5.1.0), inheriting Javascript.
+#
+# Gjs prepends a <template> rule to :root: the three groups become
+# Name::Tag, Keyword, Name::Tag and push :template. In :template,
+# </template> closes (Name::Tag, Keyword, Name::Tag) and the content before
+# it is delegated to the Handlebars lexer, whose non-mustache text delegates
+# to the HTML lexer. If no closing </template> exists the content is emitted
+# as Error characters. This grammar keeps the JavaScript base and inlines a
+# declarative Handlebars + HTML template-content model (mustache tags,
+# comments, block helpers, strings, literals, HTML tags/attributes/comments/
+# entities/text). Handlebars' parent-pop quirk for unquoted attributes split
+# at "{{" is modeled in the tag-attribute rules.
+grammar Gjs version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  hws = ( %x20 / %x09 )
+  ws_unit_bs = ( ws_char / ( %x5C ws_char ) )
+  decl_sep_raw = ( 1*( ws_unit_bs ) )
+
+  # Ruby's \p{Word} and identifier start classes:
+  #   id_regex = /[\p{L}\p{Nl}$_][\p{Word}]*/o
+  # Ruby \p{Word} covers L, Nl, Nd, M, Pc, ZWNJ and ZWJ.
+  uni_id_start = ( %p{L} / %p{Nl} / %x24 / %x5F )
+  uni_id_cont = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+  uni_upper = ( %p{Lu} )
+  uni_nl_prefix = ( %p{Nl} / %x24 / %x5F )
+  id_raw = ( uni_id_start *( uni_id_cont ) )
+  id_opt_hash_raw = ( ( "#" id_raw ) / id_raw )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+
+  # ---- Whitespace and comments ----
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment_html = ( "<!--" ) as comment_html
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  comment_block_open = ( "/*" ) as comment_block_open
+  comment_block_text = ( 1*( !( "*" / "/" ) ANY ) ) as comment_block_text
+  comment_block_symbol = ( !( "*/" ) ( "*" / "/" ) ) as comment_block_symbol
+  comment_block_close = ( "*/" ) as comment_block_close
+  multiline_comment_lifetime = *( comment_block_text / comment_block_symbol ) [ comment_block_close ]
+  comment_block_construct = comment_block_open multiline_comment_lifetime
+  comment_ws_item = spacing / comment_html / comment_line / comment_block_construct
+
+  # Shebang: /\A\s*#!.*?\n/m (leading whitespace may include newlines).
+  comment_preproc_shebang = ( !< ANY *( ws_char ) "#!" *( !( %x0A ) ANY ) %x0A ) as comment_preproc_shebang
+
+  # ---- Keyword, declaration, reserved, constant and builtin tables ----
+  # Generated from Rouge's Javascript lists (first-letter groups,
+  # longest-first suffixes) with Ruby \p{Word} identifier boundaries.
+  keywords_core = ( ( "a" ( "sync" / "wait" ) ) / ( "b" "reak" ) / ( "c" ( "ontinue" / "atch" / "ase" ) ) / ( "d" ( "ebugger" / "efault" / "elete" / "o" ) ) / ( "e" ( "xport" / "lse" ) ) / ( "f" ( "inally" / "rom" / "or" ) ) / ( "i" ( "nstanceof" / "mport" / "f" / "n" ) ) / ( "n" "ew" ) / ( "o" "f" ) / ( "r" "eturn" ) / ( "s" ( "witch" / "uper" ) ) / ( "t" ( "ypeof" / "hrow" / "his" / "ry" ) ) / ( "v" "oid" ) / ( "w" "hile" ) / ( "y" "ield" ) )
+  declarations_core = ( ( "c" ( "onstructor" / "lass" / "onst" ) ) / ( "e" "xtends" ) / ( "f" "unction" ) / ( "g" "et" ) / ( "l" "et" ) / ( "s" ( "tatic" / "et" ) ) / ( "v" "ar" ) / ( "w" "ith" ) )
+  reserved_core = ( ( "e" "num" ) / ( "i" ( "mplements" / "nterface" ) ) / ( "p" ( "rotected" / "ackage" / "rivate" / "ublic" ) ) )
+  constants_core = ( ( "I" "nfinity" ) / ( "N" "aN" ) / ( "f" "alse" ) / ( "n" "ull" ) / ( "t" "rue" ) / ( "u" "ndefined" ) )
+  builtins_core = ( ( "A" ( "rrayBuffer" / "rray" ) ) / ( "B" "oolean" ) / ( "D" ( "ataView" / "ate" ) ) / ( "E" "rror" ) / ( "F" ( "loat32Array" / "loat64Array" / "unction" ) ) / ( "I" ( "nt16Array" / "nt32Array" / "nt8Array" ) ) / ( "M" ( "ath" / "ap" ) ) / ( "N" "umber" ) / ( "O" "bject" ) / ( "P" ( "ackages" / "romise" / "roxy" ) ) / ( "R" ( "eflect" / "egExp" ) ) / ( "S" ( "tring" / "ymbol" / "et" ) ) / ( "U" ( "int16ClampedArray" / "int32ClampedArray" / "int8ClampedArray" / "int16Array" / "int32Array" / "int8Array" ) ) / ( "W" ( "eakMap" / "eakSet" ) ) / ( "d" ( "ecodeURIComponent" / "ecodeURI" / "ocument" ) ) / ( "e" ( "ncodeURIComponent" / "ncodeURI" / "val" ) ) / ( "g" "lobal" ) / ( "i" ( "sFinite" / "sNaN" ) ) / ( "n" ( "avigator" / "etscape" ) ) / ( "p" ( "arseFloat" / "arseInt" ) ) / ( "s" ( "elf" / "un" ) ) / ( "w" "indow" ) )
+
+  keyword_word = ( keywords_core !( uni_id_cont ) ) as keyword_word
+  declaration_word = ( declarations_core !( uni_id_cont ) ) as declaration_word
+  reserved_word = ( reserved_core !( uni_id_cont ) ) as reserved_word
+  constant_word = ( constants_core !( uni_id_cont ) ) as constant_word
+  builtin_word = ( builtins_core !( uni_id_cont ) ) as builtin_word
+  name_other = ( id_opt_hash_raw ) as name_other
+
+  # Statement `case\b` (Ruby \b uses Unicode \p{Word}).
+  case_pat = ( "case" !( uni_id_cont ) )
+  case_keyword = ( case_pat ) as case_keyword
+
+  # ---- Operators and punctuation ----
+  operator_multi = ( "++" / "--" / "~" / ( "?" "?" [ ( "=" ) ] ) / "&&" / "||" / ( %x5C &( %x0A ) ) / "<<" / ( ">>" [ ( ">" ) ] ) / "===" / "!==" ) as operator_multi
+  operator_simple = ( ( "-" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" / "!" / "=" ) [ ( "=" ) ] ) as operator_simple
+  punct_open = ( "(" / "[" / "," ) as punct_open
+  semicolon = ( ";" ) as semicolon
+  punct_close = ( ")" / "]" / "." ) as punct_close
+  lbrace = ( "{" ) as lbrace
+  rbrace = ( "}" ) as rbrace
+  safe_nav_punct = ( "?" "." ) as safe_nav_punct
+  question_punct = ( "?" ) as question_punct
+  colon_punct = ( ":" ) as colon_punct
+  at_punct = ( "@" ) as at_punct
+  decorator_name = ( 1*( ascii_word ) ) as decorator_name
+
+  # ---- Numeric literals (Rouge root rules 20..24) ----
+  number_float = ( 1*( digit ) "." 1*( digit ) [ ( ( "e" / "E" ) 1*( digit ) ) ] [ ( ( "f" / "d" ) ) ] ) as number_float
+  number_hex = ( "0" ( "x" / "X" ) 1*( hex_digit ) ) as number_hex
+  number_oct = ( "0" ( "o" / "O" ) ( %x30-37 ) *( ( %x30-37 / "_" ) ) ) as number_oct
+  number_bin = ( "0" ( "b" / "B" ) ( "0" / "1" ) *( ( "0" / "1" / "_" ) ) ) as number_bin
+  number_integer = ( 1*( digit ) ) as number_integer
+
+  # ---- Strings (:dq and :sq states) ----
+  dq_open = ( %x22 ) as dq_open
+  dq_escape = ( %x5C [ ( %x5C / "n" / "r" / "t" / %x22 ) ] ) as dq_escape
+  dq_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as dq_text
+  dq_close = ( %x22 ) as dq_close
+  dq_lifetime = *( dq_escape / dq_text ) [ dq_close ]
+
+  sq_open = ( %x27 ) as sq_open
+  sq_escape = ( %x5C [ ( %x5C / "n" / "r" / "t" / %x27 ) ] ) as sq_escape
+  sq_text = ( 1*( !( %x5C / %x27 ) ANY ) ) as sq_text
+  sq_close = ( %x27 ) as sq_close
+  sq_lifetime = *( sq_escape / sq_text ) [ sq_close ]
+
+  # ---- Template strings (:template_string and :template_string_expr) ----
+  template_open = ( "`" ) as template_open
+  template_close = ( "`" ) as template_close
+  template_expr_open = ( "$" "{" ) as template_expr_open
+  template_escape = ( %x5C ( "$" / "`" / %x5C ) ) as template_escape
+  template_text = ( 1*( !( "$" / "`" / %x5C ) ANY ) ) as template_text
+  template_lone = ( "$" / %x5C ) as template_lone
+
+  # ---- Regex states (:regex, :regex_end, :regex_group) ----
+  regex_open_slash = ( "/" ) as regex_open_slash
+  regex_close_slash = ( "/" ) as regex_close_slash
+  regex_flags = ( 1*( "g" / "i" / "m" / "u" / "y" ) ) as regex_flags
+  regex_error_nonl_nl = ( !( "/" ) ANY %x0A ) as regex_error_nonl_nl
+  regex_error_nl = ( %x0A ) as regex_error_nl
+  regex_group_open_neg = ( "[" "^" ) as regex_group_open_neg
+  regex_group_open = ( "[" ) as regex_group_open
+  regex_escape_backslash = ( %x5C !( %x0A ) ANY ) as regex_escape_backslash
+  regex_escape_group_prefix = ( "(" "?" ( ":" / "=" / "<" / "!" ) ) as regex_escape_group_prefix
+  regex_escape_quantifier = ( "{" 1*( digit / "," ) "}" ) as regex_escape_quantifier
+  regex_escape_paren_q = ( "(" / ")" / "?" ) as regex_escape_paren_q
+  regex_char = ( !( %x0A ) ANY ) as regex_char
+
+  regex_group_slash = ( "/" ) as regex_group_slash
+  regex_group_close = ( "]" ) as regex_group_close
+  regex_group_escape_backslash = ( %x5C !( %x0A ) ANY ) as regex_group_escape_backslash
+  regex_group_char = ( !( %x0A ) ANY ) as regex_group_char
+  regex_group_error_nonl_nl = ( !( "/" ) ANY %x0A ) as regex_group_error_nonl_nl
+  regex_group_error_char = ( ANY ) as regex_group_error_char
+
+  # :regex_group with its 2-level pop: a normal close returns to :regex; an
+  # error followed by a newline pops both the group and the regex state.
+  regex_group_abort_pat = ( !( "/" ) ANY %x0A )
+  regex_group_open_token = ( regex_group_open_neg / regex_group_open )
+  regex_group_stay = !( regex_group_abort_pat ) !( "]" ) ( regex_group_slash / regex_group_escape_backslash / regex_group_char / regex_group_error_char )
+  regex_group_normal_construct = regex_group_open_token *( regex_group_stay ) ( !( regex_group_abort_pat ) regex_group_close / &( !ANY ) )
+  regex_group_abort_construct = regex_group_open_token *( regex_group_stay ) regex_group_error_nonl_nl
+
+  # Rule preference mirroring Rouge's :regex rule order:
+  # close /, [^/]\n, \n, group open, escapes, ., fallback EOF.
+  regex_terminal_start_pat = ( "/" / ( !( "/" ) ANY %x0A ) / %x0A )
+  regex_step = !( regex_terminal_start_pat ) ( regex_group_normal_construct / ( !( "[" ) ( regex_escape_backslash / regex_escape_group_prefix / regex_escape_quantifier / regex_escape_paren_q / regex_char ) ) )
+  regex_terminal = ( ( regex_close_slash [ regex_flags ] ) / regex_error_nonl_nl / regex_error_nl / regex_group_abort_construct )
+  regex_lifetime = *( regex_step ) [ regex_terminal ]
+
+  # ---- class / classname state ----
+  class_decl_keyword = ( "class" ) as class_decl_keyword
+  class_decl_sep = ( decl_sep_raw ) as class_decl_sep
+  function_decl_sep = ( decl_sep_raw ) as function_decl_sep
+  classname_sep_a = ( decl_sep_raw ) as classname_sep_a
+  classname_sep_b = ( decl_sep_raw ) as classname_sep_b
+  classname_id = ( id_raw ) as classname_id
+  extends_keyword = ( "extends" ) as extends_keyword
+  classname_error_char = ( ANY ) as classname_error_char
+  classname_rule1 = classname_id classname_sep_a extends_keyword classname_sep_b
+  classname_lifetime = *( classname_rule1 / !( uni_id_start ) classname_error_char ) [ classname_id ]
+  class_decl_construct = class_decl_keyword class_decl_sep classname_lifetime
+
+  # Call-like lookaheads (rules 14 and 17 use /m; rule 16 does not).
+  # Rule 14: uppercase-leading name followed by [ \t]* and a call lookahead.
+  class_call_name = ( *( uni_nl_prefix ) uni_upper *( uni_id_cont ) *( hws ) ) as class_call_name
+  class_call_item = class_call_name &( "(" *( !( ")" ) ANY ) ")" )
+
+  # Rules 15..17: function and callable identifiers.
+  function_keyword = ( "function" ) as function_keyword
+  function_decl_name = ( id_raw ) as function_decl_name
+  function_decl_construct = function_keyword function_decl_sep function_decl_name
+  function_anon_construct = function_keyword &( "(" *( !( %x0A / ")" ) ANY ) ")" )
+
+  keyword_call_name = ( keywords_core !( uni_id_cont ) *( hws ) ) as keyword_call_name
+  keyword_call_item = keyword_call_name &( "(" *( !( ")" ) ANY ) ")" )
+  function_call_name = ( id_opt_hash_raw *( hws ) ) as function_call_name
+  function_call_item = function_call_name &( "(" *( !( ")" ) ANY ) ")" )
+
+  # ---- Label / attribute captures ----
+  label_name = ( id_raw ) as label_name
+  attr_name = ( id_raw ) as attr_name
+  label_space = ( 1*( ws_char ) ) as label_space
+  label_item = label_name [ label_space ] colon_punct
+  attr_item = attr_name [ label_space ] colon_punct expr_start_lifetime
+
+  # ---- State lifetimes (mutually recursive) ----
+  # :expr_start: comments/whitespace mixin, then regex (goto), object (goto),
+  # or the zero-width pop.
+  expr_start_trivia = comment_ws_item
+  expr_start_lifetime = *( expr_start_trivia ) [ ( ( regex_open_slash regex_lifetime ) / ( lbrace object_lifetime ) ) ]
+
+  # :statement: case (goto expr_start), labels, then expr_start mixin.
+  statement_stay = ( ( !( case_pat ) label_item ) / comment_ws_item )
+  statement_terminal = ( case_keyword expr_start_lifetime ) / ( regex_open_slash regex_lifetime ) / ( lbrace object_lifetime )
+  statement_lifetime = *( statement_stay ) [ statement_terminal ]
+
+  # :object: comments/whitespace, nested objects (push self), close (goto
+  # statement), attributes (push expr_start), colon, then root mixin.
+  object_lbrace = lbrace object_lifetime
+  object_step = !( "}" ) ( comment_ws_item / object_lbrace / attr_item / colon_punct / gjs_template_open_construct / root_shebang_construct / root_bol_expr / root_item_tail )
+  object_lifetime = *( object_step ) [ ( rbrace statement_lifetime ) ]
+
+  # :ternary: root mixin until ':' (goto expr_start).
+  ternary_lifetime = *( !( ":" ) root_item ) [ ( colon_punct expr_start_lifetime ) ]
+
+  # :template_string_expr: '}' pops; otherwise root mixin.
+  template_string_expr_lifetime = *( !( "}" ) root_item ) [ rbrace ]
+
+  # :template_string: interpolation, escapes, text, close.
+  template_expr_construct = template_expr_open template_string_expr_lifetime
+  template_string_lifetime = *( template_expr_construct / template_escape / template_text / template_lone ) [ template_close ]
+
+  # ---- GJS template tag and Handlebars/HTML template content ----
+  hbs_nl = %x0A
+  hbs_text_escape_atom = ( %x5C 1*( "{" ) )
+  hbs_id_raw = ( 1*( ascii_word / "$" / "-" ) )
+  hbs_word_char = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C-200D )
+  hbs_tag_name_start = ( %p{L} / ":" / "_" / "-" )
+  hbs_tag_name_rest = ( hbs_word_char / %p{Cf} / ":" / "." / %x00B7 / "-" )
+  hbs_attr_eq_start = ( %p{L} / ":" / "_" / "[" / "]" / "(" / ")" / "*" / "." / "-" )
+  hbs_attr_eq_rest = ( hbs_word_char / %p{Cf} / ":" / "." / %x00B7 / "[" / "]" / "(" / ")" / "*" / "-" )
+  hbs_attr_bare_start = ( %p{L} / ":" / "_" / "*" / "#" / "-" )
+  hbs_attr_bare_rest = ( hbs_word_char / %p{Cf} / ":" / "." / %x00B7 / "*" / "#" / "-" )
+
+  # Handlebars mustache core states.
+  hbs_stache_open_tok = ( "{{" [ "{" ] ) as hbs_stache_open_tok
+  hbs_stache_close_tok = ( "}}" [ "}" ] ) as hbs_stache_close_tok
+  hbs_block_comment_open_tok = ( "{{!--" ) as hbs_block_comment_open_tok
+  hbs_line_comment_tok = ( "{{!" *( !( "}}" / hbs_nl ) ANY ) "}}" ) as hbs_line_comment_tok
+  hbs_comment_nested_open_tok = ( "{{" ) as hbs_comment_nested_open_tok
+  hbs_comment_close_tok = ( "}}" ) as hbs_comment_close_tok
+  hbs_comment_text_tok = ( 1*( !( "{" / "}" ) ANY ) ) as hbs_comment_text_tok
+  hbs_comment_brace_tok = ( !( "}}" ) ( "{" / "}" ) ) as hbs_comment_brace_tok
+  hbs_comment_nested_construct = hbs_comment_nested_open_tok hbs_comment_region
+  hbs_comment_region = *( !( "</template>" ) ( hbs_comment_nested_construct / hbs_comment_text_tok / hbs_comment_brace_tok ) ) [ hbs_comment_close_tok ]
+  hbs_block_comment_construct = hbs_block_comment_open_tok hbs_comment_region
+
+  hbs_open_marker_tok = ( ">" / "^" / "&" / "~" ) as hbs_open_marker_tok
+  hbs_directive_marker_tok = ( "#" / "/" ) as hbs_directive_marker_tok
+  hbs_if_tok = ( "if" &( "}" / ws_char ) ) as hbs_if_tok
+  hbs_namespace_tok = ( hbs_id_raw ) as hbs_namespace_tok
+  hbs_block_name_tok = hbs_if_tok / hbs_namespace_tok
+  hbs_directive_construct = hbs_directive_marker_tok [ hbs_block_name_tok ]
+
+  hbs_pipe_tok = ( "|" ) as hbs_pipe_tok
+  hbs_tilde_kw_tok = ( "~" ) as hbs_tilde_kw_tok
+  hbs_stache_ws_tok = ( 1*( ws_char ) ) as hbs_stache_ws_tok
+  hbs_eq_tok = ( "=" ) as hbs_eq_tok
+  hbs_square_tok = ( "[" / "]" ) as hbs_square_tok
+  hbs_paren_tok = ( "(" / ")" ) as hbs_paren_tok
+  hbs_dot_var_tok = ( "." &( "}" / ws_char ) ) as hbs_dot_var_tok
+  hbs_dotdot_var_tok = ( ".." ) as hbs_dotdot_var_tok
+  hbs_slash_dot_tok = ( "/" / "." ) as hbs_slash_dot_tok
+  hbs_dq_string_tok = ( %x22 *( ( %x5C !( hbs_nl ) ANY ) / !( %x22 / hbs_nl ) ANY ) %x22 ) as hbs_dq_string_tok
+  hbs_sq_string_tok = ( %x27 *( ( %x5C !( hbs_nl ) ANY ) / !( %x27 / hbs_nl ) ANY ) %x27 ) as hbs_sq_string_tok
+  hbs_digits_tok = ( 1*( digit ) &( "}" ws_char ) ) as hbs_digits_tok
+  hbs_const_tok = ( ( "true" / "false" ) &( "}" / ws_char ) ) as hbs_const_tok
+  hbs_else_tok = ( "else" &( "}" / ws_char ) ) as hbs_else_tok
+  hbs_this_tok = ( "this" &( "}" / ws_char ) ) as hbs_this_tok
+  hbs_at_attr_tok = ( "@" hbs_id_raw ) as hbs_at_attr_tok
+  hbs_var_tok = ( hbs_id_raw ) as hbs_var_tok
+  hbs_stache_error_tok = ( ANY ) as hbs_stache_error_tok
+  hbs_stache_item = hbs_pipe_tok / hbs_tilde_kw_tok / hbs_stache_ws_tok / hbs_eq_tok / hbs_square_tok / hbs_paren_tok / hbs_dot_var_tok / hbs_dotdot_var_tok / hbs_slash_dot_tok / hbs_dq_string_tok / hbs_sq_string_tok / hbs_digits_tok / hbs_const_tok / hbs_else_tok / hbs_this_tok / hbs_at_attr_tok / hbs_var_tok / hbs_stache_error_tok
+  hbs_stache_region = *( !( "</template>" ) !( "}}" ) hbs_stache_item ) [ hbs_stache_close_tok ]
+  hbs_stache_open_construct = hbs_stache_open_tok *( hbs_open_marker_tok ) [ hbs_directive_construct ] hbs_stache_region
+  hbs_mustache_construct = hbs_block_comment_construct / hbs_line_comment_tok / hbs_stache_open_construct
+
+  # HTML comment/tag/content model with mustache interruption.
+  hbs_html_text_tok = ( 1*( hbs_text_escape_atom / !( "{{" / "<" / "&" / "</template>" ) ANY ) ) as hbs_html_text_tok
+  hbs_html_entity_tok = ( "&" *( !( ";" / ws_char / "{{" / "</template>" ) ANY ) ";" ) as hbs_html_entity_tok
+  hbs_html_doctype_tok = ( "<!" %i"DOCTYPE" %x20 *( !( ">" / hbs_nl / "{{" / "</template>" ) ANY ) ">" ) as hbs_html_doctype_tok
+  hbs_html_cdata_tok = ( "<!" "[" "CDATA[" *( !( "]]>" ) ANY ) "]]>" ) as hbs_html_cdata_tok
+  hbs_html_pi_tok = ( "<?" *( !( "?>" ) ANY ) "?>" ) as hbs_html_pi_tok
+
+  hbs_html_comment_open_tok = ( "<!--" ) as hbs_html_comment_open_tok
+  hbs_html_comment_text_tok = ( 1*( hbs_text_escape_atom / !( "-" / "{{" / "</template>" ) ANY ) ) as hbs_html_comment_text_tok
+  hbs_html_comment_hyphen_tok = ( !( "-->" ) ( "-" ) ) as hbs_html_comment_hyphen_tok
+  hbs_html_comment_item = hbs_mustache_construct / hbs_html_comment_text_tok / hbs_html_comment_hyphen_tok
+  hbs_html_comment_close_tok = ( "-->" ) as hbs_html_comment_close_tok
+  hbs_html_comment_region = *( !( "</template>" ) hbs_html_comment_item ) [ hbs_html_comment_close_tok ]
+  hbs_html_comment_construct = hbs_html_comment_open_tok hbs_html_comment_region
+
+  hbs_html_close_lt_tok = ( "</" ) as hbs_html_close_lt_tok
+  hbs_html_close_gt_tok = ( ">" ) as hbs_html_close_gt_tok
+  hbs_html_close_pre_ws_tok = ( 1*( ws_char ) ) as hbs_html_close_pre_ws_tok
+  hbs_html_close_pre_junk_tok = ( !( ws_char / ">" / hbs_tag_name_start ) ANY ) as hbs_html_close_pre_junk_tok
+  hbs_html_close_name_tok = ( hbs_tag_name_start *( hbs_tag_name_rest ) ) as hbs_html_close_name_tok
+  hbs_html_close_post_ws_tok = ( 1*( ws_char ) ) as hbs_html_close_post_ws_tok
+  hbs_html_close_post_junk_tok = ( !( ws_char / ">" ) ANY ) as hbs_html_close_post_junk_tok
+  hbs_html_close_pre_item = hbs_html_close_pre_ws_tok / hbs_html_close_pre_junk_tok
+  hbs_html_close_post_item = hbs_html_close_post_ws_tok / hbs_html_close_post_junk_tok
+  hbs_html_close_pre_seq = *( !( "</template>" ) hbs_html_close_pre_item )
+  hbs_html_close_post_seq = *( !( "</template>" ) hbs_html_close_post_item )
+  hbs_html_close_tag_construct = hbs_html_close_lt_tok hbs_html_close_pre_seq [ hbs_html_close_name_tok hbs_html_close_post_seq ] [ hbs_html_close_gt_tok ]
+
+  hbs_html_lt_open_tok = ( "<" ) as hbs_html_lt_open_tok
+  hbs_html_tag_start_ws_tok = ( 1*( ws_char ) ) as hbs_html_tag_start_ws_tok
+  hbs_html_tag_name_tok = ( hbs_tag_name_start *( hbs_tag_name_rest ) ) as hbs_html_tag_name_tok
+  hbs_html_tag_ws_tok = ( 1*( ws_char ) ) as hbs_html_tag_ws_tok
+  hbs_html_tag_attr_name_tok = ( hbs_attr_eq_start *( hbs_attr_eq_rest ) *( ws_char ) "=" *( ws_char ) ) as hbs_html_tag_attr_name_tok
+  hbs_html_tag_attr_bare_tok = ( hbs_attr_bare_start *( hbs_attr_bare_rest ) ) as hbs_html_tag_attr_bare_tok
+  hbs_html_tag_end_tok = ( [ "/" ] *( ws_char ) ">" ) as hbs_html_tag_end_tok
+  hbs_html_tag_error_tok = ( !( ">" / ( "/" *( ws_char ) ">" ) ) ANY ) as hbs_html_tag_error_tok
+
+  hbs_html_attr_dq_open_tok = ( %x22 ) as hbs_html_attr_dq_open_tok
+  hbs_html_attr_dq_close_tok = ( %x22 ) as hbs_html_attr_dq_close_tok
+  hbs_html_attr_dq_text_tok = ( 1*( hbs_text_escape_atom / !( %x22 / "{{" / "</template>" ) ANY ) ) as hbs_html_attr_dq_text_tok
+  hbs_html_attr_dq_item = hbs_mustache_construct / hbs_html_attr_dq_text_tok
+  hbs_html_attr_dq_region = hbs_html_attr_dq_open_tok *( !( "</template>" ) hbs_html_attr_dq_item ) [ hbs_html_attr_dq_close_tok ]
+
+  hbs_html_attr_sq_open_tok = ( %x27 ) as hbs_html_attr_sq_open_tok
+  hbs_html_attr_sq_close_tok = ( %x27 ) as hbs_html_attr_sq_close_tok
+  hbs_html_attr_sq_text_tok = ( 1*( hbs_text_escape_atom / !( %x27 / "{{" / "</template>" ) ANY ) ) as hbs_html_attr_sq_text_tok
+  hbs_html_attr_sq_item = hbs_mustache_construct / hbs_html_attr_sq_text_tok
+  hbs_html_attr_sq_region = hbs_html_attr_sq_open_tok *( !( "</template>" ) hbs_html_attr_sq_item ) [ hbs_html_attr_sq_close_tok ]
+
+  hbs_html_attr_unquoted_tok = ( 1*( !( ws_char / ">" / "{{" / "</template>" ) ANY ) ) as hbs_html_attr_unquoted_tok
+  hbs_html_attr_value_opt = hbs_html_attr_dq_region / hbs_html_attr_sq_region / hbs_html_attr_unquoted_tok
+  hbs_html_tag_attr_construct = hbs_html_tag_attr_name_tok [ hbs_html_attr_value_opt ]
+  hbs_html_tag_body_item = hbs_mustache_construct / hbs_html_tag_ws_tok / hbs_html_tag_attr_construct / hbs_html_tag_attr_bare_tok / hbs_html_tag_error_tok
+  hbs_html_tag_body_region = *( !( "</template>" ) hbs_html_tag_body_item ) [ hbs_html_tag_end_tok ]
+
+  hbs_html_tag_start_item = hbs_mustache_construct / hbs_html_tag_start_ws_tok
+  hbs_html_open_tag_construct = hbs_html_lt_open_tok *( !( "</template>" ) hbs_html_tag_start_item ) [ hbs_html_tag_name_tok ] hbs_html_tag_body_region
+
+  hbs_html_content_error_tok = ( ANY ) as hbs_html_content_error_tok
+  hbs_html_content_item = hbs_mustache_construct / hbs_html_text_tok / hbs_html_entity_tok / hbs_html_doctype_tok / hbs_html_cdata_tok / hbs_html_comment_construct / hbs_html_pi_tok / hbs_html_close_tag_construct / hbs_html_open_tag_construct / hbs_html_content_error_tok
+  hbs_content_region = *( !( "</template>" ) hbs_html_content_item )
+
+  # Gjs :template state: matching closing tag, content + closing tag, or
+  # Error characters when no closing </template> is ahead.
+  gjs_template_lt_tok = ( "<" ) as gjs_template_lt_tok
+  gjs_template_open_kw_tok = ( "template" ) as gjs_template_open_kw_tok
+  gjs_template_gt_tok = ( ">" ) as gjs_template_gt_tok
+  gjs_template_close_lt_tok = ( "</" ) as gjs_template_close_lt_tok
+  gjs_template_close_kw_tok = ( "template" ) as gjs_template_close_kw_tok
+  gjs_template_close_gt_tok = ( ">" ) as gjs_template_close_gt_tok
+  gjs_template_invalid_tok = ( 1*( ANY ) ) as gjs_template_invalid_tok
+  gjs_template_close_construct = gjs_template_close_lt_tok gjs_template_close_kw_tok gjs_template_close_gt_tok
+  gjs_template_has_close = 1*( !( "</template>" ) ANY ) "</template>"
+  gjs_template_region = gjs_template_close_construct / ( &( gjs_template_has_close ) hbs_content_region gjs_template_close_construct ) / gjs_template_invalid_tok
+  gjs_template_open_construct = gjs_template_lt_tok gjs_template_open_kw_tok gjs_template_gt_tok [ gjs_template_region ]
+
+  # ---- Root rule constructs ----
+  root_shebang_construct = comment_preproc_shebang statement_lifetime
+  # Zero-width :expr_start transition after a newline (root rule 2).
+  root_bol_expr = ( &< %x0A &( ws_char / "/" / "<!--" ) expr_start_lifetime )
+  root_operator_multi_construct = operator_multi expr_start_lifetime
+  root_operator_simple_construct = operator_simple expr_start_lifetime
+  root_punct_open_construct = punct_open expr_start_lifetime
+  root_semicolon_construct = semicolon statement_lifetime
+  root_template_construct = template_open template_string_lifetime
+  root_question_construct = question_punct expr_start_lifetime ternary_lifetime
+  root_at_construct = at_punct [ decorator_name ] expr_start_lifetime
+  root_brace_construct = ( lbrace / rbrace ) statement_lifetime
+  root_keyword_push_construct = keyword_word expr_start_lifetime
+  root_declaration_push_construct = declaration_word expr_start_lifetime
+  root_string_double = dq_open dq_lifetime
+  root_string_single = sq_open sq_lifetime
+
+  error_char = ( ANY ) as error_char
+
+  # Root rules 4..27 plus the one-character Error fallback.
+  root_item_tail = {
+      root_operator_multi_construct
+    / root_operator_simple_construct
+    / root_punct_open_construct
+    / root_semicolon_construct
+    / punct_close
+    / root_template_construct
+    / safe_nav_punct
+    / root_question_construct
+    / root_at_construct
+    / class_decl_construct
+    / class_call_item
+    / function_decl_construct
+    / function_anon_construct
+    / keyword_call_item
+    / function_call_item
+    / root_brace_construct
+    / root_keyword_push_construct
+    / root_declaration_push_construct
+    / reserved_word
+    / constant_word
+    / builtin_word
+    / name_other
+    / number_float
+    / number_hex
+    / number_oct
+    / number_bin
+    / number_integer
+    / root_string_double
+    / root_string_single
+    / colon_punct
+    / error_char
+  }
+
+  # Root rules: GJS <template> prepend followed by JavaScript root rules
+  # 1..3 and the common tail.
+  root_item = {
+      gjs_template_open_construct
+    / root_shebang_construct
+    / root_bol_expr
+    / comment_ws_item
+    / root_item_tail
+  }
+
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "const x = 1;\n<template><div class=\"x\">{{name}}</div></template>\n"
+    accept "<template>{{#if ok}}yes{{else}}no{{/if}}</template>"
+    accept "function greet(name) {\n  return name;\n}\n"
+    accept ""
+  }
+}

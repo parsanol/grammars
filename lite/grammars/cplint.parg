@@ -1,0 +1,132 @@
+# cplint grammar for Semalume.
+# Port of Pygments 2.20.0 CplintLexer (pygments/lexers/cplint.py),
+# inheriting PrologLexer (pygments/lexers/prolog.py).
+grammar Cplint version "1.0.0" edition 2 {
+  ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = ( %x30-37 )
+
+  ## ---- Cplint root overrides (before the inherited Prolog rules) ----
+  # map_query -> Keyword (no boundaries)
+  cplint_map_query = ( "map_query" ) as cplint_map_query
+
+  # words(...) -> Name.Builtin (no boundaries; longest prefix first)
+  cplint_builtin = ( ( "uniform_dens" / "multinomial" / "exponential" / "discrete" / "geometric" / "dirichlet" / "binomial" / "gaussian" / "poisson" / "pascal" / "uniform" / "finite" / "gamma" / "beta" / "user" / "val" ) ) as cplint_builtin
+
+  # ([a-z]+)(:) -> String.Atom, Punctuation
+  cplint_label_word = ( 1*( %x61-7A ) ) as cplint_atom_colon_word
+  cplint_label_colon = ( ":" ) as cplint_atom_colon_punct
+  cplint_label = cplint_label_word cplint_label_colon
+
+  # :(-|=)|::?|~=?|=> -> Operator
+  cplint_operator = ( ( ":-" / ":=" / "::" / ":" / "~=" / "~" / "=>" ) ) as cplint_operator
+
+  # \? -> Name.Builtin
+  cplint_question = ( "?" ) as cplint_question
+
+  ## ---- Inherited PrologLexer rules ----
+  # Nested block comments (/\* push nested-comment).
+  cplint_cmt_open = ( "/*" ) as cplint_comment_block
+  cplint_cmt_close = ( "*/" ) as cplint_comment_block
+  cplint_cmt_text = ( 1*( !( "/" / "*" ) ANY ) ) as cplint_comment_block
+  cplint_cmt_single = ( !( "*/" ) ( "/" / "*" ) ) as cplint_comment_block
+  cplint_cmt_region = cplint_cmt_open *( cplint_cmt_region / cplint_cmt_text / cplint_cmt_single ) [ cplint_cmt_close ]
+
+  # %.* -> Comment.Single
+  cplint_comment_line = ( "%" *( !( %x0A ) ANY ) ) as cplint_comment_line
+
+  # 0\'. -> String.Char
+  cplint_char_lit = ( "0" %x27 !( %x0A ) ANY ) as cplint_string_char
+
+  # 0b[01]+ / 0o[0-7]+ / 0x[0-9a-fA-F]+
+  cplint_number_bin = ( "0b" 1*( "0" / "1" ) ) as cplint_number_bin
+  cplint_number_oct = ( "0o" 1*( oct_digit ) ) as cplint_number_oct
+  cplint_number_hex = ( "0x" 1*( hex_digit ) ) as cplint_number_hex
+
+  # \d\d?\'[a-zA-Z0-9]+ -> Number.Integer
+  cplint_number_base = ( 1*2( digit ) %x27 1*( %x30-39 / %x41-5A / %x61-7A ) ) as cplint_number_integer
+
+  # (\d+\.\d*|\d*\.\d+)([eE][+-]?[0-9]+)? -> Number.Float
+  cplint_float_main = ( ( 1*( digit ) "." *( digit ) ) / ( *( digit ) "." 1*( digit ) ) )
+  cplint_float_exp = [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ]
+  cplint_number_float = ( cplint_float_main cplint_float_exp ) as cplint_number_float
+
+  # \d+ -> Number.Integer
+  cplint_number_int = ( 1*( digit ) ) as cplint_number_integer2
+
+  # punctuation classes
+  cplint_punct = ( ( "[" / "]" / "(" / ")" / "{" / "}" / "|" / "." / "," / ";" / "!" ) ) as cplint_punctuation
+  cplint_punct_pair = ( ( ":-" / "-->" ) ) as cplint_punctuation_pair
+
+  # Double-quoted string
+  cplint_dq_escape_x = ( "\\" "x" 1*( hex_digit ) "\\" )
+  cplint_dq_escape_u = ( "\\" "u" hex_digit hex_digit hex_digit hex_digit )
+  cplint_dq_escape_U = ( "\\" "U" hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit )
+  cplint_dq_escape_oct = ( "\\" 1*( oct_digit ) "\\" )
+  cplint_dq_escape_ch = ( "\\" ( %x22 / "\\" / "a" / "b" / "c" / "e" / "f" / "n" / "r" / "s" / "t" / "v" ) )
+  cplint_dq_char = ( !( "\\" / %x22 ) ANY )
+  cplint_string_double = ( %x22 *( cplint_dq_escape_x / cplint_dq_escape_u / cplint_dq_escape_U / cplint_dq_escape_oct / cplint_dq_escape_ch / cplint_dq_char ) %x22 ) as cplint_string_double
+
+  # Quoted atom '(?:''|[^'])*' (plus greedy-backtracking fallback)
+  cplint_atom_quoted_plain = ( %x27 *( ( "''" ) / ( !( %x27 ) ANY ) ) %x27 )
+  cplint_quote_run_end = ( ( "''" ) *( !( %x27 ) ANY ) !( ANY ) )
+  cplint_atom_quoted_tail = ( %x27 *( ( !( cplint_quote_run_end ) "''" ) / ( !( %x27 ) ANY ) ) %x27 )
+  cplint_atom_quoted = ( cplint_atom_quoted_plain / cplint_atom_quoted_tail ) as cplint_atom_quoted
+
+  # is\b -> Operator
+  cplint_is = ( "is" !( word ) ) as cplint_operator_is
+
+  # (<|>|=<|>=|==|=:=|=|/|//|\*|\+|-)(?=\s|[a-zA-Z0-9\[]) -> Operator
+  cplint_op_follow = ( ws_char / %x41-5A / %x30-39 / %x61-7A / "[" )
+  cplint_operator_look = ( ( "=:=" / "==" / "=<" / ">=" / "//" / "<" / ">" / "=" / "/" / "*" / "+" / "-" ) &( cplint_op_follow ) ) as cplint_operator_cmp
+
+  # (mod|div|not)\b -> Operator
+  cplint_mod_word = ( ( "mod" / "div" / "not" ) !( word ) ) as cplint_operator_word
+
+  # _ -> Keyword
+  cplint_underscore = ( "_" ) as cplint_keyword_underscore
+
+  # Function definition: ([start][cont]*)(\s*)(:-|-->)
+  pl_start = ( %x61-7A / %x00C0-1FFF / %x3040-D7FF / %xE000-FFEF )
+  pl_cont = ( word / "$" / %x00C0-1FFF / %x3040-D7FF / %xE000-FFEF )
+  cplint_func_name = ( pl_start *( pl_cont ) ) as cplint_func_name
+  cplint_func_ws = ( *( ws_char ) ) as cplint_text_ws
+  cplint_func_arrow = ( ( ":-" / "-->" ) ) as cplint_func_arrow
+  cplint_function_def = cplint_func_name cplint_func_ws cplint_func_arrow
+
+  # Function call: ([start][cont]*)(\s*)(\()
+  cplint_call_lparen = ( "(" ) as cplint_call_lparen
+  cplint_function_call = cplint_func_name cplint_func_ws cplint_call_lparen
+
+  # [start][cont]* -> String.Atom
+  cplint_atom_word = ( pl_start *( pl_cont ) ) as cplint_atom
+
+  # graphics atom
+  cplint_atom_graphics_char = ( "#" / "&" / "*" / "+" / "-" / "." / "/" / ":" / "<" / "=" / ">" / "?" / "@" / "\\" / "^" / "~" / %x00A1-00BF / %x2010-303F )
+  cplint_atom_graphics = ( 1*( cplint_atom_graphics_char ) ) as cplint_atom_graphics
+
+  # [A-Z_]\w* -> Name.Variable
+  cplint_variable = ( ( %x41-5A / "_" ) *( word ) ) as cplint_variable
+
+  # \s+|[ -‏￰-￾￯] -> Text
+  cplint_text_char = ( ws_char / %x2000-200F / %xFFEF-FFFE )
+  cplint_text = ( 1*( cplint_text_char ) ) as cplint_text
+
+  # RegexLexer fallback
+  cplint_error = ( ANY ) as cplint_invalid
+
+  root_item = cplint_map_query / cplint_builtin / cplint_label / cplint_operator / cplint_question / cplint_cmt_region / cplint_comment_line / cplint_char_lit / cplint_number_bin / cplint_number_oct / cplint_number_hex / cplint_number_base / cplint_number_float / cplint_number_int / cplint_punct / cplint_punct_pair / cplint_string_double / cplint_atom_quoted / cplint_is / cplint_operator_look / cplint_mod_word / cplint_underscore / cplint_function_def / cplint_function_call / cplint_atom_word / cplint_atom_graphics / cplint_variable / cplint_text / cplint_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "map_query :- a(X), b(X).\n"
+    accept "p(X) :- distribution(gaussian(0,1), X).\n"
+    accept "a :- 0'a 0b101 0o17 0x1F 16'ff 1.5e2 42 _ Foo \"s\\n\" 'q''t'.\n"
+    accept "/* nested /* comment */ here */ % line\n"
+    accept "a is 1 + 2 mod 3; X = ?.\n"
+    accept ""
+  }
+}

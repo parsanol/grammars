@@ -1,0 +1,373 @@
+# Genshi Text template language grammar for Semalume.
+# Port of Pygments 2.20.0 GenshiTextLexer (pygments/lexers/templates.py).
+# Embedded PythonLexer regions are inlined as stop-bounded Python lexer
+# subsets (see the pyc_/pyl_/pyv_ rules).
+
+grammar GenshiText version "1.0.0" edition 2 {
+  pyc_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  pyc_ws_nl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  pyc_word = ( %p{L} / %p{N} / "_" )
+  pyc_digit = %x30-39
+  pyc_hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  pyc_xid_start = ( %p{L} / %p{Nl} / "_" )
+  pyc_xid_cont = ( %p{L} / %p{Nl} / %p{Nd} / %p{Mn} / %p{Mc} / %p{Pc} / %x200C / %x200D )
+  pyc_uni = ( pyc_xid_start *( pyc_xid_cont ) )
+  pyc_sp_tok = ( 1*( pyc_ws_nl ) ) as py_text
+  pyc_nl_tok = ( %x0A ) as py_ws
+  pyc_digseq = ( pyc_digit *( [ "_" ] pyc_digit ) )
+  pyc_float = ( ( ( pyc_digseq "." [ pyc_digseq ] ) / ( [ pyc_digseq ] "." pyc_digseq ) ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] pyc_digseq ] ) as py_num_float
+  pyc_float_e = ( pyc_digseq ( "e" / "E" ) [ ( "+" / "-" ) ] pyc_digseq [ "j" ] ) as py_num_float
+  pyc_oct = ( "0" ( "o" / "O" ) 1*( [ "_" ] ( %x30-37 ) ) ) as py_num_oct
+  pyc_bin = ( "0" ( "b" / "B" ) 1*( [ "_" ] ( "0" / "1" ) ) ) as py_num_bin
+  pyc_hex = ( "0" ( "x" / "X" ) 1*( [ "_" ] pyc_hexd ) ) as py_num_hex
+  pyc_int = ( pyc_digseq ) as py_num_int
+  pyc_opw = ( ( "in" !( pyc_word ) / "is" !( pyc_word ) / "and" !( pyc_word ) / "or" !( pyc_word ) / "not" !( pyc_word ) ) ) as py_opw
+  pyc_kw_root = ( ( ( "yield from" !( pyc_word ) ) / ( "continue" !( pyc_word ) ) / ( "nonlocal" !( pyc_word ) ) / ( "finally" !( pyc_word ) ) / ( "assert" !( pyc_word ) ) / ( "except" !( pyc_word ) ) / ( "global" !( pyc_word ) ) / ( "lambda" !( pyc_word ) ) / ( "return" !( pyc_word ) ) / ( "async" !( pyc_word ) ) / ( "await" !( pyc_word ) ) / ( "break" !( pyc_word ) ) / ( "raise" !( pyc_word ) ) / ( "while" !( pyc_word ) ) / ( "yield" !( pyc_word ) ) / ( "elif" !( pyc_word ) ) / ( "else" !( pyc_word ) ) / ( "pass" !( pyc_word ) ) / ( "with" !( pyc_word ) ) / ( "del" !( pyc_word ) ) / ( "for" !( pyc_word ) ) / ( "try" !( pyc_word ) ) / ( "as" !( pyc_word ) ) / ( "if" !( pyc_word ) ) ) ) as py_kw
+  pyc_kw_expr = ( ( ( "yield from" !( pyc_word ) ) / ( "async for" !( pyc_word ) ) / ( "lambda" !( pyc_word ) ) / ( "await" !( pyc_word ) ) / ( "yield" !( pyc_word ) ) / ( "else" !( pyc_word ) ) / ( "for" !( pyc_word ) ) / ( "if" !( pyc_word ) ) ) ) as py_kw
+  pyc_kw_const = ( ( ( "False" !( pyc_word ) ) / ( "None" !( pyc_word ) ) / ( "True" !( pyc_word ) ) ) ) as py_kwc
+  pyc_builtin = ( !< %x2E ( ( "staticmethod" !( pyc_word ) ) / ( "classmethod" !( pyc_word ) ) / ( "__import__" !( pyc_word ) ) / ( "breakpoint" !( pyc_word ) ) / ( "isinstance" !( pyc_word ) ) / ( "issubclass" !( pyc_word ) ) / ( "memoryview" !( pyc_word ) ) / ( "bytearray" !( pyc_word ) ) / ( "enumerate" !( pyc_word ) ) / ( "frozenset" !( pyc_word ) ) / ( "callable" !( pyc_word ) ) / ( "property" !( pyc_word ) ) / ( "reversed" !( pyc_word ) ) / ( "compile" !( pyc_word ) ) / ( "complex" !( pyc_word ) ) / ( "delattr" !( pyc_word ) ) / ( "getattr" !( pyc_word ) ) / ( "globals" !( pyc_word ) ) / ( "hasattr" !( pyc_word ) ) / ( "setattr" !( pyc_word ) ) / ( "divmod" !( pyc_word ) ) / ( "filter" !( pyc_word ) ) / ( "format" !( pyc_word ) ) / ( "locals" !( pyc_word ) ) / ( "object" !( pyc_word ) ) / ( "sorted" !( pyc_word ) ) / ( "aiter" !( pyc_word ) ) / ( "bytes" !( pyc_word ) ) / ( "float" !( pyc_word ) ) / ( "input" !( pyc_word ) ) / ( "print" !( pyc_word ) ) / ( "range" !( pyc_word ) ) / ( "round" !( pyc_word ) ) / ( "slice" !( pyc_word ) ) / ( "super" !( pyc_word ) ) / ( "tuple" !( pyc_word ) ) / ( "bool" !( pyc_word ) ) / ( "dict" !( pyc_word ) ) / ( "eval" !( pyc_word ) ) / ( "hash" !( pyc_word ) ) / ( "iter" !( pyc_word ) ) / ( "list" !( pyc_word ) ) / ( "next" !( pyc_word ) ) / ( "open" !( pyc_word ) ) / ( "repr" !( pyc_word ) ) / ( "type" !( pyc_word ) ) / ( "vars" !( pyc_word ) ) / ( "abs" !( pyc_word ) ) / ( "all" !( pyc_word ) ) / ( "any" !( pyc_word ) ) / ( "bin" !( pyc_word ) ) / ( "chr" !( pyc_word ) ) / ( "dir" !( pyc_word ) ) / ( "hex" !( pyc_word ) ) / ( "int" !( pyc_word ) ) / ( "len" !( pyc_word ) ) / ( "map" !( pyc_word ) ) / ( "max" !( pyc_word ) ) / ( "min" !( pyc_word ) ) / ( "oct" !( pyc_word ) ) / ( "ord" !( pyc_word ) ) / ( "pow" !( pyc_word ) ) / ( "set" !( pyc_word ) ) / ( "str" !( pyc_word ) ) / ( "sum" !( pyc_word ) ) / ( "zip" !( pyc_word ) ) / ( "id" !( pyc_word ) ) ) ) as py_builtin
+  pyc_pseudo = ( !< %x2E ( ( "NotImplemented" !( pyc_word ) ) / ( "Ellipsis" !( pyc_word ) ) / ( "self" !( pyc_word ) ) / ( "cls" !( pyc_word ) ) ) ) as py_builtin
+  pyc_exception = ( !< %x2E ( ( "PendingDeprecationWarning" !( pyc_word ) ) / ( "ConnectionAbortedError" !( pyc_word ) ) / ( "ConnectionRefusedError" !( pyc_word ) ) / ( "UnicodeTranslateError" !( pyc_word ) ) / ( "ConnectionResetError" !( pyc_word ) ) / ( "ModuleNotFoundError" !( pyc_word ) ) / ( "NotImplementedError" !( pyc_word ) ) / ( "DeprecationWarning" !( pyc_word ) ) / ( "FloatingPointError" !( pyc_word ) ) / ( "NotADirectoryError" !( pyc_word ) ) / ( "ProcessLookupError" !( pyc_word ) ) / ( "StopAsyncIteration" !( pyc_word ) ) / ( "UnicodeDecodeError" !( pyc_word ) ) / ( "UnicodeEncodeError" !( pyc_word ) ) / ( "ChildProcessError" !( pyc_word ) ) / ( "FileNotFoundError" !( pyc_word ) ) / ( "IsADirectoryError" !( pyc_word ) ) / ( "KeyboardInterrupt" !( pyc_word ) ) / ( "UnboundLocalError" !( pyc_word ) ) / ( "ZeroDivisionError" !( pyc_word ) ) / ( "EnvironmentError" !( pyc_word ) ) / ( "IndentationError" !( pyc_word ) ) / ( "InterruptedError" !( pyc_word ) ) / ( "ArithmeticError" !( pyc_word ) ) / ( "BlockingIOError" !( pyc_word ) ) / ( "BrokenPipeError" !( pyc_word ) ) / ( "ConnectionError" !( pyc_word ) ) / ( "EncodingWarning" !( pyc_word ) ) / ( "FileExistsError" !( pyc_word ) ) / ( "PermissionError" !( pyc_word ) ) / ( "ResourceWarning" !( pyc_word ) ) / ( "AssertionError" !( pyc_word ) ) / ( "AttributeError" !( pyc_word ) ) / ( "RecursionError" !( pyc_word ) ) / ( "ReferenceError" !( pyc_word ) ) / ( "RuntimeWarning" !( pyc_word ) ) / ( "UnicodeWarning" !( pyc_word ) ) / ( "BaseException" !( pyc_word ) ) / ( "FutureWarning" !( pyc_word ) ) / ( "GeneratorExit" !( pyc_word ) ) / ( "ImportWarning" !( pyc_word ) ) / ( "OverflowError" !( pyc_word ) ) / ( "StopIteration" !( pyc_word ) ) / ( "SyntaxWarning" !( pyc_word ) ) / ( "BytesWarning" !( pyc_word ) ) / ( "RuntimeError" !( pyc_word ) ) / ( "TimeoutError" !( pyc_word ) ) / ( "UnicodeError" !( pyc_word ) ) / ( "WindowsError" !( pyc_word ) ) / ( "BufferError" !( pyc_word ) ) / ( "ImportError" !( pyc_word ) ) / ( "LookupError" !( pyc_word ) ) / ( "MemoryError" !( pyc_word ) ) / ( "SyntaxError" !( pyc_word ) ) / ( "SystemError" !( pyc_word ) ) / ( "UserWarning" !( pyc_word ) ) / ( "IndexError" !( pyc_word ) ) / ( "SystemExit" !( pyc_word ) ) / ( "ValueError" !( pyc_word ) ) / ( "Exception" !( pyc_word ) ) / ( "NameError" !( pyc_word ) ) / ( "TypeError" !( pyc_word ) ) / ( "EOFError" !( pyc_word ) ) / ( "KeyError" !( pyc_word ) ) / ( "TabError" !( pyc_word ) ) / ( "VMSError" !( pyc_word ) ) / ( "IOError" !( pyc_word ) ) / ( "OSError" !( pyc_word ) ) / ( "Warning" !( pyc_word ) ) ) ) as py_exc
+  pyc_magicfn = ( ( ( "__instancecheck__" !( pyc_word ) ) / ( "__subclasscheck__" !( pyc_word ) ) / ( "__getattribute__" !( pyc_word ) ) / ( "__length_hint__" !( pyc_word ) ) / ( "__ifloordiv__" !( pyc_word ) ) / ( "__rfloordiv__" !( pyc_word ) ) / ( "__contains__" !( pyc_word ) ) / ( "__floordiv__" !( pyc_word ) ) / ( "__itruediv__" !( pyc_word ) ) / ( "__reversed__" !( pyc_word ) ) / ( "__rtruediv__" !( pyc_word ) ) / ( "__complex__" !( pyc_word ) ) / ( "__delattr__" !( pyc_word ) ) / ( "__delitem__" !( pyc_word ) ) / ( "__getattr__" !( pyc_word ) ) / ( "__getitem__" !( pyc_word ) ) / ( "__ilshift__" !( pyc_word ) ) / ( "__imatmul__" !( pyc_word ) ) / ( "__irshift__" !( pyc_word ) ) / ( "__missing__" !( pyc_word ) ) / ( "__prepare__" !( pyc_word ) ) / ( "__rdivmod__" !( pyc_word ) ) / ( "__rlshift__" !( pyc_word ) ) / ( "__rmatmul__" !( pyc_word ) ) / ( "__rrshift__" !( pyc_word ) ) / ( "__setattr__" !( pyc_word ) ) / ( "__setitem__" !( pyc_word ) ) / ( "__truediv__" !( pyc_word ) ) / ( "__aenter__" !( pyc_word ) ) / ( "__delete__" !( pyc_word ) ) / ( "__divmod__" !( pyc_word ) ) / ( "__format__" !( pyc_word ) ) / ( "__invert__" !( pyc_word ) ) / ( "__lshift__" !( pyc_word ) ) / ( "__matmul__" !( pyc_word ) ) / ( "__rshift__" !( pyc_word ) ) / ( "__aexit__" !( pyc_word ) ) / ( "__aiter__" !( pyc_word ) ) / ( "__anext__" !( pyc_word ) ) / ( "__await__" !( pyc_word ) ) / ( "__bytes__" !( pyc_word ) ) / ( "__enter__" !( pyc_word ) ) / ( "__float__" !( pyc_word ) ) / ( "__index__" !( pyc_word ) ) / ( "__round__" !( pyc_word ) ) / ( "__bool__" !( pyc_word ) ) / ( "__call__" !( pyc_word ) ) / ( "__exit__" !( pyc_word ) ) / ( "__hash__" !( pyc_word ) ) / ( "__iadd__" !( pyc_word ) ) / ( "__iand__" !( pyc_word ) ) / ( "__imod__" !( pyc_word ) ) / ( "__imul__" !( pyc_word ) ) / ( "__init__" !( pyc_word ) ) / ( "__ipow__" !( pyc_word ) ) / ( "__isub__" !( pyc_word ) ) / ( "__iter__" !( pyc_word ) ) / ( "__ixor__" !( pyc_word ) ) / ( "__next__" !( pyc_word ) ) / ( "__radd__" !( pyc_word ) ) / ( "__rand__" !( pyc_word ) ) / ( "__repr__" !( pyc_word ) ) / ( "__rmod__" !( pyc_word ) ) / ( "__rmul__" !( pyc_word ) ) / ( "__rpow__" !( pyc_word ) ) / ( "__rsub__" !( pyc_word ) ) / ( "__rxor__" !( pyc_word ) ) / ( "__abs__" !( pyc_word ) ) / ( "__add__" !( pyc_word ) ) / ( "__and__" !( pyc_word ) ) / ( "__del__" !( pyc_word ) ) / ( "__dir__" !( pyc_word ) ) / ( "__get__" !( pyc_word ) ) / ( "__int__" !( pyc_word ) ) / ( "__ior__" !( pyc_word ) ) / ( "__len__" !( pyc_word ) ) / ( "__mod__" !( pyc_word ) ) / ( "__mul__" !( pyc_word ) ) / ( "__neg__" !( pyc_word ) ) / ( "__new__" !( pyc_word ) ) / ( "__pos__" !( pyc_word ) ) / ( "__pow__" !( pyc_word ) ) / ( "__ror__" !( pyc_word ) ) / ( "__set__" !( pyc_word ) ) / ( "__str__" !( pyc_word ) ) / ( "__sub__" !( pyc_word ) ) / ( "__xor__" !( pyc_word ) ) / ( "__eq__" !( pyc_word ) ) / ( "__ge__" !( pyc_word ) ) / ( "__gt__" !( pyc_word ) ) / ( "__le__" !( pyc_word ) ) / ( "__lt__" !( pyc_word ) ) / ( "__ne__" !( pyc_word ) ) / ( "__or__" !( pyc_word ) ) ) ) as py_magicfn
+  pyc_magicvar = ( ( ( "__annotations__" !( pyc_word ) ) / ( "__kwdefaults__" !( pyc_word ) ) / ( "__defaults__" !( pyc_word ) ) / ( "__objclass__" !( pyc_word ) ) / ( "__qualname__" !( pyc_word ) ) / ( "__closure__" !( pyc_word ) ) / ( "__globals__" !( pyc_word ) ) / ( "__weakref__" !( pyc_word ) ) / ( "__module__" !( pyc_word ) ) / ( "__bases__" !( pyc_word ) ) / ( "__class__" !( pyc_word ) ) / ( "__slots__" !( pyc_word ) ) / ( "__code__" !( pyc_word ) ) / ( "__dict__" !( pyc_word ) ) / ( "__file__" !( pyc_word ) ) / ( "__func__" !( pyc_word ) ) / ( "__name__" !( pyc_word ) ) / ( "__self__" !( pyc_word ) ) / ( "__doc__" !( pyc_word ) ) / ( "__mro__" !( pyc_word ) ) ) ) as py_magicvar
+  pyc_decorator = ( "@" pyc_uni ) as py_decorator
+  pyc_at_op = ( "@" ) as py_op
+  pyc_name = ( pyc_uni ) as py_name
+  pyc_fn_name = ( pyc_uni ) as py_fn_name
+  pyc_class_name = ( pyc_uni ) as py_class_name
+  pyc_ns = ( "." / pyc_uni ) as py_ns
+  pylstop = ( %x0A )
+  pyllstart = ( !< ANY / &< %x0A )
+  pylcomment = ( "#" *( !( pylstop ) !( %x0A ) ANY ) ) as py_comment
+  pylhashbang = ( "#!" 1*( !( pylstop ) !( %x0A ) ANY ) ) as py_hashbang
+  pylcont = ( %x5C !( pylstop ) %x0A ) as py_text
+  pylbs = ( %x5C ) as py_text
+  pyldoc_dq_body = ( %x22 %x22 %x22 *( !( pylstop ) !( %x22 / %x22 / %x22 ) ANY ) %x22 %x22 %x22 ) as py_str_doc
+  pyldoc_sq_body = ( %x27 %x27 %x27 *( !( pylstop ) !( %x27 / %x27 / %x27 ) ANY ) %x27 %x27 %x27 ) as py_str_doc
+  pyldoc_dq_bol = pyllstart [ 1*( pyc_ws_nl ) as py_ws ] [ 1*2( %x72 / %x52 / %x75 / %x55 / %x62 / %x42 ) as py_str_affix ] pyldoc_dq_body
+  pyldoc_dq_start = [ 1*( pyc_ws_nl ) as py_ws ] [ 1*2( %x72 / %x52 / %x75 / %x55 / %x62 / %x42 ) as py_str_affix ] pyldoc_dq_body
+  pyldoc_sq_bol = pyllstart [ 1*( pyc_ws_nl ) as py_ws ] [ 1*2( %x72 / %x52 / %x75 / %x55 / %x62 / %x42 ) as py_str_affix ] pyldoc_sq_body
+  pyldoc_sq_start = [ 1*( pyc_ws_nl ) as py_ws ] [ 1*2( %x72 / %x52 / %x75 / %x55 / %x62 / %x42 ) as py_str_affix ] pyldoc_sq_body
+  pylsoft_blockchar = ( ":" / "," / ";" / "=" / "^" / "&" / "|" / "@" / "~" / ")" / "]" / "}" )
+  pylsoft_blockkw = ( ( "continue" !( pyc_word ) ) / ( "nonlocal" !( pyc_word ) ) / ( "finally" !( pyc_word ) ) / ( "assert" !( pyc_word ) ) / ( "except" !( pyc_word ) ) / ( "global" !( pyc_word ) ) / ( "import" !( pyc_word ) ) / ( "lambda" !( pyc_word ) ) / ( "return" !( pyc_word ) ) / ( "async" !( pyc_word ) ) / ( "await" !( pyc_word ) ) / ( "break" !( pyc_word ) ) / ( "class" !( pyc_word ) ) / ( "raise" !( pyc_word ) ) / ( "while" !( pyc_word ) ) / ( "yield" !( pyc_word ) ) / ( "elif" !( pyc_word ) ) / ( "else" !( pyc_word ) ) / ( "from" !( pyc_word ) ) / ( "pass" !( pyc_word ) ) / ( "with" !( pyc_word ) ) / ( "and" !( pyc_word ) ) / ( "def" !( pyc_word ) ) / ( "del" !( pyc_word ) ) / ( "for" !( pyc_word ) ) / ( "not" !( pyc_word ) ) / ( "try" !( pyc_word ) ) / ( "as" !( pyc_word ) ) / ( "if" !( pyc_word ) ) / ( "in" !( pyc_word ) ) / ( "is" !( pyc_word ) ) / ( "or" !( pyc_word ) ) )
+  pylsoft_blocker = ( *( " " / %x09 ) ( pylsoft_blockchar / pylsoft_blockkw ) )
+  pylsoft_kw_core = ( ( "match" / "case" ) as py_kw !( pyc_word ) !( pylsoft_blocker ) )
+  pylsoft_mid_guard = !( ( %x0A / ( "_" !( pyc_word ) ) ) )
+  pylsoft_inner = ( 1*( pyc_ws_nl ) as py_ws *( ( pylsoft_mid_guard ) pylroot_tok ) ( "_" !( pyc_word ) ) as py_kw )
+  pylsoft_rule = pyllstart [ 1*( " " / %x09 ) as py_text ] pylsoft_kw_core [ pylsoft_inner ]
+  pylsoft_start_rule = [ 1*( " " / %x09 ) as py_text ] pylsoft_kw_core [ pylsoft_inner ]
+  pyldef_ws = ( 1*( ( pyc_ws_nl ) / ( %x5C pyc_ws_nl ) ) ) as py_def_ws
+  pylfuncname_tok = ( pyc_magicfn / pyc_fn_name )
+  pyldef_rule = ( "def" ) as py_kw pyldef_ws [ pylfuncname_tok ]
+  pylcls_err = ( !( pylstop ) !( %x0A ) !( pyc_xid_start ) ANY ) as py_error
+  pylclass_tail = *( pylcls_err ) [ pyc_class_name ]
+  pylclass_rule = ( "class" ) as py_kw pyldef_ws pylclass_tail
+  pylfrom_wsimport = ( 1*( pyc_ws_nl ) as py_ws ) ( "import" ) as py_kwns !( pyc_word )
+  pylfrom_none = ( "None" ) as py_kwc !( pyc_word )
+  pylfrom_pop = ( pylfrom_wsimport / pylfrom_none )
+  pylfrom_nonpop = ( pyc_ns )
+  pylfromimport = *( !( pylfrom_pop ) pylfrom_nonpop ) [ pylfrom_pop ]
+  pylfrom_rule = ( "from" ) as py_kwns pyldef_ws pylfromimport
+  pylimp_as = ( 1*( pyc_ws_nl ) as py_ws ) ( "as" ) as py_kw ( 1*( pyc_ws_nl ) as py_ws_b )
+  pylimp_dot = ( "." ) as py_ns
+  pylimp_uni = ( pyc_uni ) as py_ns
+  pylimp_comma = ( *( pyc_ws_nl ) as py_ws_c ) ( "," ) as py_op ( *( pyc_ws_nl ) as py_ws_d )
+  pylimportstate = *( pylimp_as / pylimp_dot / pylimp_uni / pylimp_comma )
+  pylimport_rule = ( "import" ) as py_kwns pyldef_ws pylimportstate
+  pylop = ( ( ( !( pylstop ) "!=" ) / "==" / "<<" / ">>" / ":=" / "-" / "~" / "+" / "/" / "*" / ( !( pylstop ) "%" ) / "=" / "<" / ">" / "&" / "^" / "|" / "." ) ) as py_op
+  pylpunct = ( ( "]" / "[" / "{" / ( !( pylstop ) "}" ) / ":" / "(" / ")" / "," / ";" ) ) as py_punct
+  pylpunct_fs = ( ( ")" / "]" / "," / ";" ) ) as py_punct
+  pylpunct_inner = ( ( ":" / "," / ";" ) ) as py_punct
+  pylesc_nu_p = ( ( %x5C "N{" *( !( pylstop ) !( "}" / %x0A ) ANY ) ( !( pylstop ) "}" ) ) / ( %x5C "u" pyc_hexd pyc_hexd pyc_hexd pyc_hexd ) / ( %x5C "U" pyc_hexd pyc_hexd pyc_hexd pyc_hexd pyc_hexd pyc_hexd pyc_hexd pyc_hexd ) )
+  pylesc_byte_p = ( %x5C ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 / ( !( pylstop ) %x0A ) / ( "x" pyc_hexd pyc_hexd ) / 1*3( %x30-37 ) ) )
+  pylesc_full = ( pylesc_nu_p / pylesc_byte_p ) as py_str_esc
+  pylesc_byte = ( pylesc_byte_p ) as py_str_esc
+  pylrawesc_dq = ( ( %x5C %x5C / %x5C %x22 / %x5C ( !( pylstop ) %x0A ) ) ) as py_str_esc
+  pylrawesc_sq = ( ( %x5C %x5C / %x5C %x27 / %x5C ( !( pylstop ) %x0A ) ) ) as py_str_esc
+  pylfesc_brace_p = ( ( !( pylstop ) "{{" ) / ( !( pylstop ) "}}" ) )
+  pylfesc_full = ( pylfesc_brace_p / pylesc_nu_p / pylesc_byte_p ) as py_str_esc
+  pylfesc_raw = ( pylfesc_brace_p ) as py_str_esc
+  pylpct_p = ( ( !( pylstop ) "%" ) [ "(" 1*( pyc_word ) ")" ] *( "-" / "#" / "0" / " " / "+" ) [ ( 1*( pyc_digit ) / "*" ) ] [ "." ( 1*( pyc_digit ) / "*" ) ] [ ( "h" / "l" / "L" ) ] ( "E" / "F" / "G" / "X" / "c" / "d" / "e" / "f" / "g" / "i" / "o" / "r" / "s" / "a" / "u" / "x" / ( !( pylstop ) "%" ) ) )
+  pylbrace_p = ( "{" [ 1*( pyc_word ) *( ( "." 1*( pyc_word ) ) / ( "[" 1*( !( pylstop ) !( "]" ) ANY ) "]" ) ) ] [ ( !( pylstop ) "!" ) ( "s" / "r" / "a" ) ] [ ":" [ ( ( !( pylstop ) !( %x0A ) ANY ) ( "<" / ">" / "=" / %x5C / "^" ) / ( "<" / ">" / "=" / %x5C / "^" ) ) ] [ ( "-" / "+" / " " ) ] [ "#" ] [ "0" ] [ 1*( pyc_digit ) ] [ "," ] [ "." 1*( pyc_digit ) ] [ ( "E" / "F" / "G" / "X" / "b" / "c" / "d" / "e" / "f" / "g" / "n" / "o" / "s" / "x" / ( !( pylstop ) "%" ) ) ] ] ( !( pylstop ) "}" ) )
+  pyltxt_dq = ( 1*( !( pylstop ) !( %x5C / %x22 / "%" / "{" / %x0A ) ANY ) ) as py_str_dq
+  pylftxt_dq = ( 1*( !( pylstop ) !( %x5C / %x22 / "{" / "}" / %x0A ) ANY ) ) as py_str_dq
+  pylpct_dq = ( pylpct_p ) as py_str_interp
+  pylbrace_dq = ( pylbrace_p ) as py_str_interp
+  pylrule5_dq = ( ( !( pylstop ) "%" ) / "{{" / "{" ) as py_str_dq
+  pylbs_dq = ( %x5C ) as py_str_dq
+  pyltxt_sq = ( 1*( !( pylstop ) !( %x5C / %x27 / "%" / "{" / %x0A ) ANY ) ) as py_str_sq
+  pylftxt_sq = ( 1*( !( pylstop ) !( %x5C / %x27 / "{" / "}" / %x0A ) ANY ) ) as py_str_sq
+  pylpct_sq = ( pylpct_p ) as py_str_interp
+  pylbrace_sq = ( pylbrace_p ) as py_str_interp
+  pylrule5_sq = ( ( !( pylstop ) "%" ) / "{{" / "{" ) as py_str_sq
+  pylbs_sq = ( %x5C ) as py_str_sq
+  pylfs_open = ( "(" / "[" / "{" ) as py_punct
+  pylfs_close_inner = ( ")" / "]" / ( !( pylstop ) "}" ) ) as py_punct
+  pylfs_ws = ( 1*( pyc_ws_nl ) ) as py_ws
+  pylfs_err_inner = ( !( pylstop ) !( ")" / "]" / "}" ) ANY ) as py_error
+  pylfs_err = ( !( pylstop ) ANY ) as py_error
+  pylfs_inner = *( ( pylfs_open pylfs_inner / pylfs_ws / pylexpr_inner / pylfs_err_inner ) ) [ pylfs_close_inner ]
+  pylfs_pop = ( ( ( "=" *( pyc_ws_nl ) ( !( pylstop ) "!" ) ( "s" / "r" / "a" / "f" ) ( !( pylstop ) "}" ) ) / ( "=" *( pyc_ws_nl ) ( !( pylstop ) "}" ) ) / ( ( !( pylstop ) "!" ) ( "s" / "r" / "a" / "f" ) ( !( pylstop ) "}" ) ) / ( !( pylstop ) "}" ) / ( "=" *( pyc_ws_nl ) ( !( pylstop ) "!" ) ( "s" / "r" / "a" / "f" ) ":" ) / ( "=" *( pyc_ws_nl ) ":" ) / ( ( !( pylstop ) "!" ) ( "s" / "r" / "a" / "f" ) ":" ) / ":" ) ) as py_str_interp
+  pylfs_push_step = ( "(" / "[" / "{" ) as py_punct pylfs_inner
+  pylfs_push = ( ( !( pylstop ) "{" ) ) as py_str_interp pylfs_state
+  pylfs_state_step = !( pylfs_pop ) ( pylfs_push_step / pylfs_ws / pylexpr_fs / pylfs_err )
+  pylfs_state = *( pylfs_state_step ) [ pylfs_pop ]
+  pylplain_s_body_dq = pylesc_full / pylpct_dq / pylbrace_dq / pyltxt_dq / pylbs_dq / pylrule5_dq
+  pylplain_t_body_dq = pylesc_full / pylpct_dq / pylbrace_dq / pyltxt_dq / pylbs_dq / pylrule5_dq / ( ( !( pylstop ) %x0A ) ) as py_str_dq
+  pylplain_s_dq = ( ( %x22 ) as py_str_dq *( pylplain_s_body_dq ) [ ( %x22 ) as py_str_dq ] )
+  pylplain_t_dq = ( ( %x22 %x22 %x22 ) as py_str_dq *( pylplain_t_body_dq ) [ ( %x22 %x22 %x22 ) as py_str_dq ] )
+  pylbytes_s_body_dq = pylesc_byte / pylpct_dq / pylbrace_dq / pyltxt_dq / pylbs_dq / pylrule5_dq
+  pylbytes_t_body_dq = pylesc_byte / pylpct_dq / pylbrace_dq / pyltxt_dq / pylbs_dq / pylrule5_dq / ( ( !( pylstop ) %x0A ) ) as py_str_dq
+  pylbytes_s_dq = ( ( %x22 ) as py_str_dq *( pylbytes_s_body_dq ) [ ( %x22 ) as py_str_dq ] )
+  pylbytes_t_dq = ( ( %x22 %x22 %x22 ) as py_str_dq *( pylbytes_t_body_dq ) [ ( %x22 %x22 %x22 ) as py_str_dq ] )
+  pylraw_s_body_dq = pylrawesc_dq / pylpct_dq / pylbrace_dq / pyltxt_dq / pylbs_dq / pylrule5_dq
+  pylraw_t_body_dq = pylrawesc_dq / pylpct_dq / pylbrace_dq / pyltxt_dq / pylbs_dq / pylrule5_dq / ( ( !( pylstop ) %x0A ) ) as py_str_dq
+  pylraw_s_dq = ( ( %x22 ) as py_str_dq *( pylraw_s_body_dq ) [ ( %x22 ) as py_str_dq ] )
+  pylraw_t_dq = ( ( %x22 %x22 %x22 ) as py_str_dq *( pylraw_t_body_dq ) [ ( %x22 %x22 %x22 ) as py_str_dq ] )
+  pylf_s_body_dq = pylfesc_full / ( ( !( pylstop ) "}" ) ) as py_str_interp / pylfs_push / pylftxt_dq / pylbs_dq
+  pylf_t_body_dq = pylfesc_full / ( ( !( pylstop ) "}" ) ) as py_str_interp / pylfs_push / pylftxt_dq / pylbs_dq / ( ( !( pylstop ) %x0A ) ) as py_str_dq
+  pylf_s_dq = ( ( %x22 ) as py_str_dq *( pylf_s_body_dq ) [ ( %x22 ) as py_str_dq ] )
+  pylf_t_dq = ( ( %x22 %x22 %x22 ) as py_str_dq *( pylf_t_body_dq ) [ ( %x22 %x22 %x22 ) as py_str_dq ] )
+  pylrf_s_body_dq = pylfesc_raw / pylrawesc_dq / ( ( !( pylstop ) "}" ) ) as py_str_interp / pylfs_push / pylftxt_dq / pylbs_dq
+  pylrf_t_body_dq = pylfesc_raw / pylrawesc_dq / ( ( !( pylstop ) "}" ) ) as py_str_interp / pylfs_push / pylftxt_dq / pylbs_dq / ( ( !( pylstop ) %x0A ) ) as py_str_dq
+  pylrf_s_dq = ( ( %x22 ) as py_str_dq *( pylrf_s_body_dq ) [ ( %x22 ) as py_str_dq ] )
+  pylrf_t_dq = ( ( %x22 %x22 %x22 ) as py_str_dq *( pylrf_t_body_dq ) [ ( %x22 %x22 %x22 ) as py_str_dq ] )
+  pylplain_s_body_sq = pylesc_full / pylpct_sq / pylbrace_sq / pyltxt_sq / pylbs_sq / pylrule5_sq
+  pylplain_t_body_sq = pylesc_full / pylpct_sq / pylbrace_sq / pyltxt_sq / pylbs_sq / pylrule5_sq / ( ( !( pylstop ) %x0A ) ) as py_str_sq
+  pylplain_s_sq = ( ( %x27 ) as py_str_sq *( pylplain_s_body_sq ) [ ( %x27 ) as py_str_sq ] )
+  pylplain_t_sq = ( ( %x27 %x27 %x27 ) as py_str_sq *( pylplain_t_body_sq ) [ ( %x27 %x27 %x27 ) as py_str_sq ] )
+  pylbytes_s_body_sq = pylesc_byte / pylpct_sq / pylbrace_sq / pyltxt_sq / pylbs_sq / pylrule5_sq
+  pylbytes_t_body_sq = pylesc_byte / pylpct_sq / pylbrace_sq / pyltxt_sq / pylbs_sq / pylrule5_sq / ( ( !( pylstop ) %x0A ) ) as py_str_sq
+  pylbytes_s_sq = ( ( %x27 ) as py_str_sq *( pylbytes_s_body_sq ) [ ( %x27 ) as py_str_sq ] )
+  pylbytes_t_sq = ( ( %x27 %x27 %x27 ) as py_str_sq *( pylbytes_t_body_sq ) [ ( %x27 %x27 %x27 ) as py_str_sq ] )
+  pylraw_s_body_sq = pylrawesc_sq / pylpct_sq / pylbrace_sq / pyltxt_sq / pylbs_sq / pylrule5_sq
+  pylraw_t_body_sq = pylrawesc_sq / pylpct_sq / pylbrace_sq / pyltxt_sq / pylbs_sq / pylrule5_sq / ( ( !( pylstop ) %x0A ) ) as py_str_sq
+  pylraw_s_sq = ( ( %x27 ) as py_str_sq *( pylraw_s_body_sq ) [ ( %x27 ) as py_str_sq ] )
+  pylraw_t_sq = ( ( %x27 %x27 %x27 ) as py_str_sq *( pylraw_t_body_sq ) [ ( %x27 %x27 %x27 ) as py_str_sq ] )
+  pylf_s_body_sq = pylfesc_full / ( ( !( pylstop ) "}" ) ) as py_str_interp / pylfs_push / pylftxt_sq / pylbs_sq
+  pylf_t_body_sq = pylfesc_full / ( ( !( pylstop ) "}" ) ) as py_str_interp / pylfs_push / pylftxt_sq / pylbs_sq / ( ( !( pylstop ) %x0A ) ) as py_str_sq
+  pylf_s_sq = ( ( %x27 ) as py_str_sq *( pylf_s_body_sq ) [ ( %x27 ) as py_str_sq ] )
+  pylf_t_sq = ( ( %x27 %x27 %x27 ) as py_str_sq *( pylf_t_body_sq ) [ ( %x27 %x27 %x27 ) as py_str_sq ] )
+  pylrf_s_body_sq = pylfesc_raw / pylrawesc_sq / ( ( !( pylstop ) "}" ) ) as py_str_interp / pylfs_push / pylftxt_sq / pylbs_sq
+  pylrf_t_body_sq = pylfesc_raw / pylrawesc_sq / ( ( !( pylstop ) "}" ) ) as py_str_interp / pylfs_push / pylftxt_sq / pylbs_sq / ( ( !( pylstop ) %x0A ) ) as py_str_sq
+  pylrf_s_sq = ( ( %x27 ) as py_str_sq *( pylrf_s_body_sq ) [ ( %x27 ) as py_str_sq ] )
+  pylrf_t_sq = ( ( %x27 %x27 %x27 ) as py_str_sq *( pylrf_t_body_sq ) [ ( %x27 %x27 %x27 ) as py_str_sq ] )
+  pylstr_rf_tdq = ( ( ( %i"rf" / %i"fr" / %i"rt" / %i"tr" ) as py_str_affix ) pylrf_t_dq )
+  pylstr_rf_tsq = ( ( ( %i"rf" / %i"fr" / %i"rt" / %i"tr" ) as py_str_affix ) pylrf_t_sq )
+  pylstr_rf_sdq = ( ( ( %i"rf" / %i"fr" / %i"rt" / %i"tr" ) as py_str_affix ) pylrf_s_dq )
+  pylstr_rf_ssq = ( ( ( %i"rf" / %i"fr" / %i"rt" / %i"tr" ) as py_str_affix ) pylrf_s_sq )
+  pylstr_f_tdq = ( ( ( "f" / "F" / "t" / "T" ) as py_str_affix ) pylf_t_dq )
+  pylstr_f_tsq = ( ( ( "f" / "F" / "t" / "T" ) as py_str_affix ) pylf_t_sq )
+  pylstr_f_sdq = ( ( ( "f" / "F" / "t" / "T" ) as py_str_affix ) pylf_s_dq )
+  pylstr_f_ssq = ( ( ( "f" / "F" / "t" / "T" ) as py_str_affix ) pylf_s_sq )
+  pylstr_rb_tdq = ( ( ( %i"rb" / %i"br" / %i"r" ) as py_str_affix ) pylraw_t_dq )
+  pylstr_rb_tsq = ( ( ( %i"rb" / %i"br" / %i"r" ) as py_str_affix ) pylraw_t_sq )
+  pylstr_rb_sdq = ( ( ( %i"rb" / %i"br" / %i"r" ) as py_str_affix ) pylraw_s_dq )
+  pylstr_rb_ssq = ( ( ( %i"rb" / %i"br" / %i"r" ) as py_str_affix ) pylraw_s_sq )
+  pylstr_u_tdq = ( [ ( "u" / "U" ) as py_str_affix ] pylplain_t_dq )
+  pylstr_u_tsq = ( [ ( "u" / "U" ) as py_str_affix ] pylplain_t_sq )
+  pylstr_u_sdq = ( [ ( "u" / "U" ) as py_str_affix ] pylplain_s_dq )
+  pylstr_u_ssq = ( [ ( "u" / "U" ) as py_str_affix ] pylplain_s_sq )
+  pylstr_b_tdq = ( ( ( "b" / "B" ) as py_str_affix ) pylbytes_t_dq )
+  pylstr_b_tsq = ( ( ( "b" / "B" ) as py_str_affix ) pylbytes_t_sq )
+  pylstr_b_sdq = ( ( ( "b" / "B" ) as py_str_affix ) pylbytes_s_dq )
+  pylstr_b_ssq = ( ( ( "b" / "B" ) as py_str_affix ) pylbytes_s_sq )
+  pylexpr_root = pylstr_rf_tdq / pylstr_rf_tsq / pylstr_rf_sdq / pylstr_rf_ssq / pylstr_f_tdq / pylstr_f_tsq / pylstr_f_sdq / pylstr_f_ssq / pylstr_rb_tdq / pylstr_rb_tsq / pylstr_rb_sdq / pylstr_rb_ssq / pylstr_u_tdq / pylstr_u_tsq / pylstr_u_sdq / pylstr_u_ssq / pylstr_b_tdq / pylstr_b_tsq / pylstr_b_sdq / pylstr_b_ssq / pyc_sp_tok / pyc_float / pyc_float_e / pyc_oct / pyc_bin / pyc_hex / pyc_int / pylop / pylpunct / pyc_opw / pyc_kw_expr / pyc_kw_const / pyc_builtin / pyc_pseudo / pyc_exception / pyc_magicfn / pyc_magicvar / pyc_decorator / pyc_at_op / pyc_name
+  pylexpr_fs = pylstr_rf_tdq / pylstr_rf_tsq / pylstr_rf_sdq / pylstr_rf_ssq / pylstr_f_tdq / pylstr_f_tsq / pylstr_f_sdq / pylstr_f_ssq / pylstr_rb_tdq / pylstr_rb_tsq / pylstr_rb_sdq / pylstr_rb_ssq / pylstr_u_tdq / pylstr_u_tsq / pylstr_u_sdq / pylstr_u_ssq / pylstr_b_tdq / pylstr_b_tsq / pylstr_b_sdq / pylstr_b_ssq / pyc_float / pyc_float_e / pyc_oct / pyc_bin / pyc_hex / pyc_int / pylop / pylpunct_fs / pyc_opw / pyc_kw_expr / pyc_kw_const / pyc_builtin / pyc_pseudo / pyc_exception / pyc_magicfn / pyc_magicvar / pyc_decorator / pyc_at_op / pyc_name
+  pylexpr_inner = pylstr_rf_tdq / pylstr_rf_tsq / pylstr_rf_sdq / pylstr_rf_ssq / pylstr_f_tdq / pylstr_f_tsq / pylstr_f_sdq / pylstr_f_ssq / pylstr_rb_tdq / pylstr_rb_tsq / pylstr_rb_sdq / pylstr_rb_ssq / pylstr_u_tdq / pylstr_u_tsq / pylstr_u_sdq / pylstr_u_ssq / pylstr_b_tdq / pylstr_b_tsq / pylstr_b_sdq / pylstr_b_ssq / pyc_float / pyc_float_e / pyc_oct / pyc_bin / pyc_hex / pyc_int / pylop / pylpunct_inner / pyc_opw / pyc_kw_expr / pyc_kw_const / pyc_builtin / pyc_pseudo / pyc_exception / pyc_magicfn / pyc_magicvar / pyc_decorator / pyc_at_op / pyc_name
+  pylroot_tok = pyldoc_dq_bol / pyldoc_sq_bol / pylcomment / pylcont / pylbs / pyc_kw_root / pyc_kw_const / pylsoft_rule / pyldef_rule / pylclass_rule / pylfrom_rule / pylimport_rule / pylexpr_root / ( !( pylstop ) ANY ) as py_error
+  pylstart_tok = pyldoc_dq_start / pyldoc_sq_start / pylhashbang / pylcomment / pylcont / pylbs / pyc_kw_root / pyc_kw_const / pylsoft_start_rule / pyldef_rule / pylclass_rule / pylfrom_rule / pylimport_rule / pylexpr_root / ( !( pylstop ) ANY ) as py_error
+  pylseg = [ pylstart_tok *( pylroot_tok ) ]
+  pylseg_ne = pylstart_tok *( pylroot_tok )
+  pyvstop = ( ( "}" / %x0A ) )
+  pyvlstart = ( !< ANY / &< %x0A )
+  pyvcomment = ( "#" *( !( pyvstop ) !( %x0A ) ANY ) ) as py_comment
+  pyvhashbang = ( "#!" 1*( !( pyvstop ) !( %x0A ) ANY ) ) as py_hashbang
+  pyvcont = ( %x5C !( pyvstop ) %x0A ) as py_text
+  pyvbs = ( %x5C ) as py_text
+  pyvdoc_dq_body = ( %x22 %x22 %x22 *( !( pyvstop ) !( %x22 / %x22 / %x22 ) ANY ) %x22 %x22 %x22 ) as py_str_doc
+  pyvdoc_sq_body = ( %x27 %x27 %x27 *( !( pyvstop ) !( %x27 / %x27 / %x27 ) ANY ) %x27 %x27 %x27 ) as py_str_doc
+  pyvdoc_dq_bol = pyvlstart [ 1*( pyc_ws_nl ) as py_ws ] [ 1*2( %x72 / %x52 / %x75 / %x55 / %x62 / %x42 ) as py_str_affix ] pyvdoc_dq_body
+  pyvdoc_dq_start = [ 1*( pyc_ws_nl ) as py_ws ] [ 1*2( %x72 / %x52 / %x75 / %x55 / %x62 / %x42 ) as py_str_affix ] pyvdoc_dq_body
+  pyvdoc_sq_bol = pyvlstart [ 1*( pyc_ws_nl ) as py_ws ] [ 1*2( %x72 / %x52 / %x75 / %x55 / %x62 / %x42 ) as py_str_affix ] pyvdoc_sq_body
+  pyvdoc_sq_start = [ 1*( pyc_ws_nl ) as py_ws ] [ 1*2( %x72 / %x52 / %x75 / %x55 / %x62 / %x42 ) as py_str_affix ] pyvdoc_sq_body
+  pyvsoft_blockchar = ( ":" / "," / ";" / "=" / "^" / "&" / "|" / "@" / "~" / ")" / "]" / "}" )
+  pyvsoft_blockkw = ( ( "continue" !( pyc_word ) ) / ( "nonlocal" !( pyc_word ) ) / ( "finally" !( pyc_word ) ) / ( "assert" !( pyc_word ) ) / ( "except" !( pyc_word ) ) / ( "global" !( pyc_word ) ) / ( "import" !( pyc_word ) ) / ( "lambda" !( pyc_word ) ) / ( "return" !( pyc_word ) ) / ( "async" !( pyc_word ) ) / ( "await" !( pyc_word ) ) / ( "break" !( pyc_word ) ) / ( "class" !( pyc_word ) ) / ( "raise" !( pyc_word ) ) / ( "while" !( pyc_word ) ) / ( "yield" !( pyc_word ) ) / ( "elif" !( pyc_word ) ) / ( "else" !( pyc_word ) ) / ( "from" !( pyc_word ) ) / ( "pass" !( pyc_word ) ) / ( "with" !( pyc_word ) ) / ( "and" !( pyc_word ) ) / ( "def" !( pyc_word ) ) / ( "del" !( pyc_word ) ) / ( "for" !( pyc_word ) ) / ( "not" !( pyc_word ) ) / ( "try" !( pyc_word ) ) / ( "as" !( pyc_word ) ) / ( "if" !( pyc_word ) ) / ( "in" !( pyc_word ) ) / ( "is" !( pyc_word ) ) / ( "or" !( pyc_word ) ) )
+  pyvsoft_blocker = ( *( " " / %x09 ) ( pyvsoft_blockchar / pyvsoft_blockkw ) )
+  pyvsoft_kw_core = ( ( "match" / "case" ) as py_kw !( pyc_word ) !( pyvsoft_blocker ) )
+  pyvsoft_mid_guard = !( ( %x0A / ( "_" !( pyc_word ) ) ) )
+  pyvsoft_inner = ( 1*( pyc_ws_nl ) as py_ws *( ( pyvsoft_mid_guard ) pyvroot_tok ) ( "_" !( pyc_word ) ) as py_kw )
+  pyvsoft_rule = pyvlstart [ 1*( " " / %x09 ) as py_text ] pyvsoft_kw_core [ pyvsoft_inner ]
+  pyvsoft_start_rule = [ 1*( " " / %x09 ) as py_text ] pyvsoft_kw_core [ pyvsoft_inner ]
+  pyvdef_ws = ( 1*( ( pyc_ws_nl ) / ( %x5C pyc_ws_nl ) ) ) as py_def_ws
+  pyvfuncname_tok = ( pyc_magicfn / pyc_fn_name )
+  pyvdef_rule = ( "def" ) as py_kw pyvdef_ws [ pyvfuncname_tok ]
+  pyvcls_err = ( !( pyvstop ) !( %x0A ) !( pyc_xid_start ) ANY ) as py_error
+  pyvclass_tail = *( pyvcls_err ) [ pyc_class_name ]
+  pyvclass_rule = ( "class" ) as py_kw pyvdef_ws pyvclass_tail
+  pyvfrom_wsimport = ( 1*( pyc_ws_nl ) as py_ws ) ( "import" ) as py_kwns !( pyc_word )
+  pyvfrom_none = ( "None" ) as py_kwc !( pyc_word )
+  pyvfrom_pop = ( pyvfrom_wsimport / pyvfrom_none )
+  pyvfrom_nonpop = ( pyc_ns )
+  pyvfromimport = *( !( pyvfrom_pop ) pyvfrom_nonpop ) [ pyvfrom_pop ]
+  pyvfrom_rule = ( "from" ) as py_kwns pyvdef_ws pyvfromimport
+  pyvimp_as = ( 1*( pyc_ws_nl ) as py_ws ) ( "as" ) as py_kw ( 1*( pyc_ws_nl ) as py_ws_b )
+  pyvimp_dot = ( "." ) as py_ns
+  pyvimp_uni = ( pyc_uni ) as py_ns
+  pyvimp_comma = ( *( pyc_ws_nl ) as py_ws_c ) ( "," ) as py_op ( *( pyc_ws_nl ) as py_ws_d )
+  pyvimportstate = *( pyvimp_as / pyvimp_dot / pyvimp_uni / pyvimp_comma )
+  pyvimport_rule = ( "import" ) as py_kwns pyvdef_ws pyvimportstate
+  pyvop = ( ( ( !( pyvstop ) "!=" ) / "==" / "<<" / ">>" / ":=" / "-" / "~" / "+" / "/" / "*" / ( !( pyvstop ) "%" ) / "=" / "<" / ">" / "&" / "^" / "|" / "." ) ) as py_op
+  pyvpunct = ( ( "]" / "[" / "{" / ( !( pyvstop ) "}" ) / ":" / "(" / ")" / "," / ";" ) ) as py_punct
+  pyvpunct_fs = ( ( ")" / "]" / "," / ";" ) ) as py_punct
+  pyvpunct_inner = ( ( ":" / "," / ";" ) ) as py_punct
+  pyvesc_nu_p = ( ( %x5C "N{" *( !( pyvstop ) !( "}" / %x0A ) ANY ) ( !( pyvstop ) "}" ) ) / ( %x5C "u" pyc_hexd pyc_hexd pyc_hexd pyc_hexd ) / ( %x5C "U" pyc_hexd pyc_hexd pyc_hexd pyc_hexd pyc_hexd pyc_hexd pyc_hexd pyc_hexd ) )
+  pyvesc_byte_p = ( %x5C ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 / ( !( pyvstop ) %x0A ) / ( "x" pyc_hexd pyc_hexd ) / 1*3( %x30-37 ) ) )
+  pyvesc_full = ( pyvesc_nu_p / pyvesc_byte_p ) as py_str_esc
+  pyvesc_byte = ( pyvesc_byte_p ) as py_str_esc
+  pyvrawesc_dq = ( ( %x5C %x5C / %x5C %x22 / %x5C ( !( pyvstop ) %x0A ) ) ) as py_str_esc
+  pyvrawesc_sq = ( ( %x5C %x5C / %x5C %x27 / %x5C ( !( pyvstop ) %x0A ) ) ) as py_str_esc
+  pyvfesc_brace_p = ( ( !( pyvstop ) "{{" ) / ( !( pyvstop ) "}}" ) )
+  pyvfesc_full = ( pyvfesc_brace_p / pyvesc_nu_p / pyvesc_byte_p ) as py_str_esc
+  pyvfesc_raw = ( pyvfesc_brace_p ) as py_str_esc
+  pyvpct_p = ( ( !( pyvstop ) "%" ) [ "(" 1*( pyc_word ) ")" ] *( "-" / "#" / "0" / " " / "+" ) [ ( 1*( pyc_digit ) / "*" ) ] [ "." ( 1*( pyc_digit ) / "*" ) ] [ ( "h" / "l" / "L" ) ] ( "E" / "F" / "G" / "X" / "c" / "d" / "e" / "f" / "g" / "i" / "o" / "r" / "s" / "a" / "u" / "x" / ( !( pyvstop ) "%" ) ) )
+  pyvbrace_p = ( "{" [ 1*( pyc_word ) *( ( "." 1*( pyc_word ) ) / ( "[" 1*( !( pyvstop ) !( "]" ) ANY ) "]" ) ) ] [ ( !( pyvstop ) "!" ) ( "s" / "r" / "a" ) ] [ ":" [ ( ( !( pyvstop ) !( %x0A ) ANY ) ( "<" / ">" / "=" / %x5C / "^" ) / ( "<" / ">" / "=" / %x5C / "^" ) ) ] [ ( "-" / "+" / " " ) ] [ "#" ] [ "0" ] [ 1*( pyc_digit ) ] [ "," ] [ "." 1*( pyc_digit ) ] [ ( "E" / "F" / "G" / "X" / "b" / "c" / "d" / "e" / "f" / "g" / "n" / "o" / "s" / "x" / ( !( pyvstop ) "%" ) ) ] ] ( !( pyvstop ) "}" ) )
+  pyvtxt_dq = ( 1*( !( pyvstop ) !( %x5C / %x22 / "%" / "{" / %x0A ) ANY ) ) as py_str_dq
+  pyvftxt_dq = ( 1*( !( pyvstop ) !( %x5C / %x22 / "{" / "}" / %x0A ) ANY ) ) as py_str_dq
+  pyvpct_dq = ( pyvpct_p ) as py_str_interp
+  pyvbrace_dq = ( pyvbrace_p ) as py_str_interp
+  pyvrule5_dq = ( ( !( pyvstop ) "%" ) / "{{" / "{" ) as py_str_dq
+  pyvbs_dq = ( %x5C ) as py_str_dq
+  pyvtxt_sq = ( 1*( !( pyvstop ) !( %x5C / %x27 / "%" / "{" / %x0A ) ANY ) ) as py_str_sq
+  pyvftxt_sq = ( 1*( !( pyvstop ) !( %x5C / %x27 / "{" / "}" / %x0A ) ANY ) ) as py_str_sq
+  pyvpct_sq = ( pyvpct_p ) as py_str_interp
+  pyvbrace_sq = ( pyvbrace_p ) as py_str_interp
+  pyvrule5_sq = ( ( !( pyvstop ) "%" ) / "{{" / "{" ) as py_str_sq
+  pyvbs_sq = ( %x5C ) as py_str_sq
+  pyvfs_open = ( "(" / "[" / "{" ) as py_punct
+  pyvfs_close_inner = ( ")" / "]" / ( !( pyvstop ) "}" ) ) as py_punct
+  pyvfs_ws = ( 1*( pyc_ws_nl ) ) as py_ws
+  pyvfs_err_inner = ( !( pyvstop ) !( ")" / "]" / "}" ) ANY ) as py_error
+  pyvfs_err = ( !( pyvstop ) ANY ) as py_error
+  pyvfs_inner = *( ( pyvfs_open pyvfs_inner / pyvfs_ws / pyvexpr_inner / pyvfs_err_inner ) ) [ pyvfs_close_inner ]
+  pyvfs_pop = ( ( ( "=" *( pyc_ws_nl ) ( !( pyvstop ) "!" ) ( "s" / "r" / "a" / "f" ) ( !( pyvstop ) "}" ) ) / ( "=" *( pyc_ws_nl ) ( !( pyvstop ) "}" ) ) / ( ( !( pyvstop ) "!" ) ( "s" / "r" / "a" / "f" ) ( !( pyvstop ) "}" ) ) / ( !( pyvstop ) "}" ) / ( "=" *( pyc_ws_nl ) ( !( pyvstop ) "!" ) ( "s" / "r" / "a" / "f" ) ":" ) / ( "=" *( pyc_ws_nl ) ":" ) / ( ( !( pyvstop ) "!" ) ( "s" / "r" / "a" / "f" ) ":" ) / ":" ) ) as py_str_interp
+  pyvfs_push_step = ( "(" / "[" / "{" ) as py_punct pyvfs_inner
+  pyvfs_push = ( ( !( pyvstop ) "{" ) ) as py_str_interp pyvfs_state
+  pyvfs_state_step = !( pyvfs_pop ) ( pyvfs_push_step / pyvfs_ws / pyvexpr_fs / pyvfs_err )
+  pyvfs_state = *( pyvfs_state_step ) [ pyvfs_pop ]
+  pyvplain_s_body_dq = pyvesc_full / pyvpct_dq / pyvbrace_dq / pyvtxt_dq / pyvbs_dq / pyvrule5_dq
+  pyvplain_t_body_dq = pyvesc_full / pyvpct_dq / pyvbrace_dq / pyvtxt_dq / pyvbs_dq / pyvrule5_dq / ( ( !( pyvstop ) %x0A ) ) as py_str_dq
+  pyvplain_s_dq = ( ( %x22 ) as py_str_dq *( pyvplain_s_body_dq ) [ ( %x22 ) as py_str_dq ] )
+  pyvplain_t_dq = ( ( %x22 %x22 %x22 ) as py_str_dq *( pyvplain_t_body_dq ) [ ( %x22 %x22 %x22 ) as py_str_dq ] )
+  pyvbytes_s_body_dq = pyvesc_byte / pyvpct_dq / pyvbrace_dq / pyvtxt_dq / pyvbs_dq / pyvrule5_dq
+  pyvbytes_t_body_dq = pyvesc_byte / pyvpct_dq / pyvbrace_dq / pyvtxt_dq / pyvbs_dq / pyvrule5_dq / ( ( !( pyvstop ) %x0A ) ) as py_str_dq
+  pyvbytes_s_dq = ( ( %x22 ) as py_str_dq *( pyvbytes_s_body_dq ) [ ( %x22 ) as py_str_dq ] )
+  pyvbytes_t_dq = ( ( %x22 %x22 %x22 ) as py_str_dq *( pyvbytes_t_body_dq ) [ ( %x22 %x22 %x22 ) as py_str_dq ] )
+  pyvraw_s_body_dq = pyvrawesc_dq / pyvpct_dq / pyvbrace_dq / pyvtxt_dq / pyvbs_dq / pyvrule5_dq
+  pyvraw_t_body_dq = pyvrawesc_dq / pyvpct_dq / pyvbrace_dq / pyvtxt_dq / pyvbs_dq / pyvrule5_dq / ( ( !( pyvstop ) %x0A ) ) as py_str_dq
+  pyvraw_s_dq = ( ( %x22 ) as py_str_dq *( pyvraw_s_body_dq ) [ ( %x22 ) as py_str_dq ] )
+  pyvraw_t_dq = ( ( %x22 %x22 %x22 ) as py_str_dq *( pyvraw_t_body_dq ) [ ( %x22 %x22 %x22 ) as py_str_dq ] )
+  pyvf_s_body_dq = pyvfesc_full / ( ( !( pyvstop ) "}" ) ) as py_str_interp / pyvfs_push / pyvftxt_dq / pyvbs_dq
+  pyvf_t_body_dq = pyvfesc_full / ( ( !( pyvstop ) "}" ) ) as py_str_interp / pyvfs_push / pyvftxt_dq / pyvbs_dq / ( ( !( pyvstop ) %x0A ) ) as py_str_dq
+  pyvf_s_dq = ( ( %x22 ) as py_str_dq *( pyvf_s_body_dq ) [ ( %x22 ) as py_str_dq ] )
+  pyvf_t_dq = ( ( %x22 %x22 %x22 ) as py_str_dq *( pyvf_t_body_dq ) [ ( %x22 %x22 %x22 ) as py_str_dq ] )
+  pyvrf_s_body_dq = pyvfesc_raw / pyvrawesc_dq / ( ( !( pyvstop ) "}" ) ) as py_str_interp / pyvfs_push / pyvftxt_dq / pyvbs_dq
+  pyvrf_t_body_dq = pyvfesc_raw / pyvrawesc_dq / ( ( !( pyvstop ) "}" ) ) as py_str_interp / pyvfs_push / pyvftxt_dq / pyvbs_dq / ( ( !( pyvstop ) %x0A ) ) as py_str_dq
+  pyvrf_s_dq = ( ( %x22 ) as py_str_dq *( pyvrf_s_body_dq ) [ ( %x22 ) as py_str_dq ] )
+  pyvrf_t_dq = ( ( %x22 %x22 %x22 ) as py_str_dq *( pyvrf_t_body_dq ) [ ( %x22 %x22 %x22 ) as py_str_dq ] )
+  pyvplain_s_body_sq = pyvesc_full / pyvpct_sq / pyvbrace_sq / pyvtxt_sq / pyvbs_sq / pyvrule5_sq
+  pyvplain_t_body_sq = pyvesc_full / pyvpct_sq / pyvbrace_sq / pyvtxt_sq / pyvbs_sq / pyvrule5_sq / ( ( !( pyvstop ) %x0A ) ) as py_str_sq
+  pyvplain_s_sq = ( ( %x27 ) as py_str_sq *( pyvplain_s_body_sq ) [ ( %x27 ) as py_str_sq ] )
+  pyvplain_t_sq = ( ( %x27 %x27 %x27 ) as py_str_sq *( pyvplain_t_body_sq ) [ ( %x27 %x27 %x27 ) as py_str_sq ] )
+  pyvbytes_s_body_sq = pyvesc_byte / pyvpct_sq / pyvbrace_sq / pyvtxt_sq / pyvbs_sq / pyvrule5_sq
+  pyvbytes_t_body_sq = pyvesc_byte / pyvpct_sq / pyvbrace_sq / pyvtxt_sq / pyvbs_sq / pyvrule5_sq / ( ( !( pyvstop ) %x0A ) ) as py_str_sq
+  pyvbytes_s_sq = ( ( %x27 ) as py_str_sq *( pyvbytes_s_body_sq ) [ ( %x27 ) as py_str_sq ] )
+  pyvbytes_t_sq = ( ( %x27 %x27 %x27 ) as py_str_sq *( pyvbytes_t_body_sq ) [ ( %x27 %x27 %x27 ) as py_str_sq ] )
+  pyvraw_s_body_sq = pyvrawesc_sq / pyvpct_sq / pyvbrace_sq / pyvtxt_sq / pyvbs_sq / pyvrule5_sq
+  pyvraw_t_body_sq = pyvrawesc_sq / pyvpct_sq / pyvbrace_sq / pyvtxt_sq / pyvbs_sq / pyvrule5_sq / ( ( !( pyvstop ) %x0A ) ) as py_str_sq
+  pyvraw_s_sq = ( ( %x27 ) as py_str_sq *( pyvraw_s_body_sq ) [ ( %x27 ) as py_str_sq ] )
+  pyvraw_t_sq = ( ( %x27 %x27 %x27 ) as py_str_sq *( pyvraw_t_body_sq ) [ ( %x27 %x27 %x27 ) as py_str_sq ] )
+  pyvf_s_body_sq = pyvfesc_full / ( ( !( pyvstop ) "}" ) ) as py_str_interp / pyvfs_push / pyvftxt_sq / pyvbs_sq
+  pyvf_t_body_sq = pyvfesc_full / ( ( !( pyvstop ) "}" ) ) as py_str_interp / pyvfs_push / pyvftxt_sq / pyvbs_sq / ( ( !( pyvstop ) %x0A ) ) as py_str_sq
+  pyvf_s_sq = ( ( %x27 ) as py_str_sq *( pyvf_s_body_sq ) [ ( %x27 ) as py_str_sq ] )
+  pyvf_t_sq = ( ( %x27 %x27 %x27 ) as py_str_sq *( pyvf_t_body_sq ) [ ( %x27 %x27 %x27 ) as py_str_sq ] )
+  pyvrf_s_body_sq = pyvfesc_raw / pyvrawesc_sq / ( ( !( pyvstop ) "}" ) ) as py_str_interp / pyvfs_push / pyvftxt_sq / pyvbs_sq
+  pyvrf_t_body_sq = pyvfesc_raw / pyvrawesc_sq / ( ( !( pyvstop ) "}" ) ) as py_str_interp / pyvfs_push / pyvftxt_sq / pyvbs_sq / ( ( !( pyvstop ) %x0A ) ) as py_str_sq
+  pyvrf_s_sq = ( ( %x27 ) as py_str_sq *( pyvrf_s_body_sq ) [ ( %x27 ) as py_str_sq ] )
+  pyvrf_t_sq = ( ( %x27 %x27 %x27 ) as py_str_sq *( pyvrf_t_body_sq ) [ ( %x27 %x27 %x27 ) as py_str_sq ] )
+  pyvstr_rf_tdq = ( ( ( %i"rf" / %i"fr" / %i"rt" / %i"tr" ) as py_str_affix ) pyvrf_t_dq )
+  pyvstr_rf_tsq = ( ( ( %i"rf" / %i"fr" / %i"rt" / %i"tr" ) as py_str_affix ) pyvrf_t_sq )
+  pyvstr_rf_sdq = ( ( ( %i"rf" / %i"fr" / %i"rt" / %i"tr" ) as py_str_affix ) pyvrf_s_dq )
+  pyvstr_rf_ssq = ( ( ( %i"rf" / %i"fr" / %i"rt" / %i"tr" ) as py_str_affix ) pyvrf_s_sq )
+  pyvstr_f_tdq = ( ( ( "f" / "F" / "t" / "T" ) as py_str_affix ) pyvf_t_dq )
+  pyvstr_f_tsq = ( ( ( "f" / "F" / "t" / "T" ) as py_str_affix ) pyvf_t_sq )
+  pyvstr_f_sdq = ( ( ( "f" / "F" / "t" / "T" ) as py_str_affix ) pyvf_s_dq )
+  pyvstr_f_ssq = ( ( ( "f" / "F" / "t" / "T" ) as py_str_affix ) pyvf_s_sq )
+  pyvstr_rb_tdq = ( ( ( %i"rb" / %i"br" / %i"r" ) as py_str_affix ) pyvraw_t_dq )
+  pyvstr_rb_tsq = ( ( ( %i"rb" / %i"br" / %i"r" ) as py_str_affix ) pyvraw_t_sq )
+  pyvstr_rb_sdq = ( ( ( %i"rb" / %i"br" / %i"r" ) as py_str_affix ) pyvraw_s_dq )
+  pyvstr_rb_ssq = ( ( ( %i"rb" / %i"br" / %i"r" ) as py_str_affix ) pyvraw_s_sq )
+  pyvstr_u_tdq = ( [ ( "u" / "U" ) as py_str_affix ] pyvplain_t_dq )
+  pyvstr_u_tsq = ( [ ( "u" / "U" ) as py_str_affix ] pyvplain_t_sq )
+  pyvstr_u_sdq = ( [ ( "u" / "U" ) as py_str_affix ] pyvplain_s_dq )
+  pyvstr_u_ssq = ( [ ( "u" / "U" ) as py_str_affix ] pyvplain_s_sq )
+  pyvstr_b_tdq = ( ( ( "b" / "B" ) as py_str_affix ) pyvbytes_t_dq )
+  pyvstr_b_tsq = ( ( ( "b" / "B" ) as py_str_affix ) pyvbytes_t_sq )
+  pyvstr_b_sdq = ( ( ( "b" / "B" ) as py_str_affix ) pyvbytes_s_dq )
+  pyvstr_b_ssq = ( ( ( "b" / "B" ) as py_str_affix ) pyvbytes_s_sq )
+  pyvexpr_root = pyvstr_rf_tdq / pyvstr_rf_tsq / pyvstr_rf_sdq / pyvstr_rf_ssq / pyvstr_f_tdq / pyvstr_f_tsq / pyvstr_f_sdq / pyvstr_f_ssq / pyvstr_rb_tdq / pyvstr_rb_tsq / pyvstr_rb_sdq / pyvstr_rb_ssq / pyvstr_u_tdq / pyvstr_u_tsq / pyvstr_u_sdq / pyvstr_u_ssq / pyvstr_b_tdq / pyvstr_b_tsq / pyvstr_b_sdq / pyvstr_b_ssq / pyc_sp_tok / pyc_float / pyc_float_e / pyc_oct / pyc_bin / pyc_hex / pyc_int / pyvop / pyvpunct / pyc_opw / pyc_kw_expr / pyc_kw_const / pyc_builtin / pyc_pseudo / pyc_exception / pyc_magicfn / pyc_magicvar / pyc_decorator / pyc_at_op / pyc_name
+  pyvexpr_fs = pyvstr_rf_tdq / pyvstr_rf_tsq / pyvstr_rf_sdq / pyvstr_rf_ssq / pyvstr_f_tdq / pyvstr_f_tsq / pyvstr_f_sdq / pyvstr_f_ssq / pyvstr_rb_tdq / pyvstr_rb_tsq / pyvstr_rb_sdq / pyvstr_rb_ssq / pyvstr_u_tdq / pyvstr_u_tsq / pyvstr_u_sdq / pyvstr_u_ssq / pyvstr_b_tdq / pyvstr_b_tsq / pyvstr_b_sdq / pyvstr_b_ssq / pyc_float / pyc_float_e / pyc_oct / pyc_bin / pyc_hex / pyc_int / pyvop / pyvpunct_fs / pyc_opw / pyc_kw_expr / pyc_kw_const / pyc_builtin / pyc_pseudo / pyc_exception / pyc_magicfn / pyc_magicvar / pyc_decorator / pyc_at_op / pyc_name
+  pyvexpr_inner = pyvstr_rf_tdq / pyvstr_rf_tsq / pyvstr_rf_sdq / pyvstr_rf_ssq / pyvstr_f_tdq / pyvstr_f_tsq / pyvstr_f_sdq / pyvstr_f_ssq / pyvstr_rb_tdq / pyvstr_rb_tsq / pyvstr_rb_sdq / pyvstr_rb_ssq / pyvstr_u_tdq / pyvstr_u_tsq / pyvstr_u_sdq / pyvstr_u_ssq / pyvstr_b_tdq / pyvstr_b_tsq / pyvstr_b_sdq / pyvstr_b_ssq / pyc_float / pyc_float_e / pyc_oct / pyc_bin / pyc_hex / pyc_int / pyvop / pyvpunct_inner / pyc_opw / pyc_kw_expr / pyc_kw_const / pyc_builtin / pyc_pseudo / pyc_exception / pyc_magicfn / pyc_magicvar / pyc_decorator / pyc_at_op / pyc_name
+  pyvroot_tok = pyvdoc_dq_bol / pyvdoc_sq_bol / pyvcomment / pyvcont / pyvbs / pyc_kw_root / pyc_kw_const / pyvsoft_rule / pyvdef_rule / pyvclass_rule / pyvfrom_rule / pyvimport_rule / pyvexpr_root / ( !( pyvstop ) ANY ) as py_error
+  pyvstart_tok = pyvdoc_dq_start / pyvdoc_sq_start / pyvhashbang / pyvcomment / pyvcont / pyvbs / pyc_kw_root / pyc_kw_const / pyvsoft_start_rule / pyvdef_rule / pyvclass_rule / pyvfrom_rule / pyvimport_rule / pyvexpr_root / ( !( pyvstop ) ANY ) as py_error
+  pyvseg = [ pyvstart_tok *( pyvroot_tok ) ]
+  pyvseg_ne = pyvstart_tok *( pyvroot_tok )
+  # ------------------------------------------------------------------
+  # Genshi Text lexer rules (Pygments GenshiTextLexer)
+  # ------------------------------------------------------------------
+  gs_lstart = ( !< ANY / &< %x0A )
+  gs_other_run = ( 1*( !( "#" / "$" / pyc_ws ) ANY ) ) as gs_other_run_tok
+  gs_other_one = ( ( "#" / "$" / pyc_ws ) ) as gs_other_one_tok
+
+  # root rule 2: ^(\s*)(##.*)$
+  gs_comment_rule = gs_lstart [ ( 1*( pyc_ws ) ) as gs_cmt_indent ] ( "##" *( !( %x0A ) ANY ) ) as gs_cmt_body
+
+  # root rule 3: ^(\s*)(#) then directive state
+  gs_dir_indent = gs_lstart [ ( 1*( pyc_ws ) ) as gs_dir_ws ]
+  gs_dir_hash = ( "#" ) as gs_dir_hash_tok
+  gs_directive_rule = gs_dir_indent gs_dir_hash gs_ds
+
+  # directive state rules (each with #pop)
+  # 1. \n -> Text
+  gs_d_nl = ( %x0A ) as gs_d_nl_tok
+  # 2. (?:def|for|if)\s+.* -> using(PythonLexer)
+  gs_d2_gate = &( ( "def" / "for" / "if" ) 1*( pyc_ws ) )
+  gs_d2_def_ws = ( 1*( pyc_ws ) *( ( pyc_ws_nl ) / ( %x5C pyc_ws_nl ) ) ) as py_def_ws
+  gs_d2_def = ( "def" ) as py_kw gs_d2_def_ws [ ( pyc_magicfn / pyc_fn_name ) ] *( pylroot_tok )
+  gs_d2_ifor = pyc_kw_root *( pyc_nl_tok / pyc_sp_tok ) *( pylroot_tok )
+  gs_d_deflike = gs_d2_gate ( gs_d2_def / gs_d2_ifor )
+  # 3. (choose|when|with)([^\S\n]+)(.*) -> Keyword, Text, using(PythonLexer)
+  gs_d_choose_ws = ( ( "choose" / "when" / "with" ) as gs_d_choose_kw ) ( 1*( pyc_ws_nl ) ) as gs_d_choose_ws_tok pylseg
+  # 4. (choose|otherwise)\b -> Keyword
+  gs_d_choose_ow_core = ( ( "choose" / "otherwise" ) as gs_d_choose_ow_tok ) !( pyc_word )
+  gs_d_choose_ow = gs_d_choose_ow_core
+  # 5. (end\w*)([^\S\n]*)(.*) -> Keyword, Text, Comment
+  gs_d_endlike = ( ( "end" *( pyc_word ) ) as gs_d_end_kw ) [ ( 1*( pyc_ws_nl ) ) as gs_d_end_ws ] [ ( 1*( !( %x0A ) ANY ) ) as gs_d_end_comment ]
+  gs_ds_pop = gs_d_nl / gs_d_deflike / gs_d_choose_ws / gs_d_choose_ow / gs_d_endlike
+  gs_d_err = ( !( gs_ds_pop ) !( %x0A ) ANY ) as gs_d_err_tok
+  gs_ds = *( gs_d_err ) [ gs_ds_pop ]
+
+  # variable rules (root)
+  gs_var = !< %x24 ( "${" ) as gs_var_open pyvseg_ne ( "}" ) as gs_var_close
+  gs_var_simple = !< %x24 ( "$" ( %x41-5A / %x61-7A / "_" ) *( pyc_word / "." ) ) as gs_var_name
+
+  gs_root_item = gs_other_run / gs_comment_rule / gs_directive_rule / gs_var / gs_var_simple / gs_other_one
+  document = *( gs_root_item )
+
+  entry main: document
+  test main {
+    accept "## comment\n#if x:\n#def foo(a): return a\n${x + 1}\n$name\n"
+    accept "#choose x\n  #endfor ignored\n"
+    accept ""
+  }
+}

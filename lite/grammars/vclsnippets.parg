@@ -1,0 +1,185 @@
+# VCLSnippets grammar for Semalume.
+# Port of Pygments 2.20.0 VCLSnippetLexer (pygments/lexers/varnish.py),
+# inheriting VCLLexer (pygments/lexers/varnish.py).
+grammar Vclsnippets version "1.0.0" edition 2 {
+  state vcl_bnd: string
+  state vcl_reset: string
+  ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  nl = %x0A
+
+  ## ---- Re-lex boundary helpers ----
+  vcl_at_semi = &( ";" )
+  vcl_at_semi_ws = &( ";" / ws_char )
+  vcl_at_never = &( ANY ) !( ANY )
+  vcl_bound_hit = switch vcl_bnd {
+    "S" -> vcl_at_semi
+    "B" -> vcl_at_semi_ws
+    _ -> vcl_at_never
+  }
+  vcl_bound_cont = !( vcl_bound_hit )
+  vcl_line_tail_noparen = ( *( !( nl / ")" ) ANY ) ( &( nl ) / !( ANY ) ) )
+  vcl_at_call_end = ( &< ")" &( vcl_line_tail_noparen ) )
+  vcl_has_close = &( *( vcl_bound_cont !( nl / ")" ) ANY ) ")" )
+  vcl_call_ok = ( !( vcl_bound_hit ) !( vcl_at_call_end ) )
+  vcl_reset_yes = &( ANY )
+  vcl_reset_hit = switch vcl_reset {
+    "Y" -> vcl_reset_yes
+    _ -> vcl_at_never
+  }
+  vcl_reset_ok = !( vcl_reset_hit )
+
+  ## ---- Snippet pre rules ----
+  vcl_dots = ( ".." 1*( "." ) ) as vcl_comment
+  vcl_snippet_var = ( ( "req_top" / "beresp" / "bereq" / "resp" / "req" / "client" / "server" / "local" / "remote" / "storage" / "obj" ) ( &( nl ) / !( ANY ) / ".*" ) ) as vcl_variable
+
+  ## ---- Strings / multistrings ----
+  vcl_string_open = ( [ "L" ] %x22 ) as vcl_string_open
+  vcl_string_close = ( %x22 ) as vcl_string_close
+  vcl_string_text = ( 1*( vcl_bound_cont !( %x22 / nl ) ANY ) ) as vcl_string_text
+  vcl_string_region = vcl_string_open *( vcl_string_text ) [ vcl_string_close ]
+  vcl_state_string_text = ( 1*( vcl_bound_cont !( %x22 / nl ) ANY ) ) as vcl_string_text
+  vcl_state_string_reset = ( nl ) as vcl_whitespace ( set vcl_reset = "Y" )
+  vcl_state_string_region = vcl_string_open *( vcl_state_string_text ) ( vcl_string_close / vcl_state_string_reset / !( ANY ) )
+  vcl_multi_open = ( "{" %x22 ) as vcl_multi_open
+  vcl_multi_close = ( %x22 "}" ) as vcl_multi_close
+  vcl_multi_text = ( 1*( vcl_bound_cont !( %x22 / "}" ) ANY ) ) as vcl_multi_text
+  vcl_multi_single = ( !( vcl_bound_hit ) !( %x22 "}" ) ( %x22 / "}" ) ) as vcl_multi_single
+  vcl_multi_region = vcl_multi_open *( vcl_multi_text / vcl_multi_single ) [ vcl_multi_close ]
+
+  ## ---- Whitespace ----
+  vcl_nl = ( nl ) as vcl_whitespace
+  vcl_ws = ( 1*( ws_char ) ) as vcl_whitespace
+  vcl_line_cont = ( "\\" nl ) as vcl_text
+
+  ## ---- Comments ----
+  vcl_comment_hash = ( "#" *( vcl_bound_cont !( nl ) ANY ) ) as vcl_comment
+  vcl_comment_slash = ( "//" *( vcl_bound_cont !( nl ) ANY ) ) as vcl_comment
+  vcl_comment_block_open = ( "/*" ) as vcl_comment_block
+  vcl_comment_block_close = ( "*/" ) as vcl_comment_block
+  vcl_comment_block_text = ( 1*( vcl_bound_cont !( "/" / "*" ) ANY ) ) as vcl_comment_block
+  vcl_comment_block_single = ( !( vcl_bound_hit ) !( "*/" ) ( "/" / "*" ) ) as vcl_comment_block
+  vcl_comment_block_region = vcl_comment_block_open *( vcl_comment_block_region / vcl_comment_block_text / vcl_comment_block_single ) [ vcl_comment_block_close ]
+
+  ## ---- Call-substring variants (bounded also at call end) ----
+  vcl_call_string_text = ( 1*( vcl_call_ok !( %x22 / nl ) ANY ) ) as vcl_string_text
+  vcl_call_string_region = vcl_string_open *( vcl_call_string_text ) [ vcl_string_close ]
+  vcl_call_multi_text = ( 1*( vcl_call_ok !( %x22 / "}" ) ANY ) ) as vcl_multi_text
+  vcl_call_multi_single = ( vcl_call_ok !( %x22 "}" ) ( %x22 / "}" ) ) as vcl_multi_single
+  vcl_call_multi_region = vcl_multi_open *( vcl_call_multi_text / vcl_call_multi_single ) [ vcl_multi_close ]
+  vcl_call_comment_hash = ( "#" *( vcl_call_ok !( nl ) ANY ) ) as vcl_comment
+  vcl_call_comment_slash = ( "//" *( vcl_call_ok !( nl ) ANY ) ) as vcl_comment
+  vcl_call_comment_block_text = ( 1*( vcl_call_ok !( "/" / "*" ) ANY ) ) as vcl_comment_block
+  vcl_call_comment_block_single = ( vcl_call_ok !( "*/" ) ( "/" / "*" ) ) as vcl_comment_block
+  vcl_call_comment_block_region = vcl_comment_block_open *( vcl_call_comment_block_region / vcl_call_comment_block_text / vcl_call_comment_block_single ) [ vcl_comment_block_close ]
+
+  ## ---- Statements ----
+  vcl_date_unit = ( "s" / "d" / "w" / "h" / "m" / "y" )
+  vcl_date = ( ( digit "." 1*( digit ) vcl_date_unit ) / ( 1*( digit ) vcl_date_unit ) ) as vcl_date
+  vcl_func_name = ( ( "vcl_backend_response" !( word ) ) / ( "vcl_backend_error" !( word ) ) / ( "vcl_backend_fetch" !( word ) ) / ( "vcl_deliver" !( word ) ) / ( "vcl_purge" !( word ) ) / ( "vcl_synth" !( word ) ) / ( "vcl_fini" !( word ) ) / ( "vcl_hash" !( word ) ) / ( "vcl_init" !( word ) ) / ( "vcl_miss" !( word ) ) / ( "vcl_pass" !( word ) ) / ( "vcl_pipe" !( word ) ) / ( "vcl_recv" !( word ) ) / ( "vcl_hit" !( word ) ) ) as vcl_function_name
+  vcl_const_name = ( ( "abandon" !( word ) ) / ( "deliver" !( word ) ) / ( "restart" !( word ) ) / ( "lookup" !( word ) ) / ( "fetch" !( word ) ) / ( "purge" !( word ) ) / ( "retry" !( word ) ) / ( "synth" !( word ) ) / ( "fail" !( word ) ) / ( "hash" !( word ) ) / ( "miss" !( word ) ) / ( "pass" !( word ) ) / ( "pipe" !( word ) ) / ( "ok" !( word ) ) ) as vcl_constant_name
+  vcl_http_var = ( ( "req_top" / "beresp" / "bereq" / "resp" / "req" / "obj" ) ".http." 1*( %x41-5A / %x61-7A / "_" / "-" ) !( word ) ) as vcl_variable
+  vcl_big_var = ( ( "bereq.between_bytes_timeout" !( word ) ) / ( "bereq.first_byte_timeout" !( word ) ) / ( "bereq.connect_timeout" !( word ) ) / ( "req.hash_always_miss" !( word ) ) / ( "req.hash_ignore_busy" !( word ) ) / ( "beresp.backend.name" !( word ) ) / ( "beresp.storage_hint" !( word ) ) / ( "beresp.uncacheable" !( word ) ) / ( "bereq.uncacheable" !( word ) ) / ( "beresp.backend.ip" !( word ) ) / ( "resp.is_streaming" !( word ) ) / ( "beresp.do_gunzip" !( word ) ) / ( "beresp.do_stream" !( word ) ) / ( "req.backend_hint" !( word ) ) / ( "client.identity" !( word ) ) / ( "obj.uncacheable" !( word ) ) / ( "server.hostname" !( word ) ) / ( "server.identity" !( word ) ) / ( "beresp.backend" !( word ) ) / ( "beresp.do_gzip" !( word ) ) / ( "beresp.was_304" !( word ) ) / ( "req_top.method" !( word ) ) / ( "bereq.backend" !( word ) ) / ( "bereq.retries" !( word ) ) / ( "beresp.do_esi" !( word ) ) / ( "beresp.reason" !( word ) ) / ( "beresp.status" !( word ) ) / ( "req.esi_level" !( word ) ) / ( "req_top.proto" !( word ) ) / ( "bereq.method" !( word ) ) / ( "beresp.grace" !( word ) ) / ( "beresp.proto" !( word ) ) / ( "req.can_gzip" !( word ) ) / ( "req.restarts" !( word ) ) / ( "bereq.proto" !( word ) ) / ( "beresp.keep" !( word ) ) / ( "req_top.url" !( word ) ) / ( "resp.reason" !( word ) ) / ( "resp.status" !( word ) ) / ( "beresp.age" !( word ) ) / ( "beresp.ttl" !( word ) ) / ( "obj.reason" !( word ) ) / ( "obj.status" !( word ) ) / ( "req.method" !( word ) ) / ( "resp.proto" !( word ) ) / ( "bereq.url" !( word ) ) / ( "bereq.xid" !( word ) ) / ( "client.ip" !( word ) ) / ( "obj.grace" !( word ) ) / ( "obj.proto" !( word ) ) / ( "remote.ip" !( word ) ) / ( "req.proto" !( word ) ) / ( "server.ip" !( word ) ) / ( "local.ip" !( word ) ) / ( "obj.hits" !( word ) ) / ( "obj.keep" !( word ) ) / ( "obj.age" !( word ) ) / ( "obj.ttl" !( word ) ) / ( "req.esi" !( word ) ) / ( "req.ttl" !( word ) ) / ( "req.url" !( word ) ) / ( "req.xid" !( word ) ) / ( "now" !( word ) ) ) as vcl_variable
+  vcl_operator = ( 1*( "!" / "%" / "&" / "+" / "*" / "-" / "," / "/" / "<" / "." / "}" / "{" / ">" / "=" / "|" / "~" ) ) as vcl_operator
+  vcl_punct_round = ( ( "(" / ")" / ";" ) ) as vcl_punctuation
+  vcl_keyword = ( ( "hash_data" !( word ) ) / ( "regsuball" !( word ) ) / ( "synthetic" !( word ) ) / ( "rollback" !( word ) ) / ( "include" !( word ) ) / ( "import" !( word ) ) / ( "regsub" !( word ) ) / ( "return" !( word ) ) / ( "elsif" !( word ) ) / ( "synth" !( word ) ) / ( "unset" !( word ) ) / ( "call" !( word ) ) / ( "elif" !( word ) ) / ( "else" !( word ) ) / ( "ban" !( word ) ) / ( "new" !( word ) ) / ( "set" !( word ) ) / ( "if" !( word ) ) ) as vcl_keyword
+  vcl_storage_var = ( "storage." 1*( word ) "." 1*( word ) !( word ) ) as vcl_variable
+  vcl_builtin = ( ( "false" / "true" ) ) as vcl_builtin
+  vcl_number = ( 1*( digit ) !( word ) ) as vcl_number
+  vcl_name = ( ( %x41-5A / %x5F / %x61-7A ) *( word ) ) as vcl_name
+  vcl_call_receiver = ( ( %x41-5A / %x5F / %x61-7A ) *( word ) ) as vcl_call_receiver_fn
+  vcl_call_method_name = ( ( %x41-5A / %x5F / %x61-7A ) *( word ) ) as vcl_call_method_fn
+
+  ## ---- backend / probe / acl regions ----
+  vcl_backend_kw = ( "backend" ) as vcl_keyword
+  vcl_backend_wsname = ( 1*( ws_char ) 1*( word ) ) as vcl_variable_global
+  vcl_backend_wsbrace = ( *( ws_char ) "{" ) as vcl_punctuation
+  vcl_probe_kw = ( "probe" ws_char ) as vcl_keyword
+  vcl_probe_wsname = ( *( ws_char ) 1*( word ) ws_char ) as vcl_variable_global
+  vcl_probe_brace = ( "{" ) as vcl_punctuation
+  vcl_acl_kw = ( "acl" ws_char ) as vcl_keyword
+  vcl_acl_wsname = ( *( ws_char ) 1*( word ) ws_char ) as vcl_variable_global
+  vcl_acl_brace = ( "{" ) as vcl_punctuation
+
+  vcl_vcl_kw = ( "vcl " ) as vcl_keyword_reserved
+  vcl_vcl_ver = ( "4" !( nl ) ANY "0" ) as vcl_constant
+  vcl_vcl_semi = ( ";" ) as vcl_punctuation
+  vcl_vcl_line = vcl_vcl_kw vcl_vcl_ver vcl_vcl_semi ( &( nl ) / !( ANY ) )
+
+  vcl_sub_kw = ( "sub" 1*( ws_char ) ) as vcl_keyword
+  vcl_sub_name = ( ( %x41-5A / %x61-7A ) *( word ) ) as vcl_name_function
+  vcl_sub_brace = ( *( ws_char ) "{" ) as vcl_punctuation
+  vcl_sub = vcl_sub_kw vcl_sub_name vcl_sub_brace
+
+  # backend state
+  vcl_backend_brace_open = ( "{" ) as vcl_punctuation
+  vcl_backend_brace_close = ( "}" ) as vcl_punctuation
+  vcl_backend_probe_attr = ( ".probe" ) as vcl_attribute
+  vcl_backend_ws_eq_ws = ( *( ws_char ) "=" *( ws_char ) ) as vcl_operator
+  vcl_backend_probe_name = ( 1*( word ) ) as vcl_variable_global
+  vcl_backend_semi = ( ";" ) as vcl_punctuation
+  vcl_backend_probe_scalar = vcl_backend_probe_attr vcl_backend_ws_eq_ws vcl_backend_probe_name vcl_backend_semi
+  vcl_backend_probe_open = vcl_backend_probe_attr vcl_backend_ws_eq_ws vcl_backend_brace_open vcl_probe_region
+  vcl_backend_dot = ( "." 1*( word ) !( word ) ) as vcl_attribute
+  vcl_backend_value_s = ( set vcl_bnd = "S" ) vcl_bounded_root_loop ( set vcl_bnd = "N" )
+  vcl_backend_value_b = ( set vcl_bnd = "B" ) vcl_bounded_root_loop ( set vcl_bnd = "N" )
+  vcl_backend_semi_ws = ( *( ws_char ) ";" ) as vcl_punctuation
+  vcl_backend_assign_s = vcl_backend_dot vcl_backend_ws_eq_ws vcl_backend_value_s vcl_backend_semi_ws
+  vcl_backend_assign_b = vcl_backend_dot vcl_backend_ws_eq_ws vcl_backend_value_b vcl_backend_semi_ws
+  vcl_backend_error = ( !( "{" / "}" ) !( vcl_bound_hit ) ANY ) as vcl_invalid
+  vcl_backend_nested = vcl_backend_brace_open vcl_backend_region
+  vcl_backend_loop_item = vcl_state_string_region / vcl_multi_region / vcl_nl / vcl_ws / vcl_line_cont / vcl_backend_probe_scalar / vcl_backend_probe_open / vcl_backend_assign_b / vcl_backend_nested / vcl_backend_error
+  vcl_backend_region = *( vcl_reset_ok vcl_backend_loop_item ) [ vcl_reset_ok vcl_backend_brace_close ]
+
+  # probe state
+  vcl_probe_attr = ( "." 1*( word ) ) as vcl_attribute
+  vcl_probe_ws_eq_ws = ( *( ws_char ) "=" *( ws_char ) ) as vcl_operator
+  vcl_probe_value_s = ( set vcl_bnd = "S" ) vcl_bounded_root_loop ( set vcl_bnd = "N" )
+  vcl_probe_semi = ( ";" ) as vcl_punctuation
+  vcl_probe_assign = vcl_probe_attr vcl_probe_ws_eq_ws vcl_probe_value_s vcl_probe_semi
+  vcl_probe_brace_close = ( "}" ) as vcl_punctuation
+  vcl_probe_error = ( !( "}" ) !( vcl_bound_hit ) ANY ) as vcl_invalid
+  vcl_probe_item = vcl_state_string_region / vcl_multi_region / vcl_nl / vcl_ws / vcl_line_cont / vcl_comment_hash / vcl_comment_block_region / vcl_comment_slash / vcl_probe_assign / vcl_probe_error
+  vcl_probe_region = *( vcl_reset_ok vcl_probe_item ) [ vcl_reset_ok vcl_probe_brace_close ]
+
+  # acl state
+  vcl_acl_operator = ( 1*( "!" / "/" ) ) as vcl_operator
+  vcl_acl_semi = ( ";" ) as vcl_punctuation
+  vcl_acl_number = ( 1*( digit ) ) as vcl_number
+  vcl_acl_brace_close = ( "}" ) as vcl_punctuation
+  vcl_acl_error = ( !( "}" ) !( vcl_bound_hit ) ANY ) as vcl_invalid
+  vcl_acl_item = vcl_state_string_region / vcl_multi_region / vcl_nl / vcl_ws / vcl_line_cont / vcl_comment_hash / vcl_comment_block_region / vcl_comment_slash / vcl_acl_operator / vcl_acl_semi / vcl_acl_number / vcl_acl_error
+  vcl_acl_region = *( vcl_reset_ok vcl_acl_item ) [ vcl_reset_ok vcl_acl_brace_close ]
+
+  vcl_backend_start = vcl_backend_kw vcl_backend_wsname vcl_backend_wsbrace vcl_backend_region
+  vcl_probe_start = vcl_probe_kw vcl_probe_wsname vcl_probe_brace vcl_probe_region
+  vcl_acl_start = vcl_acl_kw vcl_acl_wsname vcl_acl_brace vcl_acl_region
+
+  ## ---- method call (using(this) argument re-lex) ----
+  vcl_call_dot = ( "." ) as vcl_call_dot_punct
+  vcl_call_leading_ws = ( *( ws_char ) ) as vcl_call_ws
+  vcl_call_lparen = ( "(" ) as vcl_call_lparen_punct
+  vcl_call_arg_loop = *( vcl_call_ok ( set vcl_reset = "N" ) vcl_call_token )
+  vcl_call = vcl_call_receiver vcl_call_dot vcl_call_method_name vcl_call_leading_ws vcl_call_lparen vcl_has_close vcl_call_arg_loop
+
+  ## ---- root tokens ----
+  vcl_error = ( ANY ) as vcl_invalid
+  vcl_root_token = vcl_dots / vcl_snippet_var / vcl_string_region / vcl_multi_region / vcl_nl / vcl_ws / vcl_line_cont / vcl_comment_hash / vcl_comment_block_region / vcl_comment_slash / vcl_date / vcl_func_name / vcl_const_name / vcl_http_var / vcl_big_var / vcl_operator / vcl_punct_round / vcl_keyword / vcl_storage_var / vcl_builtin / vcl_number / vcl_backend_start / vcl_probe_start / vcl_acl_start / vcl_vcl_line / vcl_sub / vcl_call / vcl_name / vcl_error
+  vcl_bounded_root_loop = *( vcl_bound_cont ( set vcl_reset = "N" ) vcl_root_token )
+
+  vcl_call_token = vcl_dots / vcl_snippet_var / vcl_call_string_region / vcl_call_multi_region / vcl_nl / vcl_ws / vcl_line_cont / vcl_call_comment_hash / vcl_call_comment_block_region / vcl_call_comment_slash / vcl_date / vcl_func_name / vcl_const_name / vcl_http_var / vcl_big_var / vcl_operator / vcl_punct_round / vcl_keyword / vcl_storage_var / vcl_builtin / vcl_number / vcl_backend_start / vcl_probe_start / vcl_acl_start / vcl_vcl_line / vcl_sub / vcl_call / vcl_name / vcl_call_error
+  vcl_call_error = ( vcl_call_ok ANY ) as vcl_invalid
+
+  document = ( set vcl_bnd = "N" ) ( set vcl_reset = "N" ) *( ( set vcl_reset = "N" ) vcl_root_token )
+
+  entry main: document
+  test main {
+    accept "vcl 4.0;\nbackend foo {\n  .host = \"localhost\";\n  .port = \"80\";\n}\n"
+    accept "probe health {\n  .url = \"/\";\n  .timeout = 5s;\n}\n"
+    accept "acl purge {\n  \"localhost\";\n  !\"192.168.0.0\"/24;\n}\n"
+    accept "sub vcl_recv {\n  set req.http.host = \"x\";\n}\n"
+    accept "std.log(\"hello\");\n"
+    accept ""
+  }
+}

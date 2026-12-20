@@ -1,0 +1,124 @@
+# Genshi markup grammar for Semalume.
+# Port of Pygments 2.20.0 GenshiMarkupLexer (pygments/lexers/templates.py).
+# RegexLexer states (root, pytag, pyattr, tag, attr, attr-dstring,
+# attr-sstring) are modelled as nested regions. PythonLexer expression groups
+# are delegated to the embedded python_pygments language.
+
+grammar GenshiMarkupPygments version "1.0.0" edition 2 {
+  # State slot used to unwind the nested tag states when RegexLexer's
+  # no-match recovery resets the stack to root on an unmatched newline.
+  state gm_abort: string
+  gm_ok = &( ANY / !( ANY ) )
+  gm_never = ( !( ANY ) ANY )
+  gm_step = switch gm_abort { "1" -> gm_never _ -> gm_ok }
+
+  # Python regex character classes: \s and \w.
+  gm_ws = ( %x09-0D / %x20 / %x1C-1F / %x85 / %p{Z} )
+  gm_word = ( %p{L} / %p{N} / "_" )
+  gm_alnum = ( %x30-39 / %x41-5A / %x61-7A )
+  gm_ident_start = ( %x41-5A / %x61-7A / %x5F )
+  gm_ws_star = *( gm_ws )
+
+  # ---- shared variable rules (root and string states) ----
+  gm_var_brace_open = ( ( !< "$" ) "${" ) as gm_preproc_brace_open
+  gm_var_brace_code = ( 1*( !( "}" ) ANY ) ) as gm_py_code
+  gm_var_brace_close = ( "}" ) as gm_preproc_brace_close
+  gm_var_brace_region = gm_var_brace_open gm_var_brace_code gm_var_brace_close
+  gm_var_name_region = ( ( !< "$" ) "$" gm_ident_start *( gm_word / "." ) ) as gm_variable
+
+  # ---- pyattr state ----
+  # rules: string double (using PythonLexer), string single (using
+  # PythonLexer), bare String, pop.
+  gm_pyattr_dq_open = ( %x22 ) as gm_string_pyattr_dq_open
+  gm_pyattr_dq_code = ( 1*( !( %x22 ) ANY ) ) as gm_py_code
+  gm_pyattr_dq_close = ( %x22 ) as gm_string_pyattr_dq_close
+  gm_pyattr_dq_region = gm_pyattr_dq_open [ gm_pyattr_dq_code ] gm_pyattr_dq_close
+  gm_pyattr_sq_open = ( %x27 ) as gm_string_pyattr_sq_open
+  gm_pyattr_sq_code = ( 1*( !( %x27 ) ANY ) ) as gm_py_code
+  gm_pyattr_sq_close = ( %x27 ) as gm_string_pyattr_sq_close
+  gm_pyattr_sq_region = gm_pyattr_sq_open [ gm_pyattr_sq_code ] gm_pyattr_sq_close
+  gm_pyattr_bare = ( 1*( !( gm_ws / ">" ) ANY ) ) as gm_string_pyattr_bare
+  # No-match fallback: newline resets the RegexLexer stack to root; any other
+  # unmatched character is an Error token that stays in the state.
+  gm_pyattr_nl_abort = ( ( %x0A ) as gm_ws_pyattr_abort ) ( set gm_abort = "1" )
+  gm_pyattr_space_err = ( ( ( !( %x0A ) gm_ws ) / ">" ) ) as gm_error_pyattr
+  gm_pyattr_fallback = gm_pyattr_nl_abort / gm_pyattr_space_err
+  gm_pyattr_state = *( gm_step gm_pyattr_fallback ) [ gm_step ( gm_pyattr_dq_region / gm_pyattr_sq_region / gm_pyattr_bare ) ]
+
+  # ---- pytag state ----
+  gm_pytag_ws = ( 1*( gm_ws ) ) as gm_text_pytag_ws
+  gm_pytag_attr_name = ( 1*( gm_word / ":" / "-" ) gm_ws_star "=" ) as gm_attr_pytag
+  gm_pytag_attr_region = gm_pytag_attr_name gm_pyattr_state
+  gm_pytag_close = ( [ "/" ] gm_ws_star ">" ) as gm_tag_pytag_close
+  gm_pytag_error = ( !( gm_pytag_close ) ( !( gm_ws ) ANY ) ) as gm_error_pytag
+  gm_pytag_state = *( gm_step ( gm_pytag_ws / gm_pytag_attr_region / gm_pytag_error ) ) [ gm_step gm_pytag_close ]
+
+  # ---- attr-dstring state ----
+  gm_ads_close = ( %x22 ) as gm_string_ads_close
+  gm_ads_text = ( 1*( !( %x22 / %x27 / "$" ) ANY ) ) as gm_string_ads_text
+  gm_ads_sq = ( %x27 ) as gm_string_ads_sq
+  gm_ads_error = ( !( %x22 ) ANY ) as gm_error_ads
+  gm_attr_dstring_state = *( gm_step ( gm_ads_text / gm_var_brace_region / gm_var_name_region / gm_ads_sq / gm_ads_error ) ) [ gm_step gm_ads_close ]
+
+  # ---- attr-sstring state ----
+  gm_ass_close = ( %x27 ) as gm_string_ass_close
+  gm_ass_text = ( 1*( !( %x22 / %x27 / "$" ) ANY ) ) as gm_string_ass_text
+  gm_ass_error = ( !( %x27 ) ANY ) as gm_error_ass
+  gm_attr_sstring_state = *( gm_step ( gm_ass_text / gm_var_brace_region / gm_var_name_region / gm_ass_error ) ) [ gm_step gm_ass_close ]
+
+  # ---- attr state ----
+  gm_attr_open_dq = ( %x22 ) as gm_string_attr_open_dq
+  gm_attr_open_sq = ( %x27 ) as gm_string_attr_open_sq
+  gm_attr_dq_region = gm_attr_open_dq gm_attr_dstring_state
+  gm_attr_sq_region = gm_attr_open_sq gm_attr_sstring_state
+  gm_attr_quote_item = gm_attr_dq_region / gm_attr_sq_region
+  gm_attr_bare = ( 1*( !( gm_ws / ">" ) ANY ) ) as gm_string_attr_bare
+  gm_attr_state = *( gm_attr_quote_item ) [ gm_attr_bare ]
+
+  # ---- tag state ----
+  gm_tag_ws = ( 1*( gm_ws ) ) as gm_text_tag_ws
+  gm_tag_py_attr_name = ( "py:" 1*( gm_word / "-" ) gm_ws_star "=" ) as gm_attr_tag_py
+  gm_tag_pyattr_region = gm_tag_py_attr_name gm_pyattr_state
+  gm_tag_attr_name = ( 1*( gm_word / ":" / "-" ) gm_ws_star "=" ) as gm_attr_tag
+  gm_tag_attr_region = gm_tag_attr_name gm_attr_state
+  gm_tag_close = ( [ "/" ] gm_ws_star ">" ) as gm_tag_tag_close
+  gm_tag_error = ( !( gm_tag_close ) ( !( gm_ws ) ANY ) ) as gm_error_tag
+  gm_tag_state = *( gm_step ( gm_tag_ws / gm_tag_pyattr_region / gm_tag_attr_region / gm_tag_error ) ) [ gm_step gm_tag_close ]
+
+  # ---- root state ----
+  gm_root_text = ( 1*( !( "<" / "$" ) ANY ) ) as gm_other_text
+
+  # rule 2: (<?python)(.*?)(?>)
+  gm_py_mark_open = ( "<?python" ) as gm_preproc_py_open
+  gm_py_mark_code = ( 1*( !( "?>" ) ANY ) ) as gm_py_code
+  gm_py_mark_close = ( "?>" ) as gm_preproc_py_close
+  gm_root_py = gm_py_mark_open [ gm_py_mark_code ] gm_py_mark_close
+
+  # rule 3: <\s*(script|style)\s*.*?>.*?<\s*/\1\s*> -> Other
+  gm_script_close = ( "<" gm_ws_star "/" "script" gm_ws_star ">" )
+  gm_style_close = ( "<" gm_ws_star "/" "style" gm_ws_star ">" )
+  gm_script_block = ( "<" gm_ws_star "script" gm_ws_star *( !( ">" ) ANY ) ">" *( !( gm_script_close ) ANY ) gm_script_close ) as gm_other_script
+  gm_style_block = ( "<" gm_ws_star "style" gm_ws_star *( !( ">" ) ANY ) ">" *( !( gm_style_close ) ANY ) gm_style_close ) as gm_other_style
+  gm_root_script_style = gm_script_block / gm_style_block
+
+  # rule 4: <\s*py:[a-zA-Z0-9]+ -> Name.Tag, push pytag
+  gm_pytag_open = ( "<" gm_ws_star "py:" 1*( gm_alnum ) ) as gm_tag_pytag_open
+  # rule 5: <\s*[a-zA-Z0-9:.]+ -> Name.Tag, push tag
+  gm_tag_open = ( "<" gm_ws_star 1*( gm_alnum / ":" / "." ) ) as gm_tag_tag_open
+
+  # rule 7: [<$] -> Other
+  gm_root_other = ( ( "<" / "$" ) ) as gm_other_root
+
+  gm_root_item = ( set gm_abort = "0" ) ( gm_root_text / gm_root_py / gm_root_script_style / ( gm_pytag_open gm_pytag_state ) / ( gm_tag_open gm_tag_state ) / gm_var_brace_region / gm_var_name_region / gm_root_other )
+  document = ( set gm_abort = "0" ) *( gm_root_item )
+
+  entry main: document
+  test main {
+    accept "<?python x = 1 ?>\n<div class=\"a ${b + 1}\">$name</div>\n"
+    accept "<script>if (a < b) x();</script><style>a { color: red; }</style>\n"
+    accept "<py:if test=\"${x}\">hi</py:if>\n"
+    accept "<x a=\"hi $x.y'z\">plain</x>\n"
+    accept "<x></x>\n"
+    accept ""
+  }
+}

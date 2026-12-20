@@ -1,0 +1,149 @@
+# UL4 grammar for Semalume.
+# Port of Pygments 2.20.0 UL4Lexer (pygments/lexers/ul4.py).
+
+grammar Ul4 version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = %x30-39
+  alpha = ( %x41-5A / %x5F / %x61-7A )
+  word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  ub = ( %p{L} / %p{N} / "_" )
+
+  # ---- shared header pieces ----
+  ul4_pp = ( "<?" ) as ul4_pp
+  ul4_ws_a = ( 1*( ws ) ) as ul4_ws_a
+  ul4_ws_b = ( 1*( ws ) ) as ul4_ws_b
+  ul4_kw_ul4 = ( "ul4" ) as ul4_kw_ul4
+  ul4_kw_def = ( "def" ) as ul4_kw_def
+  ul4_kw_end = ( "end" !( ub ) ) as ul4_kw_end
+  ul4_kw_ws = ( "whitespace" !( ub ) ) as ul4_kw_ws
+  ul4_kw_block = ( ( "printx" / "print" / "for" / "if" / "elif" / "else" / "while" / "code" / "renderblocks" / "renderblock" / "render" ) !( ub ) ) as ul4_kw_block
+  ul4_cp_end = ( "?>" ) as ul4_cp_end
+
+  ul4_fn_a = ( alpha *( word ) ) as ul4_fn_a
+  ul4_fn_b = ( alpha *( word ) ) as ul4_fn_b
+
+  # ---- note / doc / ignore regions ----
+  ul4_note_open = ( "<?" *( ws ) "note" *( ws ) "?>" ) as ul4_note_open
+  ul4_note_single = ( "<?" *( ws ) "note" 1*( ws ) *( !( "?>" ) ANY ) "?>" ) as ul4_note_single
+  ul4_doc_open = ( "<?" *( ws ) "doc" *( ws ) "?>" ) as ul4_doc_open
+  ul4_doc_single = ( "<?" *( ws ) "doc" 1*( ws ) *( !( "?>" ) ANY ) "?>" ) as ul4_doc_single
+  ul4_ignore_open = ( "<?" *( ws ) "ignore" *( ws ) "?>" ) as ul4_ignore_open
+
+  ul4_note_close = ( "<?" *( ws ) "end" 1*( ws ) "note" *( ws ) "?>" ) as ul4_note_close
+  ul4_doc_close = ( "<?" *( ws ) "end" 1*( ws ) "doc" *( ws ) "?>" ) as ul4_doc_close
+  ul4_ignore_close = ( "<?" *( ws ) "end" 1*( ws ) "ignore" *( ws ) "?>" ) as ul4_ignore_close
+
+  ul4_note_text = ( 1*( !( "<" ) ANY ) ) as ul4_note_text
+  ul4_note_char = ( ANY ) as ul4_note_char
+  ul4_note_body = *( !( ul4_note_close ) ( ul4_note_region / ul4_note_text / ul4_note_char ) )
+  ul4_note_region = ul4_note_open ul4_note_body [ ul4_note_close ]
+
+  ul4_doc_text = ( 1*( !( "<" ) ANY ) ) as ul4_doc_text
+  ul4_doc_char = ( ANY ) as ul4_doc_char
+  ul4_doc_body = *( !( ul4_doc_close ) ( ul4_doc_region / ul4_doc_text / ul4_doc_char ) )
+  ul4_doc_region = ul4_doc_open ul4_doc_body [ ul4_doc_close ]
+
+  ul4_ignore_text = ( 1*( !( "<" ) ANY ) ) as ul4_ignore_text
+  ul4_ignore_char = ( ANY ) as ul4_ignore_char
+  ul4_ignore_body = *( !( ul4_ignore_close ) ( ul4_ignore_region / ul4_ignore_text / ul4_ignore_char ) )
+  ul4_ignore_region = ul4_ignore_open ul4_ignore_body [ ul4_ignore_close ]
+
+  # ---- string escapes ----
+  ul4_esc_basic = ( %x5C ( %x5C / %x27 / %x22 / "a" / "b" / "t" / "n" / "f" / "r" ) ) as ul4_esc_basic
+  ul4_esc_x = ( %x5C "x" 2*2( hexd ) ) as ul4_esc_x
+  ul4_esc_u = ( %x5C "u" 4*4( hexd ) ) as ul4_esc_u
+  ul4_esc_U = ( %x5C "U" 8*8( hexd ) ) as ul4_esc_U
+
+  # ---- triple single quoted string ----
+  ul4_s3s_open = ( "'''" ) as ul4_s3s_open
+  ul4_s3s_close = ( "'''" ) as ul4_s3s_close
+  ul4_s3s_text = ( 1*( !( %x5C / %x27 ) ANY ) ) as ul4_s3s_text
+  ul4_s3s_any = ( ANY ) as ul4_s3s_any
+  ul4_s3s_mid = *( !( ul4_s3s_close ) ( ul4_esc_basic / ul4_esc_x / ul4_esc_u / ul4_esc_U / ul4_s3s_text / ul4_s3s_any ) )
+  ul4_s3s_region = ul4_s3s_open ul4_s3s_mid [ ul4_s3s_close ]
+
+  # ---- triple double quoted string ----
+  ul4_s3d_open = ( %x22 %x22 %x22 ) as ul4_s3d_open
+  ul4_s3d_close = ( %x22 %x22 %x22 ) as ul4_s3d_close
+  ul4_s3d_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as ul4_s3d_text
+  ul4_s3d_any = ( ANY ) as ul4_s3d_any
+  ul4_s3d_mid = *( !( ul4_s3d_close ) ( ul4_esc_basic / ul4_esc_x / ul4_esc_u / ul4_esc_U / ul4_s3d_text / ul4_s3d_any ) )
+  ul4_s3d_region = ul4_s3d_open ul4_s3d_mid [ ul4_s3d_close ]
+
+  # ---- single quoted string ----
+  ul4_s1_open = ( %x27 ) as ul4_s1_open
+  ul4_s1_close = ( %x27 ) as ul4_s1_close
+  ul4_s1_text = ( 1*( !( %x5C / %x27 ) ANY ) ) as ul4_s1_text
+  ul4_s1_any = ( ANY ) as ul4_s1_any
+  ul4_s1_mid = *( !( ul4_s1_close ) ( ul4_esc_basic / ul4_esc_x / ul4_esc_u / ul4_esc_U / ul4_s1_text / ul4_s1_any ) )
+  ul4_s1_region = ul4_s1_open ul4_s1_mid [ ul4_s1_close ]
+
+  # ---- double quoted string ----
+  ul4_s2_open = ( %x22 ) as ul4_s2_open
+  ul4_s2_close = ( %x22 ) as ul4_s2_close
+  ul4_s2_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as ul4_s2_text
+  ul4_s2_any = ( ANY ) as ul4_s2_any
+  ul4_s2_mid = *( !( ul4_s2_close ) ( ul4_esc_basic / ul4_esc_x / ul4_esc_u / ul4_esc_U / ul4_s2_text / ul4_s2_any ) )
+  ul4_s2_region = ul4_s2_open ul4_s2_mid [ ul4_s2_close ]
+
+  # ---- numbers ----
+  ul4_exp = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) )
+  ul4_float_a = ( 1*( digit ) "." *( digit ) [ ul4_exp ] ) as ul4_float_a
+  ul4_float_b = ( "." 1*( digit ) [ ul4_exp ] ) as ul4_float_b
+  ul4_float_c = ( 1*( digit ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) as ul4_float_c
+  ul4_bin = ( "0" ( "b" / "B" ) 1*( "0" / "1" ) ) as ul4_bin
+  ul4_oct = ( "0" ( "o" / "O" ) 1*( %x30-37 ) ) as ul4_oct
+  ul4_hex = ( "0" ( "x" / "X" ) 1*( hexd ) ) as ul4_hex
+  ul4_date = ( "@(" 4*4( digit ) "-" 2*2( digit ) "-" 2*2( digit ) [ "T" 2*2( digit ) ":" 2*2( digit ) [ ":" 2*2( digit ) [ "." 6*6( digit ) ] ] ] ")" ) as ul4_date
+  ul4_color8 = ( "#" 8*8( hexd ) ) as ul4_color8
+  ul4_color6 = ( "#" 6*6( hexd ) ) as ul4_color6
+  ul4_color34 = ( "#" 3*4( hexd ) ) as ul4_color34
+  ul4_int = ( 1*( digit ) ) as ul4_int
+
+  # ---- expressions ----
+  ul4_op2 = ( "//" / "==" / "!=" / ">=" / "<=" / "<<" / ">>" / "+=" / "-=" / "*=" / "/=" / "&=" / "|=" / "^=" ) as ul4_op2
+  ul4_op1 = ( "[" / "]" / "{" / "}" / "," / ":" / "*" / "/" / "(" / ")" / "." / "~" / "%" / "&" / "|" / "<" / ">" / "^" / "+" / "-" / "=" ) as ul4_op1
+  ul4_kw_expr = ( ( "for" / "in" / "if" / "else" / "not" / "is" / "and" / "or" ) !( ub ) ) as ul4_kw_expr
+  ul4_kw_const = ( ( "None" / "False" / "True" ) !( ub ) ) as ul4_kw_const
+  ul4_name = ( alpha *( word ) ) as ul4_name
+  ul4_expr_ws = ( 1*( ws ) ) as ul4_expr_ws
+  ul4_expr_err = ( ANY ) as ul4_expr_err
+
+  ul4_expr_item = ul4_s3s_region / ul4_s3d_region / ul4_s1_region / ul4_s2_region / ul4_float_a / ul4_float_b / ul4_float_c / ul4_bin / ul4_oct / ul4_hex / ul4_date / ul4_color8 / ul4_color6 / ul4_color34 / ul4_int / ul4_op2 / ul4_op1 / ul4_kw_expr / ul4_kw_const / ul4_name / ul4_expr_ws / ul4_expr_err
+  ul4_expr_region = *( !( ul4_cp_end ) ul4_expr_item ) [ ul4_cp_end ]
+
+  # ---- end tag region ----
+  ul4_kw_endword = ( ( "renderblocks" / "renderblock" / "for" / "if" / "def" / "while" ) !( ub ) ) as ul4_kw_endword
+  ul4_end_ws = ( 1*( ws ) ) as ul4_end_ws
+  ul4_end_err = ( ANY ) as ul4_end_err
+  ul4_end_region = *( !( ul4_cp_end ) ( ul4_kw_endword / ul4_end_ws / ul4_end_err ) ) [ ul4_cp_end ]
+
+  # ---- whitespace tag region ----
+  ul4_wsp_kw = ( ( "keep" / "smart" / "strip" ) !( ub ) ) as ul4_wsp_kw
+  ul4_wsp_ws = ( 1*( ws ) ) as ul4_wsp_ws
+  ul4_wsp_err = ( ANY ) as ul4_wsp_err
+  ul4_wsp_region = *( !( ul4_cp_end ) ( ul4_wsp_kw / ul4_wsp_ws / ul4_wsp_err ) ) [ ul4_cp_end ]
+
+  # ---- root ----
+  ul4_hdr_bare = ul4_pp [ ul4_ws_a ] ul4_kw_ul4 [ ul4_ws_b ] ul4_cp_end
+  ul4_hdr_expr = ul4_pp [ ul4_ws_a ] ul4_kw_ul4 [ ul4_ws_b ] [ ul4_fn_a ] ul4_expr_region
+  ul4_def_head = ul4_pp [ ul4_ws_a ] ul4_kw_def [ ul4_ws_b ] [ ul4_fn_b ] ul4_expr_region
+  ul4_block_head = ul4_pp [ ul4_ws_a ] ul4_kw_block ul4_expr_region
+  ul4_end_head = ul4_pp [ ul4_ws_a ] ul4_kw_end ul4_end_region
+  ul4_ws_head = ul4_pp [ ul4_ws_a ] ul4_kw_ws ul4_wsp_region
+
+  ul4_root_text = ( 1*( !( "<" ) ANY ) ) as ul4_root_text
+  ul4_root_lt = ( "<" ) as ul4_root_lt
+
+  root_item = ul4_hdr_bare / ul4_hdr_expr / ul4_note_region / ul4_note_single / ul4_doc_region / ul4_doc_single / ul4_ignore_region / ul4_def_head / ul4_block_head / ul4_end_head / ul4_ws_head / ul4_root_text / ul4_root_lt
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "<?ul4 greeting(name)?>Hello<?= name ?>\n"
+    accept "<?for x in [1, 2]:?>|<?print x?>|<?end for?>\n"
+    accept "<?note note?>text<?end note?>\n"
+    accept ""
+  }
+}

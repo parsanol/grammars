@@ -1,0 +1,184 @@
+# Sass (indented syntax) stylesheet grammar for Semalume (port of Rouge::Lexers::Sass, Rouge 5.1.0).
+# Models the Rouge SassCommon + Sass state machine.
+grammar Sass version "1.0.0" edition 2 {
+  state block_indent: string
+  state block_state: string
+  # ---- character classes and glue helpers ----
+  ws_h = ( %x20 / %x09 )
+  ws_any = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_char = ( word_char / "-" )
+  id_pattern = ( 1*( id_char ) )
+  alnum_ci = ( %x30-39 / %x41-5A / %x61-7A )
+  digit = ( %x30-39 )
+  lower = ( %x61-7A )
+  operator_char = ( "~" / "^" / "*" / "!" / "&" / "%" / "<" / ">" / "|" / "+" / "=" / "@" / ":" / "," / "." / "/" / "?" / "-" )
+  selector_op_char = ( "~" / "^" / "*" / "!" / "&" / "[" / "]" / "(" / ")" / "<" / ">" / "|" / "+" / "=" / "@" / ":" / ";" / "," / "." / "/" / "?" / "-" )
+  bracket_char = ( "[" / "]" / "(" / ")" )
+  dq_escape = ( %x5C !( %x0A ) ANY )
+  dq_hash = ( "#" !( "{" ) )
+  dq_plain = ( !( %x0A / %x22 / "#" ) ANY )
+  dq_unit = ( dq_escape / dq_hash / dq_plain )
+  sq_escape = ( %x5C !( %x0A ) ANY )
+  sq_hash = ( "#" !( "{" ) )
+  sq_plain = ( !( %x0A / %x27 / "#" ) ANY )
+  sq_unit = ( sq_escape / sq_hash / sq_plain )
+  url_escape = ( %x5C !( %x0A ) ANY )
+  url_hash = ( "#" !( "{" ) )
+  url_plain = ( !( %x0A / ")" / "#" ) ANY )
+  url_unit = ( url_escape / url_hash / url_plain )
+  attr_colon_pat = ( *( ws_h ) ":" )
+  not_nl_char = ( !( %x0A ) ANY )
+  sass_attr_look_scan = ( ( 1*( !( "[" / %x0A / ":" ) ANY ) ":" ( !( %x61-7A ) ANY / &( %x0A / !( ANY ) ) ) ) / ( !( "[" / %x0A ) ANY sass_attr_look_scan ) )
+
+  # ---- CSS builtin / color / property tables (from Rouge::Lexers::CSS) ----
+  css_builtin_core = ( ( &( "a" ) ( "alternate-reverse" / "accumulate" / "alphabetic" / "alternate" / "auto-fill" / "absolute" / "additive" / "armenian" / "auto-fit" / "always" / "above" / "alpha" / "aural" / "avoid" / "auto" / "add" / "all" ) ) / ( &( "b" ) ( "bidi-override" / "break-spaces" / "border-box" / "backwards" / "baseline" / "balance" / "behind" / "bolder" / "bottom" / "below" / "blink" / "block" / "bold" / "both" ) ) / ( &( "c" ) ( "cjk-ideographic" / "closest-corner" / "column-reverse" / "center-right" / "closest-side" / "center-left" / "close-quote" / "color-dodge" / "content-box" / "capitalize" / "color-burn" / "continuous" / "condensed" / "crosshair" / "collapse" / "contain" / "content" / "cursive" / "center" / "circle" / "column" / "cyclic" / "color" / "cover" / "cross" / "crop" ) ) / ( &( "d" ) ( "decimal-leading-zero" / "difference" / "decimal" / "default" / "darken" / "dashed" / "digits" / "dotted" / "double" / "disc" ) ) / ( &( "e" ) ( "extra-condensed" / "extra-expanded" / "ease-in-out" / "exclusion" / "e-resize" / "ease-out" / "expanded" / "ease-in" / "exclude" / "extends" / "embed" / "ease" / "end" ) ) / ( &( "f" ) ( "farthest-corner" / "farthest-side" / "flex-start" / "far-right" / "far-left" / "flex-end" / "forwards" / "fantasy" / "faster" / "fixed" / "fast" / "fill" / "flat" / "flex" ) ) / ( &( "g" ) ( "georgian" / "groove" / "grid" ) ) / ( &( "h" ) ( "hiragana-iroha" / "hard-light" / "horizontal" / "hiragana" / "hebrew" / "hidden" / "higher" / "help" / "hide" / "high" / "hue" ) ) / ( &( "i" ) ( "inline-block" / "inline-table" / "inline-flex" / "inline-grid" / "inline-size" / "intersect" / "infinite" / "inherit" / "isolate" / "inline" / "inside" / "italic" / "inset" / "icon" ) ) / ( &( "j" ) ( "justify" ) ) / ( &( "k" ) ( "katakana-iroha" / "katakana" ) ) / ( &( "l" ) ( "line-through" / "lower-alpha" / "lower-greek" / "lower-roman" / "luminosity" / "landscape" / "left-side" / "leftwards" / "list-item" / "lowercase" / "luminance" / "lighten" / "lighter" / "larger" / "linear" / "large" / "level" / "lower" / "left" / "loud" / "low" / "ltr" ) ) / ( &( "m" ) ( "match-source" / "message-box" / "mandatory" / "monospace" / "multiply" / "medium" / "middle" / "mix" ) ) / ( &( "n" ) ( "no-close-quote" / "no-open-quote" / "ne-resize" / "no-repeat" / "nw-resize" / "n-resize" / "narrower" / "numeric" / "normal" / "nowrap" / "none" ) ) / ( &( "o" ) ( "open-quote" / "overline" / "oblique" / "outside" / "overlay" / "outset" / "once" ) ) / ( &( "p" ) ( "preserve-3d" / "proximity" / "portrait" / "pre-line" / "pre-wrap" / "pointer" / "paused" / "pre" / "px" ) ) / ( &( "r" ) ( "row-reverse" / "right-side" / "rightwards" / "relative" / "repeat-x" / "repeat-y" / "replace" / "reverse" / "running" / "ridge" / "right" / "row" / "rtl" ) ) / ( &( "s" ) ( "semi-condensed" / "semi-expanded" / "small-caption" / "space-between" / "space-around" / "space-evenly" / "sans-serif" / "saturation" / "scale-down" / "small-caps" / "soft-light" / "status-bar" / "se-resize" / "spell-out" / "sw-resize" / "s-resize" / "separate" / "subtract" / "symbolic" / "smaller" / "stretch" / "screen" / "scroll" / "silent" / "slower" / "smooth" / "square" / "static" / "sticky" / "serif" / "sides" / "solid" / "start" / "super" / "show" / "size" / "slow" / "soft" / "span" / "swap" / "sub" ) ) / ( &( "t" ) ( "table-column-group" / "table-footer-group" / "table-header-group" / "table-row-group" / "table-caption" / "table-column" / "text-bottom" / "transparent" / "table-cell" / "table-row" / "text-top" / "table" / "thick" / "text" / "thin" / "top" ) ) / ( &( "u" ) ( "ultra-condensed" / "ultra-expanded" / "upper-alpha" / "upper-latin" / "upper-roman" / "underline" / "uppercase" ) ) / ( &( "v" ) ( "vertical" / "visible" ) ) / ( &( "w" ) ( "wrap-reverse" / "w-resize" / "wider" / "wait" / "wrap" ) ) / ( &( "x" ) ( "xx-large" / "xx-small" / "x-large" / "x-small" / "x-fast" / "x-high" / "x-loud" / "x-soft" / "x-low" / "x" ) ) / ( &( "y" ) ( "yes" / "y" ) ) / ( &( "z" ) ( "z" ) ) )
+  css_color_core = ( ( &( "a" ) ( "antiquewhite" / "aquamarine" / "aliceblue" / "azure" / "aqua" ) ) / ( &( "b" ) ( "blanchedalmond" / "blueviolet" / "burlywood" / "bisque" / "beige" / "black" / "brown" / "blue" ) ) / ( &( "c" ) ( "cornflowerblue" / "chartreuse" / "cadetblue" / "chocolate" / "cornsilk" / "crimson" / "coral" / "cyan" ) ) / ( &( "d" ) ( "darkolivegreen" / "darkgoldenrod" / "darkslateblue" / "darkslategray" / "darkturquoise" / "darkseagreen" / "darkmagenta" / "deepskyblue" / "darkorange" / "darkorchid" / "darksalmon" / "darkviolet" / "dodgerblue" / "darkgreen" / "darkkhaki" / "darkblue" / "darkcyan" / "darkgray" / "deeppink" / "darkred" / "dimgray" ) ) / ( &( "f" ) ( "floralwhite" / "forestgreen" / "firebrick" / "fuchsia" ) ) / ( &( "g" ) ( "greenyellow" / "ghostwhite" / "gainsboro" / "goldenrod" / "green" / "gold" / "gray" ) ) / ( &( "h" ) ( "honeydew" / "hotpink" ) ) / ( &( "i" ) ( "indianred" / "indigo" / "ivory" ) ) / ( &( "k" ) ( "khaki" ) ) / ( &( "l" ) ( "lightgoldenrodyellow" / "lightslategray" / "lightsteelblue" / "lavenderblush" / "lightseagreen" / "lemonchiffon" / "lightskyblue" / "lightsalmon" / "lightyellow" / "lightcoral" / "lightgreen" / "lawngreen" / "lightblue" / "lightcyan" / "lightgrey" / "lightpink" / "limegreen" / "lavender" / "linen" / "lime" ) ) / ( &( "m" ) ( "mediumspringgreen" / "mediumaquamarine" / "mediumslateblue" / "mediumturquoise" / "mediumvioletred" / "mediumseagreen" / "mediumorchid" / "mediumpurple" / "midnightblue" / "mediumblue" / "mintcream" / "mistyrose" / "moccasin" / "magenta" / "maroon" ) ) / ( &( "n" ) ( "navajowhite" / "navy" ) ) / ( &( "o" ) ( "olivedrab" / "orangered" / "oldlace" / "orange" / "orchid" / "olive" ) ) / ( &( "p" ) ( "palegoldenrod" / "paleturquoise" / "palevioletred" / "papayawhip" / "powderblue" / "palegreen" / "peachpuff" / "purple" / "peru" / "pink" / "plum" ) ) / ( &( "r" ) ( "rebeccapurple" / "rosybrown" / "royalblue" / "red" ) ) / ( &( "s" ) ( "saddlebrown" / "springgreen" / "sandybrown" / "slateblue" / "slategray" / "steelblue" / "seagreen" / "seashell" / "skyblue" / "salmon" / "sienna" / "silver" / "snow" ) ) / ( &( "t" ) ( "turquoise" / "thistle" / "tomato" / "teal" / "tan" ) ) / ( &( "v" ) ( "violet" ) ) / ( &( "w" ) ( "whitesmoke" / "wheat" / "white" ) ) / ( &( "y" ) ( "yellowgreen" / "yellow" ) ) )
+  css_property_core = ( ( &( "a" ) ( "animation-iteration-count" / "animation-timing-function" / "animation-composition" / "animation-play-state" / "animation-direction" / "animation-fill-mode" / "alignment-baseline" / "animation-duration" / "additive-symbols" / "alignment-adjust" / "animation-delay" / "animation-name" / "align-content" / "anchor-point" / "aspect-ratio" / "align-items" / "align-self" / "appearance" / "animation" / "azimuth" / "all" ) ) / ( &( "b" ) ( "border-bottom-right-radius" / "border-bottom-left-radius" / "border-top-right-radius" / "border-top-left-radius" / "background-attachment" / "background-blend-mode" / "box-decoration-break" / "backface-visibility" / "background-position" / "border-bottom-color" / "border-bottom-style" / "border-bottom-width" / "border-image-outset" / "border-image-repeat" / "border-image-source" / "border-image-slice" / "border-image-width" / "border-right-color" / "border-right-style" / "border-right-width" / "background-origin" / "background-repeat" / "border-left-color" / "border-left-style" / "border-left-width" / "box-ordinal-group" / "background-color" / "background-image" / "border-top-color" / "border-top-style" / "border-top-width" / "background-clip" / "background-size" / "bookmark-target" / "border-collapse" / "baseline-shift" / "bookmark-label" / "bookmark-level" / "bookmark-state" / "border-spacing" / "box-flex-group" / "border-bottom" / "border-radius" / "box-direction" / "border-color" / "border-image" / "border-right" / "border-style" / "border-width" / "break-before" / "break-inside" / "border-left" / "break-after" / "background" / "border-top" / "box-orient" / "box-shadow" / "box-sizing" / "box-align" / "box-lines" / "box-flex" / "box-pack" / "binding" / "border" / "bottom" / "bleed" ) ) / ( &( "c" ) ( "column-rule-color" / "column-rule-style" / "column-rule-width" / "counter-increment" / "container-name" / "container-type" / "color-profile" / "counter-reset" / "caption-side" / "column-count" / "column-width" / "column-fill" / "column-rule" / "column-span" / "counter-set" / "column-gap" / "cue-before" / "clip-path" / "clip-rule" / "container" / "cue-after" / "columns" / "content" / "cursor" / "clear" / "color" / "clip" / "crop" / "cue" ) ) / ( &( "d" ) ( "drop-initial-before-adjust" / "drop-initial-after-adjust" / "drop-initial-before-align" / "drop-initial-after-align" / "drop-initial-value" / "dominant-baseline" / "drop-initial-size" / "direction" / "display" ) ) / ( &( "e" ) ( "empty-cells" / "elevation" ) ) / ( &( "f" ) ( "font-variant-alternates" / "font-variant-east-asian" / "font-language-override" / "font-variant-ligatures" / "font-feature-settings" / "font-variant-position" / "font-variant-numeric" / "font-variant-caps" / "font-size-adjust" / "flex-direction" / "font-synthesis" / "fit-position" / "float-offset" / "font-display" / "font-kerning" / "font-stretch" / "font-variant" / "flex-shrink" / "font-family" / "font-weight" / "flex-basis" / "font-style" / "flex-flow" / "flex-grow" / "flex-wrap" / "font-size" / "fallback" / "filter" / "float" / "flex" / "font" / "fit" ) ) / ( &( "g" ) ( "grid-template-columns" / "grid-template-areas" / "grid-template-rows" / "grid-auto-columns" / "grid-column-start" / "grid-column-end" / "grid-auto-flow" / "grid-auto-rows" / "grid-row-start" / "grid-template" / "grid-row-end" / "grid-column" / "grid-area" / "grid-row" / "gap" ) ) / ( &( "h" ) ( "hanging-punctuation" / "hyphenate-character" / "hyphenate-resource" / "hyphenate-before" / "hyphenate-after" / "hyphenate-lines" / "hyphens" / "height" ) ) / ( &( "i" ) ( "image-orientation" / "image-resolution" / "inline-box-align" / "image-rendering" / "initial-value" / "isolation" / "ime-mode" / "inherits" / "inset" / "icon" ) ) / ( &( "j" ) ( "justify-content" / "justify-items" / "justify-self" ) ) / ( &( "l" ) ( "line-stacking-strategy" / "line-stacking-shift" / "list-style-position" / "line-stacking-ruby" / "list-style-image" / "list-style-type" / "letter-spacing" / "line-stacking" / "line-height" / "line-break" / "list-style" / "left" ) ) / ( &( "m" ) ( "marquee-play-count" / "marquee-direction" / "mask-composite" / "mix-blend-mode" / "margin-bottom" / "marker-offset" / "marquee-speed" / "marquee-style" / "mask-position" / "margin-right" / "marquee-loop" / "margin-left" / "mark-before" / "mask-origin" / "mask-repeat" / "margin-top" / "mark-after" / "mask-image" / "max-height" / "min-height" / "mask-clip" / "mask-mode" / "mask-size" / "mask-type" / "max-width" / "min-width" / "move-to" / "margin" / "marks" / "mark" / "mask" ) ) / ( &( "n" ) ( "nav-index" / "nav-right" / "nav-down" / "nav-left" / "negative" / "nav-up" ) ) / ( &( "o" ) ( "object-position" / "offset-distance" / "offset-position" / "outline-offset" / "overflow-style" / "offset-anchor" / "offset-rotate" / "outline-color" / "outline-style" / "outline-width" / "overflow-wrap" / "offset-path" / "object-fit" / "overflow-x" / "overflow-y" / "overflow" / "opacity" / "orphans" / "outline" / "offset" / "order" ) ) / ( &( "p" ) ( "perspective-origin" / "presentation-level" / "page-break-before" / "page-break-inside" / "page-break-after" / "punctuation-trim" / "padding-bottom" / "pointer-events" / "padding-right" / "place-content" / "padding-left" / "pause-before" / "padding-top" / "page-policy" / "pause-after" / "perspective" / "pitch-range" / "place-items" / "play-during" / "place-self" / "phonemes" / "position" / "padding" / "prefix" / "pause" / "pitch" / "page" / "pad" ) ) / ( &( "q" ) ( "quotes" ) ) / ( &( "r" ) ( "rendering-intent" / "rotation-point" / "ruby-overhang" / "ruby-position" / "rest-before" / "rest-after" / "ruby-align" / "ruby-span" / "richness" / "rotation" / "row-gap" / "resize" / "rotate" / "range" / "right" / "rest" ) ) / ( &( "s" ) ( "scroll-padding-inline-start" / "scroll-margin-inline-start" / "scroll-padding-block-start" / "scroll-margin-block-start" / "scroll-padding-inline-end" / "scroll-margin-inline-end" / "scroll-padding-block-end" / "scroll-margin-block-end" / "scroll-padding-bottom" / "scroll-padding-inline" / "shape-image-threshold" / "scroll-margin-bottom" / "scroll-margin-inline" / "scroll-padding-block" / "scroll-padding-right" / "scroll-margin-block" / "scroll-margin-right" / "scroll-padding-left" / "scroll-margin-left" / "scroll-padding-top" / "scroll-margin-top" / "scroll-snap-align" / "speak-punctuation" / "scroll-snap-stop" / "scroll-snap-type" / "scroll-behavior" / "shape-rendering" / "scroll-padding" / "scroll-margin" / "shape-outside" / "speak-numeral" / "shape-margin" / "speak-header" / "speech-rate" / "string-set" / "speak-as" / "symbols" / "stress" / "suffix" / "syntax" / "system" / "scale" / "speak" / "size" / "src" ) ) / ( &( "t" ) ( "transition-timing-function" / "text-combine-horizontal" / "text-underline-position" / "text-emphasis-position" / "text-decoration-color" / "text-decoration-style" / "text-decoration-line" / "text-decoration-skip" / "text-emphasis-color" / "text-emphasis-style" / "text-space-collapse" / "transition-duration" / "transition-property" / "text-orientation" / "transform-origin" / "transition-delay" / "target-position" / "text-align-last" / "text-decoration" / "transform-style" / "text-rendering" / "text-transform" / "text-emphasis" / "text-overflow" / "table-layout" / "text-justify" / "text-outline" / "target-name" / "text-height" / "text-indent" / "text-shadow" / "target-new" / "text-align" / "transition" / "text-wrap" / "transform" / "translate" / "tab-size" / "target" / "top" ) ) / ( &( "u" ) ( "unicode-bidi" ) ) / ( &( "v" ) ( "voice-pitch-range" / "vertical-align" / "voice-duration" / "voice-balance" / "voice-family" / "voice-stress" / "voice-volume" / "voice-pitch" / "voice-range" / "visibility" / "voice-rate" / "volume" ) ) / ( &( "w" ) ( "word-spacing" / "writing-mode" / "white-space" / "word-break" / "word-wrap" / "widows" / "width" ) ) / ( &( "z" ) ( "z-index" ) ) )
+
+  glue ws_h ws_any word_char id_char id_pattern alnum_ci digit lower operator_char selector_op_char bracket_char dq_escape dq_hash dq_plain dq_unit sq_escape sq_hash sq_plain sq_unit url_escape url_hash url_plain url_unit attr_colon_pat css_builtin_core css_color_core css_property_core not_nl_char sass_attr_look_scan
+  # ---- leaf tokens ----
+  text_ws_any_token = ( 1*( ws_any ) ) as text_ws_any_token
+  text_ws_token = ( 1*( ws_h ) ) as text_ws_token
+  text_nl_token = ( %x0A ) as text_nl_token
+  attr_colon_ws_token = ( 1*( ws_h ) ) as attr_colon_ws_token
+  variable_assign_ws_token = ( 1*( ws_h ) ) as variable_assign_ws_token
+  comment_line_token = ( "//" *( !( %x0A ) ANY ) ) as comment_line_token
+  comment_block_token = ( "/*" *( !( "*/" ) ANY ) "*/" ) as comment_block_token
+  error_nl_token = ( %x0A ) as error_nl_token
+  value_error_token = ( not_nl_char ) as value_error_token
+  selector_error_token = ( not_nl_char ) as selector_error_token
+  string_double_open_token = ( %x22 ) as string_double_open_token
+  string_double_close_token = ( %x22 ) as string_double_close_token
+  string_double_content_token = ( 1*( dq_unit ) ) as string_double_content_token
+  string_single_open_token = ( %x27 ) as string_single_open_token
+  string_single_close_token = ( %x27 ) as string_single_close_token
+  string_single_content_token = ( 1*( sq_unit ) ) as string_single_content_token
+  string_url_open_token = ( "url(" ) as string_url_open_token
+  string_url_close_token = ( ")" ) as string_url_close_token
+  string_url_content_token = ( 1*( url_unit ) ) as string_url_content_token
+  string_interp_open_token = ( "#{" ) as string_interp_open_token
+  string_interp_close_token = ( "}" ) as string_interp_close_token
+  variable_token = ( "$" id_pattern ) as variable_token
+  value_decorator_token = ( "%" id_pattern ) as value_decorator_token
+  function_call_token = ( id_pattern &( *( ws_any ) "(" ) ) as function_call_token
+  builtin_pseudo_token = ( ( "true" / "false" ) !( word_char ) ) as builtin_pseudo_token
+  operator_word_token = ( ( "and" / "or" / "not" ) !( word_char ) ) as operator_word_token
+  for_word_token = ( ( "from" / "to" / "through" ) ) as for_word_token
+  hex_color_token = ( ( "#" alnum_ci [ alnum_ci [ alnum_ci [ alnum_ci [ alnum_ci [ alnum_ci ] ] ] ] ] ) ) as hex_color_token
+  number_token = ( [ "-" ] 1*( digit ) [ ( "%" / 1*( lower ) ) ] ) as number_token
+  number_integer_token = ( [ "-" ] *( digit ) "." 1*( digit ) [ ( "%" / 1*( lower ) ) ] ) as number_integer_token
+  operator_token = ( 1*( operator_char ) ) as operator_token
+  punctuation_token = ( 1*( bracket_char ) ) as punctuation_token
+  selector_operator_token = ( 1*( selector_op_char ) ) as selector_operator_token
+  value_builtin_token = ( css_builtin_core !( id_char ) ) as value_builtin_token
+  value_constant_token = ( css_color_core !( id_char ) ) as value_constant_token
+  value_name_token = ( id_pattern ) as value_name_token
+  attr_property_token = ( css_property_core !( id_char ) ) as attr_property_token
+  attr_other_token = ( id_pattern ) as attr_other_token
+  attr_id_token = attr_property_token / attr_other_token
+  pseudo_sigil_token = ( ":" ) as pseudo_sigil_token
+  pseudo_name_token = ( id_pattern ) as pseudo_name_token
+  namespace_sigil_token = ( "#" ) as namespace_sigil_token
+  namespace_name_token = ( id_pattern ) as namespace_name_token
+  class_sigil_token = ( "." ) as class_sigil_token
+  class_name_token = ( id_pattern ) as class_name_token
+  placeholder_sigil_token = ( "%" ) as placeholder_sigil_token
+  placeholder_name_token = ( id_pattern ) as placeholder_name_token
+  tag_token = ( id_pattern ) as tag_token
+  ampersand_keyword_token = ( "&" ) as ampersand_keyword_token
+  colon_punct_token = ( ":" ) as colon_punct_token
+  decorator_token = ( id_pattern ) as decorator_token
+  function_name_token = ( id_pattern ) as function_name_token
+
+  # ---- keywords and declaration forms ----
+  import_keyword_token = ( "@import" !( word_char ) ) as import_keyword_token
+  for_keyword_token = ( "@for" !( word_char ) ) as for_keyword_token
+  value_keyword_token = ( "@" ( "debug" / "warn" / "if" / "each" / "while" / "else" / "return" / "media" ) ) as value_keyword_token
+  mixin_keyword_token = ( "@mixin" ) as mixin_keyword_token
+  function_keyword_token = ( "@function" ) as function_keyword_token
+  extend_keyword_token = ( "@extend" !( word_char ) ) as extend_keyword_token
+  include_keyword_token = ( "@include" ) as include_keyword_token
+  at_keyword_token = ( "@" id_pattern ) as at_keyword_token
+  assign_function_token = ( "=" id_pattern ) as assign_function_token
+  assign_decorator_token = ( "+" id_pattern ) as assign_decorator_token
+  colon_attribute_token = ( ":" ) as colon_attribute_token
+  sass_block_comment_line_token = ( "/*" *( !( %x0A ) ANY ) %x0A ) as sass_block_comment_line_token
+
+  # ---- string / interpolation constructs ----
+  string_double_construct = string_double_open_token *( string_interp_construct / string_double_content_token / error_nl_token ) [ string_double_close_token ]
+  string_single_construct = string_single_open_token *( string_interp_construct / string_single_content_token / error_nl_token ) [ string_single_close_token ]
+  string_url_construct = string_url_open_token *( string_interp_construct / string_url_content_token / error_nl_token ) [ string_url_close_token ]
+  string_interp_construct = string_interp_open_token *( !( "}" ) value_item ) [ string_interp_close_token ]
+
+  # ---- selector pieces ----
+  pseudo_construct = pseudo_sigil_token *( pseudo_name_token / string_interp_construct )
+  class_construct = class_sigil_token *( class_name_token / string_interp_construct )
+  namespace_construct = namespace_sigil_token *( namespace_name_token / string_interp_construct )
+  placeholder_construct = placeholder_sigil_token *( placeholder_name_token / string_interp_construct )
+
+  # ---- value state ----
+  value_item = ( text_ws_token / variable_token / string_url_construct / function_call_token / value_decorator_token / builtin_pseudo_token / operator_word_token / hex_color_token / number_token / number_integer_token / string_double_construct / string_single_construct / string_interp_construct / operator_token / punctuation_token / value_builtin_token / value_constant_token / value_name_token / value_error_token )
+  value_region = *( value_item ) [ text_nl_token ]
+  for_region = *( for_word_token / value_item ) [ text_nl_token ]
+
+  # ---- selector state ----
+  selector_item = ( string_double_construct / string_single_construct / string_interp_construct / text_ws_token / pseudo_construct / class_construct / namespace_construct / placeholder_construct / tag_token / ampersand_keyword_token / selector_operator_token / selector_error_token )
+  selector_region = *( selector_item ) [ text_nl_token ]
+  selector_construct = &( ANY ) selector_region
+
+  # ---- attribute state ----
+  attr_error_token = ( !( attr_colon_pat ) ANY ) as attr_error_token
+  attr_step = string_interp_construct / attr_id_token / attr_error_token
+  attr_colon_seq = [ attr_colon_ws_token ] colon_punct_token
+  attribute_construct = ( attr_step *( attr_step ) [ ( attr_colon_seq value_region ) ] ) / ( attr_colon_seq value_region )
+  attr_look_construct = &( sass_attr_look_scan ) attribute_construct
+  old_style_construct = *( string_interp_construct / attr_id_token ) value_region
+
+  # ---- content_common declarations ----
+  sass_import_construct = import_keyword_token *( sass_import_item ) [ text_nl_token ]
+  sass_import_item = text_ws_token / sass_import_string_token / sass_import_error_token
+  sass_import_string_token = ( 1*( !( ws_any ) ANY ) ) as sass_import_string_token
+  sass_import_error_token = ( !( %x0A ) ANY ) as sass_import_error_token
+  for_construct = for_keyword_token for_region
+  value_keyword_construct = value_keyword_token value_region
+  mixin_construct = mixin_keyword_token text_ws_any_token function_name_token value_region
+  function_construct = function_keyword_token text_ws_any_token function_name_token value_region
+  extend_construct = extend_keyword_token selector_region
+  include_construct = include_keyword_token text_ws_any_token decorator_token value_region
+  at_id_construct = at_keyword_token selector_region
+  ampersand_construct = ampersand_keyword_token selector_region
+  variable_assign_construct = variable_token [ variable_assign_ws_token ] colon_punct_token value_region
+  func_assign_construct = assign_function_token value_region
+  decorator_assign_construct = assign_decorator_token value_region
+  colon_attr_construct = colon_attribute_token old_style_construct
+  comment_line_construct = comment_line_token set block_state = "single"
+  comment_block_construct = sass_block_comment_line_token set block_state = "multi"
+  content_terminal = ( comment_line_construct / comment_block_construct / for_construct / value_keyword_construct / mixin_construct / function_construct / extend_construct / include_construct / at_id_construct / ampersand_construct / variable_assign_construct / func_assign_construct / decorator_assign_construct / colon_attr_construct / attr_look_construct / selector_construct )
+  content_region = *( sass_import_construct ) [ content_terminal ]
+
+  # ---- indentation-sensitive root state ----
+  init = set block_state = "none" set block_indent = ""
+  blank_line = ( *( ws_h ) %x0A ) as blank_line
+  block_dispatch = switch block_state { "single" -> single_arm "multi" -> multi_arm _ -> normal_line }
+  cont_guard = &( state block_indent ws_h )
+  single_arm = ( ( cont_guard single_cont ) / normal_line ) as single_arm
+  multi_arm = ( ( cont_guard multi_cont ) / normal_line ) as multi_arm
+  single_cont = ( 1*( ws_h ) ) as single_cont [ single_rest ]
+  single_rest = ( 1*( !( %x0A ) ANY ) ) as single_rest
+  multi_cont = ( 1*( ws_h ) ) as multi_cont multi_rest
+  multi_rest = ( ( *( !( %x0A ) ANY ) %x0A ) as multi_rest_comment_token ) / ( *( ( !( %x0A ) ANY ) as multi_rest_error_token ) )
+  normal_line = ( &( ANY ) set block_state = "none" set block_indent = ( [ ( 1*( ws_h ) ) as sass_normal_indent_token ] ) content_region ) as normal_line
+  sass_line = blank_line / block_dispatch
+  keep_alive = ( %x01 single_arm ) / ( %x02 multi_arm ) / ( %x03 normal_line )
+  document = init *( sass_line / keep_alive )
+
+  entry main: document
+  test main {
+    accept "a\n  color: red\n  $x: 1px\n"
+    accept "// c\n  more\n@mixin foo($a)\n  width: $a\n"
+    accept "@import foo\n/* b\n  c\nd\n"
+    accept "a:hover\n  b: \"x\"\n"
+    accept ""
+  }
+}

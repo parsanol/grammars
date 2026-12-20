@@ -1,0 +1,104 @@
+# Zig programming language grammar for Semalume.
+# Port of Rouge::Lexers::Zig (Rouge 5.0 / 5.1.0).
+grammar Zig version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_start = ( %x41-5A / %x5F / %x61-7A / %x17F / %x212A )
+  id_raw = ( id_start *( ascii_word ) )
+  name_raw = ( [ "@" ] id_raw )
+  word_l = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C / %x200D / %x5F / %x00B2-00B3 / %x00B9 / %x00BC-00BE / %x24B6-24E9 / %x1F130-1F149 / %x1F150-1F169 / %x1F170-1F189 )
+
+  keyword_lit = ( "comptime_float" / "usingnamespace" / "c_longdouble" / "c_ulonglong" / "linksection" / "threadlocal" / "unreachable" / "c_longlong" / "allowzero" / "nosuspend" / "undefined" / "anyerror" / "anyframe" / "c_ushort" / "callconv" / "comptime" / "continue" / "errdefer" / "noinline" / "noreturn" / "volatile" / "c_short" / "c_ulong" / "noalias" / "suspend" / "c_long" / "c_uint" / "c_void" / "export" / "extern" / "inline" / "orelse" / "packed" / "resume" / "return" / "struct" / "switch" / "align" / "async" / "await" / "break" / "c_int" / "catch" / "const" / "defer" / "error" / "union" / "usize" / "while" / "bool" / "else" / "enum" / "test" / "type" / "void" / "and" / "asm" / "for" / "pub" / "try" / "var" / "fn" / "if" / "or" )
+  builtin_lit = ( "@setEvalBranchQuota" / "@errorReturnTrace" / "@setGlobalLinkage" / "@setGlobalSection" / "@setRuntimeSafety" / "@addWithOverflow" / "@canImplicitCast" / "@mulWithOverflow" / "@shlWithOverflow" / "@subWithOverflow" / "@fieldParentPtr" / "@cmpxchgStrong" / "@returnAddress" / "@setAlignStack" / "@byteOffsetOf" / "@bytesToSlice" / "@compileError" / "@frameAddress" / "@newStackCall" / "@setFloatMode" / "@sliceToBytes" / "@atomicStore" / "@bitOffsetOf" / "@cmpxchgWeak" / "comptime_int" / "@OpaqueType" / "@atomicLoad" / "@bitReverse" / "@breakpoint" / "@compileLog" / "@errSetCast" / "@errorToInt" / "@floatToInt" / "@intToError" / "@intToFloat" / "@alignCast" / "@asyncCall" / "@atomicRmw" / "@bitSizeOf" / "@boolToInt" / "@embedFile" / "@enumToInt" / "@errorName" / "@floatCast" / "@frameSize" / "@intToEnum" / "@unionInit" / "@byteSwap" / "@cInclude" / "@divExact" / "@divFloor" / "@divTrunc" / "@hasField" / "@intToPtr" / "@popCount" / "@ptrToInt" / "@shlExact" / "@shrExact" / "@truncate" / "@typeInfo" / "@typeName" / "@TagType" / "@alignOf" / "@bitCast" / "@cDefine" / "@cImport" / "@hasDecl" / "@intCast" / "@ptrCast" / "@setCold" / "@shuffle" / "@tagName" / "@TypeOf" / "@Vector" / "@cUndef" / "@export" / "@import" / "@memcpy" / "@memset" / "@sizeOf" / "@Frame" / "@fence" / "@field" / "@floor" / "@frame" / "@log10" / "@panic" / "@round" / "@splat" / "@trunc" / "@This" / "@Type" / "@call" / "@ceil" / "@exp2" / "@fabs" / "@log2" / "@sqrt" / "@clz" / "@cos" / "@ctz" / "@exp" / "@log" / "@mod" / "@rem" / "@sin" / "@as" )
+
+  newline = ( %x0A ) as newline
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  comment_special = ( "#" ws_char *( !( %x0A ) ANY ) ) as comment_special
+  bol_region = *( spacing / comment_line / comment_special )
+  bol_newline = newline bol_region
+
+  keyword_token = ( keyword_lit !( ascii_word ) ) as keyword_name
+  builtin_token = ( builtin_lit !( ascii_word ) ) as builtin_name
+  function_name = ( name_raw ) as function_name
+  property_name = ( name_raw ) as property_name
+  ident_name = ( name_raw ) as ident_name
+
+  id_dot = ( "." ) as id_dot
+  id_paren = ( "(" ) as id_paren
+  id_dot_keyword = id_dot [ spacing ] keyword_token [ spacing ] [ id_paren ]
+  id_dot_builtin = id_dot [ spacing ] builtin_token [ spacing ] [ id_paren ]
+  id_dot_function = id_dot [ spacing ] function_name [ spacing ] id_paren
+  id_dot_property = id_dot [ spacing ] property_name [ spacing ]
+  id_nodot_keyword = keyword_token [ spacing ] [ id_paren ]
+  id_nodot_builtin = builtin_token [ spacing ] [ id_paren ]
+  id_nodot_ident = ident_name [ spacing ] [ id_paren ]
+  id_rule = id_dot_keyword / id_dot_builtin / id_dot_function / id_dot_property / id_nodot_keyword / id_nodot_builtin / id_nodot_ident
+
+  escape_single = ( %x6E / %x72 / %x74 / %x27 / %x22 / %x5C / %x30 )
+  escape_hex2 = ( "x" hex_digit hex_digit )
+  escape_hex4 = ( "u" hex_digit hex_digit hex_digit hex_digit )
+  escape_hex8 = ( "U" hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit )
+  escape_seq = ( %x5C ( escape_single / escape_hex2 / escape_hex4 / escape_hex8 ) )
+
+  char_lit = ( %x27 ( escape_seq / ( !( %x5C ) ANY ) ) %x27 ) as char_lit
+
+  string_open = ( %x22 ) as string_open
+  string_close = ( %x22 ) as string_close
+  string_escape = ( escape_seq ) as string_escape
+  string_text = ( 1*( !( %x22 / %x5C ) ANY ) ) as string_text
+  string_bad_backslash = ( %x5C ) as string_bad_backslash
+  string_inner = *( string_escape / string_bad_backslash / string_text )
+  string_double = string_open string_inner [ string_close ]
+
+  raw_0 = ( "r" %x22 *( !( %x22 ) ANY ) %x22 )
+  raw_1 = ( "r" "#" %x22 *( !( %x22 "#" ) ANY ) %x22 "#" )
+  raw_2 = ( "r" "##" %x22 *( !( %x22 "##" ) ANY ) %x22 "##" )
+  raw_3 = ( "r" "###" %x22 *( !( %x22 "###" ) ANY ) %x22 "###" )
+  raw_4 = ( "r" "####" %x22 *( !( %x22 "####" ) ANY ) %x22 "####" )
+  raw_5 = ( "r" "#####" %x22 *( !( %x22 "#####" ) ANY ) %x22 "#####" )
+  raw_6 = ( "r" "######" %x22 *( !( %x22 "######" ) ANY ) %x22 "######" )
+  raw_7 = ( "r" "#######" %x22 *( !( %x22 "#######" ) ANY ) %x22 "#######" )
+  raw_8 = ( "r" "########" %x22 *( !( %x22 "########" ) ANY ) %x22 "########" )
+  raw_9 = ( "r" "#########" %x22 *( !( %x22 "#########" ) ANY ) %x22 "#########" )
+  raw_10 = ( "r" "##########" %x22 *( !( %x22 "##########" ) ANY ) %x22 "##########" )
+  raw_11 = ( "r" "###########" %x22 *( !( %x22 "###########" ) ANY ) %x22 "###########" )
+  raw_12 = ( "r" "############" %x22 *( !( %x22 "############" ) ANY ) %x22 "############" )
+  raw_13 = ( "r" "#############" %x22 *( !( %x22 "#############" ) ANY ) %x22 "#############" )
+  raw_14 = ( "r" "##############" %x22 *( !( %x22 "##############" ) ANY ) %x22 "##############" )
+  raw_15 = ( "r" "###############" %x22 *( !( %x22 "###############" ) ANY ) %x22 "###############" )
+  raw_16 = ( "r" "################" %x22 *( !( %x22 "################" ) ANY ) %x22 "################" )
+  raw_string = ( raw_0 / raw_1 / raw_2 / raw_3 / raw_4 / raw_5 / raw_6 / raw_7 / raw_8 / raw_9 / raw_10 / raw_11 / raw_12 / raw_13 / raw_14 / raw_15 / raw_16 ) as raw_string
+
+  num_char = ( digit / %x5F )
+  float_dot = ( "." 1*( num_char ) )
+  float_exp = ( "e" [ ( "+" / "-" ) ] 1*( num_char ) )
+  float_num = ( 1*( digit ) ( float_dot [ float_exp ] / [ float_dot ] float_exp ) ) as float_num
+  integer_num = ( ( "0" "b" 1*( %x30-31 / %x5F ) ) / ( "0" "x" 1*( hex_digit / %x5F ) ) / ( 1*( num_char ) ) ) as integer_num
+
+  constant_word = ( !< WORD ( "true" / "false" / "null" ) !( word_l ) ) as constant_word
+  type_core = ( ( ( "i" / "u" ) 1*( digit ) ) / ( "f" ( "16" / "32" / "64" / "128" ) ) / ( "isize" / "usize" ) )
+  keyword_type = ( !< WORD type_core !( word_l ) ) as keyword_type
+
+  variable_name = ( %x27 id_raw ) as variable_name
+
+  punctuation = ( "(" / ")" / "[" / "]" / "{" / "}" / "|" / "," / ":" / ";" ) as punctuation
+  operator = ( ( %x2A / %x2F / %x21 / %x40 / %x7E / %x26 / %x2B / %x25 / %x5E / %x3C / %x3E / %x3D / %x3F / %x2D ) / ( "." [ "." [ "." ] ] ) ) as operator
+
+  error_char_word = ( word_l ) as error_char_word
+  error_char_other = ( !( word_l ) ANY ) as error_char_other
+
+  error_chain = error_char_word [ root_token_no_lead ]
+  root_token_no_lead = bol_newline / spacing / comment_line / char_lit / string_double / raw_string / float_num / integer_num / variable_name / id_rule / punctuation / operator / error_chain / error_char_other
+  root_token = keyword_type / constant_word / root_token_no_lead
+  document = *( root_token )
+
+  entry main: document
+  test main {
+    accept "const std = @import(\"std\");\n\npub fn main() void {\n  const x: i32 = 42;\n  var s = \"hi\\n\";\n  // comment\n}\n"
+    accept "\n# special comment\nvar y: u8 = 0x1F;\n"
+    accept ""
+  }
+}

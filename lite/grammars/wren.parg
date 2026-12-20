@@ -1,0 +1,85 @@
+# Wren grammar for Semalume.
+# Port of Pygments 2.20.0 WrenLexer (pygments/lexers/wren.py).
+# Flags MULTILINE | DOTALL are modeled explicitly: line/attribute comments
+# stop before LF, .*? runs may span lines, and interpolation parentheses use a
+# recursive root region.
+
+grammar Wren version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  ident_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+
+  wren_op_char = ( "!" / "%" / "&" / "*" / "+" / "-" / "." / "/" / ":" / "<" / "=" / ">" / "?" / %x5C / "^" / "|" / "~" )
+
+  # ---- whitespace and punctuation ----
+  wren_ws_tok = ( 1*( ws ) ) as wren_text_ws
+  wren_punct_tok = ( "," / %x5C / "[" / "]" / "{" / "}" ) as wren_punctuation
+  wren_paren_open_tok = ( "(" ) as wren_paren_open
+  wren_paren_close_tok = ( ")" ) as wren_paren_close
+
+  # ---- keywords (prefix (?<!\.), suffix \b) ----
+  wren_kw_alt = ( "foreign" / "for" / "class" / "construct" / "continue" / "as" / "break" / "else" / "if" / "import" / "return" / "static" / "super" / "this" / "var" / "while" )
+  wren_keyword_tok = ( !< "." wren_kw_alt !( word ) ) as wren_keyword
+  wren_const_alt = ( "false" / "null" / "true" )
+  wren_const_tok = ( !< "." wren_const_alt !( word ) ) as wren_keyword_constant
+  wren_opword_alt = ( "in" / "is" )
+  wren_opword_tok = ( !< "." wren_opword_alt !( word ) ) as wren_operator_word
+
+  # ---- nested block comments ----
+  wren_comment_close = ( "*/" )
+  wren_comment_char = ( !( "/*" / "*/" ) ANY )
+  wren_comment_loop = *( ( "/*" wren_comment_loop ) / wren_comment_char ) [ wren_comment_close ]
+  wren_comment_block_tok = ( "/*" wren_comment_loop ) as wren_comment_block
+
+  # ---- // line comments ----
+  wren_comment_line_tok = ( "//" *( !( %x0A ) ANY ) ) as wren_comment_line
+
+  # ---- # attribute / shebang comments: #.*?(\(.*?\))?$ ----
+  wren_eol = ( &( %x0A ) / !( ANY ) )
+  wren_spec_group = ( "(" *( !( ")" wren_eol ) ANY ) ")" wren_eol )
+  wren_comment_special_tok = ( "#" *( !( %x0A ) !( wren_spec_group ) ANY ) [ wren_spec_group ] ) as wren_comment_special
+
+  # ---- operators, names, numbers ----
+  wren_operator_tok = ( 1*( wren_op_char ) ) as wren_operator
+  wren_name_lower_tok = ( %x61-7A *( ident_char ) ) as wren_name
+  wren_name_upper_tok = ( %x41-5A *( ident_char ) ) as wren_name_class
+  wren_name_var_class_tok = ( "__" *( ident_char ) ) as wren_name_var_class
+  wren_name_var_instance_tok = ( "_" *( ident_char ) ) as wren_name_var_instance
+  wren_hex_tok = ( "0x" 1*( hexd ) ) as wren_number_hex
+  wren_number_tok = ( 1*( digit ) [ "." 1*( digit ) ] [ ( "e" / "E" ) [ ( "-" / "+" ) ] 1*( digit ) ] ) as wren_number_float
+
+  # ---- strings ----
+  wren_raw_string_tok = ( %x22 %x22 %x22 *( !( %x22 %x22 %x22 ) ANY ) %x22 %x22 %x22 ) as wren_raw_string
+  wren_string_open_tok = ( %x22 ) as wren_string_open
+  wren_string_close_tok = ( %x22 ) as wren_string_close
+  wren_string_text_tok = ( 1*( !( %x5C / %x22 / "%" ) ANY ) ) as wren_string_text
+  wren_esc_simple = ( %x5C ( %x5C / "%" / %x22 / "0" / "a" / "b" / "e" / "f" / "n" / "r" / "t" / "v" ) )
+  wren_esc_hex = ( %x5C "x" hexd hexd )
+  wren_esc_u4 = ( %x5C "u" hexd hexd hexd hexd )
+  wren_esc_u8 = ( %x5C "U" 8( hexd ) )
+  wren_string_escape_tok = ( wren_esc_simple / wren_esc_hex / wren_esc_u4 / wren_esc_u8 ) as wren_string_escape
+  wren_string_interp_open_tok = ( "%(" ) as wren_string_interp_open
+  wren_string_interp_close_tok = ( ")" ) as wren_string_interp_close
+  wren_string_error_tok = ( !( %x22 ) ANY ) as wren_string_error
+
+  # ---- recursive root regions (nested parens, interpolation) ----
+  wren_root_token = ( wren_ws_tok / wren_punct_tok / wren_keyword_tok / wren_const_tok / wren_opword_tok / wren_comment_block_tok / wren_comment_line_tok / wren_comment_special_tok / wren_operator_tok / wren_name_lower_tok / wren_name_upper_tok / wren_name_var_class_tok / wren_name_var_instance_tok / wren_hex_tok / wren_number_tok / wren_raw_string_tok / wren_string_region )
+  wren_error_tok = ( ANY ) as wren_error
+  wren_paren_body = *( !( ")" ) ( wren_root_token / wren_paren_nested / wren_error_tok ) )
+  wren_paren_nested = wren_paren_open_tok wren_paren_body [ wren_paren_close_tok ]
+  wren_interp_region = wren_string_interp_open_tok wren_paren_body [ wren_string_interp_close_tok ]
+  wren_string_region = wren_string_open_tok *( wren_string_escape_tok / wren_interp_region / wren_string_text_tok / wren_string_error_tok ) [ wren_string_close_tok ]
+
+  document = *( wren_root_token / wren_paren_nested / wren_paren_close_tok / wren_error_tok )
+
+  entry main: document
+  test main {
+    accept "var x = 1.5e3 + 0x1F\n"
+    accept "class Foo {\n  construct new(a) { _a = a }\n}\n"
+    accept "/* nested /* comment */ end */\n#!attribute\n"
+    accept "\"hi %(name) \\n\"\n"
+    accept ""
+  }
+}

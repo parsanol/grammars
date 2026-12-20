@@ -1,0 +1,81 @@
+# Carbon grammar for Semalume.
+# Port of Pygments 2.20.0 CarbonLexer (pygments/lexers/carbon.py).
+# Pygments compiles this lexer with re.MULTILINE | re.DOTALL; DOTALL is
+# reflected in the line-continuation, comment and string rules below.
+
+grammar Carbon version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  # \n -> Whitespace; \s+ -> Whitespace; \\\n -> Text
+  ca_nl = ( %x0A ) as ca_nl
+  ca_ws = ( 1*( ws ) ) as ca_ws
+  ca_line_cont = ( "\\" %x0A ) as ca_line_cont
+
+  # //(.*?)\n -> Comment.Single (DOTALL lazy: shortest up to the next newline)
+  ca_comment_line = ( "//" *( !( %x0A ) ANY ) %x0A ) as ca_comment_line
+
+  # /(\\\n)?[*].*?[*](\\\n)?/ -> Comment.Multiline (DOTALL lazy)
+  ca_block_term = ( "*" ( "/" / ( "\\" %x0A "/" ) ) )
+  ca_block_body = *( !( ca_block_term ) ANY )
+  ca_comment_block = ( "/" [ "\\" %x0A ] "*" ca_block_body ca_block_term ) as ca_comment_block
+
+  # (package|import|api|namespace|library)\b -> Keyword.Namespace
+  ca_namespace_alt = ( ( "package" !( word ) ) / ( "import" !( word ) ) / ( "api" !( word ) ) / ( "namespace" !( word ) ) / ( "library" !( word ) ) )
+  ca_namespace = ( ca_namespace_alt ) as ca_namespace
+
+  # (abstract|alias|fn|class|interface|let|var|virtual|external|base|addr|extends|choice|constraint|impl)\b -> Keyword.Declaration
+  ca_declaration_alt = ( ( "abstract" !( word ) ) / ( "alias" !( word ) ) / ( "fn" !( word ) ) / ( "class" !( word ) ) / ( "interface" !( word ) ) / ( "let" !( word ) ) / ( "var" !( word ) ) / ( "virtual" !( word ) ) / ( "external" !( word ) ) / ( "base" !( word ) ) / ( "addr" !( word ) ) / ( "extends" !( word ) ) / ( "choice" !( word ) ) / ( "constraint" !( word ) ) / ( "impl" !( word ) ) )
+  ca_declaration = ( ca_declaration_alt ) as ca_declaration
+
+  # words((as, or, not, and, ...), suffix=r'\b') -> Keyword
+  ca_keyword_alt = ( ( "as" !( word ) ) / ( "or" !( word ) ) / ( "not" !( word ) ) / ( "and" !( word ) ) / ( "break" !( word ) ) / ( "continue" !( word ) ) / ( "case" !( word ) ) / ( "default" !( word ) ) / ( "if" !( word ) ) / ( "else" !( word ) ) / ( "destructor" !( word ) ) / ( "for" !( word ) ) / ( "forall" !( word ) ) / ( "while" !( word ) ) / ( "where" !( word ) ) / ( "then" !( word ) ) / ( "in" !( word ) ) / ( "is" !( word ) ) / ( "return" !( word ) ) / ( "returned" !( word ) ) / ( "friend" !( word ) ) / ( "partial" !( word ) ) / ( "private" !( word ) ) / ( "protected" !( word ) ) / ( "observe" !( word ) ) / ( "Self" !( word ) ) / ( "override" !( word ) ) / ( "final" !( word ) ) / ( "match" !( word ) ) / ( "type" !( word ) ) / ( "like" !( word ) ) )
+  ca_keyword = ( ca_keyword_alt ) as ca_keyword
+
+  # (self)\b -> Keyword.Pseudo; (true|false)\b -> Keyword.Constant
+  ca_pseudo = ( "self" !( word ) ) as ca_pseudo
+  ca_constant = ( ( "true" !( word ) ) / ( "false" !( word ) ) ) as ca_constant
+
+  # (auto|bool|string|i8|...|f64)\b -> Keyword.Type
+  ca_type_alt = ( ( "auto" !( word ) ) / ( "bool" !( word ) ) / ( "string" !( word ) ) / ( "i8" !( word ) ) / ( "i16" !( word ) ) / ( "i32" !( word ) ) / ( "i64" !( word ) ) / ( "u8" !( word ) ) / ( "u16" !( word ) ) / ( "u32" !( word ) ) / ( "u64" !( word ) ) / ( "f8" !( word ) ) / ( "f16" !( word ) ) / ( "f32" !( word ) ) / ( "f64" !( word ) ) )
+  ca_type = ( ca_type_alt ) as ca_type
+
+  # numeric literals
+  ca_float = ( *( %x30-39 ) "." 1*( %x30-39 ) ) as ca_float
+  ca_binary = ( "0b" 1*( %x30-31 ) ) as ca_binary
+  ca_octal = ( "0o" 1*( %x30-37 ) ) as ca_octal
+  ca_hex = ( "0x" 1*( %x30-39 / %x41-46 / %x61-66 ) ) as ca_hex
+  ca_integer = ( 1*( %x30-39 ) ) as ca_integer
+
+  # "(\\.|[^"\\])*" -> String (DOTALL)
+  ca_string_esc = ( "\\" ANY )
+  ca_string_char = ( !( %x22 / "\\" ) ANY )
+  ca_string = ( %x22 *( ca_string_esc / ca_string_char ) %x22 ) as ca_string
+
+  # '(\\.|[^'\\])' -> String.Char (DOTALL, exactly one character unit)
+  ca_char = ( %x27 ( ( "\\" ANY ) / !( %x27 / "\\" ) ANY ) %x27 ) as ca_char
+
+  # operator run (ordered as in Pygments)
+  ca_operator = ( "<<=" / ">>=" / "<<" / ">>" / "<=" / ">=" / "+=" / "-=" / "*=" / "/=" / "%=" / "|=" / "&=" / "^=" / "&&" / "||" / "&" / "|" / "++" / "--" / "%" / "^" / "~" / "==" / "!=" / "::" / "..." / "->" / "=>" / "+" / "-" / "*" / "/" / "&" ) as ca_operator
+
+  # [|<>=!()\[\]{}.,;:\?] -> Punctuation
+  ca_punct = ( "|" / "<" / ">" / "=" / "!" / "(" / ")" / "[" / "]" / "{" / "}" / "." / "," / ";" / ":" / "?" ) as ca_punct
+
+  # [^\W\d]\w* -> Name.Other
+  ca_ident_start = ( %p{L} / %p{Nl} / %p{No} / "_" )
+  ca_ident_tail = ( %p{L} / %p{N} / "_" )
+  ca_name = ( ca_ident_start *( ca_ident_tail ) ) as ca_name
+
+  # RegexLexer fallback: unmatched character -> Error
+  ca_error = ( ANY ) as ca_error
+
+  ca_root_token = ca_nl / ca_ws / ca_line_cont / ca_comment_line / ca_comment_block / ca_namespace / ca_declaration / ca_keyword / ca_pseudo / ca_constant / ca_type / ca_float / ca_binary / ca_octal / ca_hex / ca_integer / ca_string / ca_char / ca_operator / ca_punct / ca_name / ca_error
+  document = *( ca_root_token )
+
+  entry main: document
+  test main {
+    accept "fn Foo(x: i32) -> i32 {\n  return x + 1;\n}\n"
+    accept "// comment\n/* block\ncomment */ let y: auto = 0x1F;\n"
+    accept ""
+  }
+}

@@ -1,0 +1,79 @@
+# ASN.1 (ITU-T X.680) grammar for Semalume.
+# Port of pygments.lexers.asn1.Asn1Lexer (Pygments 2.20.0, BSD-2-Clause).
+grammar Asn1 version "1.0.0" edition 2 {
+
+  # ---- character classes ----
+  digit = ( %x30-39 )
+  lower = ( %x61-7A )
+  upper = ( %x41-5A )
+  alpha = ( lower / upper )
+  alnum = ( alpha / digit )
+  word_char = ( alnum / %x5F )
+  ident_cont = ( alnum / "-" )
+  ws1 = ( 1*( %x20 / %x09 / %x0A / %x0D ) )
+
+  # ---- whitespace (uncaptured glue; runtime fills the whitespace role) ----
+  ws_run = ( 1*( %x20 / %x09 / %x0A / %x0D ) )
+
+  # ---- comments ----
+  comment_line = ( "--" *( !( %x0A ) ANY ) ) as comment_line
+  comment_block_nested = ( "/*" *( comment_block_nested / !( "*/" ) ANY ) "*/" )
+  comment_block = ( "/*" *( comment_block_nested / !( "*/" ) ANY ) "*/" ) as comment_block
+
+  # ---- numbers ----
+  number_float = ( 1*( digit ) "." 1*( digit ) [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) ] ) as number_float
+  number_integer = ( 1*( digit ) ) as number_integer
+
+  # ---- value references / identifiers (lowercase) ----
+  identifier = ( ( [ "&" ] lower *( ident_cont ) ) !( word_char ) ) as identifier
+
+  # ---- constants ----
+  keyword_constant = ( ( "MINUS-INFINITY" / "PLUS-INFINITY" / "FALSE" / "NULL" / "TRUE" / "MAX" / "MIN" ) !( word_char ) ) as keyword_constant
+
+  # ---- builtin types (two-word forms first, as in Pygments) ----
+  keyword_type_two = ( ( ( "OBJECT" ws1 "IDENTIFIER" ) / ( "CHARACTER" ws1 "STRING" ) / ( "EMBEDDED" ws1 "PDV" ) / ( "OCTET" ws1 "STRING" ) / ( "BIT" ws1 "STRING" ) ) !( word_char ) ) as keyword_type_two
+  keyword_type_single = ( ( "ObjectDescriptor" / "GeneralizedTime" / "PrintableString" / "TYPE-IDENTIFIER" / "UniversalString" / "VideotexString" / "GeneralString" / "GraphicString" / "NumericString" / "TeletexString" / "VisibleString" / "ISO646String" / "RELATIVE-OID" / "UTF8String" / "BMPString" / "IA5String" / "T61String" / "EXTERNAL" / "BOOLEAN" / "INTEGER" / "UTCTime" / "REAL" ) !( word_char ) ) as keyword_type_single
+
+  # ---- namespace keywords ----
+  keyword_namespace = ( "EXPORTS" ws1 "ALL" !( word_char ) ) as keyword_namespace
+  operator_namespace = ( ( "EXPORTS" / "IMPORTS" ) !( word_char ) ) as operator_namespace
+
+  # ---- declarations ----
+  keyword_declaration_multi = ( ( ( "INSTANCE" ws1 "OF" ) / ( "SEQUENCE" ws1 "OF" ) / ( "WITH" ws1 "SYNTAX" ) / ( "SET" ws1 "OF" ) ) !( word_char ) ) as keyword_declaration_multi
+  keyword_declaration_single = ( ( "CONTAINING" / "ENUMERATED" / "OPTIONAL" / "SEQUENCE" / "DEFAULT" / "PATTERN" / "PRESENT" / "ABSENT" / "CHOICE" / "UNIQUE" / "CLASS" / "SIZE" / "ALL" / "SET" ) !( word_char ) ) as keyword_declaration_single
+
+  # ---- operator words ----
+  operator_word = ( ( "INTERSECTION" / "EXCEPT" / "UNION" ) !( word_char ) ) as operator_word
+
+  # ---- keywords ----
+  keyword_single = ( ( "ABSTRACT-SYNTAX" / "EXTENSIBILITY" / "APPLICATION" / "CONSTRAINED" / "DEFINITIONS" / "COMPONENTS" / "AUTOMATIC" / "COMPONENT" / "UNIVERSAL" / "EXPLICIT" / "IMPLICIT" / "INCLUDES" / "ENCODED" / "IMPLIED" / "PRIVATE" / "BEGIN" / "FROM" / "TAGS" / "WITH" / "END" / "BY" / "OF" ) !( word_char ) ) as keyword_single
+
+  # ---- type identifiers (uppercase) ----
+  type_identifier = ( ( [ "&" ] upper *( ident_cont ) ) !( word_char ) ) as type_identifier
+
+  # ---- operators (longest match first) ----
+  operator_tok = ( "::=" / "..." / ".." / "[[" / "]]" / "|" / "^" / "-" ) as operator_tok
+
+  # ---- punctuation ----
+  punctuation_tok = ( "." / "," / ";" / "{" / "}" / "(" / ")" / "[" / "]" ) as punctuation_tok
+
+  # ---- strings ----
+  string_literal = ( %x22 *( %x22 %x22 / !( %x22 ) ANY ) %x22 ) as string_literal
+  bit_string_value = bit_string ( ( "B" !( word_char ) ) as bit_string_affix )
+  bit_string = ( %x27 *( %x30 / %x31 / %x20 ) %x27 ) as bit_string
+  hex_string_value = hex_string ( ( "H" !( word_char ) ) as hex_string_affix )
+  hex_string = ( %x27 *( digit / %x41-46 / %x20 ) %x27 ) as hex_string
+
+  # ---- fallback ----
+  error_char = ( ANY ) as error_char
+
+  token_choice = ( comment_line / comment_block / number_float / number_integer / identifier / keyword_constant / keyword_type_two / keyword_type_single / keyword_namespace / operator_namespace / keyword_declaration_multi / keyword_declaration_single / operator_word / keyword_single / type_identifier / operator_tok / punctuation_tok / string_literal / bit_string_value / hex_string_value / error_char )
+
+  document = *( ws_run / token_choice )
+
+  entry main: document
+  test main {
+    accept "MyModule DEFINITIONS AUTOMATIC TAGS ::= BEGIN\nvalue INTEGER ::= 42\nEND\n"
+    accept ""
+  }
+}

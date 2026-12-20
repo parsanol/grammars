@@ -1,0 +1,84 @@
+# Darcs patch grammar for Semalume.
+# Port of Pygments 2.20.0 DarcsPatchLexer (pygments/lexers/diff.py).
+
+grammar Dpatch version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %p{Nd} )
+  non_nl = ( !( %x0A ) ANY )
+
+  # ---- simple root tokens ----
+  dp_operator_single = ( "<" / ">" / "{" / "}" ) as dp_operator_single
+  dp_lbracket = ( "[" ) as dp_operator_lbracket
+  dp_rbracket = ( "]" ) as dp_operator_rbracket
+  dp_operator_double = ( "**" ) as dp_operator_double
+  dp_date = ( 1*( digit ) ) as dp_date
+  dp_ws_opt = ( ws ) as dp_whitespace_opt
+  dp_nl = ( %x0A ) as dp_whitespace
+  dp_tag = ( "TAG " ) as dp_keyword_tag
+
+  dp_name_first = ( 1*( non_nl ) ) as dp_name_first
+  dp_name_second5 = ( 1*( !( dp_rm_c5_check ) !( %x0A ) ANY ) ) as dp_name_second5
+  dp_name_second6 = ( 1*( !( dp_rm_c6_check ) !( %x0A ) ANY ) ) as dp_name_second6
+
+  # ---- rightmost date candidate for rule 5: **digits [ws] ] ----
+  dp_c5_raw = ( "**" 1*( digit ) ( "]" / ( ws "]" ) ) )
+  dp_line_find_c5 = *( !( dp_c5_raw ) !( %x0A ) ANY ) dp_c5_raw
+  dp_rm_c5_check = ( "**" !( dp_line_find_c5 ) 1*( digit ) ( "]" / ( ws "]" ) ) )
+  dp_rm_c5 = dp_operator_double !( dp_line_find_c5 ) dp_date ( dp_rbracket / ( [ dp_ws_opt ] dp_rbracket ) )
+
+  # ---- rightmost date candidate for rule 6: **digits [ws] ----
+  dp_c6_raw = ( "**" 1*( digit ) [ ws ] )
+  dp_line_find_c6 = *( !( dp_c6_raw ) !( %x0A ) ANY ) dp_c6_raw
+  dp_rm_c6_check = ( "**" !( dp_line_find_c6 ) 1*( digit ) [ ws ] )
+  dp_rm_c6 = dp_operator_double !( dp_line_find_c6 ) dp_date [ dp_ws_opt ]
+
+  dp_p5_head = dp_lbracket [ dp_tag ] [ dp_name_first ] dp_nl [ dp_name_second5 ] dp_rm_c5
+  dp_p6_head = dp_lbracket [ dp_tag ] [ dp_name_first ] dp_nl [ dp_name_second6 ] dp_rm_c6
+
+  # ---- comment state after rule 6 ----
+  dp_comment_line = ( !( "]" ) ANY *( non_nl ) %x0A ) as dp_comment
+  dp_comment_error = ( !( "]" ) !( %x0A ) ANY ) as dp_comment_error
+  dp_comment_state = *( dp_comment_line / dp_comment_error ) ( dp_rbracket / dp_nl / &( !( ANY ) ) )
+  dp_p6_construct = dp_p6_head dp_comment_state
+
+  # ---- headings ----
+  dp_heading = ( "New patches:" / "Context:" / "Patch bundle hash:" ) as dp_heading
+
+  # ---- rule 10: (\s*)(keyword)(.*)(\n) ----
+  dp_kw_ws = ( 1*( ws ) ) as dp_keyword_ws
+  dp_kw_word = ( "hunk" / "addfile" / "adddir" / "rmfile" / "rmdir" / "move" / "replace" ) as dp_keyword_word
+  dp_kw_text = ( 1*( non_nl ) ) as dp_keyword_text
+  dp_keyword_line = [ dp_kw_ws ] dp_kw_word [ dp_kw_text ] dp_nl
+
+  # ---- insert state ----
+  dp_plus = ( "+" ) as dp_inserted_plus
+  dp_special_code = ( "[" "_" *( !( "_" ) ANY ) "_" "]" ) as dp_operator_special
+  dp_special_nl = ( %x0A ) as dp_whitespace_special
+  dp_ins_bracket = ( "[" ) as dp_inserted_bracket
+  dp_ins_text = ( 1*( !( %x0A / "[" ) ANY ) ) as dp_inserted_text
+  dp_insert_state = *( dp_special_code / dp_ins_bracket / dp_ins_text ) [ dp_special_nl ]
+  dp_insert_construct = dp_plus dp_insert_state
+
+  # ---- delete state ----
+  dp_minus = ( "-" ) as dp_deleted_minus
+  dp_del_bracket = ( "[" ) as dp_deleted_bracket
+  dp_del_text = ( 1*( !( %x0A / "[" ) ANY ) ) as dp_deleted_text
+  dp_delete_state = *( dp_special_code / dp_del_bracket / dp_del_text ) [ dp_special_nl ]
+  dp_delete_construct = dp_minus dp_delete_state
+
+  # ---- rule 13 and fallback ----
+  dp_text_line_text = ( 1*( non_nl ) ) as dp_text_line
+  dp_text_line = [ dp_text_line_text ] dp_nl
+  dp_error_char = ( ANY ) as dp_error_char
+
+  root_item = dp_operator_single / dp_p5_head / dp_p6_construct / dp_heading / dp_keyword_line / dp_insert_construct / dp_delete_construct / dp_text_line / dp_error_char
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "[patch title\nAuthor <a@b>**20200101] hunk\n"
+    accept "[TAG patch title\nAuthor <a@b>**20200101\ncomment\n] after\n"
+    accept "+added line\n-line\n"
+    accept ""
+  }
+}

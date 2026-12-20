@@ -1,0 +1,89 @@
+# ThingsDB grammar for Semalume.
+# Port of Pygments 2.20.0 ThingsDBLexer (pygments/lexers/thingsdb.py).
+#
+# Notes on the port:
+#  * The Pygments 'arguments' state includes 'expression' FIRST, so its
+#    own comma / ( / ) state-transition rules are shadowed by expression's
+#    punctuation rule.  The state therefore behaves exactly like
+#    'expression', and no state stack has to be modelled.
+#  * The method-name and builtin-function alternations are sorted
+#    longest-first so the required "(" always follows the longest matching
+#    name (equivalent to the regex engine backtracking into the alternation).
+#  * Pygments \s is Unicode whitespace and \b uses Unicode word characters.
+
+grammar Ti version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %x30-39 )
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  aword = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  word = ( %p{L} / %p{N} / "_" )
+  first_ident = ( %x41-5A / %x61-7A / "_" )
+
+  ti_ws = ( 1*( ws ) ) as ti_ws
+
+  # ---- comments ----
+  ti_line_comment = ( "//" *( !( %x0A ) ANY ) %x0A ) as ti_line_comment
+  ti_cm_open = ( "/*" ) as ti_cm_open
+  ti_cm_close = ( "*/" ) as ti_cm_close
+  ti_cm_text = ( 1*( !( "*" / "/" ) ANY ) ) as ti_cm_text
+  ti_cm_star = ( "*" !( "/" ) ) as ti_cm_star
+  ti_cm_slash = ( "/" !( "*" ) ) as ti_cm_slash
+  ti_cm_nested = ti_cm_open ti_cm_inner
+  ti_cm_inner = *( ti_cm_nested / ti_cm_text / ti_cm_star / ti_cm_slash ) [ ti_cm_close ]
+  ti_block_comment = ti_cm_open ti_cm_inner
+
+  # ---- numbers ----
+  ti_num_bin = ( [ ( "+" / "-" ) ] "0b" 1*( "0" / "1" ) ) as ti_num_bin
+  ti_num_oct = ( [ ( "+" / "-" ) ] "0o" 1*( %x30-38 ) ) as ti_num_oct
+  ti_num_hex = ( [ ( "+" / "-" ) ] "0x" 1*( hexd ) ) as ti_num_hex
+  ti_num_int = ( [ ( "+" / "-" ) ] 1*( digit ) ) as ti_num_int
+  ti_num_float_inf = ( [ ( "+" / "-" ) ] ( "inf" / "nan" ) ( !( aword ) ANY / !( ANY ) ) ) as ti_num_float
+  ti_num_float_dec = ( [ ( "+" / "-" ) ] *( digit ) "." 1*( digit ) [ ( "e" ( "+" / "-" ) 1*( digit ) ) ] ) as ti_num_float_dec
+
+  # ---- strings (one or more adjacent quoted chunks) ----
+  ti_str_dq_chunk = ( %x22 *( !( %x22 ) ANY ) %x22 )
+  ti_str_sq_chunk = ( %x27 *( !( %x27 ) ANY ) %x27 )
+  ti_str_bt_chunk = ( %x60 *( !( %x60 ) ANY ) %x60 )
+  ti_str_dq = ( 1*( ti_str_dq_chunk ) ) as ti_str_dq
+  ti_str_sq = ( 1*( ti_str_sq_chunk ) ) as ti_str_sq
+  ti_str_bt = ( 1*( ti_str_bt_chunk ) ) as ti_str_bt
+
+  # ---- literals and name constants ----
+  ti_literal = ( ( "true" / "false" / "nil" ) !( word ) ) as ti_literal
+  ti_name_const = ( ( "FULL" / "USER" / "GRANT" / "CHANGE" / "JOIN" / "RUN" / "QUERY" / "DEBUG" / "INFO" / "WARNING" / "ERROR" / "CRITICAL" / "NO_IDS" / "INT_MIN" / "INT_MAX" / "MATH_E" / "MATH_PI" ) !( word ) ) as ti_name_const
+
+  # ---- regular expression literals ----
+  ti_regex_esc = ( "\\" !( %x0A ) ANY )
+  ti_regex_plain = ( !( "/" / "\\" ) ANY )
+  ti_regex = ( "/" *( ti_regex_plain / ti_regex_esc ) "/" [ "i" ] ) as ti_regex
+
+  # ---- names, assignments and functions ----
+  ti_method_dot = ( "." ) as ti_method_dot
+  ti_method_name = ( "extend_unique" / "restriction" / "set_closure" / "starts_with" / "find_index" / "trim_right" / "bit_count" / "ends_with" / "is_unique" / "set_owner" / "trim_left" / "again_at" / "again_in" / "contains" / "index_of" / "map_type" / "map_wrap" / "restrict" / "set_args" / "set_name" / "to_thing" / "closure" / "extract" / "replace" / "reverse" / "to_type" / "unshift" / "weekday" / "assign" / "cancel" / "choice" / "equals" / "extend" / "filter" / "format" / "map_id" / "reduce" / "remove" / "search" / "splice" / "unique" / "unwrap" / "values" / "clear" / "count" / "every" / "first" / "lower" / "owner" / "shift" / "split" / "upper" / "value" / "args" / "call" / "code" / "copy" / "each" / "else" / "emit" / "fill" / "find" / "flat" / "join" / "keys" / "last" / "load" / "move" / "name" / "push" / "some" / "sort" / "test" / "then" / "trim" / "vmap" / "week" / "wrap" / "yday" / "zone" / "add" / "del" / "doc" / "dup" / "err" / "get" / "has" / "len" / "map" / "msg" / "one" / "pop" / "ren" / "set" / "sum" / "at" / "id" / "to" ) as ti_method_name
+  ti_lparen = ( "(" ) as ti_lparen
+  ti_method_call = ti_method_dot ti_method_name ti_lparen
+  ti_builtin_name = ( "num_arguments_err" / "rename_collection" / "collections_info" / "rename_procedure" / "set_default_deep" / "set_module_scope" / "collection_info" / "procedures_info" / "set_module_conf" / "time_zones_info" / "del_collection" / "has_collection" / "new_collection" / "procedure_info" / "refresh_module" / "reset_counters" / "restart_module" / "base64_decode" / "base64_encode" / "cancelled_err" / "del_procedure" / "deploy_module" / "forbidden_err" / "has_procedure" / "max_quota_err" / "mod_procedure" / "new_procedure" / "operation_err" / "procedure_doc" / "rename_module" / "set_log_level" / "set_time_zone" / "whitelist_add" / "whitelist_del" / "backups_info" / "bad_data_err" / "is_time_zone" / "modules_info" / "overflow_err" / "set_password" / "zero_div_err" / "backup_info" / "del_expired" / "del_history" / "is_datetime" / "module_info" / "rename_enum" / "rename_type" / "rename_user" / "set_history" / "type_assert" / "assert_err" / "backups_ok" / "del_backup" / "del_module" / "enums_info" / "has_backup" / "has_module" / "is_closure" / "is_timeval" / "lookup_err" / "new_backup" / "new_module" / "nodes_info" / "syntax_err" / "type_count" / "types_info" / "users_info" / "alt_raise" / "change_id" / "del_token" / "enum_info" / "has_token" / "is_future" / "is_module" / "is_mpdata" / "json_dump" / "json_load" / "new_token" / "node_info" / "type_info" / "user_info" / "value_err" / "auth_err" / "counters" / "datetime" / "del_enum" / "del_node" / "del_type" / "del_user" / "enum_map" / "has_enum" / "has_node" / "has_type" / "has_user" / "is_array" / "is_ascii" / "is_bytes" / "is_email" / "is_float" / "is_regex" / "is_thing" / "is_tuple" / "mod_enum" / "mod_type" / "new_node" / "new_type" / "new_user" / "node_err" / "set_enum" / "set_type" / "shutdown" / "type_all" / "type_err" / "closure" / "history" / "is_bool" / "is_enum" / "is_list" / "is_room" / "is_task" / "is_utf8" / "randint" / "randstr" / "restore" / "timeval" / "assert" / "commit" / "export" / "future" / "import" / "is_err" / "is_inf" / "is_int" / "is_nan" / "is_nil" / "is_raw" / "is_set" / "is_str" / "is_tel" / "is_url" / "revoke" / "timeit" / "bytes" / "float" / "floor" / "grant" / "log10" / "raise" / "range" / "regex" / "round" / "tasks" / "thing" / "bool" / "ceil" / "deep" / "enum" / "list" / "log2" / "loge" / "rand" / "refs" / "room" / "root" / "sqrt" / "task" / "type" / "abs" / "ano" / "cos" / "err" / "exp" / "int" / "log" / "new" / "now" / "nse" / "pow" / "run" / "set" / "sin" / "str" / "tan" / "try" / "wse" ) as ti_builtin_name
+  ti_builtin_call = ti_builtin_name ti_lparen
+  ti_attr_name = ( "." first_ident *( aword ) ) as ti_attr_name
+  ti_attr_ws = ( 1*( ws ) ) as ti_attr_ws
+  ti_eq_operator = ( "=" ) as ti_eq_operator
+  ti_attr_assign = ti_attr_name [ ti_attr_ws ] ti_eq_operator
+  ti_var_name = ( first_ident *( aword ) ) as ti_var_name
+  ti_var_ws = ( 1*( ws ) ) as ti_var_ws
+  ti_var_assign = ti_var_name [ ti_var_ws ] ti_eq_operator
+
+  ti_punct = ( "(" / ")" / "{" / "}" / "[" / "]" / "," / ";" ) as ti_punct
+  ti_operator = ( "+" / "-" / "*" / "/" / "%" / "&" / "|" / "<" / ">" / "^" / "!" / "~" / "@" / "=" / ":" / "?" ) as ti_operator
+  ti_error = ( ANY ) as ti_error
+
+  ti_expr_item = ti_line_comment / ti_block_comment / ti_ws / ti_num_bin / ti_num_oct / ti_num_hex / ti_num_int / ti_num_float_inf / ti_num_float_dec / ti_str_dq / ti_str_sq / ti_str_bt / ti_literal / ti_name_const / ti_regex / ti_method_call / ti_builtin_call / ti_attr_assign / ti_attr_name / ti_var_assign / ti_var_name / ti_punct / ti_operator / ti_error
+  document = *( ti_expr_item )
+
+  entry main: document
+  test main {
+    accept "x = 1; y = x + 2.5;\n"
+    accept "// line\n/* block /* nested */ */\n"
+    accept "assert(abs(-1) == 1);\n"
+    accept ""
+  }
+}

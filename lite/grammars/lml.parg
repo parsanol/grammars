@@ -1,0 +1,376 @@
+# LutaML Model Language (LML) grammar for Semalume.
+#
+# Highlight-oriented tokenizer for LML model documents (RS 3001 / RS 3010):
+# the lml prologue, require/include directives, class/enum/data_type/primitive/
+# package/diagram/view/models declarations, attributes (keyword and typed
+# forms), values, definitions, namespaces, mappings, associations, instances
+# and collections.
+#
+# Source alignment: lutaml/lutaml lib/lutaml/lml/grammar/lml.parg (BSD-2-Clause).
+# Whitespace is left uncaptured (the runtime gap policy emits whitespace
+# tokens); comments and every lexical token are captured explicitly. Each
+# token rule carries a distinct capture name so token leaves are never merged
+# away by the parser's sequence capture map.
+
+grammar Lml version "1.0.0" edition 2 {
+  # ---- character helpers ----
+  ws_char = ( %x20 / %x09 / %x0A / %x0D )
+  alpha = ( %x41-5A / %x61-7A )
+  digit = ( %x30-39 )
+  name_char = ( alpha / digit / %x5F )
+  ident_cont = ( name_char / "-" / "/" / "+" )
+  type_cont = ( name_char / "-" / "/" / "+" / "." )
+  nonspace = !( " " / %x09 / %x0A / %x0B / %x0C / %x0D ) ANY
+  kw_guard = !( name_char / "-" / "/" / "+" / "." )
+
+  raw_dq = %x22 *( ( %x5C ANY ) / !%x22 ANY ) %x22
+  raw_sq = %x27 *( ( %x5C ANY ) / !%x27 ANY ) %x27
+
+  string_dq = string_dq_open *( string_dq_content / string_dq_escape ) string_dq_close
+  string_sq = string_sq_open *( string_sq_content / string_sq_escape ) string_sq_close
+  string_any = ( string_dq / string_sq )
+
+  type_seg = ( ( alpha / %x5F / digit ) *( type_cont ) )
+  type_atom = ( type_seg *( "::" type_seg ) )
+  property_atom = ( ( alpha / %x5F ) *( ident_cont ) )
+  simple_ident = property_atom
+  qualified_ident = ( simple_ident *( ( "::" / "." ) simple_ident ) )
+
+  definition_content = *( ( %x5C ANY ) / ( "{" definition_content "}" ) / ( !"}" ANY ) )
+  definition_braced = punct_lbrace definition_content_capture punct_rbrace
+
+  punctuation_any = ( ( "::" / ".." / "." / "->" / "<<" / ">>" / "+=" / "{" / "}" / "[" / "]" / "(" / ")" / "," / ":" / ";" / "=" / "+" / "-" / "*" / "/" / "<" / ">" / "#" / "~" / "|" / "?" / "!" / "@" / "&" / "%" / "$" / "\\" ) ) as punctuation
+
+  # ---- whitespace and comments (captured tokens) ----
+  line_comment = ( "//" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  block_comment = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+  hash_comment = ( "#" &( %x20 / %x09 / %x0A / %x0D / !( ANY ) ) *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  star_comment = ( "**" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  star_block_comment = ( "*|" *( !"|*" ANY ) "|*" ) as comment_block
+
+  ws = *( ws_char / line_comment / block_comment / hash_comment / star_comment / star_block_comment )
+
+  # ---- strings ----
+  string_dq_open = ( %x22 ) as string_dq_open
+  string_dq_close = ( %x22 ) as string_dq_close
+  string_dq_content = ( 1*( !( %x22 / %x5C ) ANY ) ) as string_dq_content
+  string_dq_escape = ( %x5C ANY ) as string_dq_escape
+
+  string_sq_open = ( %x27 ) as string_sq_open
+  string_sq_close = ( %x27 ) as string_sq_close
+  string_sq_content = ( 1*( !( %x27 / %x5C ) ANY ) ) as string_sq_content
+  string_sq_escape = ( %x5C ANY ) as string_sq_escape
+
+  # ---- numbers and constants ----
+  number_float = ( [ "-" ] 1*( digit ) "." 1*( digit ) ) as number_float
+  number_integer = ( [ "-" ] 1*( digit ) ) as number_integer
+  boolean_literal = ( ( "true" / "false" ) kw_guard ) as literal_boolean
+  null_literal = ( "null" kw_guard ) as literal_null
+
+  # ---- punctuation tokens (one capture name per rule) ----
+  punct_lbrace = ( "{" ) as punct_lbrace
+  punct_rbrace = ( "}" ) as punct_rbrace
+  punct_lbracket = ( "[" ) as punct_lbracket
+  punct_rbracket = ( "]" ) as punct_rbracket
+  punct_lparen = ( "(" ) as punct_lparen
+  punct_rparen = ( ")" ) as punct_rparen
+  punct_comma = ( "," ) as punct_comma
+  punct_colon = ( ":" ) as punct_colon
+  punct_colon_role = ( ":" ) as punct_colon_role
+  punct_semicolon = ( ";" ) as punct_semicolon
+  punct_dot = ( "." ) as punct_dot
+  punct_dotdot = ( ".." ) as punct_dotdot
+  punct_equals = ( "=" ) as punct_equals
+  punct_plus = ( "+" ) as punct_plus
+  punct_minus = ( "-" ) as punct_minus
+  punct_star = ( "*" ) as punct_star
+  punct_slash = ( "/" ) as punct_slash
+  punct_lt = ( "<" ) as punct_lt
+  punct_gt = ( ">" ) as punct_gt
+  punct_lt2 = ( "<<" ) as punct_lt2
+  punct_gt2 = ( ">>" ) as punct_gt2
+  punct_arrow = ( "->" ) as punct_arrow
+  punct_hash = ( "#" ) as punct_hash
+  punct_tilde = ( "~" ) as punct_tilde
+  punct_pipe = ( "|" ) as punct_pipe
+  punct_question = ( "?" ) as punct_question
+
+  # ---- contextual name tokens ----
+  type_name = ( ( raw_dq / raw_sq / type_atom ) ) as type_name
+  parent_type = ( ( raw_dq / raw_sq / type_atom ) ) as parent_type
+  type_name_cont = ( ( raw_dq / raw_sq / type_atom ) ) as type_name_cont
+  property_name = ( ( raw_dq / raw_sq / property_atom ) ) as property_name
+  value_name = ( ( raw_dq / raw_sq / ( 1*( name_char / "-" / "." ) ) ) ) as value_name
+  namespace_name = ( qualified_ident ) as namespace_name
+  prefix_name = ( qualified_ident ) as prefix_name
+  format_name = ( qualified_ident ) as format_name
+  identifier = ( qualified_ident ) as identifier
+  stereotype_text = ( 1*( name_char / "-" / "/" ) ) as stereotype
+  reference_target = ( qualified_ident ) as reference_target
+  include_path = ( 1*( nonspace ) ) as path_string
+  association_kind = ( qualified_ident ) as entity_constant
+  definition_content_capture = ( definition_content ) as definition_text
+  line_text = ( 1*( !( %x0A / %x0D ) ANY ) ) as line_text
+
+  visibility_mod = ( ( "+" / "-" / "#" / "~" ) ) as visibility_modifier
+
+  uri_quoted = ( raw_dq / raw_sq ) as uri_quoted
+  uri_bare = ( ( ( "http" [ "s" ] "://" ) / ( "ftp://" ) / ( "file://" ) / ( "urn:" ) / ( "mailto:" ) ) *( !( ws_char / ")" / "]" / "}" / "," ) ANY ) ) as uri_bare
+
+  regex_literal = ( "/" *( ( %x5C ANY ) / ( !"/" ANY ) ) "/" ) as string_regexp
+
+  card_low = ( 1*( digit / %x61-7A / "*" ) ) as card_low
+  card_high = ( 1*( digit / %x61-7A / "*" ) ) as card_high
+  cardinality = punct_lbracket ws card_low ws [ punct_dotdot ws [ card_high ws ] ] punct_rbracket
+
+  stereotype = punct_lt2 ws stereotype_text ws punct_gt2
+
+  # ---- specific keyword tokens (one capture name per rule) ----
+  kw_class = ( "class" kw_guard ) as kw_class
+  kw_enum = ( "enum" kw_guard ) as kw_enum
+  kw_data_type = ( "data_type" kw_guard ) as kw_data_type
+  kw_primitive = ( "primitive" kw_guard ) as kw_primitive
+  kw_package = ( "package" kw_guard ) as kw_package
+  kw_diagram = ( "diagram" kw_guard ) as kw_diagram
+  kw_view = ( "view" kw_guard ) as kw_view
+  kw_models = ( "models" kw_guard ) as kw_models
+  kw_instances = ( "instances" kw_guard ) as kw_instances
+  kw_instance = ( "instance" kw_guard ) as kw_instance
+  kw_association = ( "association" kw_guard ) as kw_association
+  kw_mapping = ( "mapping" kw_guard ) as kw_mapping
+  kw_namespace = ( "namespace" kw_guard ) as kw_namespace
+  kw_attribute = ( "attribute" kw_guard ) as kw_attribute
+  kw_value = ( "value" kw_guard ) as kw_value
+  kw_values = ( "values" kw_guard ) as kw_values
+  kw_definition = ( "definition" kw_guard ) as kw_definition
+  kw_collection = ( "collection" kw_guard ) as kw_collection
+  kw_import = ( "import" kw_guard ) as kw_import
+  kw_export = ( "export" kw_guard ) as kw_export
+  kw_format = ( "format" kw_guard ) as kw_format
+  kw_grammar = ( "grammar" kw_guard ) as kw_grammar
+  kw_include = ( "include" kw_guard ) as kw_include
+  kw_require = ( "require" kw_guard ) as kw_require
+  kw_lml = ( "lml" kw_guard ) as kw_lml
+  kw_title = ( "title" kw_guard ) as kw_title
+  kw_caption = ( "caption" kw_guard ) as kw_caption
+  kw_fontname = ( "fontname" kw_guard ) as kw_fontname
+  kw_template = ( "template" kw_guard ) as kw_template
+  kw_derive = ( "derive" kw_guard ) as kw_derive
+  kw_string_format = ( "string_format" kw_guard ) as kw_string_format
+  kw_member_fields = ( "member_fields" kw_guard ) as kw_member_fields
+  kw_from_table = ( "from_table" kw_guard ) as kw_from_table
+  kw_condition = ( "condition" kw_guard ) as kw_condition
+  kw_validation = ( "validation" kw_guard ) as kw_validation
+  kw_includes = ( "includes" kw_guard ) as kw_includes
+  kw_show = ( "show" kw_guard ) as kw_show
+  kw_hide = ( "hide" kw_guard ) as kw_hide
+  kw_rule = ( "rule" kw_guard ) as kw_rule
+  kw_put = ( "put" kw_guard ) as kw_put
+  kw_source = ( "source" kw_guard ) as kw_source
+  kw_root = ( "root" kw_guard ) as kw_root
+  kw_map = ( "map" kw_guard ) as kw_map
+  kw_map_element = ( "map_element" kw_guard ) as kw_map_element
+  kw_map_attribute = ( "map_attribute" kw_guard ) as kw_map_attribute
+  kw_map_content = ( "map_content" kw_guard ) as kw_map_content
+  kw_map_key = ( "map_key" kw_guard ) as kw_map_key
+  kw_map_value = ( "map_value" kw_guard ) as kw_map_value
+  kw_element = ( "element" kw_guard ) as kw_element
+
+  kw_abstract = ( "abstract" kw_guard ) as kw_abstract
+  kw_interface = ( "interface" kw_guard ) as kw_interface
+  kw_visibility = ( "visibility" kw_guard ) as kw_visibility
+  kw_isa = ( "isa" kw_guard ) as kw_isa
+  kw_extends = ( "extends" kw_guard ) as kw_extends
+  kw_as = ( "as" kw_guard ) as kw_as
+  kw_to = ( "to" kw_guard ) as kw_to
+  kw_to_instance = ( "to_instance" kw_guard ) as kw_to_instance
+  kw_as_attribute = ( "as_attribute" kw_guard ) as kw_as_attribute
+  kw_mixed_content = ( "mixed_content" kw_guard ) as kw_mixed_content
+  kw_version = ( "version" kw_guard ) as kw_version
+  kw_owner = ( "owner" kw_guard ) as kw_owner
+  kw_owner_type = ( "owner_type" kw_guard ) as kw_owner_type
+  kw_member = ( "member" kw_guard ) as kw_member
+  kw_member_type = ( "member_type" kw_guard ) as kw_member_type
+  kw_uri = ( "uri" kw_guard ) as kw_uri
+  kw_prefix = ( "prefix" kw_guard ) as kw_prefix
+  kw_map_to = ( "map_to" kw_guard ) as kw_map_to
+  kw_where = ( "where" kw_guard ) as kw_where
+  kw_columns = ( "columns" kw_guard ) as kw_columns
+  kw_file = ( "file" kw_guard ) as kw_file
+  kw_indent = ( "indent" kw_guard ) as kw_indent
+  kw_encoding = ( "encoding" kw_guard ) as kw_encoding
+  kw_reference_format = ( "reference_format" kw_guard ) as kw_reference_format
+  kw_cardinality = ( "cardinality" kw_guard ) as kw_cardinality
+  kw_pattern = ( "pattern" kw_guard ) as kw_pattern
+  kw_default = ( "default" kw_guard ) as kw_default
+  kw_required = ( "required" kw_guard ) as kw_required
+  kw_optional = ( "optional" kw_guard ) as kw_optional
+  kw_type = ( "type" kw_guard ) as kw_type
+  kw_description = ( "description" kw_guard ) as kw_description
+  kw_artifact = ( "artifact" kw_guard ) as kw_artifact
+
+  access_keyword = ( ( "public" / "private" / "protected" / "package" ) kw_guard ) as access_keyword
+  xml_role = ( ( "element" / "attribute" ) kw_guard ) as xml_role
+  reference_head = ( ( "reference" / "ref" ) &( ":" ) ) as reference_head
+
+  # ---- structural helpers ----
+  class_modifier = ( kw_abstract / kw_interface )
+  parent_clause = &( "<" !( "<" ) ) punct_lt ws parent_type
+  version_clause = kw_version ws string_any
+  xml_role_suffix = kw_as ws punct_colon_role ws xml_role
+  attribute_kw_type = ( ( punct_comma / punct_colon ) ws [ stereotype ws ] type_name ws [ cardinality ws ] )
+  attribute_kw_suffix = ( attribute_kw_type / xml_role_suffix )
+  prefix_clause = kw_prefix ws ( string_any / prefix_name )
+  namespace_head = ( uri_quoted / namespace_name )
+  instance_string_head = string_any ws [ type_name ws ]
+  instance_type_head = type_name ws [ punct_lt ws parent_type ws ]
+  member_ref_tail = punct_hash ws [ visibility_mod ws ] property_name ws [ cardinality ws ]
+  entity_name_list = entity_name_first *( ws punct_comma ws entity_name_rest )
+
+  # ---- structural statements ----
+  definition_stmt = kw_definition ws [ punct_equals ws ] ( definition_braced / string_dq / string_sq )
+
+  lml_stmt = kw_lml ws string_any
+  require_stmt = kw_require ws string_any
+  include_stmt = kw_include ws ( string_any / include_path )
+
+  models_decl = kw_models ws namespace_name ws [ version_clause ws ]
+  diagram_decl = kw_diagram ws namespace_name
+  view_decl = kw_view ws namespace_name
+  instances_decl = kw_instances ws [ namespace_name ws ]
+  grammar_decl = kw_grammar ws namespace_name
+
+  class_decl = [ access_keyword ws ] [ class_modifier ws ] kw_class ws type_name ws [ parent_clause ws ] [ stereotype ws ]
+  enum_decl = [ access_keyword ws ] kw_enum ws type_name ws [ stereotype ws ]
+  data_type_decl = [ access_keyword ws ] kw_data_type ws type_name ws [ stereotype ws ]
+  primitive_decl = [ access_keyword ws ] kw_primitive ws type_name
+  package_decl = [ access_keyword ws ] kw_package ws type_name
+
+  association_decl = kw_association ws [ type_name ws ]
+  mapping_decl = kw_mapping ws format_name ws [ type_name ws ]
+  namespace_decl = kw_namespace ws namespace_head ws [ prefix_clause ws ]
+
+  visibility_decl = kw_visibility ws access_keyword
+  abstract_decl = kw_abstract ws boolean_literal
+
+  attribute_kw_decl = kw_attribute ws property_name ws [ attribute_kw_suffix ws ]
+  value_decl = kw_value ws value_name
+
+  type_stmt = kw_type ws ( reference_literal / type_name )
+  isa_stmt = kw_isa ws type_name
+  owner_member_type_stmt = ( kw_owner_type / kw_member_type ) ws association_kind
+  owner_member_ref_stmt = ( kw_owner / kw_member ) ws type_name ws [ member_ref_tail ws ]
+
+  map_to_stmt = kw_map_to ws ( type_name / identifier )
+  where_stmt = kw_where ws string_any
+
+  uri_stmt = kw_uri ws ( uri_quoted / uri_bare / identifier )
+  prefix_stmt = kw_prefix ws ( string_any / prefix_name )
+
+  pattern_stmt = kw_pattern ws regex_literal
+  reference_literal = reference_head ws punct_colon ws punct_lparen ws reference_target ws punct_rparen
+
+  title_decl = kw_title ws ( string_any / line_text )
+  caption_decl = kw_caption ws ( string_any / line_text )
+  fontname_decl = kw_fontname ws ( string_any / line_text )
+
+  format_decl = kw_format ws format_name
+  derive_decl = kw_derive ws property_name ws punct_colon ws type_name
+
+  show_decl = kw_show ws entity_name_list
+  hide_decl = kw_hide ws entity_name_list
+  entity_name_first = ( 1*( name_char / "." / ":" / "-" ) ) as type_name
+  entity_name_rest = ( 1*( name_char / "." / ":" / "-" ) ) as type_name_cont
+
+  to_stmt = kw_to ws punct_colon ws ( string_any / type_name )
+
+  instance_decl = kw_instance ws ( instance_string_head / instance_type_head )
+  class_instance_decl = type_name ws string_any ws [ kw_extends ws string_any ws ] &( "{" )
+  type_instance_decl = type_name ws &( "{" )
+
+  attribute_assign = property_name ws [ punct_plus ws ] punct_equals
+  attribute_typed_decl = [ visibility_mod ws ] property_name ws punct_colon ws [ stereotype ws ] type_name ws [ cardinality ws ] [ xml_role_suffix ws ]
+  attribute_precard_decl = [ visibility_mod ws ] property_name ws cardinality ws punct_colon ws [ stereotype ws ] type_name ws [ xml_role_suffix ws ]
+
+  # ---- generic keyword tables ----
+  keyword_declaration = ( ( "class" kw_guard ) / ( "enum" kw_guard ) / ( "data_type" kw_guard ) / ( "primitive" kw_guard ) / ( "package" kw_guard ) / ( "diagram" kw_guard ) / ( "view" kw_guard ) / ( "models" kw_guard ) / ( "instances" kw_guard ) / ( "instance" kw_guard ) / ( "association" kw_guard ) / ( "mapping" kw_guard ) / ( "namespace" kw_guard ) / ( "attribute" kw_guard ) / ( "value" kw_guard ) / ( "values" kw_guard ) / ( "definition" kw_guard ) / ( "collection" kw_guard ) / ( "import" kw_guard ) / ( "export" kw_guard ) / ( "format" kw_guard ) / ( "grammar" kw_guard ) / ( "include" kw_guard ) / ( "require" kw_guard ) / ( "lml" kw_guard ) / ( "title" kw_guard ) / ( "caption" kw_guard ) / ( "fontname" kw_guard ) / ( "template" kw_guard ) / ( "derive" kw_guard ) / ( "string_format" kw_guard ) / ( "member_fields" kw_guard ) / ( "from_table" kw_guard ) / ( "condition" kw_guard ) / ( "validation" kw_guard ) / ( "includes" kw_guard ) / ( "show" kw_guard ) / ( "hide" kw_guard ) / ( "rule" kw_guard ) / ( "put" kw_guard ) / ( "artifact" kw_guard ) / ( "source" kw_guard ) / ( "root" kw_guard ) / ( "map" kw_guard ) / ( "map_element" kw_guard ) / ( "map_attribute" kw_guard ) / ( "map_content" kw_guard ) / ( "map_key" kw_guard ) / ( "map_value" kw_guard ) / ( "element" kw_guard ) / ( "type" kw_guard ) ) as keyword_declaration
+  keyword = ( ( "public" kw_guard ) / ( "private" kw_guard ) / ( "protected" kw_guard ) / ( "package" kw_guard ) / ( "isa" kw_guard ) / ( "extends" kw_guard ) / ( "as" kw_guard ) / ( "to" kw_guard ) / ( "to_instance" kw_guard ) / ( "as_attribute" kw_guard ) / ( "mixed_content" kw_guard ) / ( "version" kw_guard ) / ( "owner" kw_guard ) / ( "owner_type" kw_guard ) / ( "member" kw_guard ) / ( "member_type" kw_guard ) / ( "uri" kw_guard ) / ( "prefix" kw_guard ) / ( "map_to" kw_guard ) / ( "where" kw_guard ) / ( "columns" kw_guard ) / ( "file" kw_guard ) / ( "indent" kw_guard ) / ( "encoding" kw_guard ) / ( "reference_format" kw_guard ) / ( "cardinality" kw_guard ) / ( "pattern" kw_guard ) / ( "default" kw_guard ) / ( "required" kw_guard ) / ( "optional" kw_guard ) / ( "abstract" kw_guard ) / ( "interface" kw_guard ) / ( "visibility" kw_guard ) / ( "element" kw_guard ) / ( "attribute" kw_guard ) / ( "description" kw_guard ) ) as keyword
+  keyword_constant = ( ( "true" / "false" / "null" ) kw_guard ) as keyword_constant
+
+  # ---- fallback char ----
+  other_char = ( !( ws_char ) ANY ) as other_text
+
+  # ---- item sequence ----
+  item = {
+      uri_bare
+    / definition_stmt
+    / lml_stmt
+    / require_stmt
+    / include_stmt
+    / models_decl
+    / diagram_decl
+    / view_decl
+    / instances_decl
+    / grammar_decl
+    / class_decl
+    / enum_decl
+    / data_type_decl
+    / primitive_decl
+    / package_decl
+    / association_decl
+    / mapping_decl
+    / namespace_decl
+    / visibility_decl
+    / abstract_decl
+    / attribute_kw_decl
+    / value_decl
+    / type_stmt
+    / isa_stmt
+    / owner_member_type_stmt
+    / owner_member_ref_stmt
+    / map_to_stmt
+    / where_stmt
+    / uri_stmt
+    / prefix_stmt
+    / pattern_stmt
+    / reference_literal
+    / title_decl
+    / caption_decl
+    / fontname_decl
+    / format_decl
+    / derive_decl
+    / show_decl
+    / hide_decl
+    / to_stmt
+    / attribute_typed_decl
+    / attribute_precard_decl
+    / attribute_assign
+    / instance_decl
+    / keyword_declaration
+    / keyword_constant
+    / keyword
+    / string_dq
+    / string_sq
+    / number_float
+    / number_integer
+    / boolean_literal
+    / null_literal
+    / class_instance_decl
+    / type_instance_decl
+    / identifier
+    / punctuation_any
+    / other_char
+  }
+
+  document = ws *( item ws )
+
+  entry main: document
+
+  test main {
+    accept "lml \"1.0\"\n\nclass Studio {\n  attribute location, String\n}\n"
+    accept "// comment\nclass Ceramic {\n  attribute name {\n    type String\n    cardinality 1\n  }\n}\n"
+    accept "/* block */\nmodels M {\n  enum Finish {\n    value Porcelain\n  }\n}\n"
+    accept "instance S158Checks {\n  checks = [\n    instance IhoS102Check::ValidationCheck {\n      dev_id = \"S102_Dev1001\"\n    }\n  ]\n}\n"
+    accept "class Glaze {\n  mapping yaml {\n    map \"label\", to: \"name\"\n  }\n}\n"
+  }
+}

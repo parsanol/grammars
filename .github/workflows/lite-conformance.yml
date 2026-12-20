@@ -1,0 +1,41 @@
+name: lite-conformance
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: {}
+
+env:
+  PARSANOL_VERSION: 1.8.17.0
+
+jobs:
+  lite:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4.8'
+
+      - name: Install parsanol
+        run: gem install parsanol -v "$PARSANOL_VERSION"
+
+      - name: Compile and test every lite grammar with its corpus suite
+        run: |
+          set -euo pipefail
+          export PARSANOL_VERSION
+          find lite/grammars -name '*.parg' -print0 | xargs -0 -n 1 -P 8 bash -c '
+            f="$1"
+            id=$(basename "$f" .parg)
+            err=$(mktemp)
+            if ! parsanol parg test "$f" --suite "lite/suites/$id" >/dev/null 2>"$err"; then
+              echo "FAIL $id"
+              cat "$err"
+              rm -f "$err"
+              exit 1
+            fi
+            rm -f "$err"
+          ' _
+          echo "all lite grammars green"

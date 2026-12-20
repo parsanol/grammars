@@ -1,0 +1,34 @@
+# JSP root grammar for Semalume.
+# Port of Pygments 2.20.0 JspRootLexer (pygments/lexers/templates.py).
+# The root and sec states are modelled as recursive regions; the scriptlet
+# chunk rule delegates to the Java grammar via embed, matching using(JavaLexer).
+grammar JspRootPygments version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  non_ws = ( !( ws ) ANY )
+
+  # ---- root state ----
+  jsp_open = ( ( "<%" [ non_ws ] ) ) as jsp_keyword_open
+  jsp_tag_name = ( "forward" / "getProperty" / "include" / "plugin" / "setProperty" / "useBean" )
+  jsp_tag = ( ( ( "</" / "<" ) "jsp:" jsp_tag_name *( !( ">" / %x0A ) ANY ) ">" ) ) as jsp_keyword_tag
+  jsp_other_run = ( 1*( !( "<" ) ANY ) ) as jsp_other
+  jsp_other_lt = ( "<" ) as jsp_other
+
+  # ---- sec state (after <%\S?) ----
+  jsp_close = ( "%>" ) as jsp_keyword_close
+  jsp_java_chunk = ( 1*( !( "%>" ) ANY ) ) as jsp_java_region
+  jsp_sec = [ jsp_java_chunk ] [ jsp_close ]
+
+  jsp_block = jsp_open jsp_sec
+  jsp_root_item = jsp_block / jsp_tag / jsp_other_run / jsp_other_lt
+  document = *( jsp_root_item )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "plain text <b>with</b> tags"
+    accept "<% int x = 1; %>"
+    accept "<%= user.getName() %>"
+    accept "<jsp:include page=\"a.jsp\"/>"
+    accept "<%! private int n; %>\n<jsp:forward/>\n"
+  }
+}

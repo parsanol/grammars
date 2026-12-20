@@ -1,0 +1,300 @@
+grammar PythonPygments version "1.0.0" edition 2 {
+
+  # state slots for recursive state-region unwinding and chunk stops
+  state sp: string
+  state rt: string
+  state st1: string
+  state st2: string
+  py_zero_ok = &( ANY / !( ANY ) )
+  py_never_ok = ( !( ANY ) ANY )
+  py_sp_zero = switch sp { "1" -> py_never_ok _ -> py_zero_ok }
+  py_rt_is_1 = switch rt { "1" -> py_zero_ok _ -> py_never_ok }
+  py_rt_not_1 = switch rt { "1" -> py_never_ok _ -> py_zero_ok }
+  py_guard_ok = py_sp_zero py_rt_not_1
+  py_after_call = ( py_rt_is_1 / ( py_rt_not_1 ( set sp = "0" ) ) )
+  py_pop = ( set sp = "1" )
+  py_reset = ( set rt = "1" ) ( set sp = "1" )
+  py_root_reset = ( set sp = "0" ) ( set rt = "0" )
+
+  # character classes and chunk-stop guards
+  py_g = !( state st1 ) !( state st2 )
+  py_wschar = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  py_ws_nonl = ( %x09 / %x0B / %x0C / %x0D / %x1C-1F / %x85 / %p{Z} )
+  py_word_c = ( %p{L} / %p{N} / "_" )
+  py_g_ws = ( py_g py_wschar )
+  py_g_ws_nonl = ( py_g py_ws_nonl )
+  py_g_word = ( py_g py_word_c )
+  py_wb = !( py_g_word )
+  py_g_nd = ( py_g %p{Nd} )
+  py_g_hexd = ( py_g ( %x30-39 / %x41-46 / %x61-66 ) )
+  py_g_octd = ( py_g %x30-37 )
+  py_g_xid_start = ( py_g py_xid_start_c )
+  py_g_xid_continue = ( py_g py_xid_continue_c )
+  py_ident_pat = ( py_g_xid_start *( py_g_xid_continue ) )
+  py_triple_dq = ( %x22 %x22 %x22 )
+  py_triple_sq = ( %x27 %x27 %x27 )
+  py_line_start = ( !< ANY / &< %x0A )
+  py_xid_start_c = ( %x41-5A / %x5F / %x61-7A / %xAA / %xB5 / %xBA / %xC0-D6 / %xD8-F6 / %xF8-2C1 / %x2C6-2D1 / %x2E0-2E4 / %x2EC / %x2EE / %x370-374 / %x376-377 / %x37B-37D / %x37F / %x386 / %x388-38A / %x38C / %x38E-3A1 / %x3A3-3F5 / %x3F7-481 / %x48A-52F / %x531-556 / %x559 / %x560-588 / %x5D0-5EA / %x5EF-5F2 / %x620-64A / %x66E-66F / %x671-6D3 / %x6D5 / %x6E5-6E6 / %x6EE-6EF / %x6FA-6FC / %x6FF / %x710 / %x712-72F / %x74D-7A5 / %x7B1 / %x7CA-7EA / %x7F4-7F5 / %x7FA / %x800-815 / %x81A / %x824 / %x828 / %x840-858 / %x860-86A / %x8A0-8B4 / %x8B6-8BD / %x904-939 / %x93D / %x950 / %x958-961 / %x971-980 / %x985-98C / %x98F-990 / %x993-9A8 / %x9AA-9B0 / %x9B2 / %x9B6-9B9 / %x9BD / %x9CE / %x9DC-9DD / %x9DF-9E1 / %x9F0-9F1 / %x9FC / %xA05-A0A / %xA0F-A10 / %xA13-A28 / %xA2A-A30 / %xA32-A33 / %xA35-A36 / %xA38-A39 / %xA59-A5C / %xA5E / %xA72-A74 / %xA85-A8D / %xA8F-A91 / %xA93-AA8 / %xAAA-AB0 / %xAB2-AB3 / %xAB5-AB9 / %xABD / %xAD0 / %xAE0-AE1 / %xAF9 / %xB05-B0C / %xB0F-B10 / %xB13-B28 / %xB2A-B30 / %xB32-B33 / %xB35-B39 / %xB3D / %xB5C-B5D / %xB5F-B61 / %xB71 / %xB83 / %xB85-B8A / %xB8E-B90 / %xB92-B95 / %xB99-B9A / %xB9C / %xB9E-B9F / %xBA3-BA4 / %xBA8-BAA / %xBAE-BB9 / %xBD0 / %xC05-C0C / %xC0E-C10 / %xC12-C28 / %xC2A-C39 / %xC3D / %xC58-C5A / %xC60-C61 / %xC80 / %xC85-C8C / %xC8E-C90 / %xC92-CA8 / %xCAA-CB3 / %xCB5-CB9 / %xCBD / %xCDE / %xCE0-CE1 / %xCF1-CF2 / %xD05-D0C / %xD0E-D10 / %xD12-D3A / %xD3D / %xD4E / %xD54-D56 / %xD5F-D61 / %xD7A-D7F / %xD85-D96 / %xD9A-DB1 / %xDB3-DBB / %xDBD / %xDC0-DC6 / %xE01-E30 / %xE32 / %xE40-E46 / %xE81-E82 / %xE84 / %xE87-E88 / %xE8A / %xE8D / %xE94-E97 / %xE99-E9F / %xEA1-EA3 / %xEA5 / %xEA7 / %xEAA-EAB / %xEAD-EB0 / %xEB2 / %xEBD / %xEC0-EC4 / %xEC6 / %xEDC-EDF / %xF00 / %xF40-F47 / %xF49-F6C / %xF88-F8C / %x1000-102A / %x103F / %x1050-1055 / %x105A-105D / %x1061 / %x1065-1066 / %x106E-1070 / %x1075-1081 / %x108E / %x10A0-10C5 / %x10C7 / %x10CD / %x10D0-10FA / %x10FC-1248 / %x124A-124D / %x1250-1256 / %x1258 / %x125A-125D / %x1260-1288 / %x128A-128D / %x1290-12B0 / %x12B2-12B5 / %x12B8-12BE / %x12C0 / %x12C2-12C5 / %x12C8-12D6 / %x12D8-1310 / %x1312-1315 / %x1318-135A / %x1380-138F / %x13A0-13F5 / %x13F8-13FD / %x1401-166C / %x166F-167F / %x1681-169A / %x16A0-16EA / %x16EE-16F8 / %x1700-170C / %x170E-1711 / %x1720-1731 / %x1740-1751 / %x1760-176C / %x176E-1770 / %x1780-17B3 / %x17D7 / %x17DC / %x1820-1878 / %x1880-18A8 / %x18AA / %x18B0-18F5 / %x1900-191E / %x1950-196D / %x1970-1974 / %x1980-19AB / %x19B0-19C9 / %x1A00-1A16 / %x1A20-1A54 / %x1AA7 / %x1B05-1B33 / %x1B45-1B4B / %x1B83-1BA0 / %x1BAE-1BAF / %x1BBA-1BE5 / %x1C00-1C23 / %x1C4D-1C4F / %x1C5A-1C7D / %x1C80-1C88 / %x1C90-1CBA / %x1CBD-1CBF / %x1CE9-1CEC / %x1CEE-1CF1 / %x1CF5-1CF6 / %x1D00-1DBF / %x1E00-1F15 / %x1F18-1F1D / %x1F20-1F45 / %x1F48-1F4D / %x1F50-1F57 / %x1F59 / %x1F5B / %x1F5D / %x1F5F-1F7D / %x1F80-1FB4 / %x1FB6-1FBC / %x1FBE / %x1FC2-1FC4 / %x1FC6-1FCC / %x1FD0-1FD3 / %x1FD6-1FDB / %x1FE0-1FEC / %x1FF2-1FF4 / %x1FF6-1FFC / %x2071 / %x207F / %x2090-209C / %x2102 / %x2107 / %x210A-2113 / %x2115 / %x2118-211D / %x2124 / %x2126 / %x2128 / %x212A-2139 / %x213C-213F / %x2145-2149 / %x214E / %x2160-2188 / %x2C00-2C2E / %x2C30-2C5E / %x2C60-2CE4 / %x2CEB-2CEE / %x2CF2-2CF3 / %x2D00-2D25 / %x2D27 / %x2D2D / %x2D30-2D67 / %x2D6F / %x2D80-2D96 / %x2DA0-2DA6 / %x2DA8-2DAE / %x2DB0-2DB6 / %x2DB8-2DBE / %x2DC0-2DC6 / %x2DC8-2DCE / %x2DD0-2DD6 / %x2DD8-2DDE / %x3005-3007 / %x3021-3029 / %x3031-3035 / %x3038-303C / %x3041-3096 / %x309D-309F / %x30A1-30FA / %x30FC-30FF / %x3105-312F / %x3131-318E / %x31A0-31BA / %x31F0-31FF / %x3400-4DB5 / %x4E00-9FEF / %xA000-A48C / %xA4D0-A4FD / %xA500-A60C / %xA610-A61F / %xA62A-A62B / %xA640-A66E / %xA67F-A69D / %xA6A0-A6EF / %xA717-A71F / %xA722-A788 / %xA78B-A7B9 / %xA7F7-A801 / %xA803-A805 / %xA807-A80A / %xA80C-A822 / %xA840-A873 / %xA882-A8B3 / %xA8F2-A8F7 / %xA8FB / %xA8FD-A8FE / %xA90A-A925 / %xA930-A946 / %xA960-A97C / %xA984-A9B2 / %xA9CF / %xA9E0-A9E4 / %xA9E6-A9EF / %xA9FA-A9FE / %xAA00-AA28 / %xAA40-AA42 / %xAA44-AA4B / %xAA60-AA76 / %xAA7A / %xAA7E-AAAF / %xAAB1 / %xAAB5-AAB6 / %xAAB9-AABD / %xAAC0 / %xAAC2 / %xAADB-AADD / %xAAE0-AAEA / %xAAF2-AAF4 / %xAB01-AB06 / %xAB09-AB0E / %xAB11-AB16 / %xAB20-AB26 / %xAB28-AB2E / %xAB30-AB5A / %xAB5C-AB65 / %xAB70-ABE2 / %xAC00-D7A3 / %xD7B0-D7C6 / %xD7CB-D7FB / %xF900-FA6D / %xFA70-FAD9 / %xFB00-FB06 / %xFB13-FB17 / %xFB1D / %xFB1F-FB28 / %xFB2A-FB36 / %xFB38-FB3C / %xFB3E / %xFB40-FB41 / %xFB43-FB44 / %xFB46-FBB1 / %xFBD3-FC5D / %xFC64-FD3D / %xFD50-FD8F / %xFD92-FDC7 / %xFDF0-FDF9 / %xFE71 / %xFE73 / %xFE77 / %xFE79 / %xFE7B / %xFE7D / %xFE7F-FEFC / %xFF21-FF3A / %xFF41-FF5A / %xFF66-FF9D / %xFFA0-FFBE / %xFFC2-FFC7 / %xFFCA-FFCF / %xFFD2-FFD7 / %xFFDA-FFDC / %x10000-1000B / %x1000D-10026 / %x10028-1003A / %x1003C-1003D / %x1003F-1004D / %x10050-1005D / %x10080-100FA / %x10140-10174 / %x10280-1029C / %x102A0-102D0 / %x10300-1031F / %x1032D-1034A / %x10350-10375 / %x10380-1039D / %x103A0-103C3 / %x103C8-103CF / %x103D1-103D5 / %x10400-1049D / %x104B0-104D3 / %x104D8-104FB / %x10500-10527 / %x10530-10563 / %x10600-10736 / %x10740-10755 / %x10760-10767 / %x10800-10805 / %x10808 / %x1080A-10835 / %x10837-10838 / %x1083C / %x1083F-10855 / %x10860-10876 / %x10880-1089E / %x108E0-108F2 / %x108F4-108F5 / %x10900-10915 / %x10920-10939 / %x10980-109B7 / %x109BE-109BF / %x10A00 / %x10A10-10A13 / %x10A15-10A17 / %x10A19-10A35 / %x10A60-10A7C / %x10A80-10A9C / %x10AC0-10AC7 / %x10AC9-10AE4 / %x10B00-10B35 / %x10B40-10B55 / %x10B60-10B72 / %x10B80-10B91 / %x10C00-10C48 / %x10C80-10CB2 / %x10CC0-10CF2 / %x10D00-10D23 / %x10F00-10F1C / %x10F27 / %x10F30-10F45 / %x11003-11037 / %x11083-110AF / %x110D0-110E8 / %x11103-11126 / %x11144 / %x11150-11172 / %x11176 / %x11183-111B2 / %x111C1-111C4 / %x111DA / %x111DC / %x11200-11211 / %x11213-1122B / %x11280-11286 / %x11288 / %x1128A-1128D / %x1128F-1129D / %x1129F-112A8 / %x112B0-112DE / %x11305-1130C / %x1130F-11310 / %x11313-11328 / %x1132A-11330 / %x11332-11333 / %x11335-11339 / %x1133D / %x11350 / %x1135D-11361 / %x11400-11434 / %x11447-1144A / %x11480-114AF / %x114C4-114C5 / %x114C7 / %x11580-115AE / %x115D8-115DB / %x11600-1162F / %x11644 / %x11680-116AA / %x11700-1171A / %x11800-1182B / %x118A0-118DF / %x118FF / %x11A00 / %x11A0B-11A32 / %x11A3A / %x11A50 / %x11A5C-11A83 / %x11A86-11A89 / %x11A9D / %x11AC0-11AF8 / %x11C00-11C08 / %x11C0A-11C2E / %x11C40 / %x11C72-11C8F / %x11D00-11D06 / %x11D08-11D09 / %x11D0B-11D30 / %x11D46 / %x11D60-11D65 / %x11D67-11D68 / %x11D6A-11D89 / %x11D98 / %x11EE0-11EF2 / %x12000-12399 / %x12400-1246E / %x12480-12543 / %x13000-1342E / %x14400-14646 / %x16800-16A38 / %x16A40-16A5E / %x16AD0-16AED / %x16B00-16B2F / %x16B40-16B43 / %x16B63-16B77 / %x16B7D-16B8F / %x16E40-16E7F / %x16F00-16F44 / %x16F50 / %x16F93-16F9F / %x16FE0-16FE1 / %x17000-187F1 / %x18800-18AF2 / %x1B000-1B11E / %x1B170-1B2FB / %x1BC00-1BC6A / %x1BC70-1BC7C / %x1BC80-1BC88 / %x1BC90-1BC99 / %x1D400-1D454 / %x1D456-1D49C / %x1D49E-1D49F / %x1D4A2 / %x1D4A5-1D4A6 / %x1D4A9-1D4AC / %x1D4AE-1D4B9 / %x1D4BB / %x1D4BD-1D4C3 / %x1D4C5-1D505 / %x1D507-1D50A / %x1D50D-1D514 / %x1D516-1D51C / %x1D51E-1D539 / %x1D53B-1D53E / %x1D540-1D544 / %x1D546 / %x1D54A-1D550 / %x1D552-1D6A5 / %x1D6A8-1D6C0 / %x1D6C2-1D6DA / %x1D6DC-1D6FA / %x1D6FC-1D714 / %x1D716-1D734 / %x1D736-1D74E / %x1D750-1D76E / %x1D770-1D788 / %x1D78A-1D7A8 / %x1D7AA-1D7C2 / %x1D7C4-1D7CB / %x1E800-1E8C4 / %x1E900-1E943 / %x1EE00-1EE03 / %x1EE05-1EE1F / %x1EE21-1EE22 / %x1EE24 / %x1EE27 / %x1EE29-1EE32 / %x1EE34-1EE37 / %x1EE39 / %x1EE3B / %x1EE42 / %x1EE47 / %x1EE49 / %x1EE4B / %x1EE4D-1EE4F / %x1EE51-1EE52 / %x1EE54 / %x1EE57 / %x1EE59 / %x1EE5B / %x1EE5D / %x1EE5F / %x1EE61-1EE62 / %x1EE64 / %x1EE67-1EE6A / %x1EE6C-1EE72 / %x1EE74-1EE77 / %x1EE79-1EE7C / %x1EE7E / %x1EE80-1EE89 / %x1EE8B-1EE9B / %x1EEA1-1EEA3 / %x1EEA5-1EEA9 / %x1EEAB-1EEBB / %x20000-2A6D6 / %x2A700-2B734 / %x2B740-2B81D / %x2B820-2CEA1 / %x2CEB0-2EBE0 / %x2F800-2FA1D )
+  py_xid_continue_c = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %xAA / %xB5 / %xB7 / %xBA / %xC0-D6 / %xD8-F6 / %xF8-2C1 / %x2C6-2D1 / %x2E0-2E4 / %x2EC / %x2EE / %x300-374 / %x376-377 / %x37B-37D / %x37F / %x386-38A / %x38C / %x38E-3A1 / %x3A3-3F5 / %x3F7-481 / %x483-487 / %x48A-52F / %x531-556 / %x559 / %x560-588 / %x591-5BD / %x5BF / %x5C1-5C2 / %x5C4-5C5 / %x5C7 / %x5D0-5EA / %x5EF-5F2 / %x610-61A / %x620-669 / %x66E-6D3 / %x6D5-6DC / %x6DF-6E8 / %x6EA-6FC / %x6FF / %x710-74A / %x74D-7B1 / %x7C0-7F5 / %x7FA / %x7FD / %x800-82D / %x840-85B / %x860-86A / %x8A0-8B4 / %x8B6-8BD / %x8D3-8E1 / %x8E3-963 / %x966-96F / %x971-983 / %x985-98C / %x98F-990 / %x993-9A8 / %x9AA-9B0 / %x9B2 / %x9B6-9B9 / %x9BC-9C4 / %x9C7-9C8 / %x9CB-9CE / %x9D7 / %x9DC-9DD / %x9DF-9E3 / %x9E6-9F1 / %x9FC / %x9FE / %xA01-A03 / %xA05-A0A / %xA0F-A10 / %xA13-A28 / %xA2A-A30 / %xA32-A33 / %xA35-A36 / %xA38-A39 / %xA3C / %xA3E-A42 / %xA47-A48 / %xA4B-A4D / %xA51 / %xA59-A5C / %xA5E / %xA66-A75 / %xA81-A83 / %xA85-A8D / %xA8F-A91 / %xA93-AA8 / %xAAA-AB0 / %xAB2-AB3 / %xAB5-AB9 / %xABC-AC5 / %xAC7-AC9 / %xACB-ACD / %xAD0 / %xAE0-AE3 / %xAE6-AEF / %xAF9-AFF / %xB01-B03 / %xB05-B0C / %xB0F-B10 / %xB13-B28 / %xB2A-B30 / %xB32-B33 / %xB35-B39 / %xB3C-B44 / %xB47-B48 / %xB4B-B4D / %xB56-B57 / %xB5C-B5D / %xB5F-B63 / %xB66-B6F / %xB71 / %xB82-B83 / %xB85-B8A / %xB8E-B90 / %xB92-B95 / %xB99-B9A / %xB9C / %xB9E-B9F / %xBA3-BA4 / %xBA8-BAA / %xBAE-BB9 / %xBBE-BC2 / %xBC6-BC8 / %xBCA-BCD / %xBD0 / %xBD7 / %xBE6-BEF / %xC00-C0C / %xC0E-C10 / %xC12-C28 / %xC2A-C39 / %xC3D-C44 / %xC46-C48 / %xC4A-C4D / %xC55-C56 / %xC58-C5A / %xC60-C63 / %xC66-C6F / %xC80-C83 / %xC85-C8C / %xC8E-C90 / %xC92-CA8 / %xCAA-CB3 / %xCB5-CB9 / %xCBC-CC4 / %xCC6-CC8 / %xCCA-CCD / %xCD5-CD6 / %xCDE / %xCE0-CE3 / %xCE6-CEF / %xCF1-CF2 / %xD00-D03 / %xD05-D0C / %xD0E-D10 / %xD12-D44 / %xD46-D48 / %xD4A-D4E / %xD54-D57 / %xD5F-D63 / %xD66-D6F / %xD7A-D7F / %xD82-D83 / %xD85-D96 / %xD9A-DB1 / %xDB3-DBB / %xDBD / %xDC0-DC6 / %xDCA / %xDCF-DD4 / %xDD6 / %xDD8-DDF / %xDE6-DEF / %xDF2-DF3 / %xE01-E3A / %xE40-E4E / %xE50-E59 / %xE81-E82 / %xE84 / %xE87-E88 / %xE8A / %xE8D / %xE94-E97 / %xE99-E9F / %xEA1-EA3 / %xEA5 / %xEA7 / %xEAA-EAB / %xEAD-EB9 / %xEBB-EBD / %xEC0-EC4 / %xEC6 / %xEC8-ECD / %xED0-ED9 / %xEDC-EDF / %xF00 / %xF18-F19 / %xF20-F29 / %xF35 / %xF37 / %xF39 / %xF3E-F47 / %xF49-F6C / %xF71-F84 / %xF86-F97 / %xF99-FBC / %xFC6 / %x1000-1049 / %x1050-109D / %x10A0-10C5 / %x10C7 / %x10CD / %x10D0-10FA / %x10FC-1248 / %x124A-124D / %x1250-1256 / %x1258 / %x125A-125D / %x1260-1288 / %x128A-128D / %x1290-12B0 / %x12B2-12B5 / %x12B8-12BE / %x12C0 / %x12C2-12C5 / %x12C8-12D6 / %x12D8-1310 / %x1312-1315 / %x1318-135A / %x135D-135F / %x1369-1371 / %x1380-138F / %x13A0-13F5 / %x13F8-13FD / %x1401-166C / %x166F-167F / %x1681-169A / %x16A0-16EA / %x16EE-16F8 / %x1700-170C / %x170E-1714 / %x1720-1734 / %x1740-1753 / %x1760-176C / %x176E-1770 / %x1772-1773 / %x1780-17D3 / %x17D7 / %x17DC-17DD / %x17E0-17E9 / %x180B-180D / %x1810-1819 / %x1820-1878 / %x1880-18AA / %x18B0-18F5 / %x1900-191E / %x1920-192B / %x1930-193B / %x1946-196D / %x1970-1974 / %x1980-19AB / %x19B0-19C9 / %x19D0-19DA / %x1A00-1A1B / %x1A20-1A5E / %x1A60-1A7C / %x1A7F-1A89 / %x1A90-1A99 / %x1AA7 / %x1AB0-1ABD / %x1B00-1B4B / %x1B50-1B59 / %x1B6B-1B73 / %x1B80-1BF3 / %x1C00-1C37 / %x1C40-1C49 / %x1C4D-1C7D / %x1C80-1C88 / %x1C90-1CBA / %x1CBD-1CBF / %x1CD0-1CD2 / %x1CD4-1CF9 / %x1D00-1DF9 / %x1DFB-1F15 / %x1F18-1F1D / %x1F20-1F45 / %x1F48-1F4D / %x1F50-1F57 / %x1F59 / %x1F5B / %x1F5D / %x1F5F-1F7D / %x1F80-1FB4 / %x1FB6-1FBC / %x1FBE / %x1FC2-1FC4 / %x1FC6-1FCC / %x1FD0-1FD3 / %x1FD6-1FDB / %x1FE0-1FEC / %x1FF2-1FF4 / %x1FF6-1FFC / %x203F-2040 / %x2054 / %x2071 / %x207F / %x2090-209C / %x20D0-20DC / %x20E1 / %x20E5-20F0 / %x2102 / %x2107 / %x210A-2113 / %x2115 / %x2118-211D / %x2124 / %x2126 / %x2128 / %x212A-2139 / %x213C-213F / %x2145-2149 / %x214E / %x2160-2188 / %x2C00-2C2E / %x2C30-2C5E / %x2C60-2CE4 / %x2CEB-2CF3 / %x2D00-2D25 / %x2D27 / %x2D2D / %x2D30-2D67 / %x2D6F / %x2D7F-2D96 / %x2DA0-2DA6 / %x2DA8-2DAE / %x2DB0-2DB6 / %x2DB8-2DBE / %x2DC0-2DC6 / %x2DC8-2DCE / %x2DD0-2DD6 / %x2DD8-2DDE / %x2DE0-2DFF / %x3005-3007 / %x3021-302F / %x3031-3035 / %x3038-303C / %x3041-3096 / %x3099-309A / %x309D-309F / %x30A1-30FA / %x30FC-30FF / %x3105-312F / %x3131-318E / %x31A0-31BA / %x31F0-31FF / %x3400-4DB5 / %x4E00-9FEF / %xA000-A48C / %xA4D0-A4FD / %xA500-A60C / %xA610-A62B / %xA640-A66F / %xA674-A67D / %xA67F-A6F1 / %xA717-A71F / %xA722-A788 / %xA78B-A7B9 / %xA7F7-A827 / %xA840-A873 / %xA880-A8C5 / %xA8D0-A8D9 / %xA8E0-A8F7 / %xA8FB / %xA8FD-A92D / %xA930-A953 / %xA960-A97C / %xA980-A9C0 / %xA9CF-A9D9 / %xA9E0-A9FE / %xAA00-AA36 / %xAA40-AA4D / %xAA50-AA59 / %xAA60-AA76 / %xAA7A-AAC2 / %xAADB-AADD / %xAAE0-AAEF / %xAAF2-AAF6 / %xAB01-AB06 / %xAB09-AB0E / %xAB11-AB16 / %xAB20-AB26 / %xAB28-AB2E / %xAB30-AB5A / %xAB5C-AB65 / %xAB70-ABEA / %xABEC-ABED / %xABF0-ABF9 / %xAC00-D7A3 / %xD7B0-D7C6 / %xD7CB-D7FB / %xF900-FA6D / %xFA70-FAD9 / %xFB00-FB06 / %xFB13-FB17 / %xFB1D-FB28 / %xFB2A-FB36 / %xFB38-FB3C / %xFB3E / %xFB40-FB41 / %xFB43-FB44 / %xFB46-FBB1 / %xFBD3-FC5D / %xFC64-FD3D / %xFD50-FD8F / %xFD92-FDC7 / %xFDF0-FDF9 / %xFE00-FE0F / %xFE20-FE2F / %xFE33-FE34 / %xFE4D-FE4F / %xFE71 / %xFE73 / %xFE77 / %xFE79 / %xFE7B / %xFE7D / %xFE7F-FEFC / %xFF10-FF19 / %xFF21-FF3A / %xFF3F / %xFF41-FF5A / %xFF66-FFBE / %xFFC2-FFC7 / %xFFCA-FFCF / %xFFD2-FFD7 / %xFFDA-FFDC / %x10000-1000B / %x1000D-10026 / %x10028-1003A / %x1003C-1003D / %x1003F-1004D / %x10050-1005D / %x10080-100FA / %x10140-10174 / %x101FD / %x10280-1029C / %x102A0-102D0 / %x102E0 / %x10300-1031F / %x1032D-1034A / %x10350-1037A / %x10380-1039D / %x103A0-103C3 / %x103C8-103CF / %x103D1-103D5 / %x10400-1049D / %x104A0-104A9 / %x104B0-104D3 / %x104D8-104FB / %x10500-10527 / %x10530-10563 / %x10600-10736 / %x10740-10755 / %x10760-10767 / %x10800-10805 / %x10808 / %x1080A-10835 / %x10837-10838 / %x1083C / %x1083F-10855 / %x10860-10876 / %x10880-1089E / %x108E0-108F2 / %x108F4-108F5 / %x10900-10915 / %x10920-10939 / %x10980-109B7 / %x109BE-109BF / %x10A00-10A03 / %x10A05-10A06 / %x10A0C-10A13 / %x10A15-10A17 / %x10A19-10A35 / %x10A38-10A3A / %x10A3F / %x10A60-10A7C / %x10A80-10A9C / %x10AC0-10AC7 / %x10AC9-10AE6 / %x10B00-10B35 / %x10B40-10B55 / %x10B60-10B72 / %x10B80-10B91 / %x10C00-10C48 / %x10C80-10CB2 / %x10CC0-10CF2 / %x10D00-10D27 / %x10D30-10D39 / %x10F00-10F1C / %x10F27 / %x10F30-10F50 / %x11000-11046 / %x11066-1106F / %x1107F-110BA / %x110D0-110E8 / %x110F0-110F9 / %x11100-11134 / %x11136-1113F / %x11144-11146 / %x11150-11173 / %x11176 / %x11180-111C4 / %x111C9-111CC / %x111D0-111DA / %x111DC / %x11200-11211 / %x11213-11237 / %x1123E / %x11280-11286 / %x11288 / %x1128A-1128D / %x1128F-1129D / %x1129F-112A8 / %x112B0-112EA / %x112F0-112F9 / %x11300-11303 / %x11305-1130C / %x1130F-11310 / %x11313-11328 / %x1132A-11330 / %x11332-11333 / %x11335-11339 / %x1133B-11344 / %x11347-11348 / %x1134B-1134D / %x11350 / %x11357 / %x1135D-11363 / %x11366-1136C / %x11370-11374 / %x11400-1144A / %x11450-11459 / %x1145E / %x11480-114C5 / %x114C7 / %x114D0-114D9 / %x11580-115B5 / %x115B8-115C0 / %x115D8-115DD / %x11600-11640 / %x11644 / %x11650-11659 / %x11680-116B7 / %x116C0-116C9 / %x11700-1171A / %x1171D-1172B / %x11730-11739 / %x11800-1183A / %x118A0-118E9 / %x118FF / %x11A00-11A3E / %x11A47 / %x11A50-11A83 / %x11A86-11A99 / %x11A9D / %x11AC0-11AF8 / %x11C00-11C08 / %x11C0A-11C36 / %x11C38-11C40 / %x11C50-11C59 / %x11C72-11C8F / %x11C92-11CA7 / %x11CA9-11CB6 / %x11D00-11D06 / %x11D08-11D09 / %x11D0B-11D36 / %x11D3A / %x11D3C-11D3D / %x11D3F-11D47 / %x11D50-11D59 / %x11D60-11D65 / %x11D67-11D68 / %x11D6A-11D8E / %x11D90-11D91 / %x11D93-11D98 / %x11DA0-11DA9 / %x11EE0-11EF6 / %x12000-12399 / %x12400-1246E / %x12480-12543 / %x13000-1342E / %x14400-14646 / %x16800-16A38 / %x16A40-16A5E / %x16A60-16A69 / %x16AD0-16AED / %x16AF0-16AF4 / %x16B00-16B36 / %x16B40-16B43 / %x16B50-16B59 / %x16B63-16B77 / %x16B7D-16B8F / %x16E40-16E7F / %x16F00-16F44 / %x16F50-16F7E / %x16F8F-16F9F / %x16FE0-16FE1 / %x17000-187F1 / %x18800-18AF2 / %x1B000-1B11E / %x1B170-1B2FB / %x1BC00-1BC6A / %x1BC70-1BC7C / %x1BC80-1BC88 / %x1BC90-1BC99 / %x1BC9D-1BC9E / %x1D165-1D169 / %x1D16D-1D172 / %x1D17B-1D182 / %x1D185-1D18B / %x1D1AA-1D1AD / %x1D242-1D244 / %x1D400-1D454 / %x1D456-1D49C / %x1D49E-1D49F / %x1D4A2 / %x1D4A5-1D4A6 / %x1D4A9-1D4AC / %x1D4AE-1D4B9 / %x1D4BB / %x1D4BD-1D4C3 / %x1D4C5-1D505 / %x1D507-1D50A / %x1D50D-1D514 / %x1D516-1D51C / %x1D51E-1D539 / %x1D53B-1D53E / %x1D540-1D544 / %x1D546 / %x1D54A-1D550 / %x1D552-1D6A5 / %x1D6A8-1D6C0 / %x1D6C2-1D6DA / %x1D6DC-1D6FA / %x1D6FC-1D714 / %x1D716-1D734 / %x1D736-1D74E / %x1D750-1D76E / %x1D770-1D788 / %x1D78A-1D7A8 / %x1D7AA-1D7C2 / %x1D7C4-1D7CB / %x1D7CE-1D7FF / %x1DA00-1DA36 / %x1DA3B-1DA6C / %x1DA75 / %x1DA84 / %x1DA9B-1DA9F / %x1DAA1-1DAAF / %x1E000-1E006 / %x1E008-1E018 / %x1E01B-1E021 / %x1E023-1E024 / %x1E026-1E02A / %x1E800-1E8C4 / %x1E8D0-1E8D6 / %x1E900-1E94A / %x1E950-1E959 / %x1EE00-1EE03 / %x1EE05-1EE1F / %x1EE21-1EE22 / %x1EE24 / %x1EE27 / %x1EE29-1EE32 / %x1EE34-1EE37 / %x1EE39 / %x1EE3B / %x1EE42 / %x1EE47 / %x1EE49 / %x1EE4B / %x1EE4D-1EE4F / %x1EE51-1EE52 / %x1EE54 / %x1EE57 / %x1EE59 / %x1EE5B / %x1EE5D / %x1EE5F / %x1EE61-1EE62 / %x1EE64 / %x1EE67-1EE6A / %x1EE6C-1EE72 / %x1EE74-1EE77 / %x1EE79-1EE7C / %x1EE7E / %x1EE80-1EE89 / %x1EE8B-1EE9B / %x1EEA1-1EEA3 / %x1EEA5-1EEA9 / %x1EEAB-1EEBB / %x20000-2A6D6 / %x2A700-2B734 / %x2B740-2B81D / %x2B820-2CEA1 / %x2CEB0-2EBE0 / %x2F800-2FA1D / %xE0100-E01EF )
+
+  # docstrings and root tokens
+  py_doc_ws = ( 1*( py_g_ws ) ) as py_ws_cap
+  py_doc_affix_char = ( "r" / "R" / "u" / "U" / "b" / "B" )
+  py_doc_affix = ( py_doc_affix_char [ py_doc_affix_char ] ) as py_affix_cap
+  py_doc_tdq_body = ( py_triple_dq *( py_g !( py_triple_dq ) ANY ) py_triple_dq ) as py_doc_cap
+  py_doc_tsq_body = ( py_triple_sq *( py_g !( py_triple_sq ) ANY ) py_triple_sq ) as py_doc_cap
+  py_doc_tdq = ( py_line_start [ py_doc_ws ] [ py_doc_affix ] py_doc_tdq_body )
+  py_doc_tsq = ( py_line_start [ py_doc_ws ] [ py_doc_affix ] py_doc_tsq_body )
+  py_doc_tdq_start = ( [ py_doc_ws ] [ py_doc_affix ] py_doc_tdq_body )
+  py_doc_tsq_start = ( [ py_doc_ws ] [ py_doc_affix ] py_doc_tsq_body )
+  py_nl_tok = ( py_g %x0A ) as py_ws_cap
+  py_hashbang = ( !< ANY "#!" 1*( py_g !( %x0A ) ANY ) ) as py_hashbang_cap
+  py_hashbang_start = ( "#!" 1*( py_g !( %x0A ) ANY ) ) as py_hashbang_cap
+  py_comment = ( "#" *( py_g !( %x0A ) ANY ) ) as py_comment_cap
+  py_linecont = ( %x5C py_g %x0A ) as py_text_cap
+  py_backslash = ( py_g %x5C ) as py_text_cap
+  py_spacing = ( 1*( py_g_ws_nonl ) ) as py_text_cap
+  py_operator_tok = ( ( "!=" / "==" / "<<" / ">>" / ":=" / ( py_g ( "-" / "~" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "|" / "." ) ) ) ) as py_operator_cap
+  py_punct_tok = ( py_g ( "]" / "[" / "{" / "}" / ":" / "(" / ")" / "," / ";" ) ) as py_punct_cap
+  py_operator_word_tok = ( ( ( "in" py_wb ) / ( "is" py_wb ) / ( "and" py_wb ) / ( "or" py_wb ) / ( "not" py_wb ) ) ) as py_operator_word_cap
+  py_keyword_tok = ( py_keywords_words ) as py_keyword_cap
+  py_keyword_const_tok = ( py_const_words ) as py_keyword_const_cap
+  py_expr_keyword_tok = ( py_expr_kw_words ) as py_keyword_cap
+  py_keywords_item = ( py_keyword_tok / py_keyword_const_tok )
+  py_expr_keywords_item = ( py_expr_keyword_tok / py_keyword_const_tok )
+  py_keywords_words = ( ( "yield from" py_wb ) / ( "continue" py_wb ) / ( "nonlocal" py_wb ) / ( "finally" py_wb ) / ( "assert" py_wb ) / ( "except" py_wb ) / ( "global" py_wb ) / ( "lambda" py_wb ) / ( "return" py_wb ) / ( "async" py_wb ) / ( "await" py_wb ) / ( "break" py_wb ) / ( "raise" py_wb ) / ( "while" py_wb ) / ( "yield" py_wb ) / ( "elif" py_wb ) / ( "else" py_wb ) / ( "pass" py_wb ) / ( "with" py_wb ) / ( "del" py_wb ) / ( "for" py_wb ) / ( "try" py_wb ) / ( "as" py_wb ) / ( "if" py_wb ) )
+  py_const_words = ( ( "False" py_wb ) / ( "None" py_wb ) / ( "True" py_wb ) )
+  py_expr_kw_words = ( ( "yield from" py_wb ) / ( "async for" py_wb ) / ( "lambda" py_wb ) / ( "await" py_wb ) / ( "yield" py_wb ) / ( "else" py_wb ) / ( "for" py_wb ) / ( "if" py_wb ) )
+
+  # soft keywords
+  py_soft_forbidden_chars = ( ":" / "," / ";" / "=" / "^" / "&" / "|" / "@" / "~" / ")" / "]" / "}" )
+  py_soft_kwlist = ( ( ( "and" ) py_wb ) / ( ( "as" ) py_wb ) / ( ( "assert" ) py_wb ) / ( ( "async" ) py_wb ) / ( ( "await" ) py_wb ) / ( ( "break" ) py_wb ) / ( ( "class" ) py_wb ) / ( ( "continue" ) py_wb ) / ( ( "def" ) py_wb ) / ( ( "del" ) py_wb ) / ( ( "elif" ) py_wb ) / ( ( "else" ) py_wb ) / ( ( "except" ) py_wb ) / ( ( "finally" ) py_wb ) / ( ( "for" ) py_wb ) / ( ( "from" ) py_wb ) / ( ( "global" ) py_wb ) / ( ( "if" ) py_wb ) / ( ( "import" ) py_wb ) / ( ( "in" ) py_wb ) / ( ( "is" ) py_wb ) / ( ( "lambda" ) py_wb ) / ( ( "nonlocal" ) py_wb ) / ( ( "not" ) py_wb ) / ( ( "or" ) py_wb ) / ( ( "pass" ) py_wb ) / ( ( "raise" ) py_wb ) / ( ( "return" ) py_wb ) / ( ( "try" ) py_wb ) / ( ( "while" ) py_wb ) / ( ( "with" ) py_wb ) / ( ( "yield" ) py_wb ) )
+  py_soft_forbidden = ( *( " " / %x09 ) ( py_soft_forbidden_chars / py_soft_kwlist ) )
+  py_soft_match_tok = ( ( ( "match" / "case" ) py_wb !( py_soft_forbidden ) ) as py_keyword_cap )
+  py_soft_lead_ws = ( 1*( py_g ( " " / %x09 ) ) ) as py_text_cap
+  py_soft_inner_ws = ( 1*( py_g_ws ) ) as py_ws_cap
+  py_soft_inner_us = ( ( py_g "_" py_wb ) as py_keyword_cap )
+  r_soft_inner = *( py_guard_ok e_soft_inner ) ( set sp = "1" )
+  e_soft_inner = ( py_soft_inner_rule )
+
+  # def / class / from / import and their push states
+  py_ws_gap = ( 1*( py_g_ws / ( %x5C py_g_ws ) ) )
+  py_funcname_ident_pop = ( ( py_ident_pat ) as py_funcname_cap ( set sp = "1" ) )
+  r_funcname = *( py_guard_ok e_funcname ) ( set sp = "1" )
+  e_funcname = ( py_magicfunc_tok / py_funcname_ident_pop )
+  py_classname_ident_pop = ( ( py_ident_pat ) as py_classname_cap ( set sp = "1" ) )
+  py_nl_reset = ( ( py_g %x0A ) as py_ws_cap ( set rt = "1" ) ( set sp = "1" ) )
+  py_error_any = ( py_g ANY ) as py_error_cap
+  r_classname = *( py_guard_ok e_classname ) ( set sp = "1" )
+  e_classname = ( py_classname_ident_pop / py_nl_reset / py_error_any )
+  py_def_item = ( ( "def" ) as py_keyword_cap ( py_ws_gap ) as py_ws_cap ( r_funcname py_after_call ) )
+  py_class_item = ( ( "class" ) as py_keyword_cap ( py_ws_gap ) as py_ws_cap ( r_classname py_after_call ) )
+
+  # fromimport state
+  py_fi_import_item = ( ( 1*( py_g_ws ) ) as py_ws_cap ( ( "import" py_wb ) as py_keyword_ns_cap ) ( set sp = "1" ) )
+  py_fi_dot = ( "." ) as py_namespace_cap
+  py_fi_none_pop = ( ( ( "None" py_wb ) as py_keyword_const_cap ) ( set sp = "1" ) )
+  py_fi_ident = ( py_ident_pat ) as py_namespace_cap
+  r_fromimport = *( py_guard_ok e_fromimport ) ( set sp = "1" )
+  e_fromimport = ( py_fi_import_item / py_fi_dot / py_fi_none_pop / py_fi_ident )
+  py_from_item = ( ( "from" ) as py_keyword_ns_cap ( py_ws_gap ) as py_ws_cap ( r_fromimport py_after_call ) )
+
+  # import state
+  py_imp_as_item = ( ( 1*( py_g_ws ) ) as py_ws_a_cap ( "as" ) as py_keyword_cap ( 1*( py_g_ws ) ) as py_ws_b_cap )
+  py_imp_dot = ( "." ) as py_namespace_cap
+  py_imp_ns = ( py_ident_pat ) as py_namespace_cap
+  py_imp_comma_item = ( [ ( 1*( py_g_ws ) ) as py_ws_pre_cap ] ( ( "," ) as py_operator_cap ) [ ( 1*( py_g_ws ) ) as py_ws_post_cap ] )
+  r_import = *( py_guard_ok e_import ) ( set sp = "1" )
+  e_import = ( py_imp_as_item / py_imp_dot / py_imp_ns / py_imp_comma_item )
+  py_import_item = ( ( "import" ) as py_keyword_ns_cap ( py_ws_gap ) as py_ws_cap ( r_import py_after_call ) )
+
+  # builtins, pseudo names, exceptions, magic funcs/vars, names
+  py_builtin_tok = ( !< "." ( py_g ( py_builtin_words ) ) ) as py_builtin_cap
+  py_pseudo_tok = ( !< "." ( py_g ( ( "self" py_wb ) / ( "Ellipsis" py_wb ) / ( "NotImplemented" py_wb ) / ( "cls" py_wb ) ) ) ) as py_builtin_cap
+  py_exception_tok = ( !< "." ( py_g ( py_exception_words ) ) ) as py_exception_cap
+  py_magicfunc_tok = ( ( py_g ( py_magicfunc_words ) ) ) as py_magicfunc_cap
+  py_magicvar_tok = ( ( py_g ( py_magicvar_words ) ) ) as py_magicvar_cap
+  py_decorator_tok = ( ( py_g "@" py_ident_pat ) ) as py_decorator_cap
+  py_at_op = ( ( py_g "@" ) ) as py_operator_cap
+  py_name_tok = ( py_ident_pat ) as py_name_cap
+  py_builtins_item = ( py_builtin_tok / py_pseudo_tok / py_exception_tok )
+  py_name_item = ( py_decorator_tok / py_at_op / py_name_tok )
+  py_builtin_words = ( ( "staticmethod" py_wb ) / ( "classmethod" py_wb ) / ( "__import__" py_wb ) / ( "breakpoint" py_wb ) / ( "isinstance" py_wb ) / ( "issubclass" py_wb ) / ( "memoryview" py_wb ) / ( "bytearray" py_wb ) / ( "enumerate" py_wb ) / ( "frozenset" py_wb ) / ( "callable" py_wb ) / ( "property" py_wb ) / ( "reversed" py_wb ) / ( "compile" py_wb ) / ( "complex" py_wb ) / ( "delattr" py_wb ) / ( "getattr" py_wb ) / ( "globals" py_wb ) / ( "hasattr" py_wb ) / ( "setattr" py_wb ) / ( "divmod" py_wb ) / ( "filter" py_wb ) / ( "format" py_wb ) / ( "locals" py_wb ) / ( "object" py_wb ) / ( "sorted" py_wb ) / ( "aiter" py_wb ) / ( "bytes" py_wb ) / ( "float" py_wb ) / ( "input" py_wb ) / ( "print" py_wb ) / ( "range" py_wb ) / ( "round" py_wb ) / ( "slice" py_wb ) / ( "super" py_wb ) / ( "tuple" py_wb ) / ( "bool" py_wb ) / ( "dict" py_wb ) / ( "eval" py_wb ) / ( "hash" py_wb ) / ( "iter" py_wb ) / ( "list" py_wb ) / ( "next" py_wb ) / ( "open" py_wb ) / ( "repr" py_wb ) / ( "type" py_wb ) / ( "vars" py_wb ) / ( "abs" py_wb ) / ( "all" py_wb ) / ( "any" py_wb ) / ( "bin" py_wb ) / ( "chr" py_wb ) / ( "dir" py_wb ) / ( "hex" py_wb ) / ( "int" py_wb ) / ( "len" py_wb ) / ( "map" py_wb ) / ( "max" py_wb ) / ( "min" py_wb ) / ( "oct" py_wb ) / ( "ord" py_wb ) / ( "pow" py_wb ) / ( "set" py_wb ) / ( "str" py_wb ) / ( "sum" py_wb ) / ( "zip" py_wb ) / ( "id" py_wb ) )
+  py_exception_words = ( ( "PendingDeprecationWarning" py_wb ) / ( "ConnectionAbortedError" py_wb ) / ( "ConnectionRefusedError" py_wb ) / ( "UnicodeTranslateError" py_wb ) / ( "ConnectionResetError" py_wb ) / ( "ModuleNotFoundError" py_wb ) / ( "NotImplementedError" py_wb ) / ( "DeprecationWarning" py_wb ) / ( "FloatingPointError" py_wb ) / ( "NotADirectoryError" py_wb ) / ( "ProcessLookupError" py_wb ) / ( "StopAsyncIteration" py_wb ) / ( "UnicodeDecodeError" py_wb ) / ( "UnicodeEncodeError" py_wb ) / ( "ChildProcessError" py_wb ) / ( "FileNotFoundError" py_wb ) / ( "IsADirectoryError" py_wb ) / ( "KeyboardInterrupt" py_wb ) / ( "UnboundLocalError" py_wb ) / ( "ZeroDivisionError" py_wb ) / ( "EnvironmentError" py_wb ) / ( "IndentationError" py_wb ) / ( "InterruptedError" py_wb ) / ( "ArithmeticError" py_wb ) / ( "BlockingIOError" py_wb ) / ( "BrokenPipeError" py_wb ) / ( "ConnectionError" py_wb ) / ( "EncodingWarning" py_wb ) / ( "FileExistsError" py_wb ) / ( "PermissionError" py_wb ) / ( "ResourceWarning" py_wb ) / ( "AssertionError" py_wb ) / ( "AttributeError" py_wb ) / ( "RecursionError" py_wb ) / ( "ReferenceError" py_wb ) / ( "RuntimeWarning" py_wb ) / ( "UnicodeWarning" py_wb ) / ( "BaseException" py_wb ) / ( "FutureWarning" py_wb ) / ( "GeneratorExit" py_wb ) / ( "ImportWarning" py_wb ) / ( "OverflowError" py_wb ) / ( "StopIteration" py_wb ) / ( "SyntaxWarning" py_wb ) / ( "BytesWarning" py_wb ) / ( "RuntimeError" py_wb ) / ( "TimeoutError" py_wb ) / ( "UnicodeError" py_wb ) / ( "WindowsError" py_wb ) / ( "BufferError" py_wb ) / ( "ImportError" py_wb ) / ( "LookupError" py_wb ) / ( "MemoryError" py_wb ) / ( "SyntaxError" py_wb ) / ( "SystemError" py_wb ) / ( "UserWarning" py_wb ) / ( "IndexError" py_wb ) / ( "SystemExit" py_wb ) / ( "ValueError" py_wb ) / ( "Exception" py_wb ) / ( "NameError" py_wb ) / ( "TypeError" py_wb ) / ( "EOFError" py_wb ) / ( "KeyError" py_wb ) / ( "TabError" py_wb ) / ( "VMSError" py_wb ) / ( "IOError" py_wb ) / ( "OSError" py_wb ) / ( "Warning" py_wb ) )
+  py_magicfunc_words = ( ( "__instancecheck__" py_wb ) / ( "__subclasscheck__" py_wb ) / ( "__getattribute__" py_wb ) / ( "__length_hint__" py_wb ) / ( "__ifloordiv__" py_wb ) / ( "__rfloordiv__" py_wb ) / ( "__contains__" py_wb ) / ( "__floordiv__" py_wb ) / ( "__itruediv__" py_wb ) / ( "__reversed__" py_wb ) / ( "__rtruediv__" py_wb ) / ( "__complex__" py_wb ) / ( "__delattr__" py_wb ) / ( "__delitem__" py_wb ) / ( "__getattr__" py_wb ) / ( "__getitem__" py_wb ) / ( "__ilshift__" py_wb ) / ( "__imatmul__" py_wb ) / ( "__irshift__" py_wb ) / ( "__missing__" py_wb ) / ( "__prepare__" py_wb ) / ( "__rdivmod__" py_wb ) / ( "__rlshift__" py_wb ) / ( "__rmatmul__" py_wb ) / ( "__rrshift__" py_wb ) / ( "__setattr__" py_wb ) / ( "__setitem__" py_wb ) / ( "__truediv__" py_wb ) / ( "__aenter__" py_wb ) / ( "__delete__" py_wb ) / ( "__divmod__" py_wb ) / ( "__format__" py_wb ) / ( "__invert__" py_wb ) / ( "__lshift__" py_wb ) / ( "__matmul__" py_wb ) / ( "__rshift__" py_wb ) / ( "__aexit__" py_wb ) / ( "__aiter__" py_wb ) / ( "__anext__" py_wb ) / ( "__await__" py_wb ) / ( "__bytes__" py_wb ) / ( "__enter__" py_wb ) / ( "__float__" py_wb ) / ( "__index__" py_wb ) / ( "__round__" py_wb ) / ( "__bool__" py_wb ) / ( "__call__" py_wb ) / ( "__exit__" py_wb ) / ( "__hash__" py_wb ) / ( "__iadd__" py_wb ) / ( "__iand__" py_wb ) / ( "__imod__" py_wb ) / ( "__imul__" py_wb ) / ( "__init__" py_wb ) / ( "__ipow__" py_wb ) / ( "__isub__" py_wb ) / ( "__iter__" py_wb ) / ( "__ixor__" py_wb ) / ( "__next__" py_wb ) / ( "__radd__" py_wb ) / ( "__rand__" py_wb ) / ( "__repr__" py_wb ) / ( "__rmod__" py_wb ) / ( "__rmul__" py_wb ) / ( "__rpow__" py_wb ) / ( "__rsub__" py_wb ) / ( "__rxor__" py_wb ) / ( "__abs__" py_wb ) / ( "__add__" py_wb ) / ( "__and__" py_wb ) / ( "__del__" py_wb ) / ( "__dir__" py_wb ) / ( "__get__" py_wb ) / ( "__int__" py_wb ) / ( "__ior__" py_wb ) / ( "__len__" py_wb ) / ( "__mod__" py_wb ) / ( "__mul__" py_wb ) / ( "__neg__" py_wb ) / ( "__new__" py_wb ) / ( "__pos__" py_wb ) / ( "__pow__" py_wb ) / ( "__ror__" py_wb ) / ( "__set__" py_wb ) / ( "__str__" py_wb ) / ( "__sub__" py_wb ) / ( "__xor__" py_wb ) / ( "__eq__" py_wb ) / ( "__ge__" py_wb ) / ( "__gt__" py_wb ) / ( "__le__" py_wb ) / ( "__lt__" py_wb ) / ( "__ne__" py_wb ) / ( "__or__" py_wb ) )
+  py_magicvar_words = ( ( "__annotations__" py_wb ) / ( "__kwdefaults__" py_wb ) / ( "__defaults__" py_wb ) / ( "__objclass__" py_wb ) / ( "__qualname__" py_wb ) / ( "__closure__" py_wb ) / ( "__globals__" py_wb ) / ( "__weakref__" py_wb ) / ( "__module__" py_wb ) / ( "__bases__" py_wb ) / ( "__class__" py_wb ) / ( "__slots__" py_wb ) / ( "__code__" py_wb ) / ( "__dict__" py_wb ) / ( "__file__" py_wb ) / ( "__func__" py_wb ) / ( "__name__" py_wb ) / ( "__self__" py_wb ) / ( "__doc__" py_wb ) / ( "__mro__" py_wb ) )
+
+  # numbers
+  py_dseq = ( py_g_nd *( ( ( py_g "_" ) py_g_nd ) / py_g_nd ) )
+  py_dot_g = ( py_g "." )
+  py_exp_tail = [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] py_dseq ) ]
+  py_float1_pat = ( ( py_dseq py_dot_g [ py_dseq ] ) / ( [ py_dseq ] py_dot_g py_dseq ) ) py_exp_tail
+  py_num_float_tok = ( py_float1_pat ) as py_num_float_cap
+  py_float2_pat = ( py_dseq ( "e" / "E" ) [ ( "+" / "-" ) ] py_dseq [ "j" ] )
+  py_num_float2_tok = ( py_float2_pat ) as py_num_float_cap
+  py_num_oct_tok = ( "0" ( "o" / "O" ) 1*( [ ( py_g "_" ) ] py_g_octd ) ) as py_num_oct_cap
+  py_num_bin_tok = ( "0" ( "b" / "B" ) 1*( [ ( py_g "_" ) ] ( py_g ( "0" / "1" ) ) ) ) as py_num_bin_cap
+  py_num_hex_tok = ( "0" ( "x" / "X" ) 1*( [ ( py_g "_" ) ] py_g_hexd ) ) as py_num_hex_cap
+  py_num_int_tok = ( py_dseq ) as py_num_int_cap
+  py_number_item = ( py_num_float_tok / py_num_float2_tok / py_num_oct_tok / py_num_bin_tok / py_num_hex_tok / py_num_int_tok )
+
+  # string helpers: interpolation, escapes, content
+  py_pct_interp_pat = ( "%" [ ( "(" 1*( py_g_word ) ")" ) ] *( ( "-" / "#" / "0" / " " / "+" ) ) [ ( 1*( %x30-39 ) / "*" ) ] [ ( "." ( 1*( %x30-39 ) / "*" ) ) ] [ ( "h" / "l" / "L" ) ] ( "E" / "F" / "G" / "X" / "c" / "d" / "e" / "f" / "g" / "i" / "o" / "r" / "s" / "a" / "u" / "x" / "%" ) )
+  py_brace_field = ( 1*( py_g_word ) *( ( "." 1*( py_g_word ) ) / ( "[" 1*( py_g !( "]" ) ANY ) "]" ) ) )
+  py_brace_align = ( [ ( ( py_g !( %x0A ) ANY ) ( "<" / ">" / "=" / "^" ) ) / ( "<" / ">" / "=" / "^" ) ] )
+  py_brace_fmt_pat = ( "{" [ py_brace_field ] [ ( "!" ( "s" / "r" / "a" ) ) ] [ ( ":" [ py_brace_align ] [ ( "-" / "+" / " " ) ] [ "#" ] [ "0" ] [ ( 1*( py_g_nd ) ) ] [ "," ] [ ( "." 1*( py_g_nd ) ) ] [ ( "E" / "F" / "G" / "X" / "b" / "c" / "d" / "e" / "f" / "g" / "n" / "o" / "s" / "x" / "%" ) ] ) ] "}" )
+  py_sd_pct = ( py_pct_interp_pat ) as py_interp_cap
+  py_sd_brace = ( py_brace_fmt_pat ) as py_interp_cap
+  py_sd_content = ( 1*( py_g !( %x5C / %x27 / %x22 / "%" / "{" / %x0A ) ANY ) ) as py_str_double_cap
+  py_sd_char = ( py_g ( %x5C / %x27 / %x22 ) ) as py_str_double_cap
+  py_sd_misc = ( py_g ( "%" / ( "{" [ "{" ] ) ) ) as py_str_double_cap
+  py_ss_pct = ( py_pct_interp_pat ) as py_interp_cap
+  py_ss_brace = ( py_brace_fmt_pat ) as py_interp_cap
+  py_ss_content = ( 1*( py_g !( %x5C / %x27 / %x22 / "%" / "{" / %x0A ) ANY ) ) as py_str_single_cap
+  py_ss_char = ( py_g ( %x5C / %x27 / %x22 ) ) as py_str_single_cap
+  py_ss_misc = ( py_g ( "%" / ( "{" [ "{" ] ) ) ) as py_str_single_cap
+  py_fd_close = ( py_g "}" ) as py_interp_cap
+  py_fd_open = ( py_g "{" ) as py_interp_cap
+  py_fd_content = ( 1*( py_g !( %x5C / %x27 / %x22 / "{" / "}" / %x0A ) ANY ) ) as py_str_double_cap
+  py_fd_char = ( py_g ( %x5C / %x27 / %x22 ) ) as py_str_double_cap
+  py_fs_close = ( py_g "}" ) as py_interp_cap
+  py_fs_open = ( py_g "{" ) as py_interp_cap
+  py_fs_content = ( 1*( py_g !( %x5C / %x27 / %x22 / "{" / "}" / %x0A ) ANY ) ) as py_str_single_cap
+  py_fs_char = ( py_g ( %x5C / %x27 / %x22 ) ) as py_str_single_cap
+  py_esc_rf = ( ( "{{" / "}}" ) ) as py_str_escape_cap
+  py_esc_nuu = ( %x5C ( ( "N{" *( py_g !( "}" / %x0A ) ANY ) "}" ) / ( "u" 4*4( py_g_hexd ) ) / ( "U" 8*8( py_g_hexd ) ) ) ) as py_str_escape_cap
+  py_esc_bytes = ( %x5C ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 / ( py_g %x0A ) / ( "x" 2*2( py_g_hexd ) ) / ( 1*3( py_g_octd ) ) ) ) as py_str_escape_cap
+  py_raw_esc_dq = ( ( %x5C %x5C ) / ( %x5C %x22 ) / ( %x5C py_g %x0A ) ) as py_str_escape_cap
+  py_raw_esc_sq = ( ( %x5C %x5C ) / ( %x5C %x27 ) / ( %x5C py_g %x0A ) ) as py_str_escape_cap
+  py_close_tdq_d_pop = ( ( py_g py_triple_dq ) as py_str_double_cap ( set sp = "1" ) )
+  py_close_tsq_s_pop = ( ( py_g py_triple_sq ) as py_str_single_cap ( set sp = "1" ) )
+  py_close_dq_d_pop = ( ( py_g %x22 ) as py_str_double_cap ( set sp = "1" ) )
+  py_close_sq_s_pop = ( ( py_g %x27 ) as py_str_single_cap ( set sp = "1" ) )
+  py_nl_str_d = ( py_g %x0A ) as py_str_double_cap
+  py_nl_str_s = ( py_g %x0A ) as py_str_single_cap
+
+  # f-string expression states
+  py_fexpr_open_tok = ( py_g ( "[" / "{" / "(" ) ) as py_punct_cap
+  py_fexpr_close_pop = ( ( py_g ( "]" / ")" / "}" ) ) as py_punct_cap ( set sp = "1" ) )
+  py_fexpr_ws_tok = ( 1*( py_g_ws ) ) as py_ws_cap
+  py_fexpr_exit_brace = ( ( [ ( "=" *( py_g_ws ) ) ] [ ( "!" ( "s" / "r" / "a" / "f" ) ) ] ( py_g "}" ) ) as py_interp_cap ( set sp = "1" ) )
+  py_fexpr_exit_colon = ( ( [ ( "=" *( py_g_ws ) ) ] [ ( "!" ( "s" / "r" / "a" / "f" ) ) ] ( py_g ":" ) ) as py_interp_cap ( set sp = "1" ) )
+  py_fexpr_open_item = ( py_fexpr_open_tok r_fexpr_inner py_after_call )
+  py_fexpr_inner_open_item = ( py_fexpr_open_tok r_fexpr_inner py_after_call )
+  r_fexpr = *( py_guard_ok e_fexpr ) ( set sp = "1" )
+  e_fexpr = ( py_fexpr_open_item / py_fexpr_exit_brace / py_fexpr_exit_colon / py_fexpr_ws_tok / py_expr_item / py_error_any )
+  r_fexpr_inner = *( py_guard_ok e_fexpr_inner ) ( set sp = "1" )
+  e_fexpr_inner = ( py_fexpr_inner_open_item / py_fexpr_close_pop / py_fexpr_ws_tok / py_expr_item / py_error_any )
+  py_fd_open_item = ( py_fd_open r_fexpr py_after_call )
+  py_fs_open_item = ( py_fs_open r_fexpr py_after_call )
+
+  # string state regions (dqf/sqf/dqs/sqs and triple variants)
+  e_dqf = ( py_close_dq_d_pop / py_raw_esc_dq / py_fd_close / py_fd_open_item / py_fd_content / py_fd_char / py_nl_reset )
+  r_dqf = *( py_guard_ok e_dqf ) ( set sp = "1" )
+  e_sqf = ( py_close_sq_s_pop / py_raw_esc_sq / py_fs_close / py_fs_open_item / py_fs_content / py_fs_char / py_nl_reset )
+  r_sqf = *( py_guard_ok e_sqf ) ( set sp = "1" )
+  e_dqs = ( py_close_dq_d_pop / py_raw_esc_dq / py_sd_pct / py_sd_brace / py_sd_content / py_sd_char / py_sd_misc / py_nl_reset )
+  r_dqs = *( py_guard_ok e_dqs ) ( set sp = "1" )
+  e_sqs = ( py_close_sq_s_pop / py_raw_esc_sq / py_ss_pct / py_ss_brace / py_ss_content / py_ss_char / py_ss_misc / py_nl_reset )
+  r_sqs = *( py_guard_ok e_sqs ) ( set sp = "1" )
+  e_tdqf = ( py_close_tdq_d_pop / py_fd_close / py_fd_open_item / py_fd_content / py_fd_char / py_nl_str_d )
+  r_tdqf = *( py_guard_ok e_tdqf ) ( set sp = "1" )
+  e_tsqf = ( py_close_tsq_s_pop / py_fs_close / py_fs_open_item / py_fs_content / py_fs_char / py_nl_str_s )
+  r_tsqf = *( py_guard_ok e_tsqf ) ( set sp = "1" )
+  e_tdqs = ( py_close_tdq_d_pop / py_sd_pct / py_sd_brace / py_sd_content / py_sd_char / py_sd_misc / py_nl_str_d )
+  r_tdqs = *( py_guard_ok e_tdqs ) ( set sp = "1" )
+  e_tsqs = ( py_close_tsq_s_pop / py_ss_pct / py_ss_brace / py_ss_content / py_ss_char / py_ss_misc / py_nl_str_s )
+  r_tsqs = *( py_guard_ok e_tsqs ) ( set sp = "1" )
+
+  # combined string state regions
+  e_comb_rfe_tdqf = ( py_esc_rf / py_close_tdq_d_pop / py_fd_close / py_fd_open_item / py_fd_content / py_fd_char / py_nl_str_d )
+  r_comb_rfe_tdqf = *( py_guard_ok e_comb_rfe_tdqf ) ( set sp = "1" )
+  e_comb_rfe_tsqf = ( py_esc_rf / py_close_tsq_s_pop / py_fs_close / py_fs_open_item / py_fs_content / py_fs_char / py_nl_str_s )
+  r_comb_rfe_tsqf = *( py_guard_ok e_comb_rfe_tsqf ) ( set sp = "1" )
+  e_comb_rfe_dqf = ( py_esc_rf / py_close_dq_d_pop / py_raw_esc_dq / py_fd_close / py_fd_open_item / py_fd_content / py_fd_char / py_nl_reset )
+  r_comb_rfe_dqf = *( py_guard_ok e_comb_rfe_dqf ) ( set sp = "1" )
+  e_comb_rfe_sqf = ( py_esc_rf / py_close_sq_s_pop / py_raw_esc_sq / py_fs_close / py_fs_open_item / py_fs_content / py_fs_char / py_nl_reset )
+  r_comb_rfe_sqf = *( py_guard_ok e_comb_rfe_sqf ) ( set sp = "1" )
+  e_comb_fe_tdqf = ( py_esc_rf / py_esc_nuu / py_esc_bytes / py_close_tdq_d_pop / py_fd_close / py_fd_open_item / py_fd_content / py_fd_char / py_nl_str_d )
+  r_comb_fe_tdqf = *( py_guard_ok e_comb_fe_tdqf ) ( set sp = "1" )
+  e_comb_fe_tsqf = ( py_esc_rf / py_esc_nuu / py_esc_bytes / py_close_tsq_s_pop / py_fs_close / py_fs_open_item / py_fs_content / py_fs_char / py_nl_str_s )
+  r_comb_fe_tsqf = *( py_guard_ok e_comb_fe_tsqf ) ( set sp = "1" )
+  e_comb_fe_dqf = ( py_esc_rf / py_esc_nuu / py_esc_bytes / py_close_dq_d_pop / py_raw_esc_dq / py_fd_close / py_fd_open_item / py_fd_content / py_fd_char / py_nl_reset )
+  r_comb_fe_dqf = *( py_guard_ok e_comb_fe_dqf ) ( set sp = "1" )
+  e_comb_fe_sqf = ( py_esc_rf / py_esc_nuu / py_esc_bytes / py_close_sq_s_pop / py_raw_esc_sq / py_fs_close / py_fs_open_item / py_fs_content / py_fs_char / py_nl_reset )
+  r_comb_fe_sqf = *( py_guard_ok e_comb_fe_sqf ) ( set sp = "1" )
+  e_comb_se_tdqs = ( py_esc_nuu / py_esc_bytes / py_close_tdq_d_pop / py_sd_pct / py_sd_brace / py_sd_content / py_sd_char / py_sd_misc / py_nl_str_d )
+  r_comb_se_tdqs = *( py_guard_ok e_comb_se_tdqs ) ( set sp = "1" )
+  e_comb_se_tsqs = ( py_esc_nuu / py_esc_bytes / py_close_tsq_s_pop / py_ss_pct / py_ss_brace / py_ss_content / py_ss_char / py_ss_misc / py_nl_str_s )
+  r_comb_se_tsqs = *( py_guard_ok e_comb_se_tsqs ) ( set sp = "1" )
+  e_comb_se_dqs = ( py_esc_nuu / py_esc_bytes / py_close_dq_d_pop / py_raw_esc_dq / py_sd_pct / py_sd_brace / py_sd_content / py_sd_char / py_sd_misc / py_nl_reset )
+  r_comb_se_dqs = *( py_guard_ok e_comb_se_dqs ) ( set sp = "1" )
+  e_comb_se_sqs = ( py_esc_nuu / py_esc_bytes / py_close_sq_s_pop / py_raw_esc_sq / py_ss_pct / py_ss_brace / py_ss_content / py_ss_char / py_ss_misc / py_nl_reset )
+  r_comb_se_sqs = *( py_guard_ok e_comb_se_sqs ) ( set sp = "1" )
+  e_comb_be_tdqs = ( py_esc_bytes / py_close_tdq_d_pop / py_sd_pct / py_sd_brace / py_sd_content / py_sd_char / py_sd_misc / py_nl_str_d )
+  r_comb_be_tdqs = *( py_guard_ok e_comb_be_tdqs ) ( set sp = "1" )
+  e_comb_be_tsqs = ( py_esc_bytes / py_close_tsq_s_pop / py_ss_pct / py_ss_brace / py_ss_content / py_ss_char / py_ss_misc / py_nl_str_s )
+  r_comb_be_tsqs = *( py_guard_ok e_comb_be_tsqs ) ( set sp = "1" )
+  e_comb_be_dqs = ( py_esc_bytes / py_close_dq_d_pop / py_raw_esc_dq / py_sd_pct / py_sd_brace / py_sd_content / py_sd_char / py_sd_misc / py_nl_reset )
+  r_comb_be_dqs = *( py_guard_ok e_comb_be_dqs ) ( set sp = "1" )
+  e_comb_be_sqs = ( py_esc_bytes / py_close_sq_s_pop / py_raw_esc_sq / py_ss_pct / py_ss_brace / py_ss_content / py_ss_char / py_ss_misc / py_nl_reset )
+  r_comb_be_sqs = *( py_guard_ok e_comb_be_sqs ) ( set sp = "1" )
+
+  # string-opening items and expr item order
+  py_tdq_open_d = ( py_g py_triple_dq ) as py_str_double_cap
+  py_tsq_open_s = ( py_g py_triple_sq ) as py_str_single_cap
+  py_dq_open_d = ( py_g %x22 ) as py_str_double_cap
+  py_sq_open_s = ( py_g %x27 ) as py_str_single_cap
+  py_affix_rft = ( ( %i"rf" / %i"rt" / %i"fr" / %i"tr" ) ) as py_affix_cap
+  py_affix_ft = ( "f" / "F" / "t" / "T" ) as py_affix_cap
+  py_affix_bs = ( ( %i"rb" / %i"br" / %i"r" ) ) as py_affix_cap
+  py_affix_u = ( "u" / "U" ) as py_affix_cap
+  py_affix_b = ( "b" / "B" ) as py_affix_cap
+  py_str_raw_ft_tdq = ( py_affix_rft py_tdq_open_d r_comb_rfe_tdqf py_after_call )
+  py_str_raw_ft_tsq = ( py_affix_rft py_tsq_open_s r_comb_rfe_tsqf py_after_call )
+  py_str_raw_ft_dq = ( py_affix_rft py_dq_open_d r_comb_rfe_dqf py_after_call )
+  py_str_raw_ft_sq = ( py_affix_rft py_sq_open_s r_comb_rfe_sqf py_after_call )
+  py_str_nr_ft_tdq = ( py_affix_ft py_tdq_open_d r_comb_fe_tdqf py_after_call )
+  py_str_nr_ft_tsq = ( py_affix_ft py_tsq_open_s r_comb_fe_tsqf py_after_call )
+  py_str_nr_ft_dq = ( py_affix_ft py_dq_open_d r_comb_fe_dqf py_after_call )
+  py_str_nr_ft_sq = ( py_affix_ft py_sq_open_s r_comb_fe_sqf py_after_call )
+  py_str_raw_bs_tdq = ( py_affix_bs py_tdq_open_d r_tdqs py_after_call )
+  py_str_raw_bs_tsq = ( py_affix_bs py_tsq_open_s r_tsqs py_after_call )
+  py_str_raw_bs_dq = ( py_affix_bs py_dq_open_d r_dqs py_after_call )
+  py_str_raw_bs_sq = ( py_affix_bs py_sq_open_s r_sqs py_after_call )
+  py_str_nr_u_tdq = ( [ py_affix_u ] py_tdq_open_d r_comb_se_tdqs py_after_call )
+  py_str_nr_u_tsq = ( [ py_affix_u ] py_tsq_open_s r_comb_se_tsqs py_after_call )
+  py_str_nr_u_dq = ( [ py_affix_u ] py_dq_open_d r_comb_se_dqs py_after_call )
+  py_str_nr_u_sq = ( [ py_affix_u ] py_sq_open_s r_comb_se_sqs py_after_call )
+  py_str_nr_b_tdq = ( py_affix_b py_tdq_open_d r_comb_be_tdqs py_after_call )
+  py_str_nr_b_tsq = ( py_affix_b py_tsq_open_s r_comb_be_tsqs py_after_call )
+  py_str_nr_b_dq = ( py_affix_b py_dq_open_d r_comb_be_dqs py_after_call )
+  py_str_nr_b_sq = ( py_affix_b py_sq_open_s r_comb_be_sqs py_after_call )
+  py_string_open_item = ( py_str_raw_ft_tdq / py_str_raw_ft_tsq / py_str_raw_ft_dq / py_str_raw_ft_sq / py_str_nr_ft_tdq / py_str_nr_ft_tsq / py_str_nr_ft_dq / py_str_nr_ft_sq / py_str_raw_bs_tdq / py_str_raw_bs_tsq / py_str_raw_bs_dq / py_str_raw_bs_sq / py_str_nr_u_tdq / py_str_nr_u_tsq / py_str_nr_u_dq / py_str_nr_u_sq / py_str_nr_b_tdq / py_str_nr_b_tsq / py_str_nr_b_dq / py_str_nr_b_sq )
+  py_expr_item = ( py_string_open_item / py_spacing / py_number_item / py_operator_tok / py_punct_tok / py_operator_word_tok / py_expr_keywords_item / py_builtins_item / py_magicfunc_tok / py_magicvar_tok / py_name_item )
+
+  # soft-keyword inner state and using(this) chunk
+  py_soft_kw = ( py_line_start [ py_soft_lead_ws ] py_soft_match_tok ( r_soft_inner py_after_call ) )
+  py_soft_kw_start = ( [ py_soft_lead_ws ] py_soft_match_tok ( r_soft_inner py_after_call ) )
+  r_fr_root = [ ( e_fr_first py_root_reset ) ] *( py_guard_ok e_root2 py_root_reset ) ( set sp = "1" )
+  py_chunk_scope = ( state { ( set st1 = "_" ) ( set st2 = "\n" ) r_fr_root } )
+  py_soft_inner_rule = ( py_soft_inner_ws py_chunk_scope ( py_soft_inner_us ) )
+
+  # root
+  e_root = ( py_nl_tok / py_doc_tdq / py_doc_tsq / py_hashbang / py_comment / py_linecont / py_backslash / py_keywords_item / py_soft_kw / py_def_item / py_class_item / py_from_item / py_import_item / py_expr_item / py_error_any )
+  e_root2 = ( py_nl_tok / py_doc_tdq / py_doc_tsq / py_hashbang / py_comment / py_linecont / py_backslash / py_keywords_item / py_soft_kw / py_def_item / py_class_item / py_from_item / py_import_item / py_expr_item / py_error_any )
+  e_fr_first = ( py_nl_tok / py_doc_tdq_start / py_doc_tsq_start / py_hashbang_start / py_comment / py_linecont / py_backslash / py_keywords_item / py_soft_kw_start / py_def_item / py_class_item / py_from_item / py_import_item / py_expr_item / py_error_any )
+  r_root = *( py_guard_ok e_root py_root_reset ) ( set sp = "1" )
+  document = ( set sp = "0" ) ( set rt = "0" ) r_root
+
+  entry main: document
+  test main {
+    accept "def f(x):\n    return f\"a{x + 1:b}\"\n"
+    accept "class C:\n    async def run(self):\n        await self.go()\n"
+    accept "from ..pkg import x as y, z\n"
+    accept "match point:\n    case _:\n        pass\n"
+    accept "#!/usr/bin/env python3\n# c\n"
+    accept "  \"\"\"doc\"\"\"\n"
+    accept ""
+  }
+}

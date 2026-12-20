@@ -1,0 +1,152 @@
+# Idris (Pygments) grammar for Semalume.
+# Port of Pygments 2.20.0 IdrisLexer (pygments/lexers/haskell.py).
+# RegexLexer states are recursive regions; the escape-state newline
+# fallback (stack reset to root) is modelled with an abort state slot.
+grammar IdrisPygments version "1.0.0" edition 2 {
+  state id_escape_abort: string
+  id_zero_ok = &( ANY / !( ANY ) )
+  id_never_ok = ( !( ANY ) ANY )
+  id_abort_guard = switch id_escape_abort { "1" -> id_zero_ok _ -> id_never_ok }
+  id_not_abort = switch id_escape_abort { "1" -> id_never_ok _ -> id_zero_ok }
+  id_abort_reset = ( set id_escape_abort = "0" )
+  id_abort_clear = switch id_escape_abort { "1" -> id_abort_reset _ -> id_zero_ok }
+
+  # ---- shared character classes ----
+  id_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  id_word = ( %p{L} / %p{N} / %x5F )
+  id_word_sq = ( id_word / %x27 )
+  id_digit = %p{Nd}
+  id_hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  id_octd = %x30-37
+  id_upper = %x41-5A
+  id_lower = %x61-7A
+  id_line_start = ( !< ANY / &< %x0A )
+  id_left_guard = ( !< ANY / !< ( %p{L} / %p{N} / %x5F ) )
+  id_right_guard = ( !( id_word ) )
+  id_no_apos = ( !( %x27 ) )
+  id_error_char = ( ANY ) as e_error_root
+
+  # ---- directives (line-start, leading whitespace) ----
+  id_directive_alt = ( "lib" / "link" / "flag" / "include" / "hide" / "freeze" / "access" / "default" / "logging" / "dynamic" / "name" / "error_handlers" / "language" )
+  id_directive_rule = id_line_start [ ( 1*( id_ws ) ) as e_ws_dir ] ( "%" id_directive_alt ) as e_kw_dir
+
+  # ---- comments ----
+  id_comment_notfwd = !( "!" / "#" / "$" / "%" / "&" / "*" / "+" / "." / "/" / "<" / "=" / ">" / "?" / "@" / "^" / "|" / "_" / "~" / ":" / %x5C )
+  id_comment_line_rule = [ ( 1*( id_ws ) ) as e_ws_comment ] ( "--" id_comment_notfwd *( !( %x0A ) ANY ) ) as e_comment_line
+  id_doc_comment_rule = [ ( 1*( id_ws ) ) as e_ws_doc ] ( %x7C %x7C %x7C *( !( %x0A ) ANY ) ) as e_comment_doc
+  id_block_comment_open = ( "{-" ) as e_comment_block_open_root
+  id_block_comment_open_item = [ ( 1*( id_ws ) ) as e_ws_block_open ] id_block_comment_open id_comment_region
+  id_comment_block_content = ( 1*( !( "-" / "{" / "}" ) ANY ) ) as e_comment_block_content
+  id_comment_block_nested_open = ( "{-" ) as e_comment_block_nested_open
+  id_comment_block_close = ( "-}" ) as e_comment_block_close
+  id_comment_block_single = ( ( "-" / "{" / "}" ) ) as e_comment_block_single
+  id_comment_block_item = id_comment_block_content / id_comment_block_nested_open id_comment_region / id_comment_block_single
+  id_comment_region = *( !( "-}" ) id_comment_block_item ) [ id_comment_block_close ]
+
+  # ---- declarations (line-start; regex backtracking at the last colon) ----
+  id_rid = ( !( id_ws / "(" / ")" / "{" / "}" ) ANY )
+  id_r = ( 1*( id_rid ) )
+  id_rid_nc = ( !( ":" / id_ws / "(" / ")" / "{" / "}" ) ANY )
+  id_nc_run = ( *( id_rid_nc ) )
+  id_nc_run1 = ( 1*( id_rid_nc ) )
+  id_p_tail = ( ":" &( id_nc_run ":" ) id_nc_run )
+  id_p_alt = ( ( id_nc_run1 *( id_p_tail ) ) / ( ":" &( id_nc_run ":" ) id_nc_run *( id_p_tail ) ) )
+  id_decl_direct = id_line_start [ ( 1*( id_ws ) ) as e_ws_decl1 ] id_r as e_name_function_decl [ ( 1*( id_ws ) ) as e_ws_decl3 ] ( ":" ) as e_colon_decl [ ( 1*( id_ws ) ) as e_ws_decl5 ]
+  id_decl_fallback = id_line_start [ ( 1*( id_ws ) ) as e_ws_decl1_fb ] id_p_alt as e_name_function_decl_fb ( ":" ) as e_colon_decl_fb [ ( 1*( id_ws ) ) as e_ws_decl5_fb ]
+
+  # ---- reserved words ----
+  id_reserved_alt = ( ( "case" id_right_guard ) / ( "class" id_right_guard ) / ( "data" id_right_guard ) / ( "default" id_right_guard ) / ( "using" id_right_guard ) / ( "do" id_right_guard ) / ( "else" id_right_guard ) / ( "if" id_right_guard ) / ( "in" id_right_guard ) / ( "infixl" id_right_guard ) / ( "infixr" id_right_guard ) / ( "infix" id_right_guard ) / ( "instance" id_right_guard ) / ( "rewrite" id_right_guard ) / ( "auto" id_right_guard ) / ( "namespace" id_right_guard ) / ( "codata" id_right_guard ) / ( "mutual" id_right_guard ) / ( "private" id_right_guard ) / ( "public" id_right_guard ) / ( "abstract" id_right_guard ) / ( "total" id_right_guard ) / ( "partial" id_right_guard ) / ( "interface" id_right_guard ) / ( "implementation" id_right_guard ) / ( "export" id_right_guard ) / ( "covering" id_right_guard ) / ( "constructor" id_right_guard ) / ( "let" id_right_guard ) / ( "proof" id_right_guard ) / ( "of" id_right_guard ) / ( "then" id_right_guard ) / ( "static" id_right_guard ) / ( "where" id_right_guard ) / ( "_" id_right_guard ) / ( "with" id_right_guard ) / ( "pattern" id_right_guard ) / ( "term" id_right_guard ) / ( "syntax" id_right_guard ) / ( "prefix" id_right_guard ) / ( "postulate" id_right_guard ) / ( "parameters" id_right_guard ) / ( "record" id_right_guard ) / ( "dsl" id_right_guard ) / ( "impossible" id_right_guard ) / ( "implicit" id_right_guard ) / ( "tactics" id_right_guard ) / ( "intros" id_right_guard ) / ( "intro" id_right_guard ) / ( "compute" id_right_guard ) / ( "refine" id_right_guard ) / ( "exact" id_right_guard ) / ( "trivial" id_right_guard ) )
+  id_reserved_rule = id_left_guard id_reserved_alt as e_keyword_reserved id_no_apos
+
+  # ---- module/import state and funclist state ----
+  id_import_rule = ( ( "import" / "module" ) ) as e_keyword_import ( 1*( id_ws ) ) as e_ws_import id_module_region
+  id_module_ws = ( 1*( id_ws ) ) as e_ws_module
+  id_module_error = ( ANY ) as e_error_module
+  id_module_ns_name = ( id_upper *( id_word / "." ) )
+  id_module_rule2 = id_module_ns_name as e_module_ns2 ( 1*( id_ws ) ) as e_module_ws2 ( "(" ) as e_module_open2 id_funclist_region
+  id_module_rule3 = id_module_ns_name as e_module_ns3
+  id_module_exit = id_module_rule2 / id_module_rule3
+  id_module_error_item = ( !( id_upper ) ( ANY ) as e_error_module )
+  id_module_stay = id_module_ws / id_module_error_item
+  id_module_region = *( id_module_stay ) [ id_module_exit ]
+
+  id_funclist_ws = ( 1*( id_ws ) ) as e_funclist_ws
+  id_funclist_type = ( id_upper *( id_word ) ) as e_funclist_type
+  id_funclist_func = ( ( "_" 1*( id_word_sq ) ) / ( id_lower *( id_word_sq ) ) ) as e_funclist_func
+  id_funclist_comment_line = ( "--" *( !( %x0A ) ANY ) ) as e_funclist_comment_line
+  id_funclist_block_open = ( "{-" ) as e_funclist_block_open id_comment_region
+  id_funclist_comma = ( "," ) as e_funclist_comma
+  id_fl_op_char = ( ":" / "!" / "#" / "$" / "%" / "&" / "*" / "+" / "." / "/" / "<" / "=" / ">" / "?" / "@" / "^" / "|" / "~" / "-" / %x5C )
+  id_funclist_operator = ( 1*( id_fl_op_char ) ) as e_funclist_operator
+  id_funclist_open = ( "(" ) as e_funclist_open
+  id_funclist_nested = id_funclist_open id_funclist_region
+  id_funclist_close = ( ")" ) as e_funclist_close
+  id_funclist_error = ( ANY ) as e_funclist_error
+  id_funclist_item = id_funclist_ws / id_funclist_type / id_funclist_func / id_funclist_comment_line / id_funclist_block_open / id_funclist_comma / id_funclist_operator / id_funclist_nested / id_funclist_error
+  id_funclist_region = *( !( ")" ) id_funclist_item ) [ id_funclist_close ]
+
+  # ---- identifiers, operators ----
+  id_type_rule = ( [ "''" ] %x41-5A *( id_word_sq ) ) as e_keyword_type
+  id_lower_rule = ( %x61-7A *( id_word_sq ) ) as e_text_lower
+  id_special_symbol = ( "<-" / "::" / "->" / "=>" / "=" ) as e_operator_word_special
+  id_op_char = ( "(" / ")" / "{" / "}" / "[" / "]" / ":" / "!" / "#" / "$" / "%" / "&" / "*" / "+" / "." / "/" / "<" / "=" / ">" / "?" / "@" / "^" / "|" / "~" / "-" / %x5C )
+  id_operator_word_run = ( 1*( id_op_char ) ) as e_operator_word_run
+
+  # ---- numbers ----
+  id_float_exp = ( 1*( id_digit ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( id_digit ) ) as e_number_float_exp
+  id_float_dot = ( 1*( id_digit ) "." 1*( id_digit ) [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( id_digit ) ) ] ) as e_number_float_dot
+  id_hex = ( "0" ( "x" / "X" ) 1*( id_hexd ) ) as e_number_hex
+  id_int = ( 1*( id_digit ) ) as e_number_int
+
+  # ---- characters, strings, escapes ----
+  id_esc_simple_pat = ( "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 / "&" / %x5C )
+  id_esc_ctrl_pat = ( "^" ( "]" / "[" / %x41-5A / "@" / "^" / "_" ) )
+  id_esc_ascii_pat = ( "NUL" / "SOH" / ( ( "S" / "E" ) "TX" ) / "EOT" / "ENQ" / "ACK" / "BEL" / "BS" / "HT" / "LF" / "VT" / "FF" / "CR" / ( "S" ( "O" / "I" ) ) / "DLE" / ( "DC" ( "1" / "2" / "3" / "4" ) ) / "NAK" / "SYN" / "ETB" / "CAN" / "EM" / "SUB" / "ESC" / ( ( "F" / "G" / "R" / "U" ) "S" ) / "SP" / "DEL" )
+  id_esc_oct_pat = ( "o" 1*( id_octd ) )
+  id_esc_hex_pat = ( "x" 1*( id_hexd ) )
+  id_esc_dec_pat = ( 1*( id_digit ) )
+  id_esc_wsbs_pat = ( 1*( id_ws ) %x5C )
+  id_esc_valid_pat = ( id_esc_simple_pat / id_esc_ctrl_pat / id_esc_ascii_pat / id_esc_oct_pat / id_esc_hex_pat / id_esc_dec_pat / id_esc_wsbs_pat )
+  id_escape_simple = ( id_esc_simple_pat ) as e_escape_simple
+  id_escape_ctrl = ( id_esc_ctrl_pat ) as e_escape_ctrl
+  id_escape_ascii = ( id_esc_ascii_pat ) as e_escape_ascii
+  id_escape_oct = ( id_esc_oct_pat ) as e_escape_oct
+  id_escape_hex = ( id_esc_hex_pat ) as e_escape_hex
+  id_escape_dec = ( id_esc_dec_pat ) as e_escape_dec
+  id_escape_wsbs = ( 1*( id_ws ) ) as e_ws_escape_wsbs ( %x5C ) as e_escape_wsbs
+  id_escape_valid = id_escape_simple / id_escape_ctrl / id_escape_ascii / id_escape_oct / id_escape_hex / id_escape_dec / id_escape_wsbs
+  id_escape_reset = ( %x0A ) as e_ws_escape_reset ( set id_escape_abort = "1" )
+  id_escape_error = ( !( id_esc_valid_pat ) !( %x0A ) ( ANY ) ) as e_error_escape
+  id_escape_region = *( id_escape_error ) [ id_escape_valid / id_escape_reset ]
+  id_char_escape_bs = ( %x5C ) as e_char_escape_bs
+  id_char_escape_item = id_char_escape_bs id_escape_region
+  id_char_content = ( 1*( !( %x5C / %x27 ) ANY ) ) as e_char_content
+  id_char_error = ( ANY ) as e_error_char
+  id_char_close = ( %x27 ) as e_char_close
+  id_char_item = id_char_content / id_char_escape_item / id_char_error
+  id_char_region = *( id_not_abort !( %x27 ) id_char_item ) [ id_not_abort id_char_close ] id_abort_clear
+  id_char_root_item = ( %x27 ) as e_char_open id_char_region
+  id_string_escape_bs = ( %x5C ) as e_string_escape_bs
+  id_string_escape_item = id_string_escape_bs id_escape_region
+  id_string_content = ( 1*( !( %x5C / %x22 ) ANY ) ) as e_string_content
+  id_string_error = ( ANY ) as e_error_string
+  id_string_close = ( %x22 ) as e_string_close
+  id_string_item = id_string_content / id_string_escape_item / id_string_error
+  id_string_region = *( id_not_abort !( %x22 ) id_string_item ) [ id_not_abort id_string_close ] id_abort_clear
+  id_string_root_item = ( %x22 ) as e_string_open id_string_region
+
+  # ---- root ----
+  id_catchall = ( 1*( !( id_ws / "(" / ")" / "{" / "}" ) ANY ) ) as e_text_catchall
+  id_ws_root_tok = ( id_ws ) as e_ws_root
+  id_root_item = ( (id_directive_rule) / (id_comment_line_rule) / (id_doc_comment_rule) / (id_block_comment_open_item) / (id_decl_direct) / (id_decl_fallback) / (id_reserved_rule) / (id_import_rule) / (id_type_rule) / (id_lower_rule) / (id_special_symbol) / (id_operator_word_run) / (id_float_exp) / (id_float_dot) / (id_hex) / (id_int) / (id_char_root_item) / (id_string_root_item) / (id_catchall) / (id_ws_root_tok) / (id_error_char) )
+  id_document = ( set id_escape_abort = "0" ) *( id_root_item )
+
+  entry main: id_document
+
+  test main {
+    accept ""
+    accept "module Foo (a, b) where\nx = 1\n"
+    accept "-- comment\nfoo : Nat\n"
+    accept "x = \"hi\\n\" ++ 'a'\n"
+  }
+}

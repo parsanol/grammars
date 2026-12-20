@@ -1,0 +1,68 @@
+# Hxml grammar for Semalume.
+# Port of Pygments 2.20.0 HxmlLexer (pygments/lexers/haxe.py).
+
+grammar Hxml version "1.0.0" edition 2 {
+  digit = ( %p{Nd} )
+  eol = ( &( %x0A ) / !( ANY ) )
+  hexch = ( %x41-46 / %x61-66 / %x30-39 )
+
+  hx1_p = ( "--" ) as hx_punct
+  hx1_h = ( "next" ) as hx_heading
+  hx_next = hx1_p hx1_h
+
+  hx2_p = ( "-" ) as hx_punct
+  hx2_k = ( "prompt" / "debug" / "v" ) as hx_kw_single
+  hx_single = hx2_p hx2_k
+
+  hx3_p = ( "--" ) as hx_punct
+  hx3_k = ( "neko-source" / "flash-strict" / "flash-use-stage" / "no-opt" / "no-traces" / "no-inline" / "times" / "no-output" ) as hx_kw_double
+  hx_double = hx3_p hx3_k
+
+  hx4_p = ( "-" ) as hx_punct
+  hx4_k = ( "resource" / "swf-lib" / "swf9" / "swf" / "cpp" / "neko" / "main" / "as3" / "php" / "xml" / "lib" / "cmd" / "js" / "cp" / "D" / "x" ) as hx_kw_target
+  hx4_ws = ( 1*( " " ) ) as hx_ws
+  hx4_s = ( 1*( !( %x0A ) ANY ) ) as hx_string
+  hx_target_normal = hx4_p hx4_k hx4_ws hx4_s
+  hx_target_trail = hx4_p hx4_k 1*( " " &( " " ) ) ( " " ) as hx4_str_trail eol
+  hx_target = hx_target_normal / hx_target_trail
+
+  hx5_p = ( "-" ) as hx_punct
+  hx5_k = ( "swf-version" ) as hx_kw_ver
+  hx5_ws = ( 1*( " " ) ) as hx_ws
+  hx5_n = ( 1*( digit ) ) as hx_number
+  hx_swf_version = hx5_p hx5_k hx5_ws hx5_n
+
+  hx6_p = ( "-" ) as hx6_p
+  hx6_k = ( "swf-header" ) as hx6_kw
+  hx6_ws = ( 1*( " " ) ) as hx6_ws
+  hx6_n1 = ( 1*( digit ) ) as hx6_n1
+  hx6_c1 = ( ":" ) as hx6_c1
+  hx6_n2 = ( 1*( digit ) ) as hx6_n2
+  hx6_c2 = ( ":" ) as hx6_c2
+  hx6_n3 = ( 1*( digit ) ) as hx6_n3
+  hx6_c3 = ( ":" ) as hx6_c3
+  hx6_hex = ( hexch hexch hexch hexch hexch hexch ) as hx6_hex
+  hx_swf_header = hx6_p hx6_k hx6_ws hx6_n1 hx6_c1 hx6_n2 hx6_c2 hx6_n3 hx6_c3 hx6_hex
+
+  hx7_p = ( "--" ) as hx7_p
+  hx7_k = ( "js-namespace" / "php-front" / "php-lib" / "remap" / "gen-hx-classes" ) as hx7_kw
+  hx7_ws = ( 1*( " " ) ) as hx7_ws
+  hx7_s = ( 1*( !( %x0A ) ANY ) ) as hx7_string
+  hx_double_arg_normal = hx7_p hx7_k hx7_ws hx7_s
+  hx_double_arg_trail = hx7_p hx7_k 1*( " " &( " " ) ) ( " " ) as hx7_str_trail eol
+  hx_double_arg = hx_double_arg_normal / hx_double_arg_trail
+
+  hx_comment = ( "#" *( !( %x0A ) ANY ) ) as hx_comment
+  hx_nl = ( %x0A ) as hx_nl
+  hx_error = ( ANY ) as hx_error
+
+  root_item = hx_next / hx_single / hx_double / hx_target / hx_swf_version / hx_swf_header / hx_double_arg / hx_comment / hx_nl / hx_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "--next\n-cpp out.cpp\n-D define\n--js-namespace foo\n"
+    accept "-swf-header 100:50:24:FFFFFF\n# comment\n"
+    accept ""
+  }
+}

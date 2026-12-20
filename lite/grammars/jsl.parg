@@ -1,0 +1,46 @@
+# JMP Scripting Language (JSL) grammar for Semalume.
+grammar Jsl version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( "//" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+
+  msg_open = ( "<<" ) as msg_open
+  msg_ws = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as msg_ws
+  msg_name = ( ( %x41-5A / %x5F / %x61-7A ) *( %x20 / %x09 / %x25 / %x27 / %x2E / %x30-39 / %x41-5A / %x5C / %x5F / %x61-7A ) ) as msg_name
+  msg_end_punct = ( "(" / ")" / "," / ";" ) as msg_end_punct
+  msg_end_op = ( "&" / "|" / "!" / "=" / "<" / ">" ) as msg_end_op
+  message_expr = msg_open [ msg_ws ] msg_name ( msg_end_punct / msg_end_op )
+
+  prefix_colon = ( "::" / ":" ) as prefix_colon
+  call_name = ( ( %x41-5A / %x5F / %x61-7A ) *( %x20 / %x09 / %x25 / %x27 / %x2E / %x30-39 / %x41-5A / %x5C / %x5F / %x61-7A ) ) as call_name
+  lparen = ( "(" ) as lparen
+  function_call_expr = [ prefix_colon ] call_name lparen
+
+  date_token = ( 2*( %x30-39 ) ( %i"jan" / %i"feb" / %i"mar" / %i"apr" / %i"may" / %i"jun" / %i"jul" / %i"aug" / %i"sep" / %i"oct" / %i"nov" / %i"dec" ) 2*( %x30-39 ) [ 2*( %x30-39 ) ] [ ":" 2*( %x30-39 ) ":" 2*( %x30-39 ) [ ":" 2*( %x30-39 ) [ "." *( %x30-39 ) ] ] ] ) as date_token
+
+  number = ( [ "-" ] ( ( 1*( %x30-39 ) [ "." 1*( %x30-39 ) ] ) / ( "." *( %x30-39 ) ) ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ] [ ( "i" / "I" ) ] ) as number
+
+  var_prefix = ( "::" / ":" ) as var_prefix
+  var_name = ( ( %x41-5A / %x5F / %x61-7A ) *( %x20 / %x09 / %x25 / %x27 / %x2E / %x30-39 / %x41-5A / %x5C / %x5F / %x61-7A ) ) as var_name
+  quoted_var = ( %x22 *( ( "\\" "!" ) / !%x22 ANY ) %x22 "n" ) as quoted_var
+  identifier_expr = [ var_prefix ] ( var_name / quoted_var )
+
+  quote_open = ( %x22 ) as quote_open
+  quote_close = ( %x22 ) as quote_close
+  str_escape = ( "\\" "!" [ "b" / "t" / "r" / "n" / "N" / "f" / "0" / "\\" / %x22 ] ) as str_escape
+  str_backslash = ( "\\" ) as str_backslash
+  str_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as str_text
+  string_expr = quote_open *( str_escape / str_backslash / str_text ) quote_close
+
+  operator = ( 1*( "-" / "+" / "*" / "/" / "!" / "%" / "&" / "<" / ">" / "|" / "=" / ":" / "`" / "^" ) ) as operator
+  punctuation = ( "[" / "]" / "(" / ")" / "{" / "}" / "," / ";" ) as punctuation
+
+  token = spacing / comment_line / comment_block / message_expr / function_call_expr / date_token / number / identifier_expr / string_expr / operator / punctuation
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "// c\nx = 1 + 2;\nname = Function( a, b );\na = \"str\";\n<< message end;\n"
+    accept ""
+  }
+}

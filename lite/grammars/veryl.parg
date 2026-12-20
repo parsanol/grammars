@@ -1,0 +1,60 @@
+# Veryl hardware description language grammar for Semalume.
+# Port of Rouge::Lexers::Veryl (Rouge 5.1.0).
+grammar Veryl version "1.0.0" edition 2 {
+  # Ruby regex character classes used by Rouge.
+  digit = ( %x30-39 )
+  based_char = ( %x30-39 / %x41-46 / %x61-66 / "x" / "z" / "X" / "Z" )
+  ident_start = ( %x41-5A / %x5F / %x61-7A )
+  ident_continue = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x24 )
+  ws_char = ( %x20 / %x09 / %x0A / %x0D / %x0C / %x0B )
+
+  # Comments and whitespace.
+  comment_line = ( "//" *( !%x0A ANY ) ) as comment_line
+  comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as comment_block
+  spacing = ( 1*( ws_char ) ) as spacing
+
+  # Numeric literals: EXPONENT, FIXED_POINT, BASED, ALL_BIT, BASE_LESS.
+  digit_seq = ( 1*( digit ) *( "_" 1*( digit ) ) )
+  based_seq = ( 1*( based_char ) *( "_" 1*( based_char ) ) )
+  exponent_num = ( digit_seq "." digit_seq ( "e" / "E" ) [ ( "+" / "-" ) ] digit_seq ) as exponent_num
+  fixed_point_num = ( digit_seq "." digit_seq ) as fixed_point_num
+  based_num = ( [ digit_seq ] %x27 [ "s" ] ( "b" / "o" / "d" / "h" ) based_seq ) as based_num
+  all_bit_num = ( [ digit_seq ] %x27 ( "0" / "1" / "x" / "z" / "X" / "Z" ) ) as all_bit_num
+  base_less_num = ( digit_seq ) as base_less_num
+
+  # Operators and separators in the exact Rouge alternation order.
+  operator = ( "-:" / "->" / "+:" / "+=" / "-=" / "*=" / "/=" / "%=" / "&=" / "|=" / "^=" / "<<=" / ">>=" / "<<<=" / ">>>=" / "<>" / "**" / "/" / "|" / "%" / "+" / "-" / "<<<" / ">>>" / "<<" / ">>" / "<=" / ">=" / "<:" / ">:" / "===" / "==?" / "!==" / "!=?" / "==" / "!=" / "&&" / "||" / "&" / "^~" / "^" / "~^" / "~&" / "~|" / "!" / "~" ) as operator
+  separator = ( "::<" / "::" / ":" / "," / "..=" / ".." / "." / "=" / "#" / "<" / "?" / "'" / "'{" / "{" / "[" / "(" / ">" / "}" / "]" / ")" / ";" / "*" ) as separator
+
+  # Identifiers.
+  dollar_identifier = ( "$" ident_start *( ident_continue ) ) as dollar_identifier
+
+  # :string state modeled as a recursive region; an unterminated string
+  # extends to end of input, and a backslash before a newline or EOF is Error.
+  quote_open = ( %x22 ) as quote_open
+  quote_close = ( %x22 ) as quote_close
+  string_escape = ( %x5C !%x0A ANY ) as string_escape
+  string_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as string_text
+  string_error = ( !( %x22 ) ANY ) as string_error
+  string_literal = quote_open *( string_escape / string_text / string_error ) [ quote_close ]
+
+  # Keywords and type keywords from Rouge's lists, with the identifier
+  # boundary check folded into each alternative.
+  keyword_word = ( "always_comb" !( ident_continue ) / "always_ff" !( ident_continue ) / "interface" !( ident_continue ) / "converse" !( ident_continue ) / "function" !( ident_continue ) / "if_reset" !( ident_continue ) / "connect" !( ident_continue ) / "default" !( ident_continue ) / "include" !( ident_continue ) / "initial" !( ident_continue ) / "modport" !( ident_continue ) / "outside" !( ident_continue ) / "package" !( ident_continue ) / "assign" !( ident_continue ) / "import" !( ident_continue ) / "inside" !( ident_continue ) / "module" !( ident_continue ) / "output" !( ident_continue ) / "repeat" !( ident_continue ) / "return" !( ident_continue ) / "struct" !( ident_continue ) / "switch" !( ident_continue ) / "unsafe" !( ident_continue ) / "alias" !( ident_continue ) / "block" !( ident_continue ) / "break" !( ident_continue ) / "const" !( ident_continue ) / "embed" !( ident_continue ) / "final" !( ident_continue ) / "inout" !( ident_continue ) / "input" !( ident_continue ) / "param" !( ident_continue ) / "proto" !( ident_continue ) / "union" !( ident_continue ) / "bind" !( ident_continue ) / "case" !( ident_continue ) / "else" !( ident_continue ) / "enum" !( ident_continue ) / "inst" !( ident_continue ) / "same" !( ident_continue ) / "step" !( ident_continue ) / "type" !( ident_continue ) / "for" !( ident_continue ) / "let" !( ident_continue ) / "pub" !( ident_continue ) / "rev" !( ident_continue ) / "var" !( ident_continue ) / "as" !( ident_continue ) / "if" !( ident_continue ) / "in" !( ident_continue ) ) as keyword_word
+  keyword_type_word = ( "reset_async_high" !( ident_continue ) / "reset_async_low" !( ident_continue ) / "reset_sync_high" !( ident_continue ) / "reset_sync_low" !( ident_continue ) / "clock_negedge" !( ident_continue ) / "clock_posedge" !( ident_continue ) / "signed" !( ident_continue ) / "string" !( ident_continue ) / "bbool" !( ident_continue ) / "clock" !( ident_continue ) / "lbool" !( ident_continue ) / "logic" !( ident_continue ) / "reset" !( ident_continue ) / "bit" !( ident_continue ) / "f32" !( ident_continue ) / "f64" !( ident_continue ) / "i16" !( ident_continue ) / "i32" !( ident_continue ) / "i64" !( ident_continue ) / "tri" !( ident_continue ) / "u16" !( ident_continue ) / "u32" !( ident_continue ) / "u64" !( ident_continue ) / "i8" !( ident_continue ) / "u8" !( ident_continue ) ) as keyword_type_word
+
+  ident_core = ( ident_start *( ident_continue ) )
+  identifier = ( ( "r#" ident_core ) / ident_core ) as identifier
+
+  error_char = ( ANY ) as error_char
+
+  token = comment_line / comment_block / exponent_num / fixed_point_num / based_num / all_bit_num / base_less_num / operator / separator / dollar_identifier / spacing / string_literal / keyword_word / keyword_type_word / identifier / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "module a;\n  logic x;\n  assign x = 1.5;\n"
+    accept "/* block */\nlet y = 4'sb1010;\n"
+    accept ""
+  }
+}

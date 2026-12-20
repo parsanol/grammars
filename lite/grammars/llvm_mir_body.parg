@@ -1,0 +1,117 @@
+# LLVM-MIR Body grammar for Semalume.
+# Port of Pygments 2.20.0 LlvmMirBodyLexer (pygments/lexers/asm.py).
+# Standalone body fragment lexer; the YAML wrapper lives in languages/llvm_mir.
+
+grammar LlvmMirBody version "1.0.0" edition 2 {
+  word = ( %p{L} / %p{N} / "_" )
+  adigit = ( %x30-39 )
+  any_nl = ( !( %x0A ) ANY )
+  mb_none_ok = [ !( ANY ) ]
+
+  mb_dot_ident = ( %x41-5A / %x61-7A / adigit / "_" / "." )
+  mb_dash_ident = ( %x41-5A / %x61-7A / adigit / "_" / "." / "-" )
+
+  mb_liveins = ( "liveins:" / "successors:" ) as mb_liveins
+  mb_bb_label_a = ( "bb." 1*( adigit ) [ ( "." 1*( mb_dash_ident ) ) ] [ " (address-taken)" ] ":" ) as mb_bb_label_a
+  mb_bb_label_b = ( "bb." 1*( adigit ) " (%" 1*( mb_dash_ident ) ")" [ " (address-taken)" ] ":" ) as mb_bb_label_b
+  mb_bb_label_c = ( "%bb." 1*( adigit ) [ ( "." 1*( word ) ) ] ) as mb_bb_label_c
+  mb_stack_ref = ( "%stack." 1*( adigit ) [ ( "." 1*( word ) ".addr" ) ] ) as mb_stack_ref
+  mb_subreg_ref = ( "%subreg." 1*( word ) ) as mb_subreg_ref
+  mb_vreg_tok = ( "%" 1*( %x41-5A / %x61-7A / adigit / "_" ) *( " " ) ) as mb_vreg_tok
+  mb_global_ref = ( "@" 1*( mb_dot_ident ) ) as mb_global_ref
+  mb_intrinsic_ref = ( "intrinsic(@" 1*( mb_dot_ident ) ")" ) as mb_intrinsic_ref
+  mb_intpred = ( "intpred(" ( "eq" / "ne" / "sgt" / "sge" / "slt" / "sle" / "ugt" / "uge" / "ult" / "ule" ) ")" ) as mb_intpred
+  mb_floatpred = ( "floatpred(" ( "oeq" / "one" / "ogt" / "oge" / "olt" / "ole" / "ugt" / "uge" / "ult" / "ule" ) ")" ) as mb_floatpred
+  mb_dollar_word = ( "$" 1*( word ) ) as mb_dollar_word
+  mb_eq = ( "=" ) as mb_eq
+  mb_gop = ( "G_ADD" !( word ) / "G_ADDRSPACE_CAST" !( word ) / "G_AND" !( word ) / "G_ANYEXT" !( word ) / "G_ASHR" !( word ) / "G_ATOMICRMW_ADD" !( word ) / "G_ATOMICRMW_AND" !( word ) / "G_ATOMICRMW_FADD" !( word ) / "G_ATOMICRMW_FSUB" !( word ) / "G_ATOMICRMW_MAX" !( word ) / "G_ATOMICRMW_MIN" !( word ) / "G_ATOMICRMW_NAND" !( word ) / "G_ATOMICRMW_OR" !( word ) / "G_ATOMICRMW_SUB" !( word ) / "G_ATOMICRMW_UMAX" !( word ) / "G_ATOMICRMW_UMIN" !( word ) / "G_ATOMICRMW_XCHG" !( word ) / "G_ATOMICRMW_XOR" !( word ) / "G_ATOMIC_CMPXCHG" !( word ) / "G_ATOMIC_CMPXCHG_WITH_SUCCESS" !( word ) / "G_BITCAST" !( word ) / "G_BITREVERSE" !( word ) / "G_BLOCK_ADDR" !( word ) / "G_BR" !( word ) / "G_BRCOND" !( word ) / "G_BRINDIRECT" !( word ) / "G_BRJT" !( word ) / "G_BSWAP" !( word ) / "G_BUILD_VECTOR" !( word ) / "G_BUILD_VECTOR_TRUNC" !( word ) / "G_CONCAT_VECTORS" !( word ) / "G_CONSTANT" !( word ) / "G_CTLZ" !( word ) / "G_CTLZ_ZERO_UNDEF" !( word ) / "G_CTPOP" !( word ) / "G_CTTZ" !( word ) / "G_CTTZ_ZERO_UNDEF" !( word ) / "G_DYN_STACKALLOC" !( word ) / "G_EXTRACT" !( word ) / "G_EXTRACT_VECTOR_ELT" !( word ) / "G_FABS" !( word ) / "G_FADD" !( word ) / "G_FCANONICALIZE" !( word ) / "G_FCEIL" !( word ) / "G_FCMP" !( word ) / "G_FCONSTANT" !( word ) / "G_FCOPYSIGN" !( word ) / "G_FCOS" !( word ) / "G_FDIV" !( word ) / "G_FENCE" !( word ) / "G_FEXP" !( word ) / "G_FEXP2" !( word ) / "G_FFLOOR" !( word ) / "G_FLOG" !( word ) / "G_FLOG10" !( word ) / "G_FLOG2" !( word ) / "G_FMA" !( word ) / "G_FMAD" !( word ) / "G_FMAXIMUM" !( word ) / "G_FMAXNUM" !( word ) / "G_FMAXNUM_IEEE" !( word ) / "G_FMINIMUM" !( word ) / "G_FMINNUM" !( word ) / "G_FMINNUM_IEEE" !( word ) / "G_FMUL" !( word ) / "G_FNEARBYINT" !( word ) / "G_FNEG" !( word ) / "G_FPEXT" !( word ) / "G_FPOW" !( word ) / "G_FPTOSI" !( word ) / "G_FPTOUI" !( word ) / "G_FPTRUNC" !( word ) / "G_FRAME_INDEX" !( word ) / "G_FREM" !( word ) / "G_FRINT" !( word ) / "G_FSIN" !( word ) / "G_FSQRT" !( word ) / "G_FSUB" !( word ) / "G_GEP" !( word ) / "G_GLOBAL_VALUE" !( word ) / "G_ICMP" !( word ) / "G_IMPLICIT_DEF" !( word ) / "G_INDEXED_LOAD" !( word ) / "G_INDEXED_SEXTLOAD" !( word ) / "G_INDEXED_STORE" !( word ) / "G_INDEXED_ZEXTLOAD" !( word ) / "G_INSERT" !( word ) / "G_INSERT_VECTOR_ELT" !( word ) / "G_INTRINSIC" !( word ) / "G_INTRINSIC_ROUND" !( word ) / "G_INTRINSIC_TRUNC" !( word ) / "G_INTRINSIC_W_SIDE_EFFECTS" !( word ) / "G_INTTOPTR" !( word ) / "G_JUMP_TABLE" !( word ) / "G_LOAD" !( word ) / "G_LSHR" !( word ) / "G_MERGE_VALUES" !( word ) / "G_MUL" !( word ) / "G_OR" !( word ) / "G_PHI" !( word ) / "G_PTRTOINT" !( word ) / "G_PTR_MASK" !( word ) / "G_SADDE" !( word ) / "G_SADDO" !( word ) / "G_SDIV" !( word ) / "G_SELECT" !( word ) / "G_SEXT" !( word ) / "G_SEXTLOAD" !( word ) / "G_SEXT_INREG" !( word ) / "G_SHL" !( word ) / "G_SHUFFLE_VECTOR" !( word ) / "G_SITOFP" !( word ) / "G_SMAX" !( word ) / "G_SMIN" !( word ) / "G_SMULH" !( word ) / "G_SMULO" !( word ) / "G_SREM" !( word ) / "G_SSUBE" !( word ) / "G_SSUBO" !( word ) / "G_STORE" !( word ) / "G_SUB" !( word ) / "G_TRUNC" !( word ) / "G_UADDE" !( word ) / "G_UADDO" !( word ) / "G_UDIV" !( word ) / "G_UITOFP" !( word ) / "G_UMAX" !( word ) / "G_UMIN" !( word ) / "G_UMULH" !( word ) / "G_UMULO" !( word ) / "G_UNMERGE_VALUES" !( word ) / "G_UREM" !( word ) / "G_USUBE" !( word ) / "G_USUBO" !( word ) / "G_VAARG" !( word ) / "G_VASTART" !( word ) / "G_XOR" !( word ) / "G_ZEXT" !( word ) / "G_ZEXTLOAD" !( word ) ) as mb_gop
+  mb_copyop = ( ( "COPY" !( word ) ) / ( "PHI" !( word ) ) / ( "INSERT_SUBREG" !( word ) ) / ( "EXTRACT_SUBREG" !( word ) ) / ( "REG_SEQUENCE" !( word ) ) ) as mb_copyop
+  mb_implicit = ( "implicit" / "killed" ) as mb_implicit
+  mb_int_type = ( "i" 1*( adigit ) ) as mb_int_type
+  mb_int_space = ( 1*( " " ) ) as mb_int_space
+  mb_float_type = ( ( "half" / "float" / "double" ) 1*( " " ) ) as mb_float_type
+  mb_integer = ( [ "-" ] 1*( adigit ) ) as mb_integer
+  mb_mmo_dcolon = ( "::" ) as mb_mmo_dcolon
+  mb_mmo_space = ( *( " " ) ) as mb_mmo_space
+  mb_mir_comment = ( ";" *( !( %x0A ) ANY ) ) as mb_mir_comment
+  mb_name_tok = ( 1*( %x41-5A / %x61-7A / adigit / "_" ) ) as mb_name_tok
+  mb_text_run = ( 1*( "(" / ")" / "," / " " / %x0A ) ) as mb_text_run
+  mb_error = ( ANY ) as mb_error
+
+  ## ---- body state: vreg ----
+  mbv_colon_ws = ( *( " " ) ) as mbv_colon_ws
+  mbv_colon = ( ":" !( ":" ) ) as mbv_colon
+  mbv_open_ws = ( *( " " ) ) as mbv_open_ws
+  mbv_open = ( "(" ) as mbv_open
+  mbv_vreg_end = &( any_nl / !( ANY ) )
+  mbv_vreg_nl = ( %x0A ) as mbv_vreg_nl
+
+  ## ---- body state: vreg_bank_or_class ----
+  mbk_under_ws = ( *( " " ) ) as mbk_under_ws
+  mbk_under = ( "_" ) as mbk_under
+  mbk_word_ws = ( *( " " ) ) as mbk_word_ws
+  mbk_word = ( 1*( %x41-5A / %x61-7A / adigit / "_" ) ) as mbk_word
+  mbk_open_ws = ( *( " " ) ) as mbk_open_ws
+  mbk_open = ( "(" ) as mbk_open
+  mbk_end = &( any_nl / !( ANY ) )
+  mbk_nl = ( %x0A ) as mbk_nl
+  mb_bank_stay = mbk_under_ws mbk_under / mbk_word_ws mbk_word
+
+  ## ---- body state: vreg_type (shared stay items) ----
+  mbt_num_ws = ( *( " " ) ) as mbt_num_ws
+  mbt_num = ( ( "s" / "p" ) 1*( adigit ) ) as mbt_num
+  mbt_vec_ws = ( *( " " ) ) as mbt_vec_ws
+  mbt_vec = ( "<" 1*( adigit ) *( " " ) "x" *( " " ) ( "s" / "p" ) 1*( adigit ) ">" ) as mbt_vec
+  mbt_close = ( ")" ) as mbt_close
+  mbt_nl = ( %x0A ) as mbt_nl
+  mbt_stay = ( mbt_num_ws mbt_num ) / ( mbt_vec_ws mbt_vec )
+
+  ## ---- body state: constantint ----
+  mbi_num = ( [ "-" ] 1*( adigit ) ) as mbi_num
+  mbi_nl = ( %x0A ) as mbi_nl
+
+  ## ---- body state: constantfloat ----
+  mbf_float = ( [ "-" ] 1*( adigit ) "." 1*( adigit ) [ ( "e" ( "+" / "-" ) 1*( adigit ) ) ] ) as mbf_float
+  mbf_nl = ( %x0A ) as mbf_nl
+
+  ## ---- body state: mmo ----
+  mbm_open = ( "(" ) as mbm_open
+  mbm_spaces = ( 1*( " " ) ) as mbm_spaces
+  mbm_kw = ( "acq_rel" / "acquire" / "align" / "from" / "into" / "load" / "monotonic" / "on" / "release" / "seq_cst" / "store" ) as mbm_kw
+  mbm_ir = ( "%ir." 1*( mb_dash_ident ) ) as mbm_ir
+  mbm_irblock = ( "%ir-block." 1*( mb_dash_ident ) ) as mbm_irblock
+  mbm_sign = ( "-" / "+" ) as mbm_sign
+  mbm_num = ( [ "-" ] 1*( adigit ) ) as mbm_num
+  mbm_global = ( "@" 1*( mb_dot_ident ) ) as mbm_global
+  mbm_comma = ( "," ) as mbm_comma
+  mbm_pair = ( "), (" ) as mbm_pair
+  mbm_error = ( !( ")" ) !( %x0A ) ANY ) as mbm_error
+  mbm_close = ( ")" ) as mbm_close
+  mbm_nl = ( %x0A ) as mbm_nl
+  mbm_stay = mbm_open / mbm_spaces / mbm_kw / mbm_ir / mbm_irblock / mbm_sign / mbm_num / mbm_global / mbm_comma / mbm_pair / mbm_error
+  mb_mmo_region = *( mbm_stay ) ( mbm_close / mbm_nl / mb_none_ok )
+
+  ## ---- body state regions referencing each other ----
+  mb_constint_region = *( mbi_num ) ( mbi_nl / &( any_nl / !( ANY ) ) )
+  mb_constfloat_region = *( mbf_float ) ( mbf_nl / &( any_nl / !( ANY ) ) )
+
+  mb_vreg_type_c_region = *( mbt_stay ) ( ( mbt_close mb_vreg_region ) / mbt_nl / ( &( any_nl / !( ANY ) ) mb_vreg_region ) )
+  mb_vreg_type_d_region = *( mbt_stay ) ( ( mbt_close mb_bank_region ) / mbt_nl / ( &( any_nl / !( ANY ) ) mb_bank_region ) )
+
+  mb_vreg_region = ( mbv_colon_ws mbv_colon mb_bank_region ) / ( mbv_open_ws mbv_open mb_vreg_type_c_region ) / mbv_vreg_nl / mbv_vreg_end
+  mb_bank_region = *( mb_bank_stay ) ( ( mbk_open_ws mbk_open mb_vreg_type_d_region ) / mbk_nl / mbk_end )
+
+  mb_constint_step = mb_int_type mb_int_space mb_constint_region
+  mb_constfloat_step = mb_float_type mb_constfloat_region
+  mb_mmo_step = mb_mmo_dcolon mb_mmo_space mb_mmo_region
+
+  mb_root_item = mb_liveins / mb_bb_label_a / mb_bb_label_b / mb_bb_label_c / mb_stack_ref / mb_subreg_ref / ( mb_vreg_tok mb_vreg_region ) / mb_global_ref / mb_intrinsic_ref / mb_intpred / mb_floatpred / mb_dollar_word / mb_eq / mb_gop / mb_copyop / mb_implicit / mb_constint_step / mb_constfloat_step / mb_integer / mb_mmo_step / mb_mir_comment / mb_name_tok / mb_text_run / mb_error
+  document = *( mb_root_item )
+
+  entry main: document
+  test main {
+    accept "bb.0.entry:\n  liveins: $rdi, $rsi\n  %0:gr64 = COPY $rdi\n  %1 = G_ADD %0, %2\n  (load 4 from %ir.foo, align 8)\n"
+    accept "bb.1 (%x):\n  %2:gr32(s64) = COPY 42\n  %3 = float 1.5\n  ; c\n"
+    accept ""
+  }
+}

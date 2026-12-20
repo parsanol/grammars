@@ -1,0 +1,29 @@
+# Tea template root grammar for Semalume.
+# Port of Pygments 2.20.0 TeaTemplateRootLexer (pygments/lexers/templates.py).
+# The root and sec states are modelled as recursive regions; the tea code
+# chunk rule delegates to the TeaLang grammar via embed, matching
+# using(TeaLangLexer).
+grammar TeaTemplateRootPygments version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  non_ws = ( !( ws ) ANY )
+
+  ttr_open = ( ( "<%" [ non_ws ] ) ) as ttr_keyword_open
+  ttr_close = ( "%>" ) as ttr_keyword_close
+  ttr_tealang_chunk = ( 1*( !( "%>" ) ANY ) ) as ttr_tealang_region
+  ttr_sec = [ ttr_tealang_chunk ] [ ttr_close ]
+  ttr_block = ttr_open ttr_sec
+  ttr_other_run = ( 1*( !( "<" ) ANY ) ) as ttr_other
+  ttr_other_lt = ( "<" ) as ttr_other
+
+  ttr_root_item = ttr_block / ttr_other_run / ttr_other_lt
+  document = *( ttr_root_item )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "plain text <b>with</b> tags"
+    accept "<% define foo(x) %>"
+    accept "<%= user.name %>"
+    accept "hello <% if x %>world<% end %>"
+  }
+}

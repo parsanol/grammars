@@ -1,0 +1,47 @@
+# Fluent localization file grammar for Semalume.
+grammar Fluent version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  newline = ( %x0D.0A / %x0A / %x0D ) as newline
+  comment_line = ( "#" [ "#" ] [ "#" ] *( !( %x0A / %x0D ) ANY ) ) as comment_line
+
+  message_id = ( ( %x41-5A / %x61-7A ) *( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as message_id
+  term_id = ( "-" ( %x41-5A / %x61-7A ) *( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as term_id
+  attr_name = ( 1*( %x20 / %x09 ) "." ( %x41-5A / %x61-7A ) *( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as attr_name
+
+  eq_before = ( 1*( %x20 / %x09 ) ) as eq_before
+  eq = ( "=" ) as eq
+  eq_after = ( 1*( %x20 / %x09 ) ) as eq_after
+  template_text = ( 1*( !( %x0A / %x0D / "{" / "}" / "*" ) ANY ) ) as template_text
+
+  p_open = ( "{" ) as p_open
+  p_close = ( "}" ) as p_close
+  p_space = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as p_space
+  p_variable = ( "$" ( %x41-5A / %x61-7A ) *( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as p_variable
+  p_term = ( "-" ( %x41-5A / %x61-7A ) *( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as p_term
+  p_attr = ( "." ( %x41-5A / %x61-7A ) *( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as p_attr
+  p_builtin = ( 1*( %x41-5A ) ) as p_builtin
+  p_function = ( ( %x41-5A / %x61-7A ) *( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as p_function
+  p_punctuation = ( "->" / "(" / ")" / "," / ":" / "[" / "]" ) as p_punctuation
+  p_indicator = ( "*" ) as p_indicator
+  p_float = ( [ "-" ] 1*( %x30-39 ) "." 1*( %x30-39 ) ) as p_float
+  p_integer = ( [ "-" ] 1*( %x30-39 ) ) as p_integer
+
+  string_open = ( %x22 ) as string_open
+  string_close = ( %x22 ) as string_close
+  string_escape = ( "\\" ( "u" 4*( %x30-39 / %x41-46 / %x61-66 ) / "U" 6*( %x30-39 / %x41-46 / %x61-66 ) / ANY ) ) as string_escape
+  string_text = ( 1*( !( %x22 / "\\" ) ANY ) ) as string_text
+  string_expr = string_open *( string_escape / string_text ) string_close
+
+  placeable = p_open *( placeable / string_expr / p_space / p_variable / p_term / p_attr / p_builtin / p_function / p_punctuation / p_indicator / p_float / p_integer ) p_close
+  template = *( template_text / placeable )
+
+  attribute_line = attr_name [ eq_before ] eq [ eq_after ] template [ newline ]
+  message_line = ( message_id / term_id ) [ eq_before ] eq [ eq_after ] template [ newline ]
+  document = *( comment_line / attribute_line / message_line / spacing / newline )
+
+  entry main: document
+  test main {
+    accept "# comment\nhello = Welcome, { $name }!\n-term = value\nmsg = Hello\n    .attr = Value\n"
+    accept ""
+  }
+}

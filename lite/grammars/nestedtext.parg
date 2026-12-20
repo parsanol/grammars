@@ -1,0 +1,97 @@
+# NestedText grammar for Semalume.
+# Port of Pygments 2.20.0 NestedTextLexer (pygments/lexers/configs.py).
+
+grammar Nestedtext version "1.0.0" edition 2 {
+  state nt_reset: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eol = ( &( %x0A ) / &( %x0D ) / !( ANY ) )
+  eof_guard = &( !( ANY ) )
+
+  nt_indent = ( 1*( " " ) ) as nt_indent
+  nt_space = ( " " ) as nt_space
+  nt_inline_ws = ( 1*( %x20 / %x09 ) ) as nt_inline_ws
+  nt_nl_fallback = ( %x0D %x0A / %x0A / %x0D ) as nt_ws_newline
+  nt_root_error = ( !( %x0A ) ANY ) as nt_root_invalid
+  nt_inline_error = ( !( %x0A ) ANY ) as nt_inline_invalid
+  nt_inline_nl_pop = ( [ %x0D ] %x0A ) as nt_inline_nl_invalid
+  nt_value_nl_reset = ( ( ( [ %x0D ] %x0A ) as nt_ws_value_reset set nt_reset = "R" ) )
+
+  # Reset propagation: a RegexLexer fallback on an unmatched newline in
+  # inline_dict_value yields Whitespace and resets the state stack to root.
+  nt_stop_marker = ( "" ) as nt_stop_marker
+  nt_reset_clear = ( "" ) as nt_reset_clear set nt_reset = "N"
+
+  # Lazy (.*?)([ \t]*)$ split: the middle stops before the final run of
+  # spaces/tabs on the line; a space/tab stays in the middle only when a
+  # non-space/tab character follows later on the line.
+  nt_mid_unit = ( ( !( %x0A / %x0D / %x20 / %x09 ) ANY ) / ( ( %x20 / %x09 ) &( *( %x20 / %x09 ) !( %x0A / %x0D / %x20 / %x09 / !( ANY ) ) ) ) )
+  nt_mid_text = ( 1*( nt_mid_unit ) ) as nt_text_mid
+  nt_mid_tag = ( 1*( nt_mid_unit ) ) as nt_tag_mid
+  nt_trail_ws = ( 1*( %x20 / %x09 ) ) as nt_trail_ws
+
+  nt_comment = ( "#" *( !( %x0A / %x0D ) ANY ) ) as nt_comment
+
+  nt_lbrace = ( "{" ) as nt_punct_lbrace
+  nt_rbrace = ( "}" ) as nt_punct_rbrace
+  nt_lbracket = ( "[" ) as nt_punct_lbracket
+  nt_rbracket = ( "]" ) as nt_punct_rbracket
+  nt_comma = ( "," ) as nt_punct_comma
+  nt_colon = ( ":" ) as nt_punct_colon
+  nt_gt = ( ">" ) as nt_punct_gt
+  nt_dash = ( "-" ) as nt_punct_dash
+
+  # Root dictionary keys: `...:` (last colon at EOL) and `...: ...`
+  # (first colon followed by a space).
+  nt_key_start = ( !( "{" / "[" / ws ) ANY )
+  nt_key10_unit = ( ( !( ":" / %x0A / %x0D ) ANY ) / ( ":" !( %x0A / %x0D / !( ANY ) ) ) )
+  nt_key10 = ( nt_key_start *( nt_key10_unit ) ) as nt_tag_empty
+  nt_key11_unit = ( ( !( ":" / %x0A / %x0D ) ANY ) / ( ":" !( %x20 ) ) )
+  nt_key11 = ( nt_key_start *( nt_key11_unit ) ) as nt_tag_inline
+
+  # Inline state leaf tokens.
+  nt_l_text = ( 1*( !( "{" / "}" / "[" / "]" / "," / ws ) ANY ) ) as nt_text_list
+  nt_d_tag = ( 1*( !( "{" / "}" / "[" / "]" / "," / ":" / ws ) ANY ) ) as nt_tag_dict
+  nt_v_text = ( 1*( !( "{" / "}" / "[" / "]" / "," / ":" / ws ) ANY ) ) as nt_text_value
+
+  # Inline dictionary state (after `{`).
+  nt_d_body = ( nt_inline_ws nt_d_cont ) / ( nt_d_tag nt_d_cont ) / ( nt_colon nt_v_region ) / nt_rbrace / nt_inline_nl_pop / eof_guard / ( nt_inline_error nt_d_cont )
+  nt_d_cont = switch nt_reset { "R" -> nt_stop_marker _ -> nt_d_body }
+  nt_d_region = switch nt_reset { "R" -> nt_stop_marker _ -> nt_d_body }
+
+  # Inline list state (after `[`).
+  nt_l_body = ( nt_inline_ws nt_l_cont ) / ( nt_l_text nt_l_cont ) / ( nt_lbrace nt_d_region nt_l_cont ) / ( nt_lbracket nt_l_region nt_l_cont ) / ( nt_comma nt_l_cont ) / nt_rbracket / nt_inline_nl_pop / eof_guard / ( nt_inline_error nt_l_cont )
+  nt_l_cont = switch nt_reset { "R" -> nt_stop_marker _ -> nt_l_body }
+  nt_l_region = switch nt_reset { "R" -> nt_stop_marker _ -> nt_l_body }
+
+  # Inline dictionary value state (after `:` in inline_dict).
+  nt_v_in_d_body = ( nt_inline_ws nt_v_cont ) / ( nt_v_text nt_v_cont ) / ( nt_lbrace nt_d_region nt_v_cont ) / ( nt_lbracket nt_l_region nt_v_cont ) / ( nt_comma nt_d_cont ) / nt_rbrace / nt_value_nl_reset / eof_guard / ( nt_inline_error nt_v_cont )
+  nt_v_cont = switch nt_reset { "R" -> nt_stop_marker _ -> nt_v_in_d_body }
+  nt_v_region = switch nt_reset { "R" -> nt_stop_marker _ -> nt_v_in_d_body }
+
+  # Root rules, in Pygments order.
+  nt_root_comment = line_start [ nt_indent ] nt_comment eol
+  nt_root_inline_dict = line_start [ nt_indent ] nt_lbrace nt_d_region
+  nt_root_inline_list = line_start [ nt_indent ] nt_lbracket nt_l_region
+  nt_root_gt_empty = line_start [ nt_indent ] nt_gt eol
+  nt_root_gt_item = line_start [ nt_indent ] nt_gt nt_space [ nt_mid_text ] [ nt_trail_ws ] eol
+  nt_root_dash_empty = line_start [ nt_indent ] nt_dash eol
+  nt_root_dash_item = line_start [ nt_indent ] nt_dash nt_space [ nt_mid_text ] [ nt_trail_ws ] eol
+  nt_root_colon_empty = line_start [ nt_indent ] nt_colon eol
+  nt_root_colon_item = line_start [ nt_indent ] nt_colon nt_space [ nt_mid_tag ] [ nt_trail_ws ] eol
+  nt_root_key_empty = line_start [ nt_indent ] nt_key10 nt_colon eol
+  nt_root_key_value = line_start [ nt_indent ] nt_key11 nt_colon nt_space [ nt_mid_text ] [ nt_trail_ws ] eol
+
+  nt_root_body = nt_root_comment / nt_root_inline_dict / nt_root_inline_list / nt_root_gt_empty / nt_root_gt_item / nt_root_dash_empty / nt_root_dash_item / nt_root_colon_empty / nt_root_colon_item / nt_root_key_empty / nt_root_key_value / nt_nl_fallback / nt_root_error
+  nt_root_after_reset = nt_reset_clear nt_root_body
+  nt_root_step = switch nt_reset { "R" -> nt_root_after_reset _ -> nt_root_body }
+  document = ( set nt_reset = "N" ) *( nt_root_step )
+
+  entry main: document
+  test main {
+    accept "# comment\nkey: value\nlist:\n  - one\n  - two\n"
+    accept "{a: 1, b: [x, y]}\n"
+    accept ">\n> text\n-\n: name\n"
+    accept ""
+  }
+}

@@ -1,0 +1,93 @@
+# Groff grammar for Semalume.
+# Port of Pygments 2.20.0 GroffLexer (pygments/lexers/markup.py).
+#
+# The upstream lexer is a state machine with root, textline, request and
+# escapes states. The states are modeled as recursive regions:
+#   root -> request (after .word or .) or textline (after a text run or at
+#   a backslash/newline); textline/request inline the escapes; the
+#   backslash-newline escape pushes a nested request region and returns to
+#   its caller when the request's terminating newline is consumed.
+
+grammar Groff version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  non_nl = ( !( %x0A ) ANY )
+  non_nl_non_rb = ( !( %x0A / "]" ) ANY )
+
+  # ---- escapes (shared by textline and request, in upstream order) ----
+  # \\"[^\n]* -> Comment
+  gr_esc_comment = ( %x5C %x22 *( !( %x0A ) ANY ) ) as gr_esc_comment
+  # \\[fn]\w -> String.Escape
+  gr_esc_fn = ( %x5C ( "f" / "n" ) word ) as gr_esc_fn
+  # \\\(.{2} -> String.Escape
+  gr_esc_paren = ( %x5C "(" non_nl non_nl ) as gr_esc_paren
+  # \\.\[.*\] -> String.Escape (greedy .* to the last ] on the line)
+  gr_bracket_chunk = ( *( non_nl_non_rb ) "]" )
+  gr_esc_bracket = ( %x5C non_nl "[" 1*( gr_bracket_chunk ) ) as gr_esc_bracket
+  # \\. -> String.Escape
+  gr_esc_plain = ( %x5C non_nl ) as gr_esc_plain
+  # \\\n -> Text, push request
+  gr_esc_cont = ( %x5C %x0A ) as gr_esc_cont
+
+  # ---- request state ----
+  # "[^\n"]+" -> String.Double
+  gr_req_string = ( %x22 1*( !( %x0A / %x22 ) ANY ) %x22 ) as gr_req_string
+  # \d+ -> Number
+  gr_req_number = ( 1*( digit ) ) as gr_req_number
+  # \S+ -> String
+  gr_req_word = ( 1*( !( ws ) ANY ) ) as gr_req_word
+  # \s+ -> Text (a leading newline is the request terminator instead)
+  gr_req_ws = ( !( %x0A ) 1*( ws ) ) as gr_req_ws
+  # Error fallback for any other single character
+  gr_req_error = ( !( %x0A ) ANY ) as gr_req_error
+  # \\\n pushes a nested request region, then this request resumes
+  gr_request_cont = gr_esc_cont gr_request_region
+  gr_request_item = gr_esc_comment / gr_esc_fn / gr_esc_paren / gr_esc_bracket / gr_esc_plain / gr_request_cont / gr_req_string / gr_req_number / gr_req_word / gr_req_ws / gr_req_error
+  # \n -> Text, pop
+  gr_req_nl = ( %x0A ) as gr_req_nl
+  gr_request_region = *( gr_request_item ) [ gr_req_nl ]
+
+  # ---- textline state ----
+  # [^\\\n]+ -> Text
+  gr_text_run = ( 1*( !( %x5C / %x0A ) ANY ) ) as gr_text_run
+  # Error fallback for any other single character
+  gr_textline_error = ( !( %x0A ) ANY ) as gr_textline_error
+  # \\\n pushes a request region, then textline resumes
+  gr_textline_cont = gr_esc_cont gr_request_region
+  gr_textline_item = gr_esc_comment / gr_esc_fn / gr_esc_paren / gr_esc_bracket / gr_esc_plain / gr_textline_cont / gr_text_run / gr_textline_error
+  # \n -> Text, pop (back to root)
+  gr_textline_nl = ( %x0A ) as gr_textline_nl
+  gr_textline_region = *( gr_textline_item ) [ gr_textline_nl ]
+
+  # ---- root state ----
+  # (\.)(\w+) -> Text, Keyword, push request
+  gr_dot_text = ( "." ) as gr_dot_text
+  gr_dot_word = ( 1*( word ) ) as gr_dot_word
+  gr_dot_command = gr_dot_text gr_dot_word gr_request_region
+  # \. -> Punctuation, push request
+  gr_dot_punct = ( "." ) as gr_dot_punct
+  gr_dot_only = gr_dot_punct gr_request_region
+  # [^\\\n]+ -> Text, push textline
+  gr_root_text = gr_text_run gr_textline_region
+  # default('textline') at a backslash or newline: at a newline textline
+  # immediately pops a Text newline; at a backslash the first textline
+  # step consumes the escape (or the lone-backslash error) and the region
+  # continues. Both branches are non-empty.
+  gr_root_default_rest = *( gr_textline_item ) [ gr_textline_nl ]
+  gr_root_default_bs = ( gr_esc_comment / gr_esc_fn / gr_esc_paren / gr_esc_bracket / gr_esc_plain / gr_textline_cont / gr_textline_error ) gr_root_default_rest
+  gr_root_default_nl = gr_textline_nl
+  gr_root_default = gr_root_default_bs / gr_root_default_nl
+  # Error fallback
+  gr_root_error = ( ANY ) as gr_root_error
+
+  root_item = gr_dot_command / gr_dot_only / gr_root_text / gr_root_default / gr_root_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept ".TH FOO 1\n.SH NAME\nfoo \\- bar\n"
+    accept "plain \\fBbold\\fP text\n"
+    accept ""
+  }
+}

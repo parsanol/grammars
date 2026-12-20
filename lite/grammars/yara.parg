@@ -1,0 +1,93 @@
+# YARA grammar for Semalume.
+# Port of Pygments 2.20.0 YaraLexer (pygments/lexers/yara.py).
+#
+# Pygments \w is Unicode-aware, so the leading \b guards on the keyword
+# tables are modelled with a PARG state slot `ctx` (B = previous character
+# is a word character, N = previous character is not a word character or
+# the document start).
+
+grammar Yara version "1.0.0" edition 2 {
+  state ctx: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  eol = ( &( %x0A ) / !( ANY ) )
+
+  # \s+ -> Whitespace
+  yr_ws = ( 1*( ws ) ) as yr_ws set ctx = "N"
+
+  # //.*?$ -> Comment.Single
+  yr_comment_line_slash = ( "//" *( !( %x0A ) ANY ) ) as yr_comment_line_slash set ctx = "N"
+  # \#.*?$ -> Comment.Single
+  yr_comment_line_hash = ( "#" *( !( %x0A ) ANY ) ) as yr_comment_line_hash set ctx = "N"
+
+  # /\* -> Comment.Multiline, state 'comment' (nested comment state)
+  yr_comment_open = ( "/" "*" )
+  yr_comment_close = ( "*" "/" )
+  yr_comment_text = ( 1*( !( "*" / "/" ) ANY ) )
+  yr_comment_single = ( "*" / "/" )
+  yr_comment_nested = yr_comment_open yr_comment_region
+  yr_comment_item = yr_comment_text / yr_comment_nested / yr_comment_single
+  yr_comment_region = *( !( yr_comment_close ) yr_comment_item ) [ yr_comment_close ]
+  yr_comment_block = ( yr_comment_open yr_comment_region ) as yr_comment_block set ctx = "N"
+
+  # words(('rule', 'private', 'global', 'import', 'include'), prefix=r'\b', suffix=r'\b')
+  yr_kw_decl = ( ( "private" / "global" / "import" / "include" / "rule" ) !( word ) ) as yr_kw_decl set ctx = "B"
+
+  # words(('strings', 'condition', 'meta'), prefix=r'\b', suffix=r'\b')
+  yr_keyword = ( ( "condition" / "strings" / "meta" ) !( word ) ) as yr_keyword set ctx = "B"
+
+  # words((builtin list), prefix=r'\b', suffix=r'\b'); longest first per prefix
+  yr_builtin = ( ( "base64wide" / "int16be" / "int32be" / "uint16be" / "uint32be" / "int8be" / "uint8be" / "ascii" / "base64" / "contains" / "defined" / "endswith" / "entrypoint" / "filesize" / "fullword" / "icontains" / "iendswith" / "iequals" / "include" / "int16" / "int32" / "int8" / "istartswith" / "matches" / "nocase" / "none" / "startswith" / "strings" / "them" / "uint16" / "uint32" / "uint8" / "wide" / "xor" / "at" / "condition" / "for" / "in" / "meta" / "of" ) !( word ) ) as yr_builtin set ctx = "B"
+
+  # (true|false)\b -> Keyword.Constant
+  yr_const = ( ( "true" / "false" ) !( word ) ) as yr_const set ctx = "B"
+
+  # (and|or|not|any|all)\b -> Operator.Word
+  yr_opword = ( ( "and" / "or" / "not" / "any" / "all" ) !( word ) ) as yr_opword set ctx = "B"
+
+  # (\$\w+) -> Name.Variable
+  yr_variable = ( "$" 1*( word ) ) as yr_variable set ctx = "B"
+
+  # "[^"]*" -> String.Double
+  yr_string_double = ( %x22 *( !( %x22 ) ANY ) %x22 ) as yr_string_double set ctx = "N"
+
+  # \'[^\']*\' -> String.Single
+  yr_string_single = ( %x27 *( !( %x27 ) ANY ) %x27 ) as yr_string_single set ctx = "N"
+
+  # \{.*?\}$ -> Number.Hex (lazy scan on the current line to a closing } at EOL)
+  yr_number_hex = ( "{" *( !( %x0A / ( "}" &( eol ) ) ) ANY ) "}" &( eol ) ) as yr_number_hex set ctx = "N"
+
+  # (/.*?/) -> String.Regex
+  yr_regex = ( "/" *( !( %x0A / "/" ) ANY ) "/" ) as yr_regex set ctx = "N"
+
+  # [a-z_]\w* -> Name
+  yr_name = ( ( %x61-7A / "_" ) *( word ) ) as yr_name set ctx = "B"
+
+  # [$(){}[\].?+*|] -> Punctuation
+  yr_punct1 = ( "$" / "(" / ")" / "{" / "}" / "[" / "]" / "." / "?" / "+" / "*" / "|" ) as yr_punct1 set ctx = "N"
+  # [:=,;] -> Punctuation
+  yr_punct2 = ( ":" / "=" / "," / ";" ) as yr_punct2 set ctx = "N"
+
+  # . -> Text (single character); ctx mirrors whether that character is a \w char
+  yr_text_word = ( word ) as yr_text_word set ctx = "B"
+  yr_text_other = ( !( %x0A / word ) ANY ) as yr_text_other set ctx = "N"
+
+  # Root rule order mirrors Pygments; the \b-prefixed tables are only
+  # eligible when ctx is not B.
+  token_normal_list = ( yr_ws / yr_comment_line_slash / yr_comment_line_hash / yr_comment_block / yr_kw_decl / yr_keyword / yr_builtin / yr_const / yr_opword / yr_variable / yr_string_double / yr_string_single / yr_number_hex / yr_regex / yr_name / yr_punct1 / yr_punct2 / yr_text_word / yr_text_other )
+  token_after_list = ( yr_ws / yr_comment_line_slash / yr_comment_line_hash / yr_comment_block / yr_const / yr_opword / yr_variable / yr_string_double / yr_string_single / yr_number_hex / yr_regex / yr_name / yr_punct1 / yr_punct2 / yr_text_word / yr_text_other )
+
+  token_normal_target = ( token_normal_list ) as token_normal_target
+  token_after_target = ( token_after_list ) as token_after_target
+  token_dispatch = switch ctx { "B" -> token_after_target _ -> token_normal_target }
+  document = ( set ctx = "N" ) *( token_dispatch )
+
+  entry main: document
+  test main {
+    accept "rule test { strings: $a = \"abc\" condition: $a and true }\n"
+    accept "import \"pe\"\nprivate global rule x { meta: a = 1 condition: $(1) }\n"
+    accept "/* nested /* c */ end */ // line\n# hash\n"
+    accept "Xrule 0x90 { 0a 1b }\n"
+    accept ""
+  }
+}

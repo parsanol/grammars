@@ -1,0 +1,161 @@
+# Velocity template language grammar for Semalume.
+# Port of Rouge::Lexers::Velocity (Rouge 5.1.0).
+# Template states (root, variable, directive_params, range_operator,
+# func_params) are modeled declaratively as nested recursive regions. Text
+# outside template constructs is delegated to Rouge's default HTML parent
+# lexer; the inline HTML subset from the html language port is reused with
+# template-interruption gates.
+grammar Velocity version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_start = ( %x41-5A / %x61-7A / %x5F )
+  id = ( id_start *( ascii_word ) )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  digit = ( %x30-39 )
+
+  # Velocity root text delegation stops at any of { # $
+  vel_stop = ( "{" / "#" / "$" )
+
+  # ---- shared template constructs ----
+  v_comment_block = ( "#" "*" *( !( "*#" ) ANY ) "*#" ) as v_comment_block
+  v_comment_line = ( "##" *( !( %x0A ) ANY ) ) as v_comment_line
+
+  v_dir_prefix = ( "#{" / "#" ) as v_dir_prefix
+  v_dir_name = ( id ) as v_dir_name
+  v_dir_brace_close = ( "}" ) as v_dir_brace_close
+  v_dir_params_open = ( [ ws_char ] "(" ) as v_dir_params_open
+
+  v_var_open = ( "${" / "$" ) as v_var_open
+  v_var_close = ( "}" ) as v_var_close
+  v_var_ident = ( id ) as v_var_ident
+  v_var_call_paren = ( "(" ) as v_var_call_paren
+  v_var_dot_punct = ( "." ) as v_var_dot_punct
+  v_var_dot_ident = ( id ) as v_var_dot_ident
+
+  v_ws = ( 1*( ws_char ) ) as v_ws
+  v_comma = ( "," ) as v_comma
+  v_dq = ( %x22 *( ( %x5C %x5C / %x5C %x22 / !( %x22 ) ANY ) ) %x22 ) as v_dq_string
+  v_sq = ( %x27 *( ( %x5C %x5C / %x5C %x27 / !( %x27 ) ANY ) ) %x27 ) as v_sq_string
+  v_hex = ( "0" ( "x" / "X" ) 1*( hex_digit ) [ "L" / "l" ] ) as v_hex
+  v_int = ( v_word_before 1*( digit ) !( ascii_word ) ) as v_int
+  v_const = ( ( "true" / "false" / "null" ) !( ascii_word ) ) as v_const
+
+  v_word_before = ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A )
+  v_pop_char = ( ")" / "]" / "}" )
+  v_pop = ( v_pop_char ) as v_pop_punct
+
+  # ---- func_params state (recursive; pops on ) ] }) ----
+  v_f_error = ( ANY ) as v_f_error
+  v_f_nested_punct = ( "(" / "[" ) as v_f_nested_punct
+  v_f_nested = v_f_nested_punct v_f_region
+  v_f_item = ( v_var_region / v_ws / v_comma / v_dq / v_sq / v_hex / v_int / v_const / v_f_nested / v_f_error )
+  v_f_region = *( !( v_pop_char ) v_f_item ) [ v_pop ]
+
+  # ---- variable state ----
+  v_var_call = v_var_call_paren v_f_region
+  v_var_dot = v_var_dot_punct v_var_dot_ident
+  v_var_item = ( v_var_ident / v_var_call / v_var_dot )
+  v_var_region = v_var_open *( v_var_item ) [ v_var_close ]
+
+  # ---- range_operator state (recursive; pops on ) ] }) ----
+  v_r_rangeop = ( ".." ) as v_r_rangeop
+  v_r_error = ( ANY ) as v_r_error
+  v_r_nested_punct = ( "(" / "[" ) as v_r_nested_punct
+  v_r_nested = v_r_nested_punct v_r_region
+  v_r_item = ( v_r_rangeop / v_var_region / v_ws / v_comma / v_dq / v_sq / v_hex / v_int / v_const / v_r_nested / v_r_error )
+  v_r_region = *( !( v_pop_char ) v_r_item ) [ v_pop ]
+
+  # ---- directive_params state (recursive; pops on ) ] }) ----
+  v_d_op_sym = ( "&&" / "||" / "==" / "=" / "!=" / "!" / "-" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" ) as v_d_op_sym
+  v_d_op_word = ( v_word_before ( "eq" / "ne" / "gt" / "lt" / "ge" / "le" / "not" / "in" ) !( ascii_word ) ) as v_d_op_word
+  v_d_bracket = ( "[" ) as v_d_bracket
+  v_d_range = v_d_bracket v_r_region
+  v_d_function = ( v_word_before id !( ascii_word ) ) as v_d_function
+  v_d_nested_punct = ( "(" ) as v_d_nested_punct
+  v_d_nested = v_d_nested_punct v_d_region
+  v_d_error = ( ANY ) as v_d_error
+  v_d_item = ( v_d_op_sym / v_d_op_word / v_d_range / v_d_function / v_var_region / v_ws / v_comma / v_dq / v_sq / v_hex / v_int / v_const / v_d_nested / v_d_error )
+  v_d_region = *( !( v_pop_char ) v_d_item ) [ v_pop ]
+
+  # ---- root directive rules ----
+  v_dir_with_params = v_dir_prefix v_dir_name [ v_dir_brace_close ] v_dir_params_open v_d_region
+  v_dir_plain = v_dir_prefix v_dir_name ( v_dir_brace_close / !( ascii_word ) )
+
+  # ---- root template event ----
+  v_event_error = ( "{" / "#" ) as v_error
+  v_event = ( v_comment_block / v_comment_line / v_dir_with_params / v_dir_plain / v_var_region / v_event_error )
+
+  # ---- inline HTML parent subset (Rouge::Lexers::HTML) ----
+  h_ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  h_word_char = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C-200D )
+  h_tag_name_start = ( %p{L} / ":" / "_" / "-" )
+  h_tag_name_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "-" )
+  h_tag_name = ( h_tag_name_start *( h_tag_name_rest ) )
+
+  h_attr_eq_start = ( %p{L} / ":" / "_" / "[" / "]" / "(" / ")" / "*" / "." / "-" )
+  h_attr_eq_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "[" / "]" / "(" / ")" / "*" / "-" )
+  h_attr_eq = ( h_attr_eq_start *( h_attr_eq_rest ) *( h_ws ) "=" *( h_ws ) ) as h_attr_name
+
+  h_attr_bare_start = ( %p{L} / ":" / "_" / "*" / "#" / "-" )
+  h_attr_bare_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "*" / "#" / "-" )
+  h_attr_bare = ( !( vel_stop ) h_attr_bare_start *( h_attr_bare_rest ) ) as h_attr_name_bare
+
+  h_attr_dq_open = ( %x22 ) as h_attr_value_dq_open
+  h_attr_dq_close = ( %x22 ) as h_attr_value_dq_close
+  h_attr_dq_text = ( 1*( !( %x22 / vel_stop ) ANY ) ) as h_attr_dq_text
+  h_attr_value_dq = h_attr_dq_open *( h_attr_dq_text / v_event ) [ h_attr_dq_close ]
+
+  h_attr_sq_open = ( %x27 ) as h_attr_value_sq_open
+  h_attr_sq_close = ( %x27 ) as h_attr_value_sq_close
+  h_attr_sq_text = ( 1*( !( %x27 / vel_stop ) ANY ) ) as h_attr_sq_text
+  h_attr_value_sq = h_attr_sq_open *( h_attr_sq_text / v_event ) [ h_attr_sq_close ]
+
+  h_attr_value_unquoted = ( 1*( !( h_ws / ">" / vel_stop ) ANY ) ) as h_attr_value_unquoted
+  h_attr_value = ( h_attr_value_dq / h_attr_value_sq / h_attr_value_unquoted )
+  h_tag_attribute = h_attr_eq [ h_attr_value ]
+
+  h_tag_ws = ( 1*( h_ws ) ) as h_tag_ws
+  h_tag_end = ( [ "/" ] *( h_ws ) ">" ) as h_tag_end
+  h_tag_pre_invalid = ( !( h_tag_end / vel_stop ) ANY ) as h_tag_invalid
+  h_tag_pre_item = ( h_tag_ws / h_tag_attribute / v_event / h_attr_bare / h_tag_pre_invalid )
+  h_tag_body = *( h_tag_pre_item ) [ h_tag_end ]
+
+  h_tag_start_ws = ( 1*( h_ws ) ) as h_tag_start_ws
+  h_open_mark = ( "<" ) as h_open_mark
+  h_open_name = ( h_tag_name ) as h_open_name
+  h_open_tag = h_open_mark [ h_tag_start_ws ] [ h_open_name ] h_tag_body
+
+  h_close_open = ( "</" ) as h_close_open
+  h_close_ws = ( 1*( h_ws ) ) as h_close_ws
+  h_close_name = ( h_tag_name ) as h_close_name
+  h_close_junk_pre = ( !( h_ws / ">" / h_tag_name_start / vel_stop ) ANY ) as h_close_junk_pre
+  h_close_pre_loop = *( h_close_ws / v_event / h_close_junk_pre )
+  h_close_junk_post = ( !( h_ws / ">" / vel_stop ) ANY ) as h_close_junk_post
+  h_close_post_loop = *( h_close_ws / v_event / h_close_junk_post )
+  h_close_end = ( ">" ) as h_close_end
+  h_close_tag = h_close_open h_close_pre_loop [ h_close_name h_close_post_loop ] [ h_close_end ]
+
+  h_text = ( 1*( !( "<" / "&" / vel_stop ) ANY ) ) as h_text
+  h_entity = ( "&" *( !( ";" / h_ws / vel_stop ) ANY ) ";" ) as h_entity
+  h_doctype = ( %i"<!doctype " *( !( ">" / vel_stop ) ANY ) ">" ) as h_doctype
+  h_cdata = ( "<![CDATA[" *( !( "]]>" / vel_stop ) ANY ) "]]>" ) as h_cdata
+  h_comment_open = ( "<!--" ) as h_comment_open
+  h_comment_text = ( 1*( !( "-->" / vel_stop ) ANY ) ) as h_comment_text
+  h_comment_close = ( "-->" ) as h_comment_close
+  h_comment = h_comment_open *( h_comment_text / v_event ) [ h_comment_close ]
+  h_pi = ( "<?" *( !( "?>" / vel_stop ) ANY ) "?>" ) as h_pi
+  h_error = ( ANY ) as h_error
+
+  html_token = ( h_text / h_entity / h_doctype / h_cdata / h_comment / h_pi / h_close_tag / h_open_tag / h_error )
+
+  document = *( v_event / html_token )
+
+  entry main: document
+  test main {
+    accept "#if($x == 1 && $y != \"a\")\n<p>Hello $name and ${user.name}!</p>\n#end\n"
+    accept "#* comment *#\n## line\n#set($x = 1)\n"
+    accept "#foreach($i in [1..5])\n$i\n#end\n"
+    accept ""
+  }
+}

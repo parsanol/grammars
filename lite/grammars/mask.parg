@@ -1,0 +1,199 @@
+# Mask grammar for Semalume.
+# Port of Pygments 2.20.0 MaskLexer (pygments/lexers/javascript.py).
+# Substates are modelled as recursive regions; the interpolation expression
+# state delegates to an inline port of Pygments JavascriptLexer.
+grammar Mask version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word_ch = ( %p{L} / %p{N} / "_" )
+  digit = %x30-39
+  hex_digit = ( digit / %x41-46 / %x61-66 )
+
+  mask_ws_tok = ( 1*( ws ) ) as mask_ws_tok
+  mask_error_tok = ( ANY ) as mask_error_tok
+
+  ## Root comments / punctuation / strings.
+  mask_comment_line_text = ( "//" *( !( %x0A ) ANY ) ) as mask_comment_line_tok
+  mask_comment_line_nl = ( %x0A ) as mask_comment_line_nl_tok
+  mask_comment_line_seq = mask_comment_line_text mask_comment_line_nl
+  mask_comment_block_tok = ( "/*" *( !( "*/" ) ANY ) "*/" ) as mask_comment_block_tok
+  mask_punct_root_tok = ( "{" / "}" / ";" / ">" ) as mask_punct_root_tok
+
+  mask_string_escape_tok = ( %x5C ANY ) as mask_string_escape_tok
+  mask_string_char_tok = ( ANY ) as mask_string_char_tok
+
+  mask_str_open_sq_tok = ( %x27 ) as mask_str_open_tok
+  mask_str_open_dq_tok = ( %x22 ) as mask_str_open_dq_tok
+  mask_str_open_trpl_sq_tok = ( "'''" ) as mask_str_open_trpl_sq_tok
+  mask_str_open_trpl_dq_tok = ( %x22 %x22 %x22 ) as mask_str_open_trpl_dq_tok
+  mask_str_close_sq_tok = ( %x27 ) as mask_str_close_sq_tok
+  mask_str_close_dq_tok = ( %x22 ) as mask_str_close_dq_tok
+  mask_str_close_trpl_sq_tok = ( "'''" ) as mask_str_close_trpl_sq_tok
+  mask_str_close_trpl_dq_tok = ( %x22 %x22 %x22 ) as mask_str_close_trpl_dq_tok
+
+  ## Mask interpolation state.
+  mask_interp_open_tok = ( "~[" ) as mask_interp_open_tok
+  mask_interp_close_tok = ( "]" ) as mask_interp_close_tok
+  mask_interp_colon_tok = ( ":" ) as mask_interp_colon_tok
+  mask_interp_word_tok = ( 1*( word_ch ) ) as mask_interp_word_tok
+  mask_interp_punct_colon_tok = ( ":" ) as mask_interp_punct_colon_tok
+  mask_interp_text_tok = ( 1*( !( "]" ) ANY ) ) as mask_interp_text_tok
+  mask_interp_ws_colon_seq = [ mask_ws_tok ] mask_interp_colon_tok mask_js_expr_region
+  mask_interp_word_colon_seq = [ mask_ws_tok ] mask_interp_word_tok mask_interp_punct_colon_tok
+  mask_interp_region = mask_interp_open_tok *( !( "]" ) ( mask_interp_ws_colon_seq / mask_interp_word_colon_seq / mask_interp_text_tok ) ) [ mask_interp_close_tok ]
+
+  ## Mask strings.
+  mask_sq_region = mask_str_open_sq_tok *( !( %x27 ) ( mask_string_escape_tok / mask_interp_region / mask_string_char_tok ) ) [ mask_str_close_sq_tok ]
+  mask_dq_region = mask_str_open_dq_tok *( !( %x22 ) ( mask_string_escape_tok / mask_interp_region / mask_string_char_tok ) ) [ mask_str_close_dq_tok ]
+  mask_trpl_sq_region = mask_str_open_trpl_sq_tok *( !( "'''" ) ( mask_string_escape_tok / mask_interp_region / mask_string_char_tok ) ) [ mask_str_close_trpl_sq_tok ]
+  mask_trpl_dq_region = mask_str_open_trpl_dq_tok *( !( %x22 %x22 %x22 ) ( mask_string_escape_tok / mask_interp_region / mask_string_char_tok ) ) [ mask_str_close_trpl_dq_tok ]
+
+  ## Node state regions.
+  mask_class_run_tok = ( 1*( word_ch / "-" ) ) as mask_class_run_tok
+  mask_id_run_tok = ( 1*( word_ch / "-" ) ) as mask_id_run_tok
+  mask_node_class_region = *( mask_class_run_tok / mask_interp_region )
+  mask_node_id_region = *( mask_id_run_tok / mask_interp_region )
+
+  mask_attr_str_open_tok = ( %x27 ) as mask_attr_str_open_tok
+  mask_attr_str_open_dq_tok = ( %x22 ) as mask_attr_str_open_dq_tok
+  mask_attr_str_close_tok = ( %x27 ) as mask_attr_str_close_tok
+  mask_attr_str_close_dq_tok = ( %x22 ) as mask_attr_str_close_dq_tok
+  mask_pop2_sq_region = mask_attr_str_open_tok *( !( %x27 ) ( mask_string_escape_tok / mask_interp_region / mask_string_char_tok ) ) [ mask_attr_str_close_tok ]
+  mask_pop2_dq_region = mask_attr_str_open_dq_tok *( !( %x22 ) ( mask_string_escape_tok / mask_interp_region / mask_string_char_tok ) ) [ mask_attr_str_close_dq_tok ]
+
+  mask_attr_val_word_tok = ( 1*( word_ch ) ) as mask_attr_val_word_tok
+  mask_node_attr_value_region = *( mask_ws_tok ) [ mask_attr_val_word_tok / mask_pop2_sq_region / mask_pop2_dq_region ]
+
+  mask_css_ws_tok = ( 1*( ws ) ) as mask_css_ws_tok
+  mask_css_semi_tok = ( ";" ) as mask_css_semi_tok
+  mask_css_builtin_tok = ( ( 1*( word_ch / "-" ) ) *( ws ) ":" ) as mask_css_builtin_tok
+  mask_css_sq_open_tok = ( %x27 ) as mask_css_sq_open_tok
+  mask_css_dq_open_tok = ( %x22 ) as mask_css_dq_open_tok
+  mask_css_sq_close_tok = ( %x27 ) as mask_css_sq_close_tok
+  mask_css_dq_close_tok = ( %x22 ) as mask_css_dq_close_tok
+  mask_css_entity_sq_tok = ( 1*( !( ";" / %x27 ) ANY ) ) as mask_css_entity_sq_tok
+  mask_css_entity_dq_tok = ( 1*( !( ";" / %x22 ) ANY ) ) as mask_css_entity_dq_tok
+  mask_css_sq_tail = *( mask_css_ws_tok / mask_css_semi_tok / mask_css_builtin_tok / mask_css_entity_sq_tok ) [ mask_css_sq_close_tok ]
+  mask_css_dq_tail = *( mask_css_ws_tok / mask_css_semi_tok / mask_css_builtin_tok / mask_css_entity_dq_tok ) [ mask_css_dq_close_tok ]
+  mask_style_ws_tok = ( 1*( ws ) ) as mask_style_ws_tok
+  mask_style_word_tok = ( 1*( word_ch ) ) as mask_style_word_tok
+  mask_node_style_value_region = *( mask_style_ws_tok ) [ ( mask_css_sq_open_tok mask_css_sq_tail ) / ( mask_css_dq_open_tok mask_css_dq_tail ) / mask_style_word_tok ]
+
+  mask_node_dot_tok = ( "." ) as mask_node_dot_tok
+  mask_node_hash_tok = ( "#" ) as mask_node_hash_tok
+  mask_node_attr_tok = ( 1*( word_ch / ":" / "-" ) ) as mask_node_attr_tok
+  mask_node_attr_eq_tok = ( "=" ) as mask_node_attr_eq_tok
+  mask_node_attr_ws_tok = ( 1*( " " / %x09 ) ) as mask_node_attr_ws_tok
+  mask_node_style_kw_pat = ( %i"style" ) as mask_node_style_kw_tok
+  mask_node_style_pat = ( mask_node_style_kw_pat [ mask_node_attr_ws_tok ] mask_node_attr_eq_tok )
+  mask_node_attr_eq_seq = mask_node_attr_tok [ mask_node_attr_ws_tok ] mask_node_attr_eq_tok
+  mask_node_plain_attr_tok = ( 1*( word_ch / ":" / "-" ) ) as mask_node_plain_attr_tok
+  mask_node_region = *( !( ">" / "{" / ";" ) ( mask_ws_tok / ( mask_node_dot_tok mask_node_class_region ) / ( mask_node_hash_tok mask_node_id_region ) / ( mask_node_style_pat mask_node_style_value_region ) / ( mask_node_attr_eq_seq mask_node_attr_value_region ) / mask_node_plain_attr_tok / mask_error_tok ) )
+
+  ## Root triggers.
+  mask_tag_run_tok = ( 1*( word_ch / "-" ) ) as mask_tag_run_tok
+  mask_tag_seq = mask_tag_run_tok mask_node_region
+  mask_class_run_root_tok = ( 1*( !( "." / "#" / ";" / "{" / ">" / ws ) ANY ) ) as mask_class_run_root_tok
+  mask_class_seq = mask_class_run_root_tok mask_node_region
+  mask_hash_func_tok = ( "#" 1*( word_ch / "-" ) ) as mask_hash_func_tok
+  mask_hash_seq = mask_hash_func_tok mask_node_region
+  mask_dot_class_tok = ( "." 1*( word_ch / "-" ) ) as mask_dot_class_tok
+  mask_dot_seq = mask_dot_class_tok mask_node_region
+
+  ## ---- Inline Pygments JavascriptLexer (DOTALL | MULTILINE, case-sensitive). ----
+  mask_js_nrb = ( !( "]" ) ANY )
+  mask_js_error_tok = ( mask_js_nrb ) as mask_js_error_tok
+  mask_js_ws_tok = ( 1*( ws ) ) as mask_js_ws_tok
+  mask_js_comment_html_tok = ( "<!--" ) as mask_js_comment_html_tok
+  mask_js_comment_line_tok = ( "//" *( !( %x0A ) mask_js_nrb ) ) as mask_js_comment_line_tok
+  mask_js_comment_block_tok = ( "/*" *( !( "*/" ) mask_js_nrb ) "*/" ) as mask_js_comment_block_tok
+  mask_js_comment_hashbang_tok = ( "#!" [ " " ] "/" *( !( %x0A ) mask_js_nrb ) ) as mask_js_comment_hashbang_tok
+
+  mask_js_ident_escape = ( %x5C "u" hex_digit hex_digit hex_digit hex_digit )
+  mask_js_ident_start_char = ( "$" / "_" / %p{L} )
+  mask_js_ident_cont_char = ( "$" / "_" / %p{L} / %p{N} / %p{M} / %x200C / %x200D )
+  mask_js_ident_pat = ( ( mask_js_ident_start_char / mask_js_ident_escape ) *( mask_js_ident_cont_char / mask_js_ident_escape ) )
+  mask_js_ident_tok = ( mask_js_ident_pat ) as mask_js_ident_tok
+
+  mask_js_num_bin_tok = ( "0" ( "b" / "B" ) 1*( "0" / "1" ) [ "n" ] ) as mask_js_num_bin_tok
+  mask_js_num_oct_tok = ( "0" [ ( "o" / "O" ) ] 1*( %x30-37 ) [ "n" ] ) as mask_js_num_oct_tok
+  mask_js_num_hex_tok = ( "0" ( "x" / "X" ) 1*( hex_digit ) [ "n" ] ) as mask_js_num_hex_tok
+  mask_js_num_int_tok = ( 1*( digit ) "n" ) as mask_js_num_int_tok
+  mask_js_num_exp = ( ( "e" / "E" ) [ "+" / "-" ] 1*( digit ) )
+  mask_js_num_float_tok = ( ( ( "." 1*( digit ) ) / ( 1*( digit ) "." *( digit ) ) / ( 1*( digit ) ) ) [ mask_js_num_exp ] ) as mask_js_num_float_tok
+
+  mask_js_punct_dots_tok = ( "..." / "=>" ) as mask_js_punct_dots_tok
+  mask_js_op_core = ( "<<" / ( ">>" [ ">" ] ) / ( "=" [ "=" ] ) / ( "!" [ "=" ] ) / ( "**" / "||" / "&&" / ( "-" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" ) ) )
+  mask_js_operator_tok = ( "++" / "--" / "~" / ( "??" [ "=" ] ) / "?" / ":" / ( %x5C &( %x0A ) ) / ( mask_js_op_core [ "=" ] ) ) as mask_js_operator_tok
+  mask_js_punct_open_tok = ( "{" / "(" / "[" / ";" / "," ) as mask_js_punct_open_tok
+  mask_js_punct_close_tok = ( "}" / ")" / "." ) as mask_js_punct_close_tok
+
+  mask_js_not_after_word = ( !< ANY / ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A ) )
+  mask_js_opword_core = ( "instanceof" / "typeof" / "delete" / "void" / "in" / "new" )
+  mask_js_opword_tok = ( mask_js_opword_core !( word_ch ) ) as mask_js_opword_tok
+  mask_js_reserved_ctor_tok = ( mask_js_not_after_word ( "constructor" / "from" / "as" ) !( word_ch ) ) as mask_js_reserved_ctor_tok
+  mask_js_keyword_core = ( "debugger" / "continue" / "default" / "extends" / "finally" / "return" / "switch" / "export" / "import" / "static" / "super" / "throw" / "while" / "catch" / "async" / "await" / "break" / "yield" / "this" / "case" / "else" / "for" / "try" / "do" / "if" / "in" / "of" )
+  mask_js_keyword_tok = ( mask_js_keyword_core !( word_ch ) ) as mask_js_keyword_tok
+  mask_js_decl_core = ( "function" / "const" / "class" / "with" / "let" / "var" )
+  mask_js_decl_tok = ( mask_js_decl_core !( word_ch ) ) as mask_js_decl_tok
+  mask_js_reserved_core = ( "implements" / "interface" / "protected" / "synchronized" / "transient" / "abstract" / "boolean" / "double" / "native" / "package" / "private" / "public" / "throws" / "volatile" / "char" / "enum" / "final" / "float" / "goto" / "long" / "short" / "byte" / "int" )
+  mask_js_reserved_tok = ( mask_js_reserved_core !( word_ch ) ) as mask_js_reserved_tok
+  mask_js_constant_core = ( "Infinity" / "undefined" / "false" / "null" / "true" / "NaN" )
+  mask_js_constant_tok = ( mask_js_constant_core !( word_ch ) ) as mask_js_constant_tok
+  mask_js_builtin_core = ( "decodeURIComponent" / "encodeURIComponent" / "Uint8ClampedArray" / "BigUint64Array" / "BigInt64Array" / "Float32Array" / "Float64Array" / "ArrayBuffer" / "Int8Array" / "Int16Array" / "Int32Array" / "parseFloat" / "parseInt" / "globalThis" / "document" / "isFinite" / "isNaN" / "decodeURI" / "encodeURI" / "WeakSet" / "WeakMap" / "BigInt" / "Boolean" / "Function" / "Math" / "Number" / "Object" / "Proxy" / "RegExp" / "String" / "Promise" / "Array" / "Intl" / "JSON" / "Set" / "Map" / "Reflect" / "Date" / "Atomics" / "Symbol" / "Uint8Array" / "Uint16Array" / "Uint32Array" / "DataView" / "eval" / "window" / "global" )
+  mask_js_builtin_tok = ( mask_js_builtin_core !( word_ch ) ) as mask_js_builtin_tok
+  mask_js_exception_core = ( "InternalError" / "ReferenceError" / "SyntaxError" / "RangeError" / "EvalError" / "TypeError" / "URIError" / "Error" )
+  mask_js_exception_tok = ( mask_js_exception_core !( word_ch ) ) as mask_js_exception_tok
+
+  mask_js_dq_string_tok = ( %x22 *( ( %x5C %x5C ) / ( %x5C !( %x5C ) mask_js_nrb ) / ( !( %x22 / %x5C ) mask_js_nrb ) ) %x22 ) as mask_js_dq_string_tok
+  mask_js_sq_string_tok = ( %x27 *( ( %x5C %x5C ) / ( %x5C !( %x5C ) mask_js_nrb ) / ( !( %x27 / %x5C ) mask_js_nrb ) ) %x27 ) as mask_js_sq_string_tok
+
+  mask_js_interp_open_tok = ( "${" ) as mask_js_interp_open_tok
+  mask_js_interp_close_tok = ( "}" ) as mask_js_interp_close_tok
+  mask_js_bt_open_tok = ( "`" ) as mask_js_bt_open_tok
+  mask_js_bt_close_tok = ( "`" ) as mask_js_bt_close_tok
+  mask_js_bt_escape_tok = ( %x5C mask_js_nrb ) as mask_js_bt_escape_tok
+  mask_js_bt_dollar_tok = ( "$" ) as mask_js_bt_dollar_tok
+  mask_js_bt_text_tok = ( 1*( !( "`" / %x5C / "$" ) mask_js_nrb ) ) as mask_js_bt_text_tok
+
+  mask_js_funcname_core = ( ( %x41-5A / %x61-7A / "_" / "?" / "." / "$" ) *( word_ch / "?" / "." / "$" ) )
+  mask_js_funcname_tok = ( mask_js_funcname_core &( "() {" ) ) as mask_js_funcname_tok
+  mask_js_private_tok = ( "#" ( %x41-5A / %x61-7A / "_" ) *( word_ch ) ) as mask_js_private_tok
+
+  ## JS regex literal (slashstartsregex state) and badregex state.
+  mask_js_regex_atom = ( ( %x5C mask_js_nrb ) / ( !( "[" / "/" / %x5C / %x0A ) mask_js_nrb ) )
+  mask_js_regex_flags = ( 1*( "g" / "i" / "m" / "u" / "y" / "s" / "d" ) )
+  mask_js_regex_nonword_guard = ( !( word_ch ) )
+  mask_js_regex_flag_tail = ( mask_js_regex_flags !( word_ch ) / mask_js_regex_nonword_guard )
+  mask_js_regex_tok = ( ( "/" 1*( mask_js_regex_atom ) "/" mask_js_regex_flag_tail ) ) as mask_js_regex_tok
+  mask_js_badregex_err_tok = ( 1*( !( %x0A ) mask_js_nrb ) ) as mask_js_badregex_err_tok
+  mask_js_badregex_nl_tok = ( %x0A ) as mask_js_badregex_nl_tok
+  mask_js_badregex_region = mask_js_badregex_err_tok [ mask_js_badregex_nl_tok ]
+
+  mask_js_ws_comments_item = mask_js_ws_tok / mask_js_comment_html_tok / mask_js_comment_line_tok / mask_js_comment_block_tok
+  mask_js_slash_tail = *( mask_js_ws_comments_item ) [ mask_js_regex_tok / ( &( "/" ) mask_js_badregex_region ) ]
+  mask_js_line_slash = ( mask_js_ws_comments_item *( mask_js_ws_comments_item ) [ mask_js_regex_tok / ( &( "/" ) mask_js_badregex_region ) ] ) / mask_js_regex_tok / ( &( "/" ) mask_js_badregex_region )
+
+  ## JS root items (shared by root and interp-inside).
+  mask_js_line_start_trigger = ( &< %x0A &( ( ws ) / "/" / "<!--" ) mask_js_line_slash )
+  mask_js_bt_region = mask_js_bt_open_tok *( !( "`" ) ( mask_js_bt_escape_tok / mask_js_interp_inside_region / mask_js_bt_dollar_tok / mask_js_bt_text_tok / mask_js_error_tok ) ) [ mask_js_bt_close_tok ]
+  mask_js_interp_inside_region = mask_js_interp_open_tok *( !( "}" ) mask_js_root_item ) [ mask_js_interp_close_tok ]
+
+  mask_js_root_item = mask_js_line_start_trigger / mask_js_ws_comments_item / mask_js_num_bin_tok / mask_js_num_oct_tok / mask_js_num_hex_tok / mask_js_num_int_tok / mask_js_num_float_tok / mask_js_punct_dots_tok / ( mask_js_operator_tok mask_js_slash_tail ) / ( mask_js_punct_open_tok mask_js_slash_tail ) / mask_js_punct_close_tok / ( mask_js_opword_tok mask_js_slash_tail ) / mask_js_reserved_ctor_tok / ( mask_js_keyword_tok mask_js_slash_tail ) / ( mask_js_decl_tok mask_js_slash_tail ) / mask_js_reserved_tok / mask_js_constant_tok / mask_js_builtin_tok / mask_js_exception_tok / ( mask_js_funcname_tok mask_js_slash_tail ) / mask_js_ident_tok / mask_js_dq_string_tok / mask_js_sq_string_tok / mask_js_bt_region / mask_js_private_tok / mask_js_error_tok
+
+  mask_js_chunk_line_trigger = ( &( ( ws ) / "/" / "<!--" ) mask_js_line_slash )
+  mask_js_root_loop = *( !( "]" ) mask_js_root_item )
+  mask_js_chunk = ( ( mask_js_comment_hashbang_tok mask_js_root_loop ) / ( mask_js_chunk_line_trigger mask_js_root_loop ) / ( mask_js_root_item mask_js_root_loop ) )
+  mask_js_expr_error_tok = ( 1*( "]" ) ) as mask_js_expr_error_tok
+  mask_js_expr_region = *( mask_js_expr_error_tok ) [ mask_js_chunk ]
+
+  ## Mask root.
+  mask_root_item = mask_ws_tok / mask_comment_line_seq / mask_comment_block_tok / mask_punct_root_tok / mask_trpl_sq_region / mask_trpl_dq_region / mask_sq_region / mask_dq_region / mask_tag_seq / mask_class_seq / mask_hash_seq / mask_dot_seq / mask_error_tok
+  document = *( mask_root_item )
+
+  entry main: document
+  test main {
+    accept "div.foo#bar style='color: red;' a=1\n"
+    accept "// comment\n"
+    accept ""
+  }
+}

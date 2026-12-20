@@ -1,0 +1,298 @@
+# Easytrieve grammar for Semalume.
+# Port of Pygments 2.20.0 EasytrieveLexer (pygments/lexers/scripting.py).
+
+grammar Easytrieve version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_no_nl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+
+  ez_delim = ( %x20 / %x27 / %x2E / %x2C / %x28 / %x29 / %x3A / %x0A )
+  ez_delim_or_comment = ( %x20 / %x27 / %x2E / %x2C / %x28 / %x29 / %x3A / %x0A / %x2A )
+  ez_nondelim = ( !( ez_delim_or_comment ) ANY )
+  ez_op = ( %x2E / %x2B / %x2D / %x2F / %x3D / %x5B / %x5D / %x28 / %x29 / %x7B / %x7D / %x3C / %x3E / %x3B / %x2C / %x26 / %x25 / %xAC )
+
+  ez_ws = ( 1*( ws ) ) as ez_ws
+  ez_newlines = ( 1*( %x0A ) ) as ez_newlines
+  ez_comment_line = ( %x2A *( !( %x0A ) ANY ) %x0A ) as ez_comment_line
+  ez_op_tok = ( ez_op ) as ez_op_tok
+  # Pygments: '((?:'')|[^'])*'  (regex backtracking over doubled quotes)
+  ez_str_tok = ( %x27 %x27 ) / ( !( %x27 ) ANY )
+  ez_str_single_quote = ( %x27 !( %x27 ) )
+  ez_str_scan = *( !( ez_str_single_quote ) ez_str_tok )
+  ez_str_pair_ahead = ez_str_tok *( !( %x27 %x27 ) ez_str_tok ) %x27 %x27
+  ez_str_pair_loop = *( &( ez_str_pair_ahead ) ez_str_tok )
+  ez_string_tok = ( %x27 ( ez_str_scan %x27 / ez_str_pair_loop %x27 ) ) as ez_string_tok
+  ez_name_tok = ( 1*( ez_nondelim ) ) as ez_name_tok
+  ez_error_tok = ( ANY ) as ez_error_tok
+  ez_float_tok = ( 1*( %x30-39 ) "." *( %x30-39 ) ) as ez_float_tok
+  ez_int_tok = ( 1*( %x30-39 ) ) as ez_int_tok
+
+  # after_macro_argument state
+  ez_mac_pop = ez_comment_line / ez_ws / ez_op_tok / ez_string_tok
+  ez_macro_region = *( !( ez_mac_pop ) ( ez_name_tok / ez_error_tok ) ) [ ez_mac_pop ]
+
+  ez_macro_arg = ( ( "&" 1*( ez_nondelim ) "." ) as ez_macro_var_tok ) ez_macro_region
+  ez_macro_call = ( "%" 1*( ez_nondelim ) ) as ez_macro_var_tok
+
+  # after_declaration state
+  ez_after_decl_name = ( 1*( ez_nondelim ) ) as ez_name_function_tok
+  ez_decl_kw = ( "FILE" / "MACRO" / "REPORT" ) as ez_decl_keyword_tok
+  ez_decl = ez_decl_kw ez_ws [ ez_after_decl_name ]
+
+  ez_jobparm_kw = ( "JOB" / "PARM" ) as ez_jobparm_keyword_tok
+  ez_kw_delim = ( ez_delim ) as ez_kw_delim_tok
+  ez_jobparm = ez_jobparm_kw ez_kw_delim
+
+  ez_keyword = {
+      ( ( "KANJI-DATE-LONG" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "BEFORE-SCREEN" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PARM-REGISTER" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "RECORD-LENGTH" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "AFTER-SCREEN" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "BEFORE-BREAK" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "RECORD-COUNT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "REPORT-INPUT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SYSDATE-LONG" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "TERM-COLUMNS" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "AFTER-BREAK" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "BEFORE-LINE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "CHKP-STATUS" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "FILE-STATUS" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "HIGH-VALUES" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "KEY-PRESSED" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "LINE-NUMBER" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PAGE-NUMBER" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "RETURN-CODE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "TERMINATION" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "AFTER-LINE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "CHECKPOINT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "KANJI-DATE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "KANJI-TIME" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "LINE-COUNT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "LOW-VALUES" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PAGE-COUNT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "DUPLICATE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "FIRST-DUP" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "OTHERWISE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PROCEDURE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SECONDARY" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "TERM-NAME" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "TERM-ROWS" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "UPPERCASE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "END-CASE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "END-PROC" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "ENDTABLE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "EXTERNAL" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "LAST-DUP" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "NOVERIFY" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "RETRIEVE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "ROLLBACK" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SEQUENCE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SYSPRINT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "TRANSFER" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "CONTROL" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "DECLARE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "DEFAULT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "DISPLAY" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "ELSE-IF" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "ENDPAGE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "HEADING" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "JUSTIFY" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "MATCHED" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "MESSAGE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "NEWPAGE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "NOPRINT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PATH-ID" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PATTERN" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PERFORM" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PRIMARY" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PROGRAM" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "REFRESH" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "RELEASE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "RESTART" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SYSDATE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SYSSNAP" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SYSTIME" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "BEFORE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "COMMIT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "CURSOR" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "DEFINE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "DELETE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "END-DO" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "END-IF" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "INSERT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "KOKUGO" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "MSTART" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "NOMASK" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "RECORD" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "REPEAT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "REPORT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "RESHOW" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SCREEN" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SEARCH" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SELECT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SOKAKU" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SYSIPT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SYSLST" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "UNIQUE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "UPDATE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "USERID" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "VERIFY" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "BUSHU" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "CLEAR" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "CLOSE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "COLOR" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "DENWA" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "ENTER" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "ERROR" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "EZLIB" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "FETCH" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "FINAL" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "FIRST" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "LEVEL" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "MACRO" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "POINT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PRINT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "RENUM" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SYSIN" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "TALLY" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "TITLE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "UNTIL" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "VALUE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "WHILE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "WRITE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "ATTR" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "CALL" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "CASE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "CHKP" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "COPY" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "ELSE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "EXIT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "FILL" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "GOTO" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "IDMS" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "LIKE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "LINE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "LINK" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "LIST" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "MASK" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "MEND" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "MOVE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "NOTE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "NULL" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "READ" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SIZE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SKIP" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SORT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "STOP" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "USER" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "WHEN" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "WORK" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "XRST" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "AIM" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "AND" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "COL" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "DLI" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "END" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "EOF" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F10" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F11" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F12" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F13" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F14" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F15" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F16" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F17" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F18" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F19" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F20" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F21" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F22" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F23" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F24" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F25" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F26" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F27" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F28" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F29" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F30" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F31" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F32" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F33" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F34" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F35" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F36" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "FOR" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "GET" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "HEX" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "IDD" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "KEY" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "KUN" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "NOT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PA1" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PA2" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PA3" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "POS" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "PUT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "ROW" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SQL" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "SUM" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "TRC" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "XDM" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "BY" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "DO" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "EQ" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F1" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F2" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F3" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F4" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F5" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F6" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F7" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F8" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "F9" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "GE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "GO" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "GQ" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "GR" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "GT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "IF" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "IN" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "LE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "LQ" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "LS" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "LT" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "NE" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "NQ" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "OF" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "OR" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "TO" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "D" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "E" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "S" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "W" ) as ez_keyword_tok ) ez_kw_delim
+    / ( ( "X" ) as ez_keyword_tok ) ez_kw_delim
+  }
+
+  ez_operator = ez_op_tok
+
+  # procedure declaration: ([^ \'.,():\n*]+)(\s*)(\.?)(\s*)(PROC)(\s*\n)
+  ez_proc_dot = ( "." ) as ez_proc_dot_tok
+  ez_proc_kw = ( "PROC" ) as ez_proc_kw_tok
+  ez_proc_g6 = ( 1*( *( ws_no_nl ) %x0A ) ) as ez_ws
+  ez_proc_suffix = [ ez_ws ] [ ez_proc_dot ] [ ez_ws ] ez_proc_kw ez_proc_g6
+  # Existential lookahead: there is a split y > q of the name run whose
+  # remainder matches the suffix (Pygments' regex backtracking).
+  ez_proc_ahead = ez_nondelim *( !( ez_proc_suffix ) ez_nondelim ) ez_proc_suffix
+  ez_proc_name_char = ( ez_nondelim ) as ez_proc_name_tok
+  ez_proc = 1*( &( ez_proc_ahead ) ez_proc_name_char ) ez_proc_suffix
+
+  root_item = ez_comment_line / ez_newlines / ez_macro_arg / ez_macro_call / ez_decl / ez_jobparm / ez_keyword / ez_operator / ez_proc / ez_float_tok / ez_int_tok / ez_string_tok / ez_ws / ez_name_tok / ez_error_tok
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "JOB MyJob\nFILE InFile\n  RECORD 100\n"
+    accept "MYPROC\n  MOVE X TO Y\n"
+    accept ""
+  }
+}

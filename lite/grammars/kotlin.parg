@@ -1,0 +1,154 @@
+# Kotlin programming language grammar for Semalume.
+# Port of Rouge::Lexers::Kotlin (Rouge 5.1.0).
+grammar Kotlin version "1.0.0" edition 2 {
+  ws_any = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_non_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( digit / %x41-46 / %x61-66 )
+  bin_digit = ( "0" / "1" )
+  nonzero_digit = ( %x31-39 )
+
+  name_start = ( %x5F / %p{Lu} / %p{Ll} / %p{Lt} / %p{Lm} / %p{Nl} )
+  name_cw = ( %p{Lu} / %p{Ll} / %p{Lt} / %p{Lm} / %p{Nl} / %p{Nd} / %p{Pc} / %p{Mn} / %p{Mc} / %x200C / %x200D )
+  name_cn = ( "-" / ( !( %x200C / %x200D ) %p{Cf} ) )
+  name_any = ( name_cw / name_cn )
+  name_chars_run = *( name_any )
+  name_raw = ( [ %x60 ] name_start name_chars_run [ %x60 ] )
+  class_name_raw = ( [ %x60 ] %p{Lu} name_chars_run [ %x60 ] )
+  word_char = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C / %x200D / %x5F / %x00B2-00B3 / %x00B9 / %x00BC-00BE / %x24B6-24E9 / %x1F130-1F149 / %x1F150-1F169 / %x1F170-1F189 )
+
+  keyword_lit = ( "constructor" / "crossinline" / "annotation" / "companion" / "interface" / "protected" / "typealias" / "abstract" / "continue" / "external" / "internal" / "lateinit" / "noinline" / "operator" / "override" / "dynamic" / "finally" / "package" / "private" / "reified" / "suspend" / "tailrec" / "import" / "inline" / "object" / "public" / "return" / "sealed" / "typeof" / "vararg" / "break" / "catch" / "class" / "const" / "false" / "final" / "infix" / "inner" / "super" / "throw" / "where" / "while" / "yield" / "else" / "enum" / "null" / "open" / "this" / "true" / "when" / "for" / "fun" / "get" / "out" / "set" / "try" / "val" / "var" / "as" / "by" / "do" / "if" / "in" / "is" )
+  keyword_word = ( keyword_lit !( word_char ) ) as keyword_word
+  companion_kw = ( "companion" ) as companion_kw
+  object_kw = ( "object" ) as object_kw
+  class_decl_kw = ( ( "data" 1*( ws_any ) "class" ) / "class" / "interface" / "object" ) as class_decl_kw
+  fun_kw = ( "fun" ) as fun_kw
+  package_kw = ( "package" / "import" ) as package_kw
+  val_decl_kw = ( "val" / "var" ) as val_decl_kw
+  ret_kw = ( "return" / "continue" / "break" / "this" / "super" ) as ret_kw
+  class_kw_plain = ( "class" ) as class_kw_plain
+  use_site_target = ( "delegate" / "property" / "receiver" / "setparam" / "field" / "param" / "file" / "get" / "set" ) as use_site_target
+  generic_keyword = ( "reified" / "out" / "in" ) as generic_keyword
+
+  spacing_any = ( 1*( ws_any ) ) as spacing_any
+  spacing = ( 1*( ws_non_nl ) ) as spacing
+  line_continuation = ( %x5C %x0A ) as line_continuation
+  newline = ( %x0A ) as newline
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+
+  ml_seek_close = *( !( "*/" ) !( %x0A ) ANY ) "*/"
+  ml_safe_step = ( ( "*/" ) &( ml_seek_close ) ) / ( !( "*/" ) !( %x0A ) ANY )
+  ml_scan = *( ml_safe_step )
+  comment_block_single = ( "/*" ml_scan "*/" ) as comment_block_single
+
+  comment_run = 1*( !( "/*" ) !( "*/" ) ANY )
+  comment_region = [ ( "/*" comment_region comment_region ) / ( "*/" ) / ( comment_run comment_region ) ]
+  comment_block_multi = ( "/*" *( !( %x0A ) ANY ) comment_region ) as comment_block_multi
+
+  line_start_guard = ( !< ANY / &< %x0A )
+  attribute_name = ( line_start_guard *( ws_any ) "[" *( !( %x0A / "]" ) ANY ) "]" ) as attribute_name
+
+  class_name = ( class_name_raw ) as class_name
+  function_name = ( name_raw ) as function_name
+  property_name = ( name_raw ) as property_name
+  ident_name = ( name_raw ) as ident_name
+  namespace_name = ( 1*( !( ws_any ) ANY ) ) as namespace_name
+
+  generic_open = ( "<" ) as generic_open
+  generic_close = ( ">" ) as generic_close
+  paren_open = ( "(" ) as paren_open
+  close_paren = ( ")" ) as close_paren
+  comma_punc = ( "," ) as comma_punc
+  dot_operator = ( "." ) as dot_operator
+  colon_punc = ( ":" ) as colon_punc
+  generic_punct = ( "," / ":" / "." / "?" ) as generic_punct
+  punctuation = ( %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x28 / %x29 / %x2B / %x3D / %x7C / %x5B / %x5D / %x3A / %x3B / %x2C / %x2E / %x3C / %x3E / %x2F / %x3F / %x2D / %x7B / %x7D ) as punctuation
+  operator = ( "::" / "!!" / "?:" / "?." / ".." ) as operator
+  double_colon_op = ( "::" ) as double_colon_op
+
+  digit_chunks = *( ( 1*( "_" ) digit ) / digit )
+  dec_digits = ( digit digit_chunks )
+  bin_chunks = *( ( 1*( "_" ) bin_digit ) / bin_digit )
+  bin_digits = ( bin_digit bin_chunks )
+  hex_chunks = *( ( 1*( "_" ) hex_digit ) / hex_digit )
+  hex_digits = ( hex_digit hex_chunks )
+  int_first = ( nonzero_digit digit_chunks )
+  exponent = ( ( "e" / "E" ) [ ( "+" / "-" ) ] dec_digits )
+  float_d1 = ( [ dec_digits ] "." dec_digits [ exponent ] )
+  float_d2 = ( dec_digits exponent )
+  float_suffix = ( "f" / "F" )
+  float_num = ( ( ( float_d1 / float_d2 ) [ float_suffix ] ) / ( dec_digits float_suffix ) ) as float_num
+  bin_num = ( "0" ( "b" / "B" ) bin_digits [ ( "u" / "U" ) ] [ "L" ] ) as bin_num
+  hex_num = ( "0" ( "x" / "X" ) hex_digits [ ( "u" / "U" ) ] [ "L" ] ) as hex_num
+  integer_num = ( ( int_first / digit ) [ ( "u" / "U" ) ] [ "L" ] ) as integer_num
+
+  raw_body = ( ( %x22 %x22 raw_body ) / ( !( %x22 ) ANY raw_body ) / %x22 )
+  raw_string = ( "@" %x22 raw_body ) as raw_string
+  triple_string = ( %x22 %x22 %x22 *( !( %x22 %x22 %x22 ) ANY ) %x22 %x22 %x22 ) as triple_string
+  normal_body = ( ( %x5C %x5C normal_body ) / ( %x5C %x22 normal_body ) / ( !( %x22 / %x0A ) ANY normal_body ) / ( %x22 / %x0A ) )
+  normal_string = ( %x22 normal_body ) as normal_string
+  char_lit = ( %x27 ( ( %x5C !( %x0A ) ANY ) / ( !( %x5C ) ANY ) ) %x27 ) as char_lit
+
+  class_decorator = ( "@" class_name_raw ) as class_decorator
+  at_decorator = ( "@" ) as at_decorator
+  label_decorator = ( name_raw "@" ) as label_decorator
+
+  error_char = ( ANY ) as error_char
+  error_char_word = ( word_char ) as error_char_word
+  error_char_other = ( !( word_char ) ANY ) as error_char_other
+
+  # :class state
+  class_tail = *( !( class_name_raw ) error_char ) [ class_name ]
+
+  # :generic_parameters state
+  generic_step = ( class_name ) / ( generic_open generic_region ) / ( generic_keyword ) / ( generic_punct ) / spacing_any / ( !( ">" ) error_char )
+  generic_region = *( generic_step ) [ generic_close ]
+
+  # :function state
+  fun_tail = *( ( generic_open generic_region ) / spacing_any / ( class_name dot_operator ) / ( !( name_raw ) !( "<" ) !( ws_any ) error_char ) ) [ function_name ]
+
+  # :property state
+  property_tail = *( ( generic_open generic_region ) / spacing_any / ( !( name_raw ) !( "<" ) !( ws_any ) error_char ) ) [ property_name ]
+
+  # :destructure state
+  destructure_tail = *( comma_punc / spacing_any / property_name / ( !( ")" ) !( "," ) !( name_raw ) !( ws_any ) error_char ) ) [ close_paren ]
+
+  # :package state is a single \S+ namespace token
+  # (handled inline in package_region)
+
+  # Rule 7 return/label decorator backtracking machinery.
+  name_after_w = ( name_cw name_after_w ) / ( name_cn name_after_n ) / ( %x60 &( word_char ) ) / ( !( word_char ) )
+  name_after_n = ( name_cw name_after_w ) / ( name_cn name_after_n ) / ( %x60 &( word_char ) ) / ( &( word_char ) )
+  ret_decorator = ( "@" [ %x60 ] name_start name_after_w ) as ret_decorator
+  return_region = ( ret_kw ret_decorator ) / ( ret_kw !( word_char ) )
+
+  # Root rule regions (rules 1..6 and 8..9 by their \b leading boundary).
+  companion_region = !< WORD companion_kw spacing_any object_kw !( word_char )
+  class_region = !< WORD class_decl_kw spacing_any class_tail
+  fun_region = !< WORD fun_kw spacing_any fun_tail
+  package_region = !< WORD package_kw spacing_any [ namespace_name ]
+  val_destructure_region = !< WORD val_decl_kw spacing_any paren_open destructure_tail
+  val_property_region = !< WORD val_decl_kw spacing_any property_tail
+  fun_keyword_rule = !< WORD fun_kw !( word_char )
+  keyword_rule = !< WORD keyword_word
+
+  double_colon_class_rule = double_colon_op class_kw_plain
+  function_call_lookahead = ( *( ws_any ) ( "(" / "{" ) )
+  function_call_region = function_name &( function_call_lookahead )
+  class_name_lt_region = class_name generic_open generic_region
+  use_site_region = at_decorator use_site_target colon_punc
+
+  error_chain = error_char_word [ root_token_nolead ]
+  root_tail = attribute_name / spacing / line_continuation / comment_line / comment_block_single / comment_block_multi / newline / double_colon_class_rule / operator / float_num / bin_num / hex_num / integer_num / punctuation / raw_string / triple_string / normal_string / char_lit / class_decorator / use_site_region / class_name_lt_region / class_name / function_call_region / label_decorator / ident_name / error_chain / error_char_other
+  root_token_nolead = return_region / root_tail
+  root_token = companion_region / class_region / fun_region / package_region / val_destructure_region / val_property_region / return_region / fun_keyword_rule / keyword_rule / root_tail
+  document = *( root_token )
+
+  entry main: document
+  test main {
+    accept "package foo.bar\n\nimport baz.Qux\n\nclass Foo<T : Any>(val x: Int) {\n  fun greet(name: String): String {\n    return \"hi $name\"\n  }\n}\n"
+    accept "// line\n/* block */ val (a, b) = pair\n@get:JvmName(\"x\") fun old() {}\n"
+    accept "val s = @\"raw\"\"q\"\"str\"\nval t = \"\"\"multi\nline\"\"\"\n"
+    accept ""
+  }
+}

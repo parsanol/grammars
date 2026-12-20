@@ -1,0 +1,151 @@
+# Rocq (Coq) grammar for Semalume.
+# Port of Rouge::Lexers::Rocq (Rouge 5.1.0).
+grammar Rocq version "1.0.0" edition 2 {
+  ## Character classes.
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  non_nl = ( !( %x0A ) ANY )
+
+  ## Identifiers (Unicode L, N, _, ').
+  id_cont = ( %p{L} / %p{N} / %x5F / %x27 )
+  id_pat = ( ( %p{L} *( id_cont ) ) / ( %x5F 1*( id_cont ) ) )
+
+  ## Whitespace and nested (* ... *) comments.
+  whitespace = ( 1*( ws_char ) ) as whitespace_tok
+  comment_open_top = ( "(*" !( ")" ) ) as comment_open_top_tok
+  comment_open_nested = ( "(*" ) as comment_open_nested_tok
+  comment_close_tok = ( "*)" ) as comment_close_tok
+  comment_text_tok = ( 1*( !( "(*" / "*)" ) ANY ) ) as comment_text_tok
+  comment_node = comment_open_nested comment_inner
+  comment_inner = ( *( comment_text_tok / comment_node ) [ comment_close_tok ] )
+  comment_top = comment_open_top comment_inner
+
+  ## Module type / Set options rules.
+  module_type_kw = ( "Module" ) as keyword_module_type_module
+  module_type_ws1 = ( 1*( ws_char ) ) as whitespace_module_type_1
+  module_type_type = ( "Type" ) as keyword_module_type_type
+  module_type_ws2 = ( 1*( ws_char ) ) as whitespace_module_type_2
+  module_type_seq = module_type_kw module_type_ws1 module_type_type module_type_ws2
+
+  setunset_first = ( ( "Set" / "Unset" ) ) as keyword_setunset_first
+  setunset_ws1 = ( 1*( ws_char ) ) as whitespace_setunset_1
+  setunset_second = ( ( "Universe" / "Printing" / "Implicit" / "Strict" ) ) as keyword_setunset_second
+  setunset_ws2 = ( 1*( ws_char ) ) as whitespace_setunset_2
+  setunset_word = ( ( "Polymorphism" / "All" / "Notations" / "Arguments" / "Universes" / "Implicit" ) ) as keyword_setunset_word
+  setunset_ws3 = ( 1*( ws_char ) ) as whitespace_setunset_3
+  setunset_dot = ( "." ) as indicator_setunset_dot
+  setunset_seq = setunset_first setunset_ws1 setunset_second setunset_ws2 [ setunset_word ] [ setunset_ws3 ] setunset_dot
+
+  ## Proof entry / close tokens.
+  proof_open_kw = ( %i"Proof" ) as keyword_proof_open
+  proof_open_ws1 = ( 1*( ws_char ) ) as whitespace_proof_open_1
+  proof_open_dot = ( "." ) as indicator_proof_open
+  proof_open_ws2 = ( 1*( ws_char ) ) as whitespace_proof_open_2
+  proof_open_seq = proof_open_kw [ proof_open_ws1 ] proof_open_dot proof_open_ws2
+
+  proof_close_kw = ( ( %i"Qed" / %i"Defined" / %i"Save" / %i"Admitted" ) ) as keyword_proof_close
+  proof_close_ws1 = ( 1*( ws_char ) ) as whitespace_proof_close_1
+  proof_close_dot = ( "." ) as indicator_proof_close
+  proof_close_ws2 = ( 1*( ws_char ) ) as whitespace_proof_close_2
+  proof_close_seq = proof_close_kw [ proof_close_ws1 ] proof_close_dot proof_close_ws2
+  proof_close_pat = ( %i"Qed" / %i"Defined" / %i"Save" / %i"Admitted" ) *( ws_char ) "." 1*( ws_char )
+
+  proof_open_pat = %i"Proof" *( ws_char ) "." 1*( ws_char )
+
+  ## Identifier classification tables (effective Rouge classify order).
+  keyword_coq_id = ( ( ( "A" ( ( "bout" !( id_cont ) ) / ( "dmitted" !( id_cont ) ) / ( "rguments" !( id_cont ) ) ) ) / ( "C" ( ( "heck" !( id_cont ) ) / ( "lass" !( id_cont ) ) / ( "oFixpoint" !( id_cont ) ) / ( "oInductive" !( id_cont ) ) / ( "ompute" !( id_cont ) ) / ( "ontext" !( id_cont ) ) / ( "orollary" !( id_cont ) ) ) ) / ( "D" ( ( "efined" !( id_cont ) ) / ( "efinition" !( id_cont ) ) ) ) / ( "E" ( ( "nd" !( id_cont ) ) / ( "val" !( id_cont ) ) / ( "xample" !( id_cont ) ) / ( "xisting" !( id_cont ) ) / ( "xport" !( id_cont ) ) ) ) / ( "F" ( "ixpoint" !( id_cont ) ) ) / ( "G" ( ( "lobal" !( id_cont ) ) / ( "oal" !( id_cont ) ) ) ) / ( "H" ( "int" !( id_cont ) ) ) / ( "I" ( ( "mmediate" !( id_cont ) ) / ( "mport" !( id_cont ) ) / ( "nclude" !( id_cont ) ) / ( "nductive" !( id_cont ) ) / ( "nfix" !( id_cont ) ) / ( "nstance" !( id_cont ) ) ) ) / ( "L" ( ( "emma" !( id_cont ) ) / ( "ocal" !( id_cont ) ) / ( "tac" !( id_cont ) ) ) ) / ( "M" ( ( "odule" !( id_cont ) ) / ( "onomorphic" !( id_cont ) ) ) ) / ( "N" ( "otation" !( id_cont ) ) ) / ( "O" ( "paque" !( id_cont ) ) ) / ( "P" ( ( "olymorphic" !( id_cont ) ) / ( "rint" !( id_cont ) ) / ( "rinting" !( id_cont ) ) / ( "roof" !( id_cont ) ) ) ) / ( "Q" ( "ed" !( id_cont ) ) ) / ( "R" ( ( "ecord" !( id_cont ) ) / ( "emark" !( id_cont ) ) / ( "equire" !( id_cont ) ) / ( "ewrite" !( id_cont ) ) ) ) / ( "S" ( ( "earch" !( id_cont ) ) / ( "earchAbout" !( id_cont ) ) / ( "ection" !( id_cont ) ) ) ) / ( "T" ( ( "heorem" !( id_cont ) ) / ( "ransparent" !( id_cont ) ) ) ) / ( "U" ( ( "niverse" !( id_cont ) ) / ( "niverses" !( id_cont ) ) ) ) / ( "V" ( ( "ariable" !( id_cont ) ) / ( "ariables" !( id_cont ) ) ) ) ) ) as keyword_coq_id
+  keyword_gallina_id = ( ( ( "P" ( "rop" !( id_cont ) ) ) / ( "S" ( "et" !( id_cont ) ) ) / ( "T" ( "ype" !( id_cont ) ) ) / ( "a" ( "s" !( id_cont ) ) ) / ( "e" ( ( "lse" !( id_cont ) ) / ( "nd" !( id_cont ) ) ) ) / ( "f" ( ( "orall" !( id_cont ) ) / ( "un" !( id_cont ) ) ) ) / ( "i" ( ( "f" !( id_cont ) ) / ( "n" !( id_cont ) ) ) ) / ( "l" ( "et" !( id_cont ) ) ) / ( "m" ( "atch" !( id_cont ) ) ) / ( "r" ( "eturn" !( id_cont ) ) ) / ( "t" ( "hen" !( id_cont ) ) ) ) ) as keyword_gallina_id
+  keyword_pseudo_id = ( ( ( "a" ( ( "pply" !( id_cont ) ) / ( "t" !( id_cont ) ) / ( "uto" !( id_cont ) ) / ( "utorewrite" !( id_cont ) ) ) ) / ( "b" ( "eta" !( id_cont ) ) ) / ( "c" ( ( "bn" !( id_cont ) ) / ( "bv" !( id_cont ) ) / ( "lear" !( id_cont ) ) / ( "ompute" !( id_cont ) ) / ( "onstructor" !( id_cont ) ) ) ) / ( "d" ( ( "elta" !( id_cont ) ) / ( "ependent" !( id_cont ) ) / ( "estruct" !( id_cont ) ) ) ) / ( "e" ( ( "apply" !( id_cont ) ) / ( "auto" !( id_cont ) ) / ( "constructor" !( id_cont ) ) / ( "destruct" !( id_cont ) ) / ( "exists" !( id_cont ) ) / ( "rewrite" !( id_cont ) ) / ( "transitivity" !( id_cont ) ) / ( "xfalso" !( id_cont ) ) / ( "xists" !( id_cont ) ) ) ) / ( "f" ( ( "_equal" !( id_cont ) ) / ( "irst" !( id_cont ) ) / ( "old" !( id_cont ) ) ) ) / ( "g" ( "eneralize" !( id_cont ) ) ) / ( "i" ( ( "nduction" !( id_cont ) ) / ( "njection" !( id_cont ) ) / ( "nstantiate" !( id_cont ) ) / ( "ntro" !( id_cont ) ) / ( "ntros" !( id_cont ) ) / ( "nversion" !( id_cont ) ) / ( "ota" !( id_cont ) ) ) ) / ( "l" ( "azy" !( id_cont ) ) ) / ( "n" ( "ative_compute" !( id_cont ) ) ) / ( "r" ( ( "ed" !( id_cont ) ) / ( "efine" !( id_cont ) ) / ( "epeat" !( id_cont ) ) / ( "evert" !( id_cont ) ) / ( "ewrite" !( id_cont ) ) ) ) / ( "s" ( ( "etoid_rewrite" !( id_cont ) ) / ( "impl" !( id_cont ) ) / ( "pecialize" !( id_cont ) ) / ( "plit" !( id_cont ) ) / ( "ubst" !( id_cont ) ) / ( "ymmetry" !( id_cont ) ) ) ) / ( "t" ( ( "ransitivity" !( id_cont ) ) / ( "ry" !( id_cont ) ) ) ) / ( "u" ( "nfold" !( id_cont ) ) ) / ( "v" ( "m_compute" !( id_cont ) ) ) / ( "w" ( "ith" !( id_cont ) ) ) / ( "z" ( "eta" !( id_cont ) ) ) ) ) as keyword_pseudo_id
+  keyword_exception_id = ( ( ( "a" ( "ssumption" !( id_cont ) ) ) / ( "c" ( "ongruence" !( id_cont ) ) ) / ( "e" ( ( "assumption" !( id_cont ) ) / ( "xact" !( id_cont ) ) ) ) / ( "o" ( "mega" !( id_cont ) ) ) / ( "r" ( "eflexivity" !( id_cont ) ) ) / ( "s" ( "olve" !( id_cont ) ) ) ) ) as keyword_exception_id
+  id_constant_leaf = ( id_pat ) as constant_id
+  single_chain = keyword_coq_id / keyword_gallina_id / keyword_pseudo_id / keyword_exception_id / id_constant_leaf
+  id_namespace_leaf = ( id_pat ) as namespace_component
+  dotted_dot = ( "." ) as punctuation_dotted_dot
+  dotted_item = id_namespace_leaf dotted_dot &( id_pat )
+  dotted_prefix = ( 1*( dotted_item ) )
+  id_dotted_final = ( id_pat ) as dotted_final_component
+  dotted_chain = dotted_prefix id_dotted_final
+  id_chain = dotted_chain / single_chain
+
+  ## Quoted strings ("" is an escaped quote, no backslash escapes).
+  string_quote_open = ( %x22 ) as string_quote_open
+  string_doubled = ( %x22 %x22 ) as string_doubled_quote
+  string_text = ( 1*( !( %x22 ) ANY ) ) as string_text
+  string_quote_close = ( %x22 ) as string_quote_close
+  string_region = string_quote_open *( string_text / string_doubled ) [ string_quote_close ]
+
+  ## Sentence post-id token rules.
+  punctuation_post_special = ( ( ":=" / "=>" / ";" / ":>" / ":" / "_" ) ) as punctuation_post_special
+  operator_post_special = ( ( "->" / "/\\" / "\\/" / "⇒" / "→" / "↔" / "⇔" / "≔" / "≡" / "∀" / "∃" / "∧" / "∨" / "¬" / "⊤" / "⊥" / "⊢" / "⊨" / "∈" / "λ" ) ) as operator_post_special
+  punctuation_indicator = ( "." &( ws_char ) ) as punctuation_indicator
+
+  float_prefix = ( [ "-" ] digit *( digit / "_" ) )
+  float_exp = ( %i"e" [ "+" / "-" ] digit *( digit / "_" ) )
+  float_junk_exp = ( non_nl *( digit / "_" ) float_exp )
+  number_float = ( float_prefix ( float_junk_exp / float_exp ) ) as number_float
+  number_integer = ( [ "-" ] digit *( digit / "_" ) ) as number_integer
+
+  char_lit = ( %x27 ( ( "\\" ( "\\" / %x22 / %x27 / "n" / "t" / "b" / "r" / " " ) ) / ( "\\" digit digit digit ) / ( "\\" "x" hex_digit hex_digit ) ) %x27 ) as string_char
+  quote_keyword = ( %x27 ) as keyword_quote
+
+  variable_name = ( ( "~" / "?" ) id_pat ) as variable_name
+
+  punctuation_post_brace = ( "`" "{" ) as punctuation_post_backtick_brace
+  punctuation_post_char = ( "{" / "}" / "[" / "]" / "(" / ")" / "?" / "|" / ";" / "," / "." ) as punctuation_post_char
+  operator_post_run1 = ( 1*( "!" / "@" / "^" / "|" / "~" / "#" / "." / "%" / "/" ) ) as operator_post_run1
+  operator_post_run2 = ( 1*( %p{S} / %p{Pc} / "." / "/" / ":" / "<" / "=" / ">" / "-" / "+" / "*" ) ) as operator_post_run2
+  error_char_post = ( ANY ) as error_char_post
+
+  ## Sentence post-id region (ends at a dot followed by whitespace).
+  post_guard = ( !( "." &( ws_char ) ) )
+  post_item = comment_top / whitespace / module_type_seq / setunset_seq / punctuation_post_special / operator_post_special / id_chain / number_float / number_integer / char_lit / quote_keyword / string_region / variable_name / punctuation_post_brace / punctuation_post_char / operator_post_run1 / operator_post_run2 / error_char_post
+  post_region = ( *( post_guard post_item ) [ punctuation_indicator ] )
+  id_sentence = id_chain post_region
+
+  ## Proof mode rules.
+  bullet_run = ( ( 1*( "-" ) / 1*( "+" ) / 1*( "*" ) ) ) as punctuation_bullet
+  punctuation_brace = ( "{" / "}" ) as punctuation_brace
+  selector_word = ( ( "!" / "all" / "par" ) ) as keyword_selector
+  selector_colon = ( ":" ) as punctuation_selector_colon
+  selector_seq = selector_word selector_colon
+  number_proof = ( 1*( digit ) ) as number_integer_proof
+
+  numeric_label_ws = ( 1*( ws_char ) ) as whitespace_numeric_label
+  numeric_label_comma = ( "," ) as punctuation_numeric_label_comma
+  numeric_label_ws_opt = ( 1*( ws_char ) ) as whitespace_numeric_label_opt
+  numeric_label_int = ( 1*( digit ) ) as number_integer_numeric_label
+  numeric_label_comma_seq = numeric_label_comma [ numeric_label_ws_opt ] numeric_label_int
+  numeric_label_error = ( ANY ) as error_char_numeric_label
+  numeric_label_colon = ( ":" ) as punctuation_numeric_label_colon
+  numeric_label_guard = ( !( ":" ) )
+  numeric_label_item = numeric_label_ws / numeric_label_comma_seq / numeric_label_error
+  numeric_label_region = ( *( numeric_label_guard numeric_label_item ) [ numeric_label_colon ] )
+  number_label_construct = number_proof numeric_label_region
+
+  named_goal_open = ( "[" ) as punctuation_ng_open
+  named_goal_ws1 = ( 1*( ws_char ) ) as whitespace_ng_1
+  named_goal_id = ( id_pat ) as constant_named_goal
+  named_goal_ws2 = ( 1*( ws_char ) ) as whitespace_ng_2
+  named_goal_close = ( "]" ) as punctuation_ng_close
+  named_goal_ws3 = ( 1*( ws_char ) ) as whitespace_ng_3
+  named_goal_colon = ( ":" ) as punctuation_ng_colon
+  named_goal_seq = named_goal_open [ named_goal_ws1 ] named_goal_id [ named_goal_ws2 ] named_goal_close [ named_goal_ws3 ] named_goal_colon
+
+  proof_item_core = comment_top / whitespace / module_type_seq / setunset_seq / proof_region / bullet_run / punctuation_brace / selector_seq / number_label_construct / named_goal_seq / id_sentence / error_char
+  proof_step = ( !( proof_close_pat ) proof_item_core )
+  proof_region = proof_open_seq ( *( proof_step ) [ proof_close_seq ] )
+
+  ## Root and error rules.
+  error_char = ( ANY ) as error_char
+  root_item = proof_region / comment_top / whitespace / module_type_seq / setunset_seq / id_sentence / error_char
+  document = ( *( root_item ) )
+
+  entry main: document
+  test main {
+    accept "From Coq Require Import List.\nLemma add_comm : forall a b, a + b = b + a.\nProof.\n  intros. auto.\nQed.\n"
+    accept "(* nested (* comment *) ok *)\nDefinition x := 1.5e-2.\nSet Printing All.\n"
+    accept "Proof. 1: { auto. } [goal]: auto. Qed. \"str\" 'c'.\n"
+    accept ""
+  }
+}

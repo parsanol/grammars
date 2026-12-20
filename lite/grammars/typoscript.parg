@@ -1,0 +1,146 @@
+# TypoScript grammar for Semalume.
+# Port of Pygments 2.20.0 TypoScriptLexer (pygments/lexers/typoscript.py).
+#
+# RegexLexer root state (flags = re.DOTALL | re.MULTILINE).  HTML tag and
+# CSS data captures delegate to the embedded TypoScriptHtmlData and
+# TypoScriptCssData languages, mirroring Pygments' using(...).  Case-insensitive
+# condition keywords use the i/I/U+0130/U+0131 special fold set with %i
+# literals for the remaining letters.  Greedy-regex backtracking is modelled
+# explicitly for the line comment \s*\n tail and the DOTALL CSS capture which
+# stops at the rightmost "\n)".
+
+grammar Typoscript version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  wch = ( word / "-" )
+  wd = ( word / "-" )
+  hexdig = ( %x30-39 / %x41-46 / %x61-66 )
+  nl = %x0A
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  ts_i = ( "i" / "I" / %x130 / %x131 )
+
+  # ---- comment (include 'comment') ----
+  # (?<!(#|'|"))(?:#(?!(?:hex6|hex3))[^\n#]+|//[^\n]*)
+  ts_hash_comment = ( "#" !( hexdig hexdig hexdig ) 1*( !( nl / "#" ) ANY ) )
+  ts_slash_comment = ( "//" *( !( nl ) ANY ) )
+  ts_comment_line = ( !< "#" !< %x27 !< %x22 ( ts_hash_comment / ts_slash_comment ) ) as ts_comment_line
+
+  # /\*(?:(?!\*/).)*\*/
+  ts_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as ts_comment_block
+
+  # (\s*#\s*\n) -- greedy \s*\n backtracks to the last newline of the
+  # maximal whitespace run after '#'; trailing non-newline whitespace remains.
+  ts_ws_run_end_guard = ( *( !( nl ) ws ) !( ws ) )
+  ts_last_nl_in_ws = ( nl &( ts_ws_run_end_guard ) )
+  ts_ws_to_last_nl = ( *( !( ts_last_nl_in_ws ) ws ) ts_last_nl_in_ws )
+  ts_comment_hash_line = ( *( ws ) "#" ts_ws_to_last_nl ) as ts_comment_hash_line
+
+  # ---- constant (include 'constant') ----
+  # (\{)(\$)((?:[\w\-]+\.)*)([\w\-]+)(\})
+  ts_const4_open = ( "{" ) as ts_const4_open
+  ts_const4_dollar = ( "$" ) as ts_const4_dollar
+  ts_const4_seg = ( 1*( wch ) "." )
+  ts_const4_segs_cap = ( 1*( ts_const4_seg ) ) as ts_const4_segs
+  ts_const4_last = ( 1*( wch ) ) as ts_const4_last
+  ts_const4_close = ( "}" ) as ts_const4_close
+  ts_const4_rule = ts_const4_open ts_const4_dollar [ ts_const4_segs_cap ] ts_const4_last ts_const4_close
+
+  # (\{)([\w\-]+)(\s*:\s*)([\w\-]+)(\})
+  ts_const5_open = ( "{" ) as ts_const5_open
+  ts_const5_name = ( 1*( wch ) ) as ts_const5_name
+  ts_const5_op = ( *( ws ) ":" *( ws ) ) as ts_const5_op
+  ts_const5_val = ( 1*( wch ) ) as ts_const5_val
+  ts_const5_close = ( "}" ) as ts_const5_close
+  ts_const5_rule = ts_const5_open ts_const5_name ts_const5_op ts_const5_val ts_const5_close
+
+  # (#[a-fA-F0-9]{6}\b|#[a-fA-F0-9]{3}\b)
+  ts_hexcolor6 = ( "#" hexdig hexdig hexdig hexdig hexdig hexdig !( word ) ) as ts_hexcolor6
+  ts_hexcolor3 = ( "#" hexdig hexdig hexdig !( word ) ) as ts_hexcolor3
+
+  # ---- html (include 'html') ----
+  # <\S[^\n>]*>  -> using(TypoScriptHtmlDataLexer)
+  ts_html_tag = ( "<" !( ws ) ANY *( !( %x0A / ">" ) ANY ) ">" ) as ts_html_tag
+
+  # &[^;\n]*;
+  ts_html_entity = ( "&" *( !( ";" / nl ) ANY ) ";" ) as ts_html_entity
+
+  # (?s)(_CSS_DEFAULT_STYLE)(\s*)(\()(.*(?=\n\))) -> using(TypoScriptCssDataLexer)
+  ts_no_more_term = ( *( !( "\n)" ) ANY ) !( ANY ) )
+  ts_last_term_here = ( "\n)" &( ts_no_more_term ) )
+  ts_css_style = ( "_CSS_DEFAULT_STYLE" ) as ts_css_style
+  ts_css_ws = ( 1*( ws ) ) as ts_css_ws
+  ts_css_lparen = ( "(" ) as ts_css_lparen
+  ts_css_data = ( 1*( !( ts_last_term_here ) ANY ) ) as ts_css_data
+  ts_css_rule = ts_css_style [ ts_css_ws ] ts_css_lparen ( ( ts_css_data &( ts_last_term_here ) ) / &( ts_last_term_here ) )
+
+  # ---- label (include 'label') ----
+  # (EXT|FILE|LLL):[^}\n"]*
+  ts_label_resource = ( ( "EXT" / "FILE" / "LLL" ) ":" *( !( "}" / nl / %x22 ) ANY ) ) as ts_label_resource
+
+  # (?![^\w\-])([\w\-]+(?:/[\w\-]+)+/?)(\S*\n)
+  ts_label_path = ( 1*( wch ) 1*( "/" 1*( wch ) ) [ "/" ] *( !( ws ) ANY ) nl ) as ts_label_path
+
+  # ---- whitespace (include 'whitespace') ----
+  ts_ws = ( 1*( ws ) ) as ts_ws
+
+  # ---- keywords (include 'keywords') ----
+  # (?i)(\[)(browser|...)([^\]]*)(\])
+  ts_cond_kw = ( ( %i"browser" ) / ( %i"compatVers" ts_i %i"on" ) / ( %i"dayofmonth" ) / ( %i"dayofweek" ) / ( %i"dayofyear" ) / ( %i"dev" ts_i %i"ce" ) / ( %i"ELSE" ) / ( %i"END" ) / ( %i"GLOBAL" ) / ( %i"globalStr" ts_i %i"ng" ) / ( %i"globalVar" ) / ( %i"hostname" ) / ( %i"hour" ) / ( ts_i %i"P" ) / ( %i"language" ) / ( %i"log" ts_i %i"nUser" ) / ( %i"log" ts_i %i"nuser" ) / ( %i"m" ts_i %i"nute" ) / ( %i"month" ) / ( %i"page" ) / ( %i"P" ts_i %i"D" ts_i %i"nRootl" ts_i %i"ne" ) / ( %i"P" ts_i %i"Dup" ts_i %i"nRootl" ts_i %i"ne" ) / ( %i"system" ) / ( %i"treeLevel" ) / ( %i"useragent" ) / ( %i"userFunc" ) / ( %i"usergroup" ) / ( %i"vers" ts_i %i"on" ) )
+  ts_cond_open = ( "[" ) as ts_cond_open
+  ts_cond_kw_cap = ( ts_cond_kw ) as ts_cond_kw
+  ts_cond_rest_cap = ( 1*( !( "]" ) ANY ) ) as ts_cond_rest
+  ts_cond_close = ( "]" ) as ts_cond_close
+  ts_cond_rule = ts_cond_open ts_cond_kw_cap [ ts_cond_rest_cap ] ts_cond_close
+
+  # Functions: (?=[\w\-])(...)(?![\w\-])
+  ts_fn = ( ( ( "HTMLparser" !( wd ) ) / ( "HTMLparser_tags" !( wd ) ) / ( "addParams" !( wd ) ) / ( "cache" !( wd ) ) / ( "encapsLines" !( wd ) ) / ( "filelink" !( wd ) ) / ( "if" !( wd ) ) / ( "imageLinkWrap" !( wd ) ) / ( "imgResource" !( wd ) ) / ( "makelinks" !( wd ) ) / ( "numRows" !( wd ) ) / ( "numberFormat" !( wd ) ) / ( "parseFunc" !( wd ) ) / ( "replacement" !( wd ) ) / ( "round" !( wd ) ) / ( "select" !( wd ) ) / ( "split" !( wd ) ) / ( "stdWrap" !( wd ) ) / ( "strPad" !( wd ) ) / ( "tableStyle" !( wd ) ) / ( "tags" !( wd ) ) / ( "textStyle" !( wd ) ) / ( "typolink" !( wd ) ) ) ) as ts_fn
+
+  # Toplevel objects and _*: (?:(=?\s*<?\s+|^\s*))(...)(?![\w\-])
+  ts_top_kw = ( ( ( "cObj" !( wd ) ) / ( "field" !( wd ) ) / ( "config" !( wd ) ) / ( "content" !( wd ) ) / ( "constants" !( wd ) ) / ( "FEData" !( wd ) ) / ( "file" !( wd ) ) / ( "frameset" !( wd ) ) / ( "includeLibs" !( wd ) ) / ( "lib" !( wd ) ) / ( "page" !( wd ) ) / ( "plugin" !( wd ) ) / ( "register" !( wd ) ) / ( "resources" !( wd ) ) / ( "sitemap" !( wd ) ) / ( "sitetitle" !( wd ) ) / ( "styles" !( wd ) ) / ( "temp" !( wd ) ) / ( "tt_" *( !( ":" / "." / ws ) ANY ) !( wd ) ) / ( "types" !( wd ) ) / ( "xmlnews" !( wd ) ) / ( "INCLUDE_TYPOSCRIPT" !( wd ) ) / ( "_CSS_DEFAULT_STYLE" !( wd ) ) / ( "_DEFAULT_PI_VARS" !( wd ) ) / ( "_LOCAL_LANG" !( wd ) ) ) ) as ts_top_builtin
+  ts_top_prefix_ab = ( ( [ "=" ] *( ws ) "<" 1*( ws ) ) ) as ts_top_prefix_ab
+  ts_top_prefix_ws = ( ( [ "=" ] 1*( ws ) ) ) as ts_top_prefix_ws
+  ts_top_rule = ( ts_top_prefix_ab ts_top_kw / ts_top_prefix_ws ts_top_kw / line_start ts_top_kw )
+
+  # Content objects: (?=[\w\-])(CASE|...)(?![\w\-])
+  ts_content_object = ( ( ( "CASE" !( wd ) ) / ( "CLEARGIF" !( wd ) ) / ( "COA" !( wd ) ) / ( "COA_INT" !( wd ) ) / ( "COBJ_ARRAY" !( wd ) ) / ( "COLUMNS" !( wd ) ) / ( "CONTENT" !( wd ) ) / ( "CTABLE" !( wd ) ) / ( "EDITPANEL" !( wd ) ) / ( "FILE" !( wd ) ) / ( "FILES" !( wd ) ) / ( "FLUIDTEMPLATE" !( wd ) ) / ( "FORM" !( wd ) ) / ( "HMENU" !( wd ) ) / ( "HRULER" !( wd ) ) / ( "HTML" !( wd ) ) / ( "IMAGE" !( wd ) ) / ( "IMGTEXT" !( wd ) ) / ( "IMG_RESOURCE" !( wd ) ) / ( "LOAD_REGISTER" !( wd ) ) / ( "MEDIA" !( wd ) ) / ( "MULTIMEDIA" !( wd ) ) / ( "OTABLE" !( wd ) ) / ( "PAGE" !( wd ) ) / ( "QTOBJECT" !( wd ) ) / ( "RECORDS" !( wd ) ) / ( "RESTORE_REGISTER" !( wd ) ) / ( "SEARCHRESULT" !( wd ) ) / ( "SVG" !( wd ) ) / ( "SWFOBJECT" !( wd ) ) / ( "TEMPLATE" !( wd ) ) / ( "TEXT" !( wd ) ) / ( "USER" !( wd ) ) / ( "USER_INT" !( wd ) ) ) ) as ts_content_object
+
+  # Menu states: (?=[\w\-])(ACTIFSUBRO|...|USR)  (no trailing guard)
+  ts_menu_state = ( ( ( "ACTIFSUBRO" ) / ( "ACTIFSUB" ) / ( "ACTRO" ) / ( "ACT" ) / ( "CURIFSUBRO" ) / ( "CURIFSUB" ) / ( "CURRO" ) / ( "CUR" ) / ( "IFSUBRO" ) / ( "IFSUB" ) / ( "NO" ) / ( "SPC" ) / ( "USERDEF1RO" ) / ( "USERDEF1" ) / ( "USERDEF2RO" ) / ( "USERDEF2" ) / ( "USRRO" ) / ( "USR" ) ) ) as ts_menu_state
+
+  # Menu objects: (?=[\w\-])(GMENU_FOLDOUT|...|TMENU)  (no trailing guard)
+  ts_menu_object = ( ( ( "GMENU_FOLDOUT" ) / ( "GMENU_LAYERS" ) / ( "GMENU" ) / ( "IMGMENUITEM" ) / ( "IMGMENU" ) / ( "JSMENUITEM" ) / ( "JSMENU" ) / ( "TMENUITEM" ) / ( "TMENU_LAYERS" ) / ( "TMENU" ) ) ) as ts_menu_object
+
+  # PHP objects: (?=[\w\-])(PHP_SCRIPT(_EXT|_INT)?)
+  ts_php_object = ( ( "PHP_SCRIPT" [ "_EXT" / "_INT" ] ) ) as ts_php_object
+
+  # userFunc: (?=[\w\-])(userFunc)(?![\w\-])
+  ts_userfunc = ( "userFunc" !( wd ) ) as ts_userfunc
+
+  # ---- punctuation / operator / structure ----
+  ts_punct = ( "," / "." ) as ts_punct
+  ts_operator = ( "<" / ">" / "," / ":" / "=" / "." / "*" / "%" / "+" / "|" ) as ts_operator
+  ts_structure = ( "{" / "}" / "(" / ")" / "[" / "]" / "\\" ) as ts_structure
+
+  # ---- literal ----
+  ts_hex_num = ( "0x" 1*( hexdig ) [ "t" ] ) as ts_hex_num
+  ts_int_num = ( 1*( %x30-39 ) ) as ts_int_num
+  ts_marker = ( "###" 1*( word ) "###" ) as ts_marker
+
+  # ---- other ----
+  ts_other = ( 1*( word / %x22 / "-" / "!" / "/" / "&" / ";" ) ) as ts_other
+
+  # ---- fallback ----
+  ts_error = ( !( nl ) ANY ) as ts_error
+
+  ts_root_item = ts_comment_line / ts_comment_block / ts_comment_hash_line / ts_const4_rule / ts_const5_rule / ts_hexcolor6 / ts_hexcolor3 / ts_html_tag / ts_html_entity / ts_css_rule / ts_label_resource / ts_label_path / ts_ws / ts_cond_rule / ts_fn / ts_top_rule / ts_content_object / ts_menu_state / ts_menu_object / ts_php_object / ts_userfunc / ts_punct / ts_operator / ts_structure / ts_hex_num / ts_int_num / ts_marker / ts_other / ts_error
+  document = *( ts_root_item )
+
+  entry main: document
+  test main {
+    accept "[END]\npage = PAGE\npage.10 = TEXT\n"
+    accept "1 = TEXT\n1.value = hello\n"
+    accept "_CSS_DEFAULT_STYLE (\ncolor: red;\n)\n"
+    accept "10 = TEXT\n10.value = <b>hi</b> &amp; {$a.b} #ff0000\n"
+    accept ""
+  }
+}

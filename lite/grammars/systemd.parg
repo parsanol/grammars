@@ -1,0 +1,19 @@
+# systemd unit-file grammar for Semalume.
+grammar Systemd version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( ( "#" / ";" ) *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  section_header = ( "[" *( !"]" ANY ) "]" ) as section_header
+  key = ( *( !( "=" / %x0A / %x0D ) ANY ) ) as key
+  eq = ( "=" ) as eq
+  value_escape = ( "\\" ( %x0D.0A / %x0A / %x0D ) ) as value_escape
+  value_text = ( 1*( !( "\\" ( %x0D.0A / %x0A / %x0D ) ) !( %x0A / %x0D ) ANY ) ) as value_text
+  value = *( value_escape / value_text )
+  assignment = key eq value
+
+  document = *( spacing / comment_line / section_header / assignment )
+  entry main: document
+  test main {
+    accept "[Unit]\nDescription=Hello world\nExecStart=/bin/echo one \\\ntwo \\\nthree\n# comment\n"
+    accept ""
+  }
+}

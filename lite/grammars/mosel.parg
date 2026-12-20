@@ -1,0 +1,177 @@
+# Mosel grammar for Semalume.
+# Port of Rouge::Lexers::Mosel (Rouge 5.1.0).
+# States :root (= :whitespace mixin + :base), :single_quotes, :double_quotes are
+# modeled as bounded regions; keyword/functions/parameters tables are generated
+# from Rouge's %w lists grouped by first letter (longest-first inside a group).
+grammar Mosel version "1.0.0" edition 2 {
+  digit = %x30-39
+  hex_digit = ( digit / %x41-46 / %x61-66 )
+  oct_digit = %x30-37
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+
+  # ---- :whitespace state ----
+  ws_token = ( 1*( ws_char ) ) as mosel_ws_token
+  line_comment_token = ( "!" *( !( %x0A ) ANY ) [ %x0A ] ) as mosel_line_comment_token
+  block_comment_token = ( "(" "!" *( !( "!" ")" ) ANY ) "!" ")" ) as mosel_block_comment_token
+
+  # ---- :double_quotes state ----
+  dq_open_token = ( %x22 ) as mosel_dq_open_token
+  dq_close_token = ( %x22 ) as mosel_dq_close_token
+  esc_quote = ( "\\\"" )
+  esc_oct3 = ( "\\" oct_digit oct_digit oct_digit !( digit ) ANY )
+  esc_oct2 = ( "\\" oct_digit oct_digit !( digit ) ANY )
+  esc_oct1 = ( "\\" oct_digit !( digit ) ANY )
+  esc_letter = ( "\\" ( "a" / "b" / "f" / "n" / "r" / "t" / "v" ) )
+  esc_backslash = ( "\\\\" )
+  dq_escape_token = ( esc_quote / esc_oct3 / esc_oct2 / esc_oct1 / esc_letter / esc_backslash ) as mosel_escape_token
+  dq_text_token = ( 1*( !( "\\" / %x22 ) ANY ) ) as mosel_dq_text_token
+  dq_lone_bs_token = ( "\\" ) as mosel_dq_text2_token
+  dq_item = ( dq_escape_token / dq_text_token / dq_lone_bs_token )
+  dq_region = ( dq_open_token *( dq_item ) [ dq_close_token ] )
+
+  # ---- :single_quotes state ----
+  sq_open_token = ( %x27 ) as mosel_sq_open_token
+  sq_close_token = ( %x27 ) as mosel_sq_close_token
+  sq_text_token = ( 1*( !( %x27 ) ANY ) ) as mosel_sq_text_token
+  sq_region = ( sq_open_token *( sq_text_token ) [ sq_close_token ] )
+
+  # ---- :base numbers ----
+  suffix_alt = ( "L" / "l" / "UL" / "U" / "ul" / "u" / "F" / "f" )
+  exp_part = ( ( "e" / "E" ) [ "+" / "-" ] 1*( digit ) )
+  dec_part = ( 1*( digit ) [ "." ] *( digit ) / "." 1*( digit ) )
+  hex_part = ( "0" ( "x" / "X" ) *( hex_digit ) )
+  number_token = ( ( hex_part / ( dec_part [ exp_part ] ) ) [ suffix_alt ] ) as mosel_number_token
+
+  # ---- :base punctuation ----
+  punct_char = ( "~" / "!" / "@" / "#" / "$" / "%" / "^" / "&" / "*" / "(" / ")" / "+" / "-" / "=" / "{" / "}" / "[" / "]" / ":" / ";" / "<" / ">" / "?" / "," / "." / "/" / "|" / "\\" )
+  punct_token = ( punct_char ) as mosel_punct_token
+
+  # ---- :base builtins, keywords, functions, constants, properties ----
+  truefalse_token = ( ( %i"true" / %i"false" ) !( WORD ) ) as mosel_truefalse_token
+
+  kw_core_a_g0 = ( %i"array" !( WORD ) / %i"and" !( WORD ) / %i"as" !( WORD ) )
+  kw_core_b_g1 = ( %i"boolean" !( WORD ) / %i"break" !( WORD ) )
+  kw_core_c_g2 = ( %i"counter" !( WORD ) / %i"count" !( WORD ) / %i"case" !( WORD ) )
+  kw_core_d_g3 = ( %i"declarations" !( WORD ) / %i"dynamic" !( WORD ) / %i"div" !( WORD ) / %i"do" !( WORD ) )
+  kw_core_e_g4 = ( %i"evaluation" !( WORD ) / %i"elif" !( WORD ) / %i"else" !( WORD ) / %i"exit" !( WORD ) / %i"end" !( WORD ) )
+  kw_core_f_g5 = ( %i"function" !( WORD ) / %i"forward" !( WORD ) / %i"forall" !( WORD ) / %i"false" !( WORD ) / %i"from" !( WORD ) )
+  kw_core_i_g6 = ( %i"initialisations" !( WORD ) / %i"initializations" !( WORD ) / %i"is_continuous" !( WORD ) / %i"is_integer" !( WORD ) / %i"is_partint" !( WORD ) / %i"is_semcont" !( WORD ) / %i"is_binary" !( WORD ) / %i"is_semint" !( WORD ) / %i"imports" !( WORD ) / %i"include" !( WORD ) / %i"integer" !( WORD ) / %i"is_free" !( WORD ) / %i"is_sos1" !( WORD ) / %i"is_sos2" !( WORD ) / %i"inter" !( WORD ) / %i"if" !( WORD ) / %i"in" !( WORD ) )
+  kw_core_l_g7 = ( %i"linctr" !( WORD ) / %i"list" !( WORD ) )
+  kw_core_m_g8 = ( %i"model" !( WORD ) / %i"mpvar" !( WORD ) / %i"max" !( WORD ) / %i"min" !( WORD ) / %i"mod" !( WORD ) )
+  kw_core_n_g9 = ( %i"next" !( WORD ) / %i"not" !( WORD ) )
+  kw_core_o_g10 = ( %i"options" !( WORD ) / %i"of" !( WORD ) / %i"or" !( WORD ) )
+  kw_core_p_g11 = ( %i"parameters" !( WORD ) / %i"procedure" !( WORD ) / %i"package" !( WORD ) / %i"public" !( WORD ) / %i"prod" !( WORD ) )
+  kw_core_r_g12 = ( %i"requirements" !( WORD ) / %i"record" !( WORD ) / %i"repeat" !( WORD ) / %i"range" !( WORD ) / %i"real" !( WORD ) )
+  kw_core_s_g13 = ( %i"string" !( WORD ) / %i"set" !( WORD ) / %i"sum" !( WORD ) )
+  kw_core_t_g14 = ( %i"then" !( WORD ) / %i"true" !( WORD ) / %i"to" !( WORD ) )
+  kw_core_u_g15 = ( %i"union" !( WORD ) / %i"until" !( WORD ) / %i"uses" !( WORD ) )
+  kw_core_v_g16 = ( %i"version" !( WORD ) )
+  kw_core_w_g17 = ( %i"while" !( WORD ) / %i"with" !( WORD ) )
+  kw_core_alt = ( kw_core_a_g0 / kw_core_b_g1 / kw_core_c_g2 / kw_core_d_g3 / kw_core_e_g4 / kw_core_f_g5 / kw_core_i_g6 / kw_core_l_g7 / kw_core_m_g8 / kw_core_n_g9 / kw_core_o_g10 / kw_core_p_g11 / kw_core_r_g12 / kw_core_s_g13 / kw_core_t_g14 / kw_core_u_g15 / kw_core_v_g16 / kw_core_w_g17 )
+  kw_corefn_a_g0 = ( "arctan" !( WORD ) / "assert" !( WORD ) / "abs" !( WORD ) )
+  kw_corefn_b_g1 = ( "bitshift" !( WORD ) / "bitflip" !( WORD ) / "bittest" !( WORD ) / "bitneg" !( WORD ) / "bitset" !( WORD ) / "bitval" !( WORD ) )
+  kw_corefn_c_g2 = ( "currentdate" !( WORD ) / "currenttime" !( WORD ) / "cuthead" !( WORD ) / "cuttail" !( WORD ) / "create" !( WORD ) / "ceil" !( WORD ) / "cos" !( WORD ) )
+  kw_corefn_d_g3 = ( "delcell" !( WORD ) )
+  kw_corefn_e_g4 = ( "exportprob" !( WORD ) / "exists" !( WORD ) / "exit" !( WORD ) / "exp" !( WORD ) )
+  kw_corefn_f_g5 = ( "findfirst" !( WORD ) / "fskipline" !( WORD ) / "finalize" !( WORD ) / "findlast" !( WORD ) / "fselect" !( WORD ) / "fclose" !( WORD ) / "fflush" !( WORD ) / "floor" !( WORD ) / "fopen" !( WORD ) )
+  kw_corefn_g_g6 = ( "getreadcnt" !( WORD ) / "getreverse" !( WORD ) / "getcoeffs" !( WORD ) / "getobjval" !( WORD ) / "getcoeff" !( WORD ) / "getfirst" !( WORD ) / "getfname" !( WORD ) / "getparam" !( WORD ) / "getrcost" !( WORD ) / "getslack" !( WORD ) / "getdual" !( WORD ) / "gethead" !( WORD ) / "getlast" !( WORD ) / "getsize" !( WORD ) / "gettail" !( WORD ) / "gettype" !( WORD ) / "getvars" !( WORD ) / "getact" !( WORD ) / "getfid" !( WORD ) / "getsol" !( WORD ) )
+  kw_corefn_i_g7 = ( "ishidden" !( WORD ) / "iseof" !( WORD ) / "isodd" !( WORD ) )
+  kw_corefn_l_g8 = ( "log" !( WORD ) / "ln" !( WORD ) )
+  kw_corefn_m_g9 = ( "makesos1" !( WORD ) / "makesos2" !( WORD ) / "maxlist" !( WORD ) / "minlist" !( WORD ) )
+  kw_corefn_p_g10 = ( "publish" !( WORD ) )
+  kw_corefn_r_g11 = ( "reverse" !( WORD ) / "random" !( WORD ) / "readln" !( WORD ) / "reset" !( WORD ) / "round" !( WORD ) / "read" !( WORD ) )
+  kw_corefn_s_g12 = ( "setrandseed" !( WORD ) / "sethidden" !( WORD ) / "splithead" !( WORD ) / "splittail" !( WORD ) / "setcoeff" !( WORD ) / "setioerr" !( WORD ) / "setparam" !( WORD ) / "setname" !( WORD ) / "settype" !( WORD ) / "strfmt" !( WORD ) / "substr" !( WORD ) / "sqrt" !( WORD ) / "sin" !( WORD ) )
+  kw_corefn_t_g13 = ( "timestamp" !( WORD ) )
+  kw_corefn_u_g14 = ( "unpublish" !( WORD ) )
+  kw_corefn_w_g15 = ( "writeln" !( WORD ) / "write" !( WORD ) )
+  kw_corefn_alt = ( kw_corefn_a_g0 / kw_corefn_b_g1 / kw_corefn_c_g2 / kw_corefn_d_g3 / kw_corefn_e_g4 / kw_corefn_f_g5 / kw_corefn_g_g6 / kw_corefn_i_g7 / kw_corefn_l_g8 / kw_corefn_m_g9 / kw_corefn_p_g10 / kw_corefn_r_g11 / kw_corefn_s_g12 / kw_corefn_t_g13 / kw_corefn_u_g14 / kw_corefn_w_g15 )
+  kw_mmxprs_fn_a_g0 = ( "addmipsol" !( WORD ) )
+  kw_mmxprs_fn_b_g1 = ( "basisstability" !( WORD ) )
+  kw_mmxprs_fn_c_g2 = ( "copysoltoinit" !( WORD ) / "calcsolinfo" !( WORD ) / "clearmipdir" !( WORD ) / "clearmodcut" !( WORD ) / "command" !( WORD ) )
+  kw_mmxprs_fn_d_g3 = ( "defdelayedrows" !( WORD ) / "defsecurevecs" !( WORD ) )
+  kw_mmxprs_fn_e_g4 = ( "estimatemarginals" !( WORD ) )
+  kw_mmxprs_fn_f_g5 = ( "fixglobal" !( WORD ) )
+  kw_mmxprs_fn_g_g6 = ( "getloadedlinctrs" !( WORD ) / "getloadedmpvars" !( WORD ) / "getprimalray" !( WORD ) / "getiissense" !( WORD ) / "getinfcause" !( WORD ) / "getprobstat" !( WORD ) / "getdualray" !( WORD ) / "getiistype" !( WORD ) / "getsensrng" !( WORD ) / "getinfeas" !( WORD ) / "getbstat" !( WORD ) / "getrange" !( WORD ) / "getname" !( WORD ) / "getsize" !( WORD ) / "getvars" !( WORD ) / "getiis" !( WORD ) / "getsol" !( WORD ) / "getlb" !( WORD ) / "getub" !( WORD ) )
+  kw_mmxprs_fn_i_g7 = ( "isiisvalid" !( WORD ) / "isintegral" !( WORD ) / "indicator" !( WORD ) / "implies" !( WORD ) )
+  kw_mmxprs_fn_l_g8 = ( "loadmipsol" !( WORD ) / "loadbasis" !( WORD ) / "loadprob" !( WORD ) )
+  kw_mmxprs_fn_m_g9 = ( "maximize" !( WORD ) / "minimize" !( WORD ) )
+  kw_mmxprs_fn_p_g10 = ( "postsolve" !( WORD ) )
+  kw_mmxprs_fn_r_g11 = ( "refinemipsol" !( WORD ) / "rejectintsol" !( WORD ) / "repairinfeas" !( WORD ) / "resetbasis" !( WORD ) / "readbasis" !( WORD ) / "readdirs" !( WORD ) / "resetiis" !( WORD ) / "resetsol" !( WORD ) / "readsol" !( WORD ) )
+  kw_mmxprs_fn_s_g12 = ( "stopoptimize" !( WORD ) / "setcallback" !( WORD ) / "setcbcutoff" !( WORD ) / "savemipsol" !( WORD ) / "setucbdata" !( WORD ) / "savebasis" !( WORD ) / "savestate" !( WORD ) / "selectsol" !( WORD ) / "setgndata" !( WORD ) / "setmipdir" !( WORD ) / "setmodcut" !( WORD ) / "setbstat" !( WORD ) / "savesol" !( WORD ) / "setsol" !( WORD ) / "setlb" !( WORD ) / "setub" !( WORD ) )
+  kw_mmxprs_fn_u_g13 = ( "unloadprob" !( WORD ) )
+  kw_mmxprs_fn_w_g14 = ( "writebasis" !( WORD ) / "writedirs" !( WORD ) / "writeprob" !( WORD ) / "writesol" !( WORD ) )
+  kw_mmxprs_fn_x_g15 = ( "xor" !( WORD ) )
+  kw_mmxprs_fn_alt = ( kw_mmxprs_fn_a_g0 / kw_mmxprs_fn_b_g1 / kw_mmxprs_fn_c_g2 / kw_mmxprs_fn_d_g3 / kw_mmxprs_fn_e_g4 / kw_mmxprs_fn_f_g5 / kw_mmxprs_fn_g_g6 / kw_mmxprs_fn_i_g7 / kw_mmxprs_fn_l_g8 / kw_mmxprs_fn_m_g9 / kw_mmxprs_fn_p_g10 / kw_mmxprs_fn_r_g11 / kw_mmxprs_fn_s_g12 / kw_mmxprs_fn_u_g13 / kw_mmxprs_fn_w_g14 / kw_mmxprs_fn_x_g15 )
+  kw_mmxprs_const_x_g0 = ( "XPRS_INF" !( WORD ) / "XPRS_OPT" !( WORD ) / "XPRS_OTH" !( WORD ) / "XPRS_UNB" !( WORD ) / "XPRS_UNF" !( WORD ) )
+  kw_mmxprs_const_alt = ( kw_mmxprs_const_x_g0 )
+  kw_mmxprs_param_x_g0 = ( %i"XPRS_enumduplpol" !( WORD ) / %i"XPRS_fullversion" !( WORD ) / %i"XPRS_enummaxsol" !( WORD ) / %i"XPRS_loadnames" !( WORD ) / %i"XPRS_colorder" !( WORD ) / %i"XPRS_enumsols" !( WORD ) / %i"XPRS_probname" !( WORD ) / %i"XPRS_problem" !( WORD ) / %i"XPRS_verbose" !( WORD ) )
+  kw_mmxprs_param_alt = ( kw_mmxprs_param_x_g0 )
+  kw_mmsys_fn_a_g0 = ( %i"addmonths" !( WORD ) )
+  kw_mmsys_fn_c_g1 = ( %i"copytext" !( WORD ) / %i"cuttext" !( WORD ) )
+  kw_mmsys_fn_d_g2 = ( %i"deltext" !( WORD ) )
+  kw_mmsys_fn_e_g3 = ( %i"expandpath" !( WORD ) / %i"endswith" !( WORD ) )
+  kw_mmsys_fn_f_g4 = ( %i"findfiles" !( WORD ) / %i"findtext" !( WORD ) / %i"fdelete" !( WORD ) / %i"fcopy" !( WORD ) / %i"fmove" !( WORD ) )
+  kw_mmsys_fn_g_g5 = ( %i"getasnumber" !( WORD ) / %i"getendparse" !( WORD ) / %i"getpathsep" !( WORD ) / %i"getsepchar" !( WORD ) / %i"getsysinfo" !( WORD ) / %i"getsysstat" !( WORD ) / %i"getweekday" !( WORD ) / %i"getdaynum" !( WORD ) / %i"getdirsep" !( WORD ) / %i"getminute" !( WORD ) / %i"getsecond" !( WORD ) / %i"gettmpdir" !( WORD ) / %i"getfsize" !( WORD ) / %i"getfstat" !( WORD ) / %i"getftime" !( WORD ) / %i"getmonth" !( WORD ) / %i"getqtype" !( WORD ) / %i"getstart" !( WORD ) / %i"getchar" !( WORD ) / %i"getdate" !( WORD ) / %i"getdays" !( WORD ) / %i"gethour" !( WORD ) / %i"getmsec" !( WORD ) / %i"getsize" !( WORD ) / %i"getsucc" !( WORD ) / %i"gettime" !( WORD ) / %i"gettrim" !( WORD ) / %i"getyear" !( WORD ) / %i"getcwd" !( WORD ) / %i"getday" !( WORD ) / %i"getenv" !( WORD ) )
+  kw_mmsys_fn_i_g6 = ( %i"inserttext" !( WORD ) / %i"isvalid" !( WORD ) )
+  kw_mmsys_fn_m_g7 = ( %i"makepath" !( WORD ) / %i"makedir" !( WORD ) )
+  kw_mmsys_fn_n_g8 = ( %i"nextfield" !( WORD ) / %i"newtar" !( WORD ) / %i"newzip" !( WORD ) )
+  kw_mmsys_fn_o_g9 = ( %i"openpipe" !( WORD ) )
+  kw_mmsys_fn_p_g10 = ( %i"parseextn" !( WORD ) / %i"parsereal" !( WORD ) / %i"parsetext" !( WORD ) / %i"pastetext" !( WORD ) / %i"pathmatch" !( WORD ) / %i"pathsplit" !( WORD ) / %i"parseint" !( WORD ) )
+  kw_mmsys_fn_q_g11 = ( %i"qsort" !( WORD ) / %i"quote" !( WORD ) )
+  kw_mmsys_fn_r_g12 = ( %i"readtextline" !( WORD ) / %i"removefiles" !( WORD ) / %i"regreplace" !( WORD ) / %i"removedir" !( WORD ) / %i"regmatch" !( WORD ) )
+  kw_mmsys_fn_s_g13 = ( %i"setendparse" !( WORD ) / %i"setsepchar" !( WORD ) / %i"startswith" !( WORD ) / %i"setminute" !( WORD ) / %i"setsecond" !( WORD ) / %i"setmonth" !( WORD ) / %i"setqtype" !( WORD ) / %i"setstart" !( WORD ) / %i"setchar" !( WORD ) / %i"setdate" !( WORD ) / %i"sethour" !( WORD ) / %i"setmsec" !( WORD ) / %i"setsucc" !( WORD ) / %i"settime" !( WORD ) / %i"settrim" !( WORD ) / %i"setyear" !( WORD ) / %i"setday" !( WORD ) / %i"setenv" !( WORD ) / %i"system" !( WORD ) / %i"sleep" !( WORD ) )
+  kw_mmsys_fn_t_g14 = ( %i"tarlist" !( WORD ) / %i"textfmt" !( WORD ) / %i"tolower" !( WORD ) / %i"toupper" !( WORD ) / %i"trim" !( WORD ) )
+  kw_mmsys_fn_u_g15 = ( %i"untar" !( WORD ) / %i"unzip" !( WORD ) )
+  kw_mmsys_fn_z_g16 = ( %i"ziplist" !( WORD ) )
+  kw_mmsys_fn_alt = ( kw_mmsys_fn_a_g0 / kw_mmsys_fn_c_g1 / kw_mmsys_fn_d_g2 / kw_mmsys_fn_e_g3 / kw_mmsys_fn_f_g4 / kw_mmsys_fn_g_g5 / kw_mmsys_fn_i_g6 / kw_mmsys_fn_m_g7 / kw_mmsys_fn_n_g8 / kw_mmsys_fn_o_g9 / kw_mmsys_fn_p_g10 / kw_mmsys_fn_q_g11 / kw_mmsys_fn_r_g12 / kw_mmsys_fn_s_g13 / kw_mmsys_fn_t_g14 / kw_mmsys_fn_u_g15 / kw_mmsys_fn_z_g16 )
+  kw_mmsys_param_d_g0 = ( "datetimefmt" !( WORD ) / "datefmt" !( WORD ) )
+  kw_mmsys_param_m_g1 = ( "monthnames" !( WORD ) )
+  kw_mmsys_param_s_g2 = ( "sys_endparse" !( WORD ) / "sys_fillchar" !( WORD ) / "sys_regcache" !( WORD ) / "sys_sepchar" !( WORD ) / "sys_qtype" !( WORD ) / "sys_pid" !( WORD ) )
+  kw_mmsys_param_alt = ( kw_mmsys_param_d_g0 / kw_mmsys_param_m_g1 / kw_mmsys_param_s_g2 )
+  kw_mmjobs_fn_c_g0 = ( %i"clearaliases" !( WORD ) / %i"compile" !( WORD ) / %i"connect" !( WORD ) )
+  kw_mmjobs_fn_d_g1 = ( %i"dropnextevent" !( WORD ) / %i"disconnect" !( WORD ) / %i"detach" !( WORD ) )
+  kw_mmjobs_fn_f_g2 = ( %i"findxsrvs" !( WORD ) )
+  kw_mmjobs_fn_g_g3 = ( %i"getannotations" !( WORD ) / %i"getannidents" !( WORD ) / %i"gethostalias" !( WORD ) / %i"getnextevent" !( WORD ) / %i"getexitcode" !( WORD ) / %i"getaliases" !( WORD ) / %i"getfromgid" !( WORD ) / %i"getfromuid" !( WORD ) / %i"getbanner" !( WORD ) / %i"getfromid" !( WORD ) / %i"getstatus" !( WORD ) / %i"getclass" !( WORD ) / %i"getrmtid" !( WORD ) / %i"getvalue" !( WORD ) / %i"getnode" !( WORD ) / %i"getgid" !( WORD ) / %i"getuid" !( WORD ) / %i"getid" !( WORD ) )
+  kw_mmjobs_fn_i_g4 = ( %i"isqueueempty" !( WORD ) )
+  kw_mmjobs_fn_l_g5 = ( %i"load" !( WORD ) )
+  kw_mmjobs_fn_n_g6 = ( %i"nullevent" !( WORD ) )
+  kw_mmjobs_fn_p_g7 = ( %i"peeknextevent" !( WORD ) )
+  kw_mmjobs_fn_r_g8 = ( %i"resetmodpar" !( WORD ) / %i"reset" !( WORD ) / %i"run" !( WORD ) )
+  kw_mmjobs_fn_s_g9 = ( %i"setdefstream" !( WORD ) / %i"sethostalias" !( WORD ) / %i"setcontrol" !( WORD ) / %i"setworkdir" !( WORD ) / %i"setmodpar" !( WORD ) / %i"setgid" !( WORD ) / %i"setuid" !( WORD ) / %i"send" !( WORD ) / %i"stop" !( WORD ) )
+  kw_mmjobs_fn_u_g10 = ( %i"unload" !( WORD ) )
+  kw_mmjobs_fn_w_g11 = ( %i"waitfor" !( WORD ) / %i"wait" !( WORD ) )
+  kw_mmjobs_fn_alt = ( kw_mmjobs_fn_c_g0 / kw_mmjobs_fn_d_g1 / kw_mmjobs_fn_f_g2 / kw_mmjobs_fn_g_g3 / kw_mmjobs_fn_i_g4 / kw_mmjobs_fn_l_g5 / kw_mmjobs_fn_n_g6 / kw_mmjobs_fn_p_g7 / kw_mmjobs_fn_r_g8 / kw_mmjobs_fn_s_g9 / kw_mmjobs_fn_u_g10 / kw_mmjobs_fn_w_g11 )
+  kw_mmjobs_param_c_g0 = ( "conntmpl" !( WORD ) )
+  kw_mmjobs_param_d_g1 = ( "defaultnode" !( WORD ) )
+  kw_mmjobs_param_f_g2 = ( "fsrvnbiter" !( WORD ) / "fsrvdelay" !( WORD ) / "fsrvport" !( WORD ) )
+  kw_mmjobs_param_j_g3 = ( "jobid" !( WORD ) )
+  kw_mmjobs_param_k_g4 = ( "keepalive" !( WORD ) )
+  kw_mmjobs_param_n_g5 = ( "nodenumber" !( WORD ) )
+  kw_mmjobs_param_p_g6 = ( "parentnumber" !( WORD ) )
+  kw_mmjobs_param_alt = ( kw_mmjobs_param_c_g0 / kw_mmjobs_param_d_g1 / kw_mmjobs_param_f_g2 / kw_mmjobs_param_j_g3 / kw_mmjobs_param_k_g4 / kw_mmjobs_param_n_g5 / kw_mmjobs_param_p_g6 )
+
+  keyword_token = ( !< WORD kw_core_alt ) as mosel_keyword_token
+  corefn_token = ( !< WORD kw_corefn_alt ) as mosel_corefn_token
+  mmxprs_fn_token = ( !< WORD kw_mmxprs_fn_alt ) as mosel_mmxprs_fn_token
+  mmxprs_const_token = ( !< WORD kw_mmxprs_const_alt ) as mosel_mmxprs_const_token
+  mmxprs_param_token = ( !< WORD kw_mmxprs_param_alt ) as mosel_mmxprs_param_token
+  mmsys_fn_token = ( !< WORD kw_mmsys_fn_alt ) as mosel_mmsys_fn_token
+  mmsys_param_token = ( !< WORD kw_mmsys_param_alt ) as mosel_mmsys_param_token
+  mmjobs_fn_token = ( !< WORD kw_mmjobs_fn_alt ) as mosel_mmjobs_fn_token
+  mmjobs_param_token = ( !< WORD kw_mmjobs_param_alt ) as mosel_mmjobs_param_token
+
+  # ---- :base identifier and Rouge Error fallback ----
+  id_token = ( ( %x41-5A / %x5F / %x61-7A ) *( WORD ) ) as mosel_id_token
+  error_token = ( ANY ) as mosel_error_token
+
+  # ---- root token order mirrors Rouge :root (whitespace mixin, then :base) ----
+  token = ws_token / line_comment_token / block_comment_token / dq_region / sq_region / number_token / punct_token / truefalse_token / keyword_token / corefn_token / mmxprs_fn_token / mmxprs_const_token / mmxprs_param_token / mmsys_fn_token / mmsys_param_token / mmjobs_fn_token / mmjobs_param_token / id_token / error_token
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "model m\n  declarations\n    x: mpvar\n  end-declarations\n  x is_integer\n  writeln(if(x.sol>1, \"big\", 'small'))\nend-model\n"
+    accept "! line comment\n(! block\ncomment !)\ntrue False 0x1F 12.5e-3\n"
+    accept ""
+  }
+}

@@ -1,0 +1,128 @@
+# RPMSpec grammar for Semalume.
+# Port of Pygments 2.20.0 RPMSpecLexer (pygments/lexers/installers.py).
+#
+# The lexer's RegexLexer states (description, changelog, string) and the
+# `using(this)` recursive re-lexing of a header line's value (which starts a
+# fresh root-state scan over the rest of the line, so `^` anchors match at
+# the group start) are modelled as recursive state regions.
+#
+# Python's `(?i)` case folding maps [a-z] to a-z/A-Z plus U+0130, U+0131,
+# U+017F, U+212A; the header key rule is expanded with those extras.
+
+grammar RpmSpec version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_nonl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  lower_az = ( %x61-7A )
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+  ci_az = ( %x41-5A / %x61-7A / %x130 / %x131 / %x17F / %x212A )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # ---- basic pieces ------------------------------------------------------
+  rpm_root_comment = ( "#" *( !( %x0A ) ANY ) ) as rpm_comment
+  rpm_ws = ( 1*( ws ) ) as rpm_ws
+  rpm_text = ( !( %x0A ) ANY ) as rpm_text
+  rpm_text_rest = ( 1*( !( %x0A ) ANY ) ) as rpm_text
+
+  # ---- macro state (included first in basic) -----------------------------
+  rpm_macro_define = ( "%define" *( !( %x0A ) ANY ) ) as rpm_preproc
+
+  rpm_macro_hasdefine = &( *( !( %x0A / "%define" ) ANY ) "%define" *( !( %x0A / "}" ) ANY ) "}" )
+  rpm_macro_to_lastbrace = *( ( !( %x0A ) ANY ) &( *( !( %x0A / "}" ) ANY ) "}" ) ) "}"
+  rpm_macro_brace = ( "%{!?" rpm_macro_hasdefine rpm_macro_to_lastbrace ) as rpm_preproc
+
+  rpm_if_name = ( "%" ( "ifnarch" / "ifarch" / "elseif" / "endif" / "else" / "if" ) ) as rpm_preproc
+  rpm_if_directive = rpm_if_name [ rpm_text_rest ]
+
+  # ---- header key rule ---------------------------------------------------
+  rpm_key_literal = ( %i"distribution" / %i"distributİon" / %i"distributıon" / %i"distrİbution" / %i"distrİbutİon" / %i"distrİbutıon" / %i"distrıbution" / %i"distrıbutİon" / %i"distrıbutıon" / %i"dİstribution" / %i"dİstributİon" / %i"dİstributıon" / %i"dİstrİbution" / %i"dİstrİbutİon" / %i"dİstrİbutıon" / %i"dİstrıbution" / %i"dİstrıbutİon" / %i"dİstrıbutıon" / %i"dıstribution" / %i"dıstributİon" / %i"dıstributıon" / %i"dıstrİbution" / %i"dıstrİbutİon" / %i"dıstrİbutıon" / %i"dıstrıbution" / %i"dıstrıbutİon" / %i"dıstrıbutıon" / %i"conflicts" / %i"conflİcts" / %i"conflıcts" / %i"obsoletes" / %i"packager" / %i"provides" / %i"provİdes" / %i"provıdes" / %i"suggests" / %i"license" / %i"lİcense" / %i"lıcense" / %i"release" / %i"summary" / %i"version" / %i"versİon" / %i"versıon" / %i"prefix" / %i"prefİx" / %i"prefıx" / %i"vendor" / %i"epoch" / %i"group" / %i"icon" / %i"name" / %i"İcon" / %i"ıcon" / %i"url" )
+  rpm_key_patch = ( %i"patch" *( digit ) )
+  rpm_key_source = ( %i"source" *( digit ) )
+  rpm_key_requires = ( %i"requires" [ "(" ] *( ci_az ) [ ")" ] )
+  rpm_key_req = ( ci_az *( !( %i"req" ":" ) ci_az ) %i"req" )
+  rpm_key_build = ( %i"build" 1*( ci_az ) )
+  rpm_key_arch = ( ci_az *( !( %i"arch" ":" ) ci_az ) %i"arch" )
+  rpm_key_auto = ( %i"auto" 1*( ci_az ) )
+  rpm_header_colon = ( ":" ) as rpm_colon
+  rpm_hk_literal = ( rpm_key_literal ) as rpm_heading rpm_header_colon
+  rpm_hk_patch = ( rpm_key_patch ) as rpm_heading rpm_header_colon
+  rpm_hk_source = ( rpm_key_source ) as rpm_heading rpm_header_colon
+  rpm_hk_requires = ( rpm_key_requires ) as rpm_heading rpm_header_colon
+  rpm_hk_req = ( rpm_key_req ) as rpm_heading rpm_header_colon
+  rpm_hk_build = ( rpm_key_build ) as rpm_heading rpm_header_colon
+  rpm_hk_arch = ( rpm_key_arch ) as rpm_heading rpm_header_colon
+  rpm_hk_auto = ( rpm_key_auto ) as rpm_heading rpm_header_colon
+  rpm_header_key_colon = ( rpm_hk_literal / rpm_hk_patch / rpm_hk_source / rpm_hk_requires / rpm_hk_req / rpm_hk_build / rpm_hk_arch / rpm_hk_auto )
+  rpm_header = line_start rpm_header_key_colon rpm_rest_doc
+
+  # ---- %directive lines and description/changelog states -----------------
+  rpm_directives = ( "package" / "prep" / "build" / "install" / "clean" / "check" / ( "pre" *( lower_az ) ) / ( "post" *( lower_az ) ) / ( "trigger" *( lower_az ) ) / "files" )
+  rpm_directive_name = ( "%" rpm_directives ) as rpm_decorator
+  rpm_directive_line = line_start rpm_directive_name [ rpm_text_rest ]
+
+  rpm_desc_decorator = ( "%description" ) as rpm_decorator
+  rpm_desc_plain_text = ( !( rpm_directive_line ) !( %x0A ) ANY ) as rpm_text
+  rpm_desc_body = *( rpm_ws / rpm_desc_plain_text ) [ rpm_directive_line ]
+  rpm_desc_start = line_start rpm_desc_decorator rpm_desc_body
+
+  rpm_changelog_decorator = ( "%changelog" ) as rpm_decorator
+  rpm_cl_star = ( "*" *( !( %x0A ) ANY ) ) as rpm_subheading
+  rpm_cl_plain_text = ( !( rpm_directive_line ) !( %x0A ) ANY ) as rpm_text
+  rpm_changelog_body = *( rpm_cl_star / rpm_ws / rpm_cl_plain_text ) [ rpm_directive_line ]
+  rpm_changelog_start = line_start rpm_changelog_decorator rpm_changelog_body
+
+  # ---- %keyword list -----------------------------------------------------
+  rpm_attr_keyword = ( "%" ( "defattr" / "docdir" / "configure" / "makeinstall" / "find_lang" / "exclude" / "verify" / ( "patch" 1*( digit ) ) / "attr" / "dir" / "doc" / "setup" / "config" / "ghost" ) ) as rpm_keyword
+
+  # ---- interpol state (included in basic and string) ---------------------
+  rpm_ci_lower = ( %x61-7A / "_" )
+  rpm_has_dir = ( *( !( "dir" ) rpm_ci_lower ) "dir" )
+  rpm_has_path = ( *( !( "path" ) rpm_ci_lower ) "path" )
+  rpm_dir_match = ( rpm_ci_lower *( ( rpm_ci_lower &( rpm_has_dir ) ) ) "dir" )
+  rpm_path_match = ( rpm_ci_lower *( ( rpm_ci_lower &( rpm_has_path ) ) ) "path" )
+
+  rpm_interp_function = ( "%" [ "{" ] "__" 1*( %x61-7A / "_" ) [ "}" ] ) as rpm_interp_function
+  rpm_interp_pseudo = ( "%" [ "{" ] "_" ( rpm_dir_match / rpm_path_match / "prefix" ) [ "}" ] ) as rpm_interp_pseudo
+  rpm_interp_variable = ( "%{" "?" 1*( word ) "}" ) as rpm_interp_variable
+  rpm_interp_global = ( "$" [ "{" ] "RPM_" 1*( %x41-5A / %x30-39 / "_" ) [ "}" ] ) as rpm_interp_global
+  rpm_interp_constant = ( "%{" ( %x41-5A / %x61-7A ) 1*( word ) "}" ) as rpm_interp_constant
+
+  # ---- single-quoted string ----------------------------------------------
+  rpm_sq_string = ( %x27 *( !( %x27 / %x0A ) ANY ) %x27 ) as rpm_single_string
+
+  # ---- double-quoted string state ----------------------------------------
+  rpm_dq_open = ( %x22 ) as rpm_dq_open
+  rpm_dq_close = ( %x22 ) as rpm_dq_close
+  rpm_dq_escape_simple = ( "\\" ( "\\" / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) ) as rpm_escape
+  rpm_dq_escape_hex = ( "\\" "x" 2*4( hex ) ) as rpm_escape
+  rpm_dq_escape_oct = ( "\\" 1*3( %x30-37 ) ) as rpm_escape
+  rpm_dq_other = ( %x5C / "%" / "$" ) as rpm_dq_text
+  rpm_dq_text = ( 1*( !( %x22 / %x5C / "%" / "$" / %x0A ) ANY ) ) as rpm_dq_text
+  rpm_dq_region = rpm_dq_open *( rpm_dq_escape_simple / rpm_dq_escape_hex / rpm_dq_escape_oct / rpm_interp_function / rpm_interp_pseudo / rpm_interp_variable / rpm_interp_global / rpm_interp_constant / rpm_dq_other / rpm_dq_text ) [ rpm_dq_close ]
+
+  # ---- rest-of-line sub-lexer (header value `using(this)` and states) ----
+  rpm_rest_ws = ( 1*( ws_nonl ) ) as rpm_ws
+  rpm_rest_text = ( !( %x0A ) ANY ) as rpm_text
+  rpm_rest_desc_tail = *( rpm_rest_ws / rpm_rest_text )
+  rpm_rest_changelog_tail = *( rpm_cl_star / rpm_rest_ws / rpm_rest_text )
+
+  rpm_anchor_desc = rpm_desc_decorator rpm_rest_desc_tail
+  rpm_anchor_changelog = rpm_changelog_decorator rpm_rest_changelog_tail
+  rpm_anchor_directive = rpm_directive_name [ rpm_text_rest ]
+
+  rpm_rest_item = rpm_root_comment / rpm_macro_define / rpm_macro_brace / rpm_if_directive / rpm_attr_keyword / rpm_interp_function / rpm_interp_pseudo / rpm_interp_variable / rpm_interp_global / rpm_interp_constant / rpm_sq_string / rpm_dq_region / rpm_rest_ws / rpm_rest_text
+  rpm_rest_doc = *( rpm_header_key_colon ) [ rpm_anchor_desc / rpm_anchor_changelog / rpm_anchor_directive ] *( rpm_rest_item )
+
+  # ---- root state --------------------------------------------------------
+  root_item = rpm_root_comment / rpm_macro_define / rpm_macro_brace / rpm_if_directive / rpm_header / rpm_desc_start / rpm_changelog_start / rpm_directive_line / rpm_attr_keyword / rpm_interp_function / rpm_interp_pseudo / rpm_interp_variable / rpm_interp_global / rpm_interp_constant / rpm_sq_string / rpm_dq_region / rpm_ws / rpm_text
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "Name: foo\nVersion: 1.0\n\n%description\nSome text\n%prep\n%setup -q\n"
+    accept "%changelog\n* Mon Jan 01 2024 Me <me@x> - 1.0\n- initial\n"
+    accept "%define foo bar\n%if 0\n%{!?foo:%define foo 1}\n"
+    accept ""
+  }
+}

@@ -1,0 +1,46 @@
+# ASCII armored grammar for Semalume.
+# Port of Pygments 2.20.0 AscLexer (pygments/lexers/asc.py).
+# Root state classifies prose as Comment until a BEGIN armor heading opens
+# the data state; the data state classifies header fields and base64 body
+# lines as String until the matching END heading returns to root.
+
+grammar Asc version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eol = ( &( %x0A ) / !( ANY ) )
+
+  # ---- root state ----
+  root_ws = ( 1*( ws ) ) as asc_ws
+  root_nonspace = ( 1*( !( ws ) ANY ) ) as asc_comment
+
+  # Pygments: ^-----BEGIN [^\n]+-----$ (MULTILINE)
+  begin_heading = ( line_start "-----BEGIN " 1*( !( %x0A / "-----" eol ) ANY ) "-----" eol ) as asc_heading
+  end_heading = ( line_start "-----END " 1*( !( %x0A / "-----" eol ) ANY ) "-----" eol ) as asc_heading
+
+  # ---- data state ----
+  data_ws = ( 1*( ws ) ) as asc_ws
+  data_nonspace = ( 1*( !( ws ) ANY ) ) as asc_string
+
+  # Pygments: ^([^:]+)(:)([ \t]+)(.*) — the attribute may span newlines.
+  field_attr = ( 1*( !( ":" ) ANY ) ) as asc_field_attr
+  field_colon = ( ":" ) as asc_field_op
+  field_sp = ( 1*( %x20 / %x09 ) ) as asc_field_sp
+  field_tail = ( 1*( !( %x0A ) ANY ) ) as asc_field_val
+  field_construct = line_start field_attr field_colon field_sp [ field_tail ]
+
+  data_plain = !( end_heading ) data_nonspace
+  data_item = data_ws / field_construct / data_plain
+  armor_body = *( data_item ) [ end_heading ]
+  armor_construct = begin_heading armor_body
+
+  root_item = root_ws / armor_construct / root_nonspace
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\nhello\n-----END PGP SIGNED MESSAGE-----\n"
+    accept "-----BEGIN CERTIFICATE-----\nMIIB\nABC\n-----END CERTIFICATE-----\n"
+    accept "junk text\n"
+    accept ""
+  }
+}

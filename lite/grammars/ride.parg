@@ -1,0 +1,63 @@
+# Ride grammar for Semalume.
+# Port of Pygments 2.20.0 RideLexer (pygments/lexers/ride.py).
+# Word lists are expanded into longest-first ordered alternations, matching
+# the regex_opt trie output of Pygments words() helpers.
+
+grammar Ride version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+
+  # comments and whitespace
+  rd_comment = ( "#" *( !( %x0A ) ANY ) ) as rd_comment
+  rd_ws = ( 1*( ws ) ) as rd_ws
+
+  # strings
+  rd_dq_esc_u_pat = ( %x5C "u" hex hex hex hex )
+  rd_dq_esc_s_pat = ( %x5C ( "n" / "r" / "f" / "v" / "b" / %x5C / %x22 ) )
+  rd_dq_esc_u = rd_dq_esc_u_pat as rd_escape
+  rd_dq_esc_s = rd_dq_esc_s_pat as rd_escape
+  rd_dq_text = ( 1*( !( %x22 ) !( rd_dq_esc_u_pat ) !( rd_dq_esc_s_pat ) ANY ) ) as rd_string
+  rd_dq_close = ( %x22 ) as rd_string_close
+  rd_dq_region = *( rd_dq_esc_u / rd_dq_esc_s / rd_dq_text ) [ rd_dq_close ]
+  rd_dq_open = ( %x22 ) as rd_string_open
+
+  rd_u8_esc_u_pat = ( %x5C "u" hex hex hex hex )
+  rd_u8_esc_s_pat = ( %x5C ( "n" / "r" / "f" / "v" / "b" / %x5C / %x27 ) )
+  rd_u8_esc_u = rd_u8_esc_u_pat as rd_escape
+  rd_u8_esc_s = rd_u8_esc_s_pat as rd_escape
+  rd_u8_text = ( 1*( !( %x27 ) !( rd_u8_esc_u_pat ) !( rd_u8_esc_s_pat ) ANY ) ) as rd_string
+  rd_u8_close = ( %x27 ) as rd_string_close
+  rd_u8_region = *( rd_u8_esc_u / rd_u8_esc_s / rd_u8_text ) [ rd_u8_close ]
+  rd_u8_open = ( "utf8" %x27 ) as rd_string_open
+
+  rd_base_open = ( "base" ( "58" / "64" / "16" ) %x27 ) as rd_string_open
+  rd_base_tail = ( *( !( %x27 ) ANY ) [ %x27 ] ) as rd_string
+
+  # keywords, types, names
+  rd_reserved = ( ( "@Callable" / "@Verifier" / "match" / "case" / "else" / "func" / "then" / "let" / "if" ) !( word ) ) as rd_reserved
+  rd_brace_comment = ( "{-#" *( !( "#-}" ) !( %x0A ) ANY ) "#-}" ) as rd_reserved
+  rd_fold = ( "FOLD<" 1*( %p{Nd} ) ">" ) as rd_reserved
+  rd_type = ( "SetAssetScriptTransaction" / "InvokeScriptTransaction" / "MassTransferTransaction" / "CreateAliasTransaction" / "LeaseCancelTransaction" / "SponsorFeeTransaction" / "SetScriptTransaction" / "ExchangeTransaction" / "TransferTransaction" / "GenesisTransaction" / "PaymentTransaction" / "ReissueTransaction" / "IssueTransaction" / "LeaseTransaction" / "AttachedPayment" / "BurnTransaction" / "DataTransaction" / "ScriptTransfer" / "BooleanEntry" / "IntegerEntry" / "ScriptResult" / "BinaryEntry" / "StringEntry" / "Transaction" / "TransferSet" / "ByteVector" / "Invocation" / "AssetPair" / "BlockInfo" / "DataEntry" / "HalfDown" / "HalfEven" / "Transfer" / "WriteSet" / "Address" / "Boolean" / "Ceiling" / "Reissue" / "Sha3224" / "Sha3256" / "Sha3384" / "Sha3512" / "HalfUp" / "Sha224" / "Sha256" / "Sha384" / "Sha512" / "String" / "Alias" / "Asset" / "Floor" / "Issue" / "NoAlg" / "Order" / "Burn" / "Down" / "List" / "Sha1" / "Unit" / "Int" / "Md5" / "Up" ) as rd_type
+  rd_op_prefixed = ( "(" ( "!=" / "&&" / "++" / ":+" / "::" / "<=" / "==" / "=>" / ">=" / "||" / "!" / "%" / "*" / "+" / "-" / "." / "/" / ":" / "<" / "=" / ">" / "|" ) ")" ) as rd_function_prefixed
+  rd_op = ( "!=" / "&&" / "++" / ":+" / "::" / "<=" / "==" / "=>" / ">=" / "||" / "!" / "%" / "*" / "+" / "-" / "." / "/" / ":" / "<" / "=" / ">" / "|" ) as rd_function_op
+  rd_global = ( "lastBlock" / "HALFDOWN" / "HALFEVEN" / "CEILING" / "SHA3224" / "SHA3256" / "SHA3384" / "SHA3512" / "HALFUP" / "SHA224" / "SHA256" / "SHA384" / "SHA512" / "height" / "FLOOR" / "NOALG" / "DOWN" / "SHA1" / "Sell" / "this" / "unit" / "Buy" / "MD5" / "nil" / "UP" ) as rd_global
+  rd_function = ( "transferTransactionById" / "addressFromStringValue" / "transactionHeightById" / "addressFromPublicKey" / "addressFromRecipient" / "valueOrErrorMessage" / "addressFromString" / "blockInfoByHeight" / "checkMerkleProof" / "fromBase16String" / "fromBase58String" / "fromBase64String" / "getBooleanValue" / "getIntegerValue" / "transactionById" / "getBinaryValue" / "getStringValue" / "toBase16String" / "toBase58String" / "toBase64String" / "parseIntValue" / "assetBalance" / "toUtf8String" / "wavesBalance" / "lastIndexOf" / "valueOrElse" / "blake2b256" / "getBoolean" / "getElement" / "getInteger" / "assetInfo" / "dropRight" / "getBinary" / "getString" / "isDefined" / "keccak256" / "rsaVerify" / "sigVerify" / "takeRight" / "contains" / "fraction" / "parseInt" / "toString" / "extract" / "indexOf" / "toBytes" / "median" / "sha256" / "split" / "throw" / "toInt" / "value" / "cons" / "drop" / "size" / "take" / "log" / "pow" ) as rd_function
+
+  # numbers and names
+  rd_number = ( [ "_" ] 1*( %p{Nd} ) ) as rd_number
+  rd_name = ( ( %x41-5A / %x61-7A / "_" ) *( %x41-5A / %x61-7A / %x30-39 / "_" / %x27 ) ) as rd_name
+  rd_punct = ( "," / "(" / ")" / "[" / "]" / "{" / "}" ) as rd_punct
+  rd_error = ( ANY ) as rd_error
+
+  root_item = rd_comment / rd_ws / rd_dq_open rd_dq_region / rd_u8_open rd_u8_region / rd_base_open rd_base_tail / rd_reserved / rd_brace_comment / rd_fold / rd_type / rd_op_prefixed / rd_op / rd_global / rd_function / rd_number / rd_name / rd_punct / rd_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "let x = if true then \"hi\" else 'y'\n"
+    accept "func f() = {-# ok #-} FOLD<12> utf8'a\\'b' base58'ab'\n"
+    accept "Int Unit (++) + _12 nil fraction\n"
+    accept ""
+  }
+}

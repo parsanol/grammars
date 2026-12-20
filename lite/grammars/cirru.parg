@@ -1,0 +1,84 @@
+# Cirru grammar for Semalume.
+# Port of Pygments 2.20.0 CirruLexer (pygments/lexers/webmisc.py).
+
+grammar Cirru version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # [^\s"()]
+  c_any = !( ws / %x22 / "(" / ")" ) ANY
+  c_any_run = ( 1*( c_any ) )
+
+  # ---- leaf tokens ----
+  cirru_root_nl = ( line_start 1*( %x0A ) ) as cirru_root_nl
+  cirru_spaces = ( 1*( " " ) ) as cirru_spaces
+  cirru_qopen = ( %x22 ) as cirru_qopen
+  cirru_qclose = ( %x22 ) as cirru_qclose
+  cirru_op_comma = ( "," ) as cirru_op_comma
+  cirru_op_lparen = ( "(" ) as cirru_op_lparen
+  cirru_op_rparen = ( ")" ) as cirru_op_rparen
+  # (?<!\w)\$(?!\w): the lookbehind is handled at the number transition
+  # below; only the lookahead lives here.
+  cirru_op_dollar = ( "$" !( word ) ) as cirru_op_dollar
+  cirru_line_nl = ( %x0A ) as cirru_line_nl
+  cirru_reset_nl = ( %x0A ) as cirru_reset_nl
+
+  cirru_func_word = ( c_any_run ) as cirru_func_word
+  cirru_line_var = ( c_any_run ) as cirru_line_var
+
+  cirru_string_text = ( 1*( !( %x22 / %x5C / %x0A ) ANY ) ) as cirru_string_text
+  cirru_string_backslash = ( %x5C ) as cirru_string_backslash
+  cirru_escape_char = ( !( %x0A ) ANY ) as cirru_escape_char
+
+  # RegexLexer fallback Error char: whitespace other than space/newline
+  # (every other non-newline char is claimed by the word/variable runs).
+  cirru_error = ( !( %x20 / %x0A ) ws ) as cirru_error
+
+  # ---- number: [+-]?[\d.]+\b (greedy, with backtracking) ----
+  # A boundary is valid after a digit (word char) when the next char is not
+  # a word char, or after '.' (non-word) when the next char is a word char.
+  # The greedy rightmost boundary is located with iterative lookaheads.
+  cirru_num_char = ( digit / "." )
+  cirru_num_boundary = ( digit !( word ) ) / ( "." &( word ) )
+  cirru_num_later = &( cirru_num_char *( !( cirru_num_boundary ) cirru_num_char ) cirru_num_boundary )
+  cirru_num_stop = &( cirru_num_boundary ) !( cirru_num_later )
+  cirru_num_body = *( !( cirru_num_stop ) cirru_num_char ) cirru_num_boundary
+  cirru_number = ( [ "+" / "-" ] cirru_num_body ) as cirru_number
+
+  # ---- states ----
+  # string state: loop over text/escape runs, then closing quote / reset.
+  cirru_string_stay = cirru_string_text / ( cirru_string_backslash cirru_escape_region )
+  cirru_string_end = cirru_qclose / ( cirru_reset_nl document ) / !( ANY )
+  cirru_string_region = *( cirru_string_stay ) cirru_string_end
+
+  # escape state
+  cirru_escape_region = cirru_escape_char / ( cirru_reset_nl document ) / !( ANY )
+
+  # function state: loop over stay items, then one pop item.
+  cirru_func_stay = ( cirru_op_lparen cirru_func_region ) / cirru_spaces / cirru_error
+  cirru_func_pop = cirru_op_comma / cirru_func_word / cirru_op_rparen / &( %x0A ) / ( cirru_qopen cirru_string_region ) / !( ANY )
+  cirru_func_region = *( cirru_func_stay ) cirru_func_pop
+
+  # line state: loop over stay items, then a line terminator (newline or EOF).
+  cirru_line_term = cirru_line_nl / !( ANY )
+  cirru_line_stay = ( cirru_op_dollar cirru_func_region ) / ( cirru_op_lparen cirru_func_region ) / cirru_op_rparen / ( cirru_qopen cirru_string_region ) / cirru_spaces / ( cirru_number &( word ) ) / ( cirru_number !( word ) &( "$" ) cirru_line_var ) / ( cirru_number !( word ) ) / cirru_line_var / cirru_error
+  cirru_line_region = *( cirru_line_stay ) cirru_line_term
+
+  # root default(('line', 'function')): function on top, line below.
+  # Enumerate the function state's first consuming step so the root
+  # repetition body cannot match empty input.
+  cirru_session_first = ( cirru_op_comma ( cirru_line_region as cirru_sf_a ) ) / ( cirru_func_word ( cirru_line_region as cirru_sf_b ) ) / ( cirru_op_rparen ( cirru_line_region as cirru_sf_c ) ) / cirru_line_nl / ( cirru_op_lparen ( cirru_func_region as cirru_sf_d ) ( cirru_func_region as cirru_sf_e ) ( cirru_line_region as cirru_sf_f ) ) / ( cirru_qopen ( cirru_string_region as cirru_sf_g ) ( cirru_line_region as cirru_sf_h ) ) / ( cirru_spaces ( cirru_func_region as cirru_sf_i ) ( cirru_line_region as cirru_sf_j ) ) / ( cirru_error ( cirru_func_region as cirru_sf_k ) ( cirru_line_region as cirru_sf_l ) )
+
+  # root: ^\n+ -> Text.Whitespace, otherwise default push line+function
+  root_item = cirru_root_nl / cirru_session_first
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "$ foo\n  bar baz\n\"hi\\n\"\n"
+    accept "(a b)\n"
+    accept ""
+  }
+}

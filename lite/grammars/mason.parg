@@ -1,0 +1,95 @@
+# Mason (HTML::Mason) template grammar for Semalume.
+# Port of Rouge::Lexers::Mason (Rouge 5.1.0).
+# States are modeled as recursive regions: mason_tags (root), text_block,
+# perl_block, component_block, component_call, component_sub,
+# component_with_content. Delegated Perl fragments and HTML parent chunks are
+# captured as embedded-language regions; the Perl and HTML grammars are
+# referenced by the classification's embed declarations.
+grammar Mason version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09-0D / %x20 )
+  line_start_guard = ( !< ANY / &< %x0A )
+
+  # ---- whitespace and line comments ----
+  ws_token = ( 1*( ws_char ) ) as mason_whitespace
+  hash_comment_token = ( "#" *( !( %x0A ) ANY ) ) as mason_comment
+  line_hash_comment = line_start_guard hash_comment_token
+
+  # ---- preprocessor tag tokens ----
+  open_text_token = ( %i"<%text>" / %i"<%doc>" ) as mason_preproc_text_open
+  open_perl_token = ( %i"<%args>" / %i"<%flags>" / %i"<%attr>" / %i"<%init>" / %i"<%once>" / %i"<%shared>" / %i"<%perl>" / %i"<%cleanup>" / %i"<%filter>" ) as mason_preproc_perl_open
+  comp_open_start_token = ( %i"<%def" / %i"<%method" ) as mason_preproc_comp_open
+  comp_open_tail_token = ( 1*( !( ">" ) ANY ) ) as mason_comp_name
+  comp_open_gt_token = ( ">" ) as mason_preproc_comp_gt
+  component_open_construct = comp_open_start_token [ comp_open_tail_token ] comp_open_gt_token
+
+  percent_mark_token = ( "%" ) as mason_preproc_percent
+  call_open_token = ( "<%" ) as mason_preproc_call_open
+  with_content_open_token = ( "<&|" ) as mason_preproc_with_content_open
+  sub_open_token = ( "<&" ) as mason_preproc_sub_open
+
+  text_close_token = ( %i"</%text>" / %i"</%doc>" ) as mason_preproc_text_close
+  perl_close_pattern = ( %i"</%args>" / %i"</%flags>" / %i"</%attr>" / %i"</%init>" / %i"</%once>" / %i"</%shared>" / %i"</%perl>" / %i"</%cleanup>" / %i"</%filter>" )
+  perl_close_token = ( perl_close_pattern ) as mason_preproc_perl_close
+  text_close_pattern = ( %i"</%text>" / %i"</%doc>" )
+  comp_close_pattern = ( %i"</%def>" / %i"</%method>" )
+  comp_close_token = ( comp_close_pattern ) as mason_preproc_comp_close
+  with_content_close_token = ( "</&>" ) as mason_preproc_with_content_close
+  call_close_token = ( "%>" ) as mason_preproc_call_close
+  sub_close_token = ( "&>" ) as mason_preproc_sub_close
+
+  # ---- delegated Perl fragments ----
+  percent_body_token = ( 1*( !( %x0A ) ANY ) ) as mason_perl_region_percent
+  percent_line_construct = line_start_guard percent_mark_token [ percent_body_token ]
+
+  call_body_region = ( 1*( !( "%>" ) ANY ) ) as mason_perl_region_call
+  call_closed = &( *( !( "%>" ) ANY ) "%>" ) [ call_body_region ] call_close_token
+  call_error_rest = ( 1*( ANY ) ) as mason_invalid_call
+  component_call_region = call_closed / [ call_error_rest ]
+  call_open_construct = call_open_token ( component_call_region ) as call_region_wrap
+
+  sub_body_region = ( 1*( !( "&>" ) ANY ) ) as mason_perl_region_sub
+  sub_closed = &( *( !( "&>" ) ANY ) "&>" ) [ sub_body_region ] sub_close_token
+  sub_error_rest = ( 1*( ANY ) ) as mason_invalid_sub
+  component_sub_region = sub_closed / [ sub_error_rest ]
+  sub_open_construct = sub_open_token ( component_sub_region ) as sub_region_wrap
+
+  # ---- text_block state ----
+  percent_chunk_end = ( !< %x22 &( "</%" ) )
+  text_block_chunk = ( ( ANY *( !( percent_chunk_end ) ANY ) ) as mason_text_content ) &( percent_chunk_end )
+  text_block_item = ws_token / line_hash_comment / text_block_chunk / ( ANY ) as mason_invalid_text
+  text_block_region = *( !( text_close_pattern ) text_block_item ) [ text_close_token ]
+  text_block_construct = open_text_token ( text_block_region ) as text_block_wrap
+
+  # ---- perl_block state ----
+  perl_block_chunk = ( ( ANY *( !( percent_chunk_end ) ANY ) ) as mason_perl_region_block ) &( percent_chunk_end )
+  perl_block_item = ws_token / line_hash_comment / perl_block_chunk / ( ANY ) as mason_invalid_perl
+  perl_block_region = *( !( perl_close_pattern ) perl_block_item ) [ perl_close_token ]
+  perl_block_construct = open_perl_token ( perl_block_region ) as perl_block_wrap
+
+  # ---- HTML parent text chunk ----
+  tag_ahead = ( ( "<" [ "/" ] ( "&" / "%" ) ) / ( line_start_guard ( "%" / "#" ) ) )
+  text_chunk = ( ( ANY *( !( tag_ahead ) ANY ) ) as mason_html_region )
+
+  # ---- mason_tags items (root / component_with_content / component_block) ----
+  mason_tags_item = ws_token / text_block_construct / perl_block_construct / component_block_construct / percent_line_construct / call_open_construct / with_content_open_construct / sub_open_construct / text_chunk
+  with_content_open_construct = with_content_open_token ( component_sub_region ) as wc_sub_wrap ( component_with_content_region ) as wc_content_wrap
+  component_with_content_region = *( !( "</&>" ) mason_tags_item ) [ with_content_close_token ]
+
+  component_block_region = *( !( comp_close_pattern ) component_block_item ) [ comp_close_token ]
+  component_block_item = line_hash_comment / mason_tags_item
+  component_block_construct = component_open_construct ( component_block_region ) as component_block_wrap
+
+  document = *( mason_tags_item )
+
+  entry main: document
+  test main {
+    accept "hello <% $x = 1 %> world\n"
+    accept "<%perl>\nmy $x = 1;\n</%perl>\n"
+    accept "<%method foo>body</%method>\n"
+    accept "<%text>some text</%text>\n"
+    accept "<div class=\"x\">hi &amp; bye</div>\n"
+    accept "% my $x = 1;\nhello\n"
+    accept ""
+  }
+}

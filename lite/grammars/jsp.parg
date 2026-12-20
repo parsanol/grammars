@@ -1,0 +1,283 @@
+# JSP template language grammar for Semalume.
+# Port of Rouge::Lexers::JSP (Rouge 5.1.0).
+# Template states (root, jsp_comment, jsp_directive, jsp_directive2,
+# jsp_expression, jsp_expression2, jsp_tag, attributes, attr, double_quotes,
+# single_quotes, jsp_interp, jsp_interp_literal_start) are modeled
+# declaratively. Text outside JSP constructs is delegated to Rouge's default
+# HTML parent lexer; the inline HTML subset from the html language port is
+# reused with JSP-interruption gates. Embedded Java expressions are modeled
+# by an inlined subset of Rouge's Java lexer.
+grammar Jsp version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ascii_alpha = ( %x41-5A / %x61-7A )
+
+  j_directives = ( "page" / "include" / "taglib" )
+  j_actions = ( "scriptlet" / "declaration" / "expression" )
+
+  # ---- JSP template constructs ----
+  j_comment = ( "<%--" *( !( "--%>" ) ANY ) [ "--%>" ] ) as j_comment
+  j_directive_open = ( "<%" "@" *( ws_char ) j_directives *( ws_char ) ) as j_tag_token
+  j_directive2_open = ( "<jsp:directive." j_directives ) as j_tag_token
+  j_expression_open = ( "<jsp:" j_actions ">" ) as j_tag_token
+  j_tag_open = ( "<" *( ascii_alpha ) ":" *( ascii_alpha ) *( ws_char ) ) as j_tag_token
+  j_close_tag = ( "</" *( ascii_alpha ) ":" *( ascii_alpha ) ">" ) as j_tag_token
+  j_expr2_open = ( "<%" [ ( "!" / "=" ) ] ) as j_tag_token
+  j_expression_close = ( "</jsp:" j_actions ">" ) as j_tag_token
+  j_dir_end = ( "%>" ) as j_tag_token
+  j_dir2_end = ( "/>" ) as j_tag_token
+  j_tag_end = ( [ "/" ] ">" ) as j_tag_token
+  j_tag_end_look = ( [ "/" ] ">" )
+
+  # ---- attribute state ----
+  j_attr_name_char = ( %x30-39 / %x41-5A / %x61-7A / "_" / ":" / "-" )
+  j_attr_name_tok = ( *( ws_char ) 1*( j_attr_name_char ) *( ws_char ) "=" *( ws_char ) ) as j_attr_name
+
+  j_dq_open = ( %x22 ) as j_dq_open
+  j_dq_close = ( %x22 ) as j_dq_close
+  j_dq_stop = ( %x22 / ( "$" "{" ) )
+  j_dq_text = ( 1*( !( j_dq_stop ) ANY ) ) as j_dq_text
+  j_sq_open = ( %x27 ) as j_sq_open
+  j_sq_close = ( %x27 ) as j_sq_close
+  j_sq_stop = ( %x27 / ( "$" "{" ) )
+  j_sq_text = ( 1*( !( j_sq_stop ) ANY ) ) as j_sq_text
+  j_attr_unquoted = ( 1*( !( ws_char / ">" ) ANY ) ) as j_attr_unquoted
+
+  j_interp_open = ( "${" ) as j_interp_open
+  j_interp_close = ( "}" ) as j_interp_close
+  j_interp_lit = ( %x27 *( !( %x27 ) ANY ) [ %x27 ] ) as j_interp_literal
+
+  j_quoted_dq = j_dq_open *( j_dq_text / j_interp ) [ j_dq_close ]
+  j_quoted_sq = j_sq_open *( j_sq_text / j_interp ) [ j_sq_close ]
+  j_attr_value = ( j_quoted_dq / j_quoted_sq / j_attr_unquoted )
+  j_attr_consume = j_attr_name_tok j_attr_value
+
+  # ---- Java subset (inlined from Rouge::Lexers::Java, Rouge 5.1.0) ----
+  jv_ws_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  jv_ws_non_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  jv_ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  jv_ascii_alpha_start = ( %x41-5A / %x5F / %x61-7A )
+  jv_ascii_ident_rest = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+
+  # Unicode-aware identifier/boundary classes matching Ruby's POSIX
+  # alpha/word/upper/alnum classes and \b boundary checks.
+  jv_uni_alpha_start = ( %p{L} / %p{Nl} / %x5F )
+  jv_uni_word = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  jv_uni_upper = ( %p{Lu} / %p{Lt} / %p{Nl} )
+  jv_uni_alnum = ( %p{L} / %p{Nl} / %p{Nd} )
+  jv_boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+
+  jv_id_java_raw = ( jv_uni_alpha_start *( jv_uni_word ) )
+
+  # Whitespace and comments.
+  jv_spacing = ( 1*( jv_ws_non_nl ) ) as jv_spacing
+  jv_newline = ( %x0A ) as jv_newline
+  jv_comment_line = ( "//" *( !( %x0A ) ANY ) ) as jv_comment_line
+  jv_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as jv_comment_block
+
+  # Keyword and declaration tables generated from Rouge's Java lists.
+  jv_keyword_core = ( ( "a" ( "ssert" ) ) / ( "b" ( "reak" ) ) / ( "c" ( "ontinue" / "atch" / "ase" ) ) / ( "d" ( "efault" / "o" ) ) / ( "e" ( "lse" ) ) / ( "f" ( "inally" / "or" ) ) / ( "g" ( "oto" ) ) / ( "i" ( "nstanceof" / "f" ) ) / ( "n" ( "ew" ) ) / ( "r" ( "eturn" ) ) / ( "s" ( "witch" ) ) / ( "t" ( "hrow" / "his" / "ry" ) ) / ( "w" ( "hile" / "hen" ) ) / ( "y" ( "ield" ) ) )
+  jv_keyword_word = ( jv_keyword_core !( jv_boundary_char ) ) as jv_keyword_word
+  jv_declaration_core = ( ( "a" ( "bstract" ) ) / ( "c" ( "onst" ) ) / ( "e" ( "xtends" ) ) / ( "f" ( "inal" ) ) / ( "i" ( "mplements" ) ) / ( "n" ( "ative" ) ) / ( "p" ( "rotected" / "ermits" / "rivate" / "ublic" ) ) / ( "s" ( "ynchronized" / "trictfp" / "ealed" / "tatic" / "uper" ) ) / ( "t" ( "ransient" / "hrows" ) ) / ( "v" ( "olatile" ) ) )
+  jv_declaration_word = ( jv_declaration_core !( jv_boundary_char ) ) as jv_declaration_word
+  jv_type_core = ( ( "b" ( "oolean" / "yte" ) ) / ( "c" ( "har" ) ) / ( "d" ( "ouble" ) ) / ( "f" ( "loat" ) ) / ( "i" ( "nt" ) ) / ( "l" ( "ong" ) ) / ( "s" ( "hort" ) ) / ( "v" ( "oid" / "ar" ) ) )
+  jv_type_word = ( jv_type_core !( jv_boundary_char ) ) as jv_type_word
+  jv_constant_word = ( ( ( "t" ( "rue" ) ) / ( "f" ( "alse" ) ) / ( "n" ( "ull" ) ) ) !( jv_boundary_char ) ) as jv_constant_word
+
+  jv_non_sealed_keyword = ( "non-sealed" !( jv_boundary_char ) ) as jv_non_sealed_keyword
+  jv_interface_keyword = ( "@interface" !( jv_boundary_char ) ) as jv_interface_keyword
+  jv_class_keyword = ( ( "c" ( "lass" ) ) / ( "e" ( "num" ) ) / ( "i" ( "nterface" ) ) / ( "r" ( "ecord" ) ) !( jv_boundary_char ) ) as jv_class_keyword
+
+  jv_import_prefixed = ( "import" 1*( jv_ws_all ) ( "static" / "module" ) )
+  jv_import_keyword = ( ( jv_import_prefixed !( jv_boundary_char ) ) / ( "import" !( jv_boundary_char ) ) / ( "package" !( jv_boundary_char ) ) ) as jv_import_keyword
+
+  # :class / :import state continuations.
+  jv_class_spacing = ( 1*( jv_ws_all ) ) as jv_class_spacing
+  jv_state_class_name = ( jv_id_java_raw ) as jv_state_class_name
+  jv_class_decl = jv_class_keyword [ jv_class_spacing ] [ jv_state_class_name ]
+  jv_interface_decl = jv_interface_keyword [ jv_class_spacing ] [ jv_state_class_name ]
+
+  jv_import_spacing = ( 1*( jv_ws_all ) ) as jv_import_spacing
+  jv_import_name_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A / "." )
+  jv_import_state_name = ( 1*( jv_import_name_char ) [ "*" ] ) as jv_import_state_name
+  jv_import_decl = jv_import_keyword [ jv_import_spacing ] jv_import_state_name
+
+  # Strings, text blocks and character literals.
+  jv_heredoc_prefix = ( *( jv_ws_non_nl ) %x0A )
+  jv_heredoc = ( %x22 %x22 %x22 jv_heredoc_prefix *( !( !< %x5C %x22 %x22 %x22 ) ANY ) !< %x5C %x22 %x22 %x22 ) as jv_heredoc
+  jv_string_double = ( %x22 *( %x5C %x5C / %x5C %x22 / !( %x22 ) ANY ) %x22 ) as jv_string_double
+  jv_char_lit = ( %x27 ( ( %x5C "u" 4*( %x30-39 / %x61-66 ) ) / ( %x5C !( %x0A ) ANY ) / ( !( %x5C ) ANY ) ) %x27 ) as jv_char_lit
+
+  # Member access, labels and names.
+  jv_decorator = ( "@" jv_id_java_raw ) as jv_decorator
+  jv_dot_operator = ( "." ) as jv_dot_operator
+  jv_attribute_name = ( jv_id_java_raw ) as jv_attribute_name
+  jv_dot_attr = jv_dot_operator jv_attribute_name
+  jv_label = ( jv_id_java_raw ":" ) as jv_label
+  jv_const_name = ( ( jv_uni_upper *( jv_uni_upper / %p{Nd} / "_" ) ) !( jv_boundary_char ) ) as jv_const_name
+  jv_class_name = ( ( jv_uni_upper *( jv_uni_alnum ) ) !( jv_boundary_char ) ) as jv_class_name
+  jv_ident = ( ( "$" jv_id_java_raw ) / jv_id_java_raw ) as jv_ident
+  jv_operator = ( ( %x7E / %x5E / %x2A / %x21 / %x25 / %x26 / %x5B / %x5D / %x28 / %x29 / %x7B / %x7D / %x3C / %x3E / %x7C / %x2B / %x3D / %x3A / %x3B / %x2C / %x2E / %x2F / %x3F / %x2D ) ) as jv_operator
+
+  # Numeric literals.
+  jv_digit = ( ( %x30-39 1*( "_" ) %x30-39 ) / %x30-39 )
+  jv_bin_digit = ( ( ( "0" / "1" ) 1*( "_" ) ( "0" / "1" ) ) / ( "0" / "1" ) )
+  jv_oct_digit = ( ( %x30-37 1*( "_" ) %x30-37 ) / %x30-37 )
+  jv_hex_digit = ( ( ( %x30-39 / %x41-46 / %x61-66 ) 1*( "_" ) ( %x30-39 / %x41-46 / %x61-66 ) ) / ( %x30-39 / %x41-46 / %x61-66 ) )
+  jv_float_num = ( 1*( jv_digit ) "." 1*( jv_digit ) [ ( "e" / "E" ) 1*( jv_digit ) ] [ ( "f" / "d" ) ] ) as jv_float_num
+  jv_bin_num = ( "0" ( "b" / "B" ) 1*( jv_bin_digit ) ) as jv_bin_num
+  jv_hex_num = ( "0" ( "x" / "X" ) 1*( jv_hex_digit ) ) as jv_hex_num
+  jv_oct_num = ( "0" 1*( jv_oct_digit ) ) as jv_oct_num
+  jv_int_num = ( 1*( jv_digit ) [ "L" ] ) as jv_int_num
+
+  # Method signature: return arguments, method name, whitespace, "(".
+  # Prefix tokens re-lex only the restricted ASCII argument charset.
+  jv_sig_spacing_char = jv_ws_all
+  jv_sig_leading_ws = ( 1*( jv_sig_spacing_char ) ) as jv_sig_leading_ws
+  jv_sig_unit_ws = ( 1*( jv_sig_spacing_char ) ) as jv_sig_unit_ws
+  jv_sig_trailing_ws = ( 1*( jv_sig_spacing_char ) ) as jv_sig_trailing_ws
+  jv_sig_ident = ( ( %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as jv_sig_ident
+  jv_sig_const_name = ( ( %x41-5A *( %x41-5A / %x30-39 / %x5F ) ) !( jv_ascii_word ) ) as jv_sig_const_name
+  jv_sig_class_name = ( ( %x41-5A *( %x30-39 / %x41-5A / %x61-7A ) ) !( jv_ascii_word ) ) as jv_sig_class_name
+  jv_sig_dot_operator = ( "." ) as jv_sig_dot_operator
+  jv_sig_attribute_ident = ( ( %x41-5A / %x5F / %x61-7A ) *( jv_ascii_ident_rest ) ) as jv_sig_attribute_ident
+  jv_sig_dot_attr = jv_sig_dot_operator jv_sig_attribute_ident
+  jv_sig_import_keyword = ( ( ( "import" / "package" ) !( jv_ascii_word ) ) ) as jv_sig_import_keyword
+  jv_sig_operator = ( ( "." / "[" / "]" / "<" / ">" ) ) as jv_sig_operator
+  jv_sig_u_start_char = ( %x41-5A / %x5F / %x61-7A )
+  jv_sig_u_token = jv_keyword_word / jv_declaration_word / jv_type_word / jv_constant_word / jv_class_keyword / jv_sig_import_keyword / jv_sig_dot_attr / jv_sig_const_name / jv_sig_class_name / jv_sig_ident / jv_sig_operator / jv_float_num / jv_bin_num / jv_hex_num / jv_oct_num / jv_int_num
+  jv_sig_u_chunk = 1*( jv_sig_u_token )
+  jv_sig_unit = &( jv_sig_u_start_char ) jv_sig_u_chunk jv_sig_unit_ws
+  jv_sig_method_name_raw = ( ( %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  jv_sig_method_candidate = jv_sig_method_name_raw *( jv_sig_spacing_char ) "("
+  jv_method_name = ( jv_sig_method_name_raw ) as jv_method_name
+  jv_method_paren = ( "(" ) as jv_method_paren
+  jv_sig_prefix_tail = &( jv_sig_method_candidate ) / ( jv_sig_unit jv_sig_prefix_tail )
+  jv_method_signature = [ jv_sig_leading_ws ] jv_sig_unit jv_sig_prefix_tail &( jv_sig_method_candidate ) jv_method_name [ jv_sig_trailing_ws ] jv_method_paren
+
+  jv_error_char = ( ANY ) as jv_error_char
+
+  jv_token = jv_spacing / jv_comment_line / jv_comment_block / jv_keyword_word / jv_method_signature / jv_non_sealed_keyword / jv_interface_decl / jv_decorator / jv_declaration_word / jv_type_word / jv_constant_word / jv_class_decl / jv_import_decl / jv_import_keyword / jv_heredoc / jv_string_double / jv_char_lit / jv_dot_attr / jv_label / jv_const_name / jv_class_name / jv_ident / jv_operator / jv_float_num / jv_bin_num / jv_hex_num / jv_oct_num / jv_int_num / jv_newline / jv_error_char
+  jv_document = *( jv_token )
+
+  # ---- context-specific Java token sets ----
+  j_int_comment_line = ( "//" *( !( %x0A / %x27 / "}" ) ANY ) ) as j_int_comment_line
+  j_int_comment_block = ( "/*" *( !( "*/" / %x27 / "}" ) ANY ) "*/" ) as j_int_comment_block
+  j_int_operator = ( ( %x7E / %x5E / %x2A / %x21 / %x25 / %x26 / %x5B / %x5D / %x28 / %x29 / %x7B / %x3C / %x3E / %x7C / %x2B / %x3D / %x3A / %x3B / %x2C / %x2E / %x2F / %x3F / %x2D ) ) as j_int_operator
+  j_int_error_char = ( !( %x27 / "}" ) ANY ) as j_int_error_char
+  j_interp_java_item = ( jv_spacing / j_int_comment_line / j_int_comment_block / jv_keyword_word / jv_method_signature / jv_non_sealed_keyword / jv_interface_decl / jv_decorator / jv_declaration_word / jv_type_word / jv_constant_word / jv_class_decl / jv_import_decl / jv_import_keyword / jv_heredoc / jv_string_double / jv_dot_attr / jv_label / jv_const_name / jv_class_name / jv_ident / j_int_operator / jv_float_num / jv_bin_num / jv_hex_num / jv_oct_num / jv_int_num / jv_newline / j_int_error_char )
+
+  j_exp_operator = ( ( %x7E / %x5E / %x2A / %x21 / %x25 / %x26 / %x5B / %x5D / %x28 / %x29 / %x7B / %x7D / %x3E / %x7C / %x2B / %x3D / %x3A / %x3B / %x2C / %x2E / %x3F / %x2D ) ) as j_exp_operator
+  j_exp_error_char = ( !( "<" / "/" ) ANY ) as j_exp_error_char
+  j_exp_java_item = ( jv_spacing / jv_keyword_word / jv_method_signature / jv_non_sealed_keyword / jv_interface_decl / jv_decorator / jv_declaration_word / jv_type_word / jv_constant_word / jv_class_decl / jv_import_decl / jv_import_keyword / jv_heredoc / jv_string_double / jv_char_lit / jv_dot_attr / jv_label / jv_const_name / jv_class_name / jv_ident / j_exp_operator / jv_float_num / jv_bin_num / jv_hex_num / jv_oct_num / jv_int_num / jv_newline / j_exp_error_char )
+
+  j_e2_comment_line = ( "//" *( !( %x0A / "%" / ">" ) ANY ) ) as j_e2_comment_line
+  j_e2_comment_block = ( "/*" *( !( "*/" / "%" / ">" ) ANY ) "*/" ) as j_e2_comment_block
+  j_e2_operator = ( ( %x7E / %x5E / %x2A / %x21 / %x26 / %x5B / %x5D / %x28 / %x29 / %x7B / %x7D / %x3C / %x7C / %x2B / %x3D / %x3A / %x3B / %x2C / %x2E / %x2F / %x3F / %x2D ) ) as j_e2_operator
+  j_e2_error_char = ( !( "%" / ">" ) ANY ) as j_e2_error_char
+  j_e2_java_item = ( jv_spacing / j_e2_comment_line / j_e2_comment_block / jv_keyword_word / jv_method_signature / jv_non_sealed_keyword / jv_interface_decl / jv_decorator / jv_declaration_word / jv_type_word / jv_constant_word / jv_class_decl / jv_import_decl / jv_import_keyword / jv_heredoc / jv_string_double / jv_char_lit / jv_dot_attr / jv_label / jv_const_name / jv_class_name / jv_ident / j_e2_operator / jv_float_num / jv_bin_num / jv_hex_num / jv_oct_num / jv_int_num / jv_newline / j_e2_error_char )
+
+  # ---- interpolation state ----
+  j_interp = j_interp_open *( !( "}" ) ( j_interp_lit / j_interp_java_item ) ) [ j_interp_close ]
+
+  # ---- state contents ----
+  j_attr_look = *( ws_char ) 1*( j_attr_name_char ) *( ws_char ) "=" *( ws_char )
+  j_dir_text = ( 1*( !( "%>" / "<" ) !( j_attr_look ) ANY ) ) as h_text
+  j_dir_html_chunk = ( j_dir_text / html_token )
+  jsp_directive_content = *( !( "%>" ) ( j_attr_consume / j_dir_html_chunk ) ) [ j_dir_end ]
+
+  j_dir2_text = ( 1*( !( "/>" / "<" ) !( j_attr_look ) ANY ) ) as h_text
+  j_dir2_html_chunk = ( j_dir2_text / html_token )
+  jsp_directive2_content = *( !( "/>" ) ( j_attr_consume / j_dir2_html_chunk ) ) [ j_dir2_end ]
+
+  j_tag_text = ( 1*( !( "/>" / ">" / "<" ) !( j_attr_look ) ANY ) ) as h_text
+  j_tag_html_chunk = ( j_tag_text / html_token )
+  jsp_tag_content = *( !( j_tag_end_look ) ( j_attr_consume / j_tag_html_chunk ) ) [ j_tag_end ]
+
+  j_expr_close_look = ( "</jsp:" j_actions ">" )
+  j_expr_chunk = 1*( j_exp_java_item )
+  j_expr_boundary = ( "<" / "/" ) as j_expr_error
+  jsp_expression_content = *( !( j_expr_close_look ) ( j_attr_consume / j_expr_chunk / j_expr_boundary ) ) [ j_expression_close ]
+
+  j_e2_chunk = 1*( j_e2_java_item )
+  j_e2_boundary = ( "%" / ">" ) as j_e2_error
+  jsp_expression2_content = *( !( "%>" ) ( j_e2_chunk / j_e2_boundary ) ) [ j_dir_end ]
+
+  # ---- root template events ----
+  jsp_event = ( j_comment / ( ( j_directive_open jsp_directive_content ) as j_directive_event ) / ( ( j_directive2_open jsp_directive2_content ) as j_directive2_event ) / ( ( j_expression_open jsp_expression_content ) as j_expression_event ) / ( ( j_tag_open jsp_tag_content ) as j_tag_event ) / j_close_tag / ( ( j_expr2_open jsp_expression2_content ) as j_expr2_event ) )
+
+  # ---- inline HTML parent subset (Rouge::Lexers::HTML) ----
+  h_ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  h_word_char = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C-200D )
+  h_tag_name_start = ( %p{L} / ":" / "_" / "-" )
+  h_tag_name_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "-" )
+  h_tag_name = ( h_tag_name_start *( h_tag_name_rest ) )
+
+  h_attr_eq_start = ( %p{L} / ":" / "_" / "[" / "]" / "(" / ")" / "*" / "." / "-" )
+  h_attr_eq_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "[" / "]" / "(" / ")" / "*" / "-" )
+  h_attr_eq = ( h_attr_eq_start *( h_attr_eq_rest ) *( h_ws ) "=" *( h_ws ) ) as h_attr_name
+
+  h_attr_bare_start = ( %p{L} / ":" / "_" / "*" / "#" / "-" )
+  h_attr_bare_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "*" / "#" / "-" )
+  h_attr_bare = ( h_attr_bare_start *( h_attr_bare_rest ) ) as h_attr_name_bare
+
+  h_attr_dq_open = ( %x22 ) as h_attr_value_dq_open
+  h_attr_dq_close = ( %x22 ) as h_attr_value_dq_close
+  h_attr_dq_text = ( 1*( !( %x22 / "<" ) ANY ) ) as h_attr_dq_text
+  h_attr_dq_lt = ( "<" ) as h_attr_dq_text
+  h_attr_value_dq = h_attr_dq_open *( jsp_event / h_attr_dq_text / h_attr_dq_lt ) [ h_attr_dq_close ]
+
+  h_attr_sq_open = ( %x27 ) as h_attr_value_sq_open
+  h_attr_sq_close = ( %x27 ) as h_attr_value_sq_close
+  h_attr_sq_text = ( 1*( !( %x27 / "<" ) ANY ) ) as h_attr_sq_text
+  h_attr_sq_lt = ( "<" ) as h_attr_sq_text
+  h_attr_value_sq = h_attr_sq_open *( jsp_event / h_attr_sq_text / h_attr_sq_lt ) [ h_attr_sq_close ]
+
+  h_attr_value_unquoted = ( 1*( !( h_ws / ">" / "<" ) ANY ) ) as h_attr_value_unquoted
+  h_attr_value = ( h_attr_value_dq / h_attr_value_sq / h_attr_value_unquoted )
+  h_tag_attribute = h_attr_eq [ h_attr_value ]
+
+  h_tag_ws = ( 1*( h_ws ) ) as h_tag_ws
+  h_tag_end = ( [ "/" ] *( h_ws ) ">" ) as h_tag_end
+  h_tag_pre_invalid = ( !( h_tag_end ) ANY ) as h_tag_invalid
+  h_tag_pre_item = ( h_tag_ws / h_tag_attribute / jsp_event / h_attr_bare / h_tag_pre_invalid )
+  h_tag_body = *( h_tag_pre_item ) [ h_tag_end ]
+
+  h_tag_start_ws = ( 1*( h_ws ) ) as h_tag_start_ws
+  h_open_mark = ( "<" ) as h_open_mark
+  h_open_name = ( h_tag_name ) as h_open_name
+  h_open_tag = h_open_mark [ h_tag_start_ws ] [ h_open_name ] h_tag_body
+
+  h_close_open = ( "</" ) as h_close_open
+  h_close_ws = ( 1*( h_ws ) ) as h_close_ws
+  h_close_name = ( h_tag_name ) as h_close_name
+  h_close_junk_pre = ( !( h_ws / ">" / h_tag_name_start ) ANY ) as h_close_junk_pre
+  h_close_pre_loop = *( h_close_ws / jsp_event / h_close_junk_pre )
+  h_close_junk_post = ( !( h_ws / ">" ) ANY ) as h_close_junk_post
+  h_close_post_loop = *( h_close_ws / jsp_event / h_close_junk_post )
+  h_close_end = ( ">" ) as h_close_end
+  h_close_tag = h_close_open h_close_pre_loop [ h_close_name h_close_post_loop ] [ h_close_end ]
+
+  h_text = ( 1*( !( "<" / "&" ) ANY ) ) as h_text
+  h_entity = ( "&" *( !( ";" / h_ws ) ANY ) ";" ) as h_entity
+  h_doctype = ( %i"<!doctype " *( !( ">" ) ANY ) ">" ) as h_doctype
+  h_cdata = ( "<![CDATA[" *( !( "]]>" ) ANY ) "]]>" ) as h_cdata
+  h_comment_open = ( "<!--" ) as h_comment_open
+  h_comment_text = ( 1*( !( "-->" / "<" ) ANY ) ) as h_comment_text
+  h_comment_lt = ( "<" ) as h_comment_text
+  h_comment_close = ( "-->" ) as h_comment_close
+  h_comment = h_comment_open *( jsp_event / h_comment_text / h_comment_lt ) [ h_comment_close ]
+  h_pi = ( "<?" *( !( "?>" ) ANY ) "?>" ) as h_pi
+  h_error = ( ANY ) as h_error
+
+  html_token = ( h_text / h_entity / h_doctype / h_cdata / h_comment / h_pi / h_close_tag / h_open_tag / h_error )
+
+  document = *( jsp_event / html_token )
+
+  entry main: document
+  test main {
+    accept "<%@ page language=\"java\" %>\n<c:if test=\"${x > 0}\">Hi ${name}</c:if>\n<%= request.getParameter(\"q\") %>\n"
+    accept "<% int x = 1 + 2; %>\n<%-- comment --%>\n"
+    accept ""
+  }
+}

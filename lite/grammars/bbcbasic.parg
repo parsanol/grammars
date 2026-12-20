@@ -1,0 +1,92 @@
+# BBC BASIC grammar for Semalume.
+# Port of Rouge::Lexers::BBCBASIC (Rouge 5.1.0).
+grammar Bbcbasic version "1.0.0" edition 2 {
+  # Ruby regex character-class helpers.
+  digit = ( %x30-39 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  # /i on [a-z_`] also matches the ASCII uppercase letters and the two
+  # Unicode case-folding equivalents (U+017F long s, U+212A Kelvin sign).
+  var_start = ( %x41-5A / %x61-7A / %x5F / %x60 / %x017F / %x212A )
+  var_continue = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x60 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  operator_char = ( %x2D / %x21 / %x24 / %x28 / %x29 / %x2A / %x2B / %x2F / %x3D / %x3F / %x5E / %x7C )
+
+  # Root-line CLI command prefixes.
+  cli_colons = ( 1*( ":" ) ) as cli_colons
+  cli_lead_nl = ( 1*( %x0A ) *( " " ) ) as cli_lead_nl
+  cli_kw = ( "ELSE" / "OTHERWISE" / "REPEAT" / "THEN" ) as cli_kw
+  cli_spaces = ( 1*( " " ) ) as cli_spaces
+  cli_star = ( "*" ) as cli_star
+  cli_rest = ( 1*( !%x0A ANY ) ) as cli_rest
+
+  cli_at_start = cli_colons [ cli_spaces ] cli_star [ cli_rest ]
+  cli_after_newline = cli_lead_nl cli_star [ cli_rest ]
+  cli_after_keyword = cli_kw [ cli_spaces ] cli_star [ cli_rest ]
+
+  # Root whitespace and punctuation.
+  root_spacing = ( 1*( %x20 / %x0A ) ) as root_spacing
+  root_colon = ( 1*( ":" ) ) as root_colon
+  root_punctuation = ( %x2C / %x3B / %x27 / %x7E / "SPC" / "TAB" ) as root_punctuation
+
+  # Comments.
+  comment_special = ( "REM" *( " " ) ">" *( !%x0A ANY ) ) as comment_special
+  comment_rem = ( "REM" *( !%x0A ANY ) ) as comment_rem
+
+  # Statements: plain statements and the longer statement phrases from the
+  # Rouge :root rule, in the exact alternation order.
+  statement_word = ( "BEATS" / "BPUT#" / "CALL" / "CASE" / "CHAIN" / "CLEAR" / "CLG" / "CLOSE#" / "CLS" / "COLOR" / "COLOUR" / "DATA" / "ELSE" / "ENDCASE" / "ENDIF" / "ENDPROC" / "ENDWHILE" / "END" / "ENVELOPE" / "FOR" / "GCOL" / "GOSUB" / "GOTO" / "IF" / "INSTALL" / "LET" / "LIBRARY" / "MODE" / "NEXT" / "OFF" / "OF" / "ON" / "ORIGIN" / "OSCI" / "OTHERWISE" / "OVERLAY" / "PLOT" / "PRINT#" / "PRINT" / "PROC" / "QUIT" / "READ" / "REPEAT" / "REPORT" / "RETURN" / "SOUND" / "STEP" / "STEREO" / "STOP" / "SWAP" / "SYS" / "THEN" / "TINT" / "TO" / "VDU" / "VOICES" / "VOICE" / "UNTIL" / "WAIT" / "WHEN" / "WHILE" / "WIDTH" )
+
+  statement_keyword = ( statement_word / ( "CIRCLE" [ *( " " ) "FILL" ] ) / ( "DEF" *( " " ) ( "FN" / "PROC" ) ) / ( "DRAW" [ *( " " ) "BY" ] ) / ( "DIM" !( "(" ) ) / ( "ELLIPSE" [ *( " " ) "FILL" ] ) / ( "ERROR" [ *( " " ) "EXT" ] ) / ( "FILL" [ *( " " ) "BY" ] ) / ( "INPUT" [ ( "#" / ( *( " " ) "LINE" ) ) ] ) / ( "LINE" [ *( " " ) "INPUT" ] ) / ( "LOCAL" [ ( *( " " ) "DATA" ) / ( *( " " ) "ERROR" ) ] ) / ( "MOUSE" [ ( *( " " ) "COLOUR" ) / ( *( " " ) "OFF" ) / ( *( " " ) "ON" ) / ( *( " " ) "RECTANGLE" ) / ( *( " " ) "STEP" ) / ( *( " " ) "TO" ) ] ) / ( "MOVE" [ *( " " ) "BY" ] ) / ( "ON" !( *( " " ) "ERROR" ) ) / ( "ON" *( " " ) "ERROR" *( " " ) [ ( "LOCAL" / "OFF" ) ] ) / ( "POINT" *( " " ) "BY" !( "(" ) ) / ( "POINT" !( "(" ) ) / ( "RECTANGE" [ *( " " ) "FILL" ] ) / ( "RESTORE" [ ( *( " " ) "DATA" ) / ( *( " " ) "ERROR" ) ] ) / ( "TRACE" [ ( *( " " ) "CLOSE" ) / ( *( " " ) "ENDPROC" ) / ( *( " " ) "OFF" ) / ( *( " " ) "STEP" [ ( *( " " ) "FN" ) / ( *( " " ) "ON" ) / ( *( " " ) "PROC" ) ] ) / ( *( " " ) "TO" ) ] ) ) as statement_keyword
+
+  # :expression mixin tokens.
+  builtin_function = ( "ABS" / "ACS" / "ADVAL" / "ASC" / "ASN" / "ATN" / "BEATS" / "BEAT" / "BGET#" / "CHR$" / "COS" / "COUNT" / "DEG" / "DIM" / "EOF#" / "ERL" / "ERR" / "EVAL" / "EXP" / "EXT#" / "FN" / "GET$#" / "GET$" / "GET" / "HIMEM" / "INKEY$" / "INKEY" / "INSTR" / "INT" / "LEFT$" / "LEN" / "LN" / "LOG" / "LOMEM" / "MID$" / "OPENIN" / "OPENOUT" / "OPENUP" / "PAGE" / "POINT" / "POS" / "PTR#" / "RAD" / "REPORT$" / "RIGHT$" / "RND" / "SGN" / "SIN" / "SQR" / "STR$" / "STRING$" / "SUM" / "SUMLEN" / "TAN" / "TEMPO" / "TIME$" / "TIME" / "TOP" / "USR" / "VAL" / "VPOS" ) as builtin_function
+  operator = ( "<<" / "<=" / "<>" / "<" / ">=" / ">>>" / ">>" / ">" / operator_char / "AND" / "DIV" / "EOR" / "MOD" / "NOT" / "OR" ) as operator
+  constant = ( "FALSE" / "TRUE" ) as constant
+  string_double = ( %x22 *( !%x22 ANY ) %x22 ) as string_double
+  variable = ( var_start *( var_continue ) [ ( %x24 / %x25 ) ] ) as variable
+  at_percent = ( "@%" ) as at_percent
+  number = ( 1*( %x30-39 / "." ) ) as number
+  bin_number = ( "%" 1*( "0" / "1" ) ) as bin_number
+  hex_number = ( "&" 1*( hex_digit ) ) as hex_number
+
+  expression_token = builtin_function / operator / constant / string_double / variable / at_percent / number / bin_number / hex_number
+
+  # :assembly1 / :assembly2 states modeled as recursive regions.
+  assembly_open = ( "[" ) as assembly_open
+  assembly_close = ( "]" ) as assembly_close
+  assembly_space = ( 1*( " " ) ) as assembly_space
+  assembly_punct = ( ( ":" / %x0A ) ) as assembly_punct
+  assembly_label = ( "." var_start *( var_continue ) [ "%" ] *( " " ) ) as assembly_label
+  assembly_comment = ( ( "REM" / ";" ) *( !( ":" / %x0A ) ANY ) ) as assembly_comment
+
+  # An opcode token starts only when the next char is not a space, colon,
+  # newline, or ']' (']' closes :assembly1); the rest of the run may include ']'.
+  assembly_opcode = ( ( !( " " / ":" / %x0A / "]" ) ANY ) *( !( " " / ":" / %x0A ) ANY ) ) as assembly_opcode
+
+  assembly2_space = ( 1*( " " ) ) as assembly2_space
+  assembly2_punct = ( ( ":" / %x0A ) ) as assembly2_punct
+  assembly2_punct_char = ( ( "!" / "#" / "," / "@" / "[" / "]" / "^" / "{" / "}" ) ) as assembly2_punct_char
+
+  # :assembly2 ends on ':' or newline punctuation or a REM/;-comment.
+  assembly2_end = assembly2_punct / assembly_comment
+  assembly2_item = assembly2_space / expression_token / assembly2_punct_char / error_char
+  assembly2_step = !( assembly2_end ) assembly2_item
+  assembly2_region = *( assembly2_step ) [ assembly2_end ]
+
+  assembly_opcode_block = assembly_opcode assembly2_region
+  assembly1_item = assembly_space / assembly_punct / assembly_label / assembly_comment / assembly_opcode_block
+  assembly = assembly_open *( assembly1_item ) [ assembly_close ]
+
+  error_char = ( ANY ) as error_char
+
+  token = cli_at_start / cli_after_newline / cli_after_keyword / root_spacing / root_colon / assembly / comment_special / comment_rem / statement_keyword / expression_token / root_punctuation / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "10 PRINT \"Hello\"\n"
+    accept "REM > special\n[.loop   LDA #1\n  ADC #2 : BNE loop\n]\n"
+    accept ":*CLI\nELSE *cmd\n"
+    accept ""
+  }
+}

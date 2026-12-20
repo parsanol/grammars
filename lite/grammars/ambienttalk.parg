@@ -1,0 +1,84 @@
+# AmbientTalk grammar for Semalume.
+# Port of Pygments 2.20.0 AmbientTalkLexer (pygments/lexers/ambient.py).
+
+grammar Ambienttalk version "1.0.0" edition 2 {
+  # Python \s and \w approximations.
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  nd = %p{Nd}
+  adigit = ( %x30-39 )
+  ident_start = ( %x41-5A / %x61-7A / "_" )
+  ident = ( ident_start *( word ) )
+  word_guard = !( word )
+
+  # ---- Whitespace and comments ----
+  am_ws = ( 1*( ws ) ) as am_ws
+  am_comment_single = ( "//" *( !( %x0A ) ANY ) %x0A ) as am_comment_single
+  am_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as am_comment_block
+
+  # ---- Keywords ----
+  am_keyword = ( ( "def" word_guard ) / ( "deftype" word_guard ) / ( "import" word_guard ) / ( "alias" word_guard ) / ( "exclude" word_guard ) ) as am_keyword
+  am_builtin = ( "if:" / "then:" / "else:" / "whenever:" / "when:" / "discovered:" / "disconnected:" / "reconnected:" / "takenOffline:" / "becomes:" / "export:" / "as:" / "object:" / "actor:" / "mirror:" / "taggedAs:" / "mirroredBy:" / "is:" ) as am_builtin
+  am_const_kw = ( ( "true" word_guard ) / ( "false" word_guard ) / ( "nil" word_guard ) ) as am_const_kw
+
+  # ---- Namespace state ----
+  am_ns_start = ( ( "~" / "lobby" / "jlobby" / "/" ) "." ) as am_kw_const_ns
+  am_ns_dot_cont = ( ident "." ) as am_ns_namespace
+  am_ns_err_cont = ( !( ident_start ) !( %x0A ) ANY ) as am_ns_error
+  am_ns_colon = ( ident ":" ) as am_ns_fn_colon
+  am_ns_fn = ( ident !( "." ) ) as am_ns_fn
+  am_ns_nl = ( %x0A ) as am_ns_nl
+  am_ns_item = am_ns_dot_cont / am_ns_err_cont
+  am_ns_exit = am_ns_colon / am_ns_fn / am_ns_nl
+  am_ns_region = *( am_ns_item ) [ am_ns_exit ]
+  am_ns_construct = am_ns_start am_ns_region
+
+  # ---- Strings, operators, punctuation ----
+  am_string = ( %x22 *( ( %x5C ANY ) / ( !( %x22 / %x5C ) ANY ) ) %x22 ) as am_string
+
+  # ---- Argument list state ----
+  am_arglist_open = ( "|" ) as am_arglist_open
+  am_arg_comma_ws1 = ( 1*( ws ) ) as am_arg_ws1
+  am_arg_comma_ws2 = ( 1*( ws ) ) as am_arg_ws2
+  am_arg_comma_tok = ( "," ) as am_arg_comma_tok
+  am_arg_comma = [ am_arg_comma_ws1 ] am_arg_comma_tok [ am_arg_comma_ws2 ]
+  am_arg_ident = ( ident ) as am_arg_variable
+  am_arg_error = ( !( "|" / %x0A ) ANY ) as am_arg_error
+  am_arg_item = am_arg_comma / am_arg_ident / am_arg_error
+  am_arg_bar = ( "|" ) as am_arg_close
+  am_arg_nl = ( %x0A ) as am_arg_nl
+  am_arg_exit = am_arg_bar / am_arg_nl
+  am_arglist_region = *( am_arg_item ) [ am_arg_exit ]
+  am_arglist_construct = am_arglist_open am_arglist_region
+
+  am_operator = ( ( "<:" / ":=" ) / ( "*" / "^" / "!" / "%" / "&" / "<" / ">" / "+" / "=" / "," / "." / "/" / "?" / "-" ) ) as am_operator
+
+  am_symbol = ( %x60 ident_start *( word ) ) as am_symbol
+  am_name_func = ( ident ":" ) as am_name_func
+  am_punct = ( "{" / "}" / "(" / ")" / "[" / "]" / ";" / %x60 ) as am_punct
+  am_self_super = ( ( "self" word_guard ) / ( "super" word_guard ) ) as am_self_super
+  am_variable = ( ident ) as am_variable
+  am_class = ( "@" ident_start *( word ) ) as am_class
+  am_annot_open = ( "@[" ) as am_annot_open
+  am_annot_close = ( ( *( !( "]" ) ANY ) "]" ) ) as am_annot_class
+  am_annot_error = ( 1*( !( %x0A ) ANY ) ) as am_annot_error
+  am_annot_region = [ am_annot_close / am_annot_error ]
+  am_annot_construct = am_annot_open am_annot_region
+
+  # ---- Numbers ----
+  am_number_float = ( ( 1*( nd ) "." *( nd ) / *( nd ) "." 1*( nd ) ) [ ( "e" / "E" ) [ "+" / "-" ] 1*( adigit ) ] ) as am_number_float
+  am_number_int = ( 1*( nd ) ) as am_number_int
+
+  # ---- Fallback ----
+  am_error = ( ANY ) as am_error
+
+  root_item = am_ws / am_comment_single / am_comment_block / am_keyword / am_builtin / am_const_kw / am_ns_construct / am_string / am_arglist_construct / am_operator / am_symbol / am_name_func / am_punct / am_self_super / am_variable / am_class / am_annot_construct / am_number_float / am_number_int / am_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "// hi\ndef foo: x { | a, b | a + b };\n"
+    accept "lobby.obj.method: \"s\" @[ann] 1.5\n"
+    accept ""
+  }
+}

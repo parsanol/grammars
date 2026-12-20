@@ -1,0 +1,41 @@
+# WDiff grammar for Semalume.
+# Port of Pygments 2.20.0 WDiffLexer (pygments/lexers/diff.py).
+
+grammar Wdiff version "1.0.0" edition 2 {
+  # normal = [^{}[\]+-]+
+  wd_normal_char = ( !( "{" / "}" / "[" / "]" / "+" / "-" ) ANY )
+
+  # Inserted state: all tokens are Generic.Inserted. Both open markers push
+  # the inserted state; both close markers pop one level.
+  wd_ins_open = ( "{+" / "[-" ) as wd_ins_open_tok
+  wd_ins_close = ( "+}" / "-]" ) as wd_ins_close_tok
+  wd_ins_norm = ( 1*( wd_normal_char ) ) as wd_ins_norm_tok
+  wd_ins_other = ( !( "+}" / "-]" ) ANY ) as wd_ins_other_tok
+  wd_ins_body = *( wd_ins_level / wd_ins_norm / wd_ins_other )
+  wd_ins_level = wd_ins_open wd_ins_body [ wd_ins_close ]
+
+  # Deleted state: all tokens are Generic.Deleted.
+  wd_del_open = ( "[-" / "{+" ) as wd_del_open_tok
+  wd_del_close = ( "+}" / "-]" ) as wd_del_close_tok
+  wd_del_norm = ( 1*( wd_normal_char ) ) as wd_del_norm_tok
+  wd_del_other = ( !( "+}" / "-]" ) ANY ) as wd_del_other_tok
+  wd_del_body = *( wd_del_level / wd_del_norm / wd_del_other )
+  wd_del_level = wd_del_open wd_del_body [ wd_del_close ]
+
+  # Root state: ins_op / del_op open regions; normal -> Text; any char -> Text.
+  wd_root_ins = ( "{+" ) as wd_ins_open_tok wd_ins_body [ wd_ins_close ]
+  wd_root_del = ( "[-" ) as wd_del_open_tok wd_del_body [ wd_del_close ]
+  wd_root_norm = ( 1*( wd_normal_char ) ) as wd_root_norm_tok
+  wd_root_other = ( ANY ) as wd_root_other_tok
+
+  root_item = wd_root_ins / wd_root_del / wd_root_norm / wd_root_other
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "hello [-old-] world {+new+}!\n"
+    accept "a {+b [-c-] d+} e\n"
+    accept "[-x {+y+} z-]\n"
+    accept ""
+  }
+}

@@ -1,0 +1,34 @@
+# Roboconf graph grammar for Semalume.
+# Port of Pygments 2.20.0 RoboconfGraphLexer (pygments/lexers/roboconf.py).
+
+grammar Roboconfgraph version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  word_behind = ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" )
+
+  rcg_ws_text = ( 1*( ws ) ) as rcg_ws_text
+  rcg_operator = ( "=" ) as rcg_operator
+
+  rcg_kw_word = ( %i"import" / %i"facet" )
+  rcg_kw_trail_ws = ( 1*( ws ) &( word ) )
+  rcg_keyword = ( word_behind ( ( rcg_kw_word rcg_kw_trail_ws ) / ( rcg_kw_word !( word ) ) ) ) as rcg_keyword
+
+  rcg_name_word = ( %i"installer" / %i"extends" / %i"exports" / %i"imports" / %i"facets" / %i"children" )
+  rcg_name_suffix = ( *( ws ) [ ":" ] )
+  rcg_name = ( word_behind rcg_name_word rcg_name_suffix ) as rcg_name
+
+  rcg_comment = ( "#" *( !( %x0A ) ANY ) %x0A ) as rcg_comment
+  rcg_text_char = ( !( "#" ) ANY ) as rcg_text_char
+  rcg_text_line = ( *( !( %x0A ) ANY ) %x0A ) as rcg_text_line
+  rcg_error = ( ANY ) as rcg_error
+
+  root_item = rcg_ws_text / rcg_operator / rcg_keyword / rcg_name / rcg_comment / rcg_text_char / rcg_text_line / rcg_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "facet install\nimport x\ninstaller: foo\n"
+    accept "# comment\n"
+    accept ""
+  }
+}

@@ -1,0 +1,403 @@
+# Web IDL grammar for Semalume.
+# Port of Pygments 2.20.0 WebIDLLexer (pygments/lexers/webidl.py).
+
+grammar Webidl version "1.0.0" edition 2 {
+  ws_c = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word_c = ( %p{L} / %p{N} / "_" )
+  w_alpha = ( %x41-5A / %x61-7A )
+  w_digit = ( %x30-39 )
+  w_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  w_oct = ( %x30-37 )
+  w_ident_cont = ( w_alpha / w_digit / "_" / "-" )
+  w_ident_shape = ( ( "_" w_alpha *( w_ident_cont ) ) / ( w_alpha *( w_ident_cont ) ) )
+  w_ks = !( word_c / "-" )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # ---- common (Text, comments) ----
+  w_text = ( 1*( ws_c ) ) as w_text
+  w_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as w_comment_block
+  w_comment_line = ( "//" *( !( %x0A ) ANY ) ) as w_comment_line
+  w_comment_preproc = ( line_start "#" *( !( %x0A ) ANY ) ) as w_comment_preproc
+  w_common = w_text / w_comment_block / w_comment_line / w_comment_preproc
+
+  # ---- punctuation ----
+  w_lbracket = ( "[" ) as w_lbracket
+  w_rbracket = ( "]" ) as w_rbracket
+  w_lbrace = ( "{" ) as w_lbrace
+  w_rbrace = ( "}" ) as w_rbrace
+  w_lparen = ( "(" ) as w_lparen
+  w_rparen = ( ")" ) as w_rparen
+  w_comma = ( "," ) as w_comma
+  w_colon = ( ":" ) as w_colon
+  w_semi = ( ";" ) as w_semi
+  w_eq = ( "=" ) as w_eq
+  w_lt = ( "<" ) as w_lt
+  w_gt = ( ">" ) as w_gt
+  w_question = ( "?" ) as w_question
+  w_ellipsis = ( "..." ) as w_ellipsis
+
+  # ---- keywords ----
+  w_kw_partial = ( "partial" w_ks ) as w_kw_partial
+  w_kw_typedef = ( "typedef" w_ks ) as w_kw_typedef
+  w_kw_interface_shape = ( "interface" w_ks )
+  w_kw_interface = ( w_kw_interface_shape ) as w_kw_interface
+  w_kw_enum = ( "enum" w_ks ) as w_kw_enum
+  w_kw_callback = ( "callback" w_ks ) as w_kw_callback
+  w_kw_dictionary = ( "dictionary" w_ks ) as w_kw_dictionary
+  w_kw_namespace = ( "namespace" w_ks ) as w_kw_namespace
+  w_kw_readonly = ( "readonly" w_ks ) as w_kw_readonly
+  w_kw_attribute = ( "attribute" w_ks ) as w_kw_attribute
+  w_kw_const = ( "const" w_ks ) as w_kw_const
+  w_kw_required = ( "required" w_ks ) as w_kw_required
+  w_kw_optional = ( "optional" w_ks ) as w_kw_optional
+  w_kw_implements = ( "implements" w_ks ) as w_kw_implements
+  w_kw_or = ( "or" w_ks ) as w_kw_or
+  w_kw_serializer = ( "serializer" w_ks ) as w_kw_serializer
+  w_kw_iterable_like = ( ( "iterable" w_ks ) / ( "maplike" w_ks ) / ( "setlike" w_ks ) ) as w_kw_iterable_like
+  w_kw_ib_method = ( ( "creator" w_ks ) / ( "deleter" w_ks ) / ( "getter" w_ks ) / ( "inherit" w_ks ) / ( "jsonifier" w_ks ) / ( "legacycaller" w_ks ) / ( "setter" w_ks ) / ( "static" w_ks ) / ( "stringifier" w_ks ) ) as w_kw_ib_method
+  w_spmap_kw = ( ( "attribute" w_ks ) / ( "getter" w_ks ) / ( "inherit" w_ks ) ) as w_spmap_kw
+  w_splist_kw = ( ( "attribute" w_ks ) / ( "getter" w_ks ) ) as w_splist_kw
+
+  # ---- identifiers ----
+  w_ident_decorator = ( w_ident_shape ) as w_ident_decorator
+  w_ident_class = ( w_ident_shape ) as w_ident_class
+  w_ident_variable = ( w_ident_shape ) as w_ident_variable
+  w_ident_namespace = ( w_ident_shape ) as w_ident_namespace
+  w_ident_constant = ( w_ident_shape ) as w_ident_constant
+  w_ident_function = ( w_ident_shape ) as w_ident_function
+  w_ident_entity = ( w_ident_shape ) as w_ident_entity
+
+  # ---- numbers ----
+  w_digits = 1*( w_digit )
+  w_exp_part = ( "E" / "e" ) [ ( "+" / "-" ) ] 1*( w_digit )
+  w_float_shape = ( [ "-" ] ( ( ( ( w_digits "." *( w_digit ) ) / ( *( w_digit ) "." w_digits ) ) [ w_exp_part ] ) / ( w_digits w_exp_part ) ) )
+  w_number_float = ( w_float_shape ) as w_number_float
+  w_num_int_shape = ( [ "-" ] %x31-39 *( w_digit ) )
+  w_number_integer = ( w_num_int_shape ) as w_number_integer
+  w_num_hex_shape = ( [ "-" ] "0" ( "X" / "x" ) 1*( w_hex ) )
+  w_number_hex = ( w_num_hex_shape ) as w_number_hex
+  w_num_oct_shape = ( [ "-" ] "0" *( w_oct ) )
+  w_number_oct = ( w_num_oct_shape ) as w_number_oct
+
+  # ---- strings / constants ----
+  w_string_shape = ( %x22 *( !( %x22 ) ANY ) %x22 )
+  w_string = ( w_string_shape ) as w_string
+  w_dv_keywords_shape = ( ( "-Infinity" / "Infinity" / "NaN" / "false" / "null" / "true" ) w_ks )
+  w_dv_kw = ( w_dv_keywords_shape ) as w_dv_kw
+  w_dv_array_shape = ( "[" *( ws_c ) "]" )
+  w_dv_array = ( w_dv_array_shape ) as w_dv_array
+
+  # ---- builtin types ----
+  w_bt_unsigned = ( "unsigned" 1*( ws_c ) )
+  w_bt_sl = ( "short" / ( "long" [ 1*( ws_c ) "long" ] ) )
+  w_bt_unrestricted = ( "unrestricted" 1*( ws_c ) )
+  w_builtin_shape = {
+      ( "byte" w_ks )
+    / ( "octet" w_ks )
+    / ( "boolean" w_ks )
+    / ( [ w_bt_unsigned ] w_bt_sl w_ks )
+    / ( [ w_bt_unrestricted ] ( "float" / "double" ) w_ks )
+    / ( "DOMString" w_ks )
+    / ( "ByteString" w_ks )
+    / ( "USVString" w_ks )
+    / ( "Error" w_ks )
+    / ( "DOMException" w_ks )
+    / ( "Uint8Array" w_ks )
+    / ( "Uint16Array" w_ks )
+    / ( "Uint32Array" w_ks )
+    / ( "Uint8ClampedArray" w_ks )
+    / ( "Float32Array" w_ks )
+    / ( "Float64Array" w_ks )
+    / ( "ArrayBuffer" w_ks )
+    / ( "DataView" w_ks )
+    / ( "Int8Array" w_ks )
+    / ( "Int16Array" w_ks )
+    / ( "Int32Array" w_ks )
+    / ( "any" w_ks )
+    / ( "void" w_ks )
+    / ( "object" w_ks )
+    / ( "RegExp" w_ks )
+  }
+  w_builtin_ty = ( w_builtin_shape ) as w_builtin_ty
+  w_type_kw_shape = ( ( "FrozenArray" / "Promise" / "sequence" ) w_ks )
+  w_type_kw_ty = ( w_type_kw_shape ) as w_type_kw_ty
+
+  w_invalid_char = ( ANY ) as w_invalid_char
+
+  # ---- default_value / const_value ----
+  w_dv_any_shape = ( w_dv_keywords_shape / w_float_shape / w_num_int_shape / w_num_hex_shape / w_num_oct_shape / w_string_shape / w_dv_array_shape )
+  w_dv_bad = ( !( w_dv_any_shape ) ANY ) as w_invalid_char
+  w_default_value_region = {
+    *( w_common / w_dv_bad )
+    [ ( w_dv_kw / w_number_float / w_number_integer / w_number_hex / w_number_oct / w_string / w_dv_array ) ]
+  }
+
+  w_cv_any_shape = ( w_dv_keywords_shape / w_float_shape / w_num_int_shape / w_num_hex_shape / w_num_oct_shape )
+  w_cv_bad = ( !( w_cv_any_shape ) ANY ) as w_invalid_char
+  w_const_value_region = {
+    *( w_common / w_cv_bad )
+    [ ( w_dv_kw / w_number_float / w_number_integer / w_number_hex / w_number_oct ) ]
+  }
+
+  # ---- type states ----
+  w_type_bad = ( !( w_builtin_shape / w_type_kw_shape / w_ident_shape / "(" ) ANY ) as w_invalid_char
+  w_type_region = {
+    *( w_common / w_type_bad )
+    [ ( ( w_builtin_ty [ w_question ] )
+      / ( w_type_kw_ty w_type_ident_tail )
+      / ( w_ident_class w_type_ident_tail )
+      / ( w_lparen w_union_type_region [ w_question ] ) ) ]
+  }
+
+  w_type_ident_tail = { *( w_lt w_type_list_region ) [ w_question ] }
+
+  w_type_list_region = {
+    *( w_common / w_comma / ( !( ">" ) &( ANY ) w_type_region ) )
+    [ w_gt ]
+  }
+
+  w_union_type_region = {
+    *( w_common / w_kw_or / ( !( ")" ) &( ANY ) w_type_region ) )
+    [ w_rparen ]
+  }
+
+  # ---- argument states ----
+  w_argument_list_region = {
+    *( w_common
+       / w_kw_optional
+       / ( w_lbracket w_ext_attrs_region )
+       / w_comma
+       / ( !( ")" ) &( ANY ) w_type_region w_arg_rest_region ) )
+    [ w_rparen ]
+  }
+
+  w_arg_rest_region = {
+    *( w_common
+       / w_ident_variable
+       / w_ellipsis
+       / ( w_eq w_default_value_region ) )
+  }
+
+  # ---- extended attributes ----
+  w_ext_attrs_bad = ( !( "]" ) ANY ) as w_invalid_char
+  w_ext_attrs_region = {
+    *( w_common
+       / w_comma
+       / w_ident_decorator
+       / ( w_eq w_ext_attr_rest_region )
+       / ( w_lparen w_argument_list_region )
+       / w_ext_attrs_bad )
+    [ w_rbracket ]
+  }
+
+  w_ext_attr_rest_region = {
+    *( w_common
+       / ( w_ident_entity w_ext_attr_named_rest_region )
+       / w_string
+       / ( w_lparen w_identifier_list_region ) )
+  }
+
+  w_ext_attr_named_rest_region = {
+    *( w_common / ( w_lparen w_argument_list_region ) )
+  }
+
+  w_idlist_bad = ( !( ")" ) ANY ) as w_invalid_char
+  w_identifier_list_region = {
+    *( w_common / w_ident_class / w_comma / w_idlist_bad )
+    [ w_rparen ]
+  }
+
+  # ---- typedef ----
+  w_typedef_bad = ( !( ";" ) ANY ) as w_invalid_char
+  w_typedef_region = {
+    *( w_common / w_ident_class / w_typedef_bad )
+    [ w_semi ]
+  }
+
+  # ---- attribute / const / operation ----
+  w_attr_rest_bad = ( !( ";" ) ANY ) as w_invalid_char
+  w_attribute_rest_region = {
+    *( w_common / w_ident_variable / w_attr_rest_bad )
+    [ w_semi ]
+  }
+
+  w_const_rest_bad = ( !( ";" ) ANY ) as w_invalid_char
+  w_const_rest_region = {
+    *( w_common / w_ident_constant / ( w_eq w_default_value_region ) / w_const_rest_bad )
+    [ w_semi ]
+  }
+
+  w_operation_bad = ( !( ";" ) ANY ) as w_invalid_char
+  w_operation_region = {
+    *( w_common
+       / w_ident_function
+       / ( w_lparen w_argument_list_region )
+       / w_operation_bad )
+    [ w_semi ]
+  }
+
+  w_operation_rest_region = {
+    *( w_common )
+    [ ( w_semi / ( &( ANY ) w_operation_region ) ) ]
+  }
+
+  # ---- iterable / serializer / serialization patterns ----
+  w_iterable_rest_bad = ( !( ";" ) ANY ) as w_invalid_char
+  w_iterable_rest_region = {
+    *( w_common / ( w_lt w_type_list_region ) / w_iterable_rest_bad )
+    [ w_semi ]
+  }
+
+  w_serializer_rest_region = {
+    *( w_common / ( w_eq w_serialization_pattern_region ) )
+    [ ( w_semi / ( &( ANY ) w_operation_region ) ) ]
+  }
+
+  w_sp_bad = ( !( w_ident_shape ) !( "{" ) !( "[" ) ANY ) as w_invalid_char
+  w_serialization_pattern_region = {
+    *( w_common / w_sp_bad )
+    [ ( w_ident_variable
+      / ( w_lbrace w_serialization_pattern_map_region )
+      / ( w_lbracket w_serialization_pattern_list_region ) ) ]
+  }
+
+  w_sp_map_bad = ( !( "}" ) ANY ) as w_invalid_char
+  w_serialization_pattern_map_region = {
+    *( w_common / w_spmap_kw / w_comma / w_ident_variable / w_sp_map_bad )
+    [ w_rbrace ]
+  }
+
+  w_sp_list_bad = ( !( "]" ) ANY ) as w_invalid_char
+  w_serialization_pattern_list_region = {
+    *( w_common / w_splist_kw / w_comma / w_ident_variable / w_sp_list_bad )
+    [ w_rbracket ]
+  }
+
+  # ---- namespace / interface bodies ----
+  w_ns_rest_bad = ( !( ";" ) ANY ) as w_invalid_char
+  w_namespace_rest_region = {
+    *( w_common
+       / w_ident_namespace
+       / ( w_lbrace w_namespace_body_region )
+       / w_ns_rest_bad )
+    [ w_semi ]
+  }
+
+  w_namespace_body_region = {
+    *( w_common
+       / ( w_lbracket w_ext_attrs_region )
+       / w_kw_readonly
+       / ( w_kw_attribute w_type_region w_attribute_rest_region )
+       / ( w_kw_const w_type_region w_const_rest_region )
+       / ( !( "}" ) &( ANY ) w_type_region w_operation_rest_region ) )
+    [ w_rbrace ]
+  }
+
+  w_if_rest_bad = ( !( ";" ) ANY ) as w_invalid_char
+  w_interface_rest_region = {
+    *( w_common
+       / w_ident_class
+       / w_colon
+       / ( w_lbrace w_interface_body_region )
+       / w_if_rest_bad )
+    [ w_semi ]
+  }
+
+  w_interface_body_region = {
+    *( w_common
+       / ( w_kw_iterable_like w_iterable_rest_region )
+       / w_kw_ib_method
+       / ( w_kw_serializer w_serializer_rest_region )
+       / w_semi
+       / ( w_lbracket w_ext_attrs_region )
+       / w_kw_readonly
+       / ( w_kw_attribute w_type_region w_attribute_rest_region )
+       / ( w_kw_const w_type_region w_const_rest_region )
+       / ( !( "}" ) &( ANY ) w_type_region w_operation_rest_region ) )
+    [ w_rbrace ]
+  }
+
+  # ---- enum / callback / dictionary / implements ----
+  w_enum_rest_bad = ( !( ";" ) ANY ) as w_invalid_char
+  w_enum_rest_region = {
+    *( w_common / w_ident_class / ( w_lbrace w_enum_body_region ) / w_enum_rest_bad )
+    [ w_semi ]
+  }
+
+  w_enum_body_bad = ( !( "}" ) ANY ) as w_invalid_char
+  w_enum_body_region = {
+    *( w_common / w_string / w_comma / w_enum_body_bad )
+    [ w_rbrace ]
+  }
+
+  w_cb_bad = ( !( "=" ) !( ";" ) !( w_kw_interface_shape ) ANY ) as w_invalid_char
+  w_cb_ident = ( !( w_kw_interface_shape ) w_ident_shape ) as w_ident_class
+  w_callback_rest_region = {
+    *( w_common / w_cb_ident / w_cb_bad )
+    [ ( ( w_kw_interface w_interface_rest_region )
+      / ( w_eq w_type_region w_operation_region )
+      / w_semi ) ]
+  }
+
+  w_dict_rest_bad = ( !( ";" ) ANY ) as w_invalid_char
+  w_dictionary_rest_region = {
+    *( w_common
+       / w_ident_class
+       / w_colon
+       / ( w_lbrace w_dictionary_body_region )
+       / w_dict_rest_bad )
+    [ w_semi ]
+  }
+
+  w_dictionary_body_region = {
+    *( w_common
+       / ( w_lbracket w_ext_attrs_region )
+       / w_kw_required
+       / ( !( "}" ) &( ANY ) w_type_region w_dictionary_item_region ) )
+    [ w_rbrace ]
+  }
+
+  w_dict_item_bad = ( !( ";" ) ANY ) as w_invalid_char
+  w_dictionary_item_region = {
+    *( w_common / w_ident_variable / ( w_eq w_default_value_region ) / w_dict_item_bad )
+    [ w_semi ]
+  }
+
+  w_impl_rest_bad = ( !( ";" ) ANY ) as w_invalid_char
+  w_implements_rest_region = {
+    *( w_common / w_kw_implements / w_ident_class / w_impl_rest_bad )
+    [ w_semi ]
+  }
+
+  # ---- root ----
+  w_root_bad = ( ANY ) as w_invalid_char
+  w_root_item = {
+      w_common
+    / ( w_lbracket w_ext_attrs_region )
+    / w_kw_partial
+    / ( w_kw_typedef w_type_region w_typedef_region )
+    / ( w_kw_interface w_interface_rest_region )
+    / ( w_kw_enum w_enum_rest_region )
+    / ( w_kw_callback w_callback_rest_region )
+    / ( w_kw_dictionary w_dictionary_rest_region )
+    / ( w_kw_namespace w_namespace_rest_region )
+    / ( w_ident_class w_implements_rest_region )
+    / w_root_bad
+  }
+  root_region = { *( w_root_item ) }
+
+  document = root_region
+
+  entry main: document
+  test main {
+    accept "interface Foo : Bar {\n  attribute DOMString name;\n  readonly attribute unsigned long length;\n};\n"
+    accept "[Exposed=Window] partial interface Foo { void bar(optional DOMString x = \"a\"); };\n"
+    accept "enum Color { \"red\", \"green\" };\n"
+    accept "typedef (DOMString or long) Value;\n"
+    accept "dictionary D { required long x = 1; };\n"
+    accept "callback C = void (long x);\n"
+    accept "namespace N { const long k = 1; };\n"
+    accept "/* block */ // line\n#preproc\n"
+    accept ""
+  }
+}

@@ -1,0 +1,266 @@
+# XPath 3.1 grammar for Semalume.
+# Port of Rouge::Lexers::XPath (Rouge 5.1.0).
+#
+# Rouge's RegexLexer states (root, singletype, itemtype, kindtest,
+# kindtestforpi, occurrenceindicator, varname, attrname, comment) are modeled
+# as recursive regions.  Rule order mirrors Rouge's state rule lists so PEG
+# ordered choice produces the same token boundaries (e.g. operators before
+# path wildcard rules, function/kindTest rules before generic eqName).
+grammar XPath version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x20 / %x09 / %x0A / %x0D / %x0C / %x0B )
+  digit = ( %x30-39 )
+  digits_pat = ( 1*( digit ) )
+  nc_start = ( %x41-5A / %x61-7A / %x5F )
+  nc_char = ( %x41-5A / %x61-7A / %x5F / %x2D / %x2E / %x30-39 )
+  ncname = ( nc_start *( nc_char ) )
+  uri_qname = ( "Q" "{" *( !( "{" / "}" ) ANY ) "}" ncname )
+  qname = ( ncname [ ":" ncname ] )
+  eqname = ( uri_qname / qname )
+
+  # Ruby \b word characters (Unicode-aware), matching Onigmo semantics.
+  word_char = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C / %x200D / %x24B6-24E9 / %x1F130-1F149 / %x1F150-1F169 / %x1F170-1F189 )
+  boundary_char = ( word_char / %x00B2 / %x00B3 / %x00B9 / %x00BC-00BE )
+
+  # ---- whitespace / error leaves ----
+  ws_tok = ( 1*( ws_char ) ) as ws_tok
+  ws1_tok = ( 1*( ws_char ) ) as ws1_tok
+  ws2_tok = ( 1*( ws_char ) ) as ws2_tok
+  error_tok = ( ANY ) as error_tok
+
+  # ---- comments (nested (: ... :)) ----
+  comment_body = { ( ":" ")" ) / ( "(" ":" comment_body comment_body ) / ( ( 1*( !( ":)" / "(:" ) ANY ) ) comment_body ) / &( !( ANY ) ) }
+  comment_tok = ( "(" ":" comment_body ) as comment_tok
+
+  # ---- numbers / floats ----
+  dot_digits = ( "." digits_pat )
+  digits_dot_opt = ( digits_pat [ "." *( digit ) ] )
+  double_float_tok = ( ( dot_digits / ( digits_dot_opt ( "e" / "E" ) [ ( "+" / "-" ) ] digits_pat ) ) ) as double_float_tok
+  decimal_float_tok = ( ( "." digits_pat / digits_pat "." *( digit ) ) ) as decimal_float_tok
+  number_tok = ( digits_pat ) as number_tok
+
+  # ---- strings (with Ruby-regex backtracking on doubled quotes) ----
+  dq_body = ( ( 1*( !( %x22 ) ANY ) dq_body ) / ( %x22 %x22 dq_body ) / %x22 )
+  dq_string_tok = ( %x22 dq_body ) as dq_string_tok
+  sq_body = ( ( 1*( !( %x27 ) ANY ) sq_body ) / ( %x27 %x27 sq_body ) / %x27 )
+  sq_string_tok = ( %x27 sq_body ) as sq_string_tok
+  string_literal_tok = ( dq_string_tok / sq_string_tok )
+
+  # ---- operators, word operators, keywords, punctuation ----
+  operator_tok = ( "=>" / ":=" / ">=" / ">>" / "<=" / "<<" / "!=" / "//" / "||" / "," / "=" / ":" / ">" / "<" / "-" / "*" / "+" / "/" / "|" ) as operator_tok
+  word_operator_core = ( "intersect" / "except" / "union" / "idiv" / "div" / "mod" / "and" / "or" / "eq" / "ge" / "gt" / "le" / "lt" / "ne" / "is" / "to" )
+  word_operator_tok = ( word_operator_core !( boundary_char ) ) as word_operator_tok
+  keyword_core = ( "satisfies" / "return" / "every" / "then" / "else" / "some" / "for" / "let" / "if" / "in" )
+  keyword_tok = ( keyword_core !( boundary_char ) ) as keyword_tok
+  punctuation_tok = ( "?" / "{" / "}" / "(" / ")" / "[" / "]" / "," ) as punctuation_tok
+  open_paren_tok = ( "(" !( ":" ) ) as open_paren_tok
+
+  # ---- function declaration / constructors / kindtests ----
+  kindtest_word = ( "schema-attribute" / "schema-element" / "document-node" / "namespace-node" / "attribute" / "comment" / "element" / "text" / "node" )
+  function_decl_kw_tok = ( "function" ) as function_decl_kw_tok
+  function_decl_construct = function_decl_kw_tok [ ws1_tok ] open_paren_tok
+  constructor_tok = ( "empty-sequence" / "map" / "array" ) as constructor_tok
+  kindtest_root_kw_tok = ( kindtest_word ) as kindtest_root_kw_tok
+  kindtest_root_construct = kindtest_root_kw_tok [ ws1_tok ] open_paren_tok ( kindtest_region ) as kt_tail
+  kindtestpi_root_kw_tok = ( "processing-instruction" ) as kindtestpi_root_kw_tok
+  kindtestpi_root_construct = kindtestpi_root_kw_tok [ ws1_tok ] open_paren_tok ( kindtestforpi_region ) as ktpi_tail
+
+  kindtest_region = {
+      ( ws_tok ( kindtest_region ) as kt_tail )
+    / ( comment_tok ( kindtest_region ) as kt_tail )
+    / ( kindtest_operator_tok ( kindtest_region ) as kt_tail )
+    / ( kindtest_comma_tok ( kindtest_region ) as kt_tail )
+    / ( kindtest_nested_construct ( kindtest_region ) as kt_tail )
+    / ( kindtest_name_tok ( kindtest_region ) as kt_tail )
+    / kindtest_close_tok
+    / ( error_tok ( kindtest_region ) as kt_tail )
+    / &( !( ANY ) )
+  }
+  kindtest_operator_tok = ( "?" / "*" ) as kindtest_operator_tok
+  kindtest_comma_tok = ( "," ) as kindtest_comma_tok
+  kindtest_nested_kw_tok = ( "element" / "schema-element" ) as kindtest_nested_kw_tok
+  kindtest_nested_construct = kindtest_nested_kw_tok [ ws1_tok ] open_paren_tok ( kindtest_region ) as kt_inner_tail
+  kindtest_name_tok = ( eqname ) as kindtest_name_tok
+  kindtest_close_tok = ( ")" ) as kindtest_close_tok
+
+  kindtestforpi_region = {
+      ( ws_tok ( kindtestforpi_region ) as ktp_tail )
+    / ( comment_tok ( kindtestforpi_region ) as ktp_tail )
+    / ( pi_name_tok ( kindtestforpi_region ) as ktp_tail )
+    / ( string_literal_tok ( kindtestforpi_region ) as ktp_tail )
+    / pi_close_tok
+    / ( error_tok ( kindtestforpi_region ) as ktp_tail )
+    / &( !( ANY ) )
+  }
+  pi_name_tok = ( ncname ) as pi_name_tok
+  pi_close_tok = ( ")" ) as pi_close_tok
+
+  # ---- function call / namedFunctionRef ----
+  function_name_tok = ( eqname ) as function_name_tok
+  function_call_construct = function_name_tok [ ws1_tok ] open_paren_tok
+  hash_function_tok = ( "#" ) as hash_function_tok
+  digits_function_tok = ( digits_pat ) as digits_function_tok
+  namedfunc_ref_construct = function_name_tok [ ws1_tok ] hash_function_tok [ ws2_tok ] digits_function_tok
+
+  # ---- type commands ----
+  type_name_tok = ( eqname ) as type_name_tok
+  cast_kw_tok = ( "castable" / "cast" ) as cast_kw_tok
+  cast_construct = cast_kw_tok ws1_tok as_kw_tok ( singletype_region ) as st_tail
+  treat_kw_tok = ( "treat" ) as treat_kw_tok
+  treat_construct = treat_kw_tok ws1_tok as_kw_tok ( itemtype_region ) as it_tail
+  instance_kw_tok = ( "instance" ) as instance_kw_tok
+  of_kw_tok = ( "of" ) as of_kw_tok
+  instance_construct = instance_kw_tok ws1_tok of_kw_tok ( itemtype_region ) as it_tail
+  as_kw_tok = ( "as" ) as as_kw_tok
+  as_keyword_bound_tok = ( "as" !( boundary_char ) ) as as_keyword_bound_tok
+  as_construct = as_keyword_bound_tok ( itemtype_region ) as it_tail
+
+  singletype_region = {
+      ( ws_tok ( singletype_region ) as st_tail )
+    / ( comment_tok ( singletype_region ) as st_tail )
+    / type_name_tok
+    / ( singletype_error_tok ( singletype_region ) as st_tail )
+    / &( !( ANY ) )
+  }
+  singletype_error_tok = ( !( nc_start ) ANY ) as singletype_error_tok
+
+  occurrenceindicator_region = *( ws_tok / comment_tok ) [ occurrence_operator_tok ]
+  occurrence_operator_tok = ( "?" / "*" / "+" ) as occurrence_operator_tok
+
+  itemtype_kindtest_kw_tok = ( kindtest_word ) as itemtype_kindtest_kw_tok
+  itemtype_kindtest_construct = itemtype_kindtest_kw_tok [ ws1_tok ] open_paren_tok ( kindtest_region ) as it_kt_tail ( occurrenceindicator_region ) as it_occ_tail
+  itemtype_kindtestpi_kw_tok = ( "processing-instruction" ) as itemtype_kindtestpi_kw_tok
+  itemtype_kindtestpi_construct = itemtype_kindtestpi_kw_tok [ ws1_tok ] open_paren_tok ( kindtestforpi_region ) as it_ktpi_tail ( occurrenceindicator_region ) as it_occ_tail
+  item_kw_tok = ( "item" ) as item_kw_tok
+  itemtype_item_close_tok = ( ")" ) as itemtype_item_close_tok
+  itemtype_item_construct = item_kw_tok [ ws1_tok ] open_paren_tok [ ws2_tok ] itemtype_item_close_tok ( occurrenceindicator_region ) as it_occ_tail
+  itemtype_constructor_kw_tok = ( "empty-sequence" / "function" / "array" / "map" ) as itemtype_constructor_kw_tok
+  itemtype_constructor_construct = itemtype_constructor_kw_tok [ ws1_tok ] open_paren_tok
+  itemtype_cast_kw_tok = ( "castable" / "cast" ) as itemtype_cast_kw_tok
+  itemtype_cast_as_tok = ( "as" ) as itemtype_cast_as_tok
+  itemtype_cast_construct = itemtype_cast_kw_tok ws1_tok itemtype_cast_as_tok ( singletype_region ) as it_st_tail
+  itemtype_treat_kw_tok = ( "treat" ) as itemtype_treat_kw_tok
+  itemtype_treat_as_tok = ( "as" ) as itemtype_treat_as_tok
+  itemtype_treat_construct = itemtype_treat_kw_tok ws1_tok itemtype_treat_as_tok ( itemtype_region ) as it_tail
+  itemtype_instance_kw_tok = ( "instance" ) as itemtype_instance_kw_tok
+  itemtype_instance_of_tok = ( "of" ) as itemtype_instance_of_tok
+  itemtype_instance_construct = itemtype_instance_kw_tok ws1_tok itemtype_instance_of_tok ( itemtype_region ) as it_tail
+  itemtype_as_stay_construct = as_keyword_bound_tok
+  itemtype_punct_tok = ( "[" / ")" / "," ) as itemtype_punct_tok
+  itemtype_error_tok = ( ANY ) as itemtype_error_tok
+
+  itemtype_region = {
+      ( ws_tok ( itemtype_region ) as it_tail )
+    / ( comment_tok ( itemtype_region ) as it_tail )
+    / itemtype_kindtest_construct
+    / itemtype_kindtestpi_construct
+    / itemtype_item_construct
+    / ( itemtype_constructor_construct ( itemtype_region ) as it_tail )
+    / itemtype_cast_construct
+    / itemtype_treat_construct
+    / itemtype_instance_construct
+    / ( itemtype_as_stay_construct ( itemtype_region ) as it_tail )
+    / operator_tok
+    / word_operator_tok
+    / keyword_tok
+    / itemtype_punct_tok
+    / ( type_name_tok ( occurrenceindicator_region ) as it_occ_tail )
+    / ( itemtype_error_tok ( itemtype_region ) as it_tail )
+    / &( !( ANY ) )
+  }
+
+  # ---- paths ----
+  tag_name_tok = ( eqname ) as tag_name_tok
+  path1_ws1_tok = ( 1*( ws_char ) ) as path1_ws1_tok
+  path1_ws2_tok = ( 1*( ws_char ) ) as path1_ws2_tok
+  path1_colon_tok = ( ":" ) as path1_colon_tok
+  path1_star_tok = ( "*" ) as path1_star_tok
+  path1_construct = tag_name_tok [ path1_ws1_tok ] path1_colon_tok [ path1_ws2_tok ] path1_star_tok
+  path2_ws1_tok = ( 1*( ws_char ) ) as path2_ws1_tok
+  path2_ws2_tok = ( 1*( ws_char ) ) as path2_ws2_tok
+  path2_star_tok = ( "*" ) as path2_star_tok
+  path2_colon_tok = ( ":" ) as path2_colon_tok
+  path2_construct = path2_star_tok [ path2_ws1_tok ] path2_colon_tok [ path2_ws2_tok ] tag_name_tok
+
+  axes_word = ( "descendant-or-self" / "following-sibling" / "preceding-sibling" / "ancestor-or-self" / "descendant" / "attribute" / "following" / "namespace" / "preceding" / "ancestor" / "parent" / "child" / "self" )
+  axes_kw_tok = ( axes_word ) as axes_kw_tok
+  axes_coloncolon_tok = ( "::" ) as axes_coloncolon_tok
+  axes_construct = axes_kw_tok [ ws1_tok ] axes_coloncolon_tok
+  dot_operator_tok = ( ".." / "." / "*" ) as dot_operator_tok
+
+  # ---- attribute / variable regions ----
+  attr_sigil_tok = ( "@" ) as attr_sigil_tok
+  attr_construct = attr_sigil_tok ( attrname_region ) as attr_tail
+  attr_name_tok = ( eqname ) as attr_name_tok
+  attr_star_tok = ( "*" ) as attr_star_tok
+  attr_error_tok = ( !( nc_start / "*" ) ANY ) as attr_error_tok
+  attrname_region = {
+      ( ws_tok ( attrname_region ) as attr_tail )
+    / ( comment_tok ( attrname_region ) as attr_tail )
+    / attr_name_tok
+    / attr_star_tok
+    / ( attr_error_tok ( attrname_region ) as attr_tail )
+    / &( !( ANY ) )
+  }
+
+  var_sigil_tok = ( "$" ) as var_sigil_tok
+  var_construct = var_sigil_tok ( varname_region ) as var_tail
+  var_name_tok = ( eqname ) as var_name_tok
+  var_call_ws_tok = ( 1*( ws_char ) ) as var_call_ws_tok
+  var_call_open_tok = ( "(" !( ":" ) ) as var_call_open_tok
+  var_call_construct = var_name_tok [ var_call_ws_tok ] var_call_open_tok
+  var_error_tok = ( !( nc_start ) ANY ) as var_error_tok
+  varname_region = {
+      ( ws_tok ( varname_region ) as var_tail )
+    / ( comment_tok ( varname_region ) as var_tail )
+    / var_call_construct
+    / var_name_tok
+    / ( var_error_tok ( varname_region ) as var_tail )
+    / &( !( ANY ) )
+  }
+
+  # ---- root rules (order mirrors Rouge :root) ----
+  root_token = {
+      comment_tok
+    / ws_tok
+    / double_float_tok
+    / decimal_float_tok
+    / number_tok
+    / string_literal_tok
+    / var_construct
+    / operator_tok
+    / word_operator_tok
+    / keyword_tok
+    / punctuation_tok
+    / function_decl_construct
+    / constructor_tok
+    / kindtest_root_construct
+    / kindtestpi_root_construct
+    / function_call_construct
+    / namedfunc_ref_construct
+    / cast_construct
+    / treat_construct
+    / instance_construct
+    / as_construct
+    / path1_construct
+    / path2_construct
+    / axes_construct
+    / dot_operator_tok
+    / attr_construct
+    / tag_name_tok
+    / error_tok
+  }
+
+  document = *( root_token )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "child::book/@id = 'bk1' and $x + 2.5 = .5e2"
+    accept "for $x in (1, 2, 3) return $x * 2"
+    accept "element(a, xs:string?) instance of item()*"
+    accept "(: outer (: nested :) comment :) a:*/b::c"
+    accept "cast as xs:double? '1.5'"
+    accept "Q{http://x}n:local (: 😀 :)"
+  }
+}

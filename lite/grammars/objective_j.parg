@@ -1,0 +1,299 @@
+# Objective-J grammar for Semalume.
+# Port of Pygments 2.20.0 ObjectiveJLexer
+# (pygments/lexers/javascript.py).
+
+grammar ObjectiveJ version "1.0.0" edition 2 {
+  # ---- Character classes ----
+  objj_empty = ( "" as objj_empty_marker )
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  w = ( %p{L} / %p{N} / "_" )
+  du = %p{Nd}
+  lower = %x61-7A
+  upper = %x41-5A
+  digit = %x30-39
+  oct = %x30-37
+  hex = ( digit / %x41-46 / %x61-66 )
+  dquote = %x22
+  squote = %x27
+
+  objj_bol = ( !< ANY / &< %x0A )
+  objj_nonword = !( w )
+  objj_ident_ascii = ( ( upper / lower / "_" ) *( w ) )
+  objj_ident_ascii_plus = ( ( upper / lower / "_" ) 1*( w ) )
+  objj_var_ident = ( ( "$" / upper / lower / "_" ) *( w ) )
+  objj_var_ident_plus = ( ( "$" / upper / lower / "_" ) 1*( w ) )
+
+  # ---- _ws pattern (no captures) ----
+  objj_ws_pat = *( ( ws ) / ( "//" *( !( %x0A ) ANY ) %x0A ) / ( "/*" *( ( !( "*" ) ANY ) / ( "*" !( "/" ) ANY ) ) "*/" ) )
+
+  # ---- _ws lexing via root whitespace tokens ----
+  objj_ws_token = ( 1*( ws ) ) as objj_ws_tok
+  objj_ws_lex_tokens = *( ( objj_ws_token / objj_line_comment / objj_block_comment ) )
+
+  # ---- Line comment and continuation scanner ----
+  objj_lc_ns_run = ( *( !( %x0A / %x5C ) ANY ) )
+  objj_lc_prev_ns = ( ( objj_lc_ns_run %x0A ) / ( objj_lc_ns_run %x5C objj_lc_prev_bs ) )
+  objj_lc_prev_bs = ( ( %x0A objj_lc_prev_ns ) / ( %x5C objj_lc_prev_bs ) / ( !( %x0A / %x5C ) ANY objj_lc_prev_ns ) )
+  objj_line_comment = ( "//" objj_lc_prev_ns ) as objj_line_comment_tok
+
+  # ---- Block comment ----
+  objj_bs_newline = ( %x5C %x0A )
+  objj_block_close = ( "*" [ objj_bs_newline ] "/" )
+  objj_block_tail = ( objj_block_close / ( ANY objj_block_tail ) )
+  objj_block_comment = ( "/" [ objj_bs_newline ] "*" objj_block_tail ) as objj_block_comment_tok
+
+  # ---- Imports ----
+  objj_import_dq_body = *( ( %x5C %x5C ) / ( %x5C %x22 ) / ( !( %x22 ) ANY ) )
+  objj_import_dq_str = ( dquote objj_import_dq_body dquote ) as objj_import_dq_tok
+  objj_import_ang_body = *( ( %x5C %x5C ) / ( %x5C ">" ) / ( !( ">" ) ANY ) )
+  objj_import_ang_str = ( "<" objj_import_ang_body ">" ) as objj_import_ang_tok
+  objj_import_pre_at = ( "@import" ) as objj_import_pre_at_tok
+  objj_import_pre_hash = ( ( "#include" / "#import" ) ) as objj_import_pre_hash_tok
+  objj_import_ws = ( 1*( ws ) ) as objj_import_ws_tok
+  objj_import_at_dq = objj_import_pre_at objj_import_ws objj_import_dq_str
+  objj_import_at_ang = objj_import_pre_at objj_import_ws objj_import_ang_str
+  objj_import_hash_dq = objj_import_pre_hash objj_import_ws objj_import_dq_str
+  objj_import_hash_ang = objj_import_pre_hash objj_import_ws objj_import_ang_str
+
+  # ---- if0 preprocessor state ----
+  objj_if0_open = ( "#if" 1*( ws ) "0" ) as objj_if0_open_tok
+  objj_ifline_if = ( objj_bol *( ws ) "#if" objj_lc_prev_ns ) as objj_ifline_if_tok
+  objj_ifline_endif = ( objj_bol *( ws ) "#endif" objj_lc_prev_ns ) as objj_ifline_endif_tok
+  objj_if0_line = ( [ ( 1*( !( %x0A ) ANY ) ) as objj_if0_comment_tok ] ( %x0A ) as objj_if0_ws_tok )
+  objj_if0_err = ( !( %x0A ) ANY ) as objj_if0_err_tok
+  objj_if0_frame = ( ( objj_ifline_if ( objj_if0_frame ) as objj_if0_g1 ( objj_if0_frame ) as objj_if0_g2 ) / objj_ifline_endif / ( objj_if0_line ( objj_if0_frame ) as objj_if0_g3 ) / ( objj_if0_err ( objj_if0_frame ) as objj_if0_g4 ) / objj_empty )
+  objj_if0_construct = objj_if0_open objj_if0_frame
+
+  # ---- macro preprocessor state ----
+  objj_macro_open = ( "#" ) as objj_macro_open_tok
+  objj_macro_preproc_run = ( 1*( !( "/" / %x0A ) ANY ) ) as objj_macro_preproc_tok
+  objj_macro_block_tail = ( "*/" / ( ANY objj_macro_block_tail ) )
+  objj_macro_block = ( "/*" objj_macro_block_tail ) as objj_macro_block_tok
+  objj_macro_lc_body = ( "//" *( !( %x0A ) ANY ) ) as objj_macro_lc_tok
+  objj_macro_lc_ws = ( %x0A ) as objj_macro_lc_ws_tok
+  objj_macro_line_comment = objj_macro_lc_body objj_macro_lc_ws
+  objj_macro_slash = ( "/" ) as objj_macro_slash_tok
+  objj_macro_bsnl = ( &< %x5C %x0A ) as objj_macro_bsnl_tok
+  objj_macro_newline = ( %x0A ) as objj_macro_nl_tok
+  objj_macro_frame = ( ( objj_macro_preproc_run ( objj_macro_frame ) as objj_macro_g1 ) / ( objj_macro_block ( objj_macro_frame ) as objj_macro_g2 ) / objj_macro_line_comment / ( objj_macro_slash ( objj_macro_frame ) as objj_macro_g3 ) / ( objj_macro_bsnl ( objj_macro_frame ) as objj_macro_g4 ) / objj_macro_newline / objj_empty )
+  objj_macro_construct = objj_macro_open objj_macro_frame
+
+  # ---- line continuation ----
+  objj_line_cont = ( %x5C ) as objj_cont_esc_tok ( %x0A ) as objj_cont_ws_tok
+  objj_html_comment = ( "<!--" ) as objj_html_comment_tok
+
+  # ---- whitespace include item ----
+  objj_ws_item = ( objj_import_at_dq / objj_import_at_ang / objj_import_hash_dq / objj_import_hash_ang / objj_if0_construct / objj_macro_construct / objj_ws_token / objj_line_cont / objj_line_comment / objj_block_comment / objj_html_comment )
+
+  # ---- classname state ----
+  objj_classname_head_tok = ( objj_ident_ascii ) as objj_classname_head_tok
+  objj_classname_super_tok = ( objj_ident_ascii ) as objj_classname_super_tok
+  objj_classname_label_tok = ( objj_ident_ascii ) as objj_classname_label_tok
+  objj_classname_colon_tok = ( ":" ) as objj_classname_colon_tok
+  objj_classname_paren_tok = ( "(" ) as objj_classname_paren_tok
+  objj_classname_rparen_tok = ( ")" ) as objj_classname_rparen_tok
+  objj_classname_rule1 = objj_classname_head_tok objj_ws_lex_tokens objj_classname_colon_tok objj_ws_lex_tokens [ objj_classname_super_tok ]
+  objj_classname_rule2 = objj_classname_head_tok objj_ws_lex_tokens objj_classname_paren_tok objj_classname_label_tok objj_classname_rparen_tok
+  objj_classname_rule3 = ( objj_ident_ascii ) as objj_classname_simple_tok
+  objj_classname_err = ( !( %x0A ) ANY ) as objj_classname_err_tok
+  objj_classname_reset = ( %x0A ) as objj_classname_reset_ws objj_document
+  objj_classname_region = ( objj_classname_rule1 / objj_classname_rule2 / objj_classname_rule3 / objj_classname_reset / ( objj_classname_err ( objj_classname_region ) as objj_classname_g1 ) / objj_empty )
+
+  objj_class_kw_tok = ( ( "@interface" / "@implementation" ) ) as objj_class_kw_tok
+  objj_class_ws_tok = ( 1*( ws ) ) as objj_class_ws_tok
+  objj_class_decl = objj_class_kw_tok objj_class_ws_tok objj_classname_region
+
+  # ---- forward_classname state ----
+  objj_fc_r1_class_tok = ( objj_ident_ascii ) as objj_fc_r1_class_tok
+  objj_fc_r1_ws2 = ( 1*( ws ) ) as objj_fc_r1_ws2_tok
+  objj_fc_comma_tok = ( "," ) as objj_fc_comma_tok
+  objj_fc_r1_ws4 = ( 1*( ws ) ) as objj_fc_r1_ws4_tok
+  objj_fc_r2_class_tok = ( objj_ident_ascii ) as objj_fc_r2_class_tok
+  objj_fc_r2_ws2 = ( 1*( ws ) ) as objj_fc_r2_ws2_tok
+  objj_fc_semi_tok = ( ";" ) as objj_fc_semi_tok
+  objj_fc_rule1 = objj_fc_r1_class_tok [ objj_fc_r1_ws2 ] objj_fc_comma_tok [ objj_fc_r1_ws4 ]
+  objj_fc_rule2 = objj_fc_r2_class_tok [ objj_fc_r2_ws2 ] [ objj_fc_semi_tok ]
+  objj_fc_err = ( !( %x0A ) ANY ) as objj_fc_err_tok
+  objj_fc_reset = ( %x0A ) as objj_fc_reset_ws objj_document
+  objj_fc_frame = ( ( objj_fc_rule1 ( objj_fc_frame ) as objj_fc_g1 ( objj_fc_frame ) as objj_fc_g2 ) / objj_fc_rule2 / objj_fc_reset / ( objj_fc_err ( objj_fc_frame ) as objj_fc_g3 ) / objj_empty )
+
+  objj_fwd_kw_tok = ( ( "@class" / "@protocol" ) ) as objj_fwd_kw_tok
+  objj_fwd_ws_tok = ( 1*( ws ) ) as objj_fwd_ws_tok
+  objj_forward_decl = objj_fwd_kw_tok [ objj_fwd_ws_tok ] objj_fc_frame
+
+  # ---- @end rule ----
+  objj_end_ws1 = ( 1*( ws ) ) as objj_end_ws1_tok
+  objj_end_kw = ( "@end" ) as objj_end_kw_tok
+  objj_end_ws2 = ( 1*( ws ) ) as objj_end_ws2_tok
+  objj_end_rule = [ objj_end_ws1 ] objj_end_kw [ objj_end_ws2 ]
+
+  # ---- strings and char literals ----
+  objj_string_open = ( [ ( "L" / "@" ) ] dquote ) as objj_string_open_tok
+  objj_esc_base = ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 )
+  objj_str_escape = ( %x5C ( objj_esc_base / ( "x" hex hex hex hex ) / ( "x" hex hex hex ) / ( "x" hex hex ) / ( oct oct oct ) / ( oct oct ) / oct ) ) as objj_str_escape_tok
+  objj_str_text = ( 1*( !( %x5C / %x22 / %x0A ) ANY ) ) as objj_str_text_tok
+  objj_str_linecont = ( %x5C ) as objj_str_esc_cont_tok ( %x0A ) as objj_str_cont_ws_tok
+  objj_str_stray = ( %x5C ) as objj_str_stray_tok
+  objj_str_reset = ( %x0A ) as objj_str_reset_ws objj_document
+  objj_str_close = ( dquote ) as objj_str_close_tok
+  objj_string_body = *( objj_str_escape / objj_str_text / objj_str_linecont / objj_str_stray / objj_str_reset )
+  objj_string_region = objj_string_open objj_string_body [ objj_str_close ]
+
+  objj_char_escany = ( %x5C ANY )
+  objj_char_oct3 = ( %x5C oct oct oct )
+  objj_char_oct2 = ( %x5C oct oct )
+  objj_char_oct1 = ( %x5C oct )
+  objj_char_hex2 = ( %x5C "x" hex hex )
+  objj_char_hex1 = ( %x5C "x" hex )
+  objj_char_plain = ( !( %x5C / squote / %x0A ) ANY )
+  objj_char_tok = ( [ ( "L" / "@" ) ] squote ( ( objj_char_escany squote ) / ( objj_char_oct3 squote ) / ( objj_char_oct2 squote ) / ( objj_char_oct1 squote ) / ( objj_char_hex2 squote ) / ( objj_char_hex1 squote ) / ( objj_char_plain squote ) ) ) as objj_char_tok
+
+  objj_sq_unit = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( squote / %x5C ) ANY ) )
+  objj_sq_string = ( squote *( objj_sq_unit ) squote ) as objj_sq_string_tok
+
+  # ---- numbers ----
+  objj_num_exp = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( du ) [ ( "l" / "L" ) ] )
+  objj_num_float_exp = ( ( ( ( 1*( du ) "." *( du ) ) / ( "." 1*( du ) ) / ( 1*( du ) ) ) objj_num_exp ) ) as objj_num_float_exp_tok
+  objj_num_mant_f = ( ( 1*( du ) "." *( du ) ) / ( "." 1*( du ) ) / ( ( 1*( du ) ( "f" / "F" ) ) ) )
+  objj_number_float_f = ( objj_num_mant_f [ ( "f" / "F" ) ] ) as objj_number_float_f_tok
+  objj_number_hex = ( "0x" 1*( hex ) [ ( "l" / "L" ) ] ) as objj_number_hex_tok
+  objj_number_oct = ( "0" 1*( oct ) [ ( "l" / "L" ) ] ) as objj_number_oct_tok
+  objj_number_int = ( 1*( du ) [ ( "l" / "L" ) ] ) as objj_number_int_tok
+
+  # ---- regex literal and badregex ----
+  objj_regex_bracket = ( "[" *( ( %x5C ANY ) / ( !( "]" / %x5C / %x0A ) ANY ) ) "]" )
+  objj_regex_unit = ( ( %x5C ANY ) / objj_regex_bracket / ( !( "/" / "[" / %x5C / %x0A ) ANY ) )
+  objj_regex_suffix = ( ( 1*( %x67 / %x69 / %x6D ) !( w ) ) / ( !( w ) ) )
+  objj_regex_tok = ( ( "/" 1*( objj_regex_unit ) "/" objj_regex_suffix ) ) as objj_regex_tok
+  objj_badregex_err = ( !( %x0A ) ANY ) as objj_badregex_err_tok
+  objj_badregex_nl = ( %x0A ) as objj_badregex_nl_tok
+  objj_badregex_construct = &( "/" ) objj_badregex_err *( objj_badregex_err ) [ objj_badregex_nl ]
+  objj_slash_region = ( ( objj_ws_item ( objj_slash_region ) as objj_slash_g1 ) / objj_regex_tok / objj_badregex_construct / objj_empty )
+
+  # ---- operators and punctuation ----
+  objj_op_base = ( "<<" / ">>>" / ">>" / "==" / "=" / "!=" / "!" / ( "-" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" ) )
+  objj_operator_tok = ( ( "++" / "--" / "~" / "&&" / "?" / ":" / "||" / ( %x5C &( %x0A ) ) / ( objj_op_base [ "=" ] ) ) ) as objj_operator_tok
+  objj_operator_stmt = objj_operator_tok objj_slash_region
+  objj_punct_open_tok = ( ( "{" / "(" / "[" / ";" / "," ) ) as objj_punct_open_tok
+  objj_punct_open = objj_punct_open_tok objj_slash_region
+  objj_punct_close_tok = ( ( "}" / ")" / "]" / "." ) ) as objj_punct_close_tok
+  objj_punct_close = objj_punct_close_tok
+
+  # ---- keyword lists ----
+  objj_kw_ctrl_tok = ( ( "for" !( w ) ) / ( "in" !( w ) ) / ( "while" !( w ) ) / ( "do" !( w ) ) / ( "break" !( w ) ) / ( "return" !( w ) ) / ( "continue" !( w ) ) / ( "switch" !( w ) ) / ( "case" !( w ) ) / ( "default" !( w ) ) / ( "if" !( w ) ) / ( "else" !( w ) ) / ( "throw" !( w ) ) / ( "try" !( w ) ) / ( "catch" !( w ) ) / ( "finally" !( w ) ) / ( "new" !( w ) ) / ( "delete" !( w ) ) / ( "typeof" !( w ) ) / ( "instanceof" !( w ) ) / ( "void" !( w ) ) / ( "prototype" !( w ) ) / ( "__proto__" !( w ) ) ) as objj_kw_ctrl_tok
+  objj_kw_ctrl_stmt = objj_kw_ctrl_tok objj_slash_region
+  objj_kw_decl_tok = ( ( "var" !( w ) ) / ( "with" !( w ) ) / ( "function" !( w ) ) ) as objj_kw_decl_tok
+  objj_kw_decl_stmt = objj_kw_decl_tok objj_slash_region
+  objj_kw_special_tok = ( ( "@selector" !( w ) ) / ( "@private" !( w ) ) / ( "@protected" !( w ) ) / ( "@public" !( w ) ) / ( "@encode" !( w ) ) / ( "@synchronized" !( w ) ) / ( "@try" !( w ) ) / ( "@throw" !( w ) ) / ( "@catch" !( w ) ) / ( "@finally" !( w ) ) / ( "@end" !( w ) ) / ( "@property" !( w ) ) / ( "@synthesize" !( w ) ) / ( "@dynamic" !( w ) ) / ( "@for" !( w ) ) / ( "@accessors" !( w ) ) / ( "new" !( w ) ) ) as objj_kw_special_tok
+  objj_kw_type_tok = ( ( "int" !( w ) ) / ( "long" !( w ) ) / ( "float" !( w ) ) / ( "short" !( w ) ) / ( "double" !( w ) ) / ( "char" !( w ) ) / ( "unsigned" !( w ) ) / ( "signed" !( w ) ) / ( "void" !( w ) ) / ( "id" !( w ) ) / ( "BOOL" !( w ) ) / ( "bool" !( w ) ) / ( "boolean" !( w ) ) / ( "IBOutlet" !( w ) ) / ( "IBAction" !( w ) ) / ( "SEL" !( w ) ) / ( "@outlet" !( w ) ) / ( "@action" !( w ) ) ) as objj_kw_type_tok
+  objj_builtin_words_tok = ( ( "self" !( w ) ) / ( "super" !( w ) ) ) as objj_builtin_words_tok
+  objj_const_upper_tok = ( ( "TRUE" !( w ) ) / ( "YES" !( w ) ) / ( "FALSE" !( w ) ) / ( "NO" !( w ) ) / ( "Nil" !( w ) ) / ( "nil" !( w ) ) / ( "NULL" !( w ) ) ) as objj_const_upper_tok
+  objj_const_lower_tok = ( ( "true" !( w ) ) / ( "false" !( w ) ) / ( "null" !( w ) ) / ( "NaN" !( w ) ) / ( "Infinity" !( w ) ) / ( "undefined" !( w ) ) ) as objj_const_lower_tok
+  objj_const_math_tok = ( ( "ABS" !( w ) ) / ( "ASIN" !( w ) ) / ( "ACOS" !( w ) ) / ( "ATAN" !( w ) ) / ( "ATAN2" !( w ) ) / ( "SIN" !( w ) ) / ( "COS" !( w ) ) / ( "TAN" !( w ) ) / ( "EXP" !( w ) ) / ( "POW" !( w ) ) / ( "CEIL" !( w ) ) / ( "FLOOR" !( w ) ) / ( "ROUND" !( w ) ) / ( "MIN" !( w ) ) / ( "MAX" !( w ) ) / ( "RAND" !( w ) ) / ( "SQRT" !( w ) ) / ( "E" !( w ) ) / ( "LN2" !( w ) ) / ( "LN10" !( w ) ) / ( "LOG2E" !( w ) ) / ( "LOG10E" !( w ) ) / ( "PI" !( w ) ) / ( "PI2" !( w ) ) / ( "PI_2" !( w ) ) / ( "SQRT1_2" !( w ) ) / ( "SQRT2" !( w ) ) ) as objj_const_math_tok
+  objj_builtin_global_tok = ( ( "Array" !( w ) ) / ( "Boolean" !( w ) ) / ( "Date" !( w ) ) / ( "Error" !( w ) ) / ( "Function" !( w ) ) / ( "Math" !( w ) ) / ( "Number" !( w ) ) / ( "Object" !( w ) ) / ( "RegExp" !( w ) ) / ( "String" !( w ) ) / ( "decodeURI" !( w ) ) / ( "decodeURIComponent" !( w ) ) / ( "encodeURI" !( w ) ) / ( "encodeURIComponent" !( w ) ) / ( "eval" !( w ) ) / ( "isFinite" !( w ) ) / ( "isNaN" !( w ) ) / ( "parseFloat" !( w ) ) / ( "parseInt" !( w ) ) / ( "document" !( w ) ) / ( "this" !( w ) ) / ( "window" !( w ) ) / ( "globalThis" !( w ) ) / ( "Symbol" !( w ) ) ) as objj_builtin_global_tok
+
+  # ---- function calls and names ----
+  objj_func_name_tok = ( objj_var_ident ) as objj_func_name_tok
+  objj_func_call = objj_func_name_tok objj_ws_lex_tokens &( "(" )
+  objj_name_tok = ( objj_var_ident ) as objj_name_tok
+
+  # ---- regex intro ----
+  objj_regex_intro = objj_bol &( ws / "/" / "<!--" ) objj_slash_region
+
+  # ---- statements ----
+  objj_statement_item = ( objj_string_region / objj_char_tok / objj_sq_string / objj_num_float_exp / objj_number_float_f / objj_number_hex / objj_number_oct / objj_number_int / objj_regex_intro / objj_operator_stmt / objj_punct_open / objj_punct_close / objj_kw_ctrl_stmt / objj_kw_decl_stmt / objj_kw_special_tok / objj_kw_type_tok / objj_builtin_words_tok / objj_const_upper_tok / objj_const_lower_tok / objj_const_math_tok / objj_builtin_global_tok / objj_func_call / objj_name_tok )
+
+  # ---- function definition ----
+  objj_fsig_lparen_tok = ( "(" ) as objj_fsig_lparen_tok
+  objj_fsig_rettype_tok = ( objj_ident_ascii_plus ) as objj_fsig_rettype_tok
+  objj_fsig_rparen_tok = ( ")" ) as objj_fsig_rparen_tok
+  objj_fsig_name_colon_tok = ( objj_var_ident_plus objj_ws_pat ":" ) as objj_fsig_name_colon_tok
+  objj_fsig_name_plain_tok = ( objj_var_ident_plus ) as objj_fsig_name_plain_tok
+  objj_fsig_rule1 = objj_fsig_lparen_tok objj_span_ws_lex_tokens objj_fsig_rettype_tok objj_span_ws_lex_tokens objj_fsig_rparen_tok objj_span_ws_lex_tokens objj_fsig_name_colon_tok
+  objj_fsig_rule2 = objj_fsig_lparen_tok objj_span_ws_lex_tokens objj_fsig_rettype_tok objj_span_ws_lex_tokens objj_fsig_rparen_tok objj_span_ws_lex_tokens objj_fsig_name_plain_tok
+  objj_fsig_rule3 = ( ( objj_var_ident_plus objj_ws_pat ":" ) ) as objj_fsig_name_colon3_tok
+  objj_fsig_rule4 = ( objj_var_ident_plus ) as objj_fsig_name_plain4_tok
+
+  objj_fparam_lparen_tok = ( "(" ) as objj_fparam_lparen_tok
+  objj_fparam_type_tok = ( 1*( !( ")" ) ANY ) ) as objj_fparam_type_tok
+  objj_fparam_rparen_tok = ( ")" ) as objj_fparam_rparen_tok
+  objj_fparam_paramname_tok = ( objj_var_ident_plus ) as objj_fparam_paramname_tok
+  objj_fparam_rule = objj_fparam_lparen_tok objj_span_ws_lex_tokens objj_fparam_type_tok objj_fparam_rparen_tok objj_span_ws_lex_tokens objj_fparam_paramname_tok
+  objj_fparam_sel_tok = ( objj_var_ident_plus objj_ws_pat ":" ) as objj_fparam_sel_tok
+  objj_fparam_colon_tok = ( ":" ) as objj_fparam_colon_tok
+  objj_fparam_comma_tok = ( "," ) as objj_fparam_comma_tok
+  objj_fparam_dot1_tok = ( "." ) as objj_fparam_dot1_tok
+  objj_fparam_dot2_tok = ( "." ) as objj_fparam_dot2_tok
+  objj_fparam_dot3_tok = ( "." ) as objj_fparam_dot3_tok
+  objj_fparam_varargs = objj_fparam_comma_tok objj_span_ws_lex_tokens objj_fparam_dot1_tok objj_fparam_dot2_tok objj_fparam_dot3_tok
+  objj_fparam_name_tok = ( objj_var_ident_plus ) as objj_fparam_name_tok
+  objj_fparam_err = ( !( %x0A ) ANY ) as objj_fparam_err_tok
+  # ---- span-mode variants (bounded at the group2 boundary before '{') ----
+  objj_span_lc_ns_run = ( *( !( %x0A / %x5C / "{" ) ANY ) )
+  objj_span_lc_prev_ns = ( ( objj_span_lc_ns_run %x0A ) / ( objj_span_lc_ns_run %x5C objj_span_lc_prev_bs ) )
+  objj_span_lc_prev_bs = ( ( %x0A objj_span_lc_prev_ns ) / ( %x5C objj_span_lc_prev_bs ) / ( !( %x0A / %x5C / "{" ) ANY objj_span_lc_prev_ns ) )
+  objj_span_line_comment = ( "//" objj_span_lc_prev_ns ) as objj_span_line_comment_tok
+  objj_span_block_tail = ( objj_block_close / ( !( "{" ) ANY objj_span_block_tail ) )
+  objj_span_block_comment = ( "/" [ objj_bs_newline ] "*" objj_span_block_tail ) as objj_span_block_comment_tok
+  objj_span_macro_preproc_run = ( 1*( !( "/" / %x0A / "{" ) ANY ) ) as objj_span_macro_preproc_tok
+  objj_span_macro_block_tail = ( "*/" / ( !( "{" ) ANY objj_span_macro_block_tail ) )
+  objj_span_macro_block = ( "/*" objj_span_macro_block_tail ) as objj_span_macro_block_tok
+  objj_span_macro_lc_body = ( "//" *( !( %x0A / "{" ) ANY ) ) as objj_span_macro_lc_tok
+  objj_span_macro_line_comment = objj_span_macro_lc_body objj_macro_lc_ws
+  objj_span_macro_frame = ( ( objj_span_macro_preproc_run ( objj_span_macro_frame ) as objj_span_macro_g1 ) / ( objj_span_macro_block ( objj_span_macro_frame ) as objj_span_macro_g2 ) / objj_span_macro_line_comment / ( objj_macro_slash ( objj_span_macro_frame ) as objj_span_macro_g3 ) / ( objj_macro_bsnl ( objj_span_macro_frame ) as objj_span_macro_g4 ) / objj_macro_newline / objj_empty )
+  objj_span_macro_construct = objj_macro_open objj_span_macro_frame
+  objj_span_import_dq_body = *( ( %x5C %x5C ) / ( %x5C %x22 ) / ( !( %x22 / "{" ) ANY ) )
+  objj_span_import_dq_str = ( dquote objj_span_import_dq_body dquote ) as objj_span_import_dq_tok
+  objj_span_import_ang_body = *( ( %x5C %x5C ) / ( %x5C ">" ) / ( !( ">" / "{" ) ANY ) )
+  objj_span_import_ang_str = ( "<" objj_span_import_ang_body ">" ) as objj_span_import_ang_tok
+  objj_span_import_at_dq = objj_import_pre_at objj_import_ws objj_span_import_dq_str
+  objj_span_import_at_ang = objj_import_pre_at objj_import_ws objj_span_import_ang_str
+  objj_span_import_hash_dq = objj_import_pre_hash objj_import_ws objj_span_import_dq_str
+  objj_span_import_hash_ang = objj_import_pre_hash objj_import_ws objj_span_import_ang_str
+  objj_span_ws_lex_tokens = *( ( objj_ws_token / objj_span_line_comment / objj_span_block_comment ) )
+  objj_span_ws_item = ( objj_span_import_at_dq / objj_span_import_at_ang / objj_span_import_hash_dq / objj_span_import_hash_ang / objj_if0_construct / objj_span_macro_construct / objj_ws_token / objj_line_cont / objj_span_line_comment / objj_span_block_comment / objj_html_comment )
+  objj_span_str_text = ( 1*( !( %x5C / %x22 / %x0A / "{" ) ANY ) ) as objj_span_str_text_tok
+  objj_span_str_reset_ws = ( %x0A ) as objj_span_str_reset_ws
+  objj_span_string_region = objj_string_open ( objj_span_str_reset_ws / ( *( objj_str_escape / objj_span_str_text / objj_str_linecont / objj_str_stray ) [ objj_str_close ] ) )
+  objj_span_char_escany = ( %x5C !( "{" ) ANY )
+  objj_span_char_plain = ( !( %x5C / squote / %x0A / "{" ) ANY )
+  objj_span_char_tok = ( [ ( "L" / "@" ) ] squote ( ( objj_span_char_escany squote ) / ( objj_char_oct3 squote ) / ( objj_char_oct2 squote ) / ( objj_char_oct1 squote ) / ( objj_char_hex2 squote ) / ( objj_char_hex1 squote ) / ( objj_span_char_plain squote ) ) ) as objj_span_char_tok
+  objj_span_sq_unit = ( ( %x5C %x5C ) / ( %x5C !( %x5C / "{" ) ANY ) / ( !( squote / %x5C / "{" ) ANY ) )
+  objj_span_sq_string = ( squote *( objj_span_sq_unit ) squote ) as objj_span_sq_string_tok
+  objj_span_regex_bracket = ( "[" *( ( %x5C !( "{" ) ANY ) / ( !( "]" / %x5C / %x0A / "{" ) ANY ) ) "]" )
+  objj_span_regex_unit = ( ( %x5C !( "{" ) ANY ) / objj_span_regex_bracket / ( !( "/" / "[" / %x5C / %x0A / "{" ) ANY ) )
+  objj_span_regex_tok = ( ( "/" 1*( objj_span_regex_unit ) "/" objj_regex_suffix ) ) as objj_span_regex_tok
+  objj_span_badregex_err = ( !( %x0A / "{" ) ANY ) as objj_span_badregex_err_tok
+  objj_span_badregex_construct = &( "/" ) objj_span_badregex_err *( objj_span_badregex_err ) [ objj_badregex_nl ]
+  objj_span_slash_region = ( ( objj_span_ws_item ( objj_span_slash_region ) as objj_span_slash_g1 ) / objj_span_regex_tok / objj_span_badregex_construct / objj_empty )
+  objj_span_operator_stmt = objj_operator_tok objj_span_slash_region
+  objj_span_punct_open = objj_punct_open_tok objj_span_slash_region
+  objj_span_kw_ctrl_stmt = objj_kw_ctrl_tok objj_span_slash_region
+  objj_span_kw_decl_stmt = objj_kw_decl_tok objj_span_slash_region
+  objj_span_regex_intro = objj_bol &( ws / "/" / "<!--" ) objj_span_slash_region
+  objj_span_func_call = objj_func_name_tok objj_span_ws_lex_tokens &( "(" )
+  objj_span_statement_item = ( objj_span_string_region / objj_span_char_tok / objj_span_sq_string / objj_num_float_exp / objj_number_float_f / objj_number_hex / objj_number_oct / objj_number_int / objj_span_regex_intro / objj_span_operator_stmt / objj_span_punct_open / objj_punct_close / objj_span_kw_ctrl_stmt / objj_span_kw_decl_stmt / objj_kw_special_tok / objj_kw_type_tok / objj_builtin_words_tok / objj_const_upper_tok / objj_const_lower_tok / objj_const_math_tok / objj_builtin_global_tok / objj_span_func_call / objj_name_tok )
+  objj_span_root_item = ( objj_span_ws_item / objj_class_decl / objj_forward_decl / objj_end_rule / objj_span_statement_item / objj_root_err_tok )
+
+  objj_fparam_item = ( objj_span_ws_item / objj_fparam_rule / objj_fparam_sel_tok / objj_fparam_colon_tok / objj_fparam_varargs / objj_fparam_name_tok / objj_fparam_err )
+  objj_fparam_span = *( !( "{" ) objj_fparam_item )
+  objj_root_span = *( !( "{" ) objj_span_root_item )
+  objj_fsig_prefix = *( ( objj_span_ws_item ) )
+  objj_group2_tokens = objj_fsig_prefix ( ( objj_fsig_rule1 objj_fparam_span ) / ( objj_fsig_rule2 objj_root_span ) / ( objj_fsig_rule3 objj_fparam_span ) / ( objj_fsig_rule4 objj_root_span ) / objj_root_span )
+  objj_func_sign_tok = ( ( "+" / "-" ) ) as objj_func_sign_tok
+  objj_func_lbrace_tok = ( "{" ) as objj_func_lbrace_tok
+  objj_func_def = objj_bol objj_func_sign_tok objj_ws_lex_tokens &( ( "(" / upper / lower / "_" ) ) objj_group2_tokens objj_func_lbrace_tok
+
+  # ---- root document ----
+  objj_root_err_tok = ( ANY ) as objj_root_err_tok
+  objj_root_item = ( objj_ws_item / objj_func_def / objj_class_decl / objj_forward_decl / objj_end_rule / objj_statement_item / objj_root_err_tok )
+  objj_document = *( objj_root_item )
+
+  entry main: objj_document
+  test main {
+    accept "@implementation Foo : Bar\n-(void)foo:(int)x {\n    return 1;\n}\n@end\n"
+    accept "@import <Foundation/CPObject.j>\nvar x = 1.5;\n"
+    accept "@interface Foo (Cat)\n@end\n"
+    accept ""
+  }
+}

@@ -1,0 +1,66 @@
+# Tal (Uxntal) grammar for Semalume.
+# Port of Pygments 2.20.0 TalLexer (pygments/lexers/tal.py).
+
+grammar Tal version "1.0.0" edition 2 {
+  # Python \s == [\x09-\x0d\x1c-\x20\x85\xa0\x1680\x2000-\x200a\x2028-\x2029\x202f\x205f\x3000]
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  non_ws = ( !( ws ) ANY )
+  hd = ( %x30-39 / %x61-66 )
+
+  # (?<!\S): previous character is whitespace or start of input.
+  tal_prev_ws = ( !< ANY / &< %x09-0D / &< %x1C-20 / &< %x85 / &< %xA0 / &< %x1680 / &< %x2000-200A / &< %x2028-2029 / &< %x202F / &< %x205F / &< %x3000 )
+  # (?!\S): next character is whitespace or end of input.
+  tal_next_ws = !( non_ws )
+
+  # ---- Whitespace ----
+  tal_ws_run = ( 1*( ws ) ) as tal_ws
+
+  # ---- Block comments (whitespace-delimited, nestable) ----
+  tal_comment_open = ( tal_prev_ws "(" tal_next_ws )
+  tal_comment_nested = ( tal_prev_ws "(" tal_next_ws )
+  tal_comment_close = ( tal_prev_ws ")" tal_next_ws )
+  tal_comment_text = ( 1*( !( "(" / ")" ) ANY ) )
+  tal_comment_parens = ( 1*( "(" / ")" ) )
+  tal_comment_region = [ tal_comment_head ]
+  tal_comment_head = ( tal_comment_nested tal_comment_region tal_comment_region ) / tal_comment_close / ( tal_comment_text tal_comment_region ) / ( tal_comment_parens tal_comment_region )
+  tal_comment_block = ( tal_comment_open tal_comment_region ) as tal_comment
+
+  # ---- Instructions (with optional 2/k/r mode suffixes) ----
+  tal_instr_word = ( "BRK" / "LIT" / "INC" / "POP" / "DUP" / "NIP" / "SWP" / "OVR" / "ROT" / "EQU" / "NEQ" / "GTH" / "LTH" / "JMP" / "JCN" / "JSR" / "STH" / "LDZ" / "STZ" / "LDR" / "STR" / "LDA" / "STA" / "DEI" / "DEO" / "ADD" / "SUB" / "MUL" / "DIV" / "AND" / "ORA" / "EOR" / "SFT" )
+  tal_instr = ( tal_prev_ws tal_instr_word [ "2" ] [ "k" ] [ "r" ] tal_next_ws ) as tal_kw_instr
+
+  # ---- Delimiters ----
+  tal_punct = ( ( "]" / "[" / "{" / "}" ) tal_next_ws ) as tal_punct
+
+  # ---- Numbers and literals ----
+  tal_hex_num = ( ( "#" hd hd hd hd tal_next_ws ) / ( "#" hd hd tal_next_ws ) ) as tal_num_hex
+  tal_string = ( %x22 1*( non_ws ) ) as tal_string
+  tal_raw_int = ( ( hd hd hd hd tal_next_ws ) / ( hd hd tal_next_ws ) ) as tal_literal_raw
+  tal_pad = ( ( "|" / "$" ) hd [ hd [ hd [ hd ] ] ] tal_next_ws ) as tal_kw_decl
+
+  # ---- Sigil-prefixed tokens ----
+  tal_sigil_decorator = ( "%" 1*( non_ws ) ) as tal_name_decorator
+  tal_sigil_at = ( "@" 1*( non_ws ) ) as tal_name_function_at
+  tal_sigil_label = ( "&" 1*( non_ws ) ) as tal_name_label
+  tal_sigil_tag = ( "/" 1*( non_ws ) ) as tal_name_tag
+  tal_sigil_magic = ( "." 1*( non_ws ) ) as tal_name_magic
+  tal_sigil_instance = ( "," 1*( non_ws ) ) as tal_name_instance
+  tal_sigil_global = ( ";" 1*( non_ws ) ) as tal_name_global
+  tal_sigil_dash = ( "-" 1*( non_ws ) ) as tal_lit_dash
+  tal_sigil_under = ( "_" 1*( non_ws ) ) as tal_lit_under
+  tal_sigil_eq = ( "=" 1*( non_ws ) ) as tal_lit_eq
+  tal_sigil_bang = ( "!" 1*( non_ws ) ) as tal_name_function_bang
+  tal_sigil_quest = ( "?" 1*( non_ws ) ) as tal_name_function_quest
+  tal_sigil_incl = ( "~" 1*( non_ws ) ) as tal_kw_namespace
+  tal_plain_name = ( 1*( non_ws ) ) as tal_name_function
+
+  root_item = tal_ws_run / tal_comment_block / tal_instr / tal_punct / tal_hex_num / tal_string / tal_raw_int / tal_pad / tal_sigil_decorator / tal_sigil_at / tal_sigil_label / tal_sigil_tag / tal_sigil_magic / tal_sigil_instance / tal_sigil_global / tal_sigil_dash / tal_sigil_under / tal_sigil_eq / tal_sigil_bang / tal_sigil_quest / tal_sigil_incl / tal_plain_name
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "( hello ) @main\n#01 ADD2kr .x ,y ;z\n"
+    accept "( outer ( inner ) tail ) ~mod %mac &sub /pad\n"
+    accept ""
+  }
+}

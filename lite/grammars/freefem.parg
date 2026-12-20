@@ -1,0 +1,179 @@
+# FreeFEM programming language grammar for Semalume.
+# Port of Rouge::Lexers::FreeFEM (Rouge 5.1.0), inheriting Rouge::Lexers::Cpp
+# with FreeFEM keyword tables and FreeFEM :statements/:expr_bol states.
+grammar FreeFem version "1.0.0" edition 2 {
+  ws_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  nl = %x0A
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_start = ( %x41-5A / %x5F / %x61-7A )
+  id_raw = ( id_start *( ascii_word ) )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  bol_guard = ( !< ANY / &< %x0A )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = ( %x30-37 )
+
+  ## Whitespace, line breaks, comments.
+  spacing = ( 1*( %x20 / %x09 / %x0D ) ) as spacing
+  line_continuation = ( "\\" nl ) as line_continuation
+  newline = ( 1*( nl ) ) as newline
+  line_comment = ( "//" *( !( nl ) ANY ) ) as line_comment
+  block_comment_raw = ( "/" [ ( "\\" nl ) ] "*" *( !( "*" [ ( "\\" nl ) ] "/" ) ANY ) "*" [ ( "\\" nl ) ] "/" )
+  block_comment = ( block_comment_raw ) as block_comment
+  error_fv = ( %x0B / %x0C ) as error_fv
+  inline_ws_item = spacing / line_continuation / block_comment
+
+  ## Preprocessor macro state (inherited C :macro).
+  macro_include_kw = ( "include" ) as macro_include_kw
+  macro_include_ws = ( 1*( ws_all ) ) as macro_include_ws
+  macro_angle_file = ( "<" 1*( !( ">" ) ANY ) ">" ) as macro_preproc_file_angle
+  macro_quote_file = ( %x22 1*( !( %x22 ) ANY ) %x22 ) as macro_preproc_file_quote
+  macro_include_rest = ( 1*( !( nl ) ANY ) ) as macro_include_rest
+  macro_include_angle = macro_include_kw [ macro_include_ws ] macro_angle_file [ macro_include_rest ]
+  macro_include_quote = macro_include_kw [ macro_include_ws ] macro_quote_file [ macro_include_rest ]
+  macro_include = macro_include_angle / macro_include_quote
+  macro_preproc_run = ( 1*( !( "/" / nl / "\\" ) ANY ) ) as macro_preproc_run
+  macro_escape = ( "\\" ANY ) as macro_escape
+  macro_slash = ( "/" ) as macro_slash
+  macro_newline = ( nl ) as macro_newline
+  macro_error = ( !( nl ) ANY ) as macro_error
+  macro_item = macro_include / macro_preproc_run / macro_escape / block_comment / macro_slash / macro_error
+  macro_body = *( macro_item ) [ macro_newline ]
+
+  ## FreeFEM :expr_bol preprocessor directives (no leading '#').
+  ff_preproc_directive = ( "include" / "load" / "ENDIFMACRO" / "IFMACRO" ) as ff_preproc_directive
+  ff_bol_preproc = ff_preproc_directive macro_body
+
+  ## Labels.
+  label = ( id_raw ":" !( ":" ) ) as label
+
+  ## Character literals and strings.
+  char_prefix = [ ( %i"u8" / %i"u" / %i"l" ) ]
+  char_any_closed = ( "\\" !( nl ) ANY %x27 )
+  char_oct3_closed = ( "\\" oct_digit oct_digit oct_digit %x27 )
+  char_oct2_closed = ( "\\" oct_digit oct_digit %x27 )
+  char_oct1_closed = ( "\\" oct_digit %x27 )
+  char_hex2_closed = ( "\\" ( "x" / "X" ) hex_digit hex_digit %x27 )
+  char_hex1_closed = ( "\\" ( "x" / "X" ) hex_digit %x27 )
+  char_plain_closed = ( !( "\\" / %x27 / nl ) ANY %x27 )
+  char_lit = ( char_prefix %x27 ( char_any_closed / char_oct3_closed / char_oct2_closed / char_oct1_closed / char_hex2_closed / char_hex1_closed / char_plain_closed ) ) as char_lit
+
+  string_open = ( [ ( "u8" / "u" / "U" / "L" ) ] %x22 ) as string_open
+  string_escape = ( "\\" ( ( %x5C / %x61 / %x62 / %x66 / %x6E / %x72 / %x74 / %x76 / %x22 / %x27 ) / ( "x" hex_digit hex_digit [ hex_digit [ hex_digit ] ] ) / ( oct_digit [ oct_digit [ oct_digit ] ] ) ) ) as string_escape
+  string_text = ( 1*( !( "\\" / %x22 / nl ) ANY ) ) as string_text
+  string_cont = ( "\\" nl ) as string_cont
+  string_backslash = ( "\\" ) as string_backslash
+  string_newline = ( nl ) as string_newline
+  string_close = ( %x22 ) as string_close
+  string_inner = string_escape / string_text / string_cont / string_backslash / string_newline
+  string_state = *( string_inner ) [ string_close ]
+  string_open_with_state = string_open string_state
+
+  ## Numeric literals and operators.
+  float_num = ( ( ( 1*( digit ) "." *( digit ) ) / ( [ "." ] 1*( digit ) ) ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as float_num
+  hex_num = ( "0" ( "x" / "X" ) 1*( hex_digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as hex_num
+  oct_num = ( "0" 1*( oct_digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as oct_num
+  int_num = ( 1*( digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as int_num
+  error_comment_close = ( "*" "/" ) as error_comment_close
+  operator = ( ( %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x2B / %x3D / %x7C / %x3A / %x3F / %x3C / %x3E / %x2F / %x2D ) ) as operator
+  quote_operator = ( "'" ) as quote_operator
+  punctuation = ( ( %x28 / %x29 / %x5B / %x5D / %x2C / %x2E / %x3B ) ) as punctuation
+  sig_punctuation = ( ( %x28 / %x29 / %x5B / %x5D / %x2C / %x2E ) ) as sig_punctuation
+
+  ## FreeFEM keyword tables generated from Rouge::Lexers::FreeFEM sets.
+  case_keyword = ( !< WORD "case" !( boundary_char ) ) as case_keyword
+  builtin_word = ( ( "true" / "false" / "NaN" ) !( boundary_char ) ) as builtin_word
+  keyword_core = ( "continue" / "return" / "break" / "catch" / "while" / "else" / "for" / "try" / "if" )
+  keyword_word = ( keyword_core !( ascii_word ) ) as keyword_word
+  keyword_type_core = ( "Psemaphore" / "mpiRequest" / "gslspline" / "EndMacro" / "NewMacro" / "ifstream" / "mpiGroup" / "ofstream" / "complex" / "dmatrix" / "fespace" / "mpiComm" / "problem" / "border" / "matrix" / "string" / "Pmmap" / "macro" / "mesh3" / "solve" / "bool" / "func" / "mesh" / "real" / "varf" / "int" )
+  keyword_type_word = ( keyword_type_core !( ascii_word ) ) as keyword_type_word
+  reserved_core = ( "edgeOrientation" / "bordermeasure" / "BoundaryEdge" / "InternalEdge" / "mpiAnySource" / "mpiCommWorld" / "mpiUndefined" / "searchMethod" / "sparsesolver" / "whoinElement" / "noshowbase" / "notaregion" / "nuTriangle" / "scientific" / "BDM1Ortho" / "hTriangle" / "noshowpos" / "precision" / "qf1pElump" / "qf1pTlump" / "verbosity" / "Cholesky" / "P2Morley" / "RT0Ortho" / "RT1Ortho" / "RT2Ortho" / "nTonEdge" / "qf2pT4P1" / "qfV1lump" / "quantile" / "showbase" / "Edge03d" / "Edge13d" / "Edge23d" / "UMFPACK" / "default" / "lenEdge" / "measure" / "mpiBAND" / "mpiBXOR" / "mpiLAND" / "mpiLXOR" / "mpiPROD" / "mpirank" / "mpisize" / "showpos" / "version" / "P0Edge" / "P1Edge" / "P1bl3d" / "P2Edge" / "P3Edge" / "P4Edge" / "P5Edge" / "append" / "binary" / "length" / "linfty" / "mpiLOR" / "mpiMAX" / "mpiMIN" / "mpiSUM" / "nuEdge" / "qfnbpE" / "region" / "unused" / "volume" / "Crout" / "GMRES" / "P1b3d" / "P2pnc" / "RT03d" / "fixed" / "label" / "ndofK" / "qf1pE" / "qf1pT" / "qf2pE" / "qf2pT" / "qf3pE" / "qf4pE" / "qf5pE" / "qf5pT" / "qf7pT" / "qf9pT" / "tellp" / "ARGV" / "BDM1" / "FEQF" / "FILE" / "LINE" / "P03d" / "P13d" / "P1bl" / "P1dc" / "P1nc" / "P23d" / "P2BR" / "P2dc" / "P3dc" / "P4dc" / "area" / "cout" / "diag" / "endl" / "good" / "imax" / "imin" / "ndof" / "qfV1" / "qfV2" / "qfV5" / "setw" / "true" / "HCT" / "P1b" / "P2b" / "P2h" / "RT0" / "RT1" / "RT2" / "cin" / "max" / "min" / "nbe" / "sum" / "CG" / "LU" / "P0" / "P1" / "P2" / "P3" / "P4" / "be" / "im" / "l1" / "l2" / "nt" / "nv" / "pi" / "re" / "N" / "P" / "m" / "n" / "x" / "y" / "z" )
+  reserved_word = ( reserved_core !( ascii_word ) ) as reserved_word
+  freefem_builtin_core = ( "gslranugaussianratiomethod" / "gslrangaussianratiomethod" / "gslrannegativebinomialpdf" / "gslinterpcsplineperiodic" / "gslcdfnegativebinomialP" / "gslcdfnegativebinomialQ" / "gslinterpakimaperiodic" / "gslrangaussianziggurat" / "gslranugaussiantailpdf" / "gslsfairyAiderivscaled" / "gslsfairyBiderivscaled" / "gslsfanglerestrictsymm" / "gslsflegendrearraysize" / "gslcdfexponentialPinv" / "gslcdfexponentialQinv" / "gslrangaussiantailpdf" / "gslranrayleightailpdf" / "gslsfanglerestrictpos" / "gslranexponentialpdf" / "gslranlogarithmicpdf" / "gslsfairyzeroAideriv" / "gslsfairyzeroBideriv" / "gslsfbesselInuscaled" / "gslsfbesselKnuscaled" / "gslsffermidirac3half" / "gslsffermidiracmhalf" / "gslcdflognormalPinv" / "gslcdflognormalQinv" / "gslcdfugaussianPinv" / "gslcdfugaussianQinv" / "gslinterppolynomial" / "gslranugaussiantail" / "gslsfbesselI0scaled" / "gslsfbesselI1scaled" / "gslsfbesselInscaled" / "gslsfbesselK0scaled" / "gslsfbesselK1scaled" / "gslsfbesselKnscaled" / "gslsfbesseli0scaled" / "gslsfbesseli1scaled" / "gslsfbesseli2scaled" / "gslsfbesselilscaled" / "gslsfbesselk0scaled" / "gslsfbesselk1scaled" / "gslsfbesselk2scaled" / "gslsfbesselklscaled" / "gslsfconicalPcylreg" / "gslsfconicalPsphreg" / "gslsfexpintE1scaled" / "gslsfexpintE2scaled" / "gslsfexpintEiscaled" / "gslsfexpintEnscaled" / "gslsffermidirachalf" / "gslsffermidiracinc0" / "gslsflegendresphPlm" / "gslcdfexponentialP" / "gslcdfexponentialQ" / "gslcdfgaussianPinv" / "gslcdfgaussianQinv" / "gslcdflogisticPinv" / "gslcdflogisticQinv" / "gslcdfrayleighPinv" / "gslcdfrayleighQinv" / "gslranbernoullipdf" / "gslrangaussiantail" / "gslrangeometricpdf" / "gslranlognormalpdf" / "gslranrayleightail" / "gslranugaussianpdf" / "gslsfbesselzeroJnu" / "gslsfconicalPmhalf" / "gslsffermidiracint" / "tetgreconstruction" / "complexEigenValue" / "gslcdfgumbel1Pinv" / "gslcdfgumbel1Qinv" / "gslcdfgumbel2Pinv" / "gslcdfgumbel2Qinv" / "gslcdflaplacePinv" / "gslcdflaplaceQinv" / "gslcdfweibullPinv" / "gslcdfweibullQinv" / "gslranbinomialpdf" / "gslranexponential" / "gslrangaussianpdf" / "gslranlogisticpdf" / "gslranrayleighpdf" / "gslsfairyAiscaled" / "gslsfairyBiscaled" / "gslsfbesselzeroJ0" / "gslsfbesselzeroJ1" / "gslsfconicalPhalf" / "gslsffermidiracm1" / "gslsfhydrogenicR1" / "gslsfhyperg1F1int" / "gslsflegendreH3d0" / "gslsflegendreH3d1" / "gslsflndoublefact" / "gslsfsynchrotron1" / "gslsfsynchrotron2" / "gslcdfcauchyPinv" / "gslcdfcauchyQinv" / "gslcdfgeometricP" / "gslcdfgeometricQ" / "gslcdflognormalP" / "gslcdflognormalQ" / "gslcdfparetoPinv" / "gslcdfparetoQinv" / "gslcdfugaussianP" / "gslcdfugaussianQ" / "gslinterpcspline" / "gslinterpsteffen" / "gslrangammaknuth" / "gslrangumbel1pdf" / "gslrangumbel2pdf" / "gslranlaplacepdf" / "gslranpoissonpdf" / "gslranweibullpdf" / "gslsfairyAideriv" / "gslsfairyBideriv" / "gslsfbessellnKnu" / "gslsfellintDcomp" / "gslsfellintEcomp" / "gslsfellintKcomp" / "gslsfellintPcomp" / "gslsffermidirac0" / "gslsffermidirac1" / "gslsffermidirac2" / "gslsflegendreH3d" / "gslsflegendrePlm" / "gslsflog1plusxmx" / "gslsftaylorcoeff" / "Stringification" / "gslcdfbinomialP" / "gslcdfbinomialQ" / "gslcdfchisqPinv" / "gslcdfchisqQinv" / "gslcdffdistPinv" / "gslcdffdistQinv" / "gslcdfgammaPinv" / "gslcdfgammaQinv" / "gslcdfgaussianP" / "gslcdfgaussianQ" / "gslcdflogisticP" / "gslcdflogisticQ" / "gslcdfrayleighP" / "gslcdfrayleighQ" / "gslcdftdistPinv" / "gslcdftdistQinv" / "gslinterplinear" / "gslrancauchypdf" / "gslranerlangpdf" / "gslranexppowpdf" / "gslranlandaupdf" / "gslranlognormal" / "gslranparetopdf" / "gslranpascalpdf" / "gslranugaussian" / "gslsfairyzeroAi" / "gslsfairyzeroBi" / "gslsfdoublefact" / "gslsfgegenpoly1" / "gslsfgegenpoly2" / "gslsfgegenpoly3" / "gslsfgegenpolyn" / "gslsfhypergUint" / "gslsflambertWm1" / "gslsflegendreP1" / "gslsflegendreP2" / "gslsflegendreP3" / "gslsflegendrePl" / "gslsflegendreQ0" / "gslsflegendreQ1" / "gslsflegendreQl" / "gslsftransport2" / "gslsftransport3" / "gslsftransport4" / "gslsftransport5" / "gslcdfbetaPinv" / "gslcdfbetaQinv" / "gslcdfflatPinv" / "gslcdfflatQinv" / "gslcdfgumbel1P" / "gslcdfgumbel1Q" / "gslcdfgumbel2P" / "gslcdfgumbel2Q" / "gslcdflaplaceP" / "gslcdflaplaceQ" / "gslcdfpoissonP" / "gslcdfpoissonQ" / "gslcdfweibullP" / "gslcdfweibullQ" / "gslinterpakima" / "gslranchisqpdf" / "gslranfdistpdf" / "gslrangammaint" / "gslrangammapdf" / "gslrangaussian" / "gslranlogistic" / "gslranrayleigh" / "gslrantdistpdf" / "gslsfbesselInu" / "gslsfbesselJnu" / "gslsfbesselKnu" / "gslsfbesselYnu" / "gslsfconicalP0" / "gslsfconicalP1" / "gslsfgammaincP" / "gslsfgammaincQ" / "gslsfgammastar" / "gslsfhyperg0F1" / "gslsfhyperg1F1" / "gslsfhyperg2F0" / "gslsflaguerre1" / "gslsflaguerre2" / "gslsflaguerre3" / "gslsflaguerren" / "gslsflambertW0" / "gslsflog1plusx" / "gslsfzetam1int" / "processorblock" / "tetgconvexhull" / "checkmovemesh" / "gslcdfcauchyP" / "gslcdfcauchyQ" / "gslcdfexppowP" / "gslcdfexppowQ" / "gslcdfparetoP" / "gslcdfparetoQ" / "gslcdfpascalP" / "gslcdfpascalQ" / "gslranbetapdf" / "gslranflatpdf" / "gslrangammamt" / "gslrangumbel1" / "gslrangumbel2" / "gslranlaplace" / "gslranweibull" / "gslsfbesselI0" / "gslsfbesselI1" / "gslsfbesselIn" / "gslsfbesselJ0" / "gslsfbesselJ1" / "gslsfbesselJn" / "gslsfbesselK0" / "gslsfbesselK1" / "gslsfbesselKn" / "gslsfbesselY0" / "gslsfbesselY1" / "gslsfbesselYn" / "gslsfbesselj0" / "gslsfbesselj1" / "gslsfbesselj2" / "gslsfbesseljl" / "gslsfbessely0" / "gslsfbessely1" / "gslsfbessely2" / "gslsfbesselyl" / "gslsfellintRC" / "gslsfexpintE1" / "gslsfexpintE2" / "gslsfexpintEi" / "gslsfexpintEn" / "gslsfgammainc" / "gslsfgammainv" / "gslsflnchoose" / "gslsfmultiply" / "mpiAllgatherv" / "gslcdfchisqP" / "gslcdfchisqQ" / "gslcdffdistP" / "gslcdffdistQ" / "gslcdfgammaP" / "gslcdfgammaQ" / "gslcdftdistP" / "gslcdftdistQ" / "gslrancauchy" / "gslranerlang" / "gslranexppow" / "gslranlandau" / "gslranpareto" / "gslsfatanint" / "gslsfbetainc" / "gslsfclausen" / "gslsfellintE" / "gslsfellintF" / "gslsfexpint3" / "gslsfexpmult" / "gslsfexprel2" / "gslsfexpreln" / "gslsfhypergU" / "gslsflngamma" / "gslsflogerfc" / "gslsfpochrel" / "gslsfpsi1int" / "gslsfpsi1piy" / "gslsfzetaint" / "mpiAllReduce" / "mpiAllgather" / "mpiAlltoallv" / "AffineGMRES" / "LinearGMRES" / "buildlayers" / "gslcdfbetaP" / "gslcdfbetaQ" / "gslcdfflatP" / "gslcdfflatQ" / "gslranchisq" / "gslranfdist" / "gslrangamma" / "gslrantdist" / "gslsfairyAi" / "gslsfairyBi" / "gslsfchoose" / "gslsfdawson" / "gslsfdebye1" / "gslsfdebye2" / "gslsfdebye3" / "gslsfdebye4" / "gslsfdebye5" / "gslsfdebye6" / "gslsfetaint" / "gslsfexprel" / "gslsfhazard" / "gslsflnbeta" / "gslsflncosh" / "gslsflnfact" / "gslsflnpoch" / "gslsflnsinh" / "gslsflogabs" / "gslsfpowint" / "gslsfpsiint" / "gslsfzetam1" / "intalledges" / "intallfaces" / "interpolate" / "mpiAlltoall" / "mpiScatterv" / "tetgtransfo" / "triangulate" / "EigenValue" / "gslranbeta" / "gslranflat" / "gslranlevy" / "gslsfdilog" / "gslsfexpm1" / "gslsfgamma" / "gslsfhypot" / "gslsfhzeta" / "invdiffpos" / "movemesh23" / "mpiBarrier" / "mpiGatherv" / "mpiScatter" / "mpiWaitAny" / "projection" / "srandomdev" / "adaptmesh" / "broadcast" / "buildmesh" / "dimKrylov" / "dumptable" / "emptymesh" / "gmshload3" / "gslsfbeta" / "gslsferfQ" / "gslsferfZ" / "gslsferfc" / "gslsffact" / "gslsfpoch" / "gslsfpsi1" / "gslsfpsin" / "gslsfsinc" / "gslsfzeta" / "invdiffnp" / "mpiGather" / "mpiReduce" / "processor" / "randint31" / "randint32" / "randreal1" / "randreal2" / "randreal3" / "randres53" / "readmesh3" / "splitComm" / "splitmesh" / "AffineCG" / "LinearCG" / "copysign" / "freeyams" / "gmshload" / "gslsfChi" / "gslsfShi" / "gslsfcos" / "gslsferf" / "gslsfeta" / "gslsfexp" / "gslsflog" / "gslsfpsi" / "gslsfsin" / "movemesh" / "mpiWtick" / "mpiWtime" / "randinit" / "readmesh" / "savemesh" / "convect" / "diffpos" / "getARGV" / "getline" / "gslsfCi" / "gslsfSi" / "invdiff" / "isoline" / "mpiRank" / "mpiSize" / "mpiWait" / "savesol" / "savevtk" / "signbit" / "srandom" / "assert" / "change" / "diffnp" / "lgamma" / "lround" / "mshmet" / "random" / "square" / "system" / "tgamma" / "Irecv" / "Isend" / "Write" / "acosh" / "asinh" / "atan2" / "atanh" / "clock" / "cmaes" / "ffind" / "floor" / "flush" / "int1d" / "int2d" / "int3d" / "isInf" / "isNaN" / "log10" / "lrint" / "medit" / "mmg3d" / "polar" / "rfind" / "round" / "seekg" / "tellg" / "trunc" / "BFGS" / "NLCG" / "Post" / "Read" / "Recv" / "Sent" / "Wait" / "acos" / "asin" / "atan" / "atof" / "atoi" / "ceil" / "conj" / "cosh" / "cube" / "dfft" / "dist" / "erfc" / "exec" / "exit" / "fdim" / "find" / "fmax" / "fmin" / "fmod" / "imag" / "jump" / "mean" / "plot" / "rint" / "sign" / "sinh" / "sort" / "sqrt" / "swap" / "tanh" / "tetg" / "abs" / "adj" / "arg" / "chi" / "cos" / "dxx" / "dxy" / "dxz" / "dyx" / "dyy" / "dyz" / "dzx" / "dzy" / "dzz" / "erf" / "exp" / "log" / "max" / "min" / "pow" / "set" / "sin" / "tan" / "dd" / "dx" / "dy" / "dz" / "j0" / "j1" / "jn" / "on" / "y0" / "y1" / "yn" / "d" )
+  freefem_builtin_word = ( freefem_builtin_core !( ascii_word ) ) as freefem_builtin_word
+  freefem_attribute_core = ( "keepbackvertices" / "nomeshgeneration" / "withsurfacemesh" / "normalization" / "datafilename" / "displacement" / "sizeofvolume" / "WindowIndex" / "aspectratio" / "fixedborder" / "nboffacetcl" / "nbofregions" / "orientation" / "splitpbedge" / "tolpivotsym" / "composante" / "reffacelow" / "reffacemid" / "regionlist" / "ridgeangle" / "facemerge" / "factorize" / "floatmesh" / "gradation" / "labeldown" / "maxsubdiv" / "nbofholes" / "rawvector" / "reffaceup" / "rescaling" / "smoothing" / "IsMetric" / "abserror" / "absolute" / "beginend" / "boundary" / "dataname" / "doptions" / "floatsol" / "holelist" / "labelmid" / "levelset" / "loptions" / "nbjacoby" / "nbsmooth" / "optimize" / "periodic" / "splitin2" / "strategy" / "thetamax" / "tolpivot" / "distmax" / "dparams" / "facetcl" / "fregion" / "inquire" / "labelup" / "lparams" / "meditff" / "nbarrow" / "nbregul" / "options" / "ptmerge" / "qforder" / "sparams" / "transfo" / "cutoff" / "flabel" / "inside" / "ivalue" / "memory" / "metric" / "nbiter" / "option" / "precon" / "refnum" / "reftet" / "reftri" / "region" / "renumv" / "solver" / "switch" / "varrow" / "vector" / "zbound" / "aniso" / "close" / "flags" / "label" / "maxit" / "nbiso" / "omega" / "order" / "power" / "ratio" / "sigma" / "split" / "value" / "which" / "width" / "U2Vc" / "coef" / "errg" / "file" / "fill" / "grey" / "hmax" / "hmin" / "init" / "mode" / "nbvx" / "prev" / "save" / "stop" / "swap" / "veps" / "viso" / "wait" / "bin" / "cmm" / "dim" / "eps" / "err" / "hsv" / "iso" / "mem" / "ncv" / "nev" / "qfV" / "qfe" / "qft" / "sym" / "tgv" / "tol" / "A1" / "B1" / "bb" / "bw" / "op" / "ps" / "A" / "B" / "t" )
+  freefem_attribute_word = ( freefem_attribute_core !( ascii_word ) ) as freefem_attribute_word
+  ident = ( id_raw ) as ident
+
+  ## C++ keyword pseudo extension inherited at :root.
+  pseudo_kw = ( ( "__offload" / "__blockingoffload" / "__outer" ) !( boundary_char ) ) as keyword_pseudo
+
+  ## Braces and FreeFEM states.
+  brace_open_token = ( "{" ) as punctuation_open
+  brace_close_token = ( "}" ) as punctuation_close
+
+  case_colon_close = ( ":" !( ":" ) ) as case_colon
+  case_error = ( ANY ) as case_error
+  case_push = case_keyword case_state
+  ff_statement_atom = string_open_with_state / char_lit / float_num / hex_num / oct_num / int_num / error_comment_close / operator / quote_operator / punctuation / case_push / builtin_word / keyword_word / keyword_type_word / reserved_word / freefem_builtin_word / freefem_attribute_word / ident
+  case_item = newline_bol / line_comment_bol / inline_ws_item / ff_statement_atom / case_error
+  case_state = case_colon_close / case_item case_state / !( ANY )
+
+  func_error = ( !( "}" ) ANY ) as func_error
+  ff_function_open = brace_open_token function_state
+  function_pre_item = newline_bol / line_comment_bol / inline_ws_item / ff_statement_atom / ff_function_open / func_error
+  function_state = *( function_pre_item ) [ brace_close_token ]
+  brace_open_block = brace_open_token function_state
+
+  ## Bol / expression-bol states.
+  bol_item = label / spacing / line_continuation / block_comment / ff_bol_preproc
+  bol_prefix = *( bol_item )
+  expr_bol_item = spacing / line_continuation / block_comment / ff_bol_preproc
+  expr_bol_prefix = *( expr_bol_item )
+  newline_expr = newline expr_bol_prefix
+  newline_bol = newline bol_prefix
+  line_comment_bol = line_comment bol_prefix
+  expr_ws_item = newline_expr / line_comment_bol / inline_ws_item
+
+  ## Function-header rule inherited from Rouge::Lexers::C. Its recurse
+  ## segments are tokenized with FreeFEM rules restricted to the regex alphabet.
+  head_star = ( "*" ) as head_star
+  head_float = ( 1*( digit ) ( "e" / "E" ) 1*( digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as head_float
+  head_nonfinal_token = pseudo_kw / head_float / hex_num / oct_num / int_num / case_keyword / builtin_word / keyword_word / keyword_type_word / reserved_word / freefem_builtin_word / freefem_attribute_word / ident
+  spacing_raw = ( 1*( %x20 / %x09 / %x0D ) )
+  newline_raw = ( 1*( nl ) )
+  head_final_raw = spacing_raw / newline_raw / "*" / ( %x0B / %x0C )
+  head_final_token = spacing / newline / head_star / error_fv
+  func_rest_raw = ( id_raw raw_func_sig )
+  raw_close_paren = ( ")" *( func_ws_unit_raw ) ( "{" / ";" ) )
+  raw_sig_after_open = ( raw_close_paren / ( !( ";" ) ANY raw_sig_after_open ) )
+  raw_func_sig = ( *( ws_all ) "(" raw_sig_after_open )
+  head_other = !( head_final_raw func_rest_raw ) ( head_final_token / head_nonfinal_token )
+  func_head = 1*( head_other ) head_final_token
+
+  func_ws_unit_raw = ( ws_all / ( "//" *( !( nl ) ANY ) nl ) / ( "/" "*" *( !( nl ) !( "*" "/" ) ANY ) "*" "/" ) )
+  func_ws_then_open_raw = ( *( func_ws_unit_raw ) ( "{" / ";" ) )
+
+  func_id = ( id_raw ) as func_name
+  sig_leading = *( spacing / newline / error_fv )
+  sig_lparen = ( "(" ) as sig_lparen
+  sig_close_peek_raw = ( ")" func_ws_then_open_raw )
+  sig_close_candidate = ( ")" ) as sig_rparen
+  sig_inner_guarded = !( sig_close_peek_raw ) sig_inner_token
+  sig_error = ( !( ";" ) ANY ) as sig_error
+  sig_statements_core = pseudo_kw / string_open_with_state / char_lit / float_num / hex_num / oct_num / int_num / error_comment_close / operator / quote_operator / sig_punctuation / case_push / builtin_word / keyword_word / keyword_type_word / reserved_word / freefem_builtin_word / freefem_attribute_word / ident
+  sig_inner_token = expr_ws_item / sig_statements_core / sig_error
+  sig_after_open = *( sig_inner_guarded ) sig_close_candidate
+  func_sig = sig_leading sig_lparen sig_after_open
+  func_ws_item = line_comment / block_comment / spacing / newline / error_fv
+  func_ws_region = *( func_ws_item )
+  func_open_semi_token = ( ";" ) as func_open_semi
+  func_open = brace_open_block / func_open_semi_token
+  func_header = func_head func_id func_sig func_ws_region func_open
+
+  ## Root and document.
+  root_error = ( ANY ) as root_error
+  root_item = pseudo_kw / newline_expr / line_comment_bol / inline_ws_item / func_header / brace_open_block / ff_statement_atom / root_error
+  root_body = *( root_item )
+  document = bol_prefix root_body
+
+  entry main: document
+  test main {
+    accept "1+1;\n"
+    accept "fespace Vh(Th, P2);\n"
+    accept "int f() { switch (x) { case 1: break; default: return 0; } }\n"
+    accept "include <foo.idp>\nload \"bar.idp\"\n"
+    accept "// comment\n/* block */\n"
+    accept ""
+  }
+}

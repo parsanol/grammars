@@ -1,0 +1,46 @@
+# CBM BASIC V2 grammar for Semalume.
+# Port of Pygments 2.20.0 CbmBasicV2Lexer (pygments/lexers/basic.py).
+
+grammar Cbmbas version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+
+  cb_comment = ( %i"rem" *( !( %x0A ) ANY ) %x0A ) as cb_comment
+  cb_ws = ( 1*( ws ) ) as cb_ws
+
+  cb_reserved_alt = ( %i"new" / %i"run" / %i"end" / %i"for" / %i"to" / %i"next" / %i"step" / ( %i"go" [ ( %i"to" / %i"sub" ) ] ) / %i"on" / %i"return" / %i"stop" / %i"cont" / %i"if" / %i"then" / ( %i"input" [ "#" ] ) / %i"read" / %i"wait" / %i"load" / %i"save" / %i"verify" / %i"poke" / %i"sys" / ( %i"print" [ "#" ] ) / %i"list" / %i"clr" / %i"cmd" / %i"open" / %i"close" / ( %i"get" [ "#" ] ) )
+  cb_reserved = ( cb_reserved_alt ) as cb_reserved
+
+  cb_decl_alt = ( %i"data" / %i"restore" / %i"dim" / %i"let" / %i"def" / %i"fn" )
+  cb_declaration = ( cb_decl_alt ) as cb_declaration
+
+  cb_builtin_alt = ( %i"tab" / %i"spc" / %i"sgn" / %i"int" / %i"abs" / %i"usr" / %i"fre" / %i"pos" / %i"sqr" / %i"rnd" / %i"log" / %i"exp" / %i"cos" / %i"sin" / %i"tan" / %i"atn" / %i"peek" / %i"len" / %i"val" / %i"asc" / ( %i"str" %x24 ) / ( %i"chr" %x24 ) / ( %i"left" %x24 ) / ( %i"right" %x24 ) / ( %i"mid" %x24 ) )
+  cb_builtin = ( cb_builtin_alt ) as cb_builtin
+
+  cb_operator = ( "-" / "+" / "*" / "/" / "^" / "<" / ">" / "=" ) as cb_operator
+  cb_opword_alt = ( %i"not" / %i"and" / %i"or" )
+  cb_operator_word = ( cb_opword_alt ) as cb_operator_word
+
+  cb_string_a = ( %x22 *( !( %x22 / %x0A ) ANY ) !( %x0A ) ANY ) as cb_string
+  cb_string_b = ( %x22 1*( !( %x22 / %x0A ) ANY ) ) as cb_string_b
+
+  sign = ( "+" / "-" )
+  cb_number_alt1 = ( 1*( digit ) ) as cb_number
+  cb_number_alt2 = ( [ sign ] *( digit ) "." *( digit ) [ ( %i"e" [ sign ] 1*( digit ) ) ] ) as cb_number2
+  cb_number_rule = cb_number_alt1 / cb_number_alt2
+
+  cb_punct = ( "(" / ")" / "," / ":" / ";" ) as cb_punct
+  cb_name = ( 1*( word ) [ ( "$" / "%" ) ] ) as cb_name
+  cb_error = ( ANY ) as cb_error
+
+  root_item = cb_comment / cb_ws / cb_reserved / cb_declaration / cb_builtin / cb_operator / cb_operator_word / cb_string_a / cb_string_b / cb_number_rule / cb_punct / cb_name / cb_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "10 PRINT \"HI\"\n20 GOTO 10\n"
+    accept "x=1.5 : REM comment\n"
+    accept ""
+  }
+}

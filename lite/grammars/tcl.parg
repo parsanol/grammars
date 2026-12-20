@@ -1,0 +1,154 @@
+# Tcl programming language grammar for Semalume.
+# Port of Rouge::Lexers::TCL (Rouge 5.1.0).
+# Rouge's RegexLexer state stack (command, params, brace/paren/bracket
+# delimiter states, string, comment, word, interp) is modeled as recursive
+# context regions with command/params modes. The dynamic @brace_count counter
+# is modeled locally within a string's balanced braces; cross-string counter
+# state is documented as a deviation.
+grammar Tcl version "1.0.0" edition 2 {
+  state str_brace_depth: counter
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  end_word = ( ")" / "]" / "}" / ";" / %x0A / %x0D / %x09 / %x0B )
+  split_char = ( "(" / "[" / "{" / %x22 / %x5C )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  chunk_char = ( !( end_word ) ANY )
+
+  # ---- primitive tokens ----
+  tcl_kw_star = ( "{*}" ) as tcl_keyword_star
+  tcl_var_name = ( "$" 1*( %x61-7A / %x30-39 / "." / ":" / "-" ) ) as tcl_variable
+  tcl_var_braced = ( "$" "{" *( !"}" ANY ) "}" ) as tcl_variable_braced
+  tcl_dollar = ( "$" ) as tcl_dollar_text
+  tcl_escape_octal = ( %x5C %x30-37 %x30-37 %x30-37 ) as tcl_escape_octal
+  tcl_escape_hex = ( %x5C ( "x" / "X" ) hex_digit hex_digit ) as tcl_escape_hex
+  tcl_escape_uni = ( %x5C ( "u" / "U" ) hex_digit hex_digit hex_digit hex_digit ) as tcl_escape_uni
+  tcl_escape_any = ( %x5C ANY ) as tcl_escape_any
+  tcl_lazy_text = ( ( 1*( !( end_word / split_char ) ANY ) ) as tcl_text_lazy ) &( split_char )
+  tcl_text_chunk = ( 1*( !( end_word ) ANY ) ) as tcl_text_chunk
+  tcl_spacing_p = ( !( %x0A / ";" ) 1*( ws_char ) ) as tcl_text_spacing_param
+  tcl_semicolon_tok = ( ";" ) as tcl_punctuation_semicolon
+  tcl_newline_tok = ( %x0A ) as tcl_text_newline
+  tcl_text_rparen = ( ")" ) as tcl_text_rparen
+  tcl_text_rbracket = ( "]" ) as tcl_text_rbracket
+  tcl_error_brace = ( "}" ) as tcl_error_brace
+  tcl_error_rparen = ( ")" ) as tcl_error_rparen
+  tcl_error_rbracket = ( "]" ) as tcl_error_rbracket
+
+  # ---- delimiter tokens ----
+  tcl_bracket_open = ( "[" ) as tcl_bracket_open
+  tcl_bracket_close = ( "]" ) as tcl_bracket_close
+  tcl_paren_open = ( "(" ) as tcl_paren_open
+  tcl_paren_close = ( ")" ) as tcl_paren_close
+  tcl_brace_open = ( "{" ) as tcl_brace_open
+  tcl_brace_close = ( "}" ) as tcl_brace_close
+
+  # ---- string tokens ----
+  tcl_string_open = ( %x22 ) as tcl_string_open
+  tcl_string_close = ( %x22 ) as tcl_string_close
+  tcl_string_text = ( 1*( !( %x5C / "[" / "$" / %x22 / "{" / "}" ) ANY ) ) as tcl_string_text
+  tcl_string_lbrace_tok = ( ( "{" ) as tcl_string_lbrace ) ( inc str_brace_depth )
+  tcl_string_rbrace_tok = ( ( "}" ) as tcl_string_rbrace ) ( dec str_brace_depth )
+
+  # ---- interp primitive order ----
+  tcl_interp_common = ( tcl_var_name / tcl_var_braced / tcl_dollar / tcl_escape_octal / tcl_escape_hex / tcl_escape_uni / tcl_escape_any )
+
+  # ---- word callback tables ----
+  tcl_keyword_core = ( "namespace" / "continue" / "variable" / "foreach" / "uplevel" / "elseif" / "global" / "rename" / "return" / "switch" / "update" / "after" / "apply" / "array" / "break" / "catch" / "error" / "trace" / "unset" / "upvar" / "vwait" / "while" / "else" / "eval" / "expr" / "proc" / "then" / "for" / "set" / "if" )
+  tcl_keyword = ( tcl_keyword_core !( chunk_char ) ) as tcl_keyword
+  tcl_builtin_core = ( "platform::shell" / "pkg::create" / "pkg_mkIndex" / "fconfigure" / "fileevent" / "re_syntax" / "encoding" / "fblocked" / "lreplace" / "lreverse" / "mathfunc" / "platform" / "registry" / "bgerror" / "history" / "lappend" / "lassign" / "linsert" / "llength" / "lrepeat" / "lsearch" / "package" / "refchan" / "unknown" / "append" / "binary" / "concat" / "format" / "interp" / "lindex" / "loadTk" / "lrange" / "mathop" / "memory" / "msgcat" / "regexp" / "regsub" / "socket" / "source" / "string" / "unload" / "clock" / "close" / "fcopy" / "flush" / "lsort" / "split" / "subst" / "chan" / "dict" / "exec" / "exit" / "file" / "gets" / "glob" / "http" / "incr" / "info" / "join" / "list" / "load" / "lset" / "open" / "puts" / "read" / "scan" / "seek" / "tell" / "time" / "dde" / "eof" / "pid" / "pwd" / "cd" / "tm" )
+  tcl_builtin = ( tcl_builtin_core !( chunk_char ) ) as tcl_builtin
+  tcl_params_keyword = ( "else" / "elseif" / "then" ) as tcl_keyword_params
+
+  # ---- comment state ----
+  tcl_comment_hash = ( "#" ) as tcl_comment_hash
+  comment_end_double_core = ( *( !( %x0A ) ANY ) %x0A %x0A )
+  comment_end_nonbs_core = ( 1*( !( %x0A ) ANY ) !< %x5C %x0A )
+  comment_end_check = ( comment_end_double_core / comment_end_nonbs_core )
+  tcl_comment_end = ( comment_end_check ) as tcl_comment_line_end
+  comment_cont_backslash_core = ( 1*( !( %x0A ) ANY ) &< %x5C %x0A )
+  tcl_comment_cont = ( comment_cont_backslash_core ) as tcl_comment_line_cont
+  tcl_comment_error = ( ANY ) as tcl_comment_error
+  tcl_comment_step = ( !( comment_end_check ) ( tcl_comment_cont / tcl_comment_error ) )
+  tcl_comment_region = *( tcl_comment_step ) [ tcl_comment_end ]
+  tcl_comment = tcl_comment_hash tcl_comment_region
+
+  # ---- Rouge @brace_count emulation (string state, per-lexer counter) ----
+  # Rouge increments @brace_count on "{" inside a string and decrements on "}"
+  # (shared across strings for the lexer instance). The unbounded PARG counter
+  # slot `str_brace_depth` (absent reads as 0) models it exactly.
+  # ---- strings ----
+  string_n = tcl_string_open tcl_string_n_body
+  tcl_string_n_item = ( tcl_interp_n / tcl_string_text / tcl_string_lbrace_tok / tcl_string_rbrace_tok )
+  tcl_string_n_body = *( tcl_string_n_item ) [ tcl_string_close ]
+  string_b = tcl_string_open tcl_string_b_body
+  tcl_string_b_block = tcl_string_lbrace_tok tcl_string_b_nested tcl_string_rbrace_tok
+  tcl_string_b_nested_item = ( tcl_interp_b / tcl_string_text / tcl_string_b_block / tcl_string_lbrace_tok )
+  tcl_string_b_nested = *( tcl_string_b_nested_item )
+  tcl_string_b_rbrace = ( !( count str_brace_depth = 0 ) tcl_string_rbrace_tok )
+  tcl_string_b_item = ( tcl_interp_b / tcl_string_text / tcl_string_lbrace_tok / tcl_string_b_rbrace )
+  tcl_string_b_body = *( tcl_string_b_item ) [ tcl_string_close ]
+
+  # ---- brackets ----
+  bracket_n = tcl_bracket_open tcl_bracket_n_c
+  tcl_bracket_n_c_item = ( tcl_comment / tcl_kw_star / tcl_error_brace / tcl_interp_n / brace_construct / paren_n / string_n / tcl_lazy_text / tcl_semicolon_tok / tcl_newline_tok / tcl_keyword / tcl_builtin / tcl_text_chunk )
+  tcl_bracket_n_c_to_p = &( %x29 / %x0D / %x09 / %x0B ) tcl_bracket_n_p
+  tcl_bracket_n_c = *( tcl_bracket_n_c_item ) [ tcl_bracket_close / tcl_bracket_n_c_to_p ]
+  tcl_bracket_n_p_item = ( tcl_error_rparen / tcl_error_brace / tcl_params_keyword / tcl_kw_star / tcl_interp_n / brace_construct / paren_n / string_n / tcl_lazy_text / tcl_spacing_p / tcl_text_chunk )
+  tcl_bracket_n_p_to_c = ( tcl_semicolon_tok tcl_bracket_n_c ) / ( tcl_newline_tok tcl_bracket_n_c )
+  tcl_bracket_n_p = *( tcl_bracket_n_p_item ) [ tcl_bracket_close / tcl_bracket_n_p_to_c ]
+
+  bracket_b = tcl_bracket_open tcl_bracket_b_c
+  tcl_bracket_b_c_item = ( tcl_comment / tcl_kw_star / tcl_interp_b / brace_construct / paren_b / string_b / tcl_lazy_text / tcl_semicolon_tok / tcl_newline_tok / tcl_keyword / tcl_builtin / tcl_text_chunk )
+  tcl_bracket_b_c_to_p = &( %x29 / %x0D / %x09 / %x0B ) tcl_bracket_b_p
+  tcl_bracket_b_c = *( tcl_bracket_b_c_item ) [ tcl_bracket_close / tcl_bracket_b_c_to_p ]
+  tcl_bracket_b_p_item = ( tcl_error_rparen / tcl_error_brace / tcl_params_keyword / tcl_kw_star / tcl_interp_b / brace_construct / paren_b / string_b / tcl_lazy_text / tcl_spacing_p / tcl_text_chunk )
+  tcl_bracket_b_p_to_c = ( tcl_semicolon_tok tcl_bracket_b_c ) / ( tcl_newline_tok tcl_bracket_b_c )
+  tcl_bracket_b_p = *( tcl_bracket_b_p_item ) [ tcl_bracket_close / tcl_bracket_b_p_to_c ]
+
+  # ---- parens ----
+  paren_n = tcl_paren_open tcl_paren_n_c
+  tcl_paren_n_c_item = ( tcl_comment / tcl_kw_star / tcl_error_brace / tcl_interp_n / brace_construct / paren_n / string_n / tcl_lazy_text / tcl_semicolon_tok / tcl_newline_tok / tcl_keyword / tcl_builtin / tcl_text_chunk )
+  tcl_paren_n_c_to_p = &( %x5D / %x0D / %x09 / %x0B ) tcl_paren_n_p
+  tcl_paren_n_c = *( tcl_paren_n_c_item ) [ tcl_paren_close / tcl_paren_n_c_to_p ]
+  tcl_paren_n_p_item = ( tcl_error_rbracket / tcl_error_brace / tcl_params_keyword / tcl_kw_star / tcl_interp_n / brace_construct / paren_n / string_n / tcl_lazy_text / tcl_spacing_p / tcl_text_chunk )
+  tcl_paren_n_p_to_c = ( tcl_semicolon_tok tcl_paren_n_c ) / ( tcl_newline_tok tcl_paren_n_c )
+  tcl_paren_n_p = *( tcl_paren_n_p_item ) [ tcl_paren_close / tcl_paren_n_p_to_c ]
+
+  paren_b = tcl_paren_open tcl_paren_b_c
+  tcl_paren_b_c_item = ( tcl_comment / tcl_kw_star / tcl_interp_b / brace_construct / paren_b / string_b / tcl_lazy_text / tcl_semicolon_tok / tcl_newline_tok / tcl_keyword / tcl_builtin / tcl_text_chunk )
+  tcl_paren_b_c_to_p = &( %x5D / %x0D / %x09 / %x0B ) tcl_paren_b_p
+  tcl_paren_b_c = *( tcl_paren_b_c_item ) [ tcl_paren_close / tcl_paren_b_c_to_p ]
+  tcl_paren_b_p_item = ( tcl_error_rbracket / tcl_error_brace / tcl_params_keyword / tcl_kw_star / tcl_interp_b / brace_construct / paren_b / string_b / tcl_lazy_text / tcl_spacing_p / tcl_text_chunk )
+  tcl_paren_b_p_to_c = ( tcl_semicolon_tok tcl_paren_b_c ) / ( tcl_newline_tok tcl_paren_b_c )
+  tcl_paren_b_p = *( tcl_paren_b_p_item ) [ tcl_paren_close / tcl_paren_b_p_to_c ]
+
+  # ---- braces (always inside a brace context) ----
+  brace_construct = tcl_brace_open tcl_brace_c
+  tcl_brace_c_item = ( tcl_comment / tcl_kw_star / tcl_interp_b / brace_construct / paren_b / string_b / tcl_lazy_text / tcl_semicolon_tok / tcl_newline_tok / tcl_keyword / tcl_builtin / tcl_text_chunk )
+  tcl_brace_c_to_p = &( %x29 / %x5D / %x0D / %x09 / %x0B ) tcl_brace_p
+  tcl_brace_c = *( tcl_brace_c_item ) [ tcl_brace_close / tcl_brace_c_to_p ]
+  tcl_brace_p_item = ( tcl_text_rparen / tcl_text_rbracket / tcl_params_keyword / tcl_kw_star / tcl_interp_b / brace_construct / paren_b / string_b / tcl_lazy_text / tcl_spacing_p / tcl_text_chunk )
+  tcl_brace_p_to_c = ( tcl_semicolon_tok tcl_brace_c ) / ( tcl_newline_tok tcl_brace_c )
+  tcl_brace_p = *( tcl_brace_p_item ) [ tcl_brace_close / tcl_brace_p_to_c ]
+
+  # ---- interp lists (reference bracket construct variants) ----
+  tcl_interp_b = ( bracket_b / tcl_interp_common )
+  tcl_interp_n = ( bracket_n / tcl_interp_common )
+
+  # ---- root command/params regions ----
+  tcl_root_c_item = ( tcl_comment / tcl_kw_star / tcl_error_brace / tcl_interp_n / brace_construct / paren_n / string_n / tcl_lazy_text / tcl_semicolon_tok / tcl_newline_tok / tcl_keyword / tcl_builtin / tcl_text_chunk )
+  tcl_root_c_to_p = &( %x29 / %x5D / %x0D / %x09 / %x0B ) tcl_root_p
+  tcl_root_c = *( tcl_root_c_item ) [ tcl_root_c_to_p ]
+  tcl_root_p_item = ( tcl_params_keyword / tcl_kw_star / tcl_error_brace / tcl_interp_n / brace_construct / paren_n / string_n / tcl_lazy_text / tcl_spacing_p / tcl_text_chunk / tcl_error_rparen / tcl_error_rbracket )
+  tcl_root_p_to_c = ( tcl_semicolon_tok tcl_root_c ) / ( tcl_newline_tok tcl_root_c )
+  tcl_root_p = *( tcl_root_p_item ) [ tcl_root_p_to_c ]
+
+  document = tcl_root_c
+
+  entry main: document
+  test main {
+    accept "set x \"hello $name [expr {1+2}]\"\nproc foo {a b} {\n  puts $a\n}\n"
+    accept "if {$x > 0} { puts \"yes\" } else { puts \"no\" }\n"
+    accept "# comment\nset y [expr {1 + 2}]\n"
+    accept ""
+  }
+}

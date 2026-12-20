@@ -1,0 +1,36 @@
+# RQL grammar for Semalume.
+# Port of Pygments 2.20.0 RqlLexer (pygments/lexers/sql.py).
+
+grammar Rql version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  rq_ws = ( 1*( ws ) ) as rq_ws
+
+  rq_kw_alt = ( ( %i"delete" !( word ) ) / ( %i"set" !( word ) ) / ( %i"insert" !( word ) ) / ( %i"union" !( word ) ) / ( %i"distinct" !( word ) ) / ( %i"with" !( word ) ) / ( %i"where" !( word ) ) / ( %i"being" !( word ) ) / ( %i"or" !( word ) ) / ( %i"and" !( word ) ) / ( %i"not" !( word ) ) / ( %i"groupby" !( word ) ) / ( %i"having" !( word ) ) / ( %i"orderby" !( word ) ) / ( %i"asc" !( word ) ) / ( %i"desc" !( word ) ) / ( %i"limit" !( word ) ) / ( %i"offset" !( word ) ) / ( %i"today" !( word ) ) / ( %i"now" !( word ) ) / ( %i"true" !( word ) ) / ( %i"false" !( word ) ) / ( %i"null" !( word ) ) / ( %i"exists" !( word ) ) )
+  rq_keyword = ( rq_kw_alt ) as rq_keyword
+
+  rq_operator = ( "+" / "*" / "/" / "<" / ">" / "=" / "%" / "-" ) as rq_operator
+
+  rq_builtin_alt = ( ( %i"instance_of" !( word ) ) / ( %i"cwetype" !( word ) ) / ( %i"cwrelation" !( word ) ) / ( %i"any" !( word ) ) / ( %i"is" !( word ) ) )
+  rq_builtin = ( rq_builtin_alt ) as rq_builtin
+
+  rq_number = ( 1*( %x30-39 ) ) as rq_number
+  rq_name = ( ( %x41-5A / %x61-7A / "_" ) *( word ) [ "?" ] ) as rq_name
+
+  rq_sq = ( %x27 *( ( %x27 %x27 ) / !( %x27 ) ANY ) %x27 ) as rq_sq
+  rq_dq = ( %x22 *( ( %x22 %x22 ) / !( %x22 ) ANY ) %x22 ) as rq_dq
+
+  rq_punct = ( ";" / ":" / "(" / ")" / "[" / "]" / "," / "." ) as rq_punct
+  rq_error = ( ANY ) as rq_error
+
+  root_item = rq_ws / rq_keyword / rq_operator / rq_builtin / rq_number / rq_name / rq_sq / rq_dq / rq_punct / rq_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "Any X WHERE X is CWEType AND X name 'foo'\n"
+    accept "DELETE X WHERE X name 'a''b'\n"
+    accept ""
+  }
+}

@@ -1,0 +1,58 @@
+# Pointless grammar for Semalume.
+# Port of Pygments 2.20.0 PointlessLexer (pygments/lexers/pointless.py).
+
+grammar Pointless version "1.0.0" edition 2 {
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  alpha_lower = ( %x61-7A )
+  alpha_upper = ( %x41-5A )
+  alnum_upper = ( %x30-39 / %x41-5A / %x61-7A )
+
+  pt_ws = ( 1*( %x20 / %x0A / %x0D ) ) as pt_ws
+  pt_comment = ( "--" *( !( %x0A ) ANY ) ) as pt_comment
+
+  # multiString state
+  pt_ms_open = ( %x22 %x22 %x22 ) as pt_ms_open
+  pt_ms_close = ( %x22 %x22 %x22 ) as pt_ms_close
+  pt_ms_escape = ( %x5C !( %x0A ) ANY ) as pt_ms_escape
+  pt_ms_quote = ( %x22 ) as pt_ms_quote
+  pt_ms_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as pt_ms_text
+  pt_ms_error = ( ANY ) as pt_ms_error
+  pt_ms_item = pt_ms_escape / pt_ms_quote / pt_ms_text / pt_ms_error
+  pt_multistring = pt_ms_open *( !( pt_ms_close ) pt_ms_item ) [ pt_ms_close ]
+
+  # string state
+  pt_str_open = ( %x22 ) as pt_str_open
+  pt_str_close = ( %x22 ) as pt_str_close
+  pt_str_escape = ( %x5C !( %x0A ) ANY ) as pt_str_escape
+  pt_str_nl = ( %x0A ) as pt_str_error_nl
+  pt_str_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as pt_str_text
+  pt_str_error = ( ANY ) as pt_str_error
+  pt_str_item = pt_str_escape / pt_str_nl / pt_str_text / pt_str_error
+  pt_string = pt_str_open *( !( pt_str_close ) pt_str_item ) [ pt_str_close ]
+
+  pt_punct = ( "[" / "]" / "(" / ")" / "{" / "}" / ":" / ";" / "," / "." ) as pt_punct
+
+  pt_operator = ( "!=" / "%=" / "**=" / "**" / "*=" / "++" / "+=" / "-=" / "/=" / "<=" / "==" / "=>" / ">=" / "|>" / "$" / "%" / "*" / "+" / "-" / "/" / "<" / "=" / ">" ) as pt_operator
+
+  pt_keyword = ( ( "requires" ) as pt_keyword ) !( word ) / ( ( "catch" ) as pt_keyword ) !( word ) / ( ( "throw" ) as pt_keyword ) !( word ) / ( ( "where" ) as pt_keyword ) !( word ) / ( ( "yield" ) as pt_keyword ) !( word ) / ( ( "upval" ) as pt_keyword ) !( word ) / ( ( "cond" ) as pt_keyword ) !( word ) / ( ( "case" ) as pt_keyword ) !( word ) / ( ( "then" ) as pt_keyword ) !( word ) / ( ( "when" ) as pt_keyword ) !( word ) / ( ( "with" ) as pt_keyword ) !( word ) / ( ( "else" ) as pt_keyword ) !( word ) / ( ( "and" ) as pt_keyword ) !( word ) / ( ( "for" ) as pt_keyword ) !( word ) / ( ( "not" ) as pt_keyword ) !( word ) / ( ( "try" ) as pt_keyword ) !( word ) / ( ( "as" ) as pt_keyword ) !( word ) / ( ( "if" ) as pt_keyword ) !( word ) / ( ( "in" ) as pt_keyword ) !( word ) / ( ( "or" ) as pt_keyword ) !( word )
+
+  pt_number = ( ( 1*( digit ) ) / ( *( digit ) "." 1*( digit ) ) ) as pt_number
+
+  pt_builtin = ( ( ( "true" ) as pt_builtin ) !( word ) / ( ( "false" ) as pt_builtin ) !( word ) )
+  pt_symbol = ( ( alpha_upper *( alnum_upper ) ) as pt_symbol ) !( word )
+  pt_output = ( ( "output" ) as pt_output ) !( word )
+  pt_namespace = ( ( ( "export" ) as pt_namespace ) !( word ) / ( ( "import" ) as pt_namespace ) !( word ) )
+  pt_name = ( ( alpha_lower *( alnum_upper ) ) as pt_name ) !( word )
+  pt_error = ( ANY ) as pt_error
+
+  root_item = pt_ws / pt_comment / pt_multistring / pt_string / pt_punct / pt_operator / pt_keyword / pt_number / pt_builtin / pt_symbol / pt_output / pt_namespace / pt_name / pt_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "f = x -> x + 1\n"
+    accept "out = \"hello\"\n"
+    accept ""
+  }
+}

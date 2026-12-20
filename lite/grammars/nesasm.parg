@@ -1,0 +1,56 @@
+# Nesasm3 (6502 assembly) grammar for Semalume.
+# Port of Rouge::Lexers::NesAsm (Rouge 5.1.0).
+grammar NesAsm version "1.0.0" edition 2 {
+  ws_char = ( %x09-0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment_line = ( ";" *( !%x0A ANY ) ) as comment_line
+  punctuation = ( "(" / ")" / "," / "." / "[" / "]" ) as punctuation
+
+  bin_number = ( [ "#" ] "%" 1*( "0" / "1" ) ) as bin_number
+  hex_number = ( [ "#" ] "$" 1*( hex_digit ) ) as hex_number
+  decimal_number = ( [ "#" ] 1*( digit ) ) as decimal_number
+
+  operator = ( "~" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) as operator
+
+  # Instruction keywords (Rouge Keywords list, case-insensitive, exact word).
+  keyword_word = ( ( ( %i"a" ( %i"DC" / %i"ND" / %i"SL" ) ) / ( %i"b" ( %i"CC" / %i"CS" / %i"EQ" / %i"IT" / %i"MI" / %i"NE" / %i"PL" / %i"RK" / %i"VC" / %i"VS" ) ) / ( %i"c" ( %i"LC" / %i"LD" / %i"LI" / %i"LV" / %i"MP" / %i"PX" / %i"PY" ) ) / ( %i"d" ( %i"EC" / %i"EX" / %i"EY" ) ) / %i"EOR" / ( %i"i" ( %i"NC" / %i"NX" / %i"NY" ) ) / ( %i"j" ( %i"MP" / %i"SR" ) ) / ( %i"l" ( %i"DA" / %i"DX" / %i"DY" / %i"SR" ) ) / %i"NOP" / %i"ORA" / ( %i"p" ( %i"HA" / %i"HP" / %i"LA" / %i"LP" ) ) / ( %i"r" ( %i"OL" / %i"OR" / %i"TI" / %i"TS" ) ) / ( %i"s" ( %i"BC" / %i"EC" / %i"ED" / %i"EI" / %i"TA" / %i"TX" / %i"TY" ) ) / ( %i"t" ( %i"AX" / %i"AY" / %i"SX" / %i"XA" / %i"XS" / %i"YA" ) ) ) !( word_char / ":" ) ) as keyword_word
+
+  # Data declaration keywords.
+  keyword_type_word = ( ( %i"BYTE" / %i"WORD" / ( %i"d" ( %i"B" / %i"W" ) ) ) !( word_char / ":" ) ) as keyword_type_word
+
+  # Assembler directives and reserved words.
+  keyword_reserved_word = ( ( ( %i"e" ( %i"NDPROCGROUP" / %i"NDIF" / %i"LSE" / %i"NDM" / %i"NDP" ) ) / ( %i"p" ( %i"ROCGROUP" / %i"ROC" ) ) / ( %i"i" ( %i"NCLUDE" / %i"NESCHR" / %i"NESMAP" / %i"NESMIR" / %i"NESPRG" / %i"FNDEF" / %i"NCBIN" / %i"NCCHR" / %i"FDEF" / %i"F" ) ) / ( %i"d" ( %i"EFCHR" / %i"ATA" / %i"S" ) ) / %i"MACRO" / ( %i"r" ( %i"SSET" / %i"S" ) ) / ( %i"b" ( %i"ANK" / %i"SS" ) ) / %i"CODE" / ( %i"f" ( %i"AIL" / %i"UNC" ) ) / %i"ORG" / %i"ZP" ) !( word_char / ":" ) ) as keyword_reserved_word
+
+  # Any other #?\w+:? match is a function/label-like name.
+  name_function = ( [ "#" ] 1*( word_char ) [ ":" ] ) as name_function
+
+  # Rouge's #?(?:LOW|HIGH)\(.*\) rule is shadowed by its earlier
+  # #?\w+:? rule (LOW/HIGH always match as words first); it is therefore
+  # unreachable and not repeated here.
+
+  hash_lparen = ( "#" "(" ) as hash_lparen
+
+  string_open = ( %x22 ) as string_open
+  string_close = ( %x22 ) as string_close
+  string_escape = ( %x5C [ %x22 ] ) as string_escape
+  string_text = ( 1*( !( %x22 / %x5C ) ANY ) ) as string_text
+  string_expr = string_open *( string_escape / string_text ) [ string_close ]
+
+  char_literal = ( "'" word_char "'" ) as char_literal
+  builtin_param = ( %x5C [ "?" ] ( digit / "@" / "#" ) ) as builtin_param
+
+  error_char = ( ANY ) as error_char
+
+  root_item = spacing / comment_line / punctuation / bin_number / hex_number / decimal_number / operator / keyword_word / keyword_type_word / keyword_reserved_word / name_function / hash_lparen / string_expr / char_literal / builtin_param / error_char
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "  LDA #$01 ; load\n  STA $1234,x\n  DB \"hello\", 'A'\n"
+    accept ""
+  }
+}

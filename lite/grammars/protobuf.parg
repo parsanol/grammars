@@ -1,0 +1,48 @@
+# Protocol Buffers (proto3) grammar for Semalume.
+grammar Protobuf version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  punctuation = ( "," / ";" / "{" / "}" / "[" / "]" / "(" / ")" ) as punctuation
+  comment_line = ( "//" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+
+  spacing_token = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing_token
+  package_name = ( ( %x41-5A / %x61-7A / "_" ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as package_name
+  message_name = ( ( %x41-5A / %x61-7A / "_" ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as message_name
+  type_name = ( ( %x41-5A / %x61-7A / "_" ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as type_name
+
+  package_kw = ( "package" ) as package_kw
+  package_expr = package_kw spacing_token package_name
+  message_kw = ( "message" / "extend" ) as message_kw
+  message_expr = message_kw spacing_token message_name
+  type_kw = ( "service" / "group" / "enum" ) as type_kw
+  type_expr = type_kw spacing_token type_name
+
+  keyword = ( ( "extensions" / "optional" / "repeated" / "required" / "default" / "returns" / "import" / "option" / "packed" / "ctype" / "oneof" / "max" / "rpc" / "to" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword
+  datatype = ( ( "sfixed32" / "sfixed64" / "fixed32" / "fixed64" / "double" / "sint32" / "sint64" / "string" / "uint32" / "uint64" / "bytes" / "float" / "int32" / "int64" / "bool" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as datatype
+  boolean_const = ( ( "true" / "false" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as boolean_const
+
+  string_double = ( %x22 *( !( %x22 / %x0A / %x0D ) ANY ) %x22 ) as string_double
+  string_single = ( %x27 *( !( %x27 / %x0A / %x0D ) ANY ) %x27 ) as string_single
+
+  float_exp = ( ( ( 1*( %x30-39 ) "." *( %x30-39 ) ) / ( "." 1*( %x30-39 ) ) / 1*( %x30-39 ) ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) [ ( %i"l" / %i"u" / %i"ll" / %i"uu" / %i"lu" / %i"ul" ) ] ) as float_exp
+  float_plain = ( ( ( 1*( %x30-39 ) "." *( %x30-39 ) ) / ( "." 1*( %x30-39 ) ) ) [ ( "f" / "F" ) ] ) as float_plain
+  inf_nan = ( [ ( "-" / "+" ) ] ( "inf" / "nan" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as inf_nan
+  hex_num = ( "0x" 1*( %x30-39 / %x41-46 / %x61-66 ) [ ( %i"l" / %i"u" / %i"ll" / %i"uu" / %i"lu" / %i"ul" ) ] ) as hex_num
+  oct_num = ( "0" 1*( %x30-37 ) [ ( %i"l" / %i"u" / %i"ll" / %i"uu" / %i"lu" / %i"ul" ) ] ) as oct_num
+  integer_num = ( 1*( %x30-39 ) [ ( %i"l" / %i"u" / %i"ll" / %i"uu" / %i"lu" / %i"ul" ) ] ) as integer_num
+
+  field_name = ( ( %x41-5A / %x61-7A / "_" ) *( %x2E / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as field_name
+  field_ws = ( 1*( %x20 / %x09 ) ) as field_ws
+  field_assign = field_name [ field_ws ] ( "=" ) as eq
+  operator = ( "+" / "-" / "=" ) as operator
+  ident = ( ( %x41-5A / %x61-7A / "_" ) *( %x2E / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as ident
+
+  token = spacing / punctuation / comment_line / comment_block / package_expr / message_expr / type_expr / keyword / datatype / boolean_const / string_double / string_single / float_exp / float_plain / inf_nan / hex_num / oct_num / integer_num / field_assign / operator / ident
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "syntax = \"proto3\";\npackage demo;\nmessage Person {\n  string name = 1;\n  int32 id = 2;\n}\n"
+    accept ""
+  }
+}

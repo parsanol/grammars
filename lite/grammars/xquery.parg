@@ -1,0 +1,236 @@
+# XQuery grammar for Semalume.
+# Port of Rouge::Lexers::XQuery (Rouge 5.1.0), including the inherited
+# Rouge::Lexers::XPath states (root, tags, kindtest, itemtype, etc.).
+# States are modeled as recursive regions; the XPath/XQuery state stack's
+# push/pop/goto transitions are inlined at each rule.
+grammar XQuery version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  ruby_word = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  nc_start = ( %x41-5A / %x5F / %x61-7A )
+  nc_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A / "-" / "." )
+  nc_name_pat = ( nc_start * ( nc_cont ) )
+  q_name_pat = ( nc_name_pat [ ( ":" nc_name_pat ) ] )
+  uri_q_name_pat = ( "Q{" * ( ! ( "{" / "}" ) ANY ) "}" nc_name_pat )
+  eq_name_pat = ( uri_q_name_pat / q_name_pat )
+  attr_char = ( ascii_word / "." / ":" / "-" )
+  open_paren_pat = ( "(" ! ( ":" ) )
+
+  # ---- shared token rules ----
+  whitespace_token = ( 1 * ( ws_char ) ) as whitespace_token
+  name_tag_token = ( "<" q_name_pat ) as name_tag_token
+  name_tag_eq_token = ( eq_name_pat ) as name_tag_token
+  name_attr_token = ( eq_name_pat ) as name_attr_token
+  name_var_token = ( eq_name_pat ) as name_var_token
+  name_ns_token = ( nc_name_pat ) as name_ns_token
+  name_entity_token = ( "&" * ( ! ( ws_char / ";" ) ANY ) ";" ) as name_entity_token
+  name_func_token = ( eq_name_pat ) as name_func_token
+  name_type_eq_token = ( eq_name_pat ) as name_type_token
+  name_generic_token = ( nc_name_pat ) as name_token
+  keyword_token = ( ( ( "NaN" ) / ( "ascending" / "attribute" / "allowing" / "at" ) / ( "boundary-space" / "base-uri" / "by" ) / ( "copy-namespaces" / "construction" / "collation" / "comment" / "context" / "catch" / "count" / "case" ) / ( "decimal-separator" / "decimal-format" / "descending" / "document" / "declare" / "default" / "digit" ) / ( "exponent-separator" / "encoding" / "external" / "element" / "empty" / "every" / "else" / "end" ) / ( "function" / "for" ) / ( "grouping-separator" / "greatest" / "group" ) / ( "infinity" / "inherit" / "import" / "item" / "if" / "in" ) / ( "least" / "lax" / "let" ) / ( "minus-sign" / "module" ) / ( "no-preserve" / "no-inherit" / "namespace" / "next" ) / ( "ordering" / "ordered" / "option" / "order" / "only" ) / ( "processing-instruction" / "pattern-separator" / "per-mille" / "preserve" / "previous" / "percent" ) / ( "return" ) / ( "satisfies" / "sliding" / "schema" / "stable" / "strict" / "switch" / "start" / "strip" / "some" ) / ( "typeswitch" / "tumbling" / "text" / "then" / "type" / "try" ) / ( "unordered" ) / ( "validate" / "version" ) / ( "window" / "where" / "when" ) / ( "xquery" ) / ( "zero-digit" ) ) ! ( ruby_word ) ) as keyword_token
+  keyword_xpath_token = ( ( ( "every" / "else" ) / ( "for" ) / ( "if" / "in" ) / ( "let" ) / ( "return" ) / ( "satisfies" / "some" ) / ( "then" ) ) ! ( ruby_word ) ) as keyword_token
+  keyword_decl_token = ( "%" ) as keyword_decl_token
+  operator_token = ( "," / "=>" / "=" / ":=" / ":" / ">=" / ">>" / ">" / "<=" / "<<" / "<" / "-" / "*" / "!=" / "+" / "//" / "/" / "||" / "|" ) as operator_token
+  operator_word_token = ( ( ( "and" ) / ( "div" ) / ( "except" / "eq" ) / ( "ge" / "gt" ) / ( "intersect" / "idiv" / "is" ) / ( "le" / "lt" ) / ( "mod" ) / ( "ne" ) / ( "or" ) / ( "to" ) / ( "union" ) ) ! ( ruby_word ) ) as operator_word_token
+  punct_token = ( "?" / "," / "{" / "}" / "(" / ")" / "[" / "]" ) as punct_token
+  semicolon_punct_token = ( ";" ) as punct_token
+  open_brace_punct_token = ( "{" ) as punct_token
+  close_brace_punct_token = ( "}" [ %x60 ] ) as punct_token
+  float_double_token = ( ( "." 1 * ( digit ) ) / ( 1 * ( digit ) [ ( "." * ( digit ) ) ] ( "e" / "E" ) [ ( "+" / "-" ) ] 1 * ( digit ) ) ) as float_token
+  float_decimal_token = ( ( "." 1 * ( digit ) ) / ( 1 * ( digit ) "." * ( digit ) ) ) as float_token
+  digits_token = ( 1 * ( digit ) ) as number_token
+  string_double_token = ( %x22 * ( ( %x22 %x22 ) / ( ! ( %x22 ) ANY ) ) %x22 ) as string_token
+  string_single_token = ( %x27 * ( ( %x27 %x27 ) / ( ! ( %x27 ) ANY ) ) %x27 ) as string_token
+  invalid_token = ( ANY ) as invalid_token
+  open_paren_token = ( open_paren_pat ) as punct_token
+
+  # ---- comments and trivia ----
+  comment_open_token = ( "(" ":" ) as comment_token
+  comment_close_token = ( ":" ")" ) as comment_token
+  comment_chunk_token = ( 1 * ( ! ( ":" / "(" ) ANY ) ) as comment_token
+  comment_char_token = ( ":" / "(" ) as comment_token
+  comment_open_construct = ( comment_open_token ) as w_comment_open_construct_0 ( comment_region ) as w_comment_open_construct_1
+  comment_region = * ( ! ( ":" ")" ) ( ( comment_open_construct ) as w_comment_region_0 / ( comment_chunk_token ) as w_comment_region_1 / ( comment_char_token ) as w_comment_region_2 ) ) [ ( comment_close_token ) as w_comment_region_3 ]
+  comment_start_construct = ( comment_open_token ) as w_comment_start_construct_0 ( comment_region ) as w_comment_start_construct_1
+  trivia_item = ( comment_start_construct ) as w_trivia_item_0 / ( whitespace_token ) as w_trivia_item_1
+
+  # ---- processing instructions, CDATA, XML comments ----
+  processing_instruction_token = ( "<?" * ( ! ( "?>" / %x0A ) ANY ) "?>" ) as comment_preproc_token
+  cdata_token = ( "<![CDATA[" * ( ! ( "]]>" / %x0A ) ANY ) "]]>" ) as comment_preproc_token
+  xml_comment_open_token = ( "<!--" ) as comment_token
+  xml_comment_close_token = ( "-->" ) as comment_token
+  xml_comment_chunk_token = ( 1 * ( ! ( "-" ) ANY ) ) as comment_token
+  xml_comment_dash_token = ( "-" ) as comment_token
+  xml_comment_region = * ( ! ( "-->" ) ( ( xml_comment_chunk_token ) as w_xml_comment_region_0 / ( xml_comment_dash_token ) as w_xml_comment_region_1 ) ) [ ( xml_comment_close_token ) as w_xml_comment_region_2 ]
+  xml_comment_construct = ( xml_comment_open_token ) as w_xml_comment_construct_0 ( xml_comment_region ) as w_xml_comment_construct_1
+
+  # ---- XML tags / attributes / content ----
+  tag_gt_token = ( ">" ) as name_tag_token
+  tag_selfclose_token = ( "/>" ) as name_tag_token
+  close_tag_pattern = ( "</" q_name_pat * ( ws_char ) ">" )
+  close_tag_token = ( close_tag_pattern ) as name_tag_token
+  text_double_brace_token = ( "{{" / "}}" ) as text_token
+  text_char_token = ( ! ( "{" / "}" / "<" / "&" ) ANY ) as text_token
+  dquote_token = ( %x22 ) as string_token
+  squote_token = ( %x27 ) as string_token
+  attr_prefix_token = ( 1 * ( attr_char ) * ( ws_char ) "=" ) as name_attr_token
+  dquote_attr_token = ( %x22 ) as string_token
+  squote_attr_token = ( %x27 ) as string_token
+  attr_double_construct = ( attr_prefix_token ) as w_attr_double_construct_0 ( dquote_attr_token ) as w_attr_double_construct_1 ( quot_attr_region ) as w_attr_double_construct_2
+  attr_single_construct = ( attr_prefix_token ) as w_attr_single_construct_0 ( squote_attr_token ) as w_attr_single_construct_1 ( apos_attr_region ) as w_attr_single_construct_2
+  quot_attr_close_token = ( %x22 ) as string_token
+  quot_attr_double_brace_token = ( "{{" ) as string_token
+  quot_attr_open_brace_token = ( "{" ) as punct_token
+  quot_attr_content_token = ( 1 * ( ! ( %x22 / "{" / ">" ) ANY ) ) as string_token
+  quot_attr_error_token = ( ">" ) as invalid_token
+  quot_attr_region = * ( ! ( %x22 ) ( ( quot_attr_double_brace_token ) as w_quot_attr_region_0 / ( ( quot_attr_open_brace_token ) as w_quot_attr_region_1 ( nested_root_region ) as w_quot_attr_region_2 ) / ( quot_attr_content_token ) as w_quot_attr_region_3 / ( quot_attr_error_token ) as w_quot_attr_region_4 ) ) [ ( quot_attr_close_token ) as w_quot_attr_region_5 ]
+  apos_attr_close_token = ( %x27 ) as string_token
+  apos_attr_double_brace_token = ( "{{" ) as string_token
+  apos_attr_open_brace_token = ( "{" ) as punct_token
+  apos_attr_content_token = ( 1 * ( ! ( %x27 / "{" / ">" ) ANY ) ) as string_token
+  apos_attr_error_token = ( ">" ) as invalid_token
+  apos_attr_region = * ( ! ( %x27 ) ( ( apos_attr_double_brace_token ) as w_apos_attr_region_0 / ( ( apos_attr_open_brace_token ) as w_apos_attr_region_1 ( nested_root_region ) as w_apos_attr_region_2 ) / ( apos_attr_content_token ) as w_apos_attr_region_3 / ( apos_attr_error_token ) as w_apos_attr_region_4 ) ) [ ( apos_attr_close_token ) as w_apos_attr_region_5 ]
+  tag_start_construct = ( name_tag_token ) as w_tag_start_construct_0 ( start_tag_region ) as w_tag_start_construct_1
+  start_tag_item = ( whitespace_token ) as w_start_tag_item_0 / ( attr_double_construct ) as w_start_tag_item_1 / ( attr_single_construct ) as w_start_tag_item_2 / ( invalid_token ) as w_start_tag_item_3
+  start_tag_finish = ( ( tag_gt_token ) as w_start_tag_finish_0 ( tag_content_region ) as w_start_tag_finish_1 ) / ( tag_selfclose_token ) as w_start_tag_finish_2
+  start_tag_region = * ( ! ( ">" / "/>" ) ( start_tag_item ) as w_start_tag_region_0 ) [ ( start_tag_finish ) as w_start_tag_region_1 ]
+  tag_content_item = ( whitespace_token ) as w_tag_content_item_0 / ( tag_start_construct ) as w_tag_content_item_1 / ( xml_comment_construct ) as w_tag_content_item_2 / ( processing_instruction_token ) as w_tag_content_item_3 / ( cdata_token ) as w_tag_content_item_4 / ( name_entity_token ) as w_tag_content_item_5 / ( text_double_brace_token ) as w_tag_content_item_6 / ( ( open_brace_punct_token ) as w_tag_content_item_7 ( nested_root_region ) as w_tag_content_item_8 ) / ( text_char_token ) as w_tag_content_item_9 / ( invalid_token ) as w_tag_content_item_10
+  tag_content_region = * ( ! ( close_tag_pattern ) ( tag_content_item ) as w_tag_content_region_0 ) [ ( close_tag_token ) as w_tag_content_region_1 ]
+
+  # ---- namespace declaration ----
+  namespace_keyword_token = ( "namespace" ) as keyword_token
+  namespace_construct = ( namespace_keyword_token ) as w_namespace_construct_0 ( whitespace_token ) as w_namespace_construct_1 ( name_ns_token ) as w_namespace_construct_2
+
+  # ---- annotations, pragmas, string constructors ----
+  annotation_eqname_token = ( eq_name_pat ) as keyword_decl_token
+  annotation_region = * ( ! ( eq_name_pat ) ( ( trivia_item ) as w_annotation_region_0 / ( invalid_token ) as w_annotation_region_1 ) ) [ ( annotation_eqname_token ) as w_annotation_region_2 ]
+  percent_construct = ( keyword_decl_token ) as w_percent_construct_0 ( annotation_region ) as w_percent_construct_1
+  pragma_open_token = ( "(" "#" ) as comment_preproc_token
+  pragma_ws_token = ( 1 * ( ws_char ) ) as whitespace_token
+  pragma_name_token = ( eq_name_pat ) as name_tag_token
+  pragma_close_token = ( "#" ")" ) as comment_preproc_token
+  pragma_char_token = ( ! ( %x0A ) ANY ) as comment_preproc_token
+  pragma_region = * ( ! ( "#" ")" ) ( ( trivia_item ) as w_pragma_region_0 / ( pragma_char_token ) as w_pragma_region_1 ) ) [ ( pragma_close_token ) as w_pragma_region_2 ]
+  pragma_construct = ( pragma_open_token ) as w_pragma_construct_0 [ ( pragma_ws_token ) as w_pragma_construct_1 ] ( pragma_name_token ) as w_pragma_construct_2 ( pragma_region ) as w_pragma_construct_3
+  str_constructor_open_token = ( %x60 %x60 "[" ) as string_token
+  str_constructor_backtick_brace_token = ( %x60 "{" ) as punct_token
+  str_constructor_close_token = ( "]" %x60 %x60 ) as string_token
+  str_constructor_chunk_token = ( 1 * ( ! ( %x60 / "]" ) ANY ) ) as string_token
+  str_constructor_single_token = ( %x60 / "]" ) as string_token
+  str_constructor_backtick_brace_construct = ( str_constructor_backtick_brace_token ) as w_str_constructor_backtick_brace_construct_0 ( nested_root_region ) as w_str_constructor_backtick_brace_construct_1
+  str_constructor_region = * ( ! ( "]" %x60 %x60 ) ( ( str_constructor_backtick_brace_construct ) as w_str_constructor_region_0 / ( str_constructor_chunk_token ) as w_str_constructor_region_1 / ( str_constructor_single_token ) as w_str_constructor_region_2 ) ) [ ( str_constructor_close_token ) as w_str_constructor_region_3 ]
+  str_constructor_construct = ( str_constructor_open_token ) as w_str_constructor_construct_0 ( str_constructor_region ) as w_str_constructor_construct_1
+
+  # ---- variables, annotations state ----
+  dollar_token = ( "$" ) as name_var_token
+  varname_name_token = ( eq_name_pat ) as name_var_token
+  varname_func_construct = ( varname_name_token ) as w_varname_func_construct_0 [ ( whitespace_token ) as w_varname_func_construct_1 ] ( open_paren_token ) as w_varname_func_construct_2
+  varname_terminal = ( varname_func_construct ) as w_varname_terminal_0 / ( varname_name_token ) as w_varname_terminal_1
+  varname_region = * ( ! ( eq_name_pat ) ( ( trivia_item ) as w_varname_region_0 / ( invalid_token ) as w_varname_region_1 ) ) [ ( varname_terminal ) as w_varname_region_2 ]
+  dollar_construct = ( dollar_token ) as w_dollar_construct_0 ( varname_region ) as w_dollar_construct_1
+
+  # ---- attributes state ----
+  at_token = ( "@" ) as name_attr_token
+  attrname_eqname_token = ( eq_name_pat ) as name_attr_token
+  attrname_star_token = ( "*" ) as operator_token
+  attrname_terminal = ( attrname_eqname_token ) as w_attrname_terminal_0 / ( attrname_star_token ) as w_attrname_terminal_1
+  attrname_region = * ( ! ( eq_name_pat / "*" ) ( ( trivia_item ) as w_attrname_region_0 / ( invalid_token ) as w_attrname_region_1 ) ) [ ( attrname_terminal ) as w_attrname_region_2 ]
+  at_construct = ( at_token ) as w_at_construct_0 ( attrname_region ) as w_at_construct_1
+
+  # ---- root/singletype/itemtype/kindtest states ----
+  singletype_region = * ( ! ( eq_name_pat ) ( ( trivia_item ) as w_singletype_region_0 / ( invalid_token ) as w_singletype_region_1 ) ) [ ( name_type_eq_token ) as w_singletype_region_2 ]
+  open_paren_construct = ( open_paren_token ) as w_open_paren_construct_0
+  kindtest_type_name_token = ( ( "attribute" ) / ( "comment" ) / ( "document-node" ) / ( "element" ) / ( "namespace-node" / "node" ) / ( "schema-attribute" / "schema-element" ) / ( "text" ) ) as name_type_token
+  nested_kindtest_head = ( kindtest_type_name_token ) as w_nested_kindtest_head_0 [ ( whitespace_token ) as w_nested_kindtest_head_1 ] ( open_paren_token ) as w_nested_kindtest_head_2
+  nested_kindtest_construct = ( nested_kindtest_head ) as w_nested_kindtest_construct_0 ( kindtest_region ) as w_nested_kindtest_construct_1
+  kindtest_qmark_star_token = ( "?" / "*" ) as operator_token
+  kindtest_comma_token = ( "," ) as punct_token
+  kindtest_close_token = ( ")" ) as punct_token
+  kindtest_eqname_token = ( eq_name_pat ) as name_tag_token
+  kindtest_item = ( trivia_item ) as w_kindtest_item_0 / ( kindtest_qmark_star_token ) as w_kindtest_item_1 / ( kindtest_comma_token ) as w_kindtest_item_2 / ( nested_kindtest_construct ) as w_kindtest_item_3 / ( kindtest_eqname_token ) as w_kindtest_item_4 / ( invalid_token ) as w_kindtest_item_5
+  kindtest_region = * ( ! ( ")" ) ( kindtest_item ) as w_kindtest_region_0 ) [ ( kindtest_close_token ) as w_kindtest_region_1 ]
+
+  kindtestpi_name_token = ( nc_name_pat ) as name_token
+  kindtestpi_close_token = ( ")" ) as punct_token
+  kindtestpi_item = ( trivia_item ) as w_kindtestpi_item_0 / ( kindtestpi_name_token ) as w_kindtestpi_item_1 / ( string_double_token ) as w_kindtestpi_item_2 / ( string_single_token ) as w_kindtestpi_item_3 / ( invalid_token ) as w_kindtestpi_item_4
+  kindtestpi_region = * ( ! ( ")" ) ( kindtestpi_item ) as w_kindtestpi_region_0 ) [ ( kindtestpi_close_token ) as w_kindtestpi_region_1 ]
+
+  occurrence_region = * ( ( trivia_item ) as w_occurrence_region_0 ) [ ( "?" / "*" / "+" ) as operator_token ]
+
+  itemtype_kindtest_token = ( ( "attribute" ) / ( "comment" ) / ( "document-node" ) / ( "element" ) / ( "namespace-node" / "node" ) / ( "schema-attribute" / "schema-element" ) / ( "text" ) ) as name_type_token
+  itemtype_kindtest_construct = ( itemtype_kindtest_token ) as w_itemtype_kindtest_construct_0 [ ( whitespace_token ) as w_itemtype_kindtest_construct_1 ] ( open_paren_token ) as w_itemtype_kindtest_construct_2 ( kindtest_region ) as w_itemtype_kindtest_construct_3 ( occurrence_region ) as w_itemtype_kindtest_construct_4
+  itemtype_pi_token = ( "processing-instruction" ) as name_type_token
+  itemtype_pi_construct = ( itemtype_pi_token ) as w_itemtype_pi_construct_0 [ ( whitespace_token ) as w_itemtype_pi_construct_1 ] ( open_paren_token ) as w_itemtype_pi_construct_2 ( kindtestpi_region ) as w_itemtype_pi_construct_3 ( occurrence_region ) as w_itemtype_pi_construct_4
+  itemtype_item_token = ( "item" ) as name_type_token
+  itemtype_item_ws_a_token = ( 1 * ( ws_char ) ) as whitespace_token
+  itemtype_item_open_token = ( open_paren_pat ) as punct_token
+  itemtype_item_ws_b_token = ( 1 * ( ws_char ) ) as whitespace_token
+  itemtype_item_close_token = ( ")" ) as punct_token
+  itemtype_item_construct = ( itemtype_item_token ) as w_itemtype_item_construct_0 [ ( itemtype_item_ws_a_token ) as w_itemtype_item_construct_1 ] ( itemtype_item_open_token ) as w_itemtype_item_construct_2 [ ( itemtype_item_ws_b_token ) as w_itemtype_item_construct_3 ] ( itemtype_item_close_token ) as w_itemtype_item_construct_4 ( occurrence_region ) as w_itemtype_item_construct_5
+  itemtype_constructor_token = ( ( "array" ) / ( "empty-sequence" ) / ( "function" ) / ( "map" ) ) as name_type_token
+  itemtype_constructor_construct = ( itemtype_constructor_token ) as w_itemtype_constructor_construct_0 [ ( whitespace_token ) as w_itemtype_constructor_construct_1 ] ( open_paren_token ) as w_itemtype_constructor_construct_2 ( itemtype_region ) as w_itemtype_constructor_construct_3
+  itemtype_cast_kw_token = ( "castable" / "cast" ) as keyword_token
+  itemtype_cast_as_token = ( "as" ) as keyword_token
+  itemtype_cast_construct = ( itemtype_cast_kw_token ) as w_itemtype_cast_construct_0 ( whitespace_token ) as w_itemtype_cast_construct_1 ( itemtype_cast_as_token ) as w_itemtype_cast_construct_2 ( singletype_region ) as w_itemtype_cast_construct_3
+  itemtype_treat_kw_token = ( "treat" ) as keyword_token
+  itemtype_treat_as_token = ( "as" ) as keyword_token
+  itemtype_treat_construct = ( itemtype_treat_kw_token ) as w_itemtype_treat_construct_0 ( whitespace_token ) as w_itemtype_treat_construct_1 ( itemtype_treat_as_token ) as w_itemtype_treat_construct_2 ( itemtype_region ) as w_itemtype_treat_construct_3
+  itemtype_instance_kw_token = ( "instance" ) as keyword_token
+  itemtype_instance_of_token = ( "of" ) as keyword_token
+  itemtype_instance_construct = ( itemtype_instance_kw_token ) as w_itemtype_instance_construct_0 ( whitespace_token ) as w_itemtype_instance_construct_1 ( itemtype_instance_of_token ) as w_itemtype_instance_construct_2 ( itemtype_region ) as w_itemtype_instance_construct_3
+  itemtype_as_token = ( ( "as" ) ! ( ruby_word ) ) as keyword_token
+  itemtype_bracket_punct_token = ( "[" / ")" / "," ) as punct_token
+  itemtype_region = ( ( trivia_item ) as w_itemtype_region_0 ( itemtype_region ) as w_itemtype_region_1 ) / ( itemtype_kindtest_construct ) as w_itemtype_region_2 / ( itemtype_pi_construct ) as w_itemtype_region_3 / ( itemtype_item_construct ) as w_itemtype_region_4 / ( ( itemtype_constructor_construct ) as w_itemtype_region_5 ) / ( itemtype_cast_construct ) as w_itemtype_region_6 / ( itemtype_treat_construct ) as w_itemtype_region_7 / ( itemtype_instance_construct ) as w_itemtype_region_8 / ( ( itemtype_as_token ) as w_itemtype_region_9 ( itemtype_region ) as w_itemtype_region_10 ) / ( ( operator_token ) as w_itemtype_region_11 ) / ( ( operator_word_token ) as w_itemtype_region_12 ) / ( ( keyword_xpath_token ) as w_itemtype_region_13 ) / ( ( itemtype_bracket_punct_token ) as w_itemtype_region_14 ) / ( ( name_type_eq_token ) as w_itemtype_region_15 ( occurrence_region ) as w_itemtype_region_16 ) / ( ( invalid_token ) as w_itemtype_region_17 ( itemtype_region ) as w_itemtype_region_18 ) / ! ( ANY )
+
+  # ---- root-level state transitions ----
+  kindtest_root_keyword_token = ( ( "attribute" ) / ( "comment" ) / ( "document-node" ) / ( "element" ) / ( "namespace-node" / "node" ) / ( "schema-attribute" / "schema-element" ) / ( "text" ) ) as keyword_token
+  kindtest_root_construct = ( kindtest_root_keyword_token ) as w_kindtest_root_construct_0 [ ( whitespace_token ) as w_kindtest_root_construct_1 ] ( open_paren_token ) as w_kindtest_root_construct_2 ( kindtest_region ) as w_kindtest_root_construct_3
+  kindtestpi_root_keyword_token = ( "processing-instruction" ) as keyword_token
+  kindtestpi_root_construct = ( kindtestpi_root_keyword_token ) as w_kindtestpi_root_construct_0 [ ( whitespace_token ) as w_kindtestpi_root_construct_1 ] ( open_paren_token ) as w_kindtestpi_root_construct_2 ( kindtestpi_region ) as w_kindtestpi_root_construct_3
+  named_ref_name_token = ( eq_name_pat ) as name_func_token
+  named_ref_hash_token = ( "#" ) as name_func_token
+  named_ref_digits_token = ( 1 * ( digit ) ) as name_func_token
+  named_ref_ws_a_token = ( 1 * ( ws_char ) ) as whitespace_token
+  named_ref_ws_b_token = ( 1 * ( ws_char ) ) as whitespace_token
+  named_function_ref_construct = ( named_ref_name_token ) as w_named_function_ref_construct_0 [ ( named_ref_ws_a_token ) as w_named_function_ref_construct_1 ] ( named_ref_hash_token ) as w_named_function_ref_construct_2 [ ( named_ref_ws_b_token ) as w_named_function_ref_construct_3 ] ( named_ref_digits_token ) as w_named_function_ref_construct_4
+  function_decl_construct = ( keyword_xpath_token ) as w_function_decl_construct_0 [ ( whitespace_token ) as w_function_decl_construct_1 ] ( open_paren_token ) as w_function_decl_construct_2
+  constructor_root_token = ( ( "array" ) / ( "empty-sequence" ) / ( "function" ) / ( "map" ) ) as keyword_token
+  cast_kw_token = ( "castable" / "cast" ) as keyword_token
+  cast_as_token = ( "as" ) as keyword_token
+  cast_construct = ( cast_kw_token ) as w_cast_construct_0 ( whitespace_token ) as w_cast_construct_1 ( cast_as_token ) as w_cast_construct_2 ( singletype_region ) as w_cast_construct_3
+  treat_kw_token = ( "treat" ) as keyword_token
+  treat_as_token = ( "as" ) as keyword_token
+  treat_construct = ( treat_kw_token ) as w_treat_construct_0 ( whitespace_token ) as w_treat_construct_1 ( treat_as_token ) as w_treat_construct_2 ( itemtype_region ) as w_treat_construct_3
+  instance_kw_token = ( "instance" ) as keyword_token
+  instance_of_token = ( "of" ) as keyword_token
+  instance_construct = ( instance_kw_token ) as w_instance_construct_0 ( whitespace_token ) as w_instance_construct_1 ( instance_of_token ) as w_instance_construct_2 ( itemtype_region ) as w_instance_construct_3
+  as_construct = ( itemtype_as_token ) as w_as_construct_0 ( itemtype_region ) as w_as_construct_1
+  path_ws_a_token = ( 1 * ( ws_char ) ) as whitespace_token
+  path_ws_b_token = ( 1 * ( ws_char ) ) as whitespace_token
+  path_colon_punct_token = ( ":" ) as punct_token
+  path_star_operator_token = ( "*" ) as operator_token
+  path_nc_star_construct = ( name_tag_eq_token ) as w_path_nc_star_construct_0 [ ( path_ws_a_token ) as w_path_nc_star_construct_1 ] ( path_colon_punct_token ) as w_path_nc_star_construct_2 [ ( path_ws_b_token ) as w_path_nc_star_construct_3 ] ( path_star_operator_token ) as w_path_nc_star_construct_4
+  path_star_nc_construct = ( path_star_operator_token ) as w_path_star_nc_construct_0 [ ( path_ws_a_token ) as w_path_star_nc_construct_1 ] ( path_colon_punct_token ) as w_path_star_nc_construct_2 [ ( path_ws_b_token ) as w_path_star_nc_construct_3 ] ( name_tag_eq_token ) as w_path_star_nc_construct_4
+  axis_keyword_token = ( ( "ancestor-or-self" / "attribute" / "ancestor" ) / ( "child" ) / ( "descendant-or-self" / "descendant" ) / ( "following-sibling" / "following" ) / ( "namespace" ) / ( "preceding-sibling" / "preceding" / "parent" ) / ( "self" ) ) as keyword_token
+  axis_sep_token = ( "::" ) as operator_token
+  axis_construct = ( axis_keyword_token ) as w_axis_construct_0 [ ( whitespace_token ) as w_axis_construct_1 ] ( axis_sep_token ) as w_axis_construct_2
+  dot_operator_token = ( ".." / "." / "*" ) as operator_token
+  eqname_func_construct = ( name_func_token ) as w_eqname_func_construct_0 [ ( whitespace_token ) as w_eqname_func_construct_1 ] ( open_paren_token ) as w_eqname_func_construct_2
+
+  # ---- root document ----
+  root_item = ( ( tag_start_construct ) as w_root_item_0 / ( xml_comment_construct ) as w_root_item_1 / ( processing_instruction_token ) as w_root_item_2 / ( cdata_token ) as w_root_item_3 / ( name_entity_token ) as w_root_item_4 / ( open_brace_punct_token ) as w_root_item_5 / ( close_brace_punct_token ) as w_root_item_6 / ( namespace_construct ) as w_root_item_7 / ( keyword_token ) as w_root_item_8 / ( semicolon_punct_token ) as w_root_item_9 / ( percent_construct ) as w_root_item_10 / ( pragma_construct ) as w_root_item_11 / ( str_constructor_construct ) as w_root_item_12 / ( trivia_item ) as w_root_item_13 / ( float_double_token ) as w_root_item_14 / ( float_decimal_token ) as w_root_item_15 / ( digits_token ) as w_root_item_16 / ( string_double_token ) as w_root_item_17 / ( string_single_token ) as w_root_item_18 / ( dollar_construct ) as w_root_item_19 / ( operator_token ) as w_root_item_20 / ( operator_word_token ) as w_root_item_21 / ( keyword_xpath_token ) as w_root_item_22 / ( punct_token ) as w_root_item_23 / ( function_decl_construct ) as w_root_item_24 / ( constructor_root_token ) as w_root_item_25 / ( kindtest_root_construct ) as w_root_item_26 / ( kindtestpi_root_construct ) as w_root_item_27 / ( eqname_func_construct ) as w_root_item_28 / ( named_function_ref_construct ) as w_root_item_29 / ( cast_construct ) as w_root_item_30 / ( treat_construct ) as w_root_item_31 / ( instance_construct ) as w_root_item_32 / ( as_construct ) as w_root_item_33 / ( path_nc_star_construct ) as w_root_item_34 / ( path_star_nc_construct ) as w_root_item_35 / ( axis_construct ) as w_root_item_36 / ( dot_operator_token ) as w_root_item_37 / ( at_construct ) as w_root_item_38 / ( name_tag_eq_token ) as w_root_item_39 / ( invalid_token ) as w_root_item_40 )
+
+  nested_root_region = * ( ! ( "}" ) ( root_item ) as w_nested_root_region_0 ) [ ( close_brace_punct_token ) as w_nested_root_region_1 ]
+
+  document = * ( ( root_item ) as w_document_0 )
+
+  entry main: document
+  test main {
+    accept "for $x in (1, 2) return <a x=\"{ $x }\">text</a>"
+    accept "declare namespace p = \"http://x\"; 1 + 2.5"
+    accept "(: c :) ``[a `{ $x }` b]``"
+    accept ""
+  }
+}

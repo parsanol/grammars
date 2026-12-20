@@ -1,0 +1,46 @@
+# BUGS grammar for Semalume.
+# Port of Pygments 2.20.0 BugsLexer (pygments/lexers/modeling.py).
+
+grammar Bugs version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  eol = ( &( %x0A ) / &( %x0D ) / !( ANY ) )
+
+  bugs_comment = ( "#" *( !( %x0A / %x0D ) ANY ) eol ) as bugs_comment
+  bugs_ws = ( 1*( ws ) ) as bugs_ws
+
+  bugs_model_kw = ( "model" ) as bugs_model_keyword
+  bugs_model_ws = ( 1*( ws ) ) as bugs_model_space
+  bugs_model_brace = ( "{" ) as bugs_model_brace
+  bugs_model = bugs_model_kw bugs_model_ws bugs_model_brace
+
+  bugs_reserved = ( ( "for" / "in" ) !( word / "." ) ) as bugs_reserved
+
+  bugs_call_guard = &( *( ws ) "(" )
+  bugs_builtin = ( ( "abs" bugs_call_guard ) / ( "arccos" bugs_call_guard ) / ( "arccosh" bugs_call_guard ) / ( "arcsin" bugs_call_guard ) / ( "arcsinh" bugs_call_guard ) / ( "arctan" bugs_call_guard ) / ( "arctanh" bugs_call_guard ) / ( "cloglog" bugs_call_guard ) / ( "cos" bugs_call_guard ) / ( "cosh" bugs_call_guard ) / ( "cumulative" bugs_call_guard ) / ( "cut" bugs_call_guard ) / ( "density" bugs_call_guard ) / ( "deviance" bugs_call_guard ) / ( "equals" bugs_call_guard ) / ( "expr" bugs_call_guard ) / ( "gammap" bugs_call_guard ) / ( "ilogit" bugs_call_guard ) / ( "icloglog" bugs_call_guard ) / ( "integral" bugs_call_guard ) / ( "log" bugs_call_guard ) / ( "logfact" bugs_call_guard ) / ( "loggam" bugs_call_guard ) / ( "logit" bugs_call_guard ) / ( "max" bugs_call_guard ) / ( "min" bugs_call_guard ) / ( "phi" bugs_call_guard ) / ( "post.p.value" bugs_call_guard ) / ( "pow" bugs_call_guard ) / ( "prior.p.value" bugs_call_guard ) / ( "probit" bugs_call_guard ) / ( "replicate.post" bugs_call_guard ) / ( "replicate.prior" bugs_call_guard ) / ( "round" bugs_call_guard ) / ( "sin" bugs_call_guard ) / ( "sinh" bugs_call_guard ) / ( "solution" bugs_call_guard ) / ( "sqrt" bugs_call_guard ) / ( "step" bugs_call_guard ) / ( "tan" bugs_call_guard ) / ( "tanh" bugs_call_guard ) / ( "trunc" bugs_call_guard ) / ( "inprod" bugs_call_guard ) / ( "interp.lin" bugs_call_guard ) / ( "inverse" bugs_call_guard ) / ( "logdet" bugs_call_guard ) / ( "mean" bugs_call_guard ) / ( "eigen.vals" bugs_call_guard ) / ( "ode" bugs_call_guard ) / ( "prod" bugs_call_guard ) / ( "p.valueM" bugs_call_guard ) / ( "rank" bugs_call_guard ) / ( "ranked" bugs_call_guard ) / ( "replicate.postM" bugs_call_guard ) / ( "sd" bugs_call_guard ) / ( "sort" bugs_call_guard ) / ( "sum" bugs_call_guard ) / ( "D" bugs_call_guard ) / ( "I" bugs_call_guard ) / ( "F" bugs_call_guard ) / ( "T" bugs_call_guard ) / ( "C" bugs_call_guard ) / ( "dbern" bugs_call_guard ) / ( "dbin" bugs_call_guard ) / ( "dcat" bugs_call_guard ) / ( "dnegbin" bugs_call_guard ) / ( "dpois" bugs_call_guard ) / ( "dhyper" bugs_call_guard ) / ( "dbeta" bugs_call_guard ) / ( "dchisqr" bugs_call_guard ) / ( "ddexp" bugs_call_guard ) / ( "dexp" bugs_call_guard ) / ( "dflat" bugs_call_guard ) / ( "dgamma" bugs_call_guard ) / ( "dgev" bugs_call_guard ) / ( "df" bugs_call_guard ) / ( "dggamma" bugs_call_guard ) / ( "dgpar" bugs_call_guard ) / ( "dloglik" bugs_call_guard ) / ( "dlnorm" bugs_call_guard ) / ( "dlogis" bugs_call_guard ) / ( "dnorm" bugs_call_guard ) / ( "dpar" bugs_call_guard ) / ( "dt" bugs_call_guard ) / ( "dunif" bugs_call_guard ) / ( "dweib" bugs_call_guard ) / ( "dmulti" bugs_call_guard ) / ( "ddirch" bugs_call_guard ) / ( "dmnorm" bugs_call_guard ) / ( "dmt" bugs_call_guard ) / ( "dwish" bugs_call_guard ) ) as bugs_builtin
+
+  bugs_name = ( ( %x41-5A / %x61-7A ) *( word / "." ) ) as bugs_name
+
+  # Pygments: [-+]?[0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?
+  bugs_number_dotted = ( *( digit ) "." 1*( digit ) )
+  bugs_number_plain = ( 1*( digit ) )
+  bugs_number_exp = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) )
+  bugs_number = ( [ ( "-" / "+" ) ] ( bugs_number_dotted / bugs_number_plain ) [ bugs_number_exp ] ) as bugs_number
+
+  bugs_punct = ( "[" / "]" / "(" / ")" / ":" / "," / ";" ) as bugs_punct
+  bugs_assign = ( "<-" / "~" ) as bugs_assign
+  bugs_op = ( "+" / "-" / "*" / "/" ) as bugs_op
+  bugs_brace = ( "{" / "}" ) as bugs_brace
+  bugs_error = ( ANY ) as bugs_invalid
+
+  root_item = bugs_comment / bugs_ws / bugs_model / bugs_reserved / bugs_builtin / bugs_name / bugs_number / bugs_punct / bugs_assign / bugs_op / bugs_brace / bugs_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "model {\n  for (i in 1:N) {\n    y[i] ~ dnorm(mu, tau)\n  }\n}\n"
+    accept "# comment\nx <- abs(y) + 1.5e-2\n"
+    accept ""
+  }
+}

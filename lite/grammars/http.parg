@@ -1,0 +1,42 @@
+# HTTP message-head grammar for Semalume (request/status line + headers + rest).
+# Body content is delegated to embedded languages for the statically
+# recognized Content-Type application/json (JSON) and the Rouge default
+# PlainText fallback; other media types fall back to PlainText.
+grammar Http version "1.0.0" edition 2 {
+  method = ( 1*( %x41-5A / %x2D ) ) as method
+  target = ( 1*( %x21-7E ) ) as target
+  protocol = ( "HTTP" ) as protocol
+  slash = ( "/" ) as slash
+  version = ( 1*( %x30-39 / %x2E ) ) as version
+  space1 = ( " " ) as space1
+  space2 = ( " " ) as space2
+  space3 = ( " " ) as space3
+  line_end = ( %x0D.0A / %x0A / %x0D ) as line_end
+  header_name = ( 1*( %x21-39 / %x3B-7E ) ) as header_name
+  colon = ( ":" ) as colon
+  header_value = ( *( !( %x0A / %x0D ) ANY ) ) as header_value
+  body_json = ( *( %x00-10FFFF ) ) as body_json
+  body_plain = ( *( %x00-10FFFF ) ) as body_plain
+
+  # Content-Type: application/json header (case-insensitive media type,
+  # optional parameters after ';'), matching Rouge's header content-type
+  # detection that selects the JSON content lexer.
+  json_ct_name = ( %i"content-type" ) as header_name
+  json_ct_boundary = &( ";" / %x0A / %x0D / !( ANY ) )
+  json_ct_value = ( %i"application/json" json_ct_boundary *( !( %x0A / %x0D ) ANY ) ) as header_value
+  json_ct_header = json_ct_name colon space3 json_ct_value line_end
+
+  request_line = method space1 target space2 protocol slash version line_end
+  header = header_name colon space3 header_value line_end
+  other_header = !( json_ct_header ) header
+  headers_other = *( other_header )
+  blank_line = line_end
+
+  document = request_line headers_other json_ct_header headers_other blank_line body_json / request_line headers_other blank_line body_plain
+
+  entry main: document
+  test main {
+    accept "GET / HTTP/1.1\r\nHost: example.com\r\n\r\nbody"
+    accept "POST /api HTTP/1.1\nContent-Type: application/json\n\n{\"a\": 1}\n"
+  }
+}

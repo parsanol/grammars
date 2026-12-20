@@ -1,0 +1,114 @@
+# Erlang programming language grammar for Semalume.
+# Port of Rouge::Lexers::Erlang (Rouge 5.1.0).
+grammar Erlang version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  # Ruby \b uses Unicode word boundaries (letters, numbers, marks,
+  # connector punctuation, underscore, ZWNJ/ZWJ).
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  alpha_num_us = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  digit = ( %x30-39 )
+
+  # Ruby ^ line anchor (beginning of input or immediately after LF).
+  line_start = ( !<ANY / &< %x0A )
+
+  spacing = ( 1*( ws_char ) ) as spacing
+  # Rouge /\%.*\n/ requires a terminating LF; a trailing % without LF falls
+  # through to the single-character error rule.
+  comment_line = ( "%" *( !( %x0A ) ANY ) %x0A ) as comment_line
+
+  keyword = ( ( ( "a" ( "fter" ) ) / ( "b" ( "egin" ) ) / ( "c" ( "atch" / "ase" / "ond" ) ) / ( "e" ( "nd" ) ) / ( "f" ( "un" ) ) / ( "i" ( "f" ) ) / ( "l" ( "et" ) ) / ( "o" ( "f" ) ) / ( "q" ( "uery" ) ) / ( "r" ( "eceive" ) ) / ( "t" ( "ry" ) ) / ( "w" ( "hen" ) ) ) !( boundary_char ) ) as keyword
+
+  builtin = ( ( ( "a" ( "ppend_element" / "tom_to_list" / "pply" / "bs" ) ) / ( "b" ( "itstring_to_list" / "ump_reductions" / "inary_to_list" / "inary_to_term" / "yte_size" / "it_size" ) ) / ( "c" ( "heck_process_code" / "ancel_timer" ) ) / ( "d" ( "isconnect_node" / "elete_module" / "emonitor" / "isplay" ) ) / ( "e" ( "lement" / "rase" / "xit" ) ) / ( "f" ( "unction_exported" / "loat_to_list" / "un_to_list" / "un_info" / "loat" ) ) / ( "g" ( "arbage_collect" / "roup_leader" / "et_keys" / "et" ) ) / ( "h" ( "ash" / "d" ) ) / ( "i" ( "olist_to_binary" / "s_process_alive" / "nteger_to_list" / "s_bitstring" / "s_reference" / "olist_size" / "s_function" / "s_boolean" / "s_builtin" / "s_integer" / "s_binary" / "s_number" / "s_record" / "s_float" / "s_tuple" / "s_atom" / "s_list" / "s_port" / "s_pid" ) ) / ( "l" ( "ocaltime_to_universaltime" / "ist_to_existing_atom" / "ist_to_bitstring" / "ist_to_integer" / "ist_to_binary" / "ist_to_float" / "ist_to_tuple" / "ist_to_atom" / "ist_to_pid" / "oad_module" / "ength" / "ink" ) ) / ( "m" ( "odule_loaded" / "onitor_node" / "ake_tuple" / "d5_update" / "d5_final" / "onitor" / "emory" / "d5" ) ) / ( "n" ( "odes" / "ode" ) ) / ( "o" ( "pen_port" ) ) / ( "p" ( "rocess_display" / "ort_command" / "ort_connect" / "ort_control" / "ort_to_list" / "rocess_flag" / "rocess_info" / "urge_module" / "id_to_list" / "ort_close" / "ort_call" / "ort_info" / "hash2" / "hash" / "ut" ) ) / ( "r" ( "esume_process" / "ef_to_list" / "ead_timer" / "egister" / "ound" ) ) / ( "s" ( "uspend_process" / "end_nosuspend" / "ystem_monitor" / "ystem_profile" / "pawn_monitor" / "plit_binary" / "tart_timer" / "ystem_flag" / "ystem_info" / "end_after" / "et_cookie" / "etelement" / "pawn_link" / "tatistics" / "pawn_opt" / "pawn" / "end" / "ize" ) ) / ( "t" ( "race_delivered" / "erm_to_binary" / "race_pattern" / "uple_to_list" / "race_info" / "uple_size" / "race" / "runc" / "l" ) ) / ( "u" ( "niversaltime_to_localtime" / "nregister" / "nlink" ) ) / ( "w" ( "hereis" ) ) ) !( boundary_char ) ) as builtin
+
+  word_operator = ( ( ( "a" ( "ndalso" / "nd" ) ) / ( "b" ( "and" / "not" / "xor" / "or" / "sl" / "sr" ) ) / ( "d" ( "iv" ) ) / ( "n" ( "ot" ) ) / ( "o" ( "relse" / "r" ) ) / ( "r" ( "em" ) ) / ( "x" ( "or" ) ) ) !( boundary_char ) ) as word_operator
+
+  # Operator alternatives transcribed in Rouge's alternation order. Earlier
+  # single-character branches shadow later two-character branches in Ruby
+  # regex alternation; ordered PEG choice reproduces the same effective split.
+  operator = ( ( ( "+" [ "+" ] ) / ( "-" [ "-" ] ) / "*" / "/" / "<" / ">" / "/=" / "=:=" / "=/=" / "=<" / ">=" / ( "=" [ "=" ] ) / "<-" / "!" / "?" ) ) as operator
+
+  escape_char = ( %x62 / %x64 / %x65 / %x66 / %x6E / %x72 / %x73 / %x74 / %x76 / %x27 / %x22 / %x5C / %x2F )
+  octal_escape = ( %x30-37 [ %x30-37 ] [ %x30-37 ] )
+  caret_escape = ( "^" ( %x41-5A / %x61-7A ) )
+  escape_raw = ( "\\" ( escape_char / octal_escape / caret_escape ) )
+
+  string_open_quote = ( %x22 ) as string_open_quote
+  string_close_quote = ( %x22 ) as string_close_quote
+  string_escape = ( "\\" ( escape_char / octal_escape / caret_escape ) ) as string_escape
+  string_interpol = ( "~" *( %x30-39 / "." / "*" ) ( "~" / "#" / "+" / "b" / "B" / "c" / "d" / "e" / "f" / "g" / "i" / "n" / "p" / "P" / "s" / "w" / "W" / "x" / "X" ) ) as string_interpol
+  string_text = ( 1*( !( %x22 / %x5C / "~" ) ANY ) ) as string_text
+  string_tilde = ( "~" ) as string_tilde
+  string_error = ( !( %x22 ) ANY ) as string_error
+  string_item = string_escape / string_interpol / string_text / string_tilde / string_error
+  string_expr = string_open_quote *( string_item ) [ string_close_quote ]
+
+  # atoms, variables and macros
+  variable_raw = ( ( %x41-5A / %x5F ) *( alpha_num_us ) )
+  atom_unquoted = ( %x61-7A ) *( alpha_num_us )
+  atom_q_char = ( !( %x0A / %x27 ) ANY )
+  # Exact rendering of Rouge's /'[^\n']*[^\\]'/ (including its greedy
+  # backtracking behaviour over the closing quote).
+  atom_quoted = ( %x27 *( atom_q_char ) %x27 %x27 ) / ( %x27 1*( atom_q_char ) !< %x5C %x27 ) / ( %x27 *( atom_q_char ) %x0A %x27 )
+  atom_raw = atom_unquoted / atom_quoted
+  macro_raw = variable_raw / atom_raw
+
+  namespace_name = ( atom_raw ) as namespace_name
+  namespace_colon = ( ":" ) as namespace_colon
+  namespace_expr = namespace_name namespace_colon
+
+  function_guard = ( line_start / &< ":" )
+  function_name = ( atom_raw ) as function_name
+  function_space = ( 1*( ws_char ) ) as function_space
+  function_lparen = ( "(" ) as function_lparen
+  function_expr = function_guard function_name [ function_space ] function_lparen
+
+  base_re = ( ( "3" %x30-36 ) / ( %x31-32 %x30-39 ) / %x32-39 )
+  number_base = ( [ ( "+" / "-" ) ] base_re "#" 1*( %x30-39 / %x41-5A / %x61-7A ) ) as number_base
+  number_integer = ( [ ( "+" / "-" ) ] 1*( digit ) ) as number_integer
+  # Kept in Rouge rule order (after the integer rule, which matches any leading
+  # digit sequence first); the float alternative is therefore unreachable.
+  number_float = ( [ ( "+" / "-" ) ] 1*( digit ) !( %x0A ) ANY 1*( digit ) ) as number_float
+
+  punctuation = ( "]" / "[" / ":" / "_" / "@" / %x22 / "." / "{" / "}" / "(" / ")" / "|" / ";" / "," ) as punctuation
+  variable = ( variable_raw ) as variable
+  atom_name = ( atom_raw ) as atom_name
+  char_lit = ( "$" ( escape_raw / ( "\\" ( %x20 / "%" ) ) / ( !( %x5C ) ANY ) ) ) as char_lit
+  label = ( "#" atom_raw [ [ ":" ] "." atom_raw ] ) as label
+
+  # :directive state after a line-leading '-'.
+  define_form_shape = "define" *( ws_char ) "(" macro_raw
+  record_form_shape = "record" *( ws_char ) "(" macro_raw
+  directive_form_shape = define_form_shape / record_form_shape / atom_raw
+
+  define_keyword = ( "define" ) as define_keyword
+  define_space = ( 1*( ws_char ) ) as define_space
+  define_lparen = ( "(" ) as define_lparen
+  define_macro = ( macro_raw ) as define_macro
+  define_form = define_keyword [ define_space ] define_lparen define_macro
+
+  record_keyword = ( "record" ) as record_keyword
+  record_space = ( 1*( ws_char ) ) as record_space
+  record_lparen = ( "(" ) as record_lparen
+  record_macro = ( macro_raw ) as record_macro
+  record_form = record_keyword [ record_space ] record_lparen record_macro
+
+  directive_atom = ( atom_raw ) as directive_entity
+  directive_form = define_form / record_form / directive_atom
+  directive_dash = ( "-" ) as directive_dash
+  directive_error = ( ANY ) as directive_error
+  directive_rest = *( !( directive_form_shape ) directive_error ) [ directive_form ]
+  directive_expr = line_start directive_dash directive_rest
+
+  error_char = ( ANY ) as error_char
+
+  token = spacing / comment_line / keyword / builtin / word_operator / directive_expr / operator / string_expr / namespace_expr / function_expr / number_base / number_integer / number_float / punctuation / variable / atom_name / char_lit / label / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "%%% Geometry module.\n-module(geometry).\n-export([area/1]).\n\narea({rectangle, Width, Ht}) -> Width * Ht;\narea({circle, R}) -> 3.14159 * R * R.\n"
+    accept "-define(FOO, 1).\n-record(bar, {x}).\n"
+    accept "X = \"hi\\n~p\\\" there\"."
+    accept ""
+  }
+}

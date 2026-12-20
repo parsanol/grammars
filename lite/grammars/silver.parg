@@ -1,0 +1,56 @@
+# Silver grammar for Semalume.
+# Port of Pygments 2.20.0 SilverLexer (pygments/lexers/verification.py).
+
+grammar Silver version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  # Whitespace and line continuation
+  sv_ws = ( 1*( ws ) ) as sv_ws
+  sv_cont = ( %x5C %x0A ) as sv_cont
+
+  # Comments
+  sv_comment_doc = ( "//" ( "/" / "!" ) *( !( %x0A ) ANY ) %x0A ) as sv_comment_doc
+  sv_comment_single = ( "//" *( !( %x0A ) ANY ) %x0A ) as sv_comment_single
+  sv_comment_region = ( "/*" *( sv_comment_region / !( "*/" / "/*" ) ANY ) [ "*/" ] )
+  sv_comment_block = ( sv_comment_region ) as sv_comment_block
+
+  # Keywords
+  sv_keyword_alt = ( "constraining" / "intersection" / "predicate" / "unfolding" / "Multiset" / "function" / "setminus" / "wildcard" / "epsilon" / "folding" / "forperm" / "package" / "program" / "returns" / "assert" / "assume" / "define" / "domain" / "elseif" / "exhale" / "exists" / "forall" / "inhale" / "method" / "result" / "subset" / "unfold" / "unique" / "apply" / "axiom" / "false" / "field" / "fresh" / "label" / "union" / "while" / "write" / "else" / "fold" / "goto" / "none" / "null" / "perm" / "true" / "Seq" / "Set" / "acc" / "new" / "old" / "var" / "if" / "in" )
+  sv_keyword = ( sv_keyword_alt !( word ) ) as sv_keyword
+
+  # Decorators
+  sv_decorator_alt = ( "invariant" / "requires" / "ensures" )
+  sv_decorator = ( sv_decorator_alt !( word ) ) as sv_decorator
+
+  # Types
+  sv_type_alt = ( "Rational" / "Bool" / "Perm" / "Int" / "Ref" )
+  sv_type = ( sv_type_alt !( word ) ) as sv_type
+
+  # Numbers
+  sv_number = ( 1*( %x30-39 ) ) as sv_number
+
+  # Operators
+  sv_operator = ( "!" / "%" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" / "[" / "]" ) as sv_operator
+
+  # Triggers
+  sv_emph = ( "{" *( !( "}" / %x0A ) ANY ) "}" ) as sv_emph
+
+  # Punctuation
+  sv_punct = ( "{" / "}" / "(" / ")" / ":" / ";" / "," / "." ) as sv_punct
+
+  # Identifier
+  sv_name = ( ( %x24 / word ) *( word ) ) as sv_name
+
+  sv_error = ( ANY ) as sv_error
+
+  root_item = sv_ws / sv_cont / sv_comment_doc / sv_comment_single / sv_comment_block / sv_keyword / sv_decorator / sv_type / sv_number / sv_operator / sv_emph / sv_punct / sv_name / sv_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "method m() requires true { inhale x > 0 }\n"
+    accept "//! doc\n/* nested /* block */ */\n"
+    accept ""
+  }
+}

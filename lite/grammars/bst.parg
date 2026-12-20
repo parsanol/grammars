@@ -1,0 +1,51 @@
+# BST grammar for Semalume.
+# Port of Pygments 2.20.0 BSTLexer (pygments/lexers/bibtex.py).
+
+grammar Bst version "1.0.0" edition 2 {
+  ws_c = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+
+  bst_ws_tok = ( 1*( ws_c ) ) as bst_ws
+  bst_comment_tok = ( "%" *( !( %x0A ) ANY ) ) as bst_comment
+
+  # ---- keywords ----
+  bst_kw_read_tok = ( %i"read" / %i"sort" ) as bst_kw_read
+  bst_kw_exec_tok = ( %i"execute" / %i"integers" / %i"iterate" / %i"reverse" / %i"strings" ) as bst_kw_exec
+  bst_kw_func_tok = ( %i"function" / %i"macro" ) as bst_kw_func
+  bst_kw_entry_tok = ( %i"entry" ) as bst_kw_entry
+
+  # ---- group state (waiting for '{') ----
+  bst_lbrace = ( "{" ) as bst_lbrace
+  bst_rbrace = ( "}" ) as bst_rbrace
+  bst_group_err = ( !( ws_c / "%" / "{" ) ANY ) as bst_group_err
+  bst_group_end_err = ( !( ws_c / "%" / "}" ) ANY ) as bst_group_end_err
+
+  # ---- body state ----
+  bst_allowed = ( !( "#" / %x22 / "{" / "}" / ws_c ) ANY )
+
+  # `[^#\"\{\}\s]+\$` greedily matches through the last '$' of an allowed run.
+  bst_no_dollar_tail = ( *( !( "$" ) bst_allowed ) &( !( bst_allowed ) ) )
+  bst_last_dollar = ( &( "$" bst_no_dollar_tail ) )
+  bst_builtin_tok = ( 1*( !( bst_last_dollar ) bst_allowed ) "$" ) as bst_builtin
+  bst_variable_tok = ( 1*( bst_allowed ) ) as bst_variable
+  bst_fn_tok = ( "'" 1*( bst_allowed ) ) as bst_fn
+  bst_string_tok = ( %x22 *( !( %x22 ) ANY ) %x22 ) as bst_string
+  bst_number_tok = ( "#" [ "-" ] 1*( %p{Nd} ) ) as bst_number
+
+  bst_body_phase = *( bst_ws_tok / bst_comment_tok / bst_fn_tok / bst_builtin_tok / bst_variable_tok / bst_string_tok / bst_number_tok / bst_nested_group )
+  bst_group_end_phase = *( bst_ws_tok / bst_comment_tok / bst_group_end_err ) [ bst_rbrace ]
+  bst_nested_group = bst_lbrace bst_body_phase bst_group_end_phase
+
+  bst_group_wait = *( bst_ws_tok / bst_comment_tok / bst_group_err ) [ bst_lbrace bst_body_phase bst_group_end_phase ]
+
+  bst_root_err = ( ANY ) as bst_root_err
+
+  root_item = bst_ws_tok / bst_comment_tok / bst_kw_read_tok / ( bst_kw_exec_tok bst_group_wait ) / ( bst_kw_func_tok bst_group_wait bst_group_wait ) / ( bst_kw_entry_tok bst_group_wait bst_group_wait bst_group_wait ) / bst_root_err
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "ENTRY { sort.key$ } { author title } { label }\nFUNCTION {foo} { \"x\" #1 }\nMACRO {bar} { \"y\" }\nREAD\nSORT\n"
+    accept "execute { 'a 'b #-12 x$ \"str\" {nested} }\n"
+    accept ""
+  }
+}

@@ -1,0 +1,148 @@
+# HOCON grammar for Semalume.
+# Port of Rouge::Lexers::HOCON (Rouge 5.1.0), which extends Rouge::Lexers::JSON.
+# The inherited JSON states are copied/adapted with HOCON's comments, key name
+# rules, value state, interpolation/multiline strings, and keyword handling.
+grammar Hocon version "1.0.0" edition 2 {
+  digit = ( %x30-39 )
+  ws_char = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  ws_token = ( 1*( ws_char ) ) as ws_token
+  line_comment = ( "//" *( !( %x0A ) ANY ) ) as line_comment
+  hash_comment = ( "#" *( !( %x0A ) ANY ) ) as hash_comment
+
+  lbrace = ( "{" ) as lbrace
+  rbrace = ( "}" ) as rbrace
+  lbracket = ( "[" ) as lbracket
+  rbracket = ( "]" ) as rbracket
+  comma = ( "," ) as comma
+
+  # ---- :name state (quoted and unquoted key rules) ----
+  # ("(?:\"|[^"\n])*?")(\s*)([:=]|(?={))
+  name_delim = ( ":" / "=" ) as name_delim
+  name_q_close_guard = ( %x22 *( ws_char ) ( ":" / "=" / "{" ) )
+  name_q_body = *( !( name_q_close_guard ) !( %x0A ) ANY )
+  name_quoted_key = ( %x22 name_q_body %x22 ) as name_quoted_key
+  name_key_quoted = name_quoted_key [ ws_token ] ( name_delim / &( "{" ) )
+
+  # ([-\w.]+)(\s*)([:=]|(?={))
+  key_char = ( "-" / "." / digit / %x41-5A / %x5F / %x61-7A )
+  name_unquoted_key = ( 1*( key_char ) ) as name_unquoted_key
+  name_key_unquoted = name_unquoted_key [ ws_token ] ( name_delim / &( "{" ) )
+
+  # ---- :constants state ----
+  ip_literal = ( 1*( digit ) "." 3*( 1*( digit ) [ "." ] ) ) as ip_literal
+  keyword_constant = ( "true" / "false" / "null" ) as keyword_constant
+  float_number = ( [ "-" ] ( "0" / ( %x31-39 *( digit ) ) ) "." 1*( digit ) [ ( "e" / "E" ) [ "+" / "-" ] 1*( digit ) ] ) as float_number
+  integer_number = ( [ "-" ] ( "0" / ( %x31-39 *( digit ) ) ) [ ( "e" / "E" ) [ "+" / "-" ] 1*( digit ) ] ) as integer_number
+
+  # ---- :interpolation state ----
+  interp_open = ( "$" "{" [ "?" ] ) as interp_open
+  interp_var_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A / "-" / "." )
+  interp_var = ( 1*( interp_var_char ) ) as interp_var
+  interp_close = ( "}" ) as interp_close
+  interp_error = ( !( "}" ) ANY ) as error_char
+  interpolation = interp_open *( interp_var / interp_error ) [ interp_close ]
+
+  # ---- :string state ----
+  dq_open = ( %x22 ) as dq_open
+  dq_close = ( %x22 ) as dq_close
+  dq_safe = ( 1*( !( "\\" / %x22 / "$" / "{" ) ANY ) ) as dq_safe
+  dq_swallow = ( 1*( !( "\\" / %x22 ) ANY ) ) as dq_swallow
+  dq_escape = ( "\\" !( %x0A ) ANY ) as dq_escape
+  dq_error = ( "\\" ) as error_char
+  string_double = dq_open *( interpolation / dq_escape / dq_safe / dq_swallow / dq_error ) [ dq_close ]
+
+  # ---- :multiline_string state ----
+  ml_open = ( %x22 %x22 %x22 ) as ml_open
+  ml_close = ( %x22 %x22 %x22 ) as ml_close
+  ml_quote_pair = ( %x22 ( !( %x22 ) ANY ) [ ( !( %x22 ) ANY ) ] ) as ml_quote_pair
+  ml_quote_single = ( !( %x22 %x22 %x22 ) %x22 ) as ml_quote_single
+  ml_content = ( 1*( !( "\\" / %x22 / "$" / "{" ) ANY ) ) as ml_content
+  ml_swallow = ( 1*( !( "\\" / %x22 ) ANY ) ) as ml_swallow
+  ml_escape = ( "\\" !( %x0A ) ANY ) as ml_escape
+  ml_error = ( "\\" ) as error_char
+  multiline_string = ml_open *( ml_quote_pair / interpolation / ml_escape / ml_content / ml_swallow / ml_quote_single / ml_error ) [ ml_close ]
+
+  # ---- value tokens ----
+  paren_eq = ( "(" / ")" / "=" ) as paren_eq
+  generic_literal = ( !( "$" / %x22 / "{" / "}" / "[" / "]" / ":" / "=" / "," / "+" / "#" / %x60 / "^" / "?" / "!" / "@" / "*" / "&" ) ANY ) as generic_literal
+
+  # ---- :array state ----
+  array = lbracket *( array_item ) [ rbracket ]
+  array_item = {
+      line_comment
+    / hash_comment
+    / ws_token
+    / ip_literal
+    / keyword_constant
+    / float_number
+    / integer_number
+    / interpolation
+    / multiline_string
+    / string_double
+    / array
+    / object
+    / paren_eq
+    / generic_literal
+    / comma
+    / array_error
+  }
+  array_error = ( !( "]" ) ANY ) as error_char
+
+  # ---- :object state ----
+  keyword = ( !< WORD ( "include" / "url" / "file" / "classpath" ) !( WORD ) ) as keyword
+  object = lbrace *( object_item ) [ rbrace ]
+  object_item = {
+      keyword
+    / ws_token
+    / name_key_quoted
+    / name_key_unquoted
+    / line_comment
+    / hash_comment
+    / ip_literal
+    / keyword_constant
+    / float_number
+    / integer_number
+    / interpolation
+    / multiline_string
+    / string_double
+    / array
+    / object
+    / paren_eq
+    / generic_literal
+    / comma
+    / object_error
+  }
+  object_error = ( !( "}" ) ANY ) as error_char
+
+  # ---- :root state ----
+  document = *( root_item )
+  root_punct = ( "]" / "}" ) as root_punct
+  root_item = {
+      line_comment
+    / hash_comment
+    / ws_token
+    / object
+    / array
+    / name_key_quoted
+    / name_key_unquoted
+    / ip_literal
+    / keyword_constant
+    / float_number
+    / integer_number
+    / interpolation
+    / multiline_string
+    / string_double
+    / paren_eq
+    / generic_literal
+    / root_punct
+    / root_error
+  }
+  root_error = ( !( "]" / "}" ) ANY ) as error_char
+
+  entry main: document
+  test main {
+    accept "a = 1\nb = { c: 2, include \"x\" }\nd = [true, 3.5, 10.0.0.1]\n"
+    accept "s = \"x ${VAR} y\"\nm = \"\"\"hello\n${name}\"\"\"\n"
+    accept ""
+  }
+}

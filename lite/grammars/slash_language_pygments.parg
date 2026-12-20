@@ -1,0 +1,154 @@
+# Slash language grammar for Semalume.
+# Port of Pygments 2.20.0 SlashLanguageLexer (pygments/lexers/slash.py).
+# The ExtendedRegexLexer state stack (root, slash, string, string_e, regexp,
+# regexp_r) is modelled as recursive regions: code levels carry a parent
+# flavor (string interpolation levels pop on '}'), root <-> slash segments
+# alternate through <% ... %>, and string/regexp states nest recursively.
+# Fallback newlines in string_e and regexp_r reset the stack to root and
+# yield a Text token; other unmatched characters yield Error.
+
+grammar SlashLanguagePygments version "1.0.0" edition 2 {
+  sl_ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  sl_R = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x27 )
+  sl_nkw = &( !( sl_ascii_word ) ANY )
+  sl_lastapos_tail = ( %x27 *( !( %x27 ) sl_R ) !( ANY ) )
+  sl_ws = ( %x09-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  sl_digit = %x30-39
+  sl_hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  sl_lower_start = ( %x61-7A / %x5F )
+  sl_line_start = ( !< ANY / &< %x0A )
+
+  sl_const_full_pat = ( %x41-5A *( sl_R ) &( !( sl_R ) ANY ) )
+  sl_const_eof_pat = ( %x41-5A *( !( sl_lastapos_tail ) sl_R ) &( sl_lastapos_tail ) )
+  sl_name_full_pat = ( sl_lower_start *( sl_R ) &( !( sl_R ) ANY ) )
+  sl_name_eof_pat = ( sl_lower_start *( !( sl_lastapos_tail ) sl_R ) &( sl_lastapos_tail ) )
+  sl_inst_full_pat = ( "@" sl_lower_start *( sl_R ) &( !( sl_R ) ANY ) )
+  sl_inst_eof_pat = ( "@" sl_lower_start *( !( sl_lastapos_tail ) sl_R ) &( sl_lastapos_tail ) )
+  sl_classvar_full_pat = ( "@@" sl_lower_start *( sl_R ) &( !( sl_R ) ANY ) )
+  sl_classvar_eof_pat = ( "@@" sl_lower_start *( !( sl_lastapos_tail ) sl_R ) &( sl_lastapos_tail ) )
+
+  sl_def_method_before = ( ( sl_lower_start *( sl_R ) [ "=" ] ) / "<<" / ">>" / "==" / "<=>" / "<=" / "<" / ">=" / ">" / "+" / ( "-" [ "self" ] ) / ( "~" [ "self" ] ) / "*" / "/" / "%" )
+  sl_def_method_after = ( "&&" / "&" / "|" / ( "[]" [ "=" ] ) )
+  sl_operator_pat = ( "<<=" / ">>=" / "<<" / ">>" / "==" / "!=" / "=>" / "=" / "<=>" / "<=" / ">=" / "<" / ">" / "++" / "+=" / "-=" / "**=" / "*=" / "**" / "*" / "/=" / "+" / "-" / "/" / "%=" / "%" / "&&=" / "&=" / "&&" / "&" / "||=" / "|=" / "||" / "|" / "!" / "..." / ".." / "." / "::" / ":" )
+  sl_punct_pat = ( "(" / ")" / "[" / "]" / "{" / ";" / "," )
+
+  # ---- root-state segment (before/after <% ... %>) ----
+  sl_r_comment_block = ( "<%#" *( !( "%>" / %x0A ) ANY ) "%>" ) as slc_comment_block_r
+  sl_r_plain = ( 1*( !( "<%" ) ANY ) ) as slc_other_r
+  sl_r_launch = ( ( "<%=" / "<%!!" / "<%" ) ) as slc_preproc_r
+  sl_r_segment = *( sl_r_comment_block / sl_r_plain ) [ sl_r_launch ]
+
+  # ---- string state ----
+  sl_t_run = ( 1*( !( %x5C / %x22 / "#{" ) ANY ) ) as slc_string_run
+  sl_t_backslash = ( %x5C ) as slc_escape_bs [ sl_e_region ]
+  sl_t_interp = ( "#{" ) as slc_interpol_open sl_s_child
+  sl_t_region = *( sl_t_backslash / sl_t_interp / sl_t_run ) [ ( %x22 ) as slc_string_close ]
+
+  # string_e state (escape consumes one item then returns to string)
+  sl_e_n = ( "n" ) as slc_escape_n
+  sl_e_t = ( "t" ) as slc_escape_t
+  sl_e_r = ( "r" ) as slc_escape_r
+  sl_e_e = ( "e" ) as slc_escape_e
+  sl_e_xhex = ( "x" sl_hexd sl_hexd ) as slc_escape_xhex
+  sl_e_other = ( !( %x0A ) ANY ) as slc_escape_other
+  sl_e_reset = ( %x0A ) as slc_text_reset_e sl_document
+  sl_e_region = sl_e_n / sl_e_t / sl_e_r / sl_e_e / sl_e_xhex / sl_e_other / sl_e_reset
+
+  # ---- regexp state ----
+  sl_close_braces_x = ( "}" *( %x61-7A ) ) as slc_regex_close_x
+  sl_x_escape = ( %x5C ANY ) as slc_regex_escape_x
+  sl_x_nested = ( "{" ) as slc_regex_lbrace_x sl_y_region
+  sl_x_any = ( ANY ) as slc_regex_any_x
+  sl_x_region = *( !( "}" ) ( sl_x_escape / sl_x_nested / sl_x_any ) ) [ sl_close_braces_x ]
+
+  # regexp_r state (nested braces; newline falls back to root)
+  sl_close_braces_y = ( "}" *( %x61-7A ) ) as slc_regex_close_y
+  sl_y_escape = ( %x5C ANY ) as slc_regex_escape_y
+  sl_y_nested = ( "{" ) as slc_regex_lbrace_y sl_y_region
+  sl_y_reset = ( %x0A ) as slc_text_reset_y sl_document
+  sl_y_error = ( !( %x0A ) ANY ) as slc_error_y
+  sl_y_region = *( !( "}" ) ( sl_y_escape / sl_y_nested / sl_y_reset / sl_y_error ) ) [ sl_close_braces_y ]
+
+  # ---- slash state rules ----
+  sl_s_to_root = ( "%>" ) as slc_preproc_to_root sl_r_segment
+  sl_s_string = ( %x22 ) as slc_string_open sl_t_region
+  sl_s_single_quote = ( %x27 1*( %x30-39 / %x41-5A / %x61-7A / "_" ) ) as slc_string_squote
+  sl_s_regex = ( "%r{" ) as slc_regex_open sl_x_region
+  sl_s_comment_block = ( "/*" *( !( "*/" / %x0A ) ANY ) "*/" ) as slc_comment_block_s
+  sl_s_comment_line = ( ( "#" / "//" ) *( !( %x0A ) ANY ) %x0A ) as slc_comment_line_s
+  sl_s_float1 = ( [ "-" ] 1*( sl_digit ) "e" [ ( "+" / "-" ) ] 1*( sl_digit ) ) as slc_float1
+  sl_s_float2 = ( [ "-" ] 1*( sl_digit ) "." 1*( sl_digit ) [ ( "e" [ ( "+" / "-" ) ] 1*( sl_digit ) ) ] ) as slc_float2
+  sl_s_int = ( [ "-" ] 1*( sl_digit ) ) as slc_int1
+  sl_s_nil = ( "nil" sl_nkw ) as slc_builtin_nil
+  sl_s_true = ( "true" sl_nkw ) as slc_builtin_true
+  sl_s_false = ( "false" sl_nkw ) as slc_builtin_false
+  sl_s_self = ( "self" sl_nkw ) as slc_builtin_self
+  sl_s_class_decl = ( "class" ) as slc_keyword_class_decl ( 1*( sl_ws ) ) as slc_ws_class_decl ( %x41-5A *( sl_R ) ) as slc_class_decl_name
+  sl_s_kw_class = ( "class" sl_nkw ) as slc_keyword_class
+  sl_s_kw_extends = ( "extends" sl_nkw ) as slc_keyword_extends
+  sl_def_self_head = ( "def" ) as slc_keyword_def_self ( 1*( sl_ws ) ) as slc_ws_def_self_1 ( "self" ) as slc_builtin_def_self [ ( 1*( sl_ws ) ) as slc_ws_def_self_2 ] ( "." ) as slc_punct_def_dot [ ( 1*( sl_ws ) ) as slc_ws_def_self_3 ]
+  sl_s_def_self_before = sl_def_self_head ( sl_def_method_before ) as slc_function_def_self_before
+  sl_s_def_self_zero = sl_def_self_head sl_line_start
+  sl_s_def_self_after = sl_def_self_head ( sl_def_method_after ) as slc_function_def_self_after
+  sl_def_normal_head = ( "def" ) as slc_keyword_def_normal ( 1*( sl_ws ) ) as slc_ws_def_normal_1
+  sl_s_def_normal_before = sl_def_normal_head ( sl_def_method_before ) as slc_function_def_normal_before
+  sl_s_def_normal_zero = sl_def_normal_head sl_line_start
+  sl_s_def_normal_after = sl_def_normal_head ( sl_def_method_after ) as slc_function_def_normal_after
+  sl_s_kw_def = ( "def" sl_nkw ) as slc_keyword_def
+  sl_s_kw_if = ( "if" sl_nkw ) as slc_keyword_if
+  sl_s_kw_elsif = ( "elsif" sl_nkw ) as slc_keyword_elsif
+  sl_s_kw_else = ( "else" sl_nkw ) as slc_keyword_else
+  sl_s_kw_unless = ( "unless" sl_nkw ) as slc_keyword_unless
+  sl_s_kw_for = ( "for" sl_nkw ) as slc_keyword_for
+  sl_s_kw_in = ( "in" sl_nkw ) as slc_keyword_in
+  sl_s_kw_while = ( "while" sl_nkw ) as slc_keyword_while
+  sl_s_kw_until = ( "until" sl_nkw ) as slc_keyword_until
+  sl_s_kw_and = ( "and" sl_nkw ) as slc_keyword_and
+  sl_s_kw_or = ( "or" sl_nkw ) as slc_keyword_or
+  sl_s_kw_not = ( "not" sl_nkw ) as slc_keyword_not
+  sl_s_kw_lambda = ( "lambda" sl_nkw ) as slc_keyword_lambda
+  sl_s_kw_try = ( "try" sl_nkw ) as slc_keyword_try
+  sl_s_kw_catch = ( "catch" sl_nkw ) as slc_keyword_catch
+  sl_s_kw_return = ( "return" sl_nkw ) as slc_keyword_return
+  sl_s_kw_next = ( "next" sl_nkw ) as slc_keyword_next
+  sl_s_kw_last = ( "last" sl_nkw ) as slc_keyword_last
+  sl_s_kw_throw = ( "throw" sl_nkw ) as slc_keyword_throw
+  sl_s_kw_use = ( "use" sl_nkw ) as slc_keyword_use
+  sl_s_kw_switch = ( "switch" sl_nkw ) as slc_keyword_switch
+  sl_s_keywords = sl_s_kw_if / sl_s_kw_elsif / sl_s_kw_else / sl_s_kw_unless / sl_s_kw_for / sl_s_kw_in / sl_s_kw_while / sl_s_kw_until / sl_s_kw_and / sl_s_kw_or / sl_s_kw_not / sl_s_kw_lambda / sl_s_kw_try / sl_s_kw_catch / sl_s_kw_return / sl_s_kw_next / sl_s_kw_last / sl_s_kw_throw / sl_s_kw_use / sl_s_kw_switch
+  sl_s_kw_backslash = ( %x5C ) as slc_keyword_backslash
+  sl_s_kw_unicode_lambda = ( %x03BB ) as slc_keyword_lambda_unicode
+  sl_s_file = ( "__FILE__" sl_nkw ) as slc_builtin_file
+  sl_s_line = ( "__LINE__" sl_nkw ) as slc_builtin_line
+  sl_s_const_full = ( sl_const_full_pat ) as slc_constant_full
+  sl_s_const_eof = ( sl_const_eof_pat ) as slc_constant_eof
+  sl_s_name_full = ( sl_name_full_pat ) as slc_name_full
+  sl_s_name_eof = ( sl_name_eof_pat ) as slc_name_eof
+  sl_s_inst_full = ( sl_inst_full_pat ) as slc_inst_full
+  sl_s_inst_eof = ( sl_inst_eof_pat ) as slc_inst_eof
+  sl_s_classvar_full = ( sl_classvar_full_pat ) as slc_classvar_full
+  sl_s_classvar_eof = ( sl_classvar_eof_pat ) as slc_classvar_eof
+  sl_s_punct = ( sl_punct_pat ) as slc_punct
+  sl_s_op = ( sl_operator_pat ) as slc_operator
+  sl_s_ws = ( 1*( sl_ws ) ) as slc_ws
+  sl_s_var = ( sl_lower_start *( sl_R ) ) as slc_var
+  sl_s_error = ( ANY ) as slc_error
+
+  sl_s_early = sl_s_to_root / sl_s_string / sl_s_single_quote / sl_s_regex / sl_s_comment_block / sl_s_comment_line / sl_s_float1 / sl_s_float2 / sl_s_int / sl_s_nil / sl_s_true / sl_s_false / sl_s_self / sl_s_class_decl / sl_s_kw_class / sl_s_kw_extends / sl_s_def_self_before / sl_s_def_self_zero / sl_s_def_self_after / sl_s_def_normal_before / sl_s_def_normal_zero / sl_s_def_normal_after / sl_s_kw_def / sl_s_keywords / sl_s_kw_backslash / sl_s_kw_unicode_lambda / sl_s_file / sl_s_line / sl_s_const_full / sl_s_const_eof / sl_s_name_full / sl_s_name_eof / sl_s_inst_full / sl_s_inst_eof / sl_s_classvar_full / sl_s_classvar_eof / sl_s_punct
+  sl_s_late = sl_s_op / sl_s_ws / sl_s_var / sl_s_error
+
+  sl_s_open_close = ( "}" ) as slc_interpol_close_open
+  sl_s_child_close = ( "}" ) as slc_interpol_close_child
+  sl_s_child = *( !( "}" ) ( sl_s_early / sl_s_late ) ) [ sl_s_child_close ]
+  sl_s_open = *( sl_s_early / sl_s_open_close / sl_s_late )
+
+  sl_document = sl_r_segment sl_s_open
+
+  entry main: sl_document
+  test main {
+    accept "Hello <% if x == 1 %> world <% end %>\n"
+    accept "<% \"a#{ \"b#{1}\" } c\" %>\n"
+    accept "<% %r{a{b}c}im %>\n"
+    accept ""
+  }
+}

@@ -1,0 +1,71 @@
+# CapDL grammar for Semalume.
+# Port of Pygments 2.20.0 CapDLLexer (pygments/lexers/esoteric.py).
+
+grammar Capdl version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # ^(\s*)(#.*)(\n) -> Whitespace, Comment.Preproc, Whitespace
+  cd_preproc_ws = ( *( ws ) ) as cd_preproc_ws
+  cd_preproc_comment = ( "#" *( !( %x0A ) ANY ) ) as cd_preproc_comment
+  cd_preproc_nl = ( %x0A ) as cd_preproc_nl
+  cd_preproc = ( line_start cd_preproc_ws cd_preproc_comment cd_preproc_nl )
+
+  # \s+ -> Whitespace
+  cd_ws = ( 1*( ws ) ) as cd_ws
+
+  # /\*(.|\n)*?\*/ -> Comment
+  cd_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as cd_comment_block
+
+  # (//|--).*$ -> Comment
+  cd_comment_line = ( ( "//" / "--" ) *( !( %x0A ) ANY ) ) as cd_comment_line
+
+  # [<>\[(){},:;=\]] -> Punctuation
+  cd_punct = ( ( "<" / ">" / "[" / "]" / "(" / ")" / "{" / "}" / "," / ":" / ";" / "=" ) ) as cd_punct
+
+  # \.\. -> Punctuation
+  cd_punct_dotdot = ( ".." ) as cd_punct_dotdot
+
+  # words(..., suffix=r'\b') -> Keyword
+  cd_keyword = ( ( "child_of" / "objects" / "arm11" / "arch" / "caps" / "ia32" / "maps" / "irq" ) !( word ) ) as cd_keyword
+
+  # words(..., suffix=r'\b') -> Keyword.Type
+  cd_keyword_type = ( ( "notification" / "asid_pool" / "io_device" / "io_ports" / "cnode" / "frame" / "io_pt" / "vcpu" / "aep" / "tcb" / "ep" / "pd" / "pt" / "ut" ) !( word ) ) as cd_keyword_type
+
+  # words(..., suffix=r'\b') -> Keyword.Reserved
+  cd_keyword_reserved = ( ( "master_reply" / "guard_size" / "domainID" / "fault_ep" / "uncached" / "cached" / "masked" / "badge" / "guard" / "level" / "paddr" / "ports" / "reply" / "addr" / "asid" / "init" / "prio" / "RWG" / "RWX" / "dom" / "elf" / "RG" / "RW" / "RX" / "WG" / "WX" / "ip" / "sp" / "G" / "R" / "W" ) !( word ) ) as cd_keyword_reserved
+
+  # 0[xX][\da-fA-F]+ -> Number.Hex
+  cd_number_hex = ( "0" ( "x" / "X" ) 1*( digit / %x41-46 / %x61-66 ) ) as cd_number_hex
+
+  # \d+(\.\d+)?(k|M)? -> Number
+  cd_number = ( 1*( digit ) [ "." 1*( digit ) ] [ ( "k" / "M" ) ] ) as cd_number
+
+  # words(('bits',), suffix=r'\b') -> Number
+  cd_number_bits = ( "bits" !( word ) ) as cd_number_bits
+
+  # words(..., suffix=r'\b') -> Number
+  cd_number_slot = ( ( "ipc_buffer_slot" / "caller_slot" / "reply_slot" / "cspace" / "vspace" ) !( word ) ) as cd_number_slot
+
+  # [a-zA-Z_][-@\.\w]* -> Name
+  cd_ident_start = ( %x41-5A / %x61-7A / "_" )
+  cd_ident_cont = ( "-" / "@" / "." / word )
+  cd_name = ( cd_ident_start *( cd_ident_cont ) ) as cd_name
+
+  # RegexLexer Error fallback (unmatched single character)
+  cd_error = ( ANY ) as cd_error
+
+  root_item = cd_preproc / cd_ws / cd_comment_block / cd_comment_line / cd_punct / cd_punct_dotdot / cd_keyword / cd_keyword_type / cd_keyword_reserved / cd_number_hex / cd_number / cd_number_bits / cd_number_slot / cd_name / cd_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "  #define X 1\nobjects {\n  cnode cspace=0x10: 1k\n  arch arm11 bits 32\n}\n"
+    accept "/* block\ncomment */\n// line\n-- dash\n"
+    accept "0xFf 12 1.5k 3M bits cspace ipc_buffer_slot ..\n"
+    accept "foo@bar-baz.qux <>[](){},:;= map? \n"
+    accept ""
+  }
+}

@@ -1,0 +1,53 @@
+# INI configuration grammar for Semalume.
+#
+# Token rules are explicitly captured (edition 2) so every leaf surfaces as a
+# slice; whitespace and line breaks are glue classified by the runtime gap
+# policy. Sections and key/value assignments follow the common INI shape.
+
+grammar Ini version "1.0.0" edition 2 {
+  ws = *( %x20 / %x09 / %x0A / %x0D )
+
+  ## Line comment starting with # or ;.
+  comment_line = ( ( %x23 / %x3B ) *( %x00-09 / %x0B-0C / %x0E-10FFFF ) [ ( %x0D.0A / %x0A / %x0D ) ] ) as comment_line
+
+  eq = ( "=" ) as eq
+
+  ## Section header including its brackets, e.g. [core].
+  section_header = ( "[" *( %x20-5A / %x5C / %x5E-10FFFF ) "]" ) as section_header
+
+  ## Identifier before =.
+  key = ( 1*( %x2D-2E / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as key
+
+  ## Standalone option line (no =): non-whitespace words; whitespace is glue.
+  standalone_word = ( 1*( !( %x20 / %x09 / %x0A / %x0D ) ANY ) ) as standalone_word
+  standalone_line = 1*( standalone_word ws )
+
+  ## Unquoted value: up to end of line, trailing spaces are glue at record end.
+  value_raw = ( 1*( !( %x0A / %x0D ) ANY ) ) as value_raw
+
+  ## Double-quoted value split into quote/content/escape captures.
+  value_quote = ( %x22 ) as value_quote
+  value_content = ( 1*( %x20-21 / %x23-5B / %x5D-10FFFF ) ) as value_content
+  value_escape = ( %x5C ( %x22 / %x5C / %x6E / %x74 ) ) as value_escape
+  value_quoted = value_quote *( value_content / value_escape ) value_quote
+
+  ## Single-quoted value.
+  value_single = ( %x27 *( %x20-26 / %x28-10FFFF ) %x27 ) as value_single
+
+  value = value_quoted / value_single / value_raw
+
+  section = section_header
+  assignment = key ws eq ws value
+
+  line = comment_line / section / assignment / standalone_line
+  document = ws *( line ws ) ws
+
+  entry main: document
+
+  test main {
+    accept ""
+    accept "[core]\nname = value\n"
+    accept "# comment\n[sec]\na=1\nb: two\n"
+    accept "[unterminated\n"
+  }
+}

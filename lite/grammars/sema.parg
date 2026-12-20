@@ -1,0 +1,85 @@
+# Sema semantics DSL (.smls) grammar for Semalume.
+#
+# Highlight-oriented tokenizer for semalume_semantics sources: a versioned
+# header, a grammar declaration, rule/path scope bindings with optional
+# modifier clauses, embed declarations with optional max_depth, comments and
+# punctuation. Whitespace is matched by glue rules (never captured) and
+# surfaces through the runtime gap policy.
+
+grammar Sema version "1.0.0" edition 2 {
+  ws = *( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  ident_start = ( %x41-5A / %x5F / %x61-7A )
+  ident_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  lower_start = ( %x61-7A )
+  lower_char = ( %x30-39 / %x5F / %x61-7A )
+
+  glue ws ident_start ident_char lower_start lower_char
+
+  ## Line comment: # to end of line, never inside a string literal.
+  comment_line = ( "#" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+
+  ## Double-quoted string split into quote/content/escape captures.
+  string_open = ( %x22 ) as string_open
+  string_close = ( %x22 ) as string_close
+  string_content = ( 1*( !( %x22 / %x5C / %x0A / %x0D ) ANY ) ) as string_content
+  string_escape = ( %x5C !( %x0A / %x0D ) ANY ) as string_escape
+  string_literal = string_open *( string_content / string_escape ) string_close
+
+  ## Integer literal used by max_depth.
+  number_integer = ( 1*( %x30-39 ) ) as number_integer
+
+  ## Structural punctuation and the binding arrow.
+  lbrace = ( "{" ) as lbrace
+  rbrace = ( "}" ) as rbrace
+  dot = ( "." ) as dot
+  comma = ( "," ) as comma
+  arrow = ( "->" ) as arrow
+
+  ## Header declaration keyword.
+  header_keyword = ( "semalume_semantics" ) as header_keyword
+
+  ## Statement keywords; each has its own capture so sibling captures never
+  ## collide when a parse result is flattened.
+  kw_language = ( "language" ) as kw_language
+  kw_grammar = ( "grammar" ) as kw_grammar
+  kw_entry = ( "entry" ) as kw_entry
+  kw_rule = ( "rule" ) as kw_rule
+  kw_path = ( "path" ) as kw_path
+  kw_scope = ( "scope" ) as kw_scope
+  kw_embed = ( "embed" ) as kw_embed
+  kw_with = ( "with" ) as kw_with
+  kw_modifier = ( "modifier" ) as kw_modifier
+  kw_max_depth = ( "max_depth" ) as kw_max_depth
+
+  ## Contextual identifiers.
+  language_id = ( lower_start *( lower_char ) ) as language_id
+  selector_segment = ( ident_start *( ident_char ) ) as selector_ident
+  role_segment = ( ident_start *( ident_char ) ) as role_ident
+  modifier_name = ( ident_start *( ident_char ) ) as modifier_ident
+
+  selection_path = selector_segment *( dot selector_segment )
+  role_path = role_segment *( dot role_segment )
+  modifier_list = modifier_name *( ws comma ws modifier_name )
+  modifier_clause = kw_modifier ws modifier_list
+  binding_modifiers = *( ws modifier_clause )
+
+  ## Statements.
+  header = header_keyword ws string_literal ws kw_language ws language_id ws lbrace
+  grammar_decl = kw_grammar ws string_literal ws kw_entry ws string_literal
+  binding_decl = ( kw_rule / kw_path ) ws selection_path ws arrow ws kw_scope ws role_path binding_modifiers
+  embed_decl = kw_embed ws selection_path ws kw_with ws kw_grammar ws string_literal ws kw_entry ws string_literal [ ws kw_max_depth ws number_integer ]
+
+  statement = comment_line / header / grammar_decl / binding_decl / embed_decl / rbrace
+  document = ws *( statement ws ) ws
+
+  entry main: document
+
+  test main {
+    accept "semalume_semantics \"1.0\" language json {\n  grammar \"json.parg\" entry \"main\"\n  rule string_literal -> scope string.quoted.double\n  path object.member.key -> scope entity.name.property\n  embed string_literal with grammar \"../json/json.parg\" entry \"main\" max_depth 4\n  # comment\n}\n"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  rule a -> scope b modifier declaration,definition\n}"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"x#y.parg\" entry \"main\"\n  # trailing comment\n}\n"
+    accept "semalume_semantics \"1.0\" language demo {\n}\n"
+    reject "semalume_semantics \"1.0\" language demo"
+    reject "embed x with grammar \"a.parg\""
+  }
+}

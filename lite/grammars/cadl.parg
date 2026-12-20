@@ -1,0 +1,231 @@
+# cADL grammar for Semalume.
+# Port of Pygments 2.20.0 CadlLexer / AtomsLexer (pygments/lexers/archetype.py).
+
+grammar Cadl version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  octd = ( %x30-37 )
+  ndig = %p{Nd}
+  eof = !( ANY )
+
+  # ---- shared predicates ----
+  c_nonword = !( word ) ANY
+  c_ymd = ( "Y" / "y" / "M" / "m" / "W" / "w" / "D" / "d" )
+  c_hms = ( "H" / "h" / "M" / "m" / "S" / "s" )
+  c_sign = [ ( "+" / "-" ) ]
+  c_letter = ( %x41-5A / %x61-7A )
+
+  # ---- whitespace / comments ----
+  c_ws_newline = ( %x0A ) as c_ws_newline
+  c_ws_run = ( 1*( ws ) ) as c_ws_run
+  c_comment = ( "--" *( !( %x0A ) ANY ) ) as c_comment
+
+  # ---- keyword.type / operator rules (consume one trailing non-word char) ----
+  c_kw_type1 = ( ( "cardinality" c_nonword ) / ( "existence" c_nonword ) / ( "occurrences" c_nonword ) / ( "group" c_nonword ) / ( "include" c_nonword ) / ( "exclude" c_nonword ) / ( "allow_archetype" c_nonword ) / ( "use_archetype" c_nonword ) / ( "use_node" c_nonword ) ) as c_kw_type1
+  c_kw_type2 = ( ( "and" c_nonword ) / ( "or" c_nonword ) / ( "not" c_nonword ) / ( "there_exists" c_nonword ) / ( "xor" c_nonword ) / ( "implies" c_nonword ) / ( "for_all" c_nonword ) ) as c_kw_type2
+  c_kw_type3 = ( ( "after" c_nonword ) / ( "before" c_nonword ) / ( "closed" c_nonword ) ) as c_kw_type3
+  c_op1 = ( "not" c_nonword ) as c_op1
+  c_op2 = ( ( "matches" c_nonword ) / ( "is_in" c_nonword ) ) as c_op2
+  c_op3 = ( "∈" / "∉" ) as c_op3
+  c_op4 = ( "∃" / "∄" / "∀" / "∧" / "∨" / "⊻" / ( %x93 "C" ) ) as c_op4
+
+  # ---- braced regex constraints {/re/} and {^re^} ----
+  c_rx_char = !( "}" ) ANY
+  c_rx_ws_star = *( ws )
+  c_rx_close_slash = "/" &( c_rx_ws_star "}" )
+  c_rx_scan = ( c_rx_char c_rx_scan ) / c_rx_close_slash
+  c_rx_core = ( "/" c_rx_char c_rx_scan ) as c_rx_regex
+  c_rx_ws1 = ( 1*( ws ) ) as c_rx_ws1
+  c_rx_ws2 = ( 1*( ws ) ) as c_rx_ws2
+  c_rx2_char = !( "}" ) ANY
+  c_rx2_close = "^" &( c_rx_ws_star "}" )
+  c_rx2_scan = ( c_rx2_char c_rx2_scan ) / c_rx2_close
+  c_rx2_core = ( "^" c_rx2_char c_rx2_scan ) as c_rx2_regex
+  c_rx2_ws1 = ( 1*( ws ) ) as c_rx2_ws1
+  c_rx2_ws2 = ( 1*( ws ) ) as c_rx2_ws2
+  c_brace_open = ( "{" ) as c_punct_brace_open
+  c_brace_close = ( "}" ) as c_punct_brace_close
+  c_regex_brace = c_brace_open [ c_rx_ws1 ] c_rx_core [ c_rx_ws2 ] c_brace_close
+  c_regex_caret = c_brace_open [ c_rx2_ws1 ] c_rx2_core [ c_rx2_ws2 ] c_brace_close
+
+  # ---- code rubric ----
+  c_pipe_open = ( "|" ) as c_punct_pipe_open
+  c_cr_string = ( 1*( !( "|" ) ANY ) ) as c_cr_string
+  c_cr_close = ( "|" ) as c_cr_close
+  c_code_rubric = [ c_cr_string ] [ c_cr_close ]
+
+  # ---- any_code state ----
+  c_open_bracket = ( "[" ) as c_punct_open_bracket
+  c_ac_close = ( "]" ) as c_punct_close_bracket
+  c_ac_reset_nl = ( %x0A ) as c_any_reset_nl
+  c_arc_ws = ( 1*( " " / %x09 ) ) as c_arc_ws
+  c_arc_name = ( c_letter 1*( word ) )
+  c_arc_dash = ( "-" c_arc_name )
+  c_arc_tail = [ ( "-" 1*( %x61-7A ) [ ( "." 1*( ndig ) ) ] ) ]
+  c_arc_part = ( c_arc_name 2( c_arc_dash ) "." ( word *( word / "-" ) ) ".v" 1*( ndig ) 0*2( ( "." 1*( ndig ) ) ) c_arc_tail )
+  c_arc_prefix_seg = ( c_arc_name *( ( "." c_arc_name ) ) "::" )
+  c_arc_full = ( c_arc_prefix_seg c_arc_part / c_arc_part )
+  c_ac_archetype_id = ( c_arc_full ) as c_ac_archetype_id
+  c_ac_archetype = [ c_arc_ws ] c_ac_archetype_id
+  c_ac_code_first = ( %x61-7A / "_" )
+  c_ac_code_dplus = 1*( ( %x30-39 ) / "." )
+  c_ac_code_at = ( "@" 1*( !( "]" ) ANY ) )
+  c_ac_code_tail = ( ( word c_ac_code_tail ) / ( c_ac_code_dplus [ c_ac_code_at ] ) )
+  c_ac_code = ( c_ac_code_first c_ac_code_tail ) as c_ac_code_dec
+  c_ac_attr = ( c_ac_code_first *( word ) ) as c_ac_attr_name
+  c_ac_int = ( 1*( %x30-39 ) ) as c_ac_int
+  c_ac_pipe = c_pipe_open c_code_rubric
+  c_ac_tuple_ws1 = ( 1*( ws ) ) as c_ac_tuple_ws1
+  c_ac_tuple_ws2 = ( 1*( ws ) ) as c_ac_tuple_ws2
+  c_ac_comma = ( "," ) as c_ac_tuple_comma
+  c_ac_tuple = [ c_ac_tuple_ws1 ] c_ac_comma [ c_ac_tuple_ws2 ]
+  c_ac_error = ( !( "]" / %x0A ) ANY ) as c_ac_error
+  c_ac_item = c_ac_archetype / c_ac_code / c_ac_attr / c_ac_int / c_ac_pipe / c_ac_tuple / c_ac_error
+  c_ac_items = *( c_ac_item )
+  c_ac_pop_region = c_ac_items c_ac_close
+  c_ac_reset_region = c_ac_items c_ac_reset_nl
+  c_ac_eof_region = c_ac_items eof
+  c_any_code_region = c_ac_pop_region / c_ac_reset_region / c_ac_eof_region
+  c_root_anycode = c_open_bracket c_any_code_region
+
+  # ---- path state ----
+  c_punct_slash = ( "/" ) as c_punct_slash
+  c_path_word = ( ( %x61-7A / "_" ) *( word ) ) as c_path_word
+  c_path_slash = ( "/" ) as c_path_slash
+  c_path_ws_pop = ( 1*( ws ) ) as c_path_ws_pop
+  c_path_error = ( !( ws / "[" ) ANY ) as c_path_error
+  c_path_ac_pop = c_open_bracket c_ac_pop_region
+  c_path_ac_reset = c_open_bracket c_ac_reset_region
+  c_path_ac_eof = c_open_bracket c_ac_eof_region
+  c_path_cont_item = c_path_word / c_path_slash / c_path_ac_pop / c_path_error
+  c_path_end = c_path_ws_pop / c_path_ac_reset / c_path_ac_eof / eof
+  c_path_construct = c_punct_slash *( c_path_cont_item ) c_path_end
+
+  # ---- cardinality braces ----
+  c_card_number = ( ( 1*( ndig ) ".." 1*( ndig ) ) / ( 1*( ndig ) ".." "*" ) / ( 1*( ndig ) ) / "*" ) as c_card_number
+  c_card_rep = *( ws ) ";" *( ws ) ( "ordered" / "unordered" / "unique" )
+  c_card_2 = ( c_card_rep c_card_rep ) as c_card_reps2 c_brace_close
+  c_card_1 = c_card_rep as c_card_reps1 c_brace_close
+  c_card_0 = c_brace_close
+  c_card_tail = c_card_2 / c_card_1 / c_card_0
+  c_cardinality = c_brace_open c_card_number c_card_tail
+
+  # ---- other punctuation tokens ----
+  c_tuple_open = ( "[{" ) as c_punct_tuple_open
+  c_tuple_close = ( "}]" ) as c_punct_tuple_close
+
+  # ---- adl14 code constraint state ----
+  c_adl14_open = ( "[" ) as c_adl14_open
+  c_adl14_term = ( ( word ) *( word / "-" ) [ "(" 1*( !( ")" / %x0A ) ANY ) ")" ] ) as c_adl14_term
+  c_adl14_colons = ( "::" ) as c_adl14_colons
+  c_adl14_word = ( ( word ) *( word / "-" ) ) as c_adl14_word
+  c_adl14_sep = ( "," / ";" ) as c_adl14_sep
+  c_adl14_close = ( "]" ) as c_adl14_close
+  c_adl14_error = ( !( "]" ) ANY ) as c_adl14_error
+  c_adl14_item = c_adl14_pipe / ( c_adl14_word [ c_adl14_sep ] ) / c_ws_newline / c_ws_run / c_comment / c_adl14_error
+  c_adl14_state = *( c_adl14_item ) [ c_adl14_close ]
+  c_adl14_pipe = c_pipe_open c_code_rubric
+  c_adl14_construct = c_adl14_open c_adl14_term c_adl14_colons c_adl14_state
+
+  # ---- ordinal constraint ----
+  c_ord_number = ( 1*( ndig ) ) as c_ord_number
+  c_ord_pipe = ( "|" ) as c_ord_pipe
+  c_ord_code = ( "[" ( word ) *( word / "-" ) "::" ( word ) *( word / "-" ) "]" ) as c_ord_code
+  c_ord_sep = ( "," / ";" ) as c_ord_sep
+  c_ordinal = [ c_ord_number ] c_ord_pipe c_ord_code [ c_ord_sep ]
+
+  # ---- date constraints (Literal.Date) ----
+  c_d1_char = ( "X" / "x" / "?" / "Y" / "y" / "M" / "m" / "D" / "d" / "H" / "h" / "S" / "s" / ndig )
+  c_d1_sep = ( ( ":" / "-" ) 2( c_d1_char ) )
+  c_lit_date_d1 = ( ( 4( c_d1_char ) c_d1_sep c_d1_sep ) / ( 3( c_d1_char ) c_d1_sep c_d1_sep ) / ( 2( c_d1_char ) c_d1_sep c_d1_sep ) ) as c_lit_date_d1
+  c_lit_date_d2 = ( ( "P" 1*( c_ymd ) [ "T" 1*( c_hms ) ] / "PT" 1*( c_hms ) ) [ "/" ] ) as c_lit_date_d2
+  c_lit_date_o1 = ( 4( ndig ) "-" 2( ndig ) "-" 2( ndig ) [ "T" ] ) as c_lit_date_o1
+  c_lit_date_o2 = ( 2( ndig ) ":" 2( ndig ) ":" 2( ndig ) [ "." 1*( ndig ) ] [ ( ( "+" / "-" ) 4( ndig ) ) / "Z" ] ) as c_lit_date_o2
+  c_dur_unit_ymd = *( ndig ) ( ( "." 1*( ndig ) ) c_ymd / c_ymd )
+  c_dur_unit_hms = *( ndig ) ( ( "." 1*( ndig ) ) c_hms / c_hms )
+  c_dur_hms_count = [ c_dur_unit_hms [ c_dur_unit_hms [ c_dur_unit_hms ] ] ]
+  c_lit_date_o3 = ( "P" ( ( c_dur_unit_ymd [ c_dur_unit_ymd [ c_dur_unit_ymd ] ] ) [ "T" c_dur_hms_count ] / "T" c_dur_hms_count ) ) as c_lit_date_o3
+
+  # ---- numeric values ----
+  c_num_float_o4 = ( c_sign 1*( ndig ) "." *( ndig ) ( "e" / "E" ) c_sign 1*( ndig ) / c_sign "." 1*( ndig ) ( "e" / "E" ) c_sign 1*( ndig ) / c_sign 1*( ndig ) ( "e" / "E" ) c_sign 1*( ndig ) ) as c_num_float_o4
+  c_num_float_o5 = ( c_sign *( ndig ) "." 1*( ndig ) [ "%" ] ) as c_num_float_o5
+  c_num_hex_o6 = ( "0x" 1*( hexd ) ) as c_num_hex_o6
+  c_num_int_o7 = ( c_sign 1*( ndig ) [ "%" ] ) as c_num_int_o7
+  c_ordered_value = c_lit_date_o1 / c_lit_date_o2 / c_lit_date_o3 / c_num_float_o4 / c_num_float_o5 / c_num_hex_o6 / c_num_int_o7
+  c_lit_bool = ( ( "T" / "t" ) "rue" / ( "F" / "f" ) "alse" ) as c_lit_bool
+
+  # ---- strings ----
+  c_string_open = ( %x22 ) as c_string_open
+  c_string_close = ( %x22 ) as c_string_close
+  c_str_esc_single = ( "\\" / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 )
+  c_str_esc_x = ( "x" 4( hexd ) / "x" 3( hexd ) / "x" 2( hexd ) )
+  c_str_esc_u = ( "u" 4( hexd ) )
+  c_str_esc_bigU = ( "U" 8( hexd ) )
+  c_str_esc_oct = ( 3( octd ) / 2( octd ) / 1( octd ) )
+  c_string_escape = ( "\\" ( c_str_esc_single / c_str_esc_x / c_str_esc_u / c_str_esc_bigU / c_str_esc_oct ) ) as c_string_escape
+  c_string_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as c_string_text
+  c_string_backslash = ( "\\" ) as c_string_backslash
+  c_string_state = *( c_string_escape / c_string_text / c_string_backslash ) [ c_string_close ]
+  c_string_construct = c_string_open c_string_state
+
+  # ---- char literals ----
+  c_char_a1 = ( "\\" !( %x0A ) ANY %x27 )
+  c_char_a2_3 = ( "\\" 3( octd ) %x27 )
+  c_char_a2_2 = ( "\\" 2( octd ) %x27 )
+  c_char_a2_1 = ( "\\" 1( octd ) %x27 )
+  c_char_a3_2 = ( "\\x" 2( hexd ) %x27 )
+  c_char_a3_1 = ( "\\x" 1( hexd ) %x27 )
+  c_char_a4 = ( !( "\\" / %x27 / %x0A ) ANY %x27 )
+  c_char_lit = ( %x27 ( c_char_a1 / c_char_a2_3 / c_char_a2_2 / c_char_a2_1 / c_char_a3_2 / c_char_a3_1 / c_char_a4 ) ) as c_char_lit
+
+  # ---- uri state ----
+  c_uri_open = ( %x61-7A *( %x61-7A / %x30-39 / "+" / "." / "-" ) ":" ) as c_uri_open
+  c_uri_text = ( 1*( !( "," / ">" / ws ) ANY ) ) as c_uri_text
+  c_uri_term = ( "," / ">" / ws ) as c_uri_term
+  c_uri_state = *( c_uri_text ) [ c_uri_term ]
+  c_uri_construct = c_uri_open c_uri_state
+
+  # ---- term code ----
+  c_tc_open = ( "[" ) as c_tc_open
+  c_tc_left = ( ( word ) *( word / "-" ) [ "(" 1*( !( ")" / %x0A ) ANY ) ")" ] ) as c_tc_left
+  c_tc_colons = ( "::" ) as c_tc_colons
+  c_tc_right = ( ( word ) *( word / "-" ) ) as c_tc_right
+  c_tc_close = ( "]" ) as c_tc_close
+  c_term_code = c_tc_open c_tc_left c_tc_colons c_tc_right c_tc_close
+
+  # ---- interval state ----
+  c_int_close = ( "|" ) as c_int_close
+  c_int_dots = ( ".." ) as c_int_dots
+  c_int_cmp = ( ( "<" / "=" / ">" ) *( " " ) ) as c_int_cmp
+  c_int_pm = ( "+/-" ) as c_int_pm
+  c_int_ws = ( 1*( ws ) ) as c_int_ws
+  c_int_error = ( !( "|" ) ANY ) as c_int_error
+  c_interval_item = c_ordered_value / c_int_dots / c_int_cmp / c_int_pm / c_int_ws / c_int_error
+  c_interval_state = *( c_interval_item ) [ c_int_close ]
+  c_interval_construct = c_pipe_open c_interval_state
+
+  # ---- tail tokens ----
+  c_punct_dots = ( "..." ) as c_punct_dots
+  c_type_class_char = ( %x41-5A / %x61-7A / "_" / "<" / ">" )
+  c_type_gt_scan = ( c_type_class_char c_type_gt_scan ) / ( ">" )
+  c_type_opt = ( "<" %x41-5A 1*( word ) c_type_gt_scan )
+  c_name_class = ( %x41-5A 1*( word ) [ c_type_opt ] ) as c_name_class
+  c_name_attr = ( ( %x61-7A / "_" ) *( word ) ) as c_name_attr
+  c_operator = ( "~" / "//" / "\\\\" / "+" / "-" / "/" / "*" / "^" / "!=" / "=" / "<=" / ">=" / "<" / ( ">" [ "]" ] ) ) as c_operator
+  c_paren_open = ( "(" ) as c_paren_open
+  c_paren_close = ( ")" ) as c_paren_close
+  c_comma = ( "," ) as c_comma
+  c_semicolon = ( ";" ) as c_semicolon
+  c_root_error = ( ANY ) as c_root_error
+
+  root_item = c_ws_newline / c_ws_run / c_comment / c_kw_type1 / c_kw_type2 / c_kw_type3 / c_op1 / c_op2 / c_op3 / c_op4 / c_regex_brace / c_regex_caret / c_path_construct / c_cardinality / c_tuple_open / c_tuple_close / c_brace_open / c_brace_close / c_adl14_construct / c_ordinal / c_lit_date_d1 / c_lit_date_d2 / c_lit_date_o1 / c_lit_date_o2 / c_lit_date_o3 / c_num_float_o4 / c_num_float_o5 / c_num_hex_o6 / c_num_int_o7 / c_lit_bool / c_string_construct / c_char_lit / c_uri_construct / c_term_code / c_interval_construct / c_punct_dots / c_name_class / c_name_attr / c_root_anycode / c_operator / c_paren_open / c_paren_close / c_comma / c_semicolon / c_root_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "OBSERVATION[at0000] matches {\n  data matches {\n    magnitude matches {|0.0..1000.0|}\n  }\n}\n"
+    accept "{0..*;ordered;unique} [at0000::at0001] {/a+/} [true] 'x' \"s\" http://x 12:30:45\n"
+    accept ""
+  }
+}

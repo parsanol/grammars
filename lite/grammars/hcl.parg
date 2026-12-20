@@ -1,0 +1,92 @@
+# HCL (Hashicorp Configuration Language) grammar for Semalume.
+# Port of Rouge::Lexers::Hcl (Rouge 5.1.0).
+#
+# Rouge's HCL lexer is a RegexLexer with root, composite, hash, array,
+# quoted string (dq/sq) and comment states. Identifiers push a composite
+# state that has no rules of its own beyond popping on an unmatched
+# character; container states (hash/array) give punctuation roles to
+# different character sets and close on } / ]. The pushdown structure is
+# modeled here with recursive frame rules. Every leaf capture has a unique
+# name and classification maps each to its canonical semantic role.
+grammar Hcl version "1.0.0" edition 2 {
+  # ---- shared trivia and primitives (comments_and_whitespace / primitives) ----
+  spacing = ( 1*( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 ) ) as spacing
+  comment_line_slash = ( "//" *( !%x0A ANY ) ) as comment_line_slash
+  comment_line_hash = ( "#" *( !%x0A ANY ) ) as comment_line_hash
+  comment_block = ( "/*" *( !"*/" ANY ) [ "*/" ] ) as comment_block
+
+  digit = %x30-39
+  number_float = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] [ ( "f" / "d" ) ] [ ( "k" / "K" / "m" / "M" / "g" / "G" ) [ "b" ] ] ) as number_float
+  number_integer = ( 1*( digit ) [ ( "k" / "K" / "m" / "M" / "g" / "G" ) [ "b" ] ] ) as number_integer
+  operator = ( "-" / "+" / "*" / "/" / "!" / "%" / "&" / "<" / ">" / "|" / "=" / ":" / "?" ) as operator
+
+  # ---- double-quoted strings (state :dq) ----
+  dq_open = ( %x22 ) as dq_open
+  dq_close = ( %x22 ) as dq_close
+  dq_text = ( 1*( !( %x22 / "\\" ) ANY ) ) as dq_text
+  dq_escape = ( "\\" %x22 ) as dq_escape
+  dq_error = ( "\\" ) as dq_error
+  dq_region = dq_open *( dq_text / dq_escape / dq_error ) [ dq_close ]
+
+  # ---- single-quoted strings (state :sq) ----
+  sq_open = ( %x27 ) as sq_open
+  sq_close = ( %x27 ) as sq_close
+  sq_text = ( 1*( !( %x27 / "\\" ) ANY ) ) as sq_text
+  sq_escape = ( "\\" %x27 ) as sq_escape
+  sq_error = ( "\\" ) as sq_error
+  sq_region = sq_open *( sq_text / sq_escape / sq_error ) [ sq_close ]
+
+  # ---- identifiers and constants ----
+  id_start = ( %x24 / %x41-5A / %x61-7A / %x5F )
+  id_rest = ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_constant = ( ( "true" / "false" / "null" ) !( id_rest ) ) as id_constant
+  id_other = ( id_start *( id_rest ) ) as id_other
+
+  # ---- structural punctuation ----
+  hash_open = ( "{" ) as hash_open
+  hash_close = ( "}" ) as hash_close
+  array_open = ( "[" ) as array_open
+  array_close = ( "]" ) as array_close
+  hash_punct = ( "." / "," / "(" / ")" / "\\" / "/" / "*" ) as hash_punct
+  hash_eq = ( "=" ) as hash_eq
+  array_punct = ( "." / "," / "(" / ")" / "\\" / "/" / "*" ) as array_punct
+
+  # ---- error fallbacks (Rouge Error tokens) ----
+  root_error = ( ANY ) as root_error
+  hash_error = ( !"}" ANY ) as hash_error
+  array_error = ( !"]" ANY ) as array_error
+
+  # ---- state :root ----
+  root_basic = spacing / comment_line_slash / comment_line_hash / comment_block / number_float / number_integer / operator / dq_region / sq_region
+  root_item = root_basic / hash_frame / array_frame / id_constant / composite_item / root_error
+  document = *( root_item )
+
+  # ---- state :hash (opened by {) ----
+  hash_basic = spacing / comment_line_slash / comment_line_hash / comment_block / hash_punct / hash_eq / number_float / number_integer / operator / dq_region / sq_region
+  hash_item = hash_basic / hash_frame / array_frame / id_constant / composite_item / hash_error
+  hash_frame = hash_open *( hash_item ) [ hash_close ]
+
+  # ---- state :array (opened by [) ----
+  array_basic = spacing / comment_line_slash / comment_line_hash / comment_block / array_punct / number_float / number_integer / operator / dq_region / sq_region
+  array_item = array_basic / hash_frame / array_frame / id_constant / composite_item / array_error
+  array_frame = array_open *( array_item ) [ array_close ]
+
+  # ---- state :composite (pushed by identifier / name tokens) ----
+  # Composite has no rules of its own except { / [ (which replace the
+  # composite with a container) and the zero-width pop on an unmatched
+  # character. Its content loop consumes only tokens valid in :root;
+  # stopping leaves the unmatched character to the enclosing state.
+  composite_inner = spacing / comment_line_slash / comment_line_hash / comment_block / number_float / number_integer / operator / dq_region / sq_region / id_constant / composite_item
+  composite_dissolve = hash_frame / array_frame
+  composite_item = id_other *( composite_inner ) [ composite_dissolve ]
+
+  entry main: document
+
+  test main {
+    accept "resource \"aws_instance\" \"web\" {\n  ami = \"ami-123\"\n  count = 2\n}\n"
+    accept "locals { x = [1, 2, true, null] }\n"
+    accept "a = <<EOF\nhello\nEOF\n"
+    accept "/* block\ncomment */ x = 1.5e3f\n"
+    accept ""
+  }
+}

@@ -1,0 +1,90 @@
+# Fish shell grammar for Semalume.
+# Port of Pygments 2.20.0 FishShellLexer (pygments/lexers/shell.py).
+# The Pygments state machine (root: basic, data, interp; string; math) is
+# modeled as recursive regions with ordered captures; whitespace is captured
+# as Text tokens to match the upstream token stream.
+
+grammar Fish version "1.0.0" edition 2 {
+  state fish_hd_delim: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+
+  # ---- basic: keywords and builtins ----
+  kw_alt = ( "continue" / "function" / "switch" / "return" / "false" / "begin" / "end" / "break" / "block" / "count" / "while" / "else" / "case" / "echo" / "exit" / "true" / "test" / "and" / "set" / "for" / "not" / "or" / "in" / "if" / "cd" / "pwd" )
+  keyword_tok = ( kw_alt !( word ) ) as fish_keyword
+
+  builtin_alt = ( "fish_update_completions" / "fish_right_prompt" / "fish_config" / "fish_indent" / "commandline" / "fish_prompt" / "fish_pager" / "breakpoint" / "functions" / "set_color" / "funcsave" / "contains" / "complete" / "builtin" / "command" / "getopts" / "history" / "funced" / "isatty" / "mimedb" / "printf" / "random" / "source" / "status" / "ulimit" / "fishd" / "nextd" / "prevd" / "pushd" / "vared" / "umask" / "alias" / "dirh" / "dirs" / "fish" / "jobs" / "math" / "open" / "popd" / "psub" / "read" / "time" / "trap" / "type" / "bind" / "emit" / "eval" / "exec" / "help" / "kill" / "wait" / "hash" / "fc" / "fg" / "bg" )
+  builtin_ws = ( 1*( ws ) &( word ) )
+  builtin_tok = ( ( builtin_alt builtin_ws ) / ( builtin_alt !( word ) !( "." ) ) ) as fish_builtin
+
+  # ---- basic: comment, escape, assignment, operators, heredoc ----
+  comment_tok = ( "#" *( !( %x0A ) ANY ) %x0A ) as fish_comment
+  escape_tok = ( %x5C ANY ) as fish_escape
+
+  assign_name = ( 1*( word ) ) as fish_assign_name
+  assign_sp = ( 1*( ws ) ) as fish_assign_sp
+  assign_eq = ( "=" ) as fish_assign_eq
+  assign_construct = ( assign_name assign_sp assign_eq / assign_name assign_eq )
+
+  op_bracket = ( %x5B / %x5D / %x28 / %x29 / "=" ) as fish_op_bracket
+
+  # Pygments: <<-?\s*('?)\\?(\w+)[\w\W]+?\2 — the delimiter word is held
+  # in a state slot for verbatim matching at the terminator.
+  hd_open = ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] )
+  hd_set = ( set fish_hd_delim = ( 1*( word ) ) )
+  hd_close = state fish_hd_delim
+  heredoc_tok = ( ( hd_open hd_set 1*( !( hd_close ) ANY ) hd_close ) as fish_heredoc )
+
+  # ---- data: strings ----
+  dq_open = ( [ "$" ] %x22 ) as fish_dq_open
+  dq_close = ( %x22 ) as fish_dq_close
+  dq_text = ( 1*( !( %x22 / %x5C / "$" ) ANY ) ) as fish_dq_text
+  dq_escape = ( %x5C ( %x5C / 1*( %x30-37 ) / ANY ) ) as fish_dq_escape
+  dq_body = *( !( %x22 ) ( dq_escape / dq_text / interp_item / error_char ) ) [ dq_close ]
+  dq_construct = dq_open dq_body
+
+  sq_dollar_open = ( "$" %x27 ) as fish_sq_dollar_open
+  sq_plain_open = ( %x27 ) as fish_sq_plain_open
+  sq_dollar_escape = ( %x5C ANY ) as fish_sq_dollar_escape
+  sq_dollar_text = ( 1*( !( %x27 / %x5C ) ANY ) ) as fish_sq_dollar_text
+  sq_plain_text = ( 1*( !( %x27 ) ANY ) ) as fish_sq_plain_text
+  sq_close = ( %x27 ) as fish_sq_close
+  sq_dollar_construct = ( sq_dollar_open *( sq_dollar_escape / sq_dollar_text ) sq_close )
+  sq_plain_construct = ( sq_plain_open *( sq_plain_text ) sq_close )
+
+  # ---- data: operators, whitespace, number, text ----
+  semi_tok = ( ";" ) as fish_semi
+  op_flow = ( %x26 / %x7C / %x5E / %x3C / %x3E ) as fish_op_flow
+  ws_text = ( 1*( ws ) ) as fish_ws_text
+  number_tok = ( 1*( digit ) &( " " / !( ANY ) ) ) as fish_number
+  plain_text = ( 1*( !( "=" / ws / %x5B / %x5D / %x7B / %x7D / %x28 / %x29 / "$" / %x22 / %x27 / %x60 / %x5C / %x3C / %x26 / %x7C / ";" ) ANY ) ) as fish_text
+
+  # ---- interp and math ----
+  math_open = ( "$((" ) as fish_math_open
+  math_close = ( "))" ) as fish_math_close
+  math_operator = ( %x2D / %x2B / %x2A / %x2F / "%" / %x5E / %x7C / %x26 ) as fish_math_operator
+  math_num_radix = ( 1*( digit ) "#" 1*( digit ) ) as fish_math_number
+  math_num_hash = ( 1*( digit ) "#" &( !( " " ) ) ) as fish_math_number
+  math_num = ( 1*( digit ) ) as fish_math_number
+  math_body = *( !( "))" ) ( math_operator / math_num_radix / math_num_hash / math_num / root_item ) ) [ math_close ]
+  math_construct = math_open math_body
+
+  var_tok = ( "$" [ "#" ] ( 1*( word ) / !( %x0A ) ANY ) ) as fish_var
+
+  interp_item = math_construct / var_tok
+  error_char = ( ANY ) as fish_error
+
+  # ---- ordered root (Pygments root = basic, data, interp) ----
+  root_item = keyword_tok / builtin_tok / comment_tok / escape_tok / assign_construct / op_bracket / heredoc_tok / dq_construct / sq_dollar_construct / sq_plain_construct / semi_tok / op_flow / ws_text / number_tok / plain_text / interp_item / error_char
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "#!/usr/bin/env fish\necho \"hi $name\"\n"
+    accept "function greet\n  set -l name $argv[1]\n  echo hello $name\nend\n"
+    accept "echo $((1 + 2))\n"
+    accept "cat <<EOF\nhello\nEOF\n"
+    accept ""
+  }
+}

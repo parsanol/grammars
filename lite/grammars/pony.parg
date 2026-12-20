@@ -1,0 +1,91 @@
+# Pony programming language grammar for Semalume.
+# Port of Rouge::Lexers::Pony (Rouge 5.1.0).
+grammar Pony version "1.0.0" edition 2 {
+  # Ruby \s (ASCII whitespace) includes vertical tab and form feed.
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  # Ruby \w is ASCII-only.
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  # Ruby \b uses Unicode-aware word characters (boundary_char).
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  hex_or_us = ( hex_digit / "_" )
+  num_us = ( %x30-39 / "_" )
+  oct_digit = ( %x30-37 )
+
+  ## Whitespace.
+  spacing = ( 1*( ws_char ) ) as spacing
+  ## Single-line comment (// to end of line; includes CR in CRLF input).
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  ## Block comment /* ... */ with optional backslash-newline after the
+  ## opening slash / asterisk and before the closing slash.
+  comment_block = ( "/" [ "\\" %x0A ] "*" *( !( "*" [ "\\" %x0A ] "/" ) ANY ) "*" [ "\\" %x0A ] "/" ) as comment_block
+
+  ## Docstring state: opening fence, any body text (newlines included), and
+  ## the closing fence when present (Rouge leaves the state open at EOF).
+  doc_close = ( %x22 %x22 %x22 )
+  docstring = ( %x22 %x22 %x22 *( !( %x22 %x22 %x22 ) ANY ) [ doc_close ] ) as docstring
+
+  ## String state. The opening quote emits Str; the body loops over escape,
+  ## text, backslash-newline, stray backslash and unmatched newline (Error);
+  ## the closing quote emits Str and returns to root.
+  string_open = ( %x22 ) as string_open
+  string_close = ( %x22 ) as string_close
+  string_escape_simple = ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 )
+  string_escape_hex = ( "x" hex_digit hex_digit [ hex_digit ] [ hex_digit ] )
+  string_escape_oct = ( oct_digit [ oct_digit ] [ oct_digit ] )
+  string_escape = ( %x5C ( string_escape_simple / string_escape_hex / string_escape_oct ) ) as string_escape
+  string_text = ( 1*( !( %x5C / %x22 / %x0A ) ANY ) ) as string_text
+  string_backslash_newline = ( %x5C %x0A ) as string_backslash_newline
+  string_stray_backslash = ( %x5C ) as string_stray_backslash
+  string_newline_error = ( %x0A ) as string_newline_error
+  string_region = string_open *( string_escape / string_text / string_backslash_newline / string_stray_backslash / string_newline_error ) [ string_close ]
+
+  ## Operator characters.
+  operator = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) as operator
+
+  ## Constants (trailing Ruby \b boundary).
+  constant_word = ( ( "true" / "false" / "NULL" ) !( boundary_char ) ) as constant_word
+
+  ## Class-like names: uppercase or underscore followed by ASCII word chars.
+  class_name = ( ( %x41-5A / %x5F ) *( word_char ) ) as class_name
+
+  ## Punctuation.
+  punctuation = ( "(" / ")" / "[" / "]" / "," / "." / "'" / ";" ) as punctuation
+
+  ## Numeric literals in Rouge rule order.
+  hex_float_frac = ( *( hex_or_us ) "." 1*( hex_or_us ) )
+  hex_float_whole = ( 1*( hex_or_us ) )
+  num_hex_float = ( "0" ( "x" / "X" ) ( hex_float_frac / hex_float_whole ) ( "p" / "P" ) [ "+" / "-" ] 1*( num_us ) [ "f" / "F" / "L" ] [ "i" ] ) as num_hex_float
+  float_frac_exp = ( "." 1*( num_us ) ( "e" / "E" ) [ "+" / "-" ] 1*( num_us ) )
+  float_frac = ( "." *( num_us ) )
+  float_exp = ( ( "e" / "E" ) [ "+" / "-" ] 1*( num_us ) )
+  num_float = ( 1*( num_us ) ( float_frac_exp / float_frac / float_exp ) [ "f" / "F" / "L" ] [ "i" ] ) as num_float
+  # Shadowed by the earlier punctuation rule (Rouge keeps it after punctuation).
+  num_dot_float = ( "." ( "0" / ( %x31-39 *( num_us ) ) ) [ float_exp ] [ "f" / "F" / "L" ] [ "i" ] ) as num_dot_float
+  num_hex = ( "0" ( "x" / "X" ) 1*( hex_or_us ) ) as num_hex
+  num_int = ( ( "0" / ( %x31-39 *( num_us ) ) ) [ ( "L" / "U" / "u" / "Lu" / "LU" / "uL" / "UL" ) ] ) as num_int
+
+  ## Keyword tables generated from Rouge's Pony sets.
+  capability_core = ( ( "b" "ox" ) / ( "i" "so" ) / ( "r" "ef" ) / ( "t" ( "ag" / "rn" ) ) / ( "v" "al" ) )
+  capability_word = ( capability_core !( word_char ) ) as capability_word
+  keyword_core = ( ( "a" ( "ddressof" / "ctor" / "nd" / "s" ) ) / ( "b" ( "reak" / "e" ) ) / ( "c" ( "ompiler_intrinsic" / "ontinue" / "onsume" / "lass" ) ) / ( "d" "o" ) / ( "e" ( "lseif" / "mbed" / "rror" / "lse" / "nd" ) ) / ( "f" ( "or" / "un" ) ) / ( "i" ( "nterface" / "fdef" / "snt" / "f" / "n" / "s" ) ) / ( "l" ( "ambda" / "et" ) ) / ( "m" "atch" ) / ( "n" ( "ew" / "ot" ) ) / ( "o" "bject" ) / ( "p" "rimitive" ) / ( "r" ( "ecover" / "epeat" / "eturn" ) ) / ( "s" "truct" ) / ( "t" ( "rait" / "hen" / "his" / "ype" / "ry" ) ) / ( "u" ( "ntil" / "se" ) ) / ( "v" "ar" ) / ( "w" ( "here" / "hile" / "ith" ) ) )
+  keyword_word = ( keyword_core !( word_char ) ) as keyword_word
+  # Rouge's types set is all uppercase, so the earlier class_name rule
+  # shadows this table in practice; it is kept in Rouge's rule order.
+  type_core = ( ( "A" "lign" ) / ( "E" "ventID" ) / ( "F" ( "loatFormat" / "loat" / "32" / "64" ) ) / ( "I" ( "ntFormat" / "128" / "16" / "32" / "64" / "8" ) ) / ( "N" ( "umberPrefix" / "umber" ) ) / ( "S" "igned" ) / ( "T" "ype" ) / ( "U" ( "nsigned" / "128" / "32" / "64" / "8" ) ) )
+  type_word = ( type_core !( word_char ) ) as type_word
+  ident_word = ( ( %x41-5A / %x5F / %x61-7A ) *( word_char ) ) as ident_word
+
+  ## Any unmatched character (Rouge Error).
+  error_char = ( ANY ) as error_char
+
+  token = spacing / docstring / comment_line / comment_block / string_region / operator / constant_word / class_name / punctuation / num_hex_float / num_float / num_dot_float / num_hex / num_int / capability_word / keyword_word / type_word / ident_word / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "actor Main\n  let x: U32 = 0x1F\n  new create(env: Env) =>\n    env.out.print(\"hi\\n\")\n"
+    accept "// line\n/* block */ \"a\\x41\\123\" \"\"\"doc\nbody\"\"\"\n"
+    accept ""
+  }
+}

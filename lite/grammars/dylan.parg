@@ -1,0 +1,123 @@
+# Dylan programming language grammar for Semalume.
+# Port of Rouge::Lexers::Dylan (Rouge 5.1.0).
+grammar Dylan version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  hex_lower = ( %x30-39 / %x61-66 )
+  # Ruby \w (ASCII-only word characters) as used by \w+, \d, \s.
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  # Ruby \b word-boundary word characters (Unicode-aware).
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x200C / %x200D )
+  # Ruby ^ line anchor: beginning of input or immediately after LF.
+  line_start = ( !< ANY / &< %x0A )
+
+  # Rouge's word_re character classes. Its second alternative is the
+  # character range [+-~], not the three literal characters: [ + .. ~ ].
+  word_start = ( word_char / "!" / "&" / "*" / "<" / ">" / "|" / "^" / "$" / "%" / "@" )
+  word_rest = ( word_char / "!" / "&" / "*" / "<" / ">" / "|" / "^" / "$" / "%" / "@" / "=" / "/" / "?" / "~" / "+" / "-" )
+  word_raw = ( ( word_start *( word_rest ) ) / ( %x2B-7E ) )
+
+  ## Whitespace trivia.
+  spacing = ( 1*( ws_char ) ) as spacing
+
+  # Header (Dylan Interchange Format): a line-leading "name:" begins a
+  # preprocessor header; the rest of the line and indented continuation
+  # lines are Comment, and newline runs are Comment.
+  ## Header preprocessor key (^[\w.-]+:).
+  header_preproc = ( line_start 1*( word_char / "." / "-" ) ":" ) as header_preproc
+  ## Rest of the header's first line.
+  header_text = ( 1*( !( %x0A ) ANY ) ) as header_text
+  ## Newline run inside a header block.
+  header_newlines = ( 1*( %x0A ) ) as header_newlines
+  ## Indented header continuation line (^[ \t]+.*?$).
+  header_ws_line = ( line_start 1*( %x20 / %x09 ) *( !( %x0A ) ANY ) ) as header_ws_line
+  header_block = header_preproc [ header_text ] *( header_newlines / header_ws_line )
+  ## Token consumed in the root phase (headers and whitespace).
+  root_item = header_block / spacing
+
+  ## Single-line comment // to end of line.
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  ## Multiline block comment /* ... */ (lazy to the first closing delimiter).
+  comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as comment_block
+
+  # Reserved words (exact, case-sensitive) checked by the \w+ callback.
+  reserved_core = ( ( "b" ( "egin" / "lock" ) ) / ( "c" ( "onstant" / "reate" / "lass" / "ase" ) ) / ( "d" ( "efine" / "omain" ) ) / ( "e" ( "xception" / "lse" / "nd" ) ) / ( "f" ( "unction" / "or" ) ) / ( "g" ( "eneric" ) ) / ( "h" ( "andler" ) ) / ( "i" ( "f" ) ) / ( "l" ( "ibrary" / "ocal" / "et" ) ) / ( "m" ( "ethod" / "odule" / "acro" ) ) / ( "o" ( "therwise" ) ) / ( "s" ( "elect" ) ) / ( "u" ( "nless" / "ntil" ) ) / ( "v" ( "ariable" ) ) / ( "w" ( "hile" ) ) )
+  ## Reserved word.
+  keyword_word = ( reserved_core !( word_char ) ) as keyword_word
+
+  ## #t #f #next #rest #key #all-keys #include with \b boundary.
+  keyword_constant = ( ( "#" ( "t" / "f" / "next" / "rest" / "key" / "all-keys" / "include" ) ) !( boundary_char ) ) as keyword_constant
+
+  sign = ( "+" / "-" )
+  ## Ratio literal (+-?digits/digits).
+  number_ratio = ( [ sign ] 1*( digit ) "/" 1*( digit ) ) as number_ratio
+  ## Float with optional sign and leading digits: .5, 3.14e5.
+  number_float_a = ( [ sign ] *( digit ) "." 1*( digit ) [ ( "e" / "E" ) [ sign ] 1*( digit ) ] ) as number_float_a
+  ## Float with trailing dot: 3., 3.e5 (3.14 is claimed by float_a).
+  number_float_b = ( [ sign ] 1*( digit ) "." *( digit ) [ ( "e" / "E" ) [ sign ] 1*( digit ) ] ) as number_float_b
+  ## Signed integer or signed exponent float: +3, -42, +3e5.
+  number_float_c = ( sign 1*( digit ) [ ( "e" / "E" ) [ sign ] 1*( digit ) ] ) as number_float_c
+  ## #b binary literal.
+  number_bin = ( "#b" 1*( "0" / "1" ) ) as number_bin
+  ## #o octal literal.
+  number_oct = ( "#o" 1*( %x30-37 ) ) as number_oct
+  ## Integer literal.
+  number_int = ( [ sign ] 1*( digit ) ) as number_int
+  ## #x hexadecimal literal (case-insensitive, both x and digits).
+  number_hex = ( ( "#x" / "#X" ) 1*( hex_digit ) ) as number_hex
+
+  ## Punctuation (longest alternatives first, as in Rouge's alternation).
+  punctuation = ( "::" / "=>" / ( "#" ( "(" / "[" / "#" ) ) / "..." / ( "(" / ")" / "," / "." / ";" / "[" / "]" / "{" / "}" / "=" / "?" ) ) as punctuation
+
+  ## Backslash-prefixed symbol (\\ + word_re).
+  string_symbol = ( "\\" word_raw ) as string_symbol
+
+  # word_re callback classification, in callback order: operators first,
+  # then <...> classes, then *...* instances, then $... constants, then
+  # plain names. The guards + lookbehind pin the classification to the
+  # whole maximal word_raw match.
+  ## Word operator (+, -, *, /, ^, ~, &, |, <, >, <=, >=).
+  word_operator = ( ( "*" !( word_rest ) / "<=" !( word_rest ) / ">=" !( word_rest ) / "<" !( word_rest ) / ">" !( word_rest ) / "^" !( word_rest ) / "&" !( word_rest ) / "|" !( word_rest ) / "+" / "-" / "/" / "~" ) ) as word_operator
+  ## Class name: starts with < and ends with >.
+  word_class = ( ( "<" 1*( word_rest ) ) &< ">" ) as word_class
+  ## Instance variable: starts with * and ends with *.
+  word_instance = ( ( "*" 1*( word_rest ) ) &< "*" ) as word_instance
+  ## Constant: starts with $.
+  word_constant = ( ( "$" *( word_rest ) ) ) as word_constant
+  ## Plain name (including punctuation-range fallback like ":").
+  word_name = ( word_raw ) as word_name
+
+  ## String double-quote opener.
+  string_open = ( %x22 ) as string_open
+  ## String double-quote closer.
+  string_close = ( %x22 ) as string_close
+  ## String escape \\[\\'"abefnrt0].
+  string_escape = ( "\\" ( "\\" / %x27 / %x22 / "a" / "b" / "e" / "f" / "n" / "r" / "t" / "0" ) ) as string_escape
+  ## Hex escape \\<hex+>.
+  string_hex_escape = ( "\\" "<" 1*( hex_digit ) ">" ) as string_hex_escape
+  ## String text run (no backslash or double quote).
+  string_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as string_text
+  ## Unmatched backslash inside a string (Rouge Error, state preserved).
+  string_error = ( "\\" ) as string_error
+  ## Double-quoted string; unterminated to EOF.
+  string_double = string_open *( string_escape / string_hex_escape / string_text / string_error ) [ string_close ]
+
+  ## Character literal 'x', '\n', '\abc' (single quote-delimited).
+  char_lit = ( %x27 ( !( "\\" / %x27 ) ANY / ( "\\" ( %x5C / %x27 / "n" / "r" / "t" ) ) / ( "\\" 1*( hex_lower ) ) ) %x27 ) as char_lit
+
+  ## Any unmatched single character.
+  error_char = ( ANY ) as error_char
+
+  ## Token in Rouge main-state rule order.
+  main_token = comment_line / comment_block / spacing / keyword_word / keyword_constant / number_ratio / number_float_a / number_float_b / number_float_c / number_bin / number_oct / number_int / number_hex / punctuation / string_symbol / word_operator / word_class / word_instance / word_constant / word_name / string_double / char_lit / error_char
+  document = *( root_item ) *( main_token )
+
+  entry main: document
+  test main {
+    accept "module: dylan-user\n\ndefine function main () => ()\n  let x = 3.14e2 + 1/2;\n  format-out(\"hi\\n\");\nend function main;\n"
+    accept "library: foo\n  bar\n\n// line comment\n/* block\n comment */\n<point> *x* $const \\sym 'a' '\\abc' #t #b101 #o17 #xFF\n"
+    accept "title: café\n  continuation\nx\n"
+    accept ""
+  }
+}

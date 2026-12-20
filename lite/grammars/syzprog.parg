@@ -1,0 +1,87 @@
+# Syzprog grammar for Semalume.
+# Port of Rouge::Lexers::Syzprog (Rouge 5.1.0).
+# States map to recursive regions: root, syscall_mods/mods_list, syscall_args
+# (nested parens recurse), space_break, inline_break. The eol_break state is
+# defined in Rouge but never entered; it has no lexical behavior and is omitted.
+grammar Syzprog version "1.0.0" edition 2 {
+
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  inline_char = ( %x09 / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_start = ( %x41-5A / %x5F / %x61-7A )
+  id_pattern = ( id_start *( ascii_word ) )
+  num_id_pattern = ( 1*( ascii_word ) )
+
+  # ---- shared term tokens (mixin_term / mixin_number / mixin_string) ----
+  hex_token = ( [ "-" ] ( "0x" / "0X" ) 1*( hex_digit ) ) as hex_token
+  integer_token = ( [ "-" ] 1*( digit ) ) as integer_token
+  string_double_token = ( %x22 *( !( %x22 ) ANY ) %x22 ) as string_double_token
+  string_backtick_token = ( %x60 *( !( %x60 ) ANY ) %x60 ) as string_backtick_token
+  string_single_token = ( %x27 *( !( %x27 ) ANY ) %x27 ) as string_single_token
+  keyword_pseudo_token = ( "r" 1*( digit ) ) as keyword_pseudo_token
+  keywords_core = ( ( "A" ( "NYRESDEC" / "NYRESHEX" / "NYRESOCT" / "NYPTR64" / "NYRES16" / "NYRES32" / "NYRES64" / "NYUNION" / "NYBLOB" / "NYPTRS" / "NYPTR" / "UTO" / "NY" ) ) / ( "a" ( "sync" ) ) / ( "f" ( "ail_nth" / "alse" ) ) / ( "n" ( "il" ) ) / ( "r" ( "erun" ) ) / ( "t" ( "rue" ) ) / ( "v" ( "oid" ) ) )
+  keyword_token = ( keywords_core !( ascii_word ) ) as keyword_token
+  identifier_token = ( id_pattern ) as identifier_token
+  mix_term_item = hex_token / integer_token / string_double_token / string_backtick_token / string_single_token / keyword_pseudo_token / keyword_token / identifier_token
+
+  # ---- space_break state ----
+  sb_ws_token = ( 1*( ws_char ) ) as sb_text_token
+  sb_comment_token = ( "#" *( !( %x0A ) ANY ) ) as sb_comment_token
+  space_break_region = *( sb_ws_token / sb_comment_token )
+
+  # ---- inline_break state ----
+  ib_ws_token = ( 1*( inline_char ) ) as ib_text_token
+  inline_break_region = *( ib_ws_token )
+
+  # ---- syscall_args state ----
+  args_ws_token = ( 1*( ws_char ) ) as args_text_token
+  args_comment_token = ( "#" *( !( %x0A ) ANY ) ) as args_comment_token
+  args_punct_syntax_token = ( %x40 / %x26 / %x3D / %x2C / %x3C / %x3E / %x7B / %x7D / %x5B / %x5D ) as args_punct_token
+  args_punct_extra_token = ( %x21 / %x23 / %x24 / %x25 / %x5E / %x2A / %x2D / %x2B / %x2F / %x7C / %x7E / %x3A / %x3B / %x2E / %x3F ) as args_punct_token
+  args_open_token = ( %x28 ) as args_open_punct
+  args_close_token = ( %x29 ) as args_close_punct
+  args_error_token = ( !( %x29 ) ANY ) as error_char
+  args_nested = args_open_token ( syscall_args_region ) as args_nested_wrap
+  args_item = args_ws_token / args_comment_token / mix_term_item / args_punct_syntax_token / args_punct_extra_token / args_nested / args_error_token
+  syscall_args_region = *( args_item ) [ args_close_token ]
+
+  # ---- syscall_mods / mods_list states ----
+  mods_ws_token = ( 1*( ws_char ) ) as mods_text_token
+  mods_comment_token = ( "#" *( !( %x0A ) ANY ) ) as mods_comment_token
+  mods_sep_token = ( %x2C / %x3A ) as mods_punct_token
+  mods_open_token = ( %x28 ) as mods_open_punct
+  mods_close_token = ( %x29 ) as mods_close_punct
+  mods_error_token = ( !( %x29 ) ANY ) as error_char
+  mods_item = mods_ws_token / mods_comment_token / mix_term_item / mods_sep_token / mods_error_token
+  mods_list_region = *( mods_item ) [ mods_close_token ]
+  mods_group = mods_open_token ( mods_list_region ) as mods_wrap
+  syscall_mods_region = *( mods_group )
+
+  # ---- root state ----
+  root_ws_token = ( 1*( ws_char ) ) as root_text_token
+  root_comment_token = ( "#" *( !( %x0A ) ANY ) ) as root_comment_token
+  retval_keyword_token = ( "r" 1*( digit ) ) as retval_pseudo_token
+  retval_ws_token = ( 1*( ws_char ) ) as retval_ws_token
+  retval_eq_token = ( %x3D ) as retval_punct_token
+  return_region = retval_keyword_token retval_ws_token retval_eq_token
+  syscall_id_token = ( id_pattern ) as function_name_token
+  syscall_dollar_token = ( %x24 ) as dollar_punct_token
+  syscall_magic_token = ( num_id_pattern ) as function_magic_token
+  syscall_ws_token = ( 1*( ws_char ) ) as syscall_ws_text
+  syscall_open_token = ( %x28 ) as open_punct_token
+  syscall_region = syscall_id_token [ syscall_dollar_token ] [ syscall_magic_token ] [ syscall_ws_token ] syscall_open_token ( space_break_region ) as sb_wrap ( syscall_args_region ) as args_wrap ( inline_break_region ) as ib_wrap ( syscall_mods_region ) as mods_wrap
+  root_error_token = ( ANY ) as error_char
+  root_item = root_ws_token / root_comment_token / return_region / syscall_region / root_error_token
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "foo(a int32, b ptr[in, string])\n"
+    accept "r1 = 5\nfoo$bar(1) (ret)\n"
+    accept "foo((x), (y, (z)))\n"
+    accept ""
+  }
+}

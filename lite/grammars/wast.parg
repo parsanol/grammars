@@ -1,0 +1,91 @@
+# WebAssembly text grammar for Semalume.
+# Port of Pygments 2.20.0 WatLexer (pygments/lexers/webassembly.py).
+# Includes Pygments' exact matching behavior: keyword suffix lookahead
+# (lowercase/dot/underscore), unanchored builtin/type prefixes, unescaped
+# dots in numeric patterns (any non-newline character), the arguments state
+# after builtins, nested block comments, and string escapes.
+
+grammar Wast version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %p{Nd} )
+  hexd = ( %p{Nd} / %x41-46 / %x61-66 )
+  sign = ( "+" / "-" )
+  hexrun = hexd *( [ "_" ] hexd )
+  decrun = digit *( [ "_" ] digit )
+  dotany = ( !( %x0A ) ANY )
+
+  # ---- keywords, builtins, types ----
+  kw_alt = ( "funcref" / "export" / "global" / "import" / "memory" / "module" / "result" / "block" / "local" / "param" / "start" / "table" / "data" / "elem" / "else" / "func" / "loop" / "then" / "type" / "end" / "mut" / "if" )
+  keyword_tok = ( ( kw_alt &( !( %x61-7A / "_" / "." ) ANY ) ) ) as wat_keyword
+
+  builtin_alt = ( "f32.reinterpret_i32" / "f64.reinterpret_i64" / "i32.reinterpret_f32" / "i64.reinterpret_f64" / "f32.convert_i32_s" / "f32.convert_i32_u" / "f32.convert_i64_s" / "f32.convert_i64_u" / "f64.convert_i32_s" / "f64.convert_i32_u" / "f64.convert_i64_s" / "f64.convert_i64_u" / "i64.extend_i32_s" / "i64.extend_i32_u" / "f64.promote_f32" / "i32.trunc_f32_s" / "i32.trunc_f32_u" / "i32.trunc_f64_s" / "i32.trunc_f64_u" / "i64.trunc_f32_s" / "i64.trunc_f32_u" / "i64.trunc_f64_s" / "i64.trunc_f64_u" / "f32.demote_f64" / "call_indirect" / "f32.copysign" / "f64.copysign" / "i32.load16_s" / "i32.load16_u" / "i32.wrap_i64" / "i64.load16_s" / "i64.load16_u" / "i64.load32_s" / "i64.load32_u" / "f32.nearest" / "f64.nearest" / "i32.load8_s" / "i32.load8_u" / "i32.store16" / "i64.load8_s" / "i64.load8_u" / "i64.store16" / "i64.store32" / "memory.grow" / "memory.size" / "unreachable" / "global.get" / "global.set" / "i32.popcnt" / "i32.store8" / "i64.popcnt" / "i64.store8" / "f32.const" / "f32.floor" / "f32.store" / "f32.trunc" / "f64.const" / "f64.floor" / "f64.store" / "f64.trunc" / "i32.const" / "i32.div_s" / "i32.div_u" / "i32.rem_s" / "i32.rem_u" / "i32.shr_s" / "i32.shr_u" / "i32.store" / "i64.const" / "i64.div_s" / "i64.div_u" / "i64.rem_s" / "i64.rem_u" / "i64.shr_s" / "i64.shr_u" / "i64.store" / "local.get" / "local.set" / "local.tee" / "br_table" / "f32.ceil" / "f32.load" / "f32.sqrt" / "f64.ceil" / "f64.load" / "f64.sqrt" / "i32.ge_s" / "i32.ge_u" / "i32.gt_s" / "i32.gt_u" / "i32.le_s" / "i32.le_u" / "i32.load" / "i32.lt_s" / "i32.lt_u" / "i32.rotl" / "i32.rotr" / "i64.ge_s" / "i64.ge_u" / "i64.gt_s" / "i64.gt_u" / "i64.le_s" / "i64.le_u" / "i64.load" / "i64.lt_s" / "i64.lt_u" / "i64.rotl" / "i64.rotr" / "f32.abs" / "f32.add" / "f32.div" / "f32.max" / "f32.min" / "f32.mul" / "f32.neg" / "f32.sub" / "f64.abs" / "f64.add" / "f64.div" / "f64.max" / "f64.min" / "f64.mul" / "f64.neg" / "f64.sub" / "i32.add" / "i32.and" / "i32.clz" / "i32.ctz" / "i32.eqz" / "i32.mul" / "i32.shl" / "i32.sub" / "i32.xor" / "i64.add" / "i64.and" / "i64.clz" / "i64.ctz" / "i64.eqz" / "i64.mul" / "i64.shl" / "i64.sub" / "i64.xor" / "f32.eq" / "f32.ge" / "f32.gt" / "f32.le" / "f32.lt" / "f32.ne" / "f64.eq" / "f64.ge" / "f64.gt" / "f64.le" / "f64.lt" / "f64.ne" / "i32.eq" / "i32.ne" / "i32.or" / "i64.eq" / "i64.ne" / "i64.or" / "return" / "select" / "block" / "br_if" / "call" / "drop" / "else" / "loop" / "end" / "nop" / "br" / "if" )
+  builtin_tok = ( builtin_alt ) as wat_builtin
+
+  type_alt = ( "i32" / "i64" / "f32" / "f64" )
+  type_tok = ( type_alt ) as wat_keyword_type
+
+  var_tok = ( "$" 1*( %x41-5A / %x61-7A / %x30-39 / "!" / "#" / "$" / "%" / "&" / "'" / "*" / "+" / "." / "/" / ":" / "<" / "=" / ">" / "?" / "@" / %x5C / "^" / "_" / %x60 / "|" / "~" / "-" ) ) as wat_var
+
+  # ---- comments ----
+  comment_single = ( ";;" *( !( %x0A ) ANY ) ) as wat_comment_single
+  nc_open = ( "(;" ) as wat_comment_multi
+  nc_close = ( ";)" ) as wat_comment_multi
+  nc_text = ( 1*( !( ";" / "(" ) ANY ) ) as wat_comment_multi
+  nc_char = ( ";" / "(" ) as wat_comment_multi
+  nc_region = nc_open *( !( ";)" ) ( nc_region / nc_text / nc_char ) ) [ nc_close ]
+
+  # ---- numbers (rule order and unescaped dots follow Pygments) ----
+  num_hex_float = ( [ sign ] "0x" hexrun [ dotany [ hexrun ] ] [ ( "p" / "P" ) [ sign ] hexrun ] ) as wat_number_float
+  num_float_e = ( [ sign ] digit dotany decrun ( "e" / "E" ) [ sign ] decrun ) as wat_number_float
+  num_float_dot = ( [ sign ] digit dotany decrun ) as wat_number_float
+  num_float_edot = ( [ sign ] digit dotany ( "e" / "E" ) [ sign ] decrun ) as wat_number_float
+  num_float_special = ( [ sign ] ( "inf" / ( "nan:0x" hexrun ) / "nan" ) ) as wat_number_float
+  num_hex = ( [ sign ] "0x" hexrun ) as wat_number_hex
+  num_int = ( [ sign ] decrun ) as wat_number_int
+
+  punct_tok = ( %x28 / %x29 ) as wat_punct
+
+  # ---- strings ----
+  str_open = ( %x22 ) as wat_str_double
+  str_close = ( %x22 ) as wat_str_double
+  str_esc_hex2 = ( %x5C hexd hexd ) as wat_str_escape
+  str_esc_t = ( %x5C "t" ) as wat_str_escape
+  str_esc_n = ( %x5C "n" ) as wat_str_escape
+  str_esc_r = ( %x5C "r" ) as wat_str_escape
+  str_esc_dq = ( %x5C %x22 ) as wat_str_escape
+  str_esc_sq = ( %x5C %x27 ) as wat_str_escape
+  str_esc_u = ( %x5C "u{" hexrun "}" ) as wat_str_escape
+  str_esc_bs = ( %x5C %x5C ) as wat_str_escape
+  str_text = ( 1*( !( %x22 / %x5C ) ANY ) ) as wat_str_double
+  str_error = ( ANY ) as wat_error
+  str_region = str_open *( !( %x22 ) ( str_esc_hex2 / str_esc_t / str_esc_n / str_esc_r / str_esc_dq / str_esc_sq / str_esc_u / str_esc_bs / str_text / str_error ) ) [ str_close ]
+
+  # ---- arguments state (entered after a builtin) ----
+  arg_offset_kw = ( "offset" ) as wat_arg_keyword
+  arg_align_kw = ( "align" ) as wat_arg_keyword
+  arg_eq = ( "=" ) as wat_arg_operator
+  arg_hex = ( ( "0x" hexrun ) ) as wat_number_hex
+  arg_dec = ( decrun ) as wat_number_int
+  arg_offset_hex = arg_offset_kw arg_eq arg_hex
+  arg_offset_dec = arg_offset_kw arg_eq arg_dec
+  arg_align_hex = arg_align_kw arg_eq arg_hex
+  arg_align_dec = arg_align_kw arg_eq arg_dec
+  arg_ws = ( 1*( ws ) ) as wat_text
+  arguments_region = *( arg_ws / arg_offset_hex / arg_offset_dec / arg_align_hex / arg_align_dec )
+  builtin_construct = builtin_tok arguments_region
+
+  ws_tok = ( 1*( ws ) ) as wat_text
+  error_char = ( ANY ) as wat_error
+
+  # ---- root (Pygments rule order) ----
+  root_item = keyword_tok / builtin_construct / type_tok / var_tok / comment_single / nc_region / num_hex_float / num_float_e / num_float_dot / num_float_edot / num_float_special / num_hex / num_int / punct_tok / str_region / ws_tok / error_char
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "(module (func $f (param i32) (result i32) local.get 0 i32.const 1 i32.add))\n"
+    accept "(; nested (; comment ;) ;)\n"
+    accept "\"hi\\n\\u{1F600}\" ;; note\n"
+    accept ""
+  }
+}

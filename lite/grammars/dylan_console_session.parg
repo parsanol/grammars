@@ -1,0 +1,32 @@
+# Dylan console session helper grammar for Semalume.
+# Port of Pygments 2.20.0 DylanConsoleLexer line state machine
+# (pygments/lexers/dylan.py).
+#
+# Pygments iterates line_re = /.*?\n/ (a final unterminated segment is
+# dropped). A line whose first character matches /(\?| )/ contributes that
+# one-character prompt as an insertion and the rest of the line to curcode;
+# every other line is Generic.Output. Code spans use the `other` needle
+# role for the delegate consumer.
+
+grammar DylanConsoleSession version "1.0.0" edition 2 {
+  dylan_line = ( *( !( %x0A ) ANY ) %x0A )
+  # Rest of line after the one-character prompt: always ends in LF here.
+  dylan_rest = ( *( !( %x0A ) ANY ) %x0A )
+
+  dylan_prompt_line = ( ( "?" / " " ) as prompt ( dylan_rest ) as code )
+  dylan_output_line = ( dylan_line as output )
+
+  dylan_step = ( dylan_prompt_line / dylan_output_line )
+
+  # Total-coverage fallback for the final unterminated line line_re drops.
+  dylan_tail = ( 1*( !( %x0A ) ANY ) !( ANY ) )
+
+  document = *( dylan_step ) [ ( dylan_tail as output ) ]
+
+  entry main: document
+  test main {
+    accept ""
+    accept "? 1 + 2\n3\n"
+    accept " ?x\nx\n"
+  }
+}

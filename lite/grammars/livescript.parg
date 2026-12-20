@@ -1,0 +1,200 @@
+# LiveScript programming language grammar for Semalume.
+# Port of Rouge::Lexers::Livescript (Rouge 5.1.0).
+# The RegexLexer state stack is modeled as mutually recursive regions:
+# root/interpolated-expression sequences with line-start (bol) tracking,
+# slash-starts-regex with multiline regex and line comments, identifier
+# suffix state, switch-underscore and loop-control states, and recursive
+# string/interpolation regions.
+grammar Livescript version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_any = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_nonl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  digit = %x30-39
+  letter_low = %x61-7A
+  letter_up = %x41-5A
+  letter_ci = ( %x41-5A / %x61-7A )
+  word_ci = ( letter_ci / digit / %x5F )
+  word_ascii = ( digit / %x41-5A / %x5F / %x61-7A )
+  hex_digit = ( digit / %x41-46 / %x61-66 )
+  word_boundary = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+
+  # ---- identifier / integer patterns (case-insensitive id) ----
+  id_start = ( "$" / %x41-5A / %x61-7A / %x5F )
+  id_hyphen_unit = ( "-" letter_ci )
+  id_unit = ( word_ci / id_hyphen_unit )
+  id_pattern = ( id_start *( id_unit ) )
+  class_pre_unit = ( id_hyphen_unit / %x41-5A / digit / %x5F )
+  class_id = ( %x41-5A *( class_pre_unit ) letter_low *( id_unit ) )
+  int_num = ( digit *( digit / %x5F ) )
+  int_tail = *( "$" / word_ascii )
+  int_pattern = ( int_num [ ( "e" [ ( "+" / "-" ) ] int_num ) ] int_tail )
+  plain_digits = ( 1*( digit ) )
+
+  # ---- whitespace and comments ----
+  text_newline_tok = ( %x0A ) as text_newline
+  ws_plain_nonl = ( ws_nonl ) as text_ws
+  ws_plain_any = ( ws_any ) as text_ws
+  ws_label_item = ( ( %x0A *( ws_nonl ) ) as text_ws_label ( ":" id_pattern ) as name_label_ws )
+  ws_item_non_nl = ( ws_label_item / ws_plain_nonl )
+  ws_item_any = ( ws_label_item / ws_plain_any )
+  ws_sl_tok = ( 1*( ws_nonl ) ) as text_ws_sl
+  comment_block_tok = ( "/*" *( !( "*/" ) ANY ) "*/" ) as comment_block_tok
+  comment_line_tok = ( "#" *( !( %x0A ) ANY ) ) as comment_line_tok
+
+  # ---- list words, function decls, arrows ----
+  list_words = ( "<[" ) as punct_list_open [ ( 1*( !( "]" ">" ) ANY ) ) as string_list_tok ] ( "]>" ) as punct_list_close
+  func_decl = ( "!" *( ws_any ) "function" !( word_boundary ) ) as keyword_decl_func
+  arrow_decl = ( ( [ "!" ] ( "-" / "~" ) ">" ) / ( "<" ( "-" / "~" ) [ "!" ] ) ) as keyword_decl_arrow
+  switch_arrow = ( "=>" ) as keyword_arrow
+
+  # ---- proto / instance / dot attributes ----
+  proto_id = ( "::" ) as punct_proto ( id_pattern ) as name_attr_proto id_region
+  proto_int = ( "::" ) as punct_proto ( int_pattern ) as num_int_proto id_region
+  instance_id = ( "@" ) as var_instance_at ( id_pattern ) as name_attr_at id_region
+  dot_id = ( "." ) as punct_dot_attr ( id_pattern ) as name_attr_dot id_region
+  dot_int = ( "." ) as punct_dot_int ( plain_digits ) as num_int_dot id_region
+  attr_look = ( id_pattern &( *( ws_any ) ":" ( !( ":" / "=" ) ANY ) ) ) as name_attr_look
+
+  # ---- operators ----
+  word_op_core = ( "isnt" / "and" / "xor" / "not" / "or" / "is" )
+  word_operator = ( word_op_core !( word_boundary ) !( ( "-" letter_ci ) / "_" ) ) as operator_tok
+  flag_char = ( "g" / "i" / "m" / "y" )
+  flag_cond = ( *( flag_char ) !( word_boundary ) )
+symbol_operator = ( ( "++" ) as operator_tok / ( "--" ) as operator_tok / ( "&&" ) as operator_tok / ( "||" ) as operator_tok / ( "." ( ( "|" / "&" / "^" ) / "<<" / ( ">>" [ ">" ] ) ) "." ) as operator_tok / ( "\\" &( %x0A ) ) as operator_tok / ( ".=" / ":=" ) as operator_tok / ( "<<<" [ "<" ] ) as operator_tok / ( "<|" ) as operator_tok / ( "|>" ) as operator_tok / ( "<<" [ "=" ] ) as operator_tok / ( ">>" [ "=" ] ) as operator_tok / ( "=" [ "=" ] [ "=" ] ) as operator_tok / ( "!" [ "=" ] [ "=" ] ) as operator_tok / ( ( %x2D / %x3C / %x3E / "+" / "*" / "%" / "^" / "/" / "~" / "?" ) [ "=" ] ) as operator_tok )
+  # ---- arguments shorthand, switch / case, punctuation ----
+  amp_builtin = ( "&" ) as name_builtin_amp [ ( id_pattern ) as name_attr_amp ]
+  switch_case = ( "|" ) as keyword_switch_pipe switch_underscore_region
+  switch_case2 = ( "case" &( ws_any ) ) as keyword_switch_case switch_underscore_region
+  at_var = ( "@" ) as var_instance
+  ellipsis_tok = ( "..." ) as punct_ellipsis
+  colon_tok = ( ":" ) as punct_colon
+  generic_punct = ( %x7D / %x29 / %x5D / "." ) as punct_generic
+  bracket_id = ( "]" ) as punct_bracket_id &( id_start / "!" / "?" / "." ) id_region
+  open_punct = ( %x7B / %x28 / %x5B / ";" / "," ) as punct_open_ssr ssr_region
+
+  # ---- literals ----
+  hex_token = ( "0x" 1*( hex_digit ) ) as number_hex
+  float_token = ( int_num "." int_pattern ) as number_float
+  int_token = ( int_pattern ) as number_integer
+
+  # ---- strings ----
+  string_dq_piece = ( 1*( !( "#" / "\\" / "'" / %x22 ) ANY ) ) as string_piece_dq
+  string_sq_piece = ( 1*( !( "#" / "\\" / "'" / %x22 ) ANY ) ) as string_piece_sq
+  string_single_quote = ( "'" ) as string_quote_single_tok
+  string_double_quote = ( %x22 ) as string_quote_double_tok
+  string_hash_piece = ( "#" ) as string_hash_tok
+  esc_generic = ( "\\" !( %x0A ) ANY ) as string_escape_generic
+  bs_invalid = ( "\\" ) as invalid_char
+  ce_c = ( "\\c" %x41-5A )
+  ce_x = ( "\\x" 2*( hex_digit ) )
+  ce_u = ( "\\u" 4*( hex_digit ) )
+  ce_ubrace = ( "\\u{" 4*( hex_digit ) "}" )
+  code_escape = ( ce_c / ce_x / ce_u / ce_ubrace ) as string_escape
+
+  # ---- interpolation ----
+  builtin_interp_words = ( "Uint32ClampedArray" !( id_unit ) / "encodeURIComponent" !( id_unit ) / "Uint16ClampedArray" !( id_unit ) / "decodeURIComponent" !( id_unit ) / "Uint8ClampedArray" !( id_unit ) / "Float32Array" !( id_unit ) / "Float64Array" !( id_unit ) / "ArrayBuffer" !( id_unit ) / "Uint32Array" !( id_unit ) / "Uint16Array" !( id_unit ) / "Uint8Array" !( id_unit ) / "parseFloat" !( id_unit ) / "Int16Array" !( id_unit ) / "Int32Array" !( id_unit ) / "encodeURI" !( id_unit ) / "decodeURI" !( id_unit ) / "navigator" !( id_unit ) / "Int8Array" !( id_unit ) / "arguments" !( id_unit ) / "document" !( id_unit ) / "Packages" !( id_unit ) / "isFinite" !( id_unit ) / "netscape" !( id_unit ) / "Function" !( id_unit ) / "parseInt" !( id_unit ) / "DataView" !( id_unit ) / "Reflect" !( id_unit ) / "Promise" !( id_unit ) / "Boolean" !( id_unit ) / "WeakMap" !( id_unit ) / "WeakSet" !( id_unit ) / "global" !( id_unit ) / "window" !( id_unit ) / "Symbol" !( id_unit ) / "String" !( id_unit ) / "RegExp" !( id_unit ) / "Object" !( id_unit ) / "Number" !( id_unit ) / "Array" !( id_unit ) / "Error" !( id_unit ) / "isNaN" !( id_unit ) / "Proxy" !( id_unit ) / "eval" !( id_unit ) / "Math" !( id_unit ) / "Date" !( id_unit ) / "self" !( id_unit ) / "that" !( id_unit ) / "this" !( id_unit ) / "Map" !( id_unit ) / "sun" !( id_unit ) / "Set" !( id_unit ) / "it" !( id_unit ) )
+  interp_brace = ( "#{" ) as string_interp_open ie_region
+  interp_builtin = ( "#" ) as string_interp_hash ( builtin_interp_words ) as name_builtin_interp
+  interp_variable = ( "#" ) as string_interp_hash ( id_pattern ) as name_variable_interp
+  interp_item = ( interp_brace / interp_builtin / interp_variable )
+
+  # ---- string bodies ----
+  dq_common_item = ( string_single_quote / interp_item / string_dq_piece / code_escape / esc_generic / string_hash_piece / bs_invalid )
+  sq_common_item = ( string_double_quote / string_sq_piece / code_escape / esc_generic / string_hash_piece / bs_invalid )
+  tdq_item = ( string_double_quote / dq_common_item )
+  tsq_item = ( string_single_quote / sq_common_item )
+  tdq_close = ( %x22 %x22 %x22 ) as string_close_tok
+  tsq_close = ( "'" "'" "'" ) as string_close_tok
+  sdq_close = ( %x22 ) as string_close_tok
+  ssq_close = ( "'" ) as string_close_tok
+  tdq_body = *( !( %x22 %x22 %x22 ) tdq_item ) [ tdq_close ]
+  tsq_body = *( !( "'" "'" "'" ) tsq_item ) [ tsq_close ]
+  sdq_body = *( dq_common_item ) [ sdq_close ]
+  ssq_body = *( sq_common_item ) [ ssq_close ]
+  tdq_string = ( %x22 %x22 %x22 ) as string_open_tok tdq_body
+  tsq_string = ( "'" "'" "'" ) as string_open_tok tsq_body
+  sdq_string = ( %x22 ) as string_open_tok sdq_body
+  ssq_string = ( "'" ) as string_open_tok ssq_body
+
+  # ---- root words ----
+  word_string = ( "\\" !( ws_any ) ANY *( !( ws_any / "," / ";" / "]" / ")" / "}" ) ANY ) ) as string_word_tok
+
+  # ---- identifier dispatch ----
+  loop_kw_branch = ( "continue" !( id_unit ) / "break" !( id_unit ) ) as keyword_loop_word loop_control_region
+  keyword_branch = ( "fallthrough" !( id_unit ) / "instanceof" !( id_unit ) / "otherwise" !( id_unit ) / "continue" !( id_unit ) / "debugger" !( id_unit ) / "require" !( id_unit ) / "default" !( id_unit ) / "finally" !( id_unit ) / "import" !( id_unit ) / "return" !( id_unit ) / "switch" !( id_unit ) / "export" !( id_unit ) / "typeof" !( id_unit ) / "delete" !( id_unit ) / "unless" !( id_unit ) / "throw" !( id_unit ) / "super" !( id_unit ) / "until" !( id_unit ) / "while" !( id_unit ) / "yield" !( id_unit ) / "break" !( id_unit ) / "catch" !( id_unit ) / "with" !( id_unit ) / "loop" !( id_unit ) / "when" !( id_unit ) / "case" !( id_unit ) / "from" !( id_unit ) / "then" !( id_unit ) / "else" !( id_unit ) / "try" !( id_unit ) / "til" !( id_unit ) / "for" !( id_unit ) / "new" !( id_unit ) / "to" !( id_unit ) / "do" !( id_unit ) / "if" !( id_unit ) / "in" !( id_unit ) / "by" !( id_unit ) / "of" !( id_unit ) ) as keyword_ident id_region
+  constant_branch = ( "undefined" !( id_unit ) / "Infinity" !( id_unit ) / "false" !( id_unit ) / "null" !( id_unit ) / "true" !( id_unit ) / "void" !( id_unit ) / "NaN" !( id_unit ) / "off" !( id_unit ) / "yes" !( id_unit ) / "no" !( id_unit ) / "on" !( id_unit ) ) as name_constant_ident id_region
+  builtin_branch = ( "Uint32ClampedArray" !( id_unit ) / "encodeURIComponent" !( id_unit ) / "Uint16ClampedArray" !( id_unit ) / "decodeURIComponent" !( id_unit ) / "Uint8ClampedArray" !( id_unit ) / "Float32Array" !( id_unit ) / "Float64Array" !( id_unit ) / "ArrayBuffer" !( id_unit ) / "Uint32Array" !( id_unit ) / "Uint16Array" !( id_unit ) / "Uint8Array" !( id_unit ) / "parseFloat" !( id_unit ) / "Int16Array" !( id_unit ) / "Int32Array" !( id_unit ) / "encodeURI" !( id_unit ) / "decodeURI" !( id_unit ) / "navigator" !( id_unit ) / "Int8Array" !( id_unit ) / "arguments" !( id_unit ) / "document" !( id_unit ) / "Packages" !( id_unit ) / "isFinite" !( id_unit ) / "netscape" !( id_unit ) / "Function" !( id_unit ) / "parseInt" !( id_unit ) / "DataView" !( id_unit ) / "Reflect" !( id_unit ) / "Promise" !( id_unit ) / "Boolean" !( id_unit ) / "WeakMap" !( id_unit ) / "WeakSet" !( id_unit ) / "global" !( id_unit ) / "window" !( id_unit ) / "Symbol" !( id_unit ) / "String" !( id_unit ) / "RegExp" !( id_unit ) / "Object" !( id_unit ) / "Number" !( id_unit ) / "Array" !( id_unit ) / "Error" !( id_unit ) / "isNaN" !( id_unit ) / "Proxy" !( id_unit ) / "eval" !( id_unit ) / "Math" !( id_unit ) / "Date" !( id_unit ) / "self" !( id_unit ) / "that" !( id_unit ) / "this" !( id_unit ) / "Map" !( id_unit ) / "sun" !( id_unit ) / "Set" !( id_unit ) / "it" !( id_unit ) ) as name_builtin_ident id_region
+  declaration_branch = ( "implements" !( id_unit ) / "function" !( id_unit ) / "extends" !( id_unit ) / "class" !( id_unit ) / "const" !( id_unit ) / "let" !( id_unit ) / "var" !( id_unit ) ) as keyword_decl_ident id_region
+  class_branch = ( class_id ) as name_class_ident id_region
+  variable_branch = ( id_pattern ) as name_variable_ident id_region
+  identifier_branch = ( loop_kw_branch / keyword_branch / constant_branch / builtin_branch / declaration_branch / class_branch / variable_branch )
+
+  # ---- id state ----
+  id_punct = ( "!" / "?" / ( "." !( "=" ) ) ) as punct_id
+  destr_comma = ( "," / ";" ) as punct_destr
+  destr_attr = ( id_pattern ) as name_attr_destr
+  destr_int = ( int_pattern ) as num_int_destr
+  destr_body = *( destr_item_nonclose ) [ ( "}" ) as punct_brace_close ]
+  destr_item_nonclose = !( "}" ) ( destr_comma / destr_attr / destr_int / ws_item_any / ( ANY ) as invalid_destr )
+  id_destructure = ( "{" ) as punct_brace_open destr_body
+  id_attr = ( id_pattern ) as name_attr_id
+  id_int = ( int_pattern ) as num_int_id
+  id_item = ( id_punct / id_destructure / id_attr / id_int )
+  id_region = *( id_item ) ssr_region
+
+  # ---- switch-underscore and loop-control states ----
+  sw_underscore = ( "_" &( ( *( ws_any ) "=>" ) / ( 1*( ws_any ) "then" !( word_boundary ) ) ) ) as keyword_underscore
+  switch_underscore_region = *( ws_sl_tok / sw_underscore )
+  loop_label = ( id_pattern &( %x29 / ";" / %x0A ) ) as name_label_loop
+  loop_control_region = *( ws_sl_tok / loop_label )
+
+  # ---- multiline regex ----
+  mr_end = ( "//" flag_cond ) as string_regexp_end
+  mr_comment1 = ( "#" ( ( 1*( ws_any ) *( !( %x0A ) ANY ) ) / &( %x0A / !( ANY ) ) ) ) as comment_mr1
+  mr_comment2_ws = ( 1*( ws_any ) ) as text_ws_mr
+  mr_comment2_hash = ( "#" ) as comment_mr_hash
+  mr_comment2_rest = ( 1*( ws_any ) *( !( %x0A ) ANY ) ) as comment_mr_rest
+  mr_comment2_item = mr_comment2_ws mr_comment2_hash ( mr_comment2_rest / &( !( ANY ) ) )
+  mr_escape_d_nl = ( "\\" %x0A ) as string_escape
+  mr_escape_d_other = ( "\\" !( digit / %x0A ) ANY ) as string_escape
+  mr_escape_digits = ( "\\" 1*( digit ) ) as name_variable_mr
+  mr_any_nl = ( %x0A ) as string_regexp_nl
+  mr_any_other = ( !( %x0A ) ANY ) as string_regexp_other
+  mr_seq_bol = ( mr_end ) / ( mr_comment1 ( mr_seq_norm ) as mr_tail_n ) / ( mr_comment2_item ( mr_seq_norm ) as mr_tail_n ) / ( interp_brace ( mr_seq_norm ) as mr_tail_n ) / ( interp_builtin ( mr_seq_norm ) as mr_tail_n ) / ( interp_variable ( mr_seq_norm ) as mr_tail_n ) / ( code_escape ( mr_seq_norm ) as mr_tail_n ) / ( mr_escape_d_nl ( mr_seq_bol ) as mr_tail_b ) / ( mr_escape_d_other ( mr_seq_norm ) as mr_tail_n ) / ( mr_escape_digits ( mr_seq_norm ) as mr_tail_n ) / ( mr_any_nl ( mr_seq_bol ) as mr_tail_b ) / ( mr_any_other ( mr_seq_norm ) as mr_tail_n ) / ( !( ANY ) )
+  mr_seq_norm = ( mr_end ) / ( mr_comment2_item ( mr_seq_norm ) as mr_tail_n ) / ( interp_brace ( mr_seq_norm ) as mr_tail_n ) / ( interp_builtin ( mr_seq_norm ) as mr_tail_n ) / ( interp_variable ( mr_seq_norm ) as mr_tail_n ) / ( code_escape ( mr_seq_norm ) as mr_tail_n ) / ( mr_escape_d_nl ( mr_seq_bol ) as mr_tail_b ) / ( mr_escape_d_other ( mr_seq_norm ) as mr_tail_n ) / ( mr_escape_digits ( mr_seq_norm ) as mr_tail_n ) / ( mr_any_nl ( mr_seq_bol ) as mr_tail_b ) / ( mr_any_other ( mr_seq_norm ) as mr_tail_n ) / ( !( ANY ) )
+  mr_region = mr_seq_norm
+  multiline_start = ( "//" ) as string_regexp_start mr_region
+
+  # ---- slash-starts-regex state ----
+  regex_content_unit = ( ( "\\" !( %x0A ) ANY ) / ( !( %x5B / "/" / "\\" / %x0A ) ANY ) / ( "[" *( ( "\\" !( %x0A ) ANY ) / ( !( "]" / "\\" / %x0A ) ANY ) ) "]" ) )
+  regex_literal = ( "/" 1*( regex_content_unit ) "/" flag_cond ) as string_regexp_literal
+  ssr_final = ( multiline_start / regex_literal )
+  ssr_skip = ( comment_block_tok / comment_line_tok / ws_item_any )
+  ssr_region = *( ssr_skip ) [ ssr_final ]
+
+  # ---- root item dispatch ----
+  root_fallback = ( !( %x0A ) ANY ) as invalid_char
+  root_item_non_nl = ( comment_block_tok / comment_line_tok / ws_item_non_nl / list_words / func_decl / arrow_decl / switch_arrow / proto_id / proto_int / instance_id / dot_id / dot_int / attr_look / ( word_operator / symbol_operator ) ssr_region / amp_builtin / switch_case / switch_case2 / at_var / ellipsis_tok / colon_tok / identifier_branch / bracket_id / open_punct / generic_punct / float_token / hex_token / int_token / tdq_string / tsq_string / sdq_string / ssq_string / word_string / root_fallback )
+
+  ssr_line_start = ( &( ws_any / "/" ) ssr_region )
+  root_norm = *( root_item_non_nl ) [ text_newline_tok root_bol ]
+  root_bol = [ ssr_line_start ] root_norm
+  document = root_bol
+
+  # ---- interpolated expression state ----
+  ie_close_tok = ( "}" ) as string_interp_close
+  ie_item_non_nl = !( "}" ) root_item_non_nl
+  ie_norm = *( ie_item_non_nl ) [ text_newline_tok ie_bol / ie_close_tok ]
+  ie_bol = [ ssr_line_start ] ie_norm
+  ie_region = ie_norm
+
+  entry main: document
+  test main {
+    accept "x = 1\n"
+    accept "f = (x) -> x + 1\n"
+    accept "a = /abc/gi\n"
+    accept "a = //multi\nregex//gi\n"
+    accept "s = \"hi #{name}!\"\n"
+    accept ""
+  }
+}

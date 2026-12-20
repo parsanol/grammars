@@ -1,0 +1,61 @@
+# XSLT grammar for Semalume.
+# Port of Pygments 2.20.0 XsltLexer (pygments/lexers/html.py), which layers
+# on XmlLexer (same module): XML root/tag/attr states plus reclassification of
+# XSLT element tag tokens (`<xsl:name ...`, `</xsl:name>`) as Keyword when the
+# element name is in XSLT's EXTRA_KEYWORDS set.
+
+grammar Xslt version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word_char = ( %p{L} / %p{N} / "_" )
+  name_char = ( word_char / ":" / "." / "-" )
+
+  # ---- XSLT EXTRA_KEYWORDS (exact, lowercase) ----
+  xsl_kw = ( ( "apply-imports" !( name_char ) ) / ( "apply-templates" !( name_char ) ) / ( "processing-instruction" !( name_char ) ) / ( "namespace-alias" !( name_char ) ) / ( "preserve-space" !( name_char ) ) / ( "attribute-set" !( name_char ) ) / ( "decimal-format" !( name_char ) ) / ( "strip-space" !( name_char ) ) / ( "call-template" !( name_char ) ) / ( "with-param" !( name_char ) ) / ( "stylesheet" !( name_char ) ) / ( "for-each" !( name_char ) ) / ( "otherwise" !( name_char ) ) / ( "transform" !( name_char ) ) / ( "attribute" !( name_char ) ) / ( "copy-of" !( name_char ) ) / ( "comment" !( name_char ) ) / ( "element" !( name_char ) ) / ( "fallback" !( name_char ) ) / ( "include" !( name_char ) ) / ( "message" !( name_char ) ) / ( "number" !( name_char ) ) / ( "output" !( name_char ) ) / ( "template" !( name_char ) ) / ( "variable" !( name_char ) ) / ( "choose" !( name_char ) ) / ( "import" !( name_char ) ) / ( "param" !( name_char ) ) / ( "value-of" !( name_char ) ) / ( "copy" !( name_char ) ) / ( "sort" !( name_char ) ) / ( "text" !( name_char ) ) / ( "when" !( name_char ) ) / ( "if" !( name_char ) ) / ( "key" !( name_char ) ) )
+
+  # ---- XmlLexer root rules ----
+  x_text = ( 1*( !( "<" / "&" / ws ) ANY ) ) as x_text
+  x_ws = ( 1*( ws ) ) as x_ws
+  x_entity = ( "&" *( !( ";" / ws ) ANY ) ";" ) as x_entity
+  x_cdata = ( "<![CDATA[" *( !( "]]>" ) ANY ) "]]>" ) as x_cdata
+  x_comment = ( "<!--" *( !( "-->" ) ANY ) "-->" ) as x_comment
+  x_pi = ( "<?" *( !( "?>" ) ANY ) "?>" ) as x_pi
+  x_decl = ( "<!" *( !( ">" ) ANY ) ">" ) as x_decl
+
+  # open tag start `<\s*[\w:.-]+`: XSLT keyword variant first
+  x_open_kw = ( "<xsl:" xsl_kw ) as xsl_tag_kw
+  x_open_tag = ( "<" *( ws ) 1*( name_char ) ) as x_open_tag
+
+  # close tag `<\s*/\s*[\w:.-]+\s*>`: XSLT keyword variant first
+  x_close_kw = ( "</xsl:" xsl_kw ">" ) as xsl_tag_kw
+  x_close_tag = ( "<" *( ws ) "/" *( ws ) 1*( name_char ) *( ws ) ">" ) as x_close_tag
+
+  # ---- tag state (recursive region) ----
+  x_tag_ws = ( 1*( ws ) ) as x_tag_ws
+  x_attr = ( 1*( name_char ) *( ws ) "=" ) as x_attr
+  x_attr_ws = ( 1*( ws ) ) as x_attr_ws
+  x_attr_gt = ( ">" ) as x_attr_err
+  x_attr_dq = ( %x22 *( !( %x22 ) ANY ) %x22 ) as x_string
+  x_attr_sq = ( %x27 *( !( %x27 ) ANY ) %x27 ) as x_string
+  x_attr_unquoted = ( 1*( !( ws / ">" ) ANY ) ) as x_string
+  x_attr_value = x_attr_dq / x_attr_sq / x_attr_unquoted
+  x_attr_body = *( x_attr_ws / x_attr_gt ) [ x_attr_value ]
+  x_tag_attr_region = x_attr x_attr_body
+  x_tag_end = ( [ "/" ] *( ws ) ">" ) as x_tag_end
+  x_tag_err = ( !( x_tag_end ) ANY ) as x_tag_err
+  x_tag_item = x_tag_ws / x_tag_attr_region / x_tag_err
+  x_tag_region = *( x_tag_item ) [ x_tag_end ]
+
+  # ---- root document ----
+  x_open_region = ( x_open_kw x_tag_region ) / ( x_open_tag x_tag_region )
+  x_error = ( ANY ) as x_error
+  x_root_item = x_text / x_ws / x_entity / x_cdata / x_comment / x_pi / x_decl / x_open_region / x_close_kw / x_close_tag / x_error
+  document = *( x_root_item )
+
+  entry main: document
+  test main {
+    accept "<?xml version=\"1.0\"?>\n<xsl:stylesheet version=\"1.0\"><xsl:template match=\"a\">x</xsl:template></xsl:stylesheet>\n"
+    accept "<!-- c --><root attr=\"v\">text &amp;</root>\n"
+    accept "<xsl:apply-templates select=\"//x\"/>\n"
+    accept ""
+  }
+}

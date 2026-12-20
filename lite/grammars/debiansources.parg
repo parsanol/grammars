@@ -1,0 +1,39 @@
+# Debian sources file grammar for Semalume.
+# Port of Pygments 2.20.0 DebianSourcesLexer (pygments/lexers/installers.py).
+
+grammar Debiansources version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eol = ( &( %x0A ) / !( ANY ) )
+
+  ds_sb_keyword = ( "Signed-By" ) as ds_sb_keyword
+  ds_sb_colon = ( ":" ) as ds_sb_colon
+  ds_sb_ws_rule = ( ( 1*( ws ) ) ) as ds_sb_ws
+
+  ds_sb_end_rule = ( " -----END PGP PUBLIC KEY BLOCK-----" %x0A ) as ds_sb_end
+  ds_sb_blank_rule = ( %x0A ) as ds_sb_blank
+  ds_sb_line = ( 1*( !( %x0A ) ANY ) %x0A ) as ds_sb_line
+  ds_sb_error = ( ANY ) as ds_sb_error
+  ds_signed = *( !( ds_sb_end_rule ) !( ds_sb_blank_rule ) ( ds_sb_line / ds_sb_error ) ) [ ds_sb_end_rule / ds_sb_blank_rule ]
+  ds_signed_rule = line_start ds_sb_keyword ds_sb_colon [ ds_sb_ws_rule ] ds_signed
+
+  ds_key_chars = ( %x41-5A / %x61-7A / "-" / %x30-39 / "." )
+  ds_key_rule = ( 1*( ds_key_chars ) ) as ds_key
+  ds_colon = ( ":" ) as ds_colon
+  ds_ws_rule = ( ( 1*( ws ) ) ) as ds_field_ws
+  ds_val_rule = ( ( 1*( !( %x0A ) ANY ) ) ) as ds_val
+  ds_field = line_start [ ds_key_rule ] ds_colon [ ds_ws_rule ] [ ds_val_rule ] eol
+
+  ds_nl = ( %x0A ) as ds_nl
+  ds_error = ( ANY ) as ds_error
+
+  root_item = ds_signed_rule / ds_field / ds_nl / ds_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "Types: deb\nURIs: http://x\nSigned-By:\n -----BEGIN PGP PUBLIC KEY BLOCK-----\nabc\n -----END PGP PUBLIC KEY BLOCK-----\nSuites: stable\n"
+    accept "Key: val\nKey2:\n"
+    accept ""
+  }
+}

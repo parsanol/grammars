@@ -1,0 +1,237 @@
+# Devicetree grammar for Semalume.
+# Port of Pygments 2.20.0 DevicetreeLexer (pygments/lexers/devicetree.py).
+# The RegexLexer state stack (root, statement, node, string, bytestring) is
+# modelled as a flat mode machine using PARG state slots: `dt_mode` selects
+# the active state's ordered rules and `dt_depth` counts the nested node
+# states so a label-pop can return to the enclosing root/node state.
+# Macros, node headers and the label rule reproduce Pygments regex
+# backtracking explicitly.
+
+grammar Devicetree version "1.0.0" edition 2 {
+  state dt_depth: counter
+  state dt_mode: string
+  # ---- character classes ----
+  ws_char = ( %x09-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  word_char = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  hexcomma = ( hex_digit / "," )
+  name_start = ( %x41-5A / %x61-7A / "_" )
+  name_rest = ( word_char / "-" )
+
+  glue ws_char word_char digit hex_digit hexcomma name_start name_rest
+
+  # ---- shared whitespace / comments ----
+  # _ws = \s*(?:/\*[^*/]*?\*/\s*)* (no * or / inside a simple comment body)
+  dt_cmt_short = ( "/*" *( !( "*" / "/" ) ANY ) "*/" )
+  dt_ws_any = *( ws_char / dt_cmt_short )
+  glue dt_cmt_short dt_ws_any
+
+  dt_ws_run = ( 1*( ws_char ) ) as dt_ws_ws
+  dt_bsnl = ( "\\" [ %x0D ] %x0A )
+  glue dt_bsnl
+  dt_ws_cont = ( dt_bsnl ) as dt_ws_cont
+
+  # //(\n|[\w\W]*?[^\\]\n)
+  dt_sl_stop = ( !( "\\" ) ANY %x0A )
+  dt_sl_scan = *( !( dt_sl_stop ) ANY )
+  glue dt_sl_stop dt_sl_scan
+  dt_comment_line = ( "//" ( %x0A / ( dt_sl_scan dt_sl_stop ) ) ) as dt_comment_line
+
+  # /(\\\n)?[*][\w\W]*?[*](\\\n)?/
+  dt_ml_open = ( "/" [ dt_bsnl ] "*" )
+  dt_ml_close_cond = ( "*" [ dt_bsnl ] "/" )
+  glue dt_ml_open dt_ml_close_cond
+  dt_comment_ml = ( dt_ml_open *( !( dt_ml_close_cond ) ANY ) dt_ml_close_cond ) as dt_comment_ml
+  dt_comment_ml_open = ( dt_ml_open *( ANY ) ) as dt_comment_ml_open
+
+  dt_ws_item = dt_ws_run / dt_ws_cont / dt_comment_line / dt_comment_ml / dt_comment_ml_open
+  glue dt_ws_item
+
+  # ---- _ws capturing group (Comment.Multiline in bygroups) ----
+  dt_ws_group = ( dt_ws_any ) as dt_ws_group
+
+  # ---- macro rules ----
+  # #include / #define: (#kw)(_ws)([^\n]+) with Pygments _ws backtracking:
+  # the greedy _ws is tried first; when the rest of the input is pure
+  # _ws content (so [^\n]+ fails at EOF), the engine backs off to the last
+  # non-newline whitespace char, else to before the last simple comment.
+  ws_non_nl = ( %x09 / %x0B-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  dt_stop2a = ( ws_non_nl *( %x0A ) &( !( ANY ) ) )
+  dt_scan2a = *( !( dt_stop2a ) ( ws_char / dt_cmt_short ) )
+  dt_stop2b = ( dt_cmt_short *( %x0A ) &( !( ANY ) ) )
+  dt_scan2b = *( !( dt_stop2b ) ( ws_char / dt_cmt_short ) )
+  dt_nl_to_eof = ( *( %x0A ) &( !( ANY ) ) )
+  glue ws_non_nl dt_stop2a dt_scan2a dt_stop2b dt_scan2b dt_nl_to_eof
+
+  dt_macro_include_kw = ( "#include" ) as dt_macro_include
+  dt_mi_alt1 = dt_ws_group ( 1*( !( %x0A ) ANY ) ) as dt_macro_include_file
+  dt_mi_alt2a = ( dt_scan2a ) as dt_ws_group ( ws_non_nl ) as dt_macro_include_file
+  dt_mi_alt2b = ( dt_scan2b ) as dt_ws_group &( dt_stop2b ) ( 1*( !( %x0A ) ANY ) ) as dt_macro_include_file
+  dt_macro_include = dt_macro_include_kw ( dt_mi_alt1 / dt_mi_alt2a / dt_mi_alt2b )
+
+  dt_macro_define_kw = ( "#define" ) as dt_macro_define
+  dt_md_alt1 = dt_ws_group ( 1*( !( %x0A ) ANY ) ) as dt_macro_define_body
+  dt_md_alt2a = ( dt_scan2a ) as dt_ws_group ( ws_non_nl ) as dt_macro_define_body
+  dt_md_alt2b = ( dt_scan2b ) as dt_ws_group &( dt_stop2b ) ( 1*( !( %x0A ) ANY ) ) as dt_macro_define_body
+  dt_macro_define = dt_macro_define_kw ( dt_md_alt1 / dt_md_alt2a / dt_md_alt2b )
+  glue dt_mi_alt1 dt_mi_alt2a dt_mi_alt2b dt_md_alt1 dt_md_alt2a dt_md_alt2b
+
+  dt_macro_dt_pre = ( "/" 1*( !( "*" / "/" / "{" ) ANY ) "/" ) as dt_macro_dt_preproc
+  # ("[^\n{]+"): greedy + backtracks to the last '"' in the run.
+  dt_q_scan_tail = *( !( %x0A / "{" / %x22 ) ANY )
+  dt_last_quote_cond = ( %x22 &( dt_q_scan_tail &( %x0A / "{" / !( ANY ) ) ) )
+  glue dt_q_scan_tail dt_last_quote_cond
+  dt_macro_dt_file = ( %x22 1*( !( dt_last_quote_cond ) !( %x0A / "{" ) ANY ) dt_last_quote_cond ) as dt_macro_dt_file
+  dt_macro_dt_val = ( *( !( %x0A / ";" / "{" ) ANY ) ) as dt_macro_dt_value
+  dt_macro_dt_semi = ( ";" ) as dt_macro_dt_semi
+  dt_macro_dt_file_line = dt_macro_dt_pre dt_ws_group dt_macro_dt_file
+  dt_macro_dt_prop_line = dt_macro_dt_pre dt_ws_group dt_macro_dt_val [ dt_macro_dt_semi ]
+  dt_macro_item = dt_macro_include / dt_macro_define / dt_macro_dt_file_line / dt_macro_dt_prop_line
+  glue dt_macro_include dt_macro_define dt_macro_dt_file_line dt_macro_dt_prop_line dt_macro_item
+
+  # ---- overlay node header: (&)(label|{path})(_ws)({) ----
+  dt_ov_amp = ( "&" ) as dt_overlay_amp
+  dt_ov_label = ( name_start *( word_char ) ) as dt_overlay_label
+  dt_ov_lbrace = ( "{" ) as dt_overlay_lbrace
+  dt_ov_path = ( 1*( !( "}" ) ANY ) ) as dt_overlay_path
+  dt_ov_rbrace = ( "}" ) as dt_overlay_rbrace
+  dt_ov_open = ( "{" ) as dt_overlay_open_brace
+  dt_overlay_construct = dt_ov_amp ( dt_ov_label / ( dt_ov_lbrace dt_ov_path dt_ov_rbrace ) ) dt_ws_group dt_ov_open inc dt_depth set dt_mode = "NODE"
+  glue dt_overlay_construct
+
+  # ---- node header: (name|/)(@?)((?:0x)?[hex,]*)(_ws)({) ----
+  # Group 1 of the Pygments regex is greedy `[^/*@\s&]+` or `/`; the
+  # backtracking splits are emulated explicitly: the full run is tried
+  # first, then the last `{` inside the run.
+  dt_na = ( !( ws_char / "/" / "*" / "@" / "&" ) ANY )
+  dt_na_no_brace = ( !( ws_char / "/" / "*" / "@" / "&" / "{" ) ANY )
+  dt_brace_cond = ( "{" !( *( dt_na_no_brace ) "{" ) )
+  glue dt_na dt_na_no_brace dt_brace_cond
+
+  dt_node_at = ( "@" ) as dt_node_at
+  dt_node_number = ( ( "0x" *( hexcomma ) ) / ( *( hexcomma ) ) ) as dt_node_number
+  dt_node_open_brace = ( "{" ) as dt_node_open_brace
+  dt_node_suffix = [ dt_node_at ] dt_node_number dt_ws_group dt_node_open_brace
+  glue dt_node_suffix
+
+  dt_node_case_a = ( 1*( dt_na ) ) as dt_node_name dt_node_suffix
+  dt_node_case_b = ( 1*( !( dt_brace_cond ) dt_na ) ) as dt_node_name ( dt_brace_cond ) as dt_node_open_brace
+  dt_node_case_c = ( "/" ) as dt_node_name dt_node_suffix
+  dt_node_construct = ( dt_node_case_a / dt_node_case_b / dt_node_case_c ) inc dt_depth set dt_mode = "NODE"
+  glue dt_node_case_a dt_node_case_b dt_node_case_c dt_node_construct
+
+  # ---- statements rules shared by statement and node states ----
+  # Label rule: ([^\s{}/*]*)(\s*)(:) with regex backtracking: the full
+  # character run is tried first (then trailing whitespace then ':'), and
+  # on failure the last ':' inside the run is the split.
+  dt_la = ( !( ws_char / "{" / "}" / "/" / "*" ) ANY )
+  dt_la_nc = ( !( ws_char / "{" / "}" / "/" / "*" / ":" ) ANY )
+  dt_label_last_colon = ( ":" !( *( dt_la_nc ) ":" ) )
+  glue dt_la dt_la_nc dt_label_last_colon
+
+  dt_label_case_i = ( *( dt_la ) ) as dt_label_name ( *( ws_char ) ) as dt_label_ws ( ":" ) as dt_label_colon
+  dt_label_case_ii = ( *( !( dt_label_last_colon ) dt_la ) ) as dt_label_name ( dt_label_last_colon ) as dt_label_colon
+  glue dt_label_case_i dt_label_case_ii
+
+  dt_label_pop_s = ( dt_label_case_i / dt_label_case_ii ) set dt_mode = "ROOT"
+  dt_node_after_pop = ( count dt_depth = 0 set dt_mode = "ROOT" ) / ( set dt_mode = "NODE" )
+  dt_label_pop_node = ( dt_label_case_i / dt_label_case_ii ) dec dt_depth dt_node_after_pop
+  glue dt_label_pop_s dt_label_pop_node dt_node_after_pop
+
+  # keywords: words((...), suffix=r'\b')
+  dt_keyword_core = ( "compatible" / "model" / "phandle" / "status" / "#address-cells" / "#size-cells" / "reg" / "virtual-reg" / "ranges" / "dma-ranges" / "device_type" / "name" )
+  dt_keyword = ( dt_keyword_core !( word_char ) ) as dt_keyword_reserved
+  dt_operator = ( ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "#" / "-" ) ) as dt_operator
+  dt_punct = ( ( "(" / ")" / "{" / "}" / "," / "." / "]" ) ) as dt_punctuation
+  dt_lbracket = ( "[" ) as dt_lbracket
+
+  # Name lookahead: [a-zA-Z_][\w-]*(?=(?:\s*,_ws[a-zA-Z_][\w-]*)*_ws[=;])
+  dt_la_name = ( name_start *( name_rest ) )
+  dt_la_unit = ( *( ws_char ) "," dt_ws_any dt_la_name )
+  glue dt_la_name dt_la_unit
+  dt_name_lookahead = ( ( name_start *( name_rest ) ) &( *( dt_la_unit ) dt_ws_any ( "=" / ";" ) ) ) as dt_name_lookahead
+  dt_name_attribute = ( name_start *( word_char ) ) as dt_name_attribute
+
+  # numbers and string opening
+  dt_number_hex = ( "0x" 1*( hex_digit ) ) as dt_number_hex
+  dt_number_int = ( 1*( digit ) ) as dt_number_int
+  dt_string_affix = ( "L" ) as dt_string_affix
+  dt_string_quote = ( %x22 ) as dt_string_quote
+  dt_str_open_s = [ dt_string_affix ] dt_string_quote set dt_mode = "STR_STMT"
+  dt_str_open_node = [ dt_string_affix ] dt_string_quote set dt_mode = "STR_NODE"
+  glue dt_str_open_s dt_str_open_node
+
+  dt_lbracket_s = dt_lbracket set dt_mode = "BYTES_STMT"
+  dt_lbracket_node = dt_lbracket set dt_mode = "BYTES_NODE"
+  glue dt_lbracket_s dt_lbracket_node
+
+  dt_semicolon_s = ( ";" ) as dt_semicolon_stmt set dt_mode = "ROOT"
+  dt_semicolon_node = ( ";" ) as dt_semicolon_node
+  dt_error_char = ( ANY ) as dt_error_char
+
+  # ---- string state ----
+  dt_str_escape_single = ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 )
+  dt_str_escape_x = ( "x" 2( hex_digit ) [ hex_digit ] [ hex_digit ] )
+  dt_str_escape_u = ( "u" 4( hex_digit ) )
+  dt_str_escape_U = ( "U" 8( hex_digit ) )
+  dt_str_escape_oct = ( ( %x30-37 ) [ %x30-37 ] [ %x30-37 ] )
+  glue dt_str_escape_single dt_str_escape_x dt_str_escape_u dt_str_escape_U dt_str_escape_oct
+  dt_string_escape = ( "\\" ( dt_str_escape_single / dt_str_escape_x / dt_str_escape_u / dt_str_escape_U / dt_str_escape_oct ) ) as dt_string_escape
+  dt_string_text = ( 1*( !( "\\" / %x22 / %x0A ) ANY ) ) as dt_string_text
+  dt_string_cont = ( "\\" %x0A ) as dt_string_cont
+  dt_string_bs = ( "\\" ) as dt_string_bs
+  dt_string_close = ( %x22 ) as dt_string_close
+  dt_str_close_s = dt_string_close set dt_mode = "STMT"
+  dt_str_close_node = dt_string_close set dt_mode = "NODE"
+  glue dt_str_close_s dt_str_close_node
+  dt_depth_reset = ( count dt_depth = 0 ) / ( dec dt_depth dt_depth_reset )
+  glue dt_depth_reset
+  dt_str_nl_reset = ( ( %x0A ) as dt_string_nl set dt_mode = "ROOT" dt_depth_reset )
+  glue dt_str_nl_reset
+  dt_str_error = ( !( %x22 ) ANY ) as dt_error_char
+
+  dt_str_step_s = dt_str_close_s / dt_string_escape / dt_string_text / dt_string_cont / dt_string_bs / dt_str_nl_reset / dt_str_error
+  dt_str_step_node = dt_str_close_node / dt_string_escape / dt_string_text / dt_string_cont / dt_string_bs / dt_str_nl_reset / dt_str_error
+  glue dt_str_step_s dt_str_step_node
+
+  # ---- bytestring state ----
+  dt_bytes_close = ( "]" ) as dt_bytes_close
+  dt_bytes_close_s = dt_bytes_close set dt_mode = "STMT"
+  dt_bytes_close_node = dt_bytes_close set dt_mode = "NODE"
+  glue dt_bytes_close_s dt_bytes_close_node
+  dt_bytes_hex = ( 2( hex_digit ) ) as dt_bytes_hex
+  dt_bytes_ws = ( 1*( ws_char ) ) as dt_bytes_ws
+  dt_bytes_error = ( !( "]" ) ANY ) as dt_error_char
+  dt_bytes_step_s = dt_bytes_close_s / dt_bytes_hex / dt_bytes_ws / dt_bytes_error
+  dt_bytes_step_node = dt_bytes_close_node / dt_bytes_hex / dt_bytes_ws / dt_bytes_error
+  glue dt_bytes_step_s dt_bytes_step_node
+
+  # ---- state dispatch ----
+  dt_step_s = dt_ws_item / dt_str_open_s / dt_number_hex / dt_number_int / dt_label_pop_s / dt_keyword / dt_operator / dt_punct / dt_lbracket_s / dt_name_lookahead / dt_name_attribute / dt_semicolon_s / dt_error_char
+  dt_step_node = dt_ws_item / dt_macro_item / dt_overlay_construct / dt_node_construct / dt_str_open_node / dt_number_hex / dt_number_int / dt_label_pop_node / dt_keyword / dt_operator / dt_punct / dt_lbracket_node / dt_name_lookahead / dt_name_attribute / dt_semicolon_node / dt_error_char
+  dt_step_root = dt_ws_item / dt_macro_item / dt_overlay_construct / dt_node_construct / ( set dt_mode = "STMT" ) dt_step_s
+  glue dt_step_s dt_step_node dt_step_root
+
+  dt_step = switch dt_mode {
+    "ROOT" -> dt_step_root
+    "NODE" -> dt_step_node
+    "STMT" -> dt_step_s
+    "STR_STMT" -> dt_str_step_s
+    "STR_NODE" -> dt_str_step_node
+    "BYTES_STMT" -> dt_bytes_step_s
+    "BYTES_NODE" -> dt_bytes_step_node
+    _ -> dt_error_char
+  }
+  glue dt_step
+
+  document = ( set dt_mode = "ROOT" ) *( dt_step )
+
+  entry main: document
+  test main {
+    accept "/dts-v1/;\n/ {\n\tmodel = \"board\";\n\tnode {\n\t\tcompatible = \"vendor,dev\";\n\t\treg = <0x1000 0x100>;\n\t\t#address-cells = <1>;\n\t\tlocal-mac-address = [ 00 11 22 33 ];\n\t};\n};\n"
+    accept "#include <dt-bindings/gpio.h>\n/ {\n\tled { gpio = <&gpio 1 2>; status = \"okay\"; };\n};\n"
+    accept "&{/soc/uart} {\n\tstatus = \"disabled\";\n};\n"
+    accept ""
+  }
+}

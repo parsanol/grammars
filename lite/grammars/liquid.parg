@@ -1,0 +1,197 @@
+# Liquid template language grammar for Semalume.
+# Port of Rouge::Lexers::Liquid (Rouge 5.1.0).
+# The RegexLexer state stack is modelled as a flat mode machine using PARG
+# state slots: `mode` selects the current state's rules, `liq` records
+# whether a `{% liquid %}` block is active (nested states pop back to the
+# liquid loop on a newline), and `retmode` records the state to return to
+# from a range or an embedded output expression.
+grammar Liquid version "1.0.0" edition 2 {
+  state liq: string
+  state mode: string
+  state retmode: string
+  # ---- character classes ----
+  ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  wordc = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  var_start = ( %x41-5A / %x5F / %x61-7A )
+  ruby_word = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+  non_ws = !( ws ) ANY
+
+  glue ws digit wordc var_start ruby_word non_ws
+
+  # ---- shared trivia / delimiters / errors ----
+  ws_run = ( 1*( ws ) ) as ws_tok
+  nl_to_logic = ( ( ( %x0A *( ws ) ) as nl_exit_tok ) set mode = "logic" ) as nl_to_logic
+  nl_stay = ( ( %x0A *( ws ) ) as nl_stay_tok ) as nl_stay
+  nl_deep = switch liq { "1" -> nl_to_logic _ -> nl_stay }
+  comment_rule = ( "#" *( !( %x0A / ( [ "-" ] ( "}" / "%" ) "}" ) ) ANY ) ) as comment_tok
+  error_tok = ( ANY ) as error_tok
+
+  open_logic_pre = ( "{%" [ "-" ] ) as open_logic_tok
+  open_output_pre = ( "{{" [ "-" ] ) as open_output_tok
+  close_logic_tok = ( [ "-" ] "%}" ) as close_logic_tok
+  close_output_tok = ( [ "-" ] "}}" ) as close_output_tok
+  open_logic_ws = ( 1*( ws ) ) as open_logic_ws_tok
+  open_output_ws = ( 1*( ws ) ) as open_output_ws_tok
+  close_logic_ws = ( 1*( ws ) ) as close_logic_ws_tok
+  close_output_ws = ( 1*( ws ) ) as close_output_ws_tok
+
+  end_logic_close = ( [ close_logic_ws ] close_logic_tok ) set mode = "root" set liq = "0"
+  end_output_close = ( [ close_output_ws ] close_output_tok ) set mode = "root" set liq = "0"
+
+  # ---- static value tokens ----
+  kw_const_rule = ( ( "false" / "true" / "nil" ) !( ruby_word ) ) as keyword_constant_tok
+  string_sq_rule = ( %x27 *( !( %x27 ) ANY ) %x27 ) as string_single_tok
+  string_dq_rule = ( %x22 *( !( %x22 ) ANY ) %x22 ) as string_double_tok
+  punct_comma_colon_rule = ( ( "," / ":" ) ) as punctuation_tok
+  num_minus_op = ( "-" ) as operator_tok
+  num_float_rule = ( 1*( digit ) "." 1*( digit ) ) as number_float_tok
+  num_int_rule = ( 1*( digit ) ) as number_integer_tok
+
+  # ---- variable tokens ----
+  var_dot_prop_rule = ( ( "." ) as var_prop_dot_tok [ ( 1*( ws ) ) as var_prop_ws_tok ] ( ( "first" / "last" / "size" ) !( ruby_word ) !( "?" / "!" / "/" ) ) as var_prop_fn_tok )
+  var_dot_bracket_rule = ( ( "." &( *( %x20 ) wordc ) ) / "[" / "]" ) as var_punct_tok
+  var_builtin_rule = ( ( "empty" / "blank" / ( ( "for" / "tablerow" ) "loop." *( "parentloop." ) 1*( wordc ) ) ) !( ruby_word ) !( "?" / "!" / "/" ) ) as builtin_tok
+  var_name_rule = ( var_start *( wordc / "-" ) !( ruby_word ) [ "-" ] !( "?" / "!" / "/" ) ) as variable_tok
+  var_fallback_rule = ( 1*( !( ws ) ANY ) ) as text_tok
+
+  args_attr_rule = ( ( var_start *( wordc / "-" ) ) as attr_name_tok ) [ ( 1*( ws ) ) as attr_ws_tok ] ( ( "=" / ":" ) ) as attr_op_tok
+
+  # ---- pipe / filter helpers ----
+  pipe_start_rule = ( "|" ) as pipe_punct_tok [ ( 1*( ws ) ) as pipe_ws_tok ] set mode = "filter"
+  filter_name_rule = ( var_start *( wordc / ( "-" !( ( "%" / "}" ) ) ) ) ) as function_tok set mode = "filters"
+
+  # ---- logic tag keywords ----
+  liquid_tag_rule = ( ( "liquid" !( ruby_word ) ) as liquid_tag_tok ) set mode = "logic" set liq = "1"
+  cond_tag_rule = ( ( ( "if" / "elsif" / "unless" / "case" ) !( ruby_word ) ) as cond_tag_tok ) set mode = "condition"
+  when_tag_rule = ( ( "when" !( ruby_word ) ) as when_tag_tok ) set mode = "value"
+  end_kw_rule = ( ( ( "else" / "ifchanged" / ( "end" 1*( wordc ) ) ) !( ruby_word ) ) as end_kw_tok ) set mode = "end_logic"
+  break_kw_rule = ( ( ( "break" / "continue" ) !( ruby_word ) ) as break_kw_tok ) set mode = "end_logic"
+
+  for_rule = ( ( "for" / "tablerow" ) as for_tag_tok ) ( ( 1*( ws ) ) as for_ws1_tok ) ( ( 1*( !( ws ) ANY ) ) as for_var_tok ) ( ( 1*( ws ) ) as for_ws2_tok ) ( "in" ) as for_in_tok ( ( 1*( ws ) ) as for_ws3_tok ) set mode = "iteration_args"
+
+  inc_rule = ( ( "capture" / "increment" / "decrement" ) as inc_tag_tok ) ( ( 1*( ws ) ) as inc_ws_tok ) ( var_start *( wordc / ( "-" !( "%" ) ) ) ) as inc_var_tok set mode = "end_logic"
+
+  logic_comment_rule = ( "comment" ) as comment_tag_tok [ ( 1*( ws ) ) as logic_comment_ws_tok ] close_logic_tok set mode = "comment"
+  logic_raw_rule = ( "raw" ) as raw_tag_tok [ ( 1*( ws ) ) as logic_raw_ws_tok ] close_logic_tok set mode = "raw"
+  assign_echo_rule = ( ( "assign" / "echo" ) !( ruby_word ) ) as assign_tag_tok set mode = "assign"
+
+  inc_path_tok = ( 1*( "/" / wordc / "-" ) 1*( "." 1*( wordc / "-" ) ) !( ruby_word ) ) as text_tok
+  include_rule = ( ( "include" / "render" ) as include_tag_tok ) ( ( 1*( ws ) ) as include_ws_tok ) [ inc_path_tok ] set mode = "include"
+
+  cycle_tag_tok = ( "cycle" ) as cycle_tag_tok
+  cycle_ws0 = ( 1*( ws ) ) as cycle_ws0_tok
+  cycle_sq_rule = cycle_tag_tok cycle_ws0 ( %x27 *( !( %x27 ) ANY ) %x27 ) as cycle_sq_tok [ ( 1*( ws ) ) as cycle_ws1_sq_tok ] ( ":" ) as cycle_colon_sq_tok [ ( 1*( ws ) ) as cycle_ws2_sq_tok ] set mode = "tag_args"
+  cycle_dq_rule = cycle_tag_tok cycle_ws0 ( %x22 *( !( %x22 ) ANY ) %x22 ) as cycle_dq_tok [ ( 1*( ws ) ) as cycle_ws1_dq_tok ] ( ":" ) as cycle_colon_dq_tok [ ( 1*( ws ) ) as cycle_ws2_dq_tok ] set mode = "tag_args"
+  cycle_attr_rule = cycle_tag_tok cycle_ws0 ( 1*( wordc / "-" ) ) as cycle_attr_tok [ ( 1*( ws ) ) as cycle_ws1_attr_tok ] ( ":" ) as cycle_colon_attr_tok [ ( 1*( ws ) ) as cycle_ws2_attr_tok ] set mode = "tag_args"
+  cycle_none_rule = cycle_tag_tok cycle_ws0 set mode = "tag_args"
+
+  custom_tag_rule = ( ( 1*( wordc ) !( ruby_word ) ) as custom_tag_tok ) set mode = "block_args"
+
+  # ---- embedded output / filters ----
+  embed_open_blk = ( ( "{{" [ "-" ] ) as embed_open_blk_tok ) set retmode = "block_args" set mode = "output_embed"
+  embed_open_inc = ( ( "{{" [ "-" ] ) as embed_open_inc_tok ) set retmode = "include" set mode = "output_embed"
+  include_kw_rule = ( ( "with" / "for" / "as" ) !( ruby_word ) ) as keyword_reserved_tok
+  emb_pipe_fn_rule = ( ( "|" ) as emb_pipe_tok ) [ ( 1*( ws ) ) as emb_pipe_ws_tok ] ( var_start *( wordc / ( "-" !( "}" ) ) ) ) as emb_fn_tok
+  emb_close_include = ( ( ( [ "-" ] "}}" ) as emb_close_inc_tok ) set mode = "include" ) as emb_close_include
+  emb_close_block = ( ( ( [ "-" ] "}}" ) as emb_close_blk_tok ) set mode = "block_args" ) as emb_close_block
+  embed_close_rule = switch retmode { "include" -> emb_close_include _ -> emb_close_block }
+
+  # ---- iteration args ----
+  iter_attr_rule = ( ( "reversed" / "continue" ) !( ruby_word ) ) as attribute_tok
+  iter_lparen_rule = ( "(" ) as iter_lparen_tok set retmode = "iteration_args" set mode = "range"
+
+  # ---- assign / range ----
+  assign_eq_rule = ( "=" ) as assign_eq_tok
+  assign_lparen_rule = ( "(" ) as assign_lparen_tok set retmode = "assign" set mode = "range"
+  range_dotdot_rule = ( ".." ) as punctuation_tok
+  range_close_iter = ( ( ( ")" ) as range_close_iter_tok ) set mode = "iteration_args" ) as range_close_iter
+  range_close_assign = ( ( ( ")" ) as range_close_assign_tok ) set mode = "assign" ) as range_close_assign
+  range_close_rule = switch retmode { "iteration_args" -> range_close_iter _ -> range_close_assign }
+
+  # ---- condition operators ----
+  cond_op_rule = ( ( "==" / "!=" / ( ( "<" / ">" ) [ "=" ] ) ) ) as operator_tok
+  cond_op_word_rule = ( ( "and" / "or" / "contains" ) !( ruby_word ) ) as operator_word_tok
+
+  # ---- comment / raw bodies ----
+  comment_text_tok = ( 1*( !( "{" ) ANY ) ) as comment_body_tok
+  endcomment_rule = ( ( "{%" [ "-" ] ) as endc_open_tok ) [ ( 1*( ws ) ) as endc_ws1_tok ] ( "endcomment" ) as endc_word_tok [ ( 1*( ws ) ) as endc_ws2_tok ] ( [ "-" ] "%}" ) as endc_close_tok set mode = "root" set liq = "0"
+  comment_brace_tok = ( "{" ) as comment_body_tok
+
+  raw_text_tok = ( 1*( !( "{" ) ANY ) ) as raw_body_tok
+  endraw_rule = ( ( "{%" [ "-" ] ) as endr_open_tok ) [ ( 1*( ws ) ) as endr_ws1_tok ] ( "endraw" ) as endr_word_tok [ ( 1*( ws ) ) as endr_ws2_tok ] ( [ "-" ] "%}" ) as endr_close_tok set mode = "root" set liq = "0"
+  raw_brace_tok = ( "{" ) as raw_body_tok
+
+  # ---- mode step rules ----
+  root_text_rule = ( 1*( !( "{" ) ANY ) ) as text_tok
+  root_logic_open = open_logic_pre [ open_logic_ws ] set mode = "logic"
+  root_output_open = open_output_pre [ open_output_ws ] set mode = "output"
+  root_brace_rule = ( "{" ) as text_tok
+  step_root = ( root_text_rule / root_logic_open / root_output_open / root_brace_rule ) as step_root
+
+  step_logic = ( liquid_tag_rule / cond_tag_rule / when_tag_rule / end_kw_rule / break_kw_rule / for_rule / inc_rule / logic_comment_rule / logic_raw_rule / assign_echo_rule / include_rule / cycle_sq_rule / cycle_dq_rule / cycle_attr_rule / cycle_none_rule / custom_tag_rule / end_logic_close / nl_deep / ws_run / comment_rule / error_tok ) as step_logic
+
+  step_end_logic = ( end_logic_close / nl_deep / ws_run / comment_rule / error_tok ) as step_end_logic
+
+  step_condition = ( cond_op_rule / cond_op_word_rule / end_logic_close / nl_deep / ws_run / comment_rule / kw_const_rule / string_sq_rule / string_dq_rule / punct_comma_colon_rule / num_minus_op / num_float_rule / num_int_rule / var_dot_prop_rule / var_dot_bracket_rule / var_builtin_rule / var_name_rule / var_fallback_rule / error_tok ) as step_condition
+
+  step_value = ( end_logic_close / nl_deep / ws_run / comment_rule / kw_const_rule / string_sq_rule / string_dq_rule / punct_comma_colon_rule / num_minus_op / num_float_rule / num_int_rule / var_dot_prop_rule / var_dot_bracket_rule / var_builtin_rule / var_name_rule / var_fallback_rule / error_tok ) as step_value
+
+  step_iteration_args = ( iter_attr_rule / iter_lparen_rule / end_logic_close / nl_deep / ws_run / comment_rule / kw_const_rule / string_sq_rule / string_dq_rule / punct_comma_colon_rule / num_minus_op / num_float_rule / num_int_rule / args_attr_rule / var_dot_prop_rule / var_dot_bracket_rule / var_builtin_rule / var_name_rule / var_fallback_rule / error_tok ) as step_iteration_args
+
+  step_tag_args = ( end_logic_close / nl_deep / ws_run / comment_rule / kw_const_rule / string_sq_rule / string_dq_rule / punct_comma_colon_rule / num_minus_op / num_float_rule / num_int_rule / args_attr_rule / var_dot_prop_rule / var_dot_bracket_rule / var_builtin_rule / var_name_rule / var_fallback_rule / error_tok ) as step_tag_args
+
+  step_block_args = ( embed_open_blk / pipe_start_rule / end_logic_close / nl_deep / ws_run / comment_rule / kw_const_rule / string_sq_rule / string_dq_rule / punct_comma_colon_rule / num_minus_op / num_float_rule / num_int_rule / args_attr_rule / var_dot_prop_rule / var_dot_bracket_rule / var_builtin_rule / var_name_rule / var_fallback_rule / error_tok ) as step_block_args
+
+  step_include = ( embed_open_inc / include_kw_rule / end_logic_close / nl_deep / ws_run / comment_rule / kw_const_rule / string_sq_rule / string_dq_rule / punct_comma_colon_rule / num_minus_op / num_float_rule / num_int_rule / args_attr_rule / var_dot_prop_rule / var_dot_bracket_rule / var_builtin_rule / var_name_rule / var_fallback_rule / error_tok ) as step_include
+
+  step_assign = ( assign_eq_rule / assign_lparen_rule / pipe_start_rule / end_logic_close / nl_deep / ws_run / comment_rule / kw_const_rule / string_sq_rule / string_dq_rule / punct_comma_colon_rule / num_minus_op / num_float_rule / num_int_rule / var_dot_prop_rule / var_dot_bracket_rule / var_builtin_rule / var_name_rule / var_fallback_rule / error_tok ) as step_assign
+
+  step_output = ( pipe_start_rule / end_output_close / kw_const_rule / string_sq_rule / string_dq_rule / punct_comma_colon_rule / ws_run / comment_rule / num_minus_op / num_float_rule / num_int_rule / var_dot_prop_rule / var_dot_bracket_rule / var_builtin_rule / var_name_rule / var_fallback_rule / error_tok ) as step_output
+
+  step_filters = ( pipe_start_rule / end_logic_close / nl_deep / ws_run / comment_rule / end_output_close / kw_const_rule / string_sq_rule / string_dq_rule / punct_comma_colon_rule / num_minus_op / num_float_rule / num_int_rule / args_attr_rule / var_dot_prop_rule / var_dot_bracket_rule / var_builtin_rule / var_name_rule / var_fallback_rule / error_tok ) as step_filters
+
+  step_filter = ( filter_name_rule / ws_run / comment_rule / error_tok ) as step_filter
+
+  step_output_embed = ( emb_pipe_fn_rule / embed_close_rule / kw_const_rule / string_sq_rule / string_dq_rule / punct_comma_colon_rule / ws_run / comment_rule / num_minus_op / num_float_rule / num_int_rule / args_attr_rule / var_dot_prop_rule / var_dot_bracket_rule / var_builtin_rule / var_name_rule / var_fallback_rule / error_tok ) as step_output_embed
+
+  step_range = ( range_dotdot_rule / range_close_rule / ws_run / comment_rule / num_minus_op / num_float_rule / num_int_rule / var_dot_prop_rule / var_dot_bracket_rule / var_builtin_rule / var_name_rule / var_fallback_rule / error_tok ) as step_range
+
+  step_comment = ( comment_text_tok / endcomment_rule / comment_brace_tok ) as step_comment
+  step_raw = ( raw_text_tok / endraw_rule / raw_brace_tok ) as step_raw
+
+  step = switch mode {
+    "root" -> step_root
+    "logic" -> step_logic
+    "end_logic" -> step_end_logic
+    "condition" -> step_condition
+    "value" -> step_value
+    "iteration_args" -> step_iteration_args
+    "tag_args" -> step_tag_args
+    "block_args" -> step_block_args
+    "include" -> step_include
+    "assign" -> step_assign
+    "output" -> step_output
+    "filters" -> step_filters
+    "filter" -> step_filter
+    "output_embed" -> step_output_embed
+    "range" -> step_range
+    "comment" -> step_comment
+    "raw" -> step_raw
+    _ -> error_tok
+  }
+
+  reset_slots = ( set mode = "root" set liq = "0" set retmode = "assign" )
+  keep_alive = ( %x01 step_root ) / ( %x02 step_logic ) / ( %x03 step_end_logic ) / ( %x04 step_condition ) / ( %x05 step_value ) / ( %x06 step_iteration_args ) / ( %x07 step_tag_args ) / ( %x08 step_block_args ) / ( %x09 step_include ) / ( %x0A step_assign ) / ( %x0B step_output ) / ( %x0C step_filters ) / ( %x0D step_filter ) / ( %x0E step_output_embed ) / ( %x0F step_range ) / ( %x10 step_comment ) / ( %x11 step_raw ) / ( %x12 nl_to_logic ) / ( %x13 nl_stay ) / ( %x14 emb_close_include ) / ( %x15 emb_close_block ) / ( %x16 range_close_iter ) / ( %x17 range_close_assign ) / ( %x18 open_logic_pre ) / ( %x19 open_output_pre )
+  document = reset_slots *( step ) [ keep_alive ]
+
+  entry main: document
+  test main {
+    accept ""
+    accept "Hello {{ name }}!\n"
+    accept "{% if x == 1 and y %}{{ x }}{% endif %}\n"
+    accept "{{ user.name | upcase | truncate: 5 }}\n"
+    accept "{% for item in items reversed %}{{ item }}{% endfor %}\n"
+    accept "{% liquid\nassign x = 1\necho x\n%}\n"
+  }
+}

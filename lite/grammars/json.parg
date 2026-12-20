@@ -1,0 +1,74 @@
+# JSON (RFC 8259) PARG grammar for Semalume.
+#
+# Structure follows RFC 8259: a JSON text is a serialized value with optional
+# surrounding whitespace. Token rules are terminal-only so edition-2 implicit
+# captures name every leaf as one slice; structural rules carry no captures of
+# their own. Whitespace is glue (not a token rule) and is classified as
+# whitespace by the runtime's gap policy.
+
+grammar Json version "1.0.0" edition 2 {
+  ws = *( %x20 / %x09 / %x0A / %x0D )
+
+  ## Structural delimiters.
+  lbrace = ( "{" ) as lbrace
+  rbrace = ( "}" ) as rbrace
+  lbracket = ( "[" ) as lbracket
+  rbracket = ( "]" ) as rbracket
+  colon = ( ":" ) as colon
+  comma = ( "," ) as comma
+
+  ## Double-quoted string literal (RFC 8259 section 7), split into
+  ## quote, content-run, and escape captures so escapes classify
+  ## individually (Rouge emits Literal.String.Escape separately).
+  string_quote = ( %x22 ) as string_quote
+  string_content = ( 1*( %x20-21 / %x23-5B / %x5D-10FFFF ) ) as string_content
+  string_escape = ( %x5C ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / ( %x75 4*( %x30-39 / %x41-46 / %x61-66 ) ) ) ) as string_escape
+  string_literal = string_quote *( string_content / string_escape ) string_quote
+
+  ## Object member name: a string in the key position.
+  key_string = ( %x22 *( %x20-21 / %x23-5B / %x5D-10FFFF / ( %x5C ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / ( %x75 4*( %x30-39 / %x41-46 / %x61-66 ) ) ) ) ) %x22 ) as key_string
+
+  ## Numbers (RFC 8259 section 6). Float is tried before integer so
+  ## 1.5 and 1e3 classify as floats.
+  number_float = ( [ %x2D ] ( %x30 / ( %x31-39 *( %x30-39 ) ) ) ( ( %x2E 1*( %x30-39 ) ) [ ( %x65 / %x45 ) [ %x2B / %x2D ] 1*( %x30-39 ) ] / ( %x65 / %x45 ) [ %x2B / %x2D ] 1*( %x30-39 ) ) ) as number_float
+  number_integer = ( [ %x2D ] ( %x30 / ( %x31-39 *( %x30-39 ) ) ) ) as number_integer
+
+  ## Literal constants.
+  keyword_constant = ( "true" / "false" / "null" ) as keyword_constant
+
+  value = object / array / string_literal / number_float / number_integer / keyword_constant
+
+  object = lbrace ws [ member *( ws comma ws member ) ] ws rbrace
+  # Each member value and array item is wrapped in a named group so nested
+  # objects/arrays keep their own shape subtree instead of merging capture keys
+  # (key_string/colon/...) with the enclosing level.
+  member = key_string ws colon ws ( value ) as member_value
+
+  array = lbracket ws [ ( value ) as array_value *( ws comma ws ( value ) as array_value ) ] ws rbracket
+
+  ## A JSON text: a value with optional surrounding whitespace.
+  document = ws value ws
+
+  entry main: document
+
+  test main {
+    accept "{}"
+    accept "[]"
+    accept "{\"a\": 1}"
+    accept "{\"a\": [1, true, null], \"b\": \"x\"}"
+    accept "[[[[[1]]]]]"
+    accept "-0.5e10"
+    accept "\"a\\tb\\\\c\\/d\""
+    accept "{ \"nested\" : { \"deep\" : [ {\"x\" : 0} ] } }"
+    accept "  {\"a\": 1}\n"
+    reject "{a: 1}"
+    reject "{'a': 1}"
+    reject "[1, 2,]"
+    reject "truex"
+    reject "01"
+    reject "+1"
+    reject "{\"a\": }"
+    reject "\"unterminated"
+    reject "{"
+  }
+}
