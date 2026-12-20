@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""Build the grammars-v4 coverage ledger and upstream pin.
+
+Reads the unit list discovered by tools/antlr/batch.py, the per-unit
+conversion report, and the compile results, then writes:
+
+  coverage/ledger.json         per-unit ledger + totals + upstream pin
+  coverage/ANTLR-UPSTREAM.json sha256 of every referenced .g4 file
+  coverage/ledger.md           human-readable summary
+
+Usage:
+  python3 tools/antlr/ledger.py [--gv4 /tmp/gv4-plain] \
+      [--report /tmp/antlr-out/report.json] \
+      [--compile-results /tmp/compile_results.json] \
+      [--semalume /Users/mulgogi/src/semalume/grammars/languages]
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from batch import discover_units  # noqa: E402
+
+REPO = "antlr/grammars-v4"
+URL = "https://github.com/antlr/grammars-v4"
+
+TIER_BOUNDS = (
+    ("A", 50),
+    ("B", 200),
+    ("C", 500),
+    ("D", None),
+)
+
+
+def load_json(path):
+    """Return parsed JSON when the file exists, else None."""
+    if not path or not os.path.isfile(path):
+        return None
+    with open(path, "r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def normalize(name):
+    return name.lower().replace("-", "").replace("_", "")
+
+
+def tier_for(parser_rules):
+    if parser_rules is None:
+        return None
+    for tier, limit in TIER_BOUNDS:
+        if limit is None or parser_rules <= limit:
+            return tier
+    return None
+
+
+def count_examples(gv4_root, unit_dir):
+    path = os.path.join(gv4_root, unit_dir, "examples")
+    if not os.path.isdir(path):
+        return 0
+    return sum(len(files) for _, _, files in os.walk(path))
+
+
+def load_lite_keys(semalume_dir):
+    """Normalized semalume language dir names and manifest aliases."""
+    keys = set()
+    if not os.path.isdir(semalume_dir):
+        return keys
+    for lang in sorted(os.listdir(semalume_dir)):
+        manifest = os.path.join(semalume_dir, lang, "manifest.json")
+        if not os.path.isfile(manifest):
+            continue
+        keys.add(normalize(lang))
+        with open(manifest, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        for alias in data.get("aliases") or []:
+            if isinstance(alias, str) and alias:
+                keys.add(normalize(alias))
+    return keys
+
+
+def is_lite(unit, lite_keys):
+    base = os.path.basename(unit["dir"].rstrip("/\\"))
+    return normalize(unit["id"]) in lite_keys or normalize(base) in lite_keys
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def git_upstream(gv4_root):
+    commit = subprocess.check_output(
+        ["git", "-C", gv4_root, "rev-parse", "HEAD"], text=True).strip()
+    date = subprocess.check_output(
+        ["git", "-C", gv4_root, "log", "-1", "--format=%cI"], text=True).strip()
+    return commit, date
+
+
+def compile_status(status):
+    if status is True:
+        return "ok"
+    if status is False:
+        return "failed"
+    return "unknown"
+
+
+def render_markdown(ledger, upstream_file_count):
+    totals = ledger["totals"]
+    up = ledger["upstream"]
+    lines = []
+    lines.append("# ANTLR grammars-v4 coverage ledger")
+    lines.append("")
+    lines.append("- Generated: %s" % ledger["generated_at"])
+    lines.append("- Upstream: %s @ `%s` (%s)" % (up["repo"], up["commit"],
+                                                 up["commit_date"]))
+    lines.append("- Pinned grammar files: %d (sha256 in "
+                 "`coverage/ANTLR-UPSTREAM.json`)" % upstream_file_count)
+    lines.append("")
+
+    lines.append("## Totals")
+    lines.append("")
+    lines.append("| metric | count |")
+    lines.append("|---|---:|")
+    lines.append("| units | %d |" % totals["units"])
+    lines.append("| units with examples | %d |" % totals["examples_present"])
+    lines.append("| lite matched | %d |" % totals["lite_matched"])
+    lines.append("| compile ok | %d |" % totals["compile_ok"])
+    lines.append("| compile failed | %d |" % totals["compile_failed"])
+    lines.append("| compile unknown | %d |" % totals["compile_unknown"])
+    lines.append("")
+
+    lines.append("## Tier distribution (parser rules)")
+    lines.append("")
+    lines.append("| tier | parser rules | units |")
+    lines.append("|---|---|---:|")
+    labels = {"A": "<= 50", "B": "51-200", "C": "201-500", "D": "> 500",
+              "unknown": "unknown"}
+    for tier in ("A", "B", "C", "D", "unknown"):
+        if tier in totals["by_tier"]:
+            lines.append("| %s | %s | %d |" % (
+                tier, labels[tier], totals["by_tier"][tier]))
+    lines.append("")
+
+    lines.append("## Kind distribution")
+    lines.append("")
+    lines.append("| kind | units |")
+    lines.append("|---|---:|")
+    for kind in sorted(totals["by_kind"]):
+        lines.append("| %s | %d |" % (kind, totals["by_kind"][kind]))
+    lines.append("")
+
+    lines.append("## Lite coverage (semalume/grammars)")
+    lines.append("")
+    lines.append("| status | units |")
+    lines.append("|---|---:|")
+    lines.append("| matched | %d |" % totals["lite_matched"])
+    lines.append("| not matched | %d |" % totals["lite_unmatched"])
+    lines.append("")
+
+    lines.append("## Compile status")
+    lines.append("")
+    lines.append("| status | units |")
+    lines.append("|---|---:|")
+    lines.append("| ok | %d |" % totals["compile_ok"])
+    lines.append("| failed | %d |" % totals["compile_failed"])
+    lines.append("| unknown | %d |" % totals["compile_unknown"])
+    lines.append("")
+
+    lines.append("## Top 10 largest units by parser rules")
+    lines.append("")
+    lines.append("| id | kind | tier | parser_rules | lexer_rules | "
+                 "compile | lite | examples |")
+    lines.append("|---|---|---|---:|---:|---|---|---:|")
+    top = sorted(
+        (u for u in ledger["units"] if u["parser_rules"] is not None),
+        key=lambda u: (-u["parser_rules"], u["id"]))[:10]
+    for u in top:
+        lines.append("| %s | %s | %s | %d | %d | %s | %s | %d |" % (
+            u["id"], u["kind"], u["tier"] or "unknown", u["parser_rules"],
+            u["lexer_rules"], compile_status(u["compile_ok"]),
+            "yes" if u["lite"] else "no", u["examples"]))
+    lines.append("")
+
+    lines.append("## Known gaps")
+    lines.append("")
+    lines.append("- `_scripts/templates` — not a language (a grammars-v4 tooling template directory); not ported.")
+    lines.append("- `bcpl_ignore_bcpl` / `bcpl_ignore_bcpl_2` — upstream ANTLR rejects the grammar (`error(119): mutually left-recursive`); PARG likewise refuses indirect left recursion — tracked gap.")
+    lines.append("- `csharp_v6_CSharp` — case-insensitive id collision with `csharp_v6_csharp` and an action-only preprocessor grammar (every rule is a semantic-action call) — tracked gap.")
+    lines.append("- Fidelity: the port is a PEG grammar over ANTLR token-stream grammars. PEG ordered choice replaces ANTLR adaptive prediction; semantic predicates, embedded actions, lexer modes and token-level `~` sets are dropped (each flagged per unit in the conversion report); `caseInsensitive = true` is honoured (`%i` folds); `-> skip` / `-> channel(HIDDEN)` become the PARG `skip = trivia` declaration. The ANTLR oracle (tools/antlr/oracle) records the reference accept/reject on the same examples.")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--gv4", default="/tmp/gv4-plain")
+    ap.add_argument("--report", default="/tmp/antlr-out/report.json")
+    ap.add_argument("--compile-results", default="/tmp/compile_results.json")
+    ap.add_argument("--semalume",
+                    default="/Users/mulgogi/src/semalume/grammars/languages")
+    ap.add_argument("--out-dir", default=os.path.join(ROOT, "coverage"))
+    args = ap.parse_args()
+
+    units = discover_units(args.gv4)
+    report_list = load_json(args.report)
+    reports = {}
+    if isinstance(report_list, list):
+        reports = {r.get("id"): r for r in report_list if r.get("id")}
+    elif isinstance(report_list, dict):
+        reports = report_list
+
+    compile_list = load_json(args.compile_results)
+    compile_by_id = {}
+    if isinstance(compile_list, list):
+        for entry in compile_list:
+            fname = entry.get("file")
+            if not fname:
+                continue
+            if fname.endswith(".parg"):
+                fname = fname[:-len(".parg")]
+            compile_by_id[fname] = entry.get("ok")
+
+    lite_keys = load_lite_keys(args.semalume)
+    commit, commit_date = git_upstream(args.gv4)
+
+    ledger_units = []
+    upstream_files = {}
+    for unit in sorted(units, key=lambda u: u["id"]):
+        rep = reports.get(unit["id"], {})
+        parser_rules = rep.get("parser_rules")
+        lexer_rules = rep.get("lexer_rules")
+        examples = count_examples(args.gv4, unit["dir"])
+        compile_ok = compile_by_id.get(unit["id"])
+        ledger_units.append({
+            "id": unit["id"],
+            "dir": unit["dir"],
+            "name": unit["name"],
+            "kind": unit["kind"],
+            "files": list(unit["files"]),
+            "parser_rules": parser_rules,
+            "lexer_rules": lexer_rules,
+            "tier": tier_for(parser_rules),
+            "examples": examples,
+            "compile_ok": compile_ok,
+            "lite": is_lite(unit, lite_keys),
+        })
+        for fname in unit["files"]:
+            rel = os.path.join(unit["dir"], fname).replace(os.sep, "/")
+            full = os.path.join(args.gv4, rel)
+            if rel not in upstream_files:
+                if not os.path.isfile(full):
+                    raise FileNotFoundError(full)
+                upstream_files[rel] = sha256_file(full)
+
+    by_tier = {"A": 0, "B": 0, "C": 0, "D": 0, "unknown": 0}
+    by_kind = {}
+    for u in ledger_units:
+        by_tier[u["tier"] if u["tier"] is not None else "unknown"] += 1
+        by_kind[u["kind"]] = by_kind.get(u["kind"], 0) + 1
+
+    totals = {
+        "units": len(ledger_units),
+        "by_tier": by_tier,
+        "by_kind": dict(sorted(by_kind.items())),
+        "compile_ok": sum(1 for u in ledger_units if u["compile_ok"] is True),
+        "compile_failed": sum(1 for u in ledger_units
+                              if u["compile_ok"] is False),
+        "compile_unknown": sum(1 for u in ledger_units
+                               if u["compile_ok"] is None),
+        "lite_matched": sum(1 for u in ledger_units if u["lite"]),
+        "lite_unmatched": sum(1 for u in ledger_units if not u["lite"]),
+        "examples_present": sum(1 for u in ledger_units if u["examples"] > 0),
+    }
+
+    ledger = {
+        "generated_at": datetime.now(timezone.utc).replace(
+            microsecond=0).isoformat(),
+        "upstream": {
+            "repo": REPO,
+            "url": URL,
+            "commit": commit,
+            "commit_date": commit_date,
+        },
+        "totals": totals,
+        "units": ledger_units,
+    }
+
+    upstream = {
+        "repo": REPO,
+        "url": URL,
+        "commit": commit,
+        "commit_date": commit_date,
+        "files": dict(sorted(upstream_files.items())),
+    }
+
+    os.makedirs(args.out_dir, exist_ok=True)
+    with open(os.path.join(args.out_dir, "ledger.json"), "w",
+              encoding="utf-8") as fh:
+        json.dump(ledger, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    with open(os.path.join(args.out_dir, "ANTLR-UPSTREAM.json"), "w",
+              encoding="utf-8") as fh:
+        json.dump(upstream, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    with open(os.path.join(args.out_dir, "ledger.md"), "w",
+              encoding="utf-8") as fh:
+        fh.write(render_markdown(ledger, len(upstream_files)) + "\n")
+
+    print("units:", totals["units"])
+    print("by_tier:", totals["by_tier"])
+    print("by_kind:", totals["by_kind"])
+    print("compile ok/failed/unknown: %d/%d/%d" % (
+        totals["compile_ok"], totals["compile_failed"],
+        totals["compile_unknown"]))
+    print("lite matched:", totals["lite_matched"])
+    print("examples present:", totals["examples_present"])
+    print("upstream files:", len(upstream_files))
+    print("wrote:", args.out_dir)
+
+
+if __name__ == "__main__":
+    main()
