@@ -1,3 +1,4 @@
+# parg-lint: allow duplicate-captures
 # MessageFormat 2 (MF2) — the rhoella v1 core subset (rhoella/rhoella#269).
 # The rhoella localization engine's second message language sits beside
 # Fluent: a pattern grammar with `.input` / `.local` declarations,
@@ -18,49 +19,60 @@
 #
 # Out of v1 scope: `.match` selection and plural arms, :currency/:date/
 # :time, bidi isolation, host-callable functions.
+#
+# Captures mark lexical token leaves for Semalume appearance bindings:
+# variables (with "$"), function names (with their ":"), option names and
+# identifiers, float/integer numbers, escapes, quoted-literal delimiters/text
+# and pattern text. Prefix characters that belong to a token are hex atoms so
+# the tailored projection keeps each token whole.
 
 grammar Mf2 version "1.0.0" edition 2 {
   ws = *( %x20 / %x09 / %x0A / %x0D )
 
   ident = ( ( %x41-5A / %x5F / %x61-7A ) *( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) )
-  function_name = ( ident [ ":" ident ] ) as function_name
-  number_literal = ( [ "-" ] 1*( %x30-39 ) [ ( "." 1*( %x30-39 ) ) ] ) as number_literal
+  function_name = ( ident [ %x3A ident ] ) as function_name
+  number_float = ( [ %x2D ] 1*( %x30-39 ) %x2E 1*( %x30-39 ) ) as number_float
+  number_integer = ( [ %x2D ] 1*( %x30-39 ) ) as number_integer
+  number_literal = number_float / number_integer
 
-  escape = ( "\\" ( "\\" / "{" / "|" / "}" ) ) as escape
+  escape = ( %x5C ( %x5C / %x7B / %x7C / %x7D ) ) as escape
 
   ## Pattern text excludes the backslash and the braces.
   text_char = ( %x00-5B / %x5D-7A / %x7C / %x7E-10FFFF )
   text_run = ( 1*( text_char ) ) as text
 
   ## Quoted literal content excludes the pipe and the backslash.
-  quoted_char = escape / ( %x00-5B / %x5D-7B / %x7D-10FFFF )
-  quoted_literal = ( "|" *quoted_char "|" ) as quoted_literal
+  quoted_text = ( 1*( %x00-5B / %x5D-7B / %x7D-10FFFF ) ) as quoted_text
+  quoted_open = ( %x7C ) as quoted_open
+  quoted_close = ( %x7C ) as quoted_close
+  quoted_literal = quoted_open *( quoted_text / escape ) quoted_close
 
-  variable = ( "$" ident ) as variable
+  variable = ( %x24 ident ) as variable
+  decl_variable = ( %x24 ident ) as decl_variable
 
   option_ident = ( ident ) as option_ident
   option_value = quoted_literal / variable / number_literal / option_ident
   option_name = ( ident ) as option_name
-  option = ( option_name ws "=" ws option_value ) as option
+  option = option_name ws "=" ws option_value
 
   operand = quoted_literal / variable / number_literal
 
   ## "{" s operand s [ ":" name (s option)* ] s "}"
-  expression = ( "{" ws operand [ ws ":" ws function_name *( ws option ) ] ws "}" ) as expression
+  expression = "{" ws operand [ ws ":" ws function_name *( ws option ) ] ws "}"
 
   ## Declarations: `.input {$x [ :fn ... ]}` and `.local $x = {expr}`.
-  input_declaration = ( ".input" ws "{" ws variable [ ws ":" ws function_name *( ws option ) ] ws "}" ) as input_declaration
-  local_declaration = ( ".local" ws variable ws "=" ws expression ) as local_declaration
+  input_declaration = ".input" ws "{" ws decl_variable [ ws ":" ws function_name *( ws option ) ] ws "}"
+  local_declaration = ".local" ws decl_variable ws "=" ws expression
   declaration = input_declaration / local_declaration
 
   ## Patterns: escapes, placeables and text runs.
   pattern_element = expression / escape / text_run
 
   ## Complex message: declarations then the "{{ pattern }}" body.
-  quoted_body = ( "{{" *( pattern_element ) "}}" ) as body
-  complex_message = ( ws 1*( declaration ws ) quoted_body ws ) as complex_message
-  quoted_message = ( ws quoted_body ws ) as quoted_message
-  simple_message = ( !( ws ( ".input" / ".local" ) ) *( pattern_element ) ) as simple_message
+  quoted_body = "{{" *( pattern_element ) "}}"
+  complex_message = ws 1*( declaration ws ) quoted_body ws
+  quoted_message = ws quoted_body ws
+  simple_message = !( ws ( ".input" / ".local" ) ) *( pattern_element )
 
   message = complex_message / quoted_message / simple_message
 
