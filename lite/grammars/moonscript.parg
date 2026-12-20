@@ -1,0 +1,124 @@
+# MoonScript grammar for Semalume.
+# Port of Rouge::Lexers::Moonscript (Rouge 5.1.0).
+#
+# Rouge's state machine is modeled declaratively:
+#   :root  -> optional leading shebang line, then :main tokens
+#   :main  -> line comments, long-bracket heredoc strings, :base tokens,
+#             then single/double quoted strings
+#   :base  -> numbers, instance variables, class names, symbols, whitespace,
+#             operators, punctuation, word operators, keyword declarations,
+#             constant keywords, and the callback-classified identifier rule
+#   :sqs   -> single-quoted string body (no escapes in Rouge)
+#   :dqs   -> double-quoted string body with #{...} interpolation segments
+#   :interp -> :base tokens until the closing }
+#
+# Keyword and builtin tables are generated from Rouge 5.1.0
+# (Moonscript keywords set and Lua::BUILTINS via Moonscript#builtins).
+grammar Moonscript version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  # /i on [a-z_] also matches ASCII uppercase plus U+017F (long s) and
+  # U+212A (Kelvin sign), Ruby's Unicode case-folding equivalents.
+  word_start_ci = ( %x41-5A / %x5F / %x61-7A / %x017F / %x212A )
+  name_first = ( %x61-7A / %x5F / %x017F / %x212A )
+  upper_start = ( %x41-5A )
+  non_nl = ( !( %x0A ) ANY )
+
+  # ---- :root shebang ----
+  # #!(.*?)$: everything after #! up to (not including) newline.
+  shebang = ( "#!" *( non_nl ) ) as shebang
+
+  # ---- :main line comment ----
+  comment_line = ( "--" *( non_nl ) ) as comment_line
+
+  # ---- :main long-bracket heredoc strings ----
+  # Rouge: \[(=*)\[.*?\]\1\] with /m.  PARG has no backreferences,
+  # so the matching-equals forms are enumerated through eight levels.
+  heredoc0 = ( "[[" *( !"]]" ANY ) "]]" ) as heredoc
+  heredoc1 = ( "[=[" *( !"]=]" ANY ) "]=]" ) as heredoc
+  heredoc2 = ( "[==[" *( !"]==]" ANY ) "]==]" ) as heredoc
+  heredoc3 = ( "[===[" *( !"]===]" ANY ) "]===]" ) as heredoc
+  heredoc4 = ( "[====[" *( !"]====]" ANY ) "]====]" ) as heredoc
+  heredoc5 = ( "[=====[" *( !"]=====]" ANY ) "]=====]" ) as heredoc
+  heredoc6 = ( "[======[" *( !"]======]" ANY ) "]======]" ) as heredoc
+  heredoc7 = ( "[=======[" *( !"]=======]" ANY ) "]=======]" ) as heredoc
+  heredoc8 = ( "[========[" *( !"]========]" ANY ) "]========]" ) as heredoc
+
+  # ---- :base numbers ----
+  # Rouge's first float rule has a literal trailing apostrophe:
+  #   (\d*\.\d+|\d+\.\d*)(e[+-]?\d+)?'  (case-insensitive e)
+  float_mantissa = ( ( *( digit ) "." 1*( digit ) ) / ( 1*( digit ) "." *( digit ) ) )
+  float_quoted = ( float_mantissa [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ] "'" ) as float_quoted
+  float_exp = ( 1*( digit ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) as float_exp
+  # 0x\h* (lowercase x only; \h* allows zero digits).
+  hex_num = ( "0" "x" *( hex_digit ) ) as hex_num
+  integer = ( 1*( digit ) ) as integer
+
+  # ---- :base instance variables and class names ----
+  instance_var = ( "@" 1*( word_char ) ) as instance_var
+  class_name = ( upper_start *( word_char ) ) as class_name
+
+  # ---- :base symbols ----
+  symbol_quoted = ( [ %x22 ] 1*( !%x22 ANY ) %x22 ":" ) as symbol_quoted
+  symbol_word = ( 1*( word_char ) ":" ) as symbol_word
+  symbol_colon = ( ":" 1*( word_char ) ) as symbol_colon
+
+  # ---- :base whitespace, operators, punctuation ----
+  whitespace = ( 1*( ws_char ) ) as whitespace
+  operator = ( "==" / "~=" / "!=" / "<=" / ">=" / "..." / ".." / "->" / "=>" / "=" / "+" / "-" / "*" / "/" / "%" / "^" / "<" / ">" / "#" / "!" / "\\" ) as operator
+  punctuation = ( "[" / "]" / "{" / "}" / "(" / ")" / "." / "," / ":" / ";" ) as punctuation
+
+  # ---- :base explicit word rules (word boundary = !\w) ----
+  operator_word = ( ( "and" / "or" / "not" ) !( word_char ) ) as operator_word
+  keyword_decl = ( ( "local" / "export" ) !( word_char ) ) as keyword_decl
+  keyword_const = ( ( "true" / "false" / "nil" ) !( word_char ) ) as keyword_const
+
+  # ---- :base identifier callback rule ----
+  # Rouge matches /[a-z_]\w*(\.[a-z_]\w*)?/i then branches on the full
+  # matched text: keywords, then builtins, then dotted split, else Name.
+  dotted_builtin = ( ( "coroutine.create" / "coroutine.isyieldable" / "coroutine.resume" / "coroutine.running" / "coroutine.status" / "coroutine.wrap" / "coroutine.yield" / "debug.debug" / "debug.gethook" / "debug.getinfo" / "debug.getlocal" / "debug.getmetatable" / "debug.getregistry" / "debug.getupvalue" / "debug.getuservalue" / "debug.sethook" / "debug.setlocal" / "debug.setmetatable" / "debug.setupvalue" / "debug.setuservalue" / "debug.traceback" / "debug.upvalueid" / "debug.upvaluejoin" / "io.close" / "io.flush" / "io.input" / "io.lines" / "io.open" / "io.output" / "io.popen" / "io.read" / "io.stderr" / "io.stdin" / "io.stdout" / "io.tmpfile" / "io.type" / "io.write" / "math.abs" / "math.acos" / "math.asin" / "math.atan" / "math.ceil" / "math.cos" / "math.deg" / "math.exp" / "math.floor" / "math.fmod" / "math.huge" / "math.log" / "math.max" / "math.maxinteger" / "math.min" / "math.mininteger" / "math.modf" / "math.pi" / "math.rad" / "math.random" / "math.randomseed" / "math.sin" / "math.sqrt" / "math.tan" / "math.tointeger" / "math.type" / "math.ult" / "os.clock" / "os.date" / "os.difftime" / "os.execute" / "os.exit" / "os.getenv" / "os.remove" / "os.rename" / "os.setlocale" / "os.time" / "os.tmpname" / "package.config" / "package.cpath" / "package.loaded" / "package.loadlib" / "package.path" / "package.preload" / "package.searchers" / "package.searchpath" / "string.byte" / "string.char" / "string.dump" / "string.find" / "string.format" / "string.gmatch" / "string.gsub" / "string.len" / "string.lower" / "string.match" / "string.pack" / "string.packsize" / "string.rep" / "string.reverse" / "string.sub" / "string.unpack" / "string.upper" / "table.concat" / "table.insert" / "table.move" / "table.pack" / "table.remove" / "table.sort" / "table.unpack" / "utf8.char" / "utf8.charpattern" / "utf8.codepoint" / "utf8.codes" / "utf8.len" / "utf8.offset" ) !( word_char ) ) as dotted_builtin
+  name_part = ( ( name_first *( word_char ) ) ) as name_part
+  name_part_ci = ( ( word_start_ci *( word_char ) ) ) as name_part_tail
+  dot_token = ( "." ) as dot_token
+  dotted_name = name_part dot_token name_part_ci
+  callback_keyword = ( ( "break" / "class" / "continue" / "do" / "else" / "elseif" / "end" / "extends" / "for" / "from" / "if" / "import" / "in" / "repeat" / "return" / "super" / "switch" / "then" / "unless" / "until" / "using" / "when" / "while" / "with" ) !( word_char ) ) as callback_keyword
+  bare_builtin = ( ( "_g" / "_version" / "assert" / "collectgarbage" / "dofile" / "error" / "getmetatable" / "ipairs" / "load" / "loadfile" / "lua_cpath" / "lua_cpath_5_3" / "lua_errerr" / "lua_errfile" / "lua_errgcmm" / "lua_errmem" / "lua_errrun" / "lua_errsyntax" / "lua_hookcall" / "lua_hookcount" / "lua_hookline" / "lua_hookret" / "lua_hooktailcall" / "lua_init" / "lua_init_5_3" / "lua_maskcall" / "lua_maskcount" / "lua_maskline" / "lua_maskret" / "lua_maxinteger" / "lua_mininteger" / "lua_minstack" / "lua_multret" / "lua_noref" / "lua_ok" / "lua_opadd" / "lua_opband" / "lua_opbnot" / "lua_opbor" / "lua_opbxor" / "lua_opdiv" / "lua_opeq" / "lua_opidiv" / "lua_ople" / "lua_oplt" / "lua_opmod" / "lua_opmul" / "lua_oppow" / "lua_opshl" / "lua_opshr" / "lua_opsub" / "lua_opunm" / "lua_path" / "lua_path_5_3" / "lua_refnil" / "lua_registryindex" / "lua_ridx_globals" / "lua_ridx_mainthread" / "lua_tboolean" / "lua_tfunction" / "lua_tlightuserdata" / "lua_tnil" / "lua_tnone" / "lua_tnumber" / "lua_tstring" / "lua_ttable" / "lua_tthread" / "lua_tuserdata" / "lua_use_apicheck" / "lua_yield" / "lual_buffersize" / "luaopen_base" / "luaopen_coroutine" / "luaopen_debug" / "luaopen_io" / "luaopen_math" / "luaopen_os" / "luaopen_package" / "luaopen_string" / "luaopen_table" / "luaopen_utf8" / "next" / "pairs" / "pcall" / "print" / "rawequal" / "rawget" / "rawlen" / "rawset" / "require" / "select" / "setmetatable" / "tonumber" / "tostring" / "type" / "xpcall" ) !( word_char ) ) as bare_builtin
+
+  # ---- :base ordered token list ----
+  base_core = float_quoted / float_exp / hex_num / integer / instance_var / class_name / symbol_quoted / symbol_word / symbol_colon / whitespace / operator / punctuation / operator_word / keyword_decl / keyword_const / dotted_builtin / dotted_name / callback_keyword / bare_builtin / name_part
+
+  # ---- single-quoted strings (:sqs) ----
+  single_quote_open = ( %x27 ) as single_quote_open
+  single_quote_close = ( %x27 ) as single_quote_close
+  single_text = ( 1*( !%x27 ANY ) ) as single_text
+  single_string = single_quote_open [ single_text ] [ single_quote_close ]
+
+  # ---- double-quoted strings with interpolation (:dqs / :interpolation) ----
+  double_quote_open = ( %x22 ) as double_quote_open
+  double_quote_close = ( %x22 ) as double_quote_close
+  double_text = ( 1*( !( %x22 / "#" ) ANY ) ) as double_text
+  double_hash_text = ( "#" !( "{" ) ANY ) as double_hash_text
+  interp_open = ( "#{" ) as interp_open
+  interp_close = ( "}" ) as interp_close
+  dqs_error = ( "#" ) as dqs_error
+  error_char = ( ANY ) as error_char
+
+  interp_item = base_core / error_char
+  interp = interp_open *( !( "}" ) interp_item ) [ interp_close ]
+  double_item = interp / double_hash_text / double_text / dqs_error
+  double_string = double_quote_open *( !( %x22 ) double_item ) [ double_quote_close ]
+
+  # ---- :main ordered token list ----
+  main_token = comment_line / heredoc0 / heredoc1 / heredoc2 / heredoc3 / heredoc4 / heredoc5 / heredoc6 / heredoc7 / heredoc8 / base_core / single_string / double_string / error_char
+  document = [ shebang ] *( main_token )
+
+  entry main: document
+  test main {
+    accept "#! /usr/bin/env moon\nx = 1.5' -- c\nif.foo and x\n"
+    accept "s = \"a#{x + 1}b\" .. [[long\nstr]]\n"
+    accept "x = 0x1F + 1e3 + .5'\n"
+    accept ""
+  }
+}

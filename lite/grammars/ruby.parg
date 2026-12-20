@@ -1,0 +1,864 @@
+# Ruby programming language grammar for Semalume.
+# Port of Rouge::Lexers::Ruby (Rouge 5.1.0).
+#
+# Rouge's RegexLexer states are modeled as recursive state-lifetime regions:
+# root, expr_start, slash_regex/regex_flags, simple_string/sym/backtick,
+# string_intp/in_interp, sigil_strings (expanded per ASCII delimiter),
+# method_call/method_call_spaced, funcname, defexpr, classname, ternary,
+# heredoc_queue/resolve_heredocs/test_heredoc, and end_part. Keyword and
+# builtin tables are generated from Rouge's lists. Heredoc terminator lines
+# use PARG state slots for name/tolerance matching (up to four queued
+# heredocs on one opener line).
+grammar Ruby version "1.0.0" edition 2 {
+  state hd_name1: string
+  state hd_name2: string
+  state hd_name3: string
+  state hd_name4: string
+  state hd_tol1: string
+  state hd_tol2: string
+  state hd_tol3: string
+  state hd_tol4: string
+  state hq_count: string
+  # ---- character classes ----
+  ws = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  ws_inline = ( %x20 / %x09 / %x0D )
+  nl = %x0A
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = %x30-37
+  bin_digit = ( %x30-31 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  word_p = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  lower_or_us = ( %p{Ll} / %x5F )
+  letter_or_us = ( %p{L} / %x5F )
+  upper_or_us = ( %p{Lu} / %x5F )
+  ws_term = ( %x00 / %x09 / %x0B / %x0C / %x0D / %x20 )
+  zero_success = &( ANY / !( ANY ) )
+  eol_guard = &( nl / !( ANY ) )
+
+  # ---- keyword / pseudo-keyword / builtin tables (from Rouge lists) ----
+  keyword_tok = ( ( ( "defined?" ) / ( "ensure" !( ascii_word / "?" ) ) / ( "rescue" !( ascii_word / "?" ) ) / ( "return" !( ascii_word / "?" ) ) / ( "unless" !( ascii_word / "?" ) ) / ( "BEGIN" !( ascii_word / "?" ) ) / ( "alias" !( ascii_word / "?" ) ) / ( "begin" !( ascii_word / "?" ) ) / ( "break" !( ascii_word / "?" ) ) / ( "elsif" !( ascii_word / "?" ) ) / ( "raise" !( ascii_word / "?" ) ) / ( "retry" !( ascii_word / "?" ) ) / ( "super" !( ascii_word / "?" ) ) / ( "undef" !( ascii_word / "?" ) ) / ( "until" !( ascii_word / "?" ) ) / ( "while" !( ascii_word / "?" ) ) / ( "yield" !( ascii_word / "?" ) ) / ( "case" !( ascii_word / "?" ) ) / ( "else" !( ascii_word / "?" ) ) / ( "next" !( ascii_word / "?" ) ) / ( "redo" !( ascii_word / "?" ) ) / ( "then" !( ascii_word / "?" ) ) / ( "when" !( ascii_word / "?" ) ) / ( "END" !( ascii_word / "?" ) ) / ( "end" !( ascii_word / "?" ) ) / ( "for" !( ascii_word / "?" ) ) / ( "do" !( ascii_word / "?" ) ) / ( "if" !( ascii_word / "?" ) ) / ( "in" !( ascii_word / "?" ) ) ) ) as keyword_tok
+  keyword_pseudo_tok = ( ( ( "module_function" !( ascii_word / "?" ) ) / ( "alias_method" !( ascii_word / "?" ) ) / ( "protected" !( ascii_word / "?" ) ) / ( "__FILE__" !( ascii_word / "?" ) ) / ( "__LINE__" !( ascii_word / "?" ) ) / ( "include" !( ascii_word / "?" ) ) / ( "private" !( ascii_word / "?" ) ) / ( "extend" !( ascii_word / "?" ) ) / ( "public" !( ascii_word / "?" ) ) / ( "catch" !( ascii_word / "?" ) ) / ( "false" !( ascii_word / "?" ) ) / ( "raise" !( ascii_word / "?" ) ) / ( "throw" !( ascii_word / "?" ) ) / ( "attr" !( ascii_word / "?" ) ) / ( "loop" !( ascii_word / "?" ) ) / ( "true" !( ascii_word / "?" ) ) / ( "nil" !( ascii_word / "?" ) ) ) ) as keyword_pseudo_tok
+  operator_word_tok = ( ( "not" / "and" / "or" ) !( word_p ) ) as operator_word_tok
+  builtin_q_tok = ( ( ( "a" "utoload" ) / ( "b" "lock_given" ) / ( "c" "onst_defined" ) / ( "e" ( "qual" / "ql" ) ) / ( "f" "rozen" ) / ( "i" ( "nstance_of" / "terator" / "nclude" / "s_a" ) ) / ( "k" "ind_of" ) / ( "m" "ethod_defined" ) / ( "n" "il" ) / ( "p" ( "rotected_method_defined" / "rivate_method_defined" / "ublic_method_defined" ) ) / ( "r" "espond_to" ) / ( "t" "ainted" ) ) "?" ) as builtin_tok
+  builtin_b_tok = ( ( ( "c" ( "homp" / "hop" ) ) / ( "e" "xit" ) / ( "g" "sub" ) / ( "s" "ub" ) ) "!" ) as builtin_tok
+  builtin_g_tok = ( !< "." ( ( "protected_instance_methods" !( ascii_word ) ) / ( "private_instance_methods" !( ascii_word ) ) / ( "public_instance_methods" !( ascii_word ) ) / ( "instance_variable_get" !( ascii_word ) ) / ( "instance_variable_set" !( ascii_word ) ) / ( "private_class_method" !( ascii_word ) ) / ( "public_class_method" !( ascii_word ) ) / ( "instance_variables" !( ascii_word ) ) / ( "protected_methods" !( ascii_word ) ) / ( "singleton_methods" !( ascii_word ) ) / ( "global_variables" !( ascii_word ) ) / ( "included_modules" !( ascii_word ) ) / ( "instance_methods" !( ascii_word ) ) / ( "require_relative" !( ascii_word ) ) / ( "class_variables" !( ascii_word ) ) / ( "instance_method" !( ascii_word ) ) / ( "local_variables" !( ascii_word ) ) / ( "private_methods" !( ascii_word ) ) / ( "const_defined?" !( ascii_word ) ) / ( "method_missing" !( ascii_word ) ) / ( "public_methods" !( ascii_word ) ) / ( "set_trace_func" !( ascii_word ) ) / ( "attr_accessor" !( ascii_word ) ) / ( "const_missing" !( ascii_word ) ) / ( "instance_eval" !( ascii_word ) ) / ( "attr_reader" !( ascii_word ) ) / ( "attr_writer" !( ascii_word ) ) / ( "module_eval" !( ascii_word ) ) / ( "untrace_var" !( ascii_word ) ) / ( "class_eval" !( ascii_word ) ) / ( "ancestors" !( ascii_word ) ) / ( "const_get" !( ascii_word ) ) / ( "const_set" !( ascii_word ) ) / ( "constants" !( ascii_word ) ) / ( "object_id" !( ascii_word ) ) / ( "readlines" !( ascii_word ) ) / ( "trace_var" !( ascii_word ) ) / ( "__send__" !( ascii_word ) ) / ( "autoload" !( ascii_word ) ) / ( "readline" !( ascii_word ) ) / ( "at_exit" !( ascii_word ) ) / ( "binding" !( ascii_word ) ) / ( "display" !( ascii_word ) ) / ( "inspect" !( ascii_word ) ) / ( "methods" !( ascii_word ) ) / ( "require" !( ascii_word ) ) / ( "sprintf" !( ascii_word ) ) / ( "syscall" !( ascii_word ) ) / ( "untaint" !( ascii_word ) ) / ( "__id__" !( ascii_word ) ) / ( "callcc" !( ascii_word ) ) / ( "caller" !( ascii_word ) ) / ( "extend" !( ascii_word ) ) / ( "format" !( ascii_word ) ) / ( "freeze" !( ascii_word ) ) / ( "lambda" !( ascii_word ) ) / ( "method" !( ascii_word ) ) / ( "printf" !( ascii_word ) ) / ( "select" !( ascii_word ) ) / ( "system" !( ascii_word ) ) / ( "abort" !( ascii_word ) ) / ( "catch" !( ascii_word ) ) / ( "chomp" !( ascii_word ) ) / ( "clone" !( ascii_word ) ) / ( "print" !( ascii_word ) ) / ( "raise" !( ascii_word ) ) / ( "sleep" !( ascii_word ) ) / ( "split" !( ascii_word ) ) / ( "srand" !( ascii_word ) ) / ( "taint" !( ascii_word ) ) / ( "throw" !( ascii_word ) ) / ( "chop" !( ascii_word ) ) / ( "eval" !( ascii_word ) ) / ( "exec" !( ascii_word ) ) / ( "exit" !( ascii_word ) ) / ( "fail" !( ascii_word ) ) / ( "fork" !( ascii_word ) ) / ( "getc" !( ascii_word ) ) / ( "gets" !( ascii_word ) ) / ( "gsub" !( ascii_word ) ) / ( "hash" !( ascii_word ) ) / ( "load" !( ascii_word ) ) / ( "loop" !( ascii_word ) ) / ( "name" !( ascii_word ) ) / ( "open" !( ascii_word ) ) / ( "proc" !( ascii_word ) ) / ( "putc" !( ascii_word ) ) / ( "puts" !( ascii_word ) ) / ( "rand" !( ascii_word ) ) / ( "scan" !( ascii_word ) ) / ( "self" !( ascii_word ) ) / ( "send" !( ascii_word ) ) / ( "test" !( ascii_word ) ) / ( "to_a" !( ascii_word ) ) / ( "to_s" !( ascii_word ) ) / ( "trap" !( ascii_word ) ) / ( "warn" !( ascii_word ) ) / ( "dup" !( ascii_word ) ) / ( "sub" !( ascii_word ) ) / ( "id" !( ascii_word ) ) / ( "p" !( ascii_word ) ) ) ) as builtin_tok
+
+  # ---- whitespace, comments, numbers, variables ----
+  spacing_inline_tok = ( 1*( ws_inline ) ) as spacing_inline_tok
+  spacing_newline_tok = ( nl *( ws ) ) as spacing_newline_tok
+  spacing_tok = ( 1*( ws ) ) as spacing_tok
+  comment_line_tok = ( "#" *( !( nl ) ANY ) ) as comment_line_tok
+  comment_block_tok = ( "=begin" !( word_p ) *( !( ( nl "=end" !( word_p ) ) ) ANY ) nl "=end" !( word_p ) ) as comment_block_tok
+  comment_preproc_tok = ( "__END__" ) as comment_preproc_tok
+  end_part_tok = ( 1*( ANY ) ) as end_part_tok
+
+  dec_digits = ( 1*( digit ) *( "_" 1*( digit ) ) )
+  exp_raw = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) )
+  oct_num_tok = ( "0" [ "_" ] 1*( oct_digit ) *( "_" 1*( oct_digit ) ) ) as oct_num_tok
+  hex_num_tok = ( "0x" 1*( hex_digit ) *( "_" 1*( hex_digit ) ) ) as hex_num_tok
+  bin_num_tok = ( "0b" 1*( bin_digit ) *( "_" 1*( bin_digit ) ) ) as bin_num_tok
+  float_num_tok = ( dec_digits ( ( "." dec_digits [ exp_raw ] ) / exp_raw ) ) as float_num_tok
+  int_num_tok = ( dec_digits ) as int_num_tok
+  var_class_tok = ( "@@" letter_or_us *( word_p ) ) as var_class_tok
+  var_instance_tok = ( "@" letter_or_us *( word_p ) ) as var_instance_tok
+  var_global_word_tok = ( "$" 1*( word_p ) ) as var_global_word_tok
+  var_global_special_tok = ( "$" ( "!" / "@" / "&" / "`" / "'" / "+" / "~" / "=" / "/" / "\\" / "," / ";" / "." / "<" / ">" / "_" / "*" / "$" / "?" / ":" / %x22 ) ) as var_global_special_tok
+  var_global_dash_tok = ( "$-" ( "0" / "a" / "d" / "F" / "i" / "I" / "l" / "p" / "v" / "w" ) ) as var_global_dash_tok
+  coloncolon_tok = ( "::" ) as coloncolon_tok
+
+  # ---- escapes and interpolation ----
+  esc_cls = ( %x5C / "a" / "b" / "e" / "f" / "n" / "r" / "s" / "t" / "v" / "#" / %x22 / %x27 )
+  string_escape_raw = ( %x5C ( esc_cls / ( "x" hex_digit [ hex_digit ] ) / ( oct_digit [ oct_digit [ oct_digit ] ] ) ) )
+  string_escape_tok = ( string_escape_raw ) as string_escape_tok
+  escape_any_tok = ( %x5C !( nl ) ANY ) as escape_any_tok
+  interp_open_tok = ( "#{" ) as interp_open_tok
+  interp_var_tok = ( "#" ( "@@" / "@" / "$" ) letter_or_us *( word_p ) ) as interp_var_tok
+  interp_close_tok = ( "}" ) as interp_close_tok
+
+  # ---- strings and symbols ----
+  single_quote_tok = ( %x27 *( ( %x5C %x5C ) / ( %x5C %x27 ) / !( %x27 ) ANY ) %x27 ) as single_quote_tok
+  sym_plain_tok = ( ":" [ "@" [ "@" ] ] letter_or_us *( word_p ) [ "?" / "!" ] ) as sym_plain_tok
+  sym_special_tok = ( ":" ( "**" / "-@" / "+@" / "/" / "%" / "&" / "|" / "^" / "`" / "~" / "[]=" / "[]" / "<<" / ">>" / "<=>" / "<>" / "<=" / "<" / "===" / "==" ) ) as sym_special_tok
+  sym_single_tok = ( ":" %x27 *( ( %x5C %x5C ) / ( %x5C %x27 ) / !( %x27 ) ANY ) %x27 ) as sym_single_tok
+  sym_dq_open_tok = ( ":" %x22 ) as sym_dq_open_tok
+  sym_close_tok = ( %x22 ) as sym_close_tok
+  sym_text_tok = ( 1*( !( %x5C / %x22 / "#" ) ANY ) ) as sym_text_tok
+  sym_bare_tok = ( %x5C / "#" ) as sym_bare_tok
+  sym_dq_region = *( interp_open_tok in_interp_region / interp_var_tok / string_escape_tok / escape_any_tok / sym_text_tok / sym_bare_tok ) [ sym_close_tok ]
+  label_tok = ( !< WORD ( lower_or_us *( word_p ) [ "?" / "!" ] ":" 1*( ws ) ) ) as label_tok
+  dq_open_tok = ( %x22 ) as dq_open_tok
+  dq_close_tok = ( %x22 ) as dq_close_tok
+  dq_text_tok = ( 1*( !( %x5C / %x22 / "#" ) ANY ) ) as dq_text_tok
+  dq_bare_tok = ( %x5C / "#" ) as dq_bare_tok
+  simple_string_region = *( interp_open_tok in_interp_region / interp_var_tok / string_escape_tok / escape_any_tok / dq_text_tok / dq_bare_tok ) [ dq_close_tok ]
+  bt_open_tok = ( "`" ) as bt_open_tok
+  bt_close_tok = ( "`" ) as bt_close_tok
+  bt_text_tok = ( 1*( !( %x5C / "`" / "#" ) ANY ) ) as bt_text_tok
+  bt_bare_tok = ( %x5C / "#" ) as bt_bare_tok
+  simple_backtick_region = *( interp_open_tok in_interp_region / interp_var_tok / string_escape_tok / escape_any_tok / bt_text_tok / bt_bare_tok ) [ bt_close_tok ]
+  bt_open_construct = !< "." bt_open_tok simple_backtick_region
+
+  # ---- regex literals ----
+  regexp_start_tok = ( "/" ) as regexp_start_tok
+  method_slash_open = ( "/" &( ( !( ws ) ANY ) / ( 1*( ws ) "/" ) ) ) as regexp_start_tok
+  regexp_text_tok = ( ( %x5C %x5C ) / ( %x5C "/" ) / ( %x5C / "#" ) / ( 1*( !( %x5C / "/" / "#" ) ANY ) ) ) as regexp_text_tok
+  regexp_close_tok = ( "/" ) as regexp_close_tok
+  regexp_flags_tok = ( 1*( "m" / "i" / "x" / "o" / "u" / "n" / "s" / "e" ) ) as regexp_flags_tok
+  slash_regex_region = *( interp_open_tok in_interp_region / interp_var_tok / regexp_text_tok ) regexp_close_tok [ regexp_flags_tok ]
+  regex_literal_region = regexp_start_tok slash_regex_region
+
+  # ---- character literal (?x) and single-space percent string ----
+  char_mods = *( %x5C ( "M" / "C" ) "-" )
+  char_lit_tok = ( "?" char_mods ( string_escape_raw / ( !( ws ) ANY ) ) !( word_p ) ) as char_lit_tok
+  single_space_pct = ( [ spacing_tok ] ( ( "%" [ ( "r" / "q" / "s" / "w" / "Q" / "W" / "x" / "i" / "I" ) ] " " *( !( ws ) ANY ) " " ) as str_other_space_tok ) )
+
+  # ---- sigil strings: %-literals with per-delimiter states ----
+  sigil_esc_21 = ( %x5C ( %x23 / %x5C / %x21 ) ) as sigil_escape_tok
+  sigil_o_text_21 = ( 1*( !( ( %x23 / %x5C / %x21 ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_21 = ( 1*( !( ( %x23 / %x5C / %x21 ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_21 = ( %x21 ) as sigil_o_delim_tok
+  sigil_r_close_21 = ( %x21 ) as sigil_r_delim_tok
+  sigil_o_i_21_body = *( sigil_esc_21 / ( !( %x21 ) interp_open_tok in_interp_region ) / ( !( %x21 ) interp_var_tok ) / ( !( %x21 ) string_escape_tok ) / ( !( %x21 ) escape_any_tok ) / ( !( %x21 ) ( "#" ) as sigil_o_text_tok ) / ( !( %x21 ) sigil_o_text_21 ) / ( !( %x21 ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_21 ]
+  sigil_o_p_21_body = *( sigil_esc_21 / ( !( %x21 ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x21 ) sigil_o_text_21 ) ) [ sigil_o_close_21 ]
+  sigil_r_i_21_body = *( sigil_esc_21 / ( !( %x21 ) interp_open_tok in_interp_region ) / ( !( %x21 ) interp_var_tok ) / ( !( %x21 ) string_escape_tok ) / ( !( %x21 ) escape_any_tok ) / ( !( %x21 ) ( "#" ) as sigil_r_text_tok ) / ( !( %x21 ) sigil_r_text_21 ) / ( !( %x21 ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_21 ]
+  sigil_r_var_21 = ( "%r" %x21 ) as sigil_regex_open_tok sigil_r_i_21_body [ regexp_flags_tok ]
+  sigil_oi0_21 = ( "%!" ) as sigil_other_open_tok sigil_o_i_21_body
+  sigil_oi1_21 = ( "%Q!" ) as sigil_other_open_tok sigil_o_i_21_body
+  sigil_oi2_21 = ( "%W!" ) as sigil_other_open_tok sigil_o_i_21_body
+  sigil_oi3_21 = ( "%x!" ) as sigil_other_open_tok sigil_o_i_21_body
+  sigil_oi4_21 = ( "%I!" ) as sigil_other_open_tok sigil_o_i_21_body
+  sigil_op0_21 = ( "%q!" ) as sigil_other_open_tok sigil_o_p_21_body
+  sigil_op1_21 = ( "%s!" ) as sigil_other_open_tok sigil_o_p_21_body
+  sigil_op2_21 = ( "%w!" ) as sigil_other_open_tok sigil_o_p_21_body
+  sigil_op3_21 = ( "%i!" ) as sigil_other_open_tok sigil_o_p_21_body
+  sigil_esc_22 = ( %x5C ( %x23 / %x5C / %x22 ) ) as sigil_escape_tok
+  sigil_o_text_22 = ( 1*( !( ( %x23 / %x5C / %x22 ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_22 = ( 1*( !( ( %x23 / %x5C / %x22 ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_22 = ( %x22 ) as sigil_o_delim_tok
+  sigil_r_close_22 = ( %x22 ) as sigil_r_delim_tok
+  sigil_o_i_22_body = *( sigil_esc_22 / ( !( %x22 ) interp_open_tok in_interp_region ) / ( !( %x22 ) interp_var_tok ) / ( !( %x22 ) string_escape_tok ) / ( !( %x22 ) escape_any_tok ) / ( !( %x22 ) ( "#" ) as sigil_o_text_tok ) / ( !( %x22 ) sigil_o_text_22 ) / ( !( %x22 ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_22 ]
+  sigil_o_p_22_body = *( sigil_esc_22 / ( !( %x22 ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x22 ) sigil_o_text_22 ) ) [ sigil_o_close_22 ]
+  sigil_r_i_22_body = *( sigil_esc_22 / ( !( %x22 ) interp_open_tok in_interp_region ) / ( !( %x22 ) interp_var_tok ) / ( !( %x22 ) string_escape_tok ) / ( !( %x22 ) escape_any_tok ) / ( !( %x22 ) ( "#" ) as sigil_r_text_tok ) / ( !( %x22 ) sigil_r_text_22 ) / ( !( %x22 ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_22 ]
+  sigil_r_var_22 = ( "%r" %x22 ) as sigil_regex_open_tok sigil_r_i_22_body [ regexp_flags_tok ]
+  sigil_oi0_22 = ( "%\"" ) as sigil_other_open_tok sigil_o_i_22_body
+  sigil_oi1_22 = ( "%Q\"" ) as sigil_other_open_tok sigil_o_i_22_body
+  sigil_oi2_22 = ( "%W\"" ) as sigil_other_open_tok sigil_o_i_22_body
+  sigil_oi3_22 = ( "%x\"" ) as sigil_other_open_tok sigil_o_i_22_body
+  sigil_oi4_22 = ( "%I\"" ) as sigil_other_open_tok sigil_o_i_22_body
+  sigil_op0_22 = ( "%q\"" ) as sigil_other_open_tok sigil_o_p_22_body
+  sigil_op1_22 = ( "%s\"" ) as sigil_other_open_tok sigil_o_p_22_body
+  sigil_op2_22 = ( "%w\"" ) as sigil_other_open_tok sigil_o_p_22_body
+  sigil_op3_22 = ( "%i\"" ) as sigil_other_open_tok sigil_o_p_22_body
+  sigil_esc_23 = ( %x5C ( %x23 / %x5C ) ) as sigil_escape_tok
+  sigil_o_text_23 = ( 1*( !( ( %x23 / %x5C ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_23 = ( 1*( !( ( %x23 / %x5C ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_23 = ( %x23 ) as sigil_o_delim_tok
+  sigil_r_close_23 = ( %x23 ) as sigil_r_delim_tok
+  sigil_o_i_23_body = *( sigil_esc_23 / ( !( %x23 ) interp_open_tok in_interp_region ) / ( !( %x23 ) interp_var_tok ) / ( !( %x23 ) string_escape_tok ) / ( !( %x23 ) escape_any_tok ) / ( !( %x23 ) ( "#" ) as sigil_o_text_tok ) / ( !( %x23 ) sigil_o_text_23 ) / ( !( %x23 ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_23 ]
+  sigil_o_p_23_body = *( sigil_esc_23 / ( !( %x23 ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x23 ) sigil_o_text_23 ) ) [ sigil_o_close_23 ]
+  sigil_r_i_23_body = *( sigil_esc_23 / ( !( %x23 ) interp_open_tok in_interp_region ) / ( !( %x23 ) interp_var_tok ) / ( !( %x23 ) string_escape_tok ) / ( !( %x23 ) escape_any_tok ) / ( !( %x23 ) ( "#" ) as sigil_r_text_tok ) / ( !( %x23 ) sigil_r_text_23 ) / ( !( %x23 ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_23 ]
+  sigil_r_var_23 = ( "%r" %x23 ) as sigil_regex_open_tok sigil_r_i_23_body [ regexp_flags_tok ]
+  sigil_oi0_23 = ( "%#" ) as sigil_other_open_tok sigil_o_i_23_body
+  sigil_oi1_23 = ( "%Q#" ) as sigil_other_open_tok sigil_o_i_23_body
+  sigil_oi2_23 = ( "%W#" ) as sigil_other_open_tok sigil_o_i_23_body
+  sigil_oi3_23 = ( "%x#" ) as sigil_other_open_tok sigil_o_i_23_body
+  sigil_oi4_23 = ( "%I#" ) as sigil_other_open_tok sigil_o_i_23_body
+  sigil_op0_23 = ( "%q#" ) as sigil_other_open_tok sigil_o_p_23_body
+  sigil_op1_23 = ( "%s#" ) as sigil_other_open_tok sigil_o_p_23_body
+  sigil_op2_23 = ( "%w#" ) as sigil_other_open_tok sigil_o_p_23_body
+  sigil_op3_23 = ( "%i#" ) as sigil_other_open_tok sigil_o_p_23_body
+  sigil_esc_24 = ( %x5C ( %x23 / %x5C / %x24 ) ) as sigil_escape_tok
+  sigil_o_text_24 = ( 1*( !( ( %x23 / %x5C / %x24 ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_24 = ( 1*( !( ( %x23 / %x5C / %x24 ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_24 = ( %x24 ) as sigil_o_delim_tok
+  sigil_r_close_24 = ( %x24 ) as sigil_r_delim_tok
+  sigil_o_i_24_body = *( sigil_esc_24 / ( !( %x24 ) interp_open_tok in_interp_region ) / ( !( %x24 ) interp_var_tok ) / ( !( %x24 ) string_escape_tok ) / ( !( %x24 ) escape_any_tok ) / ( !( %x24 ) ( "#" ) as sigil_o_text_tok ) / ( !( %x24 ) sigil_o_text_24 ) / ( !( %x24 ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_24 ]
+  sigil_o_p_24_body = *( sigil_esc_24 / ( !( %x24 ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x24 ) sigil_o_text_24 ) ) [ sigil_o_close_24 ]
+  sigil_r_i_24_body = *( sigil_esc_24 / ( !( %x24 ) interp_open_tok in_interp_region ) / ( !( %x24 ) interp_var_tok ) / ( !( %x24 ) string_escape_tok ) / ( !( %x24 ) escape_any_tok ) / ( !( %x24 ) ( "#" ) as sigil_r_text_tok ) / ( !( %x24 ) sigil_r_text_24 ) / ( !( %x24 ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_24 ]
+  sigil_r_var_24 = ( "%r" %x24 ) as sigil_regex_open_tok sigil_r_i_24_body [ regexp_flags_tok ]
+  sigil_oi0_24 = ( "%$" ) as sigil_other_open_tok sigil_o_i_24_body
+  sigil_oi1_24 = ( "%Q$" ) as sigil_other_open_tok sigil_o_i_24_body
+  sigil_oi2_24 = ( "%W$" ) as sigil_other_open_tok sigil_o_i_24_body
+  sigil_oi3_24 = ( "%x$" ) as sigil_other_open_tok sigil_o_i_24_body
+  sigil_oi4_24 = ( "%I$" ) as sigil_other_open_tok sigil_o_i_24_body
+  sigil_op0_24 = ( "%q$" ) as sigil_other_open_tok sigil_o_p_24_body
+  sigil_op1_24 = ( "%s$" ) as sigil_other_open_tok sigil_o_p_24_body
+  sigil_op2_24 = ( "%w$" ) as sigil_other_open_tok sigil_o_p_24_body
+  sigil_op3_24 = ( "%i$" ) as sigil_other_open_tok sigil_o_p_24_body
+  sigil_esc_25 = ( %x5C ( %x23 / %x5C / %x25 ) ) as sigil_escape_tok
+  sigil_o_text_25 = ( 1*( !( ( %x23 / %x5C / %x25 ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_25 = ( 1*( !( ( %x23 / %x5C / %x25 ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_25 = ( %x25 ) as sigil_o_delim_tok
+  sigil_r_close_25 = ( %x25 ) as sigil_r_delim_tok
+  sigil_o_i_25_body = *( sigil_esc_25 / ( !( %x25 ) interp_open_tok in_interp_region ) / ( !( %x25 ) interp_var_tok ) / ( !( %x25 ) string_escape_tok ) / ( !( %x25 ) escape_any_tok ) / ( !( %x25 ) ( "#" ) as sigil_o_text_tok ) / ( !( %x25 ) sigil_o_text_25 ) / ( !( %x25 ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_25 ]
+  sigil_o_p_25_body = *( sigil_esc_25 / ( !( %x25 ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x25 ) sigil_o_text_25 ) ) [ sigil_o_close_25 ]
+  sigil_r_i_25_body = *( sigil_esc_25 / ( !( %x25 ) interp_open_tok in_interp_region ) / ( !( %x25 ) interp_var_tok ) / ( !( %x25 ) string_escape_tok ) / ( !( %x25 ) escape_any_tok ) / ( !( %x25 ) ( "#" ) as sigil_r_text_tok ) / ( !( %x25 ) sigil_r_text_25 ) / ( !( %x25 ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_25 ]
+  sigil_r_var_25 = ( "%r" %x25 ) as sigil_regex_open_tok sigil_r_i_25_body [ regexp_flags_tok ]
+  sigil_oi0_25 = ( "%%" ) as sigil_other_open_tok sigil_o_i_25_body
+  sigil_oi1_25 = ( "%Q%" ) as sigil_other_open_tok sigil_o_i_25_body
+  sigil_oi2_25 = ( "%W%" ) as sigil_other_open_tok sigil_o_i_25_body
+  sigil_oi3_25 = ( "%x%" ) as sigil_other_open_tok sigil_o_i_25_body
+  sigil_oi4_25 = ( "%I%" ) as sigil_other_open_tok sigil_o_i_25_body
+  sigil_op0_25 = ( "%q%" ) as sigil_other_open_tok sigil_o_p_25_body
+  sigil_op1_25 = ( "%s%" ) as sigil_other_open_tok sigil_o_p_25_body
+  sigil_op2_25 = ( "%w%" ) as sigil_other_open_tok sigil_o_p_25_body
+  sigil_op3_25 = ( "%i%" ) as sigil_other_open_tok sigil_o_p_25_body
+  sigil_esc_26 = ( %x5C ( %x23 / %x5C / %x26 ) ) as sigil_escape_tok
+  sigil_o_text_26 = ( 1*( !( ( %x23 / %x5C / %x26 ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_26 = ( 1*( !( ( %x23 / %x5C / %x26 ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_26 = ( %x26 ) as sigil_o_delim_tok
+  sigil_r_close_26 = ( %x26 ) as sigil_r_delim_tok
+  sigil_o_i_26_body = *( sigil_esc_26 / ( !( %x26 ) interp_open_tok in_interp_region ) / ( !( %x26 ) interp_var_tok ) / ( !( %x26 ) string_escape_tok ) / ( !( %x26 ) escape_any_tok ) / ( !( %x26 ) ( "#" ) as sigil_o_text_tok ) / ( !( %x26 ) sigil_o_text_26 ) / ( !( %x26 ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_26 ]
+  sigil_o_p_26_body = *( sigil_esc_26 / ( !( %x26 ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x26 ) sigil_o_text_26 ) ) [ sigil_o_close_26 ]
+  sigil_r_i_26_body = *( sigil_esc_26 / ( !( %x26 ) interp_open_tok in_interp_region ) / ( !( %x26 ) interp_var_tok ) / ( !( %x26 ) string_escape_tok ) / ( !( %x26 ) escape_any_tok ) / ( !( %x26 ) ( "#" ) as sigil_r_text_tok ) / ( !( %x26 ) sigil_r_text_26 ) / ( !( %x26 ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_26 ]
+  sigil_r_var_26 = ( "%r" %x26 ) as sigil_regex_open_tok sigil_r_i_26_body [ regexp_flags_tok ]
+  sigil_oi0_26 = ( "%&" ) as sigil_other_open_tok sigil_o_i_26_body
+  sigil_oi1_26 = ( "%Q&" ) as sigil_other_open_tok sigil_o_i_26_body
+  sigil_oi2_26 = ( "%W&" ) as sigil_other_open_tok sigil_o_i_26_body
+  sigil_oi3_26 = ( "%x&" ) as sigil_other_open_tok sigil_o_i_26_body
+  sigil_oi4_26 = ( "%I&" ) as sigil_other_open_tok sigil_o_i_26_body
+  sigil_op0_26 = ( "%q&" ) as sigil_other_open_tok sigil_o_p_26_body
+  sigil_op1_26 = ( "%s&" ) as sigil_other_open_tok sigil_o_p_26_body
+  sigil_op2_26 = ( "%w&" ) as sigil_other_open_tok sigil_o_p_26_body
+  sigil_op3_26 = ( "%i&" ) as sigil_other_open_tok sigil_o_p_26_body
+  sigil_esc_27 = ( %x5C ( %x23 / %x5C / %x27 ) ) as sigil_escape_tok
+  sigil_o_text_27 = ( 1*( !( ( %x23 / %x5C / %x27 ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_27 = ( 1*( !( ( %x23 / %x5C / %x27 ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_27 = ( %x27 ) as sigil_o_delim_tok
+  sigil_r_close_27 = ( %x27 ) as sigil_r_delim_tok
+  sigil_o_i_27_body = *( sigil_esc_27 / ( !( %x27 ) interp_open_tok in_interp_region ) / ( !( %x27 ) interp_var_tok ) / ( !( %x27 ) string_escape_tok ) / ( !( %x27 ) escape_any_tok ) / ( !( %x27 ) ( "#" ) as sigil_o_text_tok ) / ( !( %x27 ) sigil_o_text_27 ) / ( !( %x27 ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_27 ]
+  sigil_o_p_27_body = *( sigil_esc_27 / ( !( %x27 ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x27 ) sigil_o_text_27 ) ) [ sigil_o_close_27 ]
+  sigil_r_i_27_body = *( sigil_esc_27 / ( !( %x27 ) interp_open_tok in_interp_region ) / ( !( %x27 ) interp_var_tok ) / ( !( %x27 ) string_escape_tok ) / ( !( %x27 ) escape_any_tok ) / ( !( %x27 ) ( "#" ) as sigil_r_text_tok ) / ( !( %x27 ) sigil_r_text_27 ) / ( !( %x27 ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_27 ]
+  sigil_r_var_27 = ( "%r" %x27 ) as sigil_regex_open_tok sigil_r_i_27_body [ regexp_flags_tok ]
+  sigil_oi0_27 = ( "%'" ) as sigil_other_open_tok sigil_o_i_27_body
+  sigil_oi1_27 = ( "%Q'" ) as sigil_other_open_tok sigil_o_i_27_body
+  sigil_oi2_27 = ( "%W'" ) as sigil_other_open_tok sigil_o_i_27_body
+  sigil_oi3_27 = ( "%x'" ) as sigil_other_open_tok sigil_o_i_27_body
+  sigil_oi4_27 = ( "%I'" ) as sigil_other_open_tok sigil_o_i_27_body
+  sigil_op0_27 = ( "%q'" ) as sigil_other_open_tok sigil_o_p_27_body
+  sigil_op1_27 = ( "%s'" ) as sigil_other_open_tok sigil_o_p_27_body
+  sigil_op2_27 = ( "%w'" ) as sigil_other_open_tok sigil_o_p_27_body
+  sigil_op3_27 = ( "%i'" ) as sigil_other_open_tok sigil_o_p_27_body
+  sigil_esc_28 = ( %x5C ( %x23 / %x5C / %x28 / %x29 ) ) as sigil_escape_tok
+  sigil_o_text_28 = ( 1*( !( ( %x23 / %x5C / %x28 / %x29 ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_28 = ( 1*( !( ( %x23 / %x5C / %x28 / %x29 ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_28 = ( %x29 ) as sigil_o_delim_tok
+  sigil_r_close_28 = ( %x29 ) as sigil_r_delim_tok
+  sigil_o_nested_28 = ( %x28 ) as sigil_o_delim_tok sigil_o_i_28_body
+  sigil_o_nested_p_28 = ( %x28 ) as sigil_o_delim_tok sigil_o_p_28_body
+  sigil_r_nested_28 = ( %x28 ) as sigil_r_delim_tok sigil_r_i_28_body
+  sigil_o_i_28_body = *( sigil_esc_28 / sigil_o_nested_28 / ( !( %x29 ) interp_open_tok in_interp_region ) / ( !( %x29 ) interp_var_tok ) / ( !( %x29 ) string_escape_tok ) / ( !( %x29 ) escape_any_tok ) / ( !( %x29 ) ( "#" ) as sigil_o_text_tok ) / ( !( %x29 ) sigil_o_text_28 ) / ( !( %x29 ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_28 ]
+  sigil_o_p_28_body = *( sigil_esc_28 / sigil_o_nested_p_28 / ( !( %x29 ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x29 ) sigil_o_text_28 ) ) [ sigil_o_close_28 ]
+  sigil_r_i_28_body = *( sigil_esc_28 / sigil_r_nested_28 / ( !( %x29 ) interp_open_tok in_interp_region ) / ( !( %x29 ) interp_var_tok ) / ( !( %x29 ) string_escape_tok ) / ( !( %x29 ) escape_any_tok ) / ( !( %x29 ) ( "#" ) as sigil_r_text_tok ) / ( !( %x29 ) sigil_r_text_28 ) / ( !( %x29 ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_28 ]
+  sigil_r_var_28 = ( "%r" %x28 ) as sigil_regex_open_tok sigil_r_i_28_body [ regexp_flags_tok ]
+  sigil_oi0_28 = ( "%(" ) as sigil_other_open_tok sigil_o_i_28_body
+  sigil_oi1_28 = ( "%Q(" ) as sigil_other_open_tok sigil_o_i_28_body
+  sigil_oi2_28 = ( "%W(" ) as sigil_other_open_tok sigil_o_i_28_body
+  sigil_oi3_28 = ( "%x(" ) as sigil_other_open_tok sigil_o_i_28_body
+  sigil_oi4_28 = ( "%I(" ) as sigil_other_open_tok sigil_o_i_28_body
+  sigil_op0_28 = ( "%q(" ) as sigil_other_open_tok sigil_o_p_28_body
+  sigil_op1_28 = ( "%s(" ) as sigil_other_open_tok sigil_o_p_28_body
+  sigil_op2_28 = ( "%w(" ) as sigil_other_open_tok sigil_o_p_28_body
+  sigil_op3_28 = ( "%i(" ) as sigil_other_open_tok sigil_o_p_28_body
+  sigil_esc_29 = ( %x5C ( %x23 / %x5C / %x29 ) ) as sigil_escape_tok
+  sigil_o_text_29 = ( 1*( !( ( %x23 / %x5C / %x29 ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_29 = ( 1*( !( ( %x23 / %x5C / %x29 ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_29 = ( %x29 ) as sigil_o_delim_tok
+  sigil_r_close_29 = ( %x29 ) as sigil_r_delim_tok
+  sigil_o_i_29_body = *( sigil_esc_29 / ( !( %x29 ) interp_open_tok in_interp_region ) / ( !( %x29 ) interp_var_tok ) / ( !( %x29 ) string_escape_tok ) / ( !( %x29 ) escape_any_tok ) / ( !( %x29 ) ( "#" ) as sigil_o_text_tok ) / ( !( %x29 ) sigil_o_text_29 ) / ( !( %x29 ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_29 ]
+  sigil_o_p_29_body = *( sigil_esc_29 / ( !( %x29 ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x29 ) sigil_o_text_29 ) ) [ sigil_o_close_29 ]
+  sigil_r_i_29_body = *( sigil_esc_29 / ( !( %x29 ) interp_open_tok in_interp_region ) / ( !( %x29 ) interp_var_tok ) / ( !( %x29 ) string_escape_tok ) / ( !( %x29 ) escape_any_tok ) / ( !( %x29 ) ( "#" ) as sigil_r_text_tok ) / ( !( %x29 ) sigil_r_text_29 ) / ( !( %x29 ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_29 ]
+  sigil_r_var_29 = ( "%r" %x29 ) as sigil_regex_open_tok sigil_r_i_29_body [ regexp_flags_tok ]
+  sigil_oi0_29 = ( "%)" ) as sigil_other_open_tok sigil_o_i_29_body
+  sigil_oi1_29 = ( "%Q)" ) as sigil_other_open_tok sigil_o_i_29_body
+  sigil_oi2_29 = ( "%W)" ) as sigil_other_open_tok sigil_o_i_29_body
+  sigil_oi3_29 = ( "%x)" ) as sigil_other_open_tok sigil_o_i_29_body
+  sigil_oi4_29 = ( "%I)" ) as sigil_other_open_tok sigil_o_i_29_body
+  sigil_op0_29 = ( "%q)" ) as sigil_other_open_tok sigil_o_p_29_body
+  sigil_op1_29 = ( "%s)" ) as sigil_other_open_tok sigil_o_p_29_body
+  sigil_op2_29 = ( "%w)" ) as sigil_other_open_tok sigil_o_p_29_body
+  sigil_op3_29 = ( "%i)" ) as sigil_other_open_tok sigil_o_p_29_body
+  sigil_esc_2a = ( %x5C ( %x23 / %x5C / %x2A ) ) as sigil_escape_tok
+  sigil_o_text_2a = ( 1*( !( ( %x23 / %x5C / %x2A ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_2a = ( 1*( !( ( %x23 / %x5C / %x2A ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_2a = ( %x2A ) as sigil_o_delim_tok
+  sigil_r_close_2a = ( %x2A ) as sigil_r_delim_tok
+  sigil_o_i_2a_body = *( sigil_esc_2a / ( !( %x2A ) interp_open_tok in_interp_region ) / ( !( %x2A ) interp_var_tok ) / ( !( %x2A ) string_escape_tok ) / ( !( %x2A ) escape_any_tok ) / ( !( %x2A ) ( "#" ) as sigil_o_text_tok ) / ( !( %x2A ) sigil_o_text_2a ) / ( !( %x2A ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_2a ]
+  sigil_o_p_2a_body = *( sigil_esc_2a / ( !( %x2A ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x2A ) sigil_o_text_2a ) ) [ sigil_o_close_2a ]
+  sigil_r_i_2a_body = *( sigil_esc_2a / ( !( %x2A ) interp_open_tok in_interp_region ) / ( !( %x2A ) interp_var_tok ) / ( !( %x2A ) string_escape_tok ) / ( !( %x2A ) escape_any_tok ) / ( !( %x2A ) ( "#" ) as sigil_r_text_tok ) / ( !( %x2A ) sigil_r_text_2a ) / ( !( %x2A ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_2a ]
+  sigil_r_var_2a = ( "%r" %x2A ) as sigil_regex_open_tok sigil_r_i_2a_body [ regexp_flags_tok ]
+  sigil_oi0_2a = ( "%*" ) as sigil_other_open_tok sigil_o_i_2a_body
+  sigil_oi1_2a = ( "%Q*" ) as sigil_other_open_tok sigil_o_i_2a_body
+  sigil_oi2_2a = ( "%W*" ) as sigil_other_open_tok sigil_o_i_2a_body
+  sigil_oi3_2a = ( "%x*" ) as sigil_other_open_tok sigil_o_i_2a_body
+  sigil_oi4_2a = ( "%I*" ) as sigil_other_open_tok sigil_o_i_2a_body
+  sigil_op0_2a = ( "%q*" ) as sigil_other_open_tok sigil_o_p_2a_body
+  sigil_op1_2a = ( "%s*" ) as sigil_other_open_tok sigil_o_p_2a_body
+  sigil_op2_2a = ( "%w*" ) as sigil_other_open_tok sigil_o_p_2a_body
+  sigil_op3_2a = ( "%i*" ) as sigil_other_open_tok sigil_o_p_2a_body
+  sigil_esc_2b = ( %x5C ( %x23 / %x5C / %x2B ) ) as sigil_escape_tok
+  sigil_o_text_2b = ( 1*( !( ( %x23 / %x5C / %x2B ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_2b = ( 1*( !( ( %x23 / %x5C / %x2B ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_2b = ( %x2B ) as sigil_o_delim_tok
+  sigil_r_close_2b = ( %x2B ) as sigil_r_delim_tok
+  sigil_o_i_2b_body = *( sigil_esc_2b / ( !( %x2B ) interp_open_tok in_interp_region ) / ( !( %x2B ) interp_var_tok ) / ( !( %x2B ) string_escape_tok ) / ( !( %x2B ) escape_any_tok ) / ( !( %x2B ) ( "#" ) as sigil_o_text_tok ) / ( !( %x2B ) sigil_o_text_2b ) / ( !( %x2B ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_2b ]
+  sigil_o_p_2b_body = *( sigil_esc_2b / ( !( %x2B ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x2B ) sigil_o_text_2b ) ) [ sigil_o_close_2b ]
+  sigil_r_i_2b_body = *( sigil_esc_2b / ( !( %x2B ) interp_open_tok in_interp_region ) / ( !( %x2B ) interp_var_tok ) / ( !( %x2B ) string_escape_tok ) / ( !( %x2B ) escape_any_tok ) / ( !( %x2B ) ( "#" ) as sigil_r_text_tok ) / ( !( %x2B ) sigil_r_text_2b ) / ( !( %x2B ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_2b ]
+  sigil_r_var_2b = ( "%r" %x2B ) as sigil_regex_open_tok sigil_r_i_2b_body [ regexp_flags_tok ]
+  sigil_oi0_2b = ( "%+" ) as sigil_other_open_tok sigil_o_i_2b_body
+  sigil_oi1_2b = ( "%Q+" ) as sigil_other_open_tok sigil_o_i_2b_body
+  sigil_oi2_2b = ( "%W+" ) as sigil_other_open_tok sigil_o_i_2b_body
+  sigil_oi3_2b = ( "%x+" ) as sigil_other_open_tok sigil_o_i_2b_body
+  sigil_oi4_2b = ( "%I+" ) as sigil_other_open_tok sigil_o_i_2b_body
+  sigil_op0_2b = ( "%q+" ) as sigil_other_open_tok sigil_o_p_2b_body
+  sigil_op1_2b = ( "%s+" ) as sigil_other_open_tok sigil_o_p_2b_body
+  sigil_op2_2b = ( "%w+" ) as sigil_other_open_tok sigil_o_p_2b_body
+  sigil_op3_2b = ( "%i+" ) as sigil_other_open_tok sigil_o_p_2b_body
+  sigil_esc_2c = ( %x5C ( %x23 / %x5C / %x2C ) ) as sigil_escape_tok
+  sigil_o_text_2c = ( 1*( !( ( %x23 / %x5C / %x2C ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_2c = ( 1*( !( ( %x23 / %x5C / %x2C ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_2c = ( %x2C ) as sigil_o_delim_tok
+  sigil_r_close_2c = ( %x2C ) as sigil_r_delim_tok
+  sigil_o_i_2c_body = *( sigil_esc_2c / ( !( %x2C ) interp_open_tok in_interp_region ) / ( !( %x2C ) interp_var_tok ) / ( !( %x2C ) string_escape_tok ) / ( !( %x2C ) escape_any_tok ) / ( !( %x2C ) ( "#" ) as sigil_o_text_tok ) / ( !( %x2C ) sigil_o_text_2c ) / ( !( %x2C ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_2c ]
+  sigil_o_p_2c_body = *( sigil_esc_2c / ( !( %x2C ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x2C ) sigil_o_text_2c ) ) [ sigil_o_close_2c ]
+  sigil_r_i_2c_body = *( sigil_esc_2c / ( !( %x2C ) interp_open_tok in_interp_region ) / ( !( %x2C ) interp_var_tok ) / ( !( %x2C ) string_escape_tok ) / ( !( %x2C ) escape_any_tok ) / ( !( %x2C ) ( "#" ) as sigil_r_text_tok ) / ( !( %x2C ) sigil_r_text_2c ) / ( !( %x2C ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_2c ]
+  sigil_r_var_2c = ( "%r" %x2C ) as sigil_regex_open_tok sigil_r_i_2c_body [ regexp_flags_tok ]
+  sigil_oi0_2c = ( "%," ) as sigil_other_open_tok sigil_o_i_2c_body
+  sigil_oi1_2c = ( "%Q," ) as sigil_other_open_tok sigil_o_i_2c_body
+  sigil_oi2_2c = ( "%W," ) as sigil_other_open_tok sigil_o_i_2c_body
+  sigil_oi3_2c = ( "%x," ) as sigil_other_open_tok sigil_o_i_2c_body
+  sigil_oi4_2c = ( "%I," ) as sigil_other_open_tok sigil_o_i_2c_body
+  sigil_op0_2c = ( "%q," ) as sigil_other_open_tok sigil_o_p_2c_body
+  sigil_op1_2c = ( "%s," ) as sigil_other_open_tok sigil_o_p_2c_body
+  sigil_op2_2c = ( "%w," ) as sigil_other_open_tok sigil_o_p_2c_body
+  sigil_op3_2c = ( "%i," ) as sigil_other_open_tok sigil_o_p_2c_body
+  sigil_esc_2d = ( %x5C ( %x23 / %x5C / %x2D ) ) as sigil_escape_tok
+  sigil_o_text_2d = ( 1*( !( ( %x23 / %x5C / %x2D ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_2d = ( 1*( !( ( %x23 / %x5C / %x2D ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_2d = ( %x2D ) as sigil_o_delim_tok
+  sigil_r_close_2d = ( %x2D ) as sigil_r_delim_tok
+  sigil_o_i_2d_body = *( sigil_esc_2d / ( !( %x2D ) interp_open_tok in_interp_region ) / ( !( %x2D ) interp_var_tok ) / ( !( %x2D ) string_escape_tok ) / ( !( %x2D ) escape_any_tok ) / ( !( %x2D ) ( "#" ) as sigil_o_text_tok ) / ( !( %x2D ) sigil_o_text_2d ) / ( !( %x2D ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_2d ]
+  sigil_o_p_2d_body = *( sigil_esc_2d / ( !( %x2D ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x2D ) sigil_o_text_2d ) ) [ sigil_o_close_2d ]
+  sigil_r_i_2d_body = *( sigil_esc_2d / ( !( %x2D ) interp_open_tok in_interp_region ) / ( !( %x2D ) interp_var_tok ) / ( !( %x2D ) string_escape_tok ) / ( !( %x2D ) escape_any_tok ) / ( !( %x2D ) ( "#" ) as sigil_r_text_tok ) / ( !( %x2D ) sigil_r_text_2d ) / ( !( %x2D ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_2d ]
+  sigil_r_var_2d = ( "%r" %x2D ) as sigil_regex_open_tok sigil_r_i_2d_body [ regexp_flags_tok ]
+  sigil_oi0_2d = ( "%-" ) as sigil_other_open_tok sigil_o_i_2d_body
+  sigil_oi1_2d = ( "%Q-" ) as sigil_other_open_tok sigil_o_i_2d_body
+  sigil_oi2_2d = ( "%W-" ) as sigil_other_open_tok sigil_o_i_2d_body
+  sigil_oi3_2d = ( "%x-" ) as sigil_other_open_tok sigil_o_i_2d_body
+  sigil_oi4_2d = ( "%I-" ) as sigil_other_open_tok sigil_o_i_2d_body
+  sigil_op0_2d = ( "%q-" ) as sigil_other_open_tok sigil_o_p_2d_body
+  sigil_op1_2d = ( "%s-" ) as sigil_other_open_tok sigil_o_p_2d_body
+  sigil_op2_2d = ( "%w-" ) as sigil_other_open_tok sigil_o_p_2d_body
+  sigil_op3_2d = ( "%i-" ) as sigil_other_open_tok sigil_o_p_2d_body
+  sigil_esc_2e = ( %x5C ( %x23 / %x5C / %x2E ) ) as sigil_escape_tok
+  sigil_o_text_2e = ( 1*( !( ( %x23 / %x5C / %x2E ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_2e = ( 1*( !( ( %x23 / %x5C / %x2E ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_2e = ( %x2E ) as sigil_o_delim_tok
+  sigil_r_close_2e = ( %x2E ) as sigil_r_delim_tok
+  sigil_o_i_2e_body = *( sigil_esc_2e / ( !( %x2E ) interp_open_tok in_interp_region ) / ( !( %x2E ) interp_var_tok ) / ( !( %x2E ) string_escape_tok ) / ( !( %x2E ) escape_any_tok ) / ( !( %x2E ) ( "#" ) as sigil_o_text_tok ) / ( !( %x2E ) sigil_o_text_2e ) / ( !( %x2E ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_2e ]
+  sigil_o_p_2e_body = *( sigil_esc_2e / ( !( %x2E ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x2E ) sigil_o_text_2e ) ) [ sigil_o_close_2e ]
+  sigil_r_i_2e_body = *( sigil_esc_2e / ( !( %x2E ) interp_open_tok in_interp_region ) / ( !( %x2E ) interp_var_tok ) / ( !( %x2E ) string_escape_tok ) / ( !( %x2E ) escape_any_tok ) / ( !( %x2E ) ( "#" ) as sigil_r_text_tok ) / ( !( %x2E ) sigil_r_text_2e ) / ( !( %x2E ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_2e ]
+  sigil_r_var_2e = ( "%r" %x2E ) as sigil_regex_open_tok sigil_r_i_2e_body [ regexp_flags_tok ]
+  sigil_oi0_2e = ( "%." ) as sigil_other_open_tok sigil_o_i_2e_body
+  sigil_oi1_2e = ( "%Q." ) as sigil_other_open_tok sigil_o_i_2e_body
+  sigil_oi2_2e = ( "%W." ) as sigil_other_open_tok sigil_o_i_2e_body
+  sigil_oi3_2e = ( "%x." ) as sigil_other_open_tok sigil_o_i_2e_body
+  sigil_oi4_2e = ( "%I." ) as sigil_other_open_tok sigil_o_i_2e_body
+  sigil_op0_2e = ( "%q." ) as sigil_other_open_tok sigil_o_p_2e_body
+  sigil_op1_2e = ( "%s." ) as sigil_other_open_tok sigil_o_p_2e_body
+  sigil_op2_2e = ( "%w." ) as sigil_other_open_tok sigil_o_p_2e_body
+  sigil_op3_2e = ( "%i." ) as sigil_other_open_tok sigil_o_p_2e_body
+  sigil_esc_2f = ( %x5C ( %x23 / %x5C / %x2F ) ) as sigil_escape_tok
+  sigil_o_text_2f = ( 1*( !( ( %x23 / %x5C / %x2F ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_2f = ( 1*( !( ( %x23 / %x5C / %x2F ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_2f = ( %x2F ) as sigil_o_delim_tok
+  sigil_r_close_2f = ( %x2F ) as sigil_r_delim_tok
+  sigil_o_i_2f_body = *( sigil_esc_2f / ( !( %x2F ) interp_open_tok in_interp_region ) / ( !( %x2F ) interp_var_tok ) / ( !( %x2F ) string_escape_tok ) / ( !( %x2F ) escape_any_tok ) / ( !( %x2F ) ( "#" ) as sigil_o_text_tok ) / ( !( %x2F ) sigil_o_text_2f ) / ( !( %x2F ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_2f ]
+  sigil_o_p_2f_body = *( sigil_esc_2f / ( !( %x2F ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x2F ) sigil_o_text_2f ) ) [ sigil_o_close_2f ]
+  sigil_r_i_2f_body = *( sigil_esc_2f / ( !( %x2F ) interp_open_tok in_interp_region ) / ( !( %x2F ) interp_var_tok ) / ( !( %x2F ) string_escape_tok ) / ( !( %x2F ) escape_any_tok ) / ( !( %x2F ) ( "#" ) as sigil_r_text_tok ) / ( !( %x2F ) sigil_r_text_2f ) / ( !( %x2F ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_2f ]
+  sigil_r_var_2f = ( "%r" %x2F ) as sigil_regex_open_tok sigil_r_i_2f_body [ regexp_flags_tok ]
+  sigil_oi0_2f = ( "%/" ) as sigil_other_open_tok sigil_o_i_2f_body
+  sigil_oi1_2f = ( "%Q/" ) as sigil_other_open_tok sigil_o_i_2f_body
+  sigil_oi2_2f = ( "%W/" ) as sigil_other_open_tok sigil_o_i_2f_body
+  sigil_oi3_2f = ( "%x/" ) as sigil_other_open_tok sigil_o_i_2f_body
+  sigil_oi4_2f = ( "%I/" ) as sigil_other_open_tok sigil_o_i_2f_body
+  sigil_op0_2f = ( "%q/" ) as sigil_other_open_tok sigil_o_p_2f_body
+  sigil_op1_2f = ( "%s/" ) as sigil_other_open_tok sigil_o_p_2f_body
+  sigil_op2_2f = ( "%w/" ) as sigil_other_open_tok sigil_o_p_2f_body
+  sigil_op3_2f = ( "%i/" ) as sigil_other_open_tok sigil_o_p_2f_body
+  sigil_esc_3a = ( %x5C ( %x23 / %x5C / %x3A ) ) as sigil_escape_tok
+  sigil_o_text_3a = ( 1*( !( ( %x23 / %x5C / %x3A ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_3a = ( 1*( !( ( %x23 / %x5C / %x3A ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_3a = ( %x3A ) as sigil_o_delim_tok
+  sigil_r_close_3a = ( %x3A ) as sigil_r_delim_tok
+  sigil_o_i_3a_body = *( sigil_esc_3a / ( !( %x3A ) interp_open_tok in_interp_region ) / ( !( %x3A ) interp_var_tok ) / ( !( %x3A ) string_escape_tok ) / ( !( %x3A ) escape_any_tok ) / ( !( %x3A ) ( "#" ) as sigil_o_text_tok ) / ( !( %x3A ) sigil_o_text_3a ) / ( !( %x3A ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_3a ]
+  sigil_o_p_3a_body = *( sigil_esc_3a / ( !( %x3A ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x3A ) sigil_o_text_3a ) ) [ sigil_o_close_3a ]
+  sigil_r_i_3a_body = *( sigil_esc_3a / ( !( %x3A ) interp_open_tok in_interp_region ) / ( !( %x3A ) interp_var_tok ) / ( !( %x3A ) string_escape_tok ) / ( !( %x3A ) escape_any_tok ) / ( !( %x3A ) ( "#" ) as sigil_r_text_tok ) / ( !( %x3A ) sigil_r_text_3a ) / ( !( %x3A ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_3a ]
+  sigil_r_var_3a = ( "%r" %x3A ) as sigil_regex_open_tok sigil_r_i_3a_body [ regexp_flags_tok ]
+  sigil_oi0_3a = ( "%:" ) as sigil_other_open_tok sigil_o_i_3a_body
+  sigil_oi1_3a = ( "%Q:" ) as sigil_other_open_tok sigil_o_i_3a_body
+  sigil_oi2_3a = ( "%W:" ) as sigil_other_open_tok sigil_o_i_3a_body
+  sigil_oi3_3a = ( "%x:" ) as sigil_other_open_tok sigil_o_i_3a_body
+  sigil_oi4_3a = ( "%I:" ) as sigil_other_open_tok sigil_o_i_3a_body
+  sigil_op0_3a = ( "%q:" ) as sigil_other_open_tok sigil_o_p_3a_body
+  sigil_op1_3a = ( "%s:" ) as sigil_other_open_tok sigil_o_p_3a_body
+  sigil_op2_3a = ( "%w:" ) as sigil_other_open_tok sigil_o_p_3a_body
+  sigil_op3_3a = ( "%i:" ) as sigil_other_open_tok sigil_o_p_3a_body
+  sigil_esc_3b = ( %x5C ( %x23 / %x5C / %x3B ) ) as sigil_escape_tok
+  sigil_o_text_3b = ( 1*( !( ( %x23 / %x5C / %x3B ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_3b = ( 1*( !( ( %x23 / %x5C / %x3B ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_3b = ( %x3B ) as sigil_o_delim_tok
+  sigil_r_close_3b = ( %x3B ) as sigil_r_delim_tok
+  sigil_o_i_3b_body = *( sigil_esc_3b / ( !( %x3B ) interp_open_tok in_interp_region ) / ( !( %x3B ) interp_var_tok ) / ( !( %x3B ) string_escape_tok ) / ( !( %x3B ) escape_any_tok ) / ( !( %x3B ) ( "#" ) as sigil_o_text_tok ) / ( !( %x3B ) sigil_o_text_3b ) / ( !( %x3B ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_3b ]
+  sigil_o_p_3b_body = *( sigil_esc_3b / ( !( %x3B ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x3B ) sigil_o_text_3b ) ) [ sigil_o_close_3b ]
+  sigil_r_i_3b_body = *( sigil_esc_3b / ( !( %x3B ) interp_open_tok in_interp_region ) / ( !( %x3B ) interp_var_tok ) / ( !( %x3B ) string_escape_tok ) / ( !( %x3B ) escape_any_tok ) / ( !( %x3B ) ( "#" ) as sigil_r_text_tok ) / ( !( %x3B ) sigil_r_text_3b ) / ( !( %x3B ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_3b ]
+  sigil_r_var_3b = ( "%r" %x3B ) as sigil_regex_open_tok sigil_r_i_3b_body [ regexp_flags_tok ]
+  sigil_oi0_3b = ( "%;" ) as sigil_other_open_tok sigil_o_i_3b_body
+  sigil_oi1_3b = ( "%Q;" ) as sigil_other_open_tok sigil_o_i_3b_body
+  sigil_oi2_3b = ( "%W;" ) as sigil_other_open_tok sigil_o_i_3b_body
+  sigil_oi3_3b = ( "%x;" ) as sigil_other_open_tok sigil_o_i_3b_body
+  sigil_oi4_3b = ( "%I;" ) as sigil_other_open_tok sigil_o_i_3b_body
+  sigil_op0_3b = ( "%q;" ) as sigil_other_open_tok sigil_o_p_3b_body
+  sigil_op1_3b = ( "%s;" ) as sigil_other_open_tok sigil_o_p_3b_body
+  sigil_op2_3b = ( "%w;" ) as sigil_other_open_tok sigil_o_p_3b_body
+  sigil_op3_3b = ( "%i;" ) as sigil_other_open_tok sigil_o_p_3b_body
+  sigil_esc_3c = ( %x5C ( %x23 / %x5C / %x3C / %x3E ) ) as sigil_escape_tok
+  sigil_o_text_3c = ( 1*( !( ( %x23 / %x5C / %x3C / %x3E ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_3c = ( 1*( !( ( %x23 / %x5C / %x3C / %x3E ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_3c = ( %x3E ) as sigil_o_delim_tok
+  sigil_r_close_3c = ( %x3E ) as sigil_r_delim_tok
+  sigil_o_nested_3c = ( %x3C ) as sigil_o_delim_tok sigil_o_i_3c_body
+  sigil_o_nested_p_3c = ( %x3C ) as sigil_o_delim_tok sigil_o_p_3c_body
+  sigil_r_nested_3c = ( %x3C ) as sigil_r_delim_tok sigil_r_i_3c_body
+  sigil_o_i_3c_body = *( sigil_esc_3c / sigil_o_nested_3c / ( !( %x3E ) interp_open_tok in_interp_region ) / ( !( %x3E ) interp_var_tok ) / ( !( %x3E ) string_escape_tok ) / ( !( %x3E ) escape_any_tok ) / ( !( %x3E ) ( "#" ) as sigil_o_text_tok ) / ( !( %x3E ) sigil_o_text_3c ) / ( !( %x3E ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_3c ]
+  sigil_o_p_3c_body = *( sigil_esc_3c / sigil_o_nested_p_3c / ( !( %x3E ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x3E ) sigil_o_text_3c ) ) [ sigil_o_close_3c ]
+  sigil_r_i_3c_body = *( sigil_esc_3c / sigil_r_nested_3c / ( !( %x3E ) interp_open_tok in_interp_region ) / ( !( %x3E ) interp_var_tok ) / ( !( %x3E ) string_escape_tok ) / ( !( %x3E ) escape_any_tok ) / ( !( %x3E ) ( "#" ) as sigil_r_text_tok ) / ( !( %x3E ) sigil_r_text_3c ) / ( !( %x3E ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_3c ]
+  sigil_r_var_3c = ( "%r" %x3C ) as sigil_regex_open_tok sigil_r_i_3c_body [ regexp_flags_tok ]
+  sigil_oi0_3c = ( "%<" ) as sigil_other_open_tok sigil_o_i_3c_body
+  sigil_oi1_3c = ( "%Q<" ) as sigil_other_open_tok sigil_o_i_3c_body
+  sigil_oi2_3c = ( "%W<" ) as sigil_other_open_tok sigil_o_i_3c_body
+  sigil_oi3_3c = ( "%x<" ) as sigil_other_open_tok sigil_o_i_3c_body
+  sigil_oi4_3c = ( "%I<" ) as sigil_other_open_tok sigil_o_i_3c_body
+  sigil_op0_3c = ( "%q<" ) as sigil_other_open_tok sigil_o_p_3c_body
+  sigil_op1_3c = ( "%s<" ) as sigil_other_open_tok sigil_o_p_3c_body
+  sigil_op2_3c = ( "%w<" ) as sigil_other_open_tok sigil_o_p_3c_body
+  sigil_op3_3c = ( "%i<" ) as sigil_other_open_tok sigil_o_p_3c_body
+  sigil_esc_3d = ( %x5C ( %x23 / %x5C / %x3D ) ) as sigil_escape_tok
+  sigil_o_text_3d = ( 1*( !( ( %x23 / %x5C / %x3D ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_3d = ( 1*( !( ( %x23 / %x5C / %x3D ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_3d = ( %x3D ) as sigil_o_delim_tok
+  sigil_r_close_3d = ( %x3D ) as sigil_r_delim_tok
+  sigil_o_i_3d_body = *( sigil_esc_3d / ( !( %x3D ) interp_open_tok in_interp_region ) / ( !( %x3D ) interp_var_tok ) / ( !( %x3D ) string_escape_tok ) / ( !( %x3D ) escape_any_tok ) / ( !( %x3D ) ( "#" ) as sigil_o_text_tok ) / ( !( %x3D ) sigil_o_text_3d ) / ( !( %x3D ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_3d ]
+  sigil_o_p_3d_body = *( sigil_esc_3d / ( !( %x3D ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x3D ) sigil_o_text_3d ) ) [ sigil_o_close_3d ]
+  sigil_r_i_3d_body = *( sigil_esc_3d / ( !( %x3D ) interp_open_tok in_interp_region ) / ( !( %x3D ) interp_var_tok ) / ( !( %x3D ) string_escape_tok ) / ( !( %x3D ) escape_any_tok ) / ( !( %x3D ) ( "#" ) as sigil_r_text_tok ) / ( !( %x3D ) sigil_r_text_3d ) / ( !( %x3D ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_3d ]
+  sigil_r_var_3d = ( "%r" %x3D ) as sigil_regex_open_tok sigil_r_i_3d_body [ regexp_flags_tok ]
+  sigil_oi0_3d = ( "%=" ) as sigil_other_open_tok sigil_o_i_3d_body
+  sigil_oi1_3d = ( "%Q=" ) as sigil_other_open_tok sigil_o_i_3d_body
+  sigil_oi2_3d = ( "%W=" ) as sigil_other_open_tok sigil_o_i_3d_body
+  sigil_oi3_3d = ( "%x=" ) as sigil_other_open_tok sigil_o_i_3d_body
+  sigil_oi4_3d = ( "%I=" ) as sigil_other_open_tok sigil_o_i_3d_body
+  sigil_op0_3d = ( "%q=" ) as sigil_other_open_tok sigil_o_p_3d_body
+  sigil_op1_3d = ( "%s=" ) as sigil_other_open_tok sigil_o_p_3d_body
+  sigil_op2_3d = ( "%w=" ) as sigil_other_open_tok sigil_o_p_3d_body
+  sigil_op3_3d = ( "%i=" ) as sigil_other_open_tok sigil_o_p_3d_body
+  sigil_esc_3e = ( %x5C ( %x23 / %x5C / %x3E ) ) as sigil_escape_tok
+  sigil_o_text_3e = ( 1*( !( ( %x23 / %x5C / %x3E ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_3e = ( 1*( !( ( %x23 / %x5C / %x3E ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_3e = ( %x3E ) as sigil_o_delim_tok
+  sigil_r_close_3e = ( %x3E ) as sigil_r_delim_tok
+  sigil_o_i_3e_body = *( sigil_esc_3e / ( !( %x3E ) interp_open_tok in_interp_region ) / ( !( %x3E ) interp_var_tok ) / ( !( %x3E ) string_escape_tok ) / ( !( %x3E ) escape_any_tok ) / ( !( %x3E ) ( "#" ) as sigil_o_text_tok ) / ( !( %x3E ) sigil_o_text_3e ) / ( !( %x3E ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_3e ]
+  sigil_o_p_3e_body = *( sigil_esc_3e / ( !( %x3E ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x3E ) sigil_o_text_3e ) ) [ sigil_o_close_3e ]
+  sigil_r_i_3e_body = *( sigil_esc_3e / ( !( %x3E ) interp_open_tok in_interp_region ) / ( !( %x3E ) interp_var_tok ) / ( !( %x3E ) string_escape_tok ) / ( !( %x3E ) escape_any_tok ) / ( !( %x3E ) ( "#" ) as sigil_r_text_tok ) / ( !( %x3E ) sigil_r_text_3e ) / ( !( %x3E ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_3e ]
+  sigil_r_var_3e = ( "%r" %x3E ) as sigil_regex_open_tok sigil_r_i_3e_body [ regexp_flags_tok ]
+  sigil_oi0_3e = ( "%>" ) as sigil_other_open_tok sigil_o_i_3e_body
+  sigil_oi1_3e = ( "%Q>" ) as sigil_other_open_tok sigil_o_i_3e_body
+  sigil_oi2_3e = ( "%W>" ) as sigil_other_open_tok sigil_o_i_3e_body
+  sigil_oi3_3e = ( "%x>" ) as sigil_other_open_tok sigil_o_i_3e_body
+  sigil_oi4_3e = ( "%I>" ) as sigil_other_open_tok sigil_o_i_3e_body
+  sigil_op0_3e = ( "%q>" ) as sigil_other_open_tok sigil_o_p_3e_body
+  sigil_op1_3e = ( "%s>" ) as sigil_other_open_tok sigil_o_p_3e_body
+  sigil_op2_3e = ( "%w>" ) as sigil_other_open_tok sigil_o_p_3e_body
+  sigil_op3_3e = ( "%i>" ) as sigil_other_open_tok sigil_o_p_3e_body
+  sigil_esc_3f = ( %x5C ( %x23 / %x5C / %x3F ) ) as sigil_escape_tok
+  sigil_o_text_3f = ( 1*( !( ( %x23 / %x5C / %x3F ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_3f = ( 1*( !( ( %x23 / %x5C / %x3F ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_3f = ( %x3F ) as sigil_o_delim_tok
+  sigil_r_close_3f = ( %x3F ) as sigil_r_delim_tok
+  sigil_o_i_3f_body = *( sigil_esc_3f / ( !( %x3F ) interp_open_tok in_interp_region ) / ( !( %x3F ) interp_var_tok ) / ( !( %x3F ) string_escape_tok ) / ( !( %x3F ) escape_any_tok ) / ( !( %x3F ) ( "#" ) as sigil_o_text_tok ) / ( !( %x3F ) sigil_o_text_3f ) / ( !( %x3F ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_3f ]
+  sigil_o_p_3f_body = *( sigil_esc_3f / ( !( %x3F ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x3F ) sigil_o_text_3f ) ) [ sigil_o_close_3f ]
+  sigil_r_i_3f_body = *( sigil_esc_3f / ( !( %x3F ) interp_open_tok in_interp_region ) / ( !( %x3F ) interp_var_tok ) / ( !( %x3F ) string_escape_tok ) / ( !( %x3F ) escape_any_tok ) / ( !( %x3F ) ( "#" ) as sigil_r_text_tok ) / ( !( %x3F ) sigil_r_text_3f ) / ( !( %x3F ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_3f ]
+  sigil_r_var_3f = ( "%r" %x3F ) as sigil_regex_open_tok sigil_r_i_3f_body [ regexp_flags_tok ]
+  sigil_oi0_3f = ( "%?" ) as sigil_other_open_tok sigil_o_i_3f_body
+  sigil_oi1_3f = ( "%Q?" ) as sigil_other_open_tok sigil_o_i_3f_body
+  sigil_oi2_3f = ( "%W?" ) as sigil_other_open_tok sigil_o_i_3f_body
+  sigil_oi3_3f = ( "%x?" ) as sigil_other_open_tok sigil_o_i_3f_body
+  sigil_oi4_3f = ( "%I?" ) as sigil_other_open_tok sigil_o_i_3f_body
+  sigil_op0_3f = ( "%q?" ) as sigil_other_open_tok sigil_o_p_3f_body
+  sigil_op1_3f = ( "%s?" ) as sigil_other_open_tok sigil_o_p_3f_body
+  sigil_op2_3f = ( "%w?" ) as sigil_other_open_tok sigil_o_p_3f_body
+  sigil_op3_3f = ( "%i?" ) as sigil_other_open_tok sigil_o_p_3f_body
+  sigil_esc_40 = ( %x5C ( %x23 / %x5C / %x40 ) ) as sigil_escape_tok
+  sigil_o_text_40 = ( 1*( !( ( %x23 / %x5C / %x40 ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_40 = ( 1*( !( ( %x23 / %x5C / %x40 ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_40 = ( %x40 ) as sigil_o_delim_tok
+  sigil_r_close_40 = ( %x40 ) as sigil_r_delim_tok
+  sigil_o_i_40_body = *( sigil_esc_40 / ( !( %x40 ) interp_open_tok in_interp_region ) / ( !( %x40 ) interp_var_tok ) / ( !( %x40 ) string_escape_tok ) / ( !( %x40 ) escape_any_tok ) / ( !( %x40 ) ( "#" ) as sigil_o_text_tok ) / ( !( %x40 ) sigil_o_text_40 ) / ( !( %x40 ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_40 ]
+  sigil_o_p_40_body = *( sigil_esc_40 / ( !( %x40 ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x40 ) sigil_o_text_40 ) ) [ sigil_o_close_40 ]
+  sigil_r_i_40_body = *( sigil_esc_40 / ( !( %x40 ) interp_open_tok in_interp_region ) / ( !( %x40 ) interp_var_tok ) / ( !( %x40 ) string_escape_tok ) / ( !( %x40 ) escape_any_tok ) / ( !( %x40 ) ( "#" ) as sigil_r_text_tok ) / ( !( %x40 ) sigil_r_text_40 ) / ( !( %x40 ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_40 ]
+  sigil_r_var_40 = ( "%r" %x40 ) as sigil_regex_open_tok sigil_r_i_40_body [ regexp_flags_tok ]
+  sigil_oi0_40 = ( "%@" ) as sigil_other_open_tok sigil_o_i_40_body
+  sigil_oi1_40 = ( "%Q@" ) as sigil_other_open_tok sigil_o_i_40_body
+  sigil_oi2_40 = ( "%W@" ) as sigil_other_open_tok sigil_o_i_40_body
+  sigil_oi3_40 = ( "%x@" ) as sigil_other_open_tok sigil_o_i_40_body
+  sigil_oi4_40 = ( "%I@" ) as sigil_other_open_tok sigil_o_i_40_body
+  sigil_op0_40 = ( "%q@" ) as sigil_other_open_tok sigil_o_p_40_body
+  sigil_op1_40 = ( "%s@" ) as sigil_other_open_tok sigil_o_p_40_body
+  sigil_op2_40 = ( "%w@" ) as sigil_other_open_tok sigil_o_p_40_body
+  sigil_op3_40 = ( "%i@" ) as sigil_other_open_tok sigil_o_p_40_body
+  sigil_esc_5b = ( %x5C ( %x23 / %x5C / %x5B / %x5D ) ) as sigil_escape_tok
+  sigil_o_text_5b = ( 1*( !( ( %x23 / %x5C / %x5B / %x5D ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_5b = ( 1*( !( ( %x23 / %x5C / %x5B / %x5D ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_5b = ( %x5D ) as sigil_o_delim_tok
+  sigil_r_close_5b = ( %x5D ) as sigil_r_delim_tok
+  sigil_o_nested_5b = ( %x5B ) as sigil_o_delim_tok sigil_o_i_5b_body
+  sigil_o_nested_p_5b = ( %x5B ) as sigil_o_delim_tok sigil_o_p_5b_body
+  sigil_r_nested_5b = ( %x5B ) as sigil_r_delim_tok sigil_r_i_5b_body
+  sigil_o_i_5b_body = *( sigil_esc_5b / sigil_o_nested_5b / ( !( %x5D ) interp_open_tok in_interp_region ) / ( !( %x5D ) interp_var_tok ) / ( !( %x5D ) string_escape_tok ) / ( !( %x5D ) escape_any_tok ) / ( !( %x5D ) ( "#" ) as sigil_o_text_tok ) / ( !( %x5D ) sigil_o_text_5b ) / ( !( %x5D ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_5b ]
+  sigil_o_p_5b_body = *( sigil_esc_5b / sigil_o_nested_p_5b / ( !( %x5D ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x5D ) sigil_o_text_5b ) ) [ sigil_o_close_5b ]
+  sigil_r_i_5b_body = *( sigil_esc_5b / sigil_r_nested_5b / ( !( %x5D ) interp_open_tok in_interp_region ) / ( !( %x5D ) interp_var_tok ) / ( !( %x5D ) string_escape_tok ) / ( !( %x5D ) escape_any_tok ) / ( !( %x5D ) ( "#" ) as sigil_r_text_tok ) / ( !( %x5D ) sigil_r_text_5b ) / ( !( %x5D ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_5b ]
+  sigil_r_var_5b = ( "%r" %x5B ) as sigil_regex_open_tok sigil_r_i_5b_body [ regexp_flags_tok ]
+  sigil_oi0_5b = ( "%[" ) as sigil_other_open_tok sigil_o_i_5b_body
+  sigil_oi1_5b = ( "%Q[" ) as sigil_other_open_tok sigil_o_i_5b_body
+  sigil_oi2_5b = ( "%W[" ) as sigil_other_open_tok sigil_o_i_5b_body
+  sigil_oi3_5b = ( "%x[" ) as sigil_other_open_tok sigil_o_i_5b_body
+  sigil_oi4_5b = ( "%I[" ) as sigil_other_open_tok sigil_o_i_5b_body
+  sigil_op0_5b = ( "%q[" ) as sigil_other_open_tok sigil_o_p_5b_body
+  sigil_op1_5b = ( "%s[" ) as sigil_other_open_tok sigil_o_p_5b_body
+  sigil_op2_5b = ( "%w[" ) as sigil_other_open_tok sigil_o_p_5b_body
+  sigil_op3_5b = ( "%i[" ) as sigil_other_open_tok sigil_o_p_5b_body
+  sigil_esc_5c = ( %x5C ( %x23 / %x5C ) ) as sigil_escape_tok
+  sigil_o_text_5c = ( 1*( !( ( %x23 / %x5C ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_5c = ( 1*( !( ( %x23 / %x5C ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_5c = ( %x5C ) as sigil_o_delim_tok
+  sigil_r_close_5c = ( %x5C ) as sigil_r_delim_tok
+  sigil_o_i_5c_body = *( sigil_esc_5c / ( !( %x5C ) interp_open_tok in_interp_region ) / ( !( %x5C ) interp_var_tok ) / ( !( %x5C ) string_escape_tok ) / ( !( %x5C ) escape_any_tok ) / ( !( %x5C ) ( "#" ) as sigil_o_text_tok ) / ( !( %x5C ) sigil_o_text_5c ) / ( !( %x5C ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_5c ]
+  sigil_o_p_5c_body = *( sigil_esc_5c / ( !( %x5C ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x5C ) sigil_o_text_5c ) ) [ sigil_o_close_5c ]
+  sigil_r_i_5c_body = *( sigil_esc_5c / ( !( %x5C ) interp_open_tok in_interp_region ) / ( !( %x5C ) interp_var_tok ) / ( !( %x5C ) string_escape_tok ) / ( !( %x5C ) escape_any_tok ) / ( !( %x5C ) ( "#" ) as sigil_r_text_tok ) / ( !( %x5C ) sigil_r_text_5c ) / ( !( %x5C ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_5c ]
+  sigil_r_var_5c = ( "%r" %x5C ) as sigil_regex_open_tok sigil_r_i_5c_body [ regexp_flags_tok ]
+  sigil_oi0_5c = ( "%\\" ) as sigil_other_open_tok sigil_o_i_5c_body
+  sigil_oi1_5c = ( "%Q\\" ) as sigil_other_open_tok sigil_o_i_5c_body
+  sigil_oi2_5c = ( "%W\\" ) as sigil_other_open_tok sigil_o_i_5c_body
+  sigil_oi3_5c = ( "%x\\" ) as sigil_other_open_tok sigil_o_i_5c_body
+  sigil_oi4_5c = ( "%I\\" ) as sigil_other_open_tok sigil_o_i_5c_body
+  sigil_op0_5c = ( "%q\\" ) as sigil_other_open_tok sigil_o_p_5c_body
+  sigil_op1_5c = ( "%s\\" ) as sigil_other_open_tok sigil_o_p_5c_body
+  sigil_op2_5c = ( "%w\\" ) as sigil_other_open_tok sigil_o_p_5c_body
+  sigil_op3_5c = ( "%i\\" ) as sigil_other_open_tok sigil_o_p_5c_body
+  sigil_esc_5d = ( %x5C ( %x23 / %x5C / %x5D ) ) as sigil_escape_tok
+  sigil_o_text_5d = ( 1*( !( ( %x23 / %x5C / %x5D ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_5d = ( 1*( !( ( %x23 / %x5C / %x5D ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_5d = ( %x5D ) as sigil_o_delim_tok
+  sigil_r_close_5d = ( %x5D ) as sigil_r_delim_tok
+  sigil_o_i_5d_body = *( sigil_esc_5d / ( !( %x5D ) interp_open_tok in_interp_region ) / ( !( %x5D ) interp_var_tok ) / ( !( %x5D ) string_escape_tok ) / ( !( %x5D ) escape_any_tok ) / ( !( %x5D ) ( "#" ) as sigil_o_text_tok ) / ( !( %x5D ) sigil_o_text_5d ) / ( !( %x5D ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_5d ]
+  sigil_o_p_5d_body = *( sigil_esc_5d / ( !( %x5D ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x5D ) sigil_o_text_5d ) ) [ sigil_o_close_5d ]
+  sigil_r_i_5d_body = *( sigil_esc_5d / ( !( %x5D ) interp_open_tok in_interp_region ) / ( !( %x5D ) interp_var_tok ) / ( !( %x5D ) string_escape_tok ) / ( !( %x5D ) escape_any_tok ) / ( !( %x5D ) ( "#" ) as sigil_r_text_tok ) / ( !( %x5D ) sigil_r_text_5d ) / ( !( %x5D ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_5d ]
+  sigil_r_var_5d = ( "%r" %x5D ) as sigil_regex_open_tok sigil_r_i_5d_body [ regexp_flags_tok ]
+  sigil_oi0_5d = ( "%]" ) as sigil_other_open_tok sigil_o_i_5d_body
+  sigil_oi1_5d = ( "%Q]" ) as sigil_other_open_tok sigil_o_i_5d_body
+  sigil_oi2_5d = ( "%W]" ) as sigil_other_open_tok sigil_o_i_5d_body
+  sigil_oi3_5d = ( "%x]" ) as sigil_other_open_tok sigil_o_i_5d_body
+  sigil_oi4_5d = ( "%I]" ) as sigil_other_open_tok sigil_o_i_5d_body
+  sigil_op0_5d = ( "%q]" ) as sigil_other_open_tok sigil_o_p_5d_body
+  sigil_op1_5d = ( "%s]" ) as sigil_other_open_tok sigil_o_p_5d_body
+  sigil_op2_5d = ( "%w]" ) as sigil_other_open_tok sigil_o_p_5d_body
+  sigil_op3_5d = ( "%i]" ) as sigil_other_open_tok sigil_o_p_5d_body
+  sigil_esc_5e = ( %x5C ( %x23 / %x5C / %x5E ) ) as sigil_escape_tok
+  sigil_o_text_5e = ( 1*( !( ( %x23 / %x5C / %x5E ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_5e = ( 1*( !( ( %x23 / %x5C / %x5E ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_5e = ( %x5E ) as sigil_o_delim_tok
+  sigil_r_close_5e = ( %x5E ) as sigil_r_delim_tok
+  sigil_o_i_5e_body = *( sigil_esc_5e / ( !( %x5E ) interp_open_tok in_interp_region ) / ( !( %x5E ) interp_var_tok ) / ( !( %x5E ) string_escape_tok ) / ( !( %x5E ) escape_any_tok ) / ( !( %x5E ) ( "#" ) as sigil_o_text_tok ) / ( !( %x5E ) sigil_o_text_5e ) / ( !( %x5E ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_5e ]
+  sigil_o_p_5e_body = *( sigil_esc_5e / ( !( %x5E ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x5E ) sigil_o_text_5e ) ) [ sigil_o_close_5e ]
+  sigil_r_i_5e_body = *( sigil_esc_5e / ( !( %x5E ) interp_open_tok in_interp_region ) / ( !( %x5E ) interp_var_tok ) / ( !( %x5E ) string_escape_tok ) / ( !( %x5E ) escape_any_tok ) / ( !( %x5E ) ( "#" ) as sigil_r_text_tok ) / ( !( %x5E ) sigil_r_text_5e ) / ( !( %x5E ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_5e ]
+  sigil_r_var_5e = ( "%r" %x5E ) as sigil_regex_open_tok sigil_r_i_5e_body [ regexp_flags_tok ]
+  sigil_oi0_5e = ( "%^" ) as sigil_other_open_tok sigil_o_i_5e_body
+  sigil_oi1_5e = ( "%Q^" ) as sigil_other_open_tok sigil_o_i_5e_body
+  sigil_oi2_5e = ( "%W^" ) as sigil_other_open_tok sigil_o_i_5e_body
+  sigil_oi3_5e = ( "%x^" ) as sigil_other_open_tok sigil_o_i_5e_body
+  sigil_oi4_5e = ( "%I^" ) as sigil_other_open_tok sigil_o_i_5e_body
+  sigil_op0_5e = ( "%q^" ) as sigil_other_open_tok sigil_o_p_5e_body
+  sigil_op1_5e = ( "%s^" ) as sigil_other_open_tok sigil_o_p_5e_body
+  sigil_op2_5e = ( "%w^" ) as sigil_other_open_tok sigil_o_p_5e_body
+  sigil_op3_5e = ( "%i^" ) as sigil_other_open_tok sigil_o_p_5e_body
+  sigil_esc_60 = ( %x5C ( %x23 / %x5C / %x60 ) ) as sigil_escape_tok
+  sigil_o_text_60 = ( 1*( !( ( %x23 / %x5C / %x60 ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_60 = ( 1*( !( ( %x23 / %x5C / %x60 ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_60 = ( %x60 ) as sigil_o_delim_tok
+  sigil_r_close_60 = ( %x60 ) as sigil_r_delim_tok
+  sigil_o_i_60_body = *( sigil_esc_60 / ( !( %x60 ) interp_open_tok in_interp_region ) / ( !( %x60 ) interp_var_tok ) / ( !( %x60 ) string_escape_tok ) / ( !( %x60 ) escape_any_tok ) / ( !( %x60 ) ( "#" ) as sigil_o_text_tok ) / ( !( %x60 ) sigil_o_text_60 ) / ( !( %x60 ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_60 ]
+  sigil_o_p_60_body = *( sigil_esc_60 / ( !( %x60 ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x60 ) sigil_o_text_60 ) ) [ sigil_o_close_60 ]
+  sigil_r_i_60_body = *( sigil_esc_60 / ( !( %x60 ) interp_open_tok in_interp_region ) / ( !( %x60 ) interp_var_tok ) / ( !( %x60 ) string_escape_tok ) / ( !( %x60 ) escape_any_tok ) / ( !( %x60 ) ( "#" ) as sigil_r_text_tok ) / ( !( %x60 ) sigil_r_text_60 ) / ( !( %x60 ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_60 ]
+  sigil_r_var_60 = ( "%r" %x60 ) as sigil_regex_open_tok sigil_r_i_60_body [ regexp_flags_tok ]
+  sigil_oi0_60 = ( "%`" ) as sigil_other_open_tok sigil_o_i_60_body
+  sigil_oi1_60 = ( "%Q`" ) as sigil_other_open_tok sigil_o_i_60_body
+  sigil_oi2_60 = ( "%W`" ) as sigil_other_open_tok sigil_o_i_60_body
+  sigil_oi3_60 = ( "%x`" ) as sigil_other_open_tok sigil_o_i_60_body
+  sigil_oi4_60 = ( "%I`" ) as sigil_other_open_tok sigil_o_i_60_body
+  sigil_op0_60 = ( "%q`" ) as sigil_other_open_tok sigil_o_p_60_body
+  sigil_op1_60 = ( "%s`" ) as sigil_other_open_tok sigil_o_p_60_body
+  sigil_op2_60 = ( "%w`" ) as sigil_other_open_tok sigil_o_p_60_body
+  sigil_op3_60 = ( "%i`" ) as sigil_other_open_tok sigil_o_p_60_body
+  sigil_esc_7b = ( %x5C ( %x23 / %x5C / %x7B / %x7D ) ) as sigil_escape_tok
+  sigil_o_text_7b = ( 1*( !( ( %x23 / %x5C / %x7B / %x7D ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_7b = ( 1*( !( ( %x23 / %x5C / %x7B / %x7D ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_7b = ( %x7D ) as sigil_o_delim_tok
+  sigil_r_close_7b = ( %x7D ) as sigil_r_delim_tok
+  sigil_o_nested_7b = ( %x7B ) as sigil_o_delim_tok sigil_o_i_7b_body
+  sigil_o_nested_p_7b = ( %x7B ) as sigil_o_delim_tok sigil_o_p_7b_body
+  sigil_r_nested_7b = ( %x7B ) as sigil_r_delim_tok sigil_r_i_7b_body
+  sigil_o_i_7b_body = *( sigil_esc_7b / sigil_o_nested_7b / ( !( %x7D ) interp_open_tok in_interp_region ) / ( !( %x7D ) interp_var_tok ) / ( !( %x7D ) string_escape_tok ) / ( !( %x7D ) escape_any_tok ) / ( !( %x7D ) ( "#" ) as sigil_o_text_tok ) / ( !( %x7D ) sigil_o_text_7b ) / ( !( %x7D ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_7b ]
+  sigil_o_p_7b_body = *( sigil_esc_7b / sigil_o_nested_p_7b / ( !( %x7D ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x7D ) sigil_o_text_7b ) ) [ sigil_o_close_7b ]
+  sigil_r_i_7b_body = *( sigil_esc_7b / sigil_r_nested_7b / ( !( %x7D ) interp_open_tok in_interp_region ) / ( !( %x7D ) interp_var_tok ) / ( !( %x7D ) string_escape_tok ) / ( !( %x7D ) escape_any_tok ) / ( !( %x7D ) ( "#" ) as sigil_r_text_tok ) / ( !( %x7D ) sigil_r_text_7b ) / ( !( %x7D ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_7b ]
+  sigil_r_var_7b = ( "%r" %x7B ) as sigil_regex_open_tok sigil_r_i_7b_body [ regexp_flags_tok ]
+  sigil_oi0_7b = ( "%{" ) as sigil_other_open_tok sigil_o_i_7b_body
+  sigil_oi1_7b = ( "%Q{" ) as sigil_other_open_tok sigil_o_i_7b_body
+  sigil_oi2_7b = ( "%W{" ) as sigil_other_open_tok sigil_o_i_7b_body
+  sigil_oi3_7b = ( "%x{" ) as sigil_other_open_tok sigil_o_i_7b_body
+  sigil_oi4_7b = ( "%I{" ) as sigil_other_open_tok sigil_o_i_7b_body
+  sigil_op0_7b = ( "%q{" ) as sigil_other_open_tok sigil_o_p_7b_body
+  sigil_op1_7b = ( "%s{" ) as sigil_other_open_tok sigil_o_p_7b_body
+  sigil_op2_7b = ( "%w{" ) as sigil_other_open_tok sigil_o_p_7b_body
+  sigil_op3_7b = ( "%i{" ) as sigil_other_open_tok sigil_o_p_7b_body
+  sigil_esc_7c = ( %x5C ( %x23 / %x5C / %x7C ) ) as sigil_escape_tok
+  sigil_o_text_7c = ( 1*( !( ( %x23 / %x5C / %x7C ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_7c = ( 1*( !( ( %x23 / %x5C / %x7C ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_7c = ( %x7C ) as sigil_o_delim_tok
+  sigil_r_close_7c = ( %x7C ) as sigil_r_delim_tok
+  sigil_o_i_7c_body = *( sigil_esc_7c / ( !( %x7C ) interp_open_tok in_interp_region ) / ( !( %x7C ) interp_var_tok ) / ( !( %x7C ) string_escape_tok ) / ( !( %x7C ) escape_any_tok ) / ( !( %x7C ) ( "#" ) as sigil_o_text_tok ) / ( !( %x7C ) sigil_o_text_7c ) / ( !( %x7C ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_7c ]
+  sigil_o_p_7c_body = *( sigil_esc_7c / ( !( %x7C ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x7C ) sigil_o_text_7c ) ) [ sigil_o_close_7c ]
+  sigil_r_i_7c_body = *( sigil_esc_7c / ( !( %x7C ) interp_open_tok in_interp_region ) / ( !( %x7C ) interp_var_tok ) / ( !( %x7C ) string_escape_tok ) / ( !( %x7C ) escape_any_tok ) / ( !( %x7C ) ( "#" ) as sigil_r_text_tok ) / ( !( %x7C ) sigil_r_text_7c ) / ( !( %x7C ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_7c ]
+  sigil_r_var_7c = ( "%r" %x7C ) as sigil_regex_open_tok sigil_r_i_7c_body [ regexp_flags_tok ]
+  sigil_oi0_7c = ( "%|" ) as sigil_other_open_tok sigil_o_i_7c_body
+  sigil_oi1_7c = ( "%Q|" ) as sigil_other_open_tok sigil_o_i_7c_body
+  sigil_oi2_7c = ( "%W|" ) as sigil_other_open_tok sigil_o_i_7c_body
+  sigil_oi3_7c = ( "%x|" ) as sigil_other_open_tok sigil_o_i_7c_body
+  sigil_oi4_7c = ( "%I|" ) as sigil_other_open_tok sigil_o_i_7c_body
+  sigil_op0_7c = ( "%q|" ) as sigil_other_open_tok sigil_o_p_7c_body
+  sigil_op1_7c = ( "%s|" ) as sigil_other_open_tok sigil_o_p_7c_body
+  sigil_op2_7c = ( "%w|" ) as sigil_other_open_tok sigil_o_p_7c_body
+  sigil_op3_7c = ( "%i|" ) as sigil_other_open_tok sigil_o_p_7c_body
+  sigil_esc_7d = ( %x5C ( %x23 / %x5C / %x7D ) ) as sigil_escape_tok
+  sigil_o_text_7d = ( 1*( !( ( %x23 / %x5C / %x7D ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_7d = ( 1*( !( ( %x23 / %x5C / %x7D ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_7d = ( %x7D ) as sigil_o_delim_tok
+  sigil_r_close_7d = ( %x7D ) as sigil_r_delim_tok
+  sigil_o_i_7d_body = *( sigil_esc_7d / ( !( %x7D ) interp_open_tok in_interp_region ) / ( !( %x7D ) interp_var_tok ) / ( !( %x7D ) string_escape_tok ) / ( !( %x7D ) escape_any_tok ) / ( !( %x7D ) ( "#" ) as sigil_o_text_tok ) / ( !( %x7D ) sigil_o_text_7d ) / ( !( %x7D ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_7d ]
+  sigil_o_p_7d_body = *( sigil_esc_7d / ( !( %x7D ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x7D ) sigil_o_text_7d ) ) [ sigil_o_close_7d ]
+  sigil_r_i_7d_body = *( sigil_esc_7d / ( !( %x7D ) interp_open_tok in_interp_region ) / ( !( %x7D ) interp_var_tok ) / ( !( %x7D ) string_escape_tok ) / ( !( %x7D ) escape_any_tok ) / ( !( %x7D ) ( "#" ) as sigil_r_text_tok ) / ( !( %x7D ) sigil_r_text_7d ) / ( !( %x7D ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_7d ]
+  sigil_r_var_7d = ( "%r" %x7D ) as sigil_regex_open_tok sigil_r_i_7d_body [ regexp_flags_tok ]
+  sigil_oi0_7d = ( "%}" ) as sigil_other_open_tok sigil_o_i_7d_body
+  sigil_oi1_7d = ( "%Q}" ) as sigil_other_open_tok sigil_o_i_7d_body
+  sigil_oi2_7d = ( "%W}" ) as sigil_other_open_tok sigil_o_i_7d_body
+  sigil_oi3_7d = ( "%x}" ) as sigil_other_open_tok sigil_o_i_7d_body
+  sigil_oi4_7d = ( "%I}" ) as sigil_other_open_tok sigil_o_i_7d_body
+  sigil_op0_7d = ( "%q}" ) as sigil_other_open_tok sigil_o_p_7d_body
+  sigil_op1_7d = ( "%s}" ) as sigil_other_open_tok sigil_o_p_7d_body
+  sigil_op2_7d = ( "%w}" ) as sigil_other_open_tok sigil_o_p_7d_body
+  sigil_op3_7d = ( "%i}" ) as sigil_other_open_tok sigil_o_p_7d_body
+  sigil_esc_7e = ( %x5C ( %x23 / %x5C / %x7E ) ) as sigil_escape_tok
+  sigil_o_text_7e = ( 1*( !( ( %x23 / %x5C / %x7E ) ) ANY ) ) as sigil_o_text_tok
+  sigil_r_text_7e = ( 1*( !( ( %x23 / %x5C / %x7E ) ) ANY ) ) as sigil_r_text_tok
+  sigil_o_close_7e = ( %x7E ) as sigil_o_delim_tok
+  sigil_r_close_7e = ( %x7E ) as sigil_r_delim_tok
+  sigil_o_i_7e_body = *( sigil_esc_7e / ( !( %x7E ) interp_open_tok in_interp_region ) / ( !( %x7E ) interp_var_tok ) / ( !( %x7E ) string_escape_tok ) / ( !( %x7E ) escape_any_tok ) / ( !( %x7E ) ( "#" ) as sigil_o_text_tok ) / ( !( %x7E ) sigil_o_text_7e ) / ( !( %x7E ) ( ANY ) as sigil_error_tok ) ) [ sigil_o_close_7e ]
+  sigil_o_p_7e_body = *( sigil_esc_7e / ( !( %x7E ) ( "\\" / "#" ) as sigil_o_text_tok ) / ( !( %x7E ) sigil_o_text_7e ) ) [ sigil_o_close_7e ]
+  sigil_r_i_7e_body = *( sigil_esc_7e / ( !( %x7E ) interp_open_tok in_interp_region ) / ( !( %x7E ) interp_var_tok ) / ( !( %x7E ) string_escape_tok ) / ( !( %x7E ) escape_any_tok ) / ( !( %x7E ) ( "#" ) as sigil_r_text_tok ) / ( !( %x7E ) sigil_r_text_7e ) / ( !( %x7E ) ( ANY ) as sigil_error_tok ) ) [ sigil_r_close_7e ]
+  sigil_r_var_7e = ( "%r" %x7E ) as sigil_regex_open_tok sigil_r_i_7e_body [ regexp_flags_tok ]
+  sigil_oi0_7e = ( "%~" ) as sigil_other_open_tok sigil_o_i_7e_body
+  sigil_oi1_7e = ( "%Q~" ) as sigil_other_open_tok sigil_o_i_7e_body
+  sigil_oi2_7e = ( "%W~" ) as sigil_other_open_tok sigil_o_i_7e_body
+  sigil_oi3_7e = ( "%x~" ) as sigil_other_open_tok sigil_o_i_7e_body
+  sigil_oi4_7e = ( "%I~" ) as sigil_other_open_tok sigil_o_i_7e_body
+  sigil_op0_7e = ( "%q~" ) as sigil_other_open_tok sigil_o_p_7e_body
+  sigil_op1_7e = ( "%s~" ) as sigil_other_open_tok sigil_o_p_7e_body
+  sigil_op2_7e = ( "%w~" ) as sigil_other_open_tok sigil_o_p_7e_body
+  sigil_op3_7e = ( "%i~" ) as sigil_other_open_tok sigil_o_p_7e_body
+  sigil_construct = ( sigil_r_var_21 / sigil_oi0_21 / sigil_oi1_21 / sigil_oi2_21 / sigil_oi3_21 / sigil_oi4_21 / sigil_op0_21 / sigil_op1_21 / sigil_op2_21 / sigil_op3_21 / sigil_r_var_22 / sigil_oi0_22 / sigil_oi1_22 / sigil_oi2_22 / sigil_oi3_22 / sigil_oi4_22 / sigil_op0_22 / sigil_op1_22 / sigil_op2_22 / sigil_op3_22 / sigil_r_var_23 / sigil_oi0_23 / sigil_oi1_23 / sigil_oi2_23 / sigil_oi3_23 / sigil_oi4_23 / sigil_op0_23 / sigil_op1_23 / sigil_op2_23 / sigil_op3_23 / sigil_r_var_24 / sigil_oi0_24 / sigil_oi1_24 / sigil_oi2_24 / sigil_oi3_24 / sigil_oi4_24 / sigil_op0_24 / sigil_op1_24 / sigil_op2_24 / sigil_op3_24 / sigil_r_var_25 / sigil_oi0_25 / sigil_oi1_25 / sigil_oi2_25 / sigil_oi3_25 / sigil_oi4_25 / sigil_op0_25 / sigil_op1_25 / sigil_op2_25 / sigil_op3_25 / sigil_r_var_26 / sigil_oi0_26 / sigil_oi1_26 / sigil_oi2_26 / sigil_oi3_26 / sigil_oi4_26 / sigil_op0_26 / sigil_op1_26 / sigil_op2_26 / sigil_op3_26 / sigil_r_var_27 / sigil_oi0_27 / sigil_oi1_27 / sigil_oi2_27 / sigil_oi3_27 / sigil_oi4_27 / sigil_op0_27 / sigil_op1_27 / sigil_op2_27 / sigil_op3_27 / sigil_r_var_28 / sigil_oi0_28 / sigil_oi1_28 / sigil_oi2_28 / sigil_oi3_28 / sigil_oi4_28 / sigil_op0_28 / sigil_op1_28 / sigil_op2_28 / sigil_op3_28 / sigil_r_var_29 / sigil_oi0_29 / sigil_oi1_29 / sigil_oi2_29 / sigil_oi3_29 / sigil_oi4_29 / sigil_op0_29 / sigil_op1_29 / sigil_op2_29 / sigil_op3_29 / sigil_r_var_2a / sigil_oi0_2a / sigil_oi1_2a / sigil_oi2_2a / sigil_oi3_2a / sigil_oi4_2a / sigil_op0_2a / sigil_op1_2a / sigil_op2_2a / sigil_op3_2a / sigil_r_var_2b / sigil_oi0_2b / sigil_oi1_2b / sigil_oi2_2b / sigil_oi3_2b / sigil_oi4_2b / sigil_op0_2b / sigil_op1_2b / sigil_op2_2b / sigil_op3_2b / sigil_r_var_2c / sigil_oi0_2c / sigil_oi1_2c / sigil_oi2_2c / sigil_oi3_2c / sigil_oi4_2c / sigil_op0_2c / sigil_op1_2c / sigil_op2_2c / sigil_op3_2c / sigil_r_var_2d / sigil_oi0_2d / sigil_oi1_2d / sigil_oi2_2d / sigil_oi3_2d / sigil_oi4_2d / sigil_op0_2d / sigil_op1_2d / sigil_op2_2d / sigil_op3_2d / sigil_r_var_2e / sigil_oi0_2e / sigil_oi1_2e / sigil_oi2_2e / sigil_oi3_2e / sigil_oi4_2e / sigil_op0_2e / sigil_op1_2e / sigil_op2_2e / sigil_op3_2e / sigil_r_var_2f / sigil_oi0_2f / sigil_oi1_2f / sigil_oi2_2f / sigil_oi3_2f / sigil_oi4_2f / sigil_op0_2f / sigil_op1_2f / sigil_op2_2f / sigil_op3_2f / sigil_r_var_3a / sigil_oi0_3a / sigil_oi1_3a / sigil_oi2_3a / sigil_oi3_3a / sigil_oi4_3a / sigil_op0_3a / sigil_op1_3a / sigil_op2_3a / sigil_op3_3a / sigil_r_var_3b / sigil_oi0_3b / sigil_oi1_3b / sigil_oi2_3b / sigil_oi3_3b / sigil_oi4_3b / sigil_op0_3b / sigil_op1_3b / sigil_op2_3b / sigil_op3_3b / sigil_r_var_3c / sigil_oi0_3c / sigil_oi1_3c / sigil_oi2_3c / sigil_oi3_3c / sigil_oi4_3c / sigil_op0_3c / sigil_op1_3c / sigil_op2_3c / sigil_op3_3c / sigil_r_var_3d / sigil_oi0_3d / sigil_oi1_3d / sigil_oi2_3d / sigil_oi3_3d / sigil_oi4_3d / sigil_op0_3d / sigil_op1_3d / sigil_op2_3d / sigil_op3_3d / sigil_r_var_3e / sigil_oi0_3e / sigil_oi1_3e / sigil_oi2_3e / sigil_oi3_3e / sigil_oi4_3e / sigil_op0_3e / sigil_op1_3e / sigil_op2_3e / sigil_op3_3e / sigil_r_var_3f / sigil_oi0_3f / sigil_oi1_3f / sigil_oi2_3f / sigil_oi3_3f / sigil_oi4_3f / sigil_op0_3f / sigil_op1_3f / sigil_op2_3f / sigil_op3_3f / sigil_r_var_40 / sigil_oi0_40 / sigil_oi1_40 / sigil_oi2_40 / sigil_oi3_40 / sigil_oi4_40 / sigil_op0_40 / sigil_op1_40 / sigil_op2_40 / sigil_op3_40 / sigil_r_var_5b / sigil_oi0_5b / sigil_oi1_5b / sigil_oi2_5b / sigil_oi3_5b / sigil_oi4_5b / sigil_op0_5b / sigil_op1_5b / sigil_op2_5b / sigil_op3_5b / sigil_r_var_5c / sigil_oi0_5c / sigil_oi1_5c / sigil_oi2_5c / sigil_oi3_5c / sigil_oi4_5c / sigil_op0_5c / sigil_op1_5c / sigil_op2_5c / sigil_op3_5c / sigil_r_var_5d / sigil_oi0_5d / sigil_oi1_5d / sigil_oi2_5d / sigil_oi3_5d / sigil_oi4_5d / sigil_op0_5d / sigil_op1_5d / sigil_op2_5d / sigil_op3_5d / sigil_r_var_5e / sigil_oi0_5e / sigil_oi1_5e / sigil_oi2_5e / sigil_oi3_5e / sigil_oi4_5e / sigil_op0_5e / sigil_op1_5e / sigil_op2_5e / sigil_op3_5e / sigil_r_var_60 / sigil_oi0_60 / sigil_oi1_60 / sigil_oi2_60 / sigil_oi3_60 / sigil_oi4_60 / sigil_op0_60 / sigil_op1_60 / sigil_op2_60 / sigil_op3_60 / sigil_r_var_7b / sigil_oi0_7b / sigil_oi1_7b / sigil_oi2_7b / sigil_oi3_7b / sigil_oi4_7b / sigil_op0_7b / sigil_op1_7b / sigil_op2_7b / sigil_op3_7b / sigil_r_var_7c / sigil_oi0_7c / sigil_oi1_7c / sigil_oi2_7c / sigil_oi3_7c / sigil_oi4_7c / sigil_op0_7c / sigil_op1_7c / sigil_op2_7c / sigil_op3_7c / sigil_r_var_7d / sigil_oi0_7d / sigil_oi1_7d / sigil_oi2_7d / sigil_oi3_7d / sigil_oi4_7d / sigil_op0_7d / sigil_op1_7d / sigil_op2_7d / sigil_op3_7d / sigil_r_var_7e / sigil_oi0_7e / sigil_oi1_7e / sigil_oi2_7e / sigil_oi3_7e / sigil_oi4_7e / sigil_op0_7e / sigil_op1_7e / sigil_op2_7e / sigil_op3_7e )
+
+  # ---- def/class/module and function/class-name states ----
+  def_kw_tok = ( "def" !( word_p ) ) as def_kw_tok
+  def_ws_tok = ( 1*( ws ) ) as def_ws_tok
+  class_kw_tok = ( "class" !( word_p ) ) as class_kw_tok
+  class_ws_tok = ( 1*( ws ) ) as class_ws_tok
+  module_kw_tok = ( "module" ) as module_kw_tok
+  module_ws_tok = ( 1*( ws ) ) as module_ws_tok
+  ns_part = ( ( %p{L} / "_" ) *( %p{L} / digit / "_" ) )
+  namespace_tok = ( ns_part *( "::" ns_part ) ) as namespace_tok
+  defexpr_close_tok = ( ")" ) as defexpr_close_tok
+  defexpr_dot_tok = ( "::" / "." ) as defexpr_dot_tok
+  defexpr_open_tok = ( "(" ) as defexpr_open_tok
+  defexpr_close = defexpr_close_tok [ defexpr_dot_tok ]
+  defexpr_region = *( ( defexpr_open_tok expr_start_region defexpr_region ) / ( !( ")" / "(" ) root_item ) ) [ defexpr_close ]
+  funcname_ws_tok = ( 1*( ws ) ) as funcname_ws_tok
+  funcname_paren_tok = ( "(" ) as funcname_paren_tok
+  fname_ident_tok = ( ( %p{L} / "_" ) *( word_p ) [ "?" / "!" ] ) as fname_tok
+  fname_op_tok = ( "**" / "*" / "+@" / "+" / "-@" / "-" / "/" / "%" / "&" / "|" / "^" / "`" / "~" / "[]=" / "[]" / "<=>" / "<=" / "<<" / "<" / ">>" / ">" / ">=" / "===" / "==" ) as fname_tok
+  fname_with_receiver = ( ( letter_or_us *( word_p ) ) as fname_receiver_tok ( "." ) as fname_dot_tok ( fname_ident_tok / fname_op_tok ) )
+  fname_name = ( fname_with_receiver / ( fname_ident_tok / fname_op_tok ) )
+  funcname_region = *( funcname_ws_tok / ( funcname_paren_tok defexpr_region ) ) [ fname_name ]
+  classname_ws_tok = ( 1*( ws ) ) as spacing_tok
+  class_ns_tok = ( 1*( word_p ) 1*( "::" 1*( word_p ) ) ) as class_ns_tok
+  class_open_tok = ( "(" ) as punctuation_open_tok
+  class_hl_op_tok = ( "<<" ) as class_hl_op_tok
+  class_name_tok = ( upper_or_us *( word_p ) ) as class_name_tok
+  classname_region = *( classname_ws_tok / class_ns_tok / ( class_open_tok expr_start_region defexpr_region ) ) ( ( class_hl_op_tok expr_start_region ) / class_name_tok / zero_success )
+  module_construct = module_kw_tok module_ws_tok namespace_tok
+  def_construct = def_kw_tok [ def_ws_tok ] funcname_region
+  class_construct = class_kw_tok [ class_ws_tok ] classname_region
+
+  # ---- method_call / method_call_spaced states ----
+  method_op_tok = ( "/" / "%" ) as method_op_tok
+  method_assign_op_tok = ( ( "/" / "%" ) "=" ) as method_assign_op_tok
+  method_call_spaced_region = spacing_inline_tok method_call_spaced_region / ( spacing_newline_tok expr_start_region method_call_spaced_region ) / ( comment_line_tok method_call_spaced_region ) / ( comment_block_tok method_call_spaced_region ) / ( method_assign_op_tok expr_start_region ) / ( method_slash_open slash_regex_region ) / ( sigil_construct method_call_spaced_region ) / ( &( *( ws ) "/" ) ) / ( spacing_tok expr_start_region ) / zero_success
+  method_call_region = ( method_op_tok expr_start_region ) / ( &( nl ) ) / method_call_spaced_region
+
+  # ---- ternary state ----
+  ternary_colon_tok = ( ":" ) as ternary_colon_tok
+  ternary_ws_tok = ( 1*( ws ) ) as ternary_ws_tok
+  ternary_exit1 = ( ":" ) as ternary_colon_tok ternary_ws_tok expr_start_region
+  ternary_not_followed = !( ( *( !( "#" / nl / ":" / %x5C ) ANY ) ( ":" / %x5C ) ) )
+  ternary_exit2 = ( ":" ) as ternary_colon_tok &( ( *( !( "#" / nl / ":" / %x5C ) ANY ) ( "#" / nl / !( ANY ) ) ) ) expr_start_region
+  ternary_region = ternary_exit1 / ternary_exit2 / ( root_item ternary_region ) / &( !( ANY ) )
+
+  # ---- expr_start and in_interp states ----
+  expr_start_region = *( spacing_inline_tok / sigil_construct ) [ ( regexp_start_tok slash_regex_region ) / char_lit_tok / single_space_pct ]
+  in_interp_region = *( !( "}" ) root_item ) [ interp_close_tok ]
+
+  # ---- root rules ----
+  root_pre = spacing_inline_tok / ( spacing_newline_tok expr_start_region ) / comment_line_tok / comment_block_tok / ( comment_preproc_tok [ end_part_tok ] ) / oct_num_tok / hex_num_tok / bin_num_tok / float_num_tok / int_num_tok / var_class_tok / var_instance_tok / var_global_word_tok / var_global_special_tok / var_global_dash_tok / coloncolon_tok / sym_plain_tok / sym_special_tok / sym_single_tok / ( sym_dq_open_tok sym_dq_region ) / ( label_tok expr_start_region ) / single_quote_tok / ( dq_open_tok simple_string_region ) / bt_open_construct / ( keyword_tok expr_start_region ) / ( keyword_pseudo_tok expr_start_region ) / ( operator_word_tok expr_start_region ) / module_construct / def_construct / class_construct / ( builtin_q_tok expr_start_region ) / ( builtin_b_tok expr_start_region ) / ( builtin_g_tok method_call_region )
+  root_pre_no_nl = spacing_inline_tok / comment_line_tok / comment_block_tok / ( comment_preproc_tok [ end_part_tok ] ) / oct_num_tok / hex_num_tok / bin_num_tok / float_num_tok / int_num_tok / var_class_tok / var_instance_tok / var_global_word_tok / var_global_special_tok / var_global_dash_tok / coloncolon_tok / sym_plain_tok / sym_special_tok / sym_single_tok / ( sym_dq_open_tok sym_dq_region ) / ( label_tok expr_start_region ) / single_quote_tok / ( dq_open_tok simple_string_region ) / bt_open_construct / ( keyword_tok expr_start_region ) / ( keyword_pseudo_tok expr_start_region ) / ( operator_word_tok expr_start_region ) / module_construct / def_construct / class_construct / ( builtin_q_tok expr_start_region ) / ( builtin_b_tok expr_start_region ) / ( builtin_g_tok method_call_region )
+  root_post = ( range_op_tok expr_start_region ) / ( constant_tok method_call_region ) / method_call_construct / ( name_bang_tok expr_start_region ) / ( name_plain_tok method_call_region ) / ( operator_multi_tok expr_start_region ) / ( operator_single_tok expr_start_region ) / question_construct / ( punct_open_tok expr_start_region ) / punct_close_tok
+  root_item = root_pre / heredoc_open_construct / root_post / error_tok / capture_anchor
+  capture_anchor = !( ANY ) ( resolve_1 / resolve_2 / resolve_3 / resolve_4 / hq_open_to_2 / hq_open_to_3 / hq_open_to_4 / term_check_1_tol / term_check_1_plain / term_check_2_tol / term_check_2_plain / term_check_3_tol / term_check_3_plain / term_check_4_tol / term_check_4_plain )
+  root_stream = *( root_item )
+
+  # ---- operators, punctuation, names ----
+  range_op_tok = ( "..." / ".." ) as range_op_tok
+  constant_tok = ( %p{Lu} *( %p{L} / digit / "_" ) ) as constant_tok
+  method_dot_tok = ( "." / "::" ) as method_dot_tok
+  method_ws_tok = ( 1*( ws ) ) as method_ws_tok
+  method_name_ident_tok = ( lower_or_us *( word_p ) [ "?" / "!" ] ) as method_name_tok
+  method_name_op_tok = ( "%" / "&" / "*" / "+" / "," / "-" / "." / "/" / "<" / "=" / ">" / "[" / "^" / "`" / "~" ) as method_name_tok
+  method_call_construct = method_dot_tok [ method_ws_tok ] ( method_name_ident_tok / method_name_op_tok ) method_call_region
+  name_bang_tok = ( letter_or_us *( word_p ) ( "?" / "!" ) ) as name_tok
+  name_plain_tok = ( letter_or_us *( word_p ) ) as name_tok
+  operator_multi_tok = ( "**" / "<<" / "<" / ">>" / ">" / ">=" / "<=" / "<=>" / "=~" / "===" / "!~" / "&&" / "&" / "||" / "." ) as operator_multi_tok
+  operator_single_tok = ( ( "-" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "!" / "^" / "|" / "~" ) [ "=" ] ) as operator_single_tok
+  question_punct_tok = ( "?" ) as question_punct_tok
+  question_construct = question_punct_tok expr_start_region ternary_region
+  punct_open_tok = ( "[" / "(" / "{" / "," / ":" / "\\" / ";" / "/" ) as punct_open_tok
+  punct_close_tok = ( "]" / ")" / "}" ) as punct_close_tok
+  error_tok = ( ANY ) as error_tok
+
+  # ---- heredocs ----
+  hd_name_raw = ( letter_or_us *( word_p ) )
+  hd_op_plain = ( "<<" ) as heredoc_op_tok
+  hd_op_tol = ( "<<-" / "<<~" ) as heredoc_op_tok
+  hd_open_tol_nq = !< WORD hd_op_tol ( set hd_name1 = ( hd_name_raw ) ) as heredoc_name_tok ( set hd_tol1 = "T" )
+  hd_open_tol_dq = !< WORD hd_op_tol ( %x22 ( set hd_name1 = ( hd_name_raw ) ) %x22 ) as heredoc_name_tok ( set hd_tol1 = "T" )
+  hd_open_tol_sq = !< WORD hd_op_tol ( %x27 ( set hd_name1 = ( hd_name_raw ) ) %x27 ) as heredoc_name_tok ( set hd_tol1 = "T" )
+  hd_open_tol_bt = !< WORD hd_op_tol ( %x60 ( set hd_name1 = ( hd_name_raw ) ) %x60 ) as heredoc_name_tok ( set hd_tol1 = "T" )
+  hd_open_tol_edq = hd_op_tol ( %x22 %x22 ) as heredoc_name_tok ( set hd_name1 = "" ) ( set hd_tol1 = "T" )
+  hd_open_tol_esq = hd_op_tol ( %x27 %x27 ) as heredoc_name_tok ( set hd_name1 = "" ) ( set hd_tol1 = "T" )
+  hd_open_plain_nq = !< WORD hd_op_plain ( set hd_name1 = ( hd_name_raw ) ) as heredoc_name_tok ( set hd_tol1 = "P" )
+  hd_open_plain_dq = !< WORD hd_op_plain ( %x22 ( set hd_name1 = ( hd_name_raw ) ) %x22 ) as heredoc_name_tok ( set hd_tol1 = "P" )
+  hd_open_plain_sq = !< WORD hd_op_plain ( %x27 ( set hd_name1 = ( hd_name_raw ) ) %x27 ) as heredoc_name_tok ( set hd_tol1 = "P" )
+  hd_open_plain_bt = !< WORD hd_op_plain ( %x60 ( set hd_name1 = ( hd_name_raw ) ) %x60 ) as heredoc_name_tok ( set hd_tol1 = "P" )
+  hd_open_plain_edq = hd_op_plain ( %x22 %x22 ) as heredoc_name_tok ( set hd_name1 = "" ) ( set hd_tol1 = "P" )
+  hd_open_plain_esq = hd_op_plain ( %x27 %x27 ) as heredoc_name_tok ( set hd_name1 = "" ) ( set hd_tol1 = "P" )
+  hd_open2_tol_nq = !< WORD hd_op_tol ( set hd_name2 = ( hd_name_raw ) ) as heredoc_name_tok ( set hd_tol2 = "T" )
+  hd_open2_tol_dq = !< WORD hd_op_tol ( %x22 ( set hd_name2 = ( hd_name_raw ) ) %x22 ) as heredoc_name_tok ( set hd_tol2 = "T" )
+  hd_open2_tol_sq = !< WORD hd_op_tol ( %x27 ( set hd_name2 = ( hd_name_raw ) ) %x27 ) as heredoc_name_tok ( set hd_tol2 = "T" )
+  hd_open2_tol_bt = !< WORD hd_op_tol ( %x60 ( set hd_name2 = ( hd_name_raw ) ) %x60 ) as heredoc_name_tok ( set hd_tol2 = "T" )
+  hd_open2_tol_edq = hd_op_tol ( %x22 %x22 ) as heredoc_name_tok ( set hd_name2 = "" ) ( set hd_tol2 = "T" )
+  hd_open2_tol_esq = hd_op_tol ( %x27 %x27 ) as heredoc_name_tok ( set hd_name2 = "" ) ( set hd_tol2 = "T" )
+  hd_open2_plain_nq = !< WORD hd_op_plain ( set hd_name2 = ( hd_name_raw ) ) as heredoc_name_tok ( set hd_tol2 = "P" )
+  hd_open2_plain_dq = !< WORD hd_op_plain ( %x22 ( set hd_name2 = ( hd_name_raw ) ) %x22 ) as heredoc_name_tok ( set hd_tol2 = "P" )
+  hd_open2_plain_sq = !< WORD hd_op_plain ( %x27 ( set hd_name2 = ( hd_name_raw ) ) %x27 ) as heredoc_name_tok ( set hd_tol2 = "P" )
+  hd_open2_plain_bt = !< WORD hd_op_plain ( %x60 ( set hd_name2 = ( hd_name_raw ) ) %x60 ) as heredoc_name_tok ( set hd_tol2 = "P" )
+  hd_open2_plain_edq = hd_op_plain ( %x22 %x22 ) as heredoc_name_tok ( set hd_name2 = "" ) ( set hd_tol2 = "P" )
+  hd_open2_plain_esq = hd_op_plain ( %x27 %x27 ) as heredoc_name_tok ( set hd_name2 = "" ) ( set hd_tol2 = "P" )
+  hd_open3_tol_nq = !< WORD hd_op_tol ( set hd_name3 = ( hd_name_raw ) ) as heredoc_name_tok ( set hd_tol3 = "T" )
+  hd_open3_tol_dq = !< WORD hd_op_tol ( %x22 ( set hd_name3 = ( hd_name_raw ) ) %x22 ) as heredoc_name_tok ( set hd_tol3 = "T" )
+  hd_open3_tol_sq = !< WORD hd_op_tol ( %x27 ( set hd_name3 = ( hd_name_raw ) ) %x27 ) as heredoc_name_tok ( set hd_tol3 = "T" )
+  hd_open3_tol_bt = !< WORD hd_op_tol ( %x60 ( set hd_name3 = ( hd_name_raw ) ) %x60 ) as heredoc_name_tok ( set hd_tol3 = "T" )
+  hd_open3_tol_edq = hd_op_tol ( %x22 %x22 ) as heredoc_name_tok ( set hd_name3 = "" ) ( set hd_tol3 = "T" )
+  hd_open3_tol_esq = hd_op_tol ( %x27 %x27 ) as heredoc_name_tok ( set hd_name3 = "" ) ( set hd_tol3 = "T" )
+  hd_open3_plain_nq = !< WORD hd_op_plain ( set hd_name3 = ( hd_name_raw ) ) as heredoc_name_tok ( set hd_tol3 = "P" )
+  hd_open3_plain_dq = !< WORD hd_op_plain ( %x22 ( set hd_name3 = ( hd_name_raw ) ) %x22 ) as heredoc_name_tok ( set hd_tol3 = "P" )
+  hd_open3_plain_sq = !< WORD hd_op_plain ( %x27 ( set hd_name3 = ( hd_name_raw ) ) %x27 ) as heredoc_name_tok ( set hd_tol3 = "P" )
+  hd_open3_plain_bt = !< WORD hd_op_plain ( %x60 ( set hd_name3 = ( hd_name_raw ) ) %x60 ) as heredoc_name_tok ( set hd_tol3 = "P" )
+  hd_open3_plain_edq = hd_op_plain ( %x22 %x22 ) as heredoc_name_tok ( set hd_name3 = "" ) ( set hd_tol3 = "P" )
+  hd_open3_plain_esq = hd_op_plain ( %x27 %x27 ) as heredoc_name_tok ( set hd_name3 = "" ) ( set hd_tol3 = "P" )
+  hd_open4_tol_nq = !< WORD hd_op_tol ( set hd_name4 = ( hd_name_raw ) ) as heredoc_name_tok ( set hd_tol4 = "T" )
+  hd_open4_tol_dq = !< WORD hd_op_tol ( %x22 ( set hd_name4 = ( hd_name_raw ) ) %x22 ) as heredoc_name_tok ( set hd_tol4 = "T" )
+  hd_open4_tol_sq = !< WORD hd_op_tol ( %x27 ( set hd_name4 = ( hd_name_raw ) ) %x27 ) as heredoc_name_tok ( set hd_tol4 = "T" )
+  hd_open4_tol_bt = !< WORD hd_op_tol ( %x60 ( set hd_name4 = ( hd_name_raw ) ) %x60 ) as heredoc_name_tok ( set hd_tol4 = "T" )
+  hd_open4_tol_edq = hd_op_tol ( %x22 %x22 ) as heredoc_name_tok ( set hd_name4 = "" ) ( set hd_tol4 = "T" )
+  hd_open4_tol_esq = hd_op_tol ( %x27 %x27 ) as heredoc_name_tok ( set hd_name4 = "" ) ( set hd_tol4 = "T" )
+  hd_open4_plain_nq = !< WORD hd_op_plain ( set hd_name4 = ( hd_name_raw ) ) as heredoc_name_tok ( set hd_tol4 = "P" )
+  hd_open4_plain_dq = !< WORD hd_op_plain ( %x22 ( set hd_name4 = ( hd_name_raw ) ) %x22 ) as heredoc_name_tok ( set hd_tol4 = "P" )
+  hd_open4_plain_sq = !< WORD hd_op_plain ( %x27 ( set hd_name4 = ( hd_name_raw ) ) %x27 ) as heredoc_name_tok ( set hd_tol4 = "P" )
+  hd_open4_plain_bt = !< WORD hd_op_plain ( %x60 ( set hd_name4 = ( hd_name_raw ) ) %x60 ) as heredoc_name_tok ( set hd_tol4 = "P" )
+  hd_open4_plain_edq = hd_op_plain ( %x22 %x22 ) as heredoc_name_tok ( set hd_name4 = "" ) ( set hd_tol4 = "P" )
+  hd_open4_plain_esq = hd_op_plain ( %x27 %x27 ) as heredoc_name_tok ( set hd_name4 = "" ) ( set hd_tol4 = "P" )
+  hq_open_to_2 = ( ( hd_open2_tol_nq / hd_open2_tol_dq / hd_open2_tol_sq / hd_open2_tol_bt / hd_open2_tol_edq / hd_open2_tol_esq / hd_open2_plain_nq / hd_open2_plain_dq / hd_open2_plain_sq / hd_open2_plain_bt / hd_open2_plain_edq / hd_open2_plain_esq ) ( set hq_count = "2" ) ) as hq_open_to_2
+  hq_open_to_3 = ( ( hd_open3_tol_nq / hd_open3_tol_dq / hd_open3_tol_sq / hd_open3_tol_bt / hd_open3_tol_edq / hd_open3_tol_esq / hd_open3_plain_nq / hd_open3_plain_dq / hd_open3_plain_sq / hd_open3_plain_bt / hd_open3_plain_edq / hd_open3_plain_esq ) ( set hq_count = "3" ) ) as hq_open_to_3
+  hq_open_to_4 = ( ( hd_open4_tol_nq / hd_open4_tol_dq / hd_open4_tol_sq / hd_open4_tol_bt / hd_open4_tol_edq / hd_open4_tol_esq / hd_open4_plain_nq / hd_open4_plain_dq / hd_open4_plain_sq / hd_open4_plain_bt / hd_open4_plain_edq / hd_open4_plain_esq ) ( set hq_count = "4" ) ) as hq_open_to_4
+  hq_opener_dispatch = switch hq_count { "1" -> hq_open_to_2 "2" -> hq_open_to_3 "3" -> hq_open_to_4 _ -> hq_open_to_4 }
+  heredoc_open_construct = ( hd_open_tol_nq / hd_open_tol_dq / hd_open_tol_sq / hd_open_tol_bt / hd_open_tol_edq / hd_open_tol_esq / hd_open_plain_nq / hd_open_plain_dq / hd_open_plain_sq / hd_open_plain_bt / hd_open_plain_edq / hd_open_plain_esq ) ( set hq_count = "1" ) hq_region
+
+  heredoc_nl_tok = ( nl ) as heredoc_body_tok
+  heredoc_text_tok = ( 1*( !( "#" / %x5C / nl ) ANY ) ) as heredoc_body_tok
+  heredoc_hash_bs_tok = ( "#" / %x5C ) as heredoc_body_tok
+  heredoc_term_line = ( 1*( !( nl ) ANY ) ) as heredoc_term_tok
+  hd_body_item = interp_open_tok in_interp_region / interp_var_tok / string_escape_tok / escape_any_tok / heredoc_hash_bs_tok / heredoc_text_tok
+  hd_body_line = ( *( hd_body_item ) heredoc_nl_tok ) / ( 1*( hd_body_item ) &( !( ANY ) ) )
+  term_check_1_tol = ( *( ws_term ) ( state hd_name1 ) *( ws_term ) eol_guard ) as term_check_1_tol
+  term_check_1_plain = ( ( state hd_name1 ) *( ws_term ) eol_guard ) as term_check_1_plain
+  term_check_1 = switch hd_tol1 { "T" -> term_check_1_tol _ -> term_check_1_plain }
+  term_tok_1 = &( term_check_1 ) [ heredoc_term_line ]
+  hd_section_1 = heredoc_nl_tok *( !( &( term_check_1 ) ) hd_body_line ) [ term_tok_1 ]
+  term_check_2_tol = ( *( ws_term ) ( state hd_name2 ) *( ws_term ) eol_guard ) as term_check_2_tol
+  term_check_2_plain = ( ( state hd_name2 ) *( ws_term ) eol_guard ) as term_check_2_plain
+  term_check_2 = switch hd_tol2 { "T" -> term_check_2_tol _ -> term_check_2_plain }
+  term_tok_2 = &( term_check_2 ) [ heredoc_term_line ]
+  hd_section_2 = heredoc_nl_tok *( !( &( term_check_2 ) ) hd_body_line ) [ term_tok_2 ]
+  term_check_3_tol = ( *( ws_term ) ( state hd_name3 ) *( ws_term ) eol_guard ) as term_check_3_tol
+  term_check_3_plain = ( ( state hd_name3 ) *( ws_term ) eol_guard ) as term_check_3_plain
+  term_check_3 = switch hd_tol3 { "T" -> term_check_3_tol _ -> term_check_3_plain }
+  term_tok_3 = &( term_check_3 ) [ heredoc_term_line ]
+  hd_section_3 = heredoc_nl_tok *( !( &( term_check_3 ) ) hd_body_line ) [ term_tok_3 ]
+  term_check_4_tol = ( *( ws_term ) ( state hd_name4 ) *( ws_term ) eol_guard ) as term_check_4_tol
+  term_check_4_plain = ( ( state hd_name4 ) *( ws_term ) eol_guard ) as term_check_4_plain
+  term_check_4 = switch hd_tol4 { "T" -> term_check_4_tol _ -> term_check_4_plain }
+  term_tok_4 = &( term_check_4 ) [ heredoc_term_line ]
+  hd_section_4 = heredoc_nl_tok *( !( &( term_check_4 ) ) hd_body_line ) [ term_tok_4 ]
+  resolve_1 = ( hd_section_1 ) as resolve_1
+  resolve_2 = ( hd_section_1 [ hd_section_2 ] ) as resolve_2
+  resolve_3 = ( hd_section_1 [ hd_section_2 [ hd_section_3 ] ] ) as resolve_3
+  resolve_4 = ( hd_section_1 [ hd_section_2 [ hd_section_3 [ hd_section_4 ] ] ] ) as resolve_4
+  resolve_dispatch = switch hq_count { "1" -> resolve_1 "2" -> resolve_2 "3" -> resolve_3 _ -> resolve_4 }
+  hq_item = root_pre_no_nl / hq_opener_dispatch / root_post / ( !( nl ) error_tok )
+  hq_region = *( hq_item ) [ ( &( nl ) resolve_dispatch ) ]
+
+  document = expr_start_region root_stream
+
+  entry main: document
+  test main {
+    accept "class Greeter\n  def greet(name)\n    puts \"Hello, \#{name}!\"\n    @count = 0x1F + 42.5\n    return /a\/b/im\n  end\nend\n"
+    accept "x = :sym\ny = %w[a b]\nz = <<~EOS\n  hi \#{name}\n  EOS\nafter\n"
+    accept ""
+  }
+}

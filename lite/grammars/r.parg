@@ -1,0 +1,73 @@
+# R programming language grammar for Semalume.
+# Port of Rouge::Lexers::R (Rouge 5.1.0).
+grammar R version "1.0.0" edition 2 {
+  # Character classes (Ruby \s is ASCII and [[:alpha:]]/[[:alnum:]] are Unicode).
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  alpha = ( %p{L} / %p{Nl} )
+  alnum = ( %p{L} / %p{Nl} / %p{Nd} )
+  ident_continue = ( "." / "_" / alnum )
+  # Ruby (?<!.) with dot excluding newline: only at input start or after \n.
+  line_start_guard = ( !< ANY / &< %x0A )
+
+  # Comments and whitespace.
+  comment_doc = ( "#'" *( !( %x0A ) ANY ) ) as comment_doc
+  comment_line = ( "#" *( !( %x0A ) ANY ) ) as comment_line
+  spacing = ( 1*( ws_char ) ) as spacing
+
+  # Backtick-quoted names.
+  backtick_name = ( "`" 1*( !( "`" ) ANY ) "`" ) as backtick_name
+
+  # Quoted strings: Rouge's lazy regex backtracks a trailing escaped quote
+  # into the closing quote when no standard closing quote exists later.
+  sq_nonfinal_quote = ( "'" &( *( !( "'" ) ANY ) "'" ) )
+  sq_fallback_item = ( sq_nonfinal_quote / !( "'" ) ANY )
+  sq_standard = ( "'" *( ( "\\" ANY ) / !( "'" / "\\" ) ANY ) "'" )
+  sq_fallback = ( "'" *( sq_fallback_item ) "'" )
+  string_single = ( sq_standard / sq_fallback ) as string_single
+
+  dq_nonfinal_quote = ( %x22 &( *( !( %x22 ) ANY ) %x22 ) )
+  dq_fallback_item = ( dq_nonfinal_quote / !( %x22 ) ANY )
+  dq_standard = ( %x22 *( ( "\\" ANY ) / !( %x22 / "\\" ) ANY ) %x22 )
+  dq_fallback = ( %x22 *( dq_fallback_item ) %x22 )
+  string_double = ( dq_standard / dq_fallback ) as string_double
+
+  # %...% infix operator.
+  percent_op = ( "%" *( !( "%" ) ANY ) "%" ) as percent_op
+
+  # Numeric literals.
+  hex_num = ( "0" ( "x" / "X" ) 1*( hex_digit ) [ ( "p" / "P" ) 1*( digit ) ] [ ( "L" / "i" ) ] ) as hex_num
+  number = ( [ "+" / "-" ] ( ( 1*( digit ) [ "." 1*( digit ) ] ) / ( "." 1*( digit ) ) ) [ ( "e" / "E" ) [ "+" / "-" ] 1*( digit ) ] [ ( "L" / "i" ) ] ) as number
+
+  # Primitive base functions, recognized only at line start and before "(".
+  primitive_core = ( ( "A" ( "rg" ) ) / ( "C" ( "onj" ) ) / ( "I" ( "m" ) ) / ( "M" ( "od" ) ) / ( "R" ( "e" ) ) / ( "U" ( "seMethod" ) ) / ( "a" ( "s.null.default" / "s.environment" / "s.character" / "s.complex" / "s.integer" / "s.logical" / "s.numeric" / "ttributes" / "s.double" / "s.call" / "s.raw" / "cosh" / "nyNA" / "sinh" / "tanh" / "cos" / "sin" / "tan" / "ttr" / "bs" / "ll" / "ny" ) ) / ( "b" ( "aseenv" / "rowser" ) ) / ( ( "c" ( "eiling" / "umprod" / "ummax" / "ummin" / "umsum" / "lass" / "ospi" / "all" / "osh" / "os" ) ) / "c" ) / ( "d" ( "imnames" / "igamma" / "im" ) ) / ( "e" ( "xpression" / "mptyenv" / "xp" ) ) / ( "f" ( "orceAndCall" / "loor" ) ) / ( "g" ( "lobalenv" / "c.time" / "amma" ) ) / ( "i" ( "s.environment" / "s.expression" / "s.character" / "s.recursive" / "nteractive" / "s.function" / "s.infinite" / "s.language" / "s.pairlist" / "s.complex" / "s.integer" / "s.logical" / "s.numeric" / "nvisible" / "s.atomic" / "s.double" / "s.finite" / "s.matrix" / "s.object" / "s.single" / "s.symbol" / "s.array" / "s.call" / "s.list" / "s.name" / "s.null" / "s.nan" / "s.raw" / "s.na" ) ) / ( "l" ( "azyLoadDBfetch" / "ength" / "gamma" / "ist" / "og" ) ) / ( "m" ( "issing" / "ax" / "in" ) ) / ( "n" ( "zchar" / "ames" / "args" ) ) / ( "o" ( "ldClass" / "n.exit" ) ) / ( "p" ( "os.to.env" / "roc.time" / "rod" ) ) / ( "q" ( "uote" ) ) / ( "r" ( "etracemem" / "eturn" / "ange" / "ound" / "ep" ) ) / ( "s" ( "tandardGeneric" / "ubstitute" / "eq_along" / "eq.int" / "eq_len" / "ignif" / "witch" / "inpi" / "ign" / "inh" / "qrt" / "in" / "um" ) ) / ( "t" ( "racemem" / "rigamma" / "anpi" / "runc" / "anh" / "an" ) ) / ( "u" ( "ntracemem" / "nclass" ) ) / ( "x" ( "tfrm" ) ) )
+  primitive_function = ( line_start_guard primitive_core &( "(" ) ) as primitive_function
+
+  # Keyword tables generated from Rouge's R lists (longest-first suffixes).
+  keyword_core = ( ( "b" ( "reak" ) ) / ( "e" ( "lse" ) ) / ( "f" ( "unction" / "or" ) ) / ( "i" ( "f" / "n" ) ) / ( "n" ( "ext" ) ) / ( "r" ( "epeat" ) ) / ( "w" ( "hile" ) ) )
+  keyword = ( keyword_core !( ident_continue ) ) as keyword
+  keyword_constant_core = ( ( "F" ( "ALSE" ) ) / ( "I" ( "nf" ) ) / ( "N" ( "A_character_" / "A_complex_" / "A_integer_" / "A_real_" / "ULL" / "aN" / "A" ) ) / ( "T" ( "RUE" ) ) )
+  keyword_constant = ( keyword_constant_core !( ident_continue ) ) as keyword_constant
+  builtin_constant_core = ( "F" / ( "L" ( "ETTERS" ) ) / "T" / ( "l" ( "etters" ) ) / ( "m" ( "onth.name" / "onth.abb" ) ) / ( "p" ( "i" ) ) )
+  builtin_constant = ( builtin_constant_core !( ident_continue ) ) as builtin_constant
+
+  # Identifiers and lone dots.
+  ident_start = ( alpha / ( "." ( "." / "_" / alpha ) ) )
+  ident_rest = *( ident_continue )
+  name_ident = ( ( ident_start ident_rest ) / "." ) as name_ident
+
+  punctuation = ( "[" / "]" / "{" / "}" / "(" / ")" / ";" / "," ) as punctuation
+  operator = ( "-" / "<" / ">" / "?" / "*" / "+" / "^" / "/" / "!" / "=" / "~" / "$" / "@" / ":" / "%" / "&" / "|" ) as operator
+  error_char = ( ANY ) as error_char
+
+  token = comment_doc / comment_line / spacing / backtick_name / string_single / string_double / percent_op / hex_num / number / primitive_function / keyword / keyword_constant / builtin_constant / name_ident / punctuation / operator / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "#' doc comment\nif (TRUE) {\n  x <- abs(-1.5e-3L)\n  y <- `my var` %in% c(1L, 2i)\n  print(\"hi\")\n}\n"
+    accept "# leading\nNA_character_ < Inf\n"
+    accept ""
+  }
+}

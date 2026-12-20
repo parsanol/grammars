@@ -1,0 +1,125 @@
+# CFScript grammar for Semalume.
+# Port of Rouge::Lexers::Cfscript (Rouge 5.1.0).
+# States modeled as recursive regions: root/object/statement/ternary,
+# :expr_start (trivia plus optional object literal), and :import.
+grammar Cfscript version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  dot_id_start = ( "$" / %x41-5A / %x5F / %x61-7A )
+  dot_id_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A / "." )
+  dotted_id_pattern = ( dot_id_start *( dot_id_char ) )
+  ruby_word = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+
+  # ---- whitespace and comments ----
+  text_token = ( 1*( ws_char ) ) as text_token
+  comment_line_token = ( "//" *( !( %x0A ) ANY ) ) as comment_line_token
+  comment_block_token = ( "/*" *( !( "*/" ) ANY ) "*/" ) as comment_block_token
+  expr_start_trivia = text_token / comment_line_token / comment_block_token
+
+  # ---- operators (rule A: word/symbol operators with \b) ----
+  op_a_word_alt = ( %i"mod" !( ruby_word ) ) / ( %i"eqv" !( ruby_word ) ) / ( %i"eq" !( ruby_word ) ) / ( %i"lte" !( ruby_word ) ) / ( %i"gte" !( ruby_word ) ) / ( %i"lt" !( ruby_word ) ) / ( %i"gt" !( ruby_word ) ) / ( %i"not" !( ruby_word ) ) / ( %i"is" !( ruby_word ) ) / ( %i"and" !( ruby_word ) ) / ( %i"or" !( ruby_word ) ) / ( %i"xor" !( ruby_word ) ) / ( %i"imp" !( ruby_word ) ) / ( %i"equal" !( ruby_word ) ) / ( %i"contains" !( ruby_word ) ) / ( %i"does not contain" !( ruby_word ) ) / ( ( %i"greater than or equal to" !( ruby_word ) ) / ( %i"greater than" !( ruby_word ) ) ) / ( ( %i"less than or equal to" !( ruby_word ) ) / ( %i"less than" !( ruby_word ) ) )
+  op_a_sym_alt = ( "++" &( ruby_word ) ) / ( "--" &( ruby_word ) ) / ( "&&" &( ruby_word ) ) / ( "||" &( ruby_word ) ) / ( "<=" &( ruby_word ) ) / ( ">=" &( ruby_word ) ) / ( "<" &( ruby_word ) ) / ( ">" &( ruby_word ) ) / ( "==" &( ruby_word ) ) / ( "!=" &( ruby_word ) ) / ( "?" &( ruby_word ) )
+  operator_a_token = ( op_a_sym_alt / op_a_word_alt ) as operator_a_token
+
+  # ---- operators (rule B: single char with optional '=') ----
+  op_b_char = ( "-" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" / "!" / "=" )
+  operator_b_token = ( op_b_char [ "=" ] ) as operator_b_token
+
+  # ---- punctuation ----
+  punct_open_token = ( "(" / "[" / "," ) as punct_open_token
+  semicolon_token = ( ";" ) as punctuation_token
+  punct_close_token = ( ")" / "]" / "." ) as punctuation_token
+  question_punct_token = ( "?" ) as punctuation_token
+  brace_token = ( "{" / "}" ) as punctuation_token
+
+  # ---- constants, boolean literals, import ----
+  constant_name_token = ( ( "application" / "arguments" / "variables" / "session" / "cookie" / "client" / "super" / "this" / "cgi" ) !( ruby_word ) ) as constant_name_token
+  keyword_constant_token = ( ( "false" / "null" / "true" ) !( ruby_word ) ) as keyword_constant_token
+  import_keyword_token = ( "import" !( ruby_word ) ) as namespace_keyword_token
+  import_name_char = ( %x41-5A / %x61-7A / %x30-39 / "_" / "." )
+  import_name_token = ( 1*( import_name_char ) [ "*" ] ) as namespace_name_token
+  import_invalid_token = ( !( import_name_char ) ANY ) as invalid_char_token
+  import_region = *( text_token / import_invalid_token ) [ import_name_token ]
+  import_construct = import_keyword_token import_region
+
+  # ---- label: dotted_id whitespace ':' whitespace ----
+  label_name_token = ( dotted_id_pattern ) as label_name_token
+  label_ws_before_token = ( 1*( ws_char ) ) as label_ws_before_token
+  label_colon_token = ( ":" ) as punctuation_token
+  label_ws_after_token = ( 1*( ws_char ) ) as label_ws_after_token
+  label_construct = label_name_token [ label_ws_before_token ] label_colon_token [ label_ws_after_token ] expr_start_region
+
+  # ---- function call: keyword/name + ws + '(' ----
+  func_keyword_token = ( ( "continue" / "required" / "default" / "switch" / "return" / "else" / "catch" / "break" / "while" / "throw" / "var" / "xml" / "for" / "try" / "if" / "in" / "do" ) ) as keyword_token
+  call_ws_token = ( 1*( ws_char ) ) as call_ws_token
+  call_open_token = ( "(" ) as punctuation_token
+  func_keyword_construct = func_keyword_token [ call_ws_token ] call_open_token
+  call_name_token = ( dotted_id_pattern ) as function_name_token
+  func_name_construct = call_name_token [ call_ws_token ] call_open_token
+  function_call_construct = func_keyword_construct / func_name_construct
+
+  # ---- dotted identifier classification ----
+  declaration_names = ( "component" / "property" / "function" / "remote" / "public" / "package" / "private" )
+  keyword_names = ( "default" / "required" / "continue" / "switch" / "return" / "else" / "catch" / "throw" / "break" / "while" / "var" / "xml" / "for" / "try" / "if" / "in" / "do" )
+  type_names = ( "boolean" / "numeric" / "component" / "string" / "struct" / "binary" / "query" / "array" / "date" / "guid" / "uuid" / "void" / "any" / "xml" )
+  declaration_keyword_token = ( declaration_names !( dot_id_char ) ) as declaration_keyword_token
+  word_keyword_token = ( keyword_names !( dot_id_char ) ) as keyword_token
+  type_keyword_token = ( type_names !( dot_id_char ) ) as type_keyword_token
+  name_other_token = ( dotted_id_pattern ) as name_other_token
+  declaration_construct = declaration_keyword_token expr_start_region
+  word_keyword_construct = word_keyword_token expr_start_region
+  type_keyword_construct = type_keyword_token expr_start_region
+  dotted_id_construct = declaration_construct / word_keyword_construct / type_keyword_construct / name_other_token
+
+  # ---- numbers and strings ----
+  float_token = ( 1*( digit ) "." 1*( digit ) [ ( ( "e" / "E" ) 1*( digit ) ) ] [ ( "f" / "d" ) ] ) as float_token
+  hex_token = ( "0x" 1*( hex_digit ) ) as hex_token
+  integer_token = ( 1*( digit ) ) as integer_token
+  string_double_token = ( %x22 *( ( %x5C %x5C ) / ( %x5C %x22 ) / ( !( %x22 ) ANY ) ) %x22 ) as string_double_token
+  string_single_token = ( %x27 *( ( %x5C %x5C ) / ( %x5C %x27 ) / ( !( %x27 ) ANY ) ) %x27 ) as string_single_token
+
+  invalid_char_token = ( ANY ) as invalid_char_token
+
+  # ---- state regions ----
+  object_open_token = ( "{" ) as punctuation_token
+  object_brace_construct = ( "}" ) as punctuation_token expr_start_region
+  object_key_ws_token = ( 1*( ws_char ) ) as object_key_ws_token
+  object_key_construct = name_other_token [ object_key_ws_token ] ( ":" ) as punctuation_token expr_start_region
+  object_colon_token = ( ":" ) as punctuation_token
+
+  statement_brace_token = ( "{" / "}" ) as punctuation_token
+  statement_item = statement_brace_token / text_token / comment_line_token / comment_block_token
+  statement_region = *( statement_item )
+
+  ternary_colon_step = ( ":" ) as punctuation_token expr_start_region
+
+  # ---- root rules ----
+  operator_a_construct = operator_a_token expr_start_region
+  operator_b_construct = operator_b_token expr_start_region
+  punct_open_construct = punct_open_token expr_start_region
+  semicolon_construct = semicolon_token statement_region
+  question_construct = question_punct_token expr_start_region ternary_region
+  brace_construct = brace_token statement_region
+
+  root_item = ( text_token / comment_line_token / comment_block_token / operator_a_construct / operator_b_construct / punct_open_construct / semicolon_construct / punct_close_token / question_construct / brace_construct / constant_name_token / keyword_constant_token / import_construct / label_construct / function_call_construct / dotted_id_construct / float_token / hex_token / integer_token / string_double_token / string_single_token / invalid_char_token )
+
+  object_item = ( text_token / comment_line_token / comment_block_token / object_brace_construct / object_key_construct / object_colon_token / root_item )
+  object_region = *( object_item )
+
+  expr_start_region = *( expr_start_trivia ) [ ( object_open_token object_region ) ]
+
+  ternary_region = ternary_colon_step / ( root_item ternary_region ) / !( ANY )
+
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "var x = 1;\nif (x < 2) { y = foo(1); }\n"
+    accept "a ? b : c;\n"
+    accept "x = { a: 1, b: \"s\" };\n"
+    accept "import foo.bar.*;\n"
+    accept ""
+  }
+}

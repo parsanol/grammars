@@ -1,0 +1,94 @@
+# Netwide Assembler (NASM) grammar for Semalume.
+# Port of Rouge::Lexers::Nasm (Rouge 5.1.0), which is based on Chroma's NASM lexer.
+grammar Nasm version "1.0.0" edition 2 {
+  ws_char = ( %x09-0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ident_first = ( %x24 / %x2E / %x3F / %x41-5A / %x5F / %x61-7A )
+  ident_rest = ( %x23 / %x24 / %x2E / %x30-39 / %x3F / %x40 / %x41-5A / %x5F / %x61-7A / %x7E )
+
+  # Beginning of input or immediately after an LF (Ruby's ^ semantics).
+  line_start = ( !<ANY / &<"\n" )
+
+  # Preprocessor line (root rule 1: /^\s*%/, then the :preproc state).
+  preproc_start = ( line_start *( ws_char ) "%" ) as preproc_start
+  preproc_text = ( 1*( !( ";" / %x0A ) ANY ) ) as preproc_text
+  preproc_newline = ( %x0A ) as preproc_newline
+  preproc_comment = ( ";" *( !%x0A ANY ) %x0A ) as preproc_comment
+  preproc_error = ( ";" ) as preproc_error
+  preproc_lf_ahead = ( &( *( !%x0A ANY ) %x0A ) )
+  preproc_line_complete = preproc_lf_ahead *( preproc_text ) ( preproc_comment / preproc_newline )
+  preproc_line_fragment = *( preproc_text / preproc_error )
+  preproc_body = preproc_line_complete / preproc_line_fragment
+  preproc_region = preproc_start preproc_body
+
+  # Whitespace mixin.
+  spacing = ( ( %x0A ) / ( 1*( %x20 / %x09 ) ) ) as spacing
+  args_spacing = ( 1*( %x20 / %x09 ) ) as args_spacing
+  comment_single = ( ";" *( !%x0A ANY ) ) as comment_single
+
+  # Punctuation/operator mixin.
+  punctuation = ( 1*( "," / "(" / ")" / ":" / "[" / "]" ) ) as punctuation
+  operator = ( 1*( "&" / "|" / "^" / "<" / ">" / "+" / "*" / "/" / "%" / "~" / "-" ) ) as operator
+  dollar = ( 1*( "$" ) ) as dollar
+  word_operator = ( %i"strict" / %i"seg" / %i"wrt" ) as word_operator
+  type_word = ( ( %i"byte" / [ ( %i"d" / %i"q" ) ] %i"word" ) ) as type_word
+
+  # Labels and instruction starters.
+  label = ( ident_first *( ident_rest ) ":" ) as label
+
+  equ_name = ( ident_first *( ident_rest ) ) as equ_name
+  equ_rest = ( 1*( ws_char ) %i"equ" ) as equ_rest
+  equ_token = equ_name equ_rest
+
+  # Case-sensitive directive table (Rouge: BITS|USE16|...|MODULE).
+  directive_word = ( ( "U" ( "PPERCASE" / "SE16" / "SE32" ) ) / ( "A" ( "BSOLUTE" / "LIGN" ) ) / ( "E" ( "NDSTRUC" / "XPORT" / "XTERN" ) ) / "LIBRARY" / ( "S" ( "ECTION" / "EGMENT" / "TRUC" ) ) / ( "C" ( "OMMON" / "PU" ) ) / ( "G" ( "LOBAL" / "ROUP" ) ) / "IMPORT" / "MODULE" / "BITS" / "ORG" ) as directive_word
+
+  # Case-insensitive declaration keywords: (?:res|d)[bwdqt]|times.
+  decl_word = ( ( %i"res" ( %i"b" / %i"w" / %i"d" / %i"q" / %i"t" ) ) / ( %i"d" ( %i"b" / %i"w" / %i"d" / %i"q" / %i"t" ) ) / %i"times" ) as decl_word
+
+  instruction_word = ( ident_first *( ident_rest ) ) as instruction_word
+
+  # Instruction arguments state.
+  # Rouge's string regexes exclude the lowercase letter n (not a newline) and
+  # only accept a doubled backslash before the closing quote; transcribed exactly.
+  string_double = ( %x22 *( ( %x5C %x5C %x22 ) / ( !( %x22 / %x5C / %x6E ) ANY ) ) %x22 ) as string_double
+  string_single = ( %x27 *( ( %x5C %x5C %x27 ) / ( !( %x27 / %x5C / %x6E ) ANY ) ) %x27 ) as string_single
+  string_backtick = ( %x60 *( ( %x5C %x5C %x60 ) / ( !( %x60 / %x5C / %x6E ) ANY ) ) %x60 ) as string_backtick
+
+  # Number forms, ordered as in Rouge. The $0[\da-f]* branch of Rouge's hex
+  # regex is anchored by $ and unmatchable, so it is represented by the
+  # fall-through dollar/operator and decimal rules.
+  hex_number = ( ( "0" ( "x" / "X" ) 1*( hex_digit ) ) / ( 1*( digit ) *( hex_digit ) ( "h" / "H" ) ) ) as hex_number
+  oct_number = ( 1*( %x30-37 ) ( "q" / "Q" ) ) as oct_number
+  bin_number = ( 1*( "0" / "1" ) ( "b" / "B" ) ) as bin_number
+  float_number = ( 1*( digit ) "." [ ( "e" / "E" ) ] 1*( digit ) ) as float_number
+  integer_number = ( 1*( digit ) ) as integer_number
+
+  # Register table, ordered as in Rouge (case-insensitive).
+  builtin_register = ( ( %i"r" digit [ %x30-35 ] ( %i"b" / %i"w" / %i"d" ) ) / ( ( %x41-44 / %x61-64 ) ( %i"l" / %i"h" ) ) / ( [ ( %i"e" / %i"r" ) ] ( %x41-44 / %x61-64 ) %i"x" ) / ( [ ( %i"e" / %i"r" ) ] ( %i"s" / %i"b" ) %i"p" ) / ( [ ( %i"e" / %i"r" ) ] ( %i"s" / %i"d" ) %i"i" ) / ( ( %x43-47 / %x63-67 / %x53 / %x73 ) %i"s" ) / ( %i"st" %x30-37 ) / ( %i"mm" %x30-37 ) / ( %i"cr" %x30-34 ) / ( %i"dr" ( %x30-33 / %x36 / %x37 ) ) / ( %i"tr" %x33-37 ) ) as builtin_register
+
+  variable = ( ident_first *( ident_rest ) ) as variable
+  args_newline = ( 1*( %x0D / %x0A ) ) as args_newline
+  args_error = ( !( %x0D / %x0A ) ANY ) as args_error
+
+  args_plain_token = string_double / string_single / string_backtick / hex_number / oct_number / bin_number / float_number / integer_number / punctuation / operator / dollar / word_operator / type_word / builtin_register / variable / args_spacing / comment_single / args_error
+  args_region = *( args_plain_token ) [ args_newline ]
+
+  instruction_start = equ_token / directive_word / decl_word / instruction_word
+  instruction_region = instruction_start args_region
+
+  root_cr_run = ( 1*( %x0D / %x0A ) ) as root_cr_run
+  error_char = ( ANY ) as error_char
+
+  root_item = preproc_region / spacing / comment_single / punctuation / operator / dollar / word_operator / type_word / label / instruction_region / root_cr_run / error_char
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "section .data\nmsg db \"hello\", 0\n  %include \"defs.inc\"\n"
+    accept "bits 64\nmov rax, [rbp-8] ; load\n"
+    accept ""
+  }
+}

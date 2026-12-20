@@ -1,0 +1,65 @@
+# TeX grammar for Semalume.
+# Port of Rouge::Lexers::TeX (Rouge 5.1.0).
+grammar TeX version "1.0.0" edition 2 {
+  state verb_delim: string
+  ws_char = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  cmd_letter = ( %x41-5A / %x61-7A )
+  digit = ( %x30-39 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  command_body = ( 1*( cmd_letter ) / 1*( ws_char ) / !%x0A ANY )
+  backslash_command = ( "\\" command_body )
+
+  comment_line = ( "%" *( !%x0A ANY ) ) as comment_line
+  general_punct = ( "{" / "}" / "&" / "_" / "^" ) as general_punct
+
+  begin_end_tag = ( "\\" ( "begin" / "end" ) "{" *( !( "}" / %x0A ) ANY ) "}" ) as begin_end_tag
+
+  # \verb<delim><body><delim>; the delimiter is remembered in a state slot
+  # and compared verbatim for the closing delimiter.
+  verb_delim_char = ( !( ws_char / %p{L} / %p{M} / %p{N} / %x5F ) ANY )
+  verb_name = ( "\\verb" ) as verb_name
+  verb_delim_open = ( set verb_delim = ( verb_delim_char ) ) as verb_delim_open
+  verb_body = ( 1*( !( state verb_delim ) !%x0A ANY ) ) as verb_body
+  verb_delim_close = ( &( state verb_delim ) ANY ) as verb_delim_close
+  verb_literal = verb_name verb_delim_open [ verb_body ] verb_delim_close
+
+  root_command = ( backslash_command ) as root_command
+  command_attr = ( "[" *( !( "]" / %x0A ) ANY ) "]" ) as command_attr
+  command_star = ( "*" ) as command_star
+  root_command_construct = root_command *( command_attr / command_star )
+
+  text_run = ( 1*( !( "\\" / "$" / "%" / "&" / "_" / "^" / "{" / "}" ) ANY ) ) as text_run
+
+  # Math state (shared by inline and display math).
+  math_builtin_dollar = ( "$" ) as math_builtin_dollar
+  math_command = ( backslash_command ) as math_command
+  math_number = ( 1*( digit ) ) as math_number
+  math_operator = ( "-" / "=" / "!" / "+" / "*" / "/" / "(" / ")" / "[" / "]" ) as math_operator
+  math_builtin_stop = ( %x3D / %x21 / %x2B / %x2A / %x2F / %x28 / %x29 / %x5B / %x5D / %x5C / %x24 / %x25 / %x26 / %x5F / %x5E / %x7B / %x7D / %x30-39 / %x2D )
+  math_builtin = ( 1*( !( math_builtin_stop ) ANY ) ) as math_builtin
+  math_error_char = ( ANY ) as math_error_char
+  math_item = ( math_command / comment_line / general_punct / math_number / math_operator / math_builtin / math_error_char )
+
+  inline_close_pat = ( "\\)" / "$" )
+  inline_open = ( "\\(" / "$" ) as math_open
+  inline_close = ( "\\)" / "$" ) as math_close
+  inline_math = inline_open *( !( inline_close_pat ) math_item ) [ inline_close ]
+
+  display_close_pat = ( "\\]" / "$$" )
+  display_open = ( "\\[" / "$$" ) as math_open
+  display_close = ( "\\]" / "$$" ) as math_close
+  display_math = display_open *( !( display_close_pat ) ( math_builtin_dollar / math_item ) ) [ display_close ]
+
+  error_char = ( ANY ) as error_char
+
+  token = display_math / inline_math / begin_end_tag / verb_literal / root_command_construct / comment_line / general_punct / text_run / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "\\documentclass[12pt]{article}\n% comment\nHello $x^2 + y_1 \\alpha$ and \\[a+b\\] $$x$$.\n"
+    accept "\\begin{env} text \\end{env}"
+    accept "\\verb|code| and \\verb*|x|"
+    accept ""
+  }
+}

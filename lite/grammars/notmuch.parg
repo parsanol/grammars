@@ -1,0 +1,177 @@
+# Notmuch email text format grammar for Semalume.
+# Port of Pygments 2.20.0 NotmuchLexer (pygments/lexers/textfmts.py).
+#
+# The Pygments lexer is a stack state machine (root, message, message-attr,
+# header, body, part, part-attr). States are modelled as recursive regions;
+# a state's fallback newline resets to root by letting the region end
+# without consuming the newline, which bubbles up to the root state's
+# whitespace fallback.
+#
+# Pygments regex backtracking is preserved explicitly:
+#   * greedy \s* followed by a continuation is a recursive rule
+#     (X = ws X / CONT) that backtracks to the longest whitespace prefix
+#     whose continuation matches;
+#   * .* / \s* loops before a following group use the same recursion;
+#   * part body code highlighting (_highlight_code -> guess_lexer) is
+#     represented as plain text.
+#
+# Python \s is Unicode whitespace, '.' excludes only LF.
+
+grammar Notmuch version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  nd = %p{Nd}
+  line_start = ( !< ANY / &< %x0A )
+
+  # ---------- root state ----------
+  nm_msg_open = ( %x0C "message{" *( ws ) ) as nm_msg_open
+  nm_root_nl = ( %x0A ) as nm_root_nl
+  nm_root_error = ( !( %x0A ) ANY ) as nm_root_error
+
+  # ---------- message-attr state ----------
+  nm_attr_ws = ( ws ) as nm_attr_ws
+
+  # (\s*id:\s*)(\S+) -> Name.Attribute, String
+  nm_a1 = ( nm_attr_ws nm_a1_rec ) / nm_a1_body
+  nm_a1_rec = ( nm_a1 ) as nm_a1_rec
+  nm_a1_body = nm_a1_kw nm_a1_tail
+  nm_a1_kw = ( "id:" ) as nm_a1_kw
+  nm_a1_tail = ( nm_attr_ws nm_a1_tail_rec ) / nm_a1_val
+  nm_a1_tail_rec = ( nm_a1_tail ) as nm_a1_tail_rec
+  nm_a1_val = ( 1*( !( ws ) ANY ) ) as nm_a1_val
+
+  # (\s*(?:depth|match|excluded):\s*)(\d+) -> Name.Attribute, Number.Integer
+  nm_a2 = ( nm_attr_ws nm_a2_rec ) / nm_a2_body
+  nm_a2_rec = ( nm_a2 ) as nm_a2_rec
+  nm_a2_body = nm_a2_kw nm_a2_tail
+  nm_a2_kw = ( "depth:" / "match:" / "excluded:" ) as nm_a2_kw
+  nm_a2_tail = ( nm_attr_ws nm_a2_tail_rec ) / nm_a2_val
+  nm_a2_tail_rec = ( nm_a2_tail ) as nm_a2_tail_rec
+  nm_a2_val = ( 1*( nd ) ) as nm_a2_val
+
+  # (\s*filename:\s*)(.+\n) -> Name.Attribute, String
+  nm_a3 = ( nm_attr_ws nm_a3_rec ) / nm_a3_body
+  nm_a3_rec = ( nm_a3 ) as nm_a3_rec
+  nm_a3_body = nm_a3_kw nm_a3_tail
+  nm_a3_kw = ( "filename:" ) as nm_a3_kw
+  nm_a3_tail = ( nm_attr_ws nm_a3_tail_rec ) / nm_a3_val
+  nm_a3_tail_rec = ( nm_a3_tail ) as nm_a3_tail_rec
+  nm_a3_val = ( 1*( !( %x0A ) ANY ) %x0A ) as nm_a3_val
+
+  nm_attr_region = *( nm_a1 / nm_a2 / nm_a3 )
+
+  # ---------- message state ----------
+  nm_message_close = ( %x0C "message}" %x0A ) as nm_message_close
+  nm_header_open = ( %x0C "header{" %x0A ) as nm_header_open
+  nm_body_open = ( %x0C "body{" %x0A ) as nm_body_open
+  nm_message_error = ( !( %x0A ) ANY ) as nm_message_error
+
+  # ---------- header state ----------
+  nm_header_close = ( %x0C "header}" %x0A ) as nm_header_close
+
+  # ((?:Subject|From|To|Cc|Date):\s*)(.*\n)
+  nm_h1 = nm_h1_head nm_h1_rest
+  nm_h1_head = ( "Subject:" / "From:" / "To:" / "Cc:" / "Date:" ) as nm_h1_head
+  nm_h1_rest = ( nm_attr_ws nm_h1_rest_rec ) / nm_h1_value
+  nm_h1_rest_rec = ( nm_h1_rest ) as nm_h1_rest_rec
+  nm_h1_value = ( *( !( %x0A ) ANY ) %x0A ) as nm_h1_value
+
+  # (.*)(\s*\(.*\))(\s*\(.*\)\n) -> Generic.Strong, Literal, Name.Tag
+  nm_h2_g1_char = ( !( %x0A ) ANY ) as nm_h2_g1
+  nm_h2_g2_ws = ( ws ) as nm_h2_g2_ws
+  nm_h2_g2_open = ( "(" ) as nm_h2_g2_open
+  nm_h2_g2_char = ( !( %x0A ) ANY ) as nm_h2_g2_char
+  nm_h2_g2_close = ( ")" ) as nm_h2_g2_close
+  nm_h2_g3_ws = ( ws ) as nm_h2_g3_ws
+  nm_h2_g3_open = ( "(" ) as nm_h2_g3_open
+  nm_h2_g3_char = ( !( %x0A ) ANY ) as nm_h2_g3_char
+  nm_h2_g3_close = ( ")" ) as nm_h2_g3_close
+  nm_h2_g3_nl = ( %x0A ) as nm_h2_g3_nl
+  nm_h2_s1 = ( nm_h2_g1_char nm_h2_s1_rec ) / nm_h2_s2
+  nm_h2_s1_rec = ( nm_h2_s1 ) as nm_h2_s1_rec
+  nm_h2_s2 = ( nm_h2_g2_ws nm_h2_s2_rec ) / nm_h2_s3
+  nm_h2_s2_rec = ( nm_h2_s2 ) as nm_h2_s2_rec
+  nm_h2_s3 = nm_h2_g2_open nm_h2_s4
+  nm_h2_s4 = ( nm_h2_g2_char nm_h2_s4_rec ) / nm_h2_s5
+  nm_h2_s4_rec = ( nm_h2_s4 ) as nm_h2_s4_rec
+  nm_h2_s5 = nm_h2_g2_close nm_h2_s6
+  nm_h2_s6 = ( nm_h2_g3_ws nm_h2_s6_rec ) / nm_h2_s7
+  nm_h2_s6_rec = ( nm_h2_s6 ) as nm_h2_s6_rec
+  nm_h2_s7 = nm_h2_g3_open nm_h2_s8
+  nm_h2_s8 = ( nm_h2_g3_char nm_h2_s8_rec ) / nm_h2_s9
+  nm_h2_s8_rec = ( nm_h2_s8 ) as nm_h2_s8_rec
+  nm_h2_s9 = nm_h2_g3_close nm_h2_g3_nl
+  nm_h2 = nm_h2_s1
+
+  nm_header_error = ( !( %x0A ) ANY ) as nm_header_error
+  nm_header_body = *( !( nm_header_close ) ( nm_h1 / nm_h2 / nm_header_error ) ) [ nm_header_close ]
+  nm_header_region = nm_header_open nm_header_body
+
+  # ---------- part-attr state ----------
+  # (ID:\s*)(\d+) -> Name.Attribute, Number.Integer
+  nm_pa1 = nm_pa1_attr nm_pa1_val
+  nm_pa1_attr = ( "ID:" *( ws ) ) as nm_pa1_attr
+  nm_pa1_val = ( 1*( nd ) ) as nm_pa1_val
+
+  # (,\s*)((?:Filename|Content-id):\s*)([^,]+) -> Punctuation, Name.Attribute, String
+  nm_pa2 = nm_pa2_punct nm_pa2_s1
+  nm_pa2_punct = ( "," ) as nm_pa2_punct
+  nm_pa2_punct_ws = ( ws ) as nm_pa2_punct_ws
+  nm_pa2_s1 = ( nm_pa2_punct_ws nm_pa2_s1_rec ) / ( nm_pa2_kw nm_pa2_s2 )
+  nm_pa2_s1_rec = ( nm_pa2_s1 ) as nm_pa2_s1_rec
+  nm_pa2_kw = ( "Filename:" / "Content-id:" ) as nm_pa2_kw
+  nm_pa2_attr_ws = ( ws ) as nm_pa2_attr_ws
+  nm_pa2_s2 = ( nm_pa2_attr_ws nm_pa2_s2_rec ) / nm_pa2_val
+  nm_pa2_s2_rec = ( nm_pa2_s2 ) as nm_pa2_s2_rec
+  nm_pa2_val = ( 1*( !( "," ) ANY ) ) as nm_pa2_val
+
+  # (,\s*)(Content-type:\s*)(.+\n) -> Punctuation, Name.Attribute, String
+  nm_pa3 = nm_pa3_punct nm_pa3_s1
+  nm_pa3_punct = ( "," ) as nm_pa3_punct
+  nm_pa3_punct_ws = ( ws ) as nm_pa3_punct_ws
+  nm_pa3_s1 = ( nm_pa3_punct_ws nm_pa3_s1_rec ) / ( nm_pa3_kw nm_pa3_s2 )
+  nm_pa3_s1_rec = ( nm_pa3_s1 ) as nm_pa3_s1_rec
+  nm_pa3_kw = ( "Content-type:" ) as nm_pa3_kw
+  nm_pa3_attr_ws = ( ws ) as nm_pa3_attr_ws
+  nm_pa3_s2 = ( nm_pa3_attr_ws nm_pa3_s2_rec ) / nm_pa3_val
+  nm_pa3_s2_rec = ( nm_pa3_s2 ) as nm_pa3_s2_rec
+  nm_pa3_val = ( 1*( !( %x0A ) ANY ) %x0A ) as nm_pa3_val
+
+  nm_part_attr_region = *( nm_pa1 / nm_pa2 / nm_pa3 )
+
+  # ---------- part state ----------
+  nm_part_close = ( %x0C ( "part" / "attachment" ) "}" %x0A ) as nm_part_close
+  nm_part_open = ( %x0C ( "part" / "attachment" ) "{" *( ws ) ) as nm_part_open
+  nm_part_nontext_line = ( line_start "Non-text part: " *( !( %x0A ) ANY ) %x0A ) as nm_part_nontext_line
+  nm_part_close_ahead = ( %x0C ( "part" / "attachment" ) "}" %x0A )
+  nm_part_code = ( *( !( nm_part_close_ahead ) ANY ) &( nm_part_close_ahead ) ) as nm_part_code
+  nm_part_error = ( !( %x0A ) ANY ) as nm_part_error
+  nm_part_open_item = nm_part_open nm_part_attr_region nm_part_region
+  nm_part_item = nm_part_open_item / nm_part_nontext_line / nm_part_code / nm_part_error
+  nm_part_region = *( !( nm_part_close ) nm_part_item ) [ nm_part_close ]
+
+  # ---------- body state ----------
+  nm_body_close = ( %x0C "body}" %x0A ) as nm_body_close
+  nm_b0_token = ( %x0C "part{" %x0A ) as nm_b0_token
+  nm_b1_token = ( %x0C ( "part" / "attachment" ) "{" *( ws ) ) as nm_b1_token
+  nm_body_error = ( !( %x0A ) ANY ) as nm_body_error
+  nm_body_b0_item = nm_b0_token nm_part_region
+  nm_body_b1_item = nm_b1_token nm_part_attr_region nm_part_region
+  nm_body_item = nm_body_b0_item / nm_body_b1_item / nm_body_error
+  nm_body_body = *( !( nm_body_close ) nm_body_item ) [ nm_body_close ]
+  nm_body_region = nm_body_open nm_body_body
+
+  # ---------- message region ----------
+  nm_message_stay = nm_header_region / nm_body_region / nm_message_error
+  nm_message_region = *( !( nm_message_close ) nm_message_stay ) [ nm_message_close ]
+
+  nm_root_item = ( nm_msg_open nm_attr_region nm_message_region ) / nm_root_nl / nm_root_error
+  document = *( nm_root_item )
+
+  entry main: document
+  test main {
+    accept "\fmessage{ filename: /tmp/x\n\fheader{\nSubject: hi\nFrom: a <b@c>\n\fheader}\n\fbody{\n\fpart{ ID: 1, Content-type: text/plain\nhello body\n\fpart}\n\fbody}\n\fmessage}\n"
+    accept "\fmessage{ id: 7\n\fmessage}\n"
+    accept "\fmessage{ filename: /tmp/x\n\fheader{\nSome line (comment) (tag)\n\fheader}\n\fmessage}\n"
+    accept ""
+  }
+}

@@ -1,0 +1,135 @@
+# Angular2 template grammar for Semalume.
+# Port of Pygments 2.20.0 Angular2Lexer (pygments/lexers/templates.py).
+#
+# Pygments states root / ngExpression / attr are modeled as recursive
+# regions: the root region emits template text and attribute delimiters;
+# {{ ... }} opens a nested ngExpression region terminated by }}; attribute
+# values enter a one-shot attr region that emits the value and returns to
+# root (an unmatched newline resets the state stack to root).
+
+grammar Ng2 version "1.0.0" edition 2 {
+  # Python re Unicode classes (MULTILINE flag is irrelevant to these rules).
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  digit = %x30-39
+
+  # ---- root state ----
+  # [^{([*#]+ -> Other
+  ng_other = ( 1*( !( "{" / "(" / "[" / "*" / "#" ) ANY ) ) as ng_other
+
+  # ---- {{ expression }} construct ----
+  ng_expr_open = ( "{{" ) as ng_preproc_open
+  ng_expr_open_ws = ( 1*( ws ) ) as ng_expr_ws_open
+  ng_expr_open_construct = ng_expr_open [ ng_expr_open_ws ] ng_expr_region
+
+  # ngExpression state items (ordered like Pygments)
+  # \s+(\|\s+)? -> Text
+  ng_expr_ws = ( 1*( ws ) [ "|" 1*( ws ) ] ) as ng_expr_ws
+  # \}\} -> Comment.Preproc, pop
+  ng_expr_close = ( "}}" ) as ng_preproc_close
+  # :?(true|false) -> String.Boolean
+  ng_expr_bool = ( [ ":" ] ( "true" / "false" ) ) as ng_expr_bool
+  # :?"(\\\\|\\[^\\]|[^"\\])*" -> String.Double
+  ng_dq_unit = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) )
+  ng_expr_dq = ( [ ":" ] %x22 *( ng_dq_unit ) %x22 ) as ng_expr_dq
+  # :?'(\\\\|\\[^\\]|[^'\\])*' -> String.Single
+  ng_sq_unit = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x27 / %x5C ) ANY ) )
+  ng_expr_sq = ( [ ":" ] %x27 *( ng_sq_unit ) %x27 ) as ng_expr_sq
+
+  # [0-9](\.[0-9]*)?(eE[+-][0-9])?[flFLdD]? | 0[xX][0-9a-fA-F]+[Ll]? -> Number
+  # (the upstream exponent is the literal two-character sequence "eE")
+  ng_num_dec = ( digit [ "." *( digit ) ] [ "eE" ( "+" / "-" ) digit ] [ ( "f" / "l" / "F" / "L" / "d" / "D" ) ] )
+  ng_num_hex = ( "0" ( "x" / "X" ) 1*( hex_digit ) [ ( "l" / "L" ) ] )
+  ng_expr_number = ( ng_num_dec / ng_num_hex ) as ng_expr_number
+
+  # [a-zA-Z][\w-]*(\(.*\))? -> Name.Variable
+  # and \.[\w-]+(\(.*\))? -> Name.Variable
+  ng_var_start = ( %x41-5A / %x61-7A )
+  ng_var_rest = ( word / "-" )
+  # \(.*\): greedy .* to the last ')' on the same line (dot excludes newline)
+  ng_call_chunk = ( *( !( ")" / %x0A ) ANY ) ")" )
+  ng_call_paren = ( "(" 1*( ng_call_chunk ) )
+  ng_var_head = ( ng_var_start *( ng_var_rest ) )
+  ng_expr_var = ( ng_var_head [ ng_call_paren ] ) as ng_expr_var
+  ng_dotvar_head = ( "." 1*( ng_var_rest ) )
+  ng_expr_dotvar = ( ng_dotvar_head [ ng_call_paren ] ) as ng_expr_dotvar
+
+  # Inline if:
+  # (\?)(\s*)([^}\s]+)(\s*)(:)(\s*)([^}\s]+)(\s*)
+  # Python regex backtracking over the greedy group 3 is reproduced with
+  # zero-width lookahead predicates: the split point is the rightmost
+  # position (counting positions inside the maximal non-} non-space run,
+  # plus the end of the run with its following whitespace) where
+  # [\s]*:[\s]*[^}\s]+[\s]* can match.
+  ng_if_nx = ( !( ws / "}" ) ANY )
+  ng_if_q = ( "?" ) as ng_if_op_q
+  ng_if_ws1 = ( 1*( ws ) ) as ng_if_ws1_tok
+  ng_if_ws4 = ( 1*( ws ) ) as ng_if_ws4_tok
+  ng_if_ws6 = ( 1*( ws ) ) as ng_if_ws6_tok
+  ng_if_ws8 = ( 1*( ws ) ) as ng_if_ws8_tok
+  ng_if_colon = ( ":" ) as ng_if_colon_op
+  ng_if_g3 = ( ng_if_nx *( ( !( ng_if_g3_end ) ng_if_nx ) ) ) as ng_if_g3_tok
+  ng_if_g7 = ( 1*( ng_if_nx ) ) as ng_if_g7_tok
+
+  # uncaptured predicate copies of the stop pattern and lookahead search
+  ng_if_p_ws = ( 1*( ws ) )
+  ng_if_p_tail = ( ":" [ ng_if_p_ws ] 1*( ng_if_nx ) [ ng_if_p_ws ] )
+  ng_if_p_stop = ( [ ng_if_p_ws ] ng_if_p_tail )
+  ng_if_p_find = ng_if_p_stop / ( ng_if_nx ng_if_p_find )
+  ng_if_p_after = ( ng_if_nx ng_if_p_find )
+  ng_if_g3_end = ( &( ng_if_p_stop ) !( ng_if_p_after ) )
+
+  ng_if_tail = ng_if_colon [ ng_if_ws6 ] ng_if_g7 [ ng_if_ws8 ]
+  ng_if_stop = [ ng_if_ws4 ] ng_if_tail
+  ng_expr_if = ng_if_q [ ng_if_ws1 ] ng_if_g3 ng_if_stop
+
+  # RegexLexer fallback: unmatched non-newline char -> Error (stays in state)
+  ng_expr_error = ( !( "}}" ) ANY ) as ng_expr_error
+
+  ng_expr_body_item = ng_expr_ws / ng_expr_bool / ng_expr_dq / ng_expr_sq / ng_expr_number / ng_expr_var / ng_expr_dotvar / ng_expr_if / ng_expr_error
+  ng_expr_region = *( ng_expr_body_item ) [ ng_expr_close ]
+
+  # ---- attribute expressions: (click)="..." [value]="..." [(ngModel)]="..." ----
+  ng_punct_open = ( 1*( "(" / "[" ) ) as ng_punct_open
+  ng_punct_close = ( 1*( "]" / ")" ) ) as ng_punct_close
+  ng_attr_name = ( 1*( word / ":" / "." / "-" ) ) as ng_attr_name
+  ng_punct_mark = ( "*" / "#" ) as ng_punct_mark
+  ng_eq = ( "=" ) as ng_operator_eq
+
+  ng_ws_eq1 = ( 1*( ws ) ) as ng_ws_eq1
+  ng_ws_eq2 = ( 1*( ws ) ) as ng_ws_eq2
+  ng_ws_after = ( 1*( ws ) ) as ng_ws_after
+  ng_ws_s1 = ( 1*( ws ) ) as ng_ws_s1
+  ng_ws_s2 = ( 1*( ws ) ) as ng_ws_s2
+  ng_ws_s3 = ( 1*( ws ) ) as ng_ws_s3
+
+  # attr state
+  ng_attr_dq = ( %x22 *( !( %x22 / %x0A ) ANY ) %x22 ) as ng_attr_dq_tok
+  ng_attr_sq = ( %x27 *( !( %x27 / %x0A ) ANY ) %x27 ) as ng_attr_sq_tok
+  ng_attr_unquoted = ( 1*( !( ws / ">" ) ANY ) ) as ng_attr_unquoted_tok
+  ng_attr_pop = ng_attr_dq / ng_attr_sq / ng_attr_unquoted
+  ng_attr_nl_reset = ( %x0A ) as ng_attr_ws
+  ng_attr_err = ( !( ng_attr_pop / %x0A ) ANY ) as ng_attr_err_tok
+  ng_attr_region = *( ng_attr_err ) [ ng_attr_pop / ng_attr_nl_reset ]
+
+  # root ordered rules
+  ng_bracket_attr_eq = ng_punct_open ng_attr_name ng_punct_close [ ng_ws_eq1 ] ng_eq [ ng_ws_eq2 ] ng_attr_region
+  ng_bracket_attr = ng_punct_open ng_attr_name ng_punct_close [ ng_ws_after ]
+  ng_star_attr_eq = ng_punct_mark ng_attr_name [ ng_ws_s1 ] ng_eq [ ng_ws_s2 ] ng_attr_region
+  ng_star_attr = ng_punct_mark ng_attr_name [ ng_ws_s3 ]
+
+  # RegexLexer root fallback: any other unmatched char -> Error
+  ng_error = ( ANY ) as ng_error
+
+  root_item = ng_other / ng_expr_open_construct / ng_bracket_attr_eq / ng_bracket_attr / ng_star_attr_eq / ng_star_attr / ng_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "<div>{{meal.name}}</div>\n"
+    accept "<button (click)=\"deleteOrder()\" [value]=\"test\">*ngIf=\"ok\" #f=\"ngForm\"</button>\n"
+    accept "{{ a ? b : c }}\n"
+    accept ""
+  }
+}

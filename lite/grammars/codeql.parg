@@ -1,0 +1,81 @@
+# CodeQL grammar for Semalume.
+# Port of Pygments 2.20.0 CodeQLLexer (pygments/lexers/codeql.py).
+
+grammar Codeql version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  lower = ( %x61-7A )
+  upper = ( %x41-5A )
+  ascii_word = ( digit / upper / lower / "_" )
+
+  # \s+ -> Whitespace
+  cq_ws = ( 1*( ws ) ) as cq_ws
+
+  # //.*?\n -> Comment.Single
+  cq_comment_line = ( "//" *( !( %x0A ) ANY ) %x0A ) as cq_comment_line
+
+  # /\* ... nested ... \*/ -> Comment.Multiline
+  cq_comment_region = ( "/*" *( !( "*/" ) ( cq_comment_region / ANY ) ) [ "*/" ] )
+  cq_comment_block = ( cq_comment_region ) as cq_comment_block
+
+  # keywords (suffix \b) -> Keyword.Builtin (parent role keyword)
+  cq_keywords = ( "implements" / "instanceof" / "predicate" / "abstract" / "external" / "override" / "extends" / "library" / "private" / "cached" / "exists" / "forall" / "import" / "module" / "select" / "class" / "final" / "query" / "where" / "else" / "from" / "then" / "and" / "not" / "as" / "if" / "in" / "or" )
+  cq_keyword = ( cq_keywords !( word ) ) as cq_keyword
+
+  # \b([hist])\b\??:? -> Name.Builtin.Pseudo
+  # (pygments words(('this')) iterates the characters h,i,s,t)
+  cq_pseudo_letter = ( "h" / "i" / "s" / "t" )
+  cq_pseudo = ( cq_pseudo_letter !( word ) [ "?" ] [ ":" ] ) as cq_pseudo
+
+  # types (suffix \b) -> Keyword.Type
+  cq_type = ( ( "boolean" / "date" / "float" / "int" / "string" ) !( word ) ) as cq_type
+
+  # "..." -> String
+  cq_string = ( %x22 *( ( %x5C %x5C ) / ( %x5C ANY ) / !( %x22 / %x5C ) ANY ) %x22 ) as cq_string
+
+  # [0-9]+\.[0-9]+ -> Number.Float
+  cq_float = ( 1*( digit ) "." 1*( digit ) ) as cq_float
+  # [0-9]+ -> Number.Integer
+  cq_integer = ( 1*( digit ) ) as cq_integer
+
+  # Word-boundary context: the pseudo rule requires \b before the letter.
+  # When the preceding token ends in a word character (a number literal or
+  # an invalid word character that Pygments emits as Error), a single
+  # isolated h/i/s/t is lexed as Name.Variable instead of pseudo.  These
+  # combined alternatives encode that lookbehind without a lookbehind.
+  cq_hist_isolated = ( cq_pseudo_letter !( word ) ) as cq_hist_variable
+  cq_float_hist = cq_float cq_hist_isolated
+  cq_integer_hist = cq_integer cq_hist_isolated
+
+  # <=|>=|<|>|=|!=|\+|-|\*|/ -> Operator
+  cq_operator = ( "<=" / ">=" / "!=" / "<" / ">" / "=" / "+" / "-" / "*" / "/" ) as cq_operator
+
+  # [.,;:\[\]{}()]+ -> Punctuation
+  cq_punctuation = ( 1*( "." / "," / ";" / ":" / "[" / "]" / "{" / "}" / "(" / ")" ) ) as cq_punctuation
+
+  # @[a-zA-Z_]\w* -> Name.Variable
+  cq_variable_at = ( "@" ( upper / lower / "_" ) *( word ) ) as cq_variable_at
+  # [A-Z][a-zA-Z0-9_]* -> Name.Class
+  cq_class = ( upper *( ascii_word ) ) as cq_class
+  # [a-z][a-zA-Z0-9_]* -> Name.Variable
+  cq_variable = ( lower *( ascii_word ) ) as cq_variable
+
+  # invalid word character (Error) followed by an isolated h/i/s/t
+  cq_invalid_word = ( word ) as cq_invalid_word
+  cq_error_word_hist = cq_invalid_word cq_hist_isolated
+  # default fallback: one Error character at a time
+  cq_error = ( ANY ) as cq_error
+
+  root_item = cq_ws / cq_comment_line / cq_comment_block / cq_keyword / cq_pseudo / cq_type / cq_string / cq_float_hist / cq_integer_hist / cq_float / cq_integer / cq_operator / cq_punctuation / cq_variable_at / cq_class / cq_variable / cq_error_word_hist / cq_invalid_word / cq_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "predicate foo(int x) {\n  x = 1.5;\n}\n"
+    accept "// comment\n/* nested /* block */ end */\n"
+    accept "class C extends D { string s = \"hi\"; }\n"
+    accept "h this @var 1h éh\n"
+    accept ""
+  }
+}

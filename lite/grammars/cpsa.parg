@@ -1,0 +1,77 @@
+# CPSA grammar for Semalume.
+# Port of Pygments 2.20.0 CPSALexer (pygments/lexers/lisp.py).
+
+grammar Cpsa version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+
+  # valid_name = [\w!$%&*+,/:<=>?@^~|-]+
+  cpsa_name_char = ( word / "!" / "$" / "%" / "&" / "*" / "+" / "," / "/" / ":" / "<" / "=" / ">" / "?" / "@" / "^" / "~" / "|" / "-" )
+  cpsa_name = ( 1*( cpsa_name_char ) )
+
+  # ;.*$ -> Comment.Single
+  cpsa_comment = ( ";" *( !( %x0A ) ANY ) ) as cpsa_comment
+
+  # \s+ -> Whitespace
+  cpsa_ws = ( 1*( ws ) ) as cpsa_ws
+
+  # -?\d+\.\d+ -> Number.Float
+  cpsa_float = ( [ "-" ] 1*( digit ) "." 1*( digit ) ) as cpsa_float
+
+  # -?\d+ -> Number.Integer
+  cpsa_integer = ( [ "-" ] 1*( digit ) ) as cpsa_integer
+
+  # "(\\\\|\\[^\\]|[^"\\])*" -> String
+  cpsa_string = ( %x22 *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) ) %x22 ) as cpsa_string
+
+  # ' + valid_name -> String.Symbol
+  cpsa_symbol = ( %x27 cpsa_name ) as cpsa_symbol
+
+  # #\\([()/'\"._!§$%& ?=+-]|[a-zA-Z0-9]+) -> String.Char
+  cpsa_char_one = ( "(" / ")" / "/" / %x27 / %x22 / "." / "_" / "!" / "§" / "$" / "%" / "&" / " " / "?" / "=" / "+" / "-" )
+  cpsa_char_rule = ( "#\\" ( cpsa_char_one / 1*( %x30-39 / %x41-5A / %x61-7A ) ) ) as cpsa_char
+
+  # (#t|#f) -> Name.Constant
+  cpsa_constant = ( "#t" / "#f" ) as cpsa_constant
+
+  # ('|#|`|,@|,|\\.) -> Operator
+  cpsa_operator = ( %x27 / "#" / "`" / ",@" / "," / "." ) as cpsa_operator
+
+  # words(_keywords, suffix=r'\b') -> Keyword
+  cpsa_keyword_alt = ( "pen-non-orig" / "deflistener" / "defprotocol" / "defskeleton" / "defstrand" / "uniq-orig" / "defmacro" / "non-orig" / "precedes" / "defrole" / "include" / "herald" / "trace" / "akey" / "data" / "mesg" / "name" / "recv" / "send" / "skey" / "text" / "vars" )
+  cpsa_keyword = ( ( cpsa_keyword_alt ) !( word ) ) as cpsa_keyword
+
+  # (?<='\() valid_name -> Name.Variable
+  cpsa_var_quoted = ( &< "'(" cpsa_name ) as cpsa_var_quoted
+
+  # (?<=#\() valid_name -> Name.Variable
+  cpsa_var_hashparen = ( &< "#(" cpsa_name ) as cpsa_var_hashparen
+
+  # words(_builtins, prefix=r'(?<=\()', suffix=r'\b') -> Name.Builtin
+  cpsa_builtin_alt = ( "privk" / "hash" / "invk" / "pubk" / "cat" / "enc" / "exp" / "gen" / "ltk" )
+  cpsa_builtin = ( &< "(" cpsa_builtin_alt !( word ) ) as cpsa_builtin
+
+  # (?<=\() valid_name -> Name.Function
+  cpsa_function = ( &< "(" cpsa_name ) as cpsa_function
+
+  # valid_name -> Name.Variable
+  cpsa_variable = ( cpsa_name ) as cpsa_variable
+
+  # (\(|\)) and (\[|\]) -> Punctuation
+  cpsa_punct = ( "(" / ")" / "[" / "]" ) as cpsa_punct
+
+  # RegexLexer fallback: unmatched character -> Error
+  cpsa_error = ( ANY ) as cpsa_error
+
+  root_item = cpsa_comment / cpsa_ws / cpsa_float / cpsa_integer / cpsa_string / cpsa_symbol / cpsa_char_rule / cpsa_constant / cpsa_operator / cpsa_keyword / cpsa_var_quoted / cpsa_var_hashparen / cpsa_builtin / cpsa_function / cpsa_variable / cpsa_punct / cpsa_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "; comment\n(herald \"a\")\n"
+    accept "defrole x { vars a b } (cat (enc k m) #\\a #t 1.5 -2)\n"
+    accept "'(a b) #(c d) '#t\n"
+    accept ""
+  }
+}

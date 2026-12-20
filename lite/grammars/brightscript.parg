@@ -1,0 +1,59 @@
+# BrightScript grammar for Semalume.
+# Port of Rouge::Lexers::Brightscript (Rouge 5.1.0).
+# Rouge uses a single :root state; keyword sets come from the lexer's
+# class methods (builtins are matched case-sensitively, the rest
+# case-insensitively, in the lexer's callback order).
+grammar Brightscript version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  id_start = ( "$" / %x41-5A / %x5F / %x61-7A )
+  id_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_pattern = ( id_start *( id_cont ) )
+
+  # ---- whitespace and comments ----
+  whitespace_token = ( 1*( ws_char ) ) as whitespace_token
+  comment_apos_token = ( "'" *( !( %x0A ) ANY ) ) as comment_line_token
+  comment_rem_token = ( %i"rem" *( !( %x0A ) ANY ) ) as comment_line_token
+
+  # ---- operators, numbers, strings ----
+  operator_token = ( %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x2B / %x3D / %x7C / %x3F / %x3A / %x3C / %x3E / %x2F / %x2D ) as operator_token
+  float_token = ( *( digit ) "." 1*( digit ) [ ( %i"e" [ "-" ] 1*( digit ) ) ] ) as number_float_token
+  integer_token = ( 1*( digit ) *( %i"l" / %i"u" ) ) as number_integer_token
+  string_double_token = ( %x22 *( !( %x22 / %x0A ) ANY ) %x22 ) as string_double_token
+
+  # ---- function names (identifier followed by optional ws and "(") ----
+  function_name_token = ( id_pattern &( *( ws_char ) "(" ) ) as function_name_token
+
+  # ---- punctuation ----
+  punctuation_token = ( "(" / ")" / "[" / "]" / "," / "." / ";" / "{" / "}" ) as punctuation_token
+
+  # ---- keyword tables (longest first; boundary via !( id_cont )) ----
+  builtins_exact = ( ( "roCodeRegistrationScreenEventroCompositor" / "roOneLineDialogEventroParagraphScreen" / "roStringroSystemLogroSystemLogEvent" / "roPosterScreenEventroProgramGuide" / "roTextureRequestEventroTextWidget" / "roSpringboardScreenEventroSprite" / "roHdmiHotPlugEventroHdmiStatus" / "roVideoScreenEventroWriteFile" / "roKeyboardScreenEventroList" / "roSlideShowroSlideShowEvent" / "roRectangleroRegexroRegion" / "roSGScreenroSGScreenEvent" / "roCodeRegistrationScreen" / "roAudioResourceroBitmap" / "roTextFieldroTextScreen" / "roUniversalControlEvent" / "roCaptionRendererEvent" / "roNetworkConfiguration" / "roParagraphScreenEvent" / "roPinEntryDialogEvent" / "roImageWidgetroInput" / "roMessageDialogEvent" / "roChannelStoreEvent" / "roDoubleroEVPCipher" / "roSearchScreenEvent" / "roSpringboardScreen" / "roTextToSpeechEvent" / "roTunerroTunerEvent" / "roAssociativeArray" / "roAudioPlayerEvent" / "roDatagramReceiver" / "roImageCanvasEvent" / "roVideoPlayerEvent" / "roCaptionRenderer" / "roDeviceInfoEvent" / "roFileSystemEvent" / "roGridScreenEvent" / "roHdmiStatusEvent" / "roListScreenEvent" / "roMicrophoneEvent" / "roQuadravoxButton" / "roRegistrySection" / "roResourceManager" / "roTextScreenEvent" / "roCECStatusEvent" / "roDataGramSocket" / "roDatagramSender" / "roKeyboardScreen" / "roPinEntryDialog" / "roPinentryScreen" / "roTextureManager" / "roTextureRequest" / "roAudioMetadata" / "roBrightPackage" / "roImageMetadata" / "roKeyboardPress" / "roMessageDialog" / "roOneLineDialog" / "roSearchHistory" / "roSocketAddress" / "roCecInterface" / "roChannelStore" / "roFontRegistry" / "roLocalization" / "roPosterScreen" / "roSearchScreen" / "roStreamSocket" / "roTextToSpeech" / "roAudioPlayer" / "roClockWidget" / "roControlDown" / "roControlPort" / "roFontMetrics" / "roImageCanvas" / "roImagePlayer" / "roLongInteger" / "roMessagePort" / "roSGNodeEvent" / "roSocketEvent" / "roStorageInfo" / "roTouchScreen" / "roUrlTransfer" / "roVideoPlayer" / "roVideoScreen" / "roAppManager" / "roAppendFile" / "roAudioGuide" / "roCreateFile" / "roDeviceInfo" / "roFileSystem" / "roGridScreen" / "roInputEvent" / "roListScreen" / "roMicrophone" / "roRssArticle" / "roSerialPort" / "roSystemTime" / "roVideoEvent" / "roVideoInput" / "roXMLElement" / "roByteArray" / "roControlUp" / "roEVPDigest" / "roHttpAgent" / "roRssParser" / "roVideoMode" / "roDateTime" / "roFunction" / "roIRRemote" / "roKeyboard" / "roReadFile" / "roRegistry" / "roTimespan" / "roUrlEvent" / "roAppInfo" / "roBoolean" / "roInvalid" / "roXMLList" / "roButton" / "roGlobal" / "roSGNode" / "roScreen" / "roArray" / "roBrSub" / "roFloat" / "roTimer" / "roFont" / "roGpio" / "roHMAC" / "roPath" / "roSNS5" / "roInt" / "roRSA" ) )
+  keyword_reserved_ci = ( ( %i"box" ) / ( %i"createobject" ) / ( %i"dim" ) / ( %i"endfunction" / %i"exitwhile" / %i"endwhile" / %i"elseif" / %i"endsub" / %i"endif" / %i"each" / %i"else" / %i"eval" / %i"exit" / %i"end" ) / ( %i"function" / %i"false" / %i"for" ) / ( %i"getlastruncompileerror" / %i"getlastrunruntimeerror" / %i"getglobalaa" / %i"goto" ) / ( %i"invalid" / %i"if" / %i"in" ) / ( %i"line_num" / %i"let" ) / ( %i"m" ) / ( %i"next" ) / ( %i"objfun" ) / ( %i"print" / %i"pos" ) / ( %i"return" / %i"rem" / %i"run" ) / ( %i"step" / %i"stop" / %i"sub" ) / ( %i"true" / %i"type" / %i"tab" / %i"to" ) / ( %i"while" ) )
+  keyword_reserved_unsupported_ci = ( ( %i"class" / %i"const" ) / ( %i"import" ) / ( %i"library" ) / ( %i"namespace" ) / ( %i"protected" / %i"private" / %i"public" ) )
+  keyword_type_ci = ( ( %i"boolean" ) / ( %i"dynamic" / %i"double" / %i"dim" ) / ( %i"function" / %i"float" ) / ( %i"interface" / %i"integer" / %i"invalid" ) / ( %i"longinteger" ) / ( %i"object" ) / ( %i"string" ) / ( %i"void" ) )
+  name_builtin_ci = ( ( %i"abs" / %i"asc" / %i"atn" ) / ( %i"createdirectory" / %i"copyfile" / %i"control" / %i"cdbl" / %i"cint" / %i"csng" / %i"chr" / %i"cos" ) / ( %i"deletedirectory" / %i"deletefile" ) / ( %i"exp" ) / ( %i"formatdriveformatjson" / %i"findmemberfunction" / %i"findnode" / %i"fix" ) / ( %i"getinterface" ) / ( %i"instr" / %i"int" ) / ( %i"listdir" / %i"lcase" / %i"left" / %i"len" / %i"log" ) / ( %i"matchfiles" / %i"movefile" / %i"mid" ) / ( %i"observefield" ) / ( %i"parsejson" / %i"parsexml" ) / ( %i"rungarbagecollector" / %i"readasciifile" / %i"rebootsystem" / %i"right" / %i"rnd" ) / ( %i"substitute" / %i"stringi" / %i"string" / %i"strtoi" / %i"sleep" / %i"stri" / %i"sgn" / %i"sin" / %i"sqr" / %i"str" ) / ( %i"tantexttop" / %i"trucase" / %i"text" ) / ( %i"uptime" ) / ( %i"valvisible" / %i"visible" ) / ( %i"wait" ) )
+  operator_word_ci = ( ( %i"and" / %i"as" ) / ( %i"mod" ) / ( %i"not" ) / ( %i"or" ) / ( %i"then" ) )
+
+  builtin_word_token = ( ( builtins_exact ) !( id_cont ) ) as keyword_reserved_token
+  reserved_word_token = ( ( keyword_reserved_ci ) !( id_cont ) ) as keyword_reserved_token
+  unsupported_word_token = ( ( keyword_reserved_unsupported_ci ) !( id_cont ) ) as keyword_reserved_token
+  type_word_token = ( ( keyword_type_ci ) !( id_cont ) ) as keyword_type_token
+  builtin_name_token = ( ( name_builtin_ci ) !( id_cont ) ) as builtin_name_token
+  operator_word_token = ( ( operator_word_ci ) !( id_cont ) ) as operator_word_token
+  identifier_token = ( id_pattern ) as identifier_name_token
+  invalid_char_token = ( ANY ) as invalid_char_token
+
+  root_item = ( whitespace_token / comment_apos_token / comment_rem_token / operator_token / float_token / integer_token / string_double_token / function_name_token / punctuation_token / builtin_word_token / reserved_word_token / unsupported_word_token / type_word_token / builtin_name_token / operator_word_token / identifier_token / invalid_char_token )
+
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "sub Main()\n  x = 1 + 2.5\n  print \"hi\"; x\nend sub\n"
+    accept "' comment\nREM another\n"
+    accept "if x = 1 then y = roArray() else y = true\n"
+    accept ""
+  }
+}

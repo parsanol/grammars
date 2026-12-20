@@ -1,0 +1,29 @@
+# Brainfuck grammar for Semalume.
+grammar Brainfuck version "1.0.0" edition 2 {
+  NOT_CMD = !( ">" / "<" / "+" / "-" / "." / "," / "[" / "]" )
+  NOT_BRACKET = !( "[" / "]" )
+
+  leading_ws = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as leading_ws
+  post_bol_ws = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as post_bol_ws
+  bol_lbracket = ( "[" ) as bol_lbracket
+  bol_rbracket = ( "]" ) as bol_rbracket
+  bol_text = ( 1*( NOT_BRACKET ANY ) ) as bol_text
+  bol_comment = bol_lbracket *( bol_comment / bol_text ) bol_rbracket
+  lbracket = ( "[" ) as lbracket
+  rbracket = ( "]" ) as rbracket
+  builtin = ( 1*( ">" / "<" ) ) as builtin
+  func = ( 1*( "+" / "-" / "." / "," ) ) as func
+  comment_single = ( 1*( NOT_CMD ANY ) ) as comment_single
+  unmatched_close = ( "]" ) as unmatched_close
+
+  loop_block = lbracket *( loop_block / builtin / func / comment_single ) rbracket
+  program = *( loop_block / unmatched_close / builtin / func / comment_single )
+  document = [ leading_ws ] [ bol_comment [ post_bol_ws ] ] program
+
+  entry main: document
+  test main {
+    accept "++[>+<-]. ,[.,]\n"
+    accept ""
+    accept "  ++[>+]\n"
+  }
+}

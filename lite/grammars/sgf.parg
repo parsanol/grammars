@@ -1,0 +1,59 @@
+# Smart Game Format grammar for Semalume.
+# Port of Pygments 2.20.0 SmartGameFormatLexer (pygments/lexers/sgf.py).
+
+grammar Sgf version "1.0.0" edition 2 {
+  ws_chars = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  sg_punct = ( 1*( "(" / ")" / ":" / ";" ) ) as sg_punct
+
+  token_alt = ( "AB" / "AW" / "AE" / "AN" / "AP" / "AR" / "AS" / "BL" / "WL" / "BM" / "BR" / "WR" / "BS" / "WS" / "BT" / "WT" / "CA" / "CH" / "CP" / "CR" / "DD" / "DM" / "DO" / "DT" / "EL" / "EV" / "EX" / "FF" / "FG" / "GB" / "GW" / "GC" / "GM" / "GN" / "HA" / "HO" / "ID" / "IP" / "IT" / "IY" / "KM" / "KO" / "LB" / "LN" / "LT" / "L" / "MA" / "MN" / "M" / "N" / "OB" / "OM" / "ON" / "OP" / "OT" / "OV" / "PB" / "PW" / "PC" / "PL" / "PM" / "RE" / "RG" / "RO" / "RU" / "SO" / "SC" / "SE" / "SI" / "SL" / "SQ" / "ST" / "SU" / "SZ" / "TB" / "TW" / "TC" / "TE" / "TM" / "TR" / "UC" / "US" / "VW" / "V" / "B" / "W" / "C" )
+  sg_builtin = ( token_alt ) as sg_builtin
+
+  sg_lb_num = ( "[" ) as sg_punct
+  sg_number = ( 1*( %x30-39 / "." ) ) as sg_number
+  sg_rb_num = ( "]" ) as sg_punct_close
+  sg_num_val = sg_lb_num sg_number sg_rb_num
+
+  sg_lb_date = ( "[" ) as sg_punct
+  sg_date_val = ( %x30-39 %x30-39 %x30-39 %x30-39 "-" %x30-39 %x30-39 "-" %x30-39 %x30-39 ) as sg_date
+  sg_rb_date = ( "]" ) as sg_punct_close
+  sg_date_rule = sg_lb_date sg_date_val sg_rb_date
+
+  sg_lb_pt = ( "[" ) as sg_punct
+  sg_pt = ( %x61-7A %x61-7A ) as sg_string
+  sg_rb_pt = ( "]" ) as sg_punct_close
+  sg_point = sg_lb_pt sg_pt sg_rb_pt
+
+  sg_lb_dpt = ( "[" ) as sg_punct
+  sg_dpt1 = ( %x61-7A %x61-7A ) as sg_string
+  sg_dpt_colon = ( ":" ) as sg_colon
+  sg_dpt2 = ( %x61-7A %x61-7A ) as sg_string_2
+  sg_rb_dpt = ( "]" ) as sg_punct_close
+  sg_double_point = sg_lb_dpt sg_dpt1 sg_dpt_colon sg_dpt2 sg_rb_dpt
+
+  sg_str_char = ( %p{L} / %p{N} / "_" / ws_chars / "#" / "(" / ")" / "+" / "," / "-" / "." / ":" / "?" )
+  sg_lb_str = ( "[" ) as sg_punct
+  sg_str_val = ( 1*( sg_str_char ) ) as sg_string
+  sg_rb_str = ( "]" ) as sg_punct_close
+  sg_string_bracket = sg_lb_str sg_str_val sg_rb_str
+
+  sg_lb_wsbr = ( "[" ) as sg_punct
+  sg_wsbr_val = ( ( ws_chars ) *( !( %x0A ) ANY ) ) as sg_whitespace
+  sg_rb_wsbr = ( "]" ) as sg_punct_close
+  sg_ws_bracket = sg_lb_wsbr sg_wsbr_val sg_rb_wsbr
+
+  sg_ws = ( 1*( ws_chars ) ) as sg_whitespace
+  sg_error = ( ANY ) as sg_error
+
+  root_item = sg_punct / sg_builtin / sg_num_val / sg_date_rule / sg_point / sg_double_point / sg_string_bracket / sg_ws_bracket / sg_ws / sg_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "(;GM[1]FF[4]SZ[19]C[hello]AB[aa][bb];B[cc])\n"
+    accept "(;DT[2024-01-02]RE[W+R])\n"
+    accept "(;B[aa:bb])\n"
+    accept ""
+  }
+}

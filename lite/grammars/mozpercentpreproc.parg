@@ -1,0 +1,72 @@
+# Mozilla preprocessor (percent marker) grammar for Semalume.
+# Port of Pygments 2.20.0 MozPreprocPercentLexer (pygments/lexers/markup.py),
+# a subclass of MozPreprocHashLexer whose root state replaces '#' with '%'.
+#
+# State machine quirks preserved:
+# - ^% at line start pushes (expr, exprstart);
+# - exprstart matches literal(.*) and pops two states to root;
+# - exprstart matches a directive word and pops to expr (expression body);
+# - exprstart fallback yields Error per unknown char, and newline resets root
+#   with a Whitespace token;
+# - expr newline is Text and pops to root, while root newline falls through to
+#   Whitespace (root's .+ rule never matches newline);
+# - root .+ is Other; unmatched non-newline never occurs.
+
+grammar Mozpercentpreproc version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  non_nl = ( !( %x0A / %x0D ) ANY )
+  newline = ( %x0D %x0A / %x0D / %x0A )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # ---- root state ----
+  mzp_hash_token = ( "%" ) as mzp_preproc_hash
+  mzp_root_other = ( 1*( non_nl ) ) as mzp_other
+  mzp_root_newline = ( newline ) as mzp_root_ws
+
+  # ---- exprstart state ----
+  mzp_keyword_alt = ( "includesubst" / "elifndef" / "unfilter" / "elifdef" / "include" / "filter" / "ifndef" / "define" / "expand" / "endif" / "ifdef" / "error" / "undef" / "elif" / "else" / "if" )
+  mzp_keyword_token = ( mzp_keyword_alt ) as mzp_preproc_keyword
+  mzp_literal_token = ( "literal" ) as mzp_preproc_literal
+  mzp_exprstart_text = ( 1*( non_nl ) ) as mzp_exprstart_text
+  mzp_literal_branch = mzp_literal_token [ mzp_exprstart_text ]
+  mzp_exprstart_unknown = ( !( "literal" ) !( mzp_keyword_alt ) !( %x0A ) !( %x0D ) ANY ) as mzp_exprstart_invalid
+  mzp_exprstart_scan = *( mzp_exprstart_unknown )
+  mzp_exprstart_nl = ( newline ) as mzp_exprstart_nl
+  mzp_keyword_branch = mzp_keyword_token mzp_expr_body
+  mzp_after_hash = mzp_exprstart_scan ( mzp_literal_branch / mzp_keyword_branch / mzp_exprstart_nl / !( ANY ) )
+
+  mzp_directive = line_start mzp_hash_token mzp_after_hash
+
+  # ---- expr state ----
+  mzp_operator_alt = ( "!=" / "&&" / "==" / "||" / "!" )
+  mzp_operator = ( mzp_operator_alt ) as mzp_operator
+  mzp_defined_kw = ( "defined" ) as mzp_defined_kw
+  mzp_defined_lparen = ( "(" ) as mzp_defined_lparen
+  mzp_defined_rule = mzp_defined_kw mzp_defined_lparen
+  mzp_rparen = ( ")" ) as mzp_paren
+  mzp_number = ( 1*( %x30-39 ) ) as mzp_number
+  mzp_variable = ( "__" word *( !( "__" ) word ) "__" ) as mzp_variable
+  mzp_class = ( "@" word *( !( "@" ) word ) "@" ) as mzp_class
+  mzp_name = ( 1*( word ) ) as mzp_name
+  # Pygments expr state: \s+ starts only when the current character is not
+  # a newline (the \n rule wins there and pops to root), then greedily
+  # consumes any following whitespace including newlines while staying in
+  # the expr state.
+  mzp_expr_ws = ( !( %x0A / %x0D ) ws *( ws ) ) as mzp_expr_ws
+  mzp_expr_other = ( !( ws ) ANY ) as mzp_expr_other
+  mzp_expr_newline = ( newline ) as mzp_expr_newline
+  mzp_expr_item = mzp_operator / mzp_defined_rule / mzp_rparen / mzp_number / mzp_variable / mzp_class / mzp_name / mzp_expr_ws / mzp_expr_other
+  mzp_expr_body = *( mzp_expr_item ) [ mzp_expr_newline ]
+
+  root_item = mzp_directive / mzp_root_other / mzp_root_newline
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "%define X 1\n%if defined(X) && __Y__ @Z@ 123 != 4\n%endif\n"
+    accept "%literal verbatim % stuff\ntext\n"
+    accept "%foo define X\n%\n%%\n"
+    accept ""
+  }
+}

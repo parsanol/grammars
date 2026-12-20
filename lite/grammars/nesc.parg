@@ -1,0 +1,429 @@
+# nesC grammar for Semalume.
+# Port of Pygments 2.20.0 NesCLexer (pygments/lexers/c_like.py), inheriting
+# CLexer -> CFamilyLexer (pygments/lexers/c_cpp.py).
+#
+# Flags: re.MULTILINE.  The RegexLexer state machine is modelled with
+# state regions:
+#   root -> statement (default push), keywords pushes classname / case-value,
+#   whitespace pushes if0 / macro, statements push string, function-def
+#   pushes function, struct/union push classname.
+# RegexLexer fallback: an unmatched non-newline character yields Error; an
+# unmatched newline resets the state stack to root (only reachable inside the
+# string state, modelled with nc_reset).
+# CFamilyLexer.get_tokens_unprocessed post-processing turns any exact Name
+# token whose text is in the stdlib/c99/c11/linux type sets into Keyword.Type
+# (the *_typeset token).
+#
+# Every capture name is made unique per defining rule (capture-sibling
+# uniqueness), and the function-header spans are tokenized by cloned token
+# sets (g1n/g1r/g5/g7d/g7c) so their captures do not collide with the shared
+# token sets.
+#
+# The nums float/int alternations, string escape alternatives and raw regexes
+# follow the Pygments 2.20.0 source; ordered choice reproduces the regex
+# backtracking.
+
+grammar Nesc version "1.0.0" edition 2 {
+  state nc_reset: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_nonl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  octd = ( %x30-37 )
+
+  nc_ucn_u = ( "\\u" hexd hexd hexd hexd )
+  nc_ucn_U = ( "\\U" hexd hexd hexd hexd hexd hexd hexd hexd )
+  nc_ident_unit = ( word / "$" / nc_ucn_u / nc_ucn_U )
+  nc_ident = ( !( digit ) 1*( nc_ident_unit ) )
+  nc_nident_unit = ( word / "$" / nc_ucn_u / nc_ucn_U / "::" )
+  nc_nident = ( !( digit ) 1*( nc_nident_unit ) )
+
+  # shared non-capturing word-list tables
+  nc_alt_kw_extra = ( "_Static_assert" / "_Thread_local" / "_Imaginary" / "_Noreturn" / "imaginary" / "_Alignas" / "_Alignof" / "_Countof" / "_Generic" / "noreturn" / "complex" / "countof" )
+  nc_alt_kw_cfam = ( "static_assert" / "typeof_unqual" / "thread_local" / "restricted" / "constexpr" / "continue" / "register" / "volatile" / "_Pragma" / "alignas" / "alignof" / "default" / "fortran" / "typedef" / "extern" / "return" / "sizeof" / "static" / "struct" / "switch" / "typeof" / "break" / "const" / "union" / "while" / "auto" / "else" / "enum" / "goto" / "asm" / "for" / "do" / "if" )
+  nc_alt_kw_reserved = ( "__inline" / "restrict" / "_inline" / "inline" / "thread" / "naked" )
+  nc_alt_kw_ms = ( "forceinline" / "identifier" / "unaligned" / "declspec" / "fastcall" / "finally" / "stdcall" / "assume" / "except" / "based" / "cdecl" / "leave" / "raise" / "noop" / "null" / "asm" / "try" / "w64" )
+  nc_alt_t0 = ( "_Decimal128" / "_Decimal32" / "_Decimal64" / "_Complex" / "_Atomic" / "_Bool" )
+  nc_alt_t1 = ( "wchar_t" / "int16" / "int32" / "int64" / "int8" )
+  nc_alt_t2 = ( "__int128" / "unsigned" / "_BitInt" / "double" / "signed" / "float" / "short" / "bool" / "char" / "long" / "void" / "int" )
+  nc_alt_nesc_kw = ( "implementation" / "configuration" / "components" / "component" / "interface" / "abstract" / "includes" / "provides" / "command" / "extends" / "generic" / "atomic" / "module" / "norace" / "signal" / "async" / "event" / "call" / "post" / "task" / "uses" / "new" / "as" )
+  nc_alt_nesc_type = ( "nx_uint16_t" / "nx_uint32_t" / "nx_uint64_t" / "nx_int16_t" / "nx_int32_t" / "nx_int64_t" / "nx_uint8_t" / "nx_int8_t" / "nx_struct" / "nx_union" )
+  nc_alt_builtin = ( "true" / "false" / "NULL" / "nullptr" )
+  nc_alt_typeset = ( "atomic_uint_least16_t" / "atomic_uint_least32_t" / "atomic_uint_least64_t" / "atomic_int_least16_t" / "atomic_int_least32_t" / "atomic_int_least64_t" / "atomic_uint_fast16_t" / "atomic_uint_fast32_t" / "atomic_uint_fast64_t" / "atomic_uint_least8_t" / "atomic_int_fast16_t" / "atomic_int_fast32_t" / "atomic_int_fast64_t" / "atomic_int_least8_t" / "atomic_uint_fast8_t" / "atomic_int_fast8_t" / "atomic_ptrdiff_t" / "atomic_uintmax_t" / "atomic_uintptr_t" / "atomic_char16_t" / "atomic_char32_t" / "atomic_intmax_t" / "atomic_intptr_t" / "atomic_wchar_t" / "uint_least16_t" / "uint_least32_t" / "uint_least64_t" / "atomic_size_t" / "atomic_ullong" / "atomic_ushort" / "int_least16_t" / "int_least32_t" / "int_least64_t" / "uint_fast16_t" / "uint_fast32_t" / "uint_fast64_t" / "uint_least8_t" / "atomic_llong" / "atomic_schar" / "atomic_short" / "atomic_uchar" / "atomic_ulong" / "int_fast16_t" / "int_fast32_t" / "int_fast64_t" / "int_least8_t" / "sig_atomic_t" / "sighandler_t" / "uint_fast8_t" / "atomic_bool" / "atomic_char" / "atomic_long" / "atomic_uint" / "int_fast8_t" / "atomic_int" / "clockid_t" / "cpu_set_t" / "cpumask_t" / "mbstate_t" / "ptrdiff_t" / "siginfo_t" / "socklen_t" / "uintmax_t" / "uintptr_t" / "wctrans_t" / "intmax_t" / "intptr_t" / "sigset_t" / "sigval_t" / "uint16_t" / "uint32_t" / "uint64_t" / "wctype_t" / "clock_t" / "int16_t" / "int32_t" / "int64_t" / "jmp_buf" / "ssize_t" / "timer_t" / "uint8_t" / "va_list" / "wchar_t" / "fpos_t" / "int8_t" / "ldiv_t" / "mode_t" / "nfds_t" / "rlim_t" / "size_t" / "time_t" / "wint_t" / "dev_t" / "div_t" / "gid_t" / "ino_t" / "key_t" / "off_t" / "pid_t" / "sig_t" / "uid_t" / "FILE" / "id_t" / "DIR" )
+
+  # state slot: "1" after a string-state newline fallback reset the stack to root
+  nc_no_reset = ( !( eq nc_reset = "1" ) )
+
+  # ---- bol / comments ----
+  nc_bol = ( !< ANY / &< %x0A )
+  nc_cs_rest = ( ( 1*( !( %x0A ) ANY ) ) nc_cs_rest / ( &< "\\" %x0A nc_cs_rest ) / %x0A )
+  nc_ml_char = ( !( ( "*" [ "\\" %x0A ] "/" ) ) ANY )
+
+  # ---- whitespace-state group1 (re-lexed by using(this) root in the preproc rules) ----
+  nc_ws_g1_cmt = ( "/*" *( !( "*/" ) !( %x0A ) ANY ) "*/" ) as nc_ws_g1_cmt__nc_comment_block_inline
+  nc_ws_g1_ws_a = ( 1*( ws ) ) as nc_ws_g1_ws_a__nc_white_g1a
+  nc_ws_g1_ws_b = ( 1*( ws ) ) as nc_ws_g1_ws_b__nc_white_g1b
+  nc_ws_g1 = [ nc_ws_g1_ws_a ] [ nc_ws_g1_cmt [ nc_ws_g1_ws_b ] ]
+
+  # ---- whitespace state items (w0..w10) ----
+  nc_ws_if0_a = nc_bol ( "#if" 1*( ws ) "0" ) as nc_ws_if0_a__nc_comment_preproc nc_if0_region
+  nc_ws_macro_a = nc_bol ( "#" ) as nc_ws_macro_a__nc_comment_preproc nc_macro_region
+  nc_ws_if0_b = nc_bol nc_ws_g1 ( "#if" 1*( ws ) "0" ) as nc_ws_if0_b__nc_comment_preproc_b nc_if0_region
+  nc_ws_macro_b = nc_bol nc_ws_g1 ( "#" ) as nc_ws_macro_b__nc_comment_preproc_c nc_macro_region
+
+  nc_label_ws1_tok = ( 1*( " " / %x09 ) ) as nc_label_ws1_tok__nc_label_ws_a
+  nc_label_name_tok = ( nc_ident ) as nc_label_name_tok__nc_label_name
+  nc_label_ws2_tok = ( 1*( ws ) ) as nc_label_ws2_tok__nc_label_ws_b
+  nc_label_colon_tok = ( ":" ) as nc_label_colon_tok__nc_label_colon
+  nc_label = nc_bol [ nc_label_ws1_tok ] !( ( "public" / "private" / "protected" / "default" ) !( word ) ) nc_label_name_tok [ nc_label_ws2_tok ] nc_label_colon_tok !( ":" )
+
+  nc_ws_newline = ( %x0A ) as nc_ws_newline__nc_whitespace
+  nc_ws_nonl = ( 1*( ws_nonl ) ) as nc_ws_nonl__nc_whitespace_n
+  nc_line_cont = ( "\\" %x0A ) as nc_line_cont__nc_text_escape
+  nc_ws_single = ( "//" nc_cs_rest ) as nc_ws_single__nc_comment_single
+  nc_ws_multi = ( "/" [ "\\" %x0A ] "*" *( nc_ml_char ) "*" [ "\\" %x0A ] "/" ) as nc_ws_multi__nc_comment_multiline
+  nc_ws_unterm = ( "/" [ "\\" %x0A ] "*" *( ANY ) ) as nc_ws_unterm__nc_comment_unterminated
+  nc_ws_item = nc_ws_if0_a / nc_ws_macro_a / nc_ws_if0_b / nc_ws_macro_b / nc_label / nc_ws_newline / nc_ws_nonl / nc_line_cont / nc_ws_single / nc_ws_multi / nc_ws_unterm
+
+  # ---- if0 state ----
+  nc_if0_nested_tok = ( nc_bol *( ws ) "#if" *( !( %x0A ) ANY ) !< "\\" %x0A ) as nc_if0_nested_tok__nc_comment_preproc_n
+  nc_if0_nested = nc_if0_nested_tok nc_if0_region
+  nc_if0_else_tok = ( nc_bol *( ws ) "#el" ( "se" / "if" ) *( !( %x0A ) ANY ) %x0A ) as nc_if0_else_tok__nc_comment_preproc_e
+  nc_if0_endif_tok = ( nc_bol *( ws ) "#endif" *( !( %x0A ) ANY ) !< "\\" %x0A ) as nc_if0_endif_tok__nc_comment_preproc_d
+  nc_if0_plain = ( *( !( %x0A ) ANY ) %x0A ) as nc_if0_plain__nc_comment_plain
+  nc_if0_pop = nc_if0_else_tok / nc_if0_endif_tok
+  nc_if0_error = ( !( %x0A ) ANY ) as nc_if0_error__nc_error
+  nc_if0_nonpop = nc_if0_nested / nc_if0_plain / nc_if0_error
+  nc_if0_region = *( nc_no_reset !( nc_if0_pop ) nc_if0_nonpop ) [ nc_no_reset nc_if0_pop ]
+
+  # ---- macro state ----
+  # _ws1 = \s*(?:/\*.*?\*/\s*)? with regex lazy-comment backtracking:
+  # the lazy body stops at the earliest */ whose suffix (after \s*) matches
+  # the continuation (include keyword or file pattern).
+  m1_la_inc = ( "include" )
+  m1_stop_pat = ( "*/" *( ws ) m1_la_inc )
+  m1_lead = ( 1*( ws ) ) as m1_lead__nc_whitespace_a
+  m1_open = ( "/" "*" ) as m1_open__nc_comment_block_inline_a
+  m1_close = ( "*/" ) as m1_close__nc_comment_block_inline_b
+  m1_body = *( !( m1_stop_pat ) ( !( %x0A ) ANY ) )
+  m1_body_tok = ( m1_body ) as m1_body_tok__nc_comment_block_inline_c
+  m1_after_ws = ( 1*( ws ) ) as m1_after_ws__nc_whitespace_b
+  m1_include_kw = ( "include" ) as m1_include_kw__nc_comment_preproc_i
+  m1_include_kw_d = ( "include" ) as m1_include_kw_d__nc_comment_preproc_j
+  m1_cmt_path = m1_open [ m1_body_tok ] m1_close [ m1_after_ws ] m1_include_kw
+  m1_direct_path = m1_include_kw_d
+  nc_macro_ws1a = [ m1_lead ] ( m1_cmt_path / m1_direct_path )
+
+  m2_lead = ( 1*( ws ) ) as m2_lead__nc_whitespace_c
+  m2_open = ( "/" "*" ) as m2_open__nc_comment_block_inline_d
+  m2_close = ( "*/" ) as m2_close__nc_comment_block_inline_e
+  m2_file_la = ( %x22 1*( !( %x22 ) ANY ) %x22 / "<" 1*( !( ">" ) ANY ) ">" )
+  m2_stop_pat = ( "*/" *( ws ) m2_file_la )
+  m2_body = *( !( m2_stop_pat ) ( !( %x0A ) ANY ) )
+  m2_body_tok = ( m2_body ) as m2_body_tok__nc_comment_block_inline_f
+  m2_after_ws = ( 1*( ws ) ) as m2_after_ws__nc_whitespace_d
+  m2_file_dq = ( %x22 1*( !( %x22 ) ANY ) %x22 ) as m2_file_dq__nc_comment_preproc_file
+  m2_file_ang = ( "<" 1*( !( ">" ) ANY ) ">" ) as m2_file_ang__nc_comment_preproc_file_b
+  m2_file = m2_file_dq / m2_file_ang
+  m2_cmt_path = m2_open [ m2_body_tok ] m2_close [ m2_after_ws ] m2_file
+  m2_direct_path = m2_file
+  nc_macro_ws1b = [ m2_lead ] ( m2_cmt_path / m2_direct_path )
+
+  nc_macro_rest_line_tok = ( 1*( !( %x0A ) ANY ) ) as nc_macro_rest_line_tok__nc_comment_single_r
+  nc_macro_text = ( 1*( !( "/" / %x0A ) ANY ) ) as nc_macro_text__nc_comment_preproc_t
+  nc_macro_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as nc_macro_block__nc_comment_multiline_m
+  nc_macro_linem = ( "//" *( !( %x0A ) ANY ) %x0A ) as nc_macro_linem__nc_comment_single_m
+  nc_macro_slash = ( "/" ) as nc_macro_slash__nc_comment_preproc_s
+  nc_macro_bsnl = ( &< "\\" %x0A ) as nc_macro_bsnl__nc_comment_preproc_b
+  nc_macro_nl = ( !< "\\" %x0A ) as nc_macro_nl__nc_comment_preproc_nl
+  nc_macro_include = nc_macro_ws1a nc_macro_ws1b [ nc_macro_rest_line_tok ]
+  nc_macro_pop = nc_macro_linem / nc_macro_nl
+  nc_macro_nonpop = nc_macro_include / nc_macro_text / nc_macro_block / nc_macro_slash / nc_macro_bsnl
+  nc_macro_region = *( nc_no_reset !( nc_macro_pop ) nc_macro_nonpop ) [ nc_no_reset nc_macro_pop ]
+
+  # ---- statements token set (shared by root's default state and function/case-value states) ----
+  st_kw_extra = ( nc_alt_kw_extra !( word ) ) as st_kw_extra__nc_keyword
+  st_kw_struct_word = ( "struct" / "union" ) as st_kw_struct_word__nc_keyword_s
+  st_ws_plus = ( 1*( ws ) ) as st_ws_plus__nc_whitespace_p
+  st_kw_struct_rule = st_kw_struct_word st_ws_plus [ nc_classname_push ]
+  st_kw_case = ( "case" ) as st_kw_case__nc_keyword_c !( word ) nc_casevalue_region
+  st_kw_cfam = ( nc_alt_kw_cfam !( word ) ) as st_kw_cfam__nc_keyword_f
+  st_kw_reserved = ( nc_alt_kw_reserved !( word ) ) as st_kw_reserved__nc_keyword_res
+  st_kw_m128 = ( "__m" ( "128i" / "128d" / "128" / "64" ) !( word ) ) as st_kw_m128__nc_keyword_m
+  st_kw_ms = ( "__" nc_alt_kw_ms !( word ) ) as st_kw_ms__nc_keyword_ms
+  st_keywords_item = st_kw_extra / st_kw_struct_rule / st_kw_case / st_kw_cfam / st_kw_reserved / st_kw_m128 / st_kw_ms
+  st_t0 = ( nc_alt_t0 !( word ) ) as st_t0__nc_keyword_type
+  st_t1 = ( "__" nc_alt_t1 !( word ) ) as st_t1__nc_keyword_reserved
+  st_t2 = ( nc_alt_t2 !( word ) ) as st_t2__nc_keyword_type
+  st_types_item = st_t0 / st_t1 / st_t2
+  st_kw_nesc = ( nc_alt_nesc_kw !( word ) ) as st_kw_nesc__nc_keyword_n
+  st_type_nesc = ( nc_alt_nesc_type !( word ) ) as st_type_nesc__nc_keyword_type_n
+  st_hexpart = ( hexd *( [ %x27 ] hexd ) )
+  st_decpart = ( digit *( [ %x27 ] digit ) )
+  st_intsuffix_body = ( ( [ ( "u" / "U" ) ] ( "z" / "Z" ) ) / ( ( "z" / "Z" ) ( "u" / "U" ) ) / ( ( "u" / "U" ) [ ( "l" / "L" ) ] [ ( "l" / "L" ) ] ) / ( ( "l" / "L" ) [ ( "l" / "L" ) ] [ ( "u" / "U" ) ] ) )
+  st_intsuffix = [ st_intsuffix_body ]
+  st_hexfloat_body = ( ( st_hexpart "." st_hexpart ) / ( "." st_hexpart ) / st_hexpart )
+  st_tok_hexfloat = ( "0" ( "x" / "X" ) st_hexfloat_body ( "p" / "P" ) [ ( "+" / "-" ) ] st_hexpart [ ( "l" / "L" ) ] ) as st_tok_hexfloat__nc_number_float
+  st_decfloat_exp_body = ( ( st_decpart "." st_decpart ) / ( "." st_decpart ) / st_decpart )
+  st_tok_decfloat_exp = ( [ "-" ] st_decfloat_exp_body ( "e" / "E" ) [ ( "+" / "-" ) ] st_decpart [ ( "f" / "F" / "l" / "L" ) ] ) as st_tok_decfloat_exp__nc_number_float_e
+  st_decfloat_a = ( [ "-" ] ( ( st_decpart "." [ st_decpart ] ) / ( "." st_decpart ) ) [ ( "f" / "F" / "l" / "L" ) ] )
+  st_decfloat_b = ( st_decpart ( "f" / "F" / "l" / "L" ) )
+  st_tok_decfloat = ( st_decfloat_a / st_decfloat_b ) as st_tok_decfloat__nc_number_float_d
+  st_tok_hexint = ( [ "-" ] "0" ( "x" / "X" ) st_hexpart st_intsuffix ) as st_tok_hexint__nc_number_hex
+  st_tok_binint = ( [ "-" ] "0" ( "b" / "B" ) %x30-31 *( [ %x27 ] %x30-31 ) st_intsuffix ) as st_tok_binint__nc_number_bin
+  st_tok_octint = ( [ "-" ] "0" 1*( [ %x27 ] octd ) st_intsuffix ) as st_tok_octint__nc_number_oct
+  st_tok_int = ( [ "-" ] st_decpart st_intsuffix ) as st_tok_int__nc_number_integer
+  st_operator = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) as st_operator__nc_operator_tok
+  st_punctuation = ( "(" / ")" / "[" / "]" / "," / "." ) as st_punctuation__nc_punctuation_tok
+  st_builtin = ( nc_alt_builtin !( word ) ) as st_builtin__nc_name_builtin
+  st_typeset = ( nc_alt_typeset !( nc_ident_unit ) ) as st_typeset__nc_typeset_name
+  st_name = ( nc_ident ) as st_name__nc_name
+  st_str_prefix1 = ( %x4C / %x6C / %x55 / %x75 )
+  st_dq_open_a = ( st_str_prefix1 as st_dq_open_a__nc_string_affix ) ( %x22 ) as st_dq_open_a__nc_string_dq_open
+  st_dq_open_b = ( "u8" as st_dq_open_b__nc_string_affix_b ) ( %x22 ) as st_dq_open_b__nc_string_dq_open_b
+  st_dq_open_c = ( %x22 ) as st_dq_open_c__nc_string_dq_open_c
+  st_dq_open = st_dq_open_a / st_dq_open_b / st_dq_open_c
+  st_string_escape = ( "\\" ( ( "\\" / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / ( "x" hexd hexd [ hexd ] [ hexd ] ) / ( "u" hexd hexd hexd hexd ) / ( "U" hexd hexd hexd hexd hexd hexd hexd hexd ) / ( octd [ octd ] [ octd ] ) ) ) as st_string_escape__nc_string_escape
+  st_string_text_tok = ( 1*( !( "\\" / %x22 / %x0A ) ANY ) ) as st_string_text_tok__nc_string_text
+  st_string_cont = ( "\\" %x0A ) as st_string_cont__nc_string_cont
+  st_string_backslash = ( "\\" ) as st_string_backslash__nc_string_backslash
+  st_string_item = st_string_escape / st_string_text_tok / st_string_cont / st_string_backslash
+  st_string_close_tok = ( %x22 ) as st_string_close_tok__nc_string_close
+  st_string_nl_reset = ( %x0A ) as st_string_nl_reset__nc_whitespace_r set nc_reset = "1"
+  st_string_region = *( nc_no_reset st_string_item ) ( nc_no_reset st_string_close_tok / st_string_nl_reset / !( ANY ) )
+  st_char_tail_1 = ( ( "\\" !( %x0A ) ANY ) as st_char_tail_1__nc_char_content ) ( %x27 ) as st_char_tail_1__nc_char_close_quote
+  st_char_tail_2 = ( ( "\\" octd [ octd ] [ octd ] ) as st_char_tail_2__nc_char_content_b ) ( %x27 ) as st_char_tail_2__nc_char_close_quote_b
+  st_char_tail_3 = ( ( "\\" "x" hexd [ hexd ] ) as st_char_tail_3__nc_char_content_c ) ( %x27 ) as st_char_tail_3__nc_char_close_quote_c
+  st_char_tail_4 = ( ( !( "\\" / %x27 / %x0A ) ANY ) as st_char_tail_4__nc_char_content_d ) ( %x27 ) as st_char_tail_4__nc_char_close_quote_d
+  st_char_tail = st_char_tail_1 / st_char_tail_2 / st_char_tail_3 / st_char_tail_4
+  st_char_open_a = ( st_str_prefix1 as st_char_open_a__nc_string_affix_c ) ( %x27 ) as st_char_open_a__nc_char_open_quote
+  st_char_open_b = ( "u8" as st_char_open_b__nc_string_affix_d ) ( %x27 ) as st_char_open_b__nc_char_open_quote_b
+  st_char_open_c = ( %x27 ) as st_char_open_c__nc_char_open_quote_c
+  st_char_lit = ( st_char_open_a st_char_tail ) / ( st_char_open_b st_char_tail ) / ( st_char_open_c st_char_tail )
+  nc_statements_item = st_kw_nesc / st_type_nesc / st_keywords_item / st_types_item / ( st_dq_open st_string_region ) / st_char_lit / st_tok_hexfloat / st_tok_decfloat_exp / st_tok_decfloat / st_tok_hexint / st_tok_binint / st_tok_octint / st_tok_int / st_operator / st_punctuation / st_builtin / st_typeset / st_name
+
+  # ---- G1 token set (NID re-lex) ----
+  g1n_kw_extra = ( nc_alt_kw_extra !( word ) ) as g1n_kw_extra__nc_keyword
+  g1n_kw_case = ( "case" !( word ) ) as g1n_kw_case__nc_keyword_c
+  g1n_kw_cfam = ( nc_alt_kw_cfam !( word ) ) as g1n_kw_cfam__nc_keyword_f
+  g1n_kw_reserved = ( nc_alt_kw_reserved !( word ) ) as g1n_kw_reserved__nc_keyword_res
+  g1n_kw_m128 = ( "__m" ( "128i" / "128d" / "128" / "64" ) !( word ) ) as g1n_kw_m128__nc_keyword_m
+  g1n_kw_ms = ( "__" nc_alt_kw_ms !( word ) ) as g1n_kw_ms__nc_keyword_ms
+  g1n_t0 = ( nc_alt_t0 !( word ) ) as g1n_t0__nc_keyword_type
+  g1n_t1 = ( "__" nc_alt_t1 !( word ) ) as g1n_t1__nc_keyword_reserved
+  g1n_t2 = ( nc_alt_t2 !( word ) ) as g1n_t2__nc_keyword_type
+  g1n_kw_nesc = ( nc_alt_nesc_kw !( word ) ) as g1n_kw_nesc__nc_keyword_n
+  g1n_type_nesc = ( nc_alt_nesc_type !( word ) ) as g1n_type_nesc__nc_keyword_type_n
+  g1n_builtin = ( nc_alt_builtin !( word ) ) as g1n_builtin__nc_name_builtin
+  g1n_typeset = ( nc_alt_typeset !( nc_ident_unit ) ) as g1n_typeset__nc_typeset_name
+  g1n_name = ( nc_ident ) as g1n_name__nc_name
+  g1n_hexpart = ( 1*( hexd ) )
+  g1n_decpart = ( 1*( digit ) )
+  g1n_intsuffix_body = ( ( [ ( "u" / "U" ) ] ( "z" / "Z" ) ) / ( ( "z" / "Z" ) ( "u" / "U" ) ) / ( ( "u" / "U" ) [ ( "l" / "L" ) ] [ ( "l" / "L" ) ] ) / ( ( "l" / "L" ) [ ( "l" / "L" ) ] [ ( "u" / "U" ) ] ) )
+  g1n_intsuffix = [ g1n_intsuffix_body ]
+  g1n_hexfloat_body = ( ( g1n_hexpart "." g1n_hexpart ) / ( "." g1n_hexpart ) / g1n_hexpart )
+  g1n_tok_hexfloat = ( "0" ( "x" / "X" ) g1n_hexfloat_body ( "p" / "P" ) g1n_hexpart [ ( "l" / "L" ) ] ) as g1n_tok_hexfloat__nc_number_float
+  g1n_decfloat_exp_body = ( ( g1n_decpart "." g1n_decpart ) / ( "." g1n_decpart ) / g1n_decpart )
+  g1n_tok_decfloat_exp = ( g1n_decfloat_exp_body ( "e" / "E" ) g1n_decpart [ ( "f" / "F" / "l" / "L" ) ] ) as g1n_tok_decfloat_exp__nc_number_float_e
+  g1n_decfloat_a = ( ( ( g1n_decpart "." [ g1n_decpart ] ) / ( "." g1n_decpart ) ) [ ( "f" / "F" / "l" / "L" ) ] )
+  g1n_decfloat_b = ( g1n_decpart ( "f" / "F" / "l" / "L" ) )
+  g1n_tok_decfloat = ( g1n_decfloat_a / g1n_decfloat_b ) as g1n_tok_decfloat__nc_number_float_d
+  g1n_tok_hexint = ( "0" ( "x" / "X" ) g1n_hexpart g1n_intsuffix ) as g1n_tok_hexint__nc_number_hex
+  g1n_tok_binint = ( "0" ( "b" / "B" ) %x30-31 *( %x30-31 ) g1n_intsuffix ) as g1n_tok_binint__nc_number_bin
+  g1n_tok_octint = ( "0" 1*( octd ) g1n_intsuffix ) as g1n_tok_octint__nc_number_oct
+  g1n_tok_int = ( g1n_decpart g1n_intsuffix ) as g1n_tok_int__nc_number_integer
+  g1n_colon = ( "::" ) as g1n_colon__nc_operator_tok
+  g1n_token = g1n_kw_extra / g1n_kw_case / g1n_kw_cfam / g1n_kw_reserved / g1n_kw_m128 / g1n_kw_ms / g1n_t0 / g1n_t1 / g1n_t2 / g1n_kw_nesc / g1n_type_nesc / g1n_tok_hexfloat / g1n_tok_decfloat_exp / g1n_tok_decfloat / g1n_tok_hexint / g1n_tok_binint / g1n_tok_octint / g1n_tok_int / g1n_colon / g1n_builtin / g1n_typeset / g1n_name
+  g1n_nid_tokens = ( !( digit ) 1*( g1n_token ) )
+  g1r_ws = ( 1*( ws ) ) as g1r_ws__nc_whitespace_g1r
+  g1r_op = ( 1*( "&" / "*" ) ) as g1r_op__nc_operator_g1r
+  g1r_run_tokens = 1*( g1r_ws / g1r_op )
+  nc_g1 = g1n_nid_tokens g1r_run_tokens
+  pc_a_ws = ( 1*( ws ) ) as pc_a_ws__nc_whitespace_pc_a
+  pc_a_cs = ( "//" nc_cs_rest ) as pc_a_cs__nc_comment_single_pc_a
+  pc_a_cm = ( "/" [ "\\" %x0A ] "*" *( nc_ml_char ) "*" [ "\\" %x0A ] "/" ) as pc_a_cm__nc_comment_multiline_pc_a
+  nc_pc_a = *( pc_a_ws / pc_a_cs / pc_a_cm )
+  pc_b_ws = ( 1*( ws ) ) as pc_b_ws__nc_whitespace_pc_b
+  pc_b_cs = ( "//" nc_cs_rest ) as pc_b_cs__nc_comment_single_pc_b
+  pc_b_cm = ( "/" [ "\\" %x0A ] "*" *( nc_ml_char ) "*" [ "\\" %x0A ] "/" ) as pc_b_cm__nc_comment_multiline_pc_b
+  nc_pc_b = *( pc_b_ws / pc_b_cs / pc_b_cm )
+  pc_c_ws = ( 1*( ws ) ) as pc_c_ws__nc_whitespace_pc_c
+  pc_c_cs = ( "//" nc_cs_rest ) as pc_c_cs__nc_comment_single_pc_c
+  pc_c_cm = ( "/" [ "\\" %x0A ] "*" *( nc_ml_char ) "*" [ "\\" %x0A ] "/" ) as pc_c_cm__nc_comment_multiline_pc_c
+  nc_pc_c = *( pc_c_ws / pc_c_cs / pc_c_cm )
+  pc_d_ws = ( 1*( ws ) ) as pc_d_ws__nc_whitespace_pc_d
+  pc_d_cs = ( "//" nc_cs_rest ) as pc_d_cs__nc_comment_single_pc_d
+  pc_d_cm = ( "/" [ "\\" %x0A ] "*" *( nc_ml_char ) "*" [ "\\" %x0A ] "/" ) as pc_d_cm__nc_comment_multiline_pc_d
+  nc_pc_d = *( pc_d_ws / pc_d_cs / pc_d_cm )
+  pc_e_ws = ( 1*( ws ) ) as pc_e_ws__nc_whitespace_pc_e
+  pc_e_cs = ( "//" nc_cs_rest ) as pc_e_cs__nc_comment_single_pc_e
+  pc_e_cm = ( "/" [ "\\" %x0A ] "*" *( nc_ml_char ) "*" [ "\\" %x0A ] "/" ) as pc_e_cm__nc_comment_multiline_pc_e
+  nc_pc_e = *( pc_e_ws / pc_e_cs / pc_e_cm )
+  pc_f_ws = ( 1*( ws ) ) as pc_f_ws__nc_whitespace_pc_f
+  pc_f_cs = ( "//" nc_cs_rest ) as pc_f_cs__nc_comment_single_pc_f
+  pc_f_cm = ( "/" [ "\\" %x0A ] "*" *( nc_ml_char ) "*" [ "\\" %x0A ] "/" ) as pc_f_cm__nc_comment_multiline_pc_f
+  nc_pc_f = *( pc_f_ws / pc_f_cs / pc_f_cm )
+  nc_func_name_span = ( nc_nident ) as nc_func_name_span__nc_function_name
+  # ---- G5 token set (signature content) ----
+  g5_kw_extra = ( nc_alt_kw_extra !( word ) ) as g5_kw_extra__nc_keyword
+  g5_kw_case = ( "case" !( word ) ) as g5_kw_case__nc_keyword_c
+  g5_kw_cfam = ( nc_alt_kw_cfam !( word ) ) as g5_kw_cfam__nc_keyword_f
+  g5_kw_reserved = ( nc_alt_kw_reserved !( word ) ) as g5_kw_reserved__nc_keyword_res
+  g5_kw_m128 = ( "__m" ( "128i" / "128d" / "128" / "64" ) !( word ) ) as g5_kw_m128__nc_keyword_m
+  g5_kw_ms = ( "__" nc_alt_kw_ms !( word ) ) as g5_kw_ms__nc_keyword_ms
+  g5_t0 = ( nc_alt_t0 !( word ) ) as g5_t0__nc_keyword_type
+  g5_t1 = ( "__" nc_alt_t1 !( word ) ) as g5_t1__nc_keyword_reserved
+  g5_t2 = ( nc_alt_t2 !( word ) ) as g5_t2__nc_keyword_type
+  g5_kw_nesc = ( nc_alt_nesc_kw !( word ) ) as g5_kw_nesc__nc_keyword_n
+  g5_type_nesc = ( nc_alt_nesc_type !( word ) ) as g5_type_nesc__nc_keyword_type_n
+  g5_builtin = ( nc_alt_builtin !( word ) ) as g5_builtin__nc_name_builtin
+  g5_typeset = ( nc_alt_typeset !( nc_ident_unit ) ) as g5_typeset__nc_typeset_name
+  g5_name = ( nc_ident ) as g5_name__nc_name
+  g5_hexpart = ( hexd *( [ %x27 ] hexd ) )
+  g5_decpart = ( digit *( [ %x27 ] digit ) )
+  g5_intsuffix_body = ( ( [ ( "u" / "U" ) ] ( "z" / "Z" ) ) / ( ( "z" / "Z" ) ( "u" / "U" ) ) / ( ( "u" / "U" ) [ ( "l" / "L" ) ] [ ( "l" / "L" ) ] ) / ( ( "l" / "L" ) [ ( "l" / "L" ) ] [ ( "u" / "U" ) ] ) )
+  g5_intsuffix = [ g5_intsuffix_body ]
+  g5_hexfloat_body = ( ( g5_hexpart "." g5_hexpart ) / ( "." g5_hexpart ) / g5_hexpart )
+  g5_tok_hexfloat = ( "0" ( "x" / "X" ) g5_hexfloat_body ( "p" / "P" ) [ ( "+" / "-" ) ] g5_hexpart [ ( "l" / "L" ) ] ) as g5_tok_hexfloat__nc_number_float
+  g5_decfloat_exp_body = ( ( g5_decpart "." g5_decpart ) / ( "." g5_decpart ) / g5_decpart )
+  g5_tok_decfloat_exp = ( [ "-" ] g5_decfloat_exp_body ( "e" / "E" ) [ ( "+" / "-" ) ] g5_decpart [ ( "f" / "F" / "l" / "L" ) ] ) as g5_tok_decfloat_exp__nc_number_float_e
+  g5_decfloat_a = ( [ "-" ] ( ( g5_decpart "." [ g5_decpart ] ) / ( "." g5_decpart ) ) [ ( "f" / "F" / "l" / "L" ) ] )
+  g5_decfloat_b = ( g5_decpart ( "f" / "F" / "l" / "L" ) )
+  g5_tok_decfloat = ( g5_decfloat_a / g5_decfloat_b ) as g5_tok_decfloat__nc_number_float_d
+  g5_tok_hexint = ( [ "-" ] "0" ( "x" / "X" ) g5_hexpart g5_intsuffix ) as g5_tok_hexint__nc_number_hex
+  g5_tok_binint = ( [ "-" ] "0" ( "b" / "B" ) %x30-31 *( [ %x27 ] %x30-31 ) g5_intsuffix ) as g5_tok_binint__nc_number_bin
+  g5_tok_octint = ( [ "-" ] "0" 1*( [ %x27 ] octd ) g5_intsuffix ) as g5_tok_octint__nc_number_oct
+  g5_tok_int = ( [ "-" ] g5_decpart g5_intsuffix ) as g5_tok_int__nc_number_integer
+  g5_ws = ( 1*( ws ) ) as g5_ws__nc_whitespace_g5
+  g5_cs = ( "//" nc_cs_rest ) as g5_cs__nc_comment_single_g5
+  g5_cm = ( "/" [ "\\" %x0A ] "*" *( nc_ml_char ) "*" [ "\\" %x0A ] "/" ) as g5_cm__nc_comment_multiline_g5
+  g5_operator = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) as g5_operator__nc_operator_g5
+  g5_punct = ( "(" / "[" / "]" / "," / "." ) as g5_punct__nc_punctuation_g5
+  g5_error = ( !( %x0A ) !( ")" ) !( ";" ) !( %x22 ) !( %x27 ) ANY ) as g5_error__nc_error_g5
+  g5_token = g5_ws / g5_cs / g5_cm / g5_kw_extra / g5_kw_case / g5_kw_cfam / g5_kw_reserved / g5_kw_m128 / g5_kw_ms / g5_t0 / g5_t1 / g5_t2 / g5_kw_nesc / g5_type_nesc / g5_tok_hexfloat / g5_tok_decfloat_exp / g5_tok_decfloat / g5_tok_hexint / g5_tok_binint / g5_tok_octint / g5_tok_int / g5_operator / g5_punct / g5_builtin / g5_typeset / g5_name / g5_error
+  g5_lparen = ( "(" ) as g5_lparen__nc_punctuation_g5_l
+  g5_rparen = ( ")" ) as g5_rparen__nc_punctuation_g5_r
+  nc_g5 = g5_lparen *( g5_token ) g5_rparen
+  # ---- G7 definition token set ----
+  g7d_kw_extra = ( nc_alt_kw_extra !( word ) ) as g7d_kw_extra__nc_keyword
+  g7d_kw_case = ( "case" !( word ) ) as g7d_kw_case__nc_keyword_c
+  g7d_kw_cfam = ( nc_alt_kw_cfam !( word ) ) as g7d_kw_cfam__nc_keyword_f
+  g7d_kw_reserved = ( nc_alt_kw_reserved !( word ) ) as g7d_kw_reserved__nc_keyword_res
+  g7d_kw_m128 = ( "__m" ( "128i" / "128d" / "128" / "64" ) !( word ) ) as g7d_kw_m128__nc_keyword_m
+  g7d_kw_ms = ( "__" nc_alt_kw_ms !( word ) ) as g7d_kw_ms__nc_keyword_ms
+  g7d_t0 = ( nc_alt_t0 !( word ) ) as g7d_t0__nc_keyword_type
+  g7d_t1 = ( "__" nc_alt_t1 !( word ) ) as g7d_t1__nc_keyword_reserved
+  g7d_t2 = ( nc_alt_t2 !( word ) ) as g7d_t2__nc_keyword_type
+  g7d_kw_nesc = ( nc_alt_nesc_kw !( word ) ) as g7d_kw_nesc__nc_keyword_n
+  g7d_type_nesc = ( nc_alt_nesc_type !( word ) ) as g7d_type_nesc__nc_keyword_type_n
+  g7d_builtin = ( nc_alt_builtin !( word ) ) as g7d_builtin__nc_name_builtin
+  g7d_typeset = ( nc_alt_typeset !( nc_ident_unit ) ) as g7d_typeset__nc_typeset_name
+  g7d_name = ( nc_ident ) as g7d_name__nc_name
+  g7d_hexpart = ( hexd *( [ %x27 ] hexd ) )
+  g7d_decpart = ( digit *( [ %x27 ] digit ) )
+  g7d_intsuffix_body = ( ( [ ( "u" / "U" ) ] ( "z" / "Z" ) ) / ( ( "z" / "Z" ) ( "u" / "U" ) ) / ( ( "u" / "U" ) [ ( "l" / "L" ) ] [ ( "l" / "L" ) ] ) / ( ( "l" / "L" ) [ ( "l" / "L" ) ] [ ( "u" / "U" ) ] ) )
+  g7d_intsuffix = [ g7d_intsuffix_body ]
+  g7d_hexfloat_body = ( ( g7d_hexpart "." g7d_hexpart ) / ( "." g7d_hexpart ) / g7d_hexpart )
+  g7d_tok_hexfloat = ( "0" ( "x" / "X" ) g7d_hexfloat_body ( "p" / "P" ) [ ( "+" / "-" ) ] g7d_hexpart [ ( "l" / "L" ) ] ) as g7d_tok_hexfloat__nc_number_float
+  g7d_decfloat_exp_body = ( ( g7d_decpart "." g7d_decpart ) / ( "." g7d_decpart ) / g7d_decpart )
+  g7d_tok_decfloat_exp = ( [ "-" ] g7d_decfloat_exp_body ( "e" / "E" ) [ ( "+" / "-" ) ] g7d_decpart [ ( "f" / "F" / "l" / "L" ) ] ) as g7d_tok_decfloat_exp__nc_number_float_e
+  g7d_decfloat_a = ( [ "-" ] ( ( g7d_decpart "." [ g7d_decpart ] ) / ( "." g7d_decpart ) ) [ ( "f" / "F" / "l" / "L" ) ] )
+  g7d_decfloat_b = ( g7d_decpart ( "f" / "F" / "l" / "L" ) )
+  g7d_tok_decfloat = ( g7d_decfloat_a / g7d_decfloat_b ) as g7d_tok_decfloat__nc_number_float_d
+  g7d_tok_hexint = ( [ "-" ] "0" ( "x" / "X" ) g7d_hexpart g7d_intsuffix ) as g7d_tok_hexint__nc_number_hex
+  g7d_tok_binint = ( [ "-" ] "0" ( "b" / "B" ) %x30-31 *( [ %x27 ] %x30-31 ) g7d_intsuffix ) as g7d_tok_binint__nc_number_bin
+  g7d_tok_octint = ( [ "-" ] "0" 1*( [ %x27 ] octd ) g7d_intsuffix ) as g7d_tok_octint__nc_number_oct
+  g7d_tok_int = ( [ "-" ] g7d_decpart g7d_intsuffix ) as g7d_tok_int__nc_number_integer
+  g7d_ws = ( 1*( ws ) ) as g7d_ws__nc_whitespace_g7d
+  g7d_operator = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "-" ) as g7d_operator__nc_operator_g7d
+  g7d_punct = ( "(" / ")" / "[" / "]" / "," / "." / "}" ) as g7d_punct__nc_punctuation_g7d
+  g7d_error = ( !( %x0A ) !( ";" ) !( "{" ) !( "/" ) !( %x22 ) !( %x27 ) ANY ) as g7d_error__nc_error_g7d
+  g7d_token = g7d_ws / g7d_kw_extra / g7d_kw_case / g7d_kw_cfam / g7d_kw_reserved / g7d_kw_m128 / g7d_kw_ms / g7d_t0 / g7d_t1 / g7d_t2 / g7d_kw_nesc / g7d_type_nesc / g7d_tok_hexfloat / g7d_tok_decfloat_exp / g7d_tok_decfloat / g7d_tok_hexint / g7d_tok_binint / g7d_tok_octint / g7d_tok_int / g7d_operator / g7d_punct / g7d_builtin / g7d_typeset / g7d_name / g7d_error
+  g7d_lbrace = ( "{" ) as g7d_lbrace__nc_punctuation_g7d_lb
+  nc_g7_def = *( g7d_token ) g7d_lbrace
+  # ---- G7 declaration token set ----
+  g7c_kw_extra = ( nc_alt_kw_extra !( word ) ) as g7c_kw_extra__nc_keyword
+  g7c_kw_case = ( "case" !( word ) ) as g7c_kw_case__nc_keyword_c
+  g7c_kw_cfam = ( nc_alt_kw_cfam !( word ) ) as g7c_kw_cfam__nc_keyword_f
+  g7c_kw_reserved = ( nc_alt_kw_reserved !( word ) ) as g7c_kw_reserved__nc_keyword_res
+  g7c_kw_m128 = ( "__m" ( "128i" / "128d" / "128" / "64" ) !( word ) ) as g7c_kw_m128__nc_keyword_m
+  g7c_kw_ms = ( "__" nc_alt_kw_ms !( word ) ) as g7c_kw_ms__nc_keyword_ms
+  g7c_t0 = ( nc_alt_t0 !( word ) ) as g7c_t0__nc_keyword_type
+  g7c_t1 = ( "__" nc_alt_t1 !( word ) ) as g7c_t1__nc_keyword_reserved
+  g7c_t2 = ( nc_alt_t2 !( word ) ) as g7c_t2__nc_keyword_type
+  g7c_kw_nesc = ( nc_alt_nesc_kw !( word ) ) as g7c_kw_nesc__nc_keyword_n
+  g7c_type_nesc = ( nc_alt_nesc_type !( word ) ) as g7c_type_nesc__nc_keyword_type_n
+  g7c_builtin = ( nc_alt_builtin !( word ) ) as g7c_builtin__nc_name_builtin
+  g7c_typeset = ( nc_alt_typeset !( nc_ident_unit ) ) as g7c_typeset__nc_typeset_name
+  g7c_name = ( nc_ident ) as g7c_name__nc_name
+  g7c_hexpart = ( hexd *( [ %x27 ] hexd ) )
+  g7c_decpart = ( digit *( [ %x27 ] digit ) )
+  g7c_intsuffix_body = ( ( [ ( "u" / "U" ) ] ( "z" / "Z" ) ) / ( ( "z" / "Z" ) ( "u" / "U" ) ) / ( ( "u" / "U" ) [ ( "l" / "L" ) ] [ ( "l" / "L" ) ] ) / ( ( "l" / "L" ) [ ( "l" / "L" ) ] [ ( "u" / "U" ) ] ) )
+  g7c_intsuffix = [ g7c_intsuffix_body ]
+  g7c_hexfloat_body = ( ( g7c_hexpart "." g7c_hexpart ) / ( "." g7c_hexpart ) / g7c_hexpart )
+  g7c_tok_hexfloat = ( "0" ( "x" / "X" ) g7c_hexfloat_body ( "p" / "P" ) [ ( "+" / "-" ) ] g7c_hexpart [ ( "l" / "L" ) ] ) as g7c_tok_hexfloat__nc_number_float
+  g7c_decfloat_exp_body = ( ( g7c_decpart "." g7c_decpart ) / ( "." g7c_decpart ) / g7c_decpart )
+  g7c_tok_decfloat_exp = ( [ "-" ] g7c_decfloat_exp_body ( "e" / "E" ) [ ( "+" / "-" ) ] g7c_decpart [ ( "f" / "F" / "l" / "L" ) ] ) as g7c_tok_decfloat_exp__nc_number_float_e
+  g7c_decfloat_a = ( [ "-" ] ( ( g7c_decpart "." [ g7c_decpart ] ) / ( "." g7c_decpart ) ) [ ( "f" / "F" / "l" / "L" ) ] )
+  g7c_decfloat_b = ( g7c_decpart ( "f" / "F" / "l" / "L" ) )
+  g7c_tok_decfloat = ( g7c_decfloat_a / g7c_decfloat_b ) as g7c_tok_decfloat__nc_number_float_d
+  g7c_tok_hexint = ( [ "-" ] "0" ( "x" / "X" ) g7c_hexpart g7c_intsuffix ) as g7c_tok_hexint__nc_number_hex
+  g7c_tok_binint = ( [ "-" ] "0" ( "b" / "B" ) %x30-31 *( [ %x27 ] %x30-31 ) g7c_intsuffix ) as g7c_tok_binint__nc_number_bin
+  g7c_tok_octint = ( [ "-" ] "0" 1*( [ %x27 ] octd ) g7c_intsuffix ) as g7c_tok_octint__nc_number_oct
+  g7c_tok_int = ( [ "-" ] g7c_decpart g7c_intsuffix ) as g7c_tok_int__nc_number_integer
+  g7c_ws = ( 1*( ws ) ) as g7c_ws__nc_whitespace_g7c
+  g7c_operator = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "-" ) as g7c_operator__nc_operator_g7c
+  g7c_punct = ( "(" / ")" / "[" / "]" / "," / "." / "{" / "}" ) as g7c_punct__nc_punctuation_g7c
+  g7c_error = ( !( %x0A ) !( ";" ) !( "/" ) !( %x22 ) !( %x27 ) ANY ) as g7c_error__nc_error_g7c
+  g7c_token = g7c_ws / g7c_kw_extra / g7c_kw_case / g7c_kw_cfam / g7c_kw_reserved / g7c_kw_m128 / g7c_kw_ms / g7c_t0 / g7c_t1 / g7c_t2 / g7c_kw_nesc / g7c_type_nesc / g7c_tok_hexfloat / g7c_tok_decfloat_exp / g7c_tok_decfloat / g7c_tok_hexint / g7c_tok_binint / g7c_tok_octint / g7c_tok_int / g7c_operator / g7c_punct / g7c_builtin / g7c_typeset / g7c_name / g7c_error
+  g7c_semi = ( ";" ) as g7c_semi__nc_punctuation_g7c_s
+  nc_g7_decl = *( g7c_token ) g7c_semi
+
+  nc_func_def = nc_g1 nc_pc_a nc_func_name_span nc_pc_b nc_g5 nc_pc_c nc_g7_def nc_function_region
+  nc_func_decl = nc_g1 nc_pc_d nc_func_name_span nc_pc_e nc_g5 nc_pc_f nc_g7_decl
+
+  # ---- state: statement ----
+  nc_stmt_pop = ( ( "{" / ";" ) ) as nc_stmt_pop__nc_punctuation_stmt
+  nc_stmt_rbrace = ( "}" ) as nc_stmt_rbrace__nc_punctuation_rb
+  nc_stmt_error = ( !( %x0A ) ANY ) as nc_stmt_error__nc_error_stmt
+  nc_stmt_nonpop = nc_ws_item / nc_statements_item / nc_stmt_rbrace / nc_stmt_error
+  nc_stmt_region = *( nc_no_reset !( nc_stmt_pop ) nc_stmt_nonpop ) [ nc_no_reset nc_stmt_pop ]
+
+  # ---- state: function ----
+  nc_fn_semi = ( ";" ) as nc_fn_semi__nc_punctuation_semi
+  nc_fn_lbrace = ( "{" ) as nc_fn_lbrace__nc_punctuation_lb
+  nc_fn_lbrace_push = nc_fn_lbrace nc_function_region
+  nc_fn_pop = ( "}" ) as nc_fn_pop__nc_punctuation_fnpop
+  nc_fn_error = ( !( %x0A ) ANY ) as nc_fn_error__nc_error_fn
+  nc_fn_nonpop = nc_ws_item / nc_statements_item / nc_fn_semi / nc_fn_lbrace_push / nc_fn_error
+  nc_function_region = *( nc_no_reset !( nc_fn_pop ) nc_fn_nonpop ) [ nc_no_reset nc_fn_pop ]
+
+  # ---- state: classname ----
+  nc_classname_ident = ( nc_ident ) as nc_classname_ident__nc_name_class
+  nc_classname_wsgt = [ ( 1*( ws ) ) as nc_classname_wsgt__nc_text ] &( ">" )
+  nc_classname_push = nc_classname_ident / nc_classname_wsgt
+
+  # ---- state: case-value ----
+  nc_cv_pop = ( !< ":" ":" !( ":" ) ) as nc_cv_pop__nc_punctuation_cv
+  nc_cv_ident = ( nc_ident ) as nc_cv_ident__nc_name_constant
+  nc_cv_error = ( !( %x0A ) ANY ) as nc_cv_error__nc_error_cv
+  nc_cv_nonpop = nc_cv_ident / nc_ws_item / nc_statements_item / nc_cv_error
+  nc_casevalue_region = *( nc_no_reset !( nc_cv_pop ) nc_cv_nonpop ) [ nc_no_reset nc_cv_pop ]
+
+  # ---- root state ----
+  nc_root_item = nc_ws_item / st_keywords_item / nc_func_def / nc_func_decl / st_types_item / nc_stmt_region
+  document = ( set nc_reset = "0" ) *( nc_root_item set nc_reset = "0" )
+
+  entry main: document
+  test main {
+    accept "module M { interface I { } }\n"
+    accept "int f(int x) { return x + 1; }\n"
+    accept "typedef struct { int a; } S;\n"
+    accept "event void Timer.fired() { call Cmd.start(); }\n"
+    accept "#include <stdio.h>\n#if 0\nx\n#endif\n"
+    accept "const char *s = \"a\\nb\"; char c = 'x';\n"
+    accept ""
+  }
+}
+

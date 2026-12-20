@@ -1,0 +1,38 @@
+# X10 grammar for Semalume.
+# Port of Pygments 2.20.0 X10Lexer (pygments/lexers/x10.py).
+
+grammar X10 version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  word_behind = ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" )
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+
+  x10_ws = ( 1*( !( %x0A ) ws ) ) as x10_ws
+  x10_comment_line = ( "//" *( !( %x0A ) ANY ) %x0A ) as x10_comment_line
+  x10_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as x10_comment_block
+
+  x10_keyword = ( word_behind ( ( "as" !( word ) ) / ( "assert" !( word ) ) / ( "async" !( word ) ) / ( "at" !( word ) ) / ( "athome" !( word ) ) / ( "ateach" !( word ) ) / ( "atomic" !( word ) ) / ( "break" !( word ) ) / ( "case" !( word ) ) / ( "catch" !( word ) ) / ( "class" !( word ) ) / ( "clocked" !( word ) ) / ( "continue" !( word ) ) / ( "def" !( word ) ) / ( "default" !( word ) ) / ( "do" !( word ) ) / ( "else" !( word ) ) / ( "final" !( word ) ) / ( "finally" !( word ) ) / ( "finish" !( word ) ) / ( "for" !( word ) ) / ( "goto" !( word ) ) / ( "haszero" !( word ) ) / ( "here" !( word ) ) / ( "if" !( word ) ) / ( "import" !( word ) ) / ( "in" !( word ) ) / ( "instanceof" !( word ) ) / ( "interface" !( word ) ) / ( "isref" !( word ) ) / ( "new" !( word ) ) / ( "offer" !( word ) ) / ( "operator" !( word ) ) / ( "package" !( word ) ) / ( "return" !( word ) ) / ( "struct" !( word ) ) / ( "switch" !( word ) ) / ( "throw" !( word ) ) / ( "try" !( word ) ) / ( "type" !( word ) ) / ( "val" !( word ) ) / ( "var" !( word ) ) / ( "when" !( word ) ) / ( "while" !( word ) ) ) ) as x10_keyword
+  x10_type = ( word_behind ( ( "v" / "o" / "i" / "d" ) !( word ) ) ) as x10_type
+  x10_value = ( word_behind ( ( "false" !( word ) ) / ( "null" !( word ) ) / ( "self" !( word ) ) / ( "super" !( word ) ) / ( "this" !( word ) ) / ( "true" !( word ) ) ) ) as x10_value
+  x10_modifier = ( word_behind ( ( "abstract" !( word ) ) / ( "extends" !( word ) ) / ( "implements" !( word ) ) / ( "native" !( word ) ) / ( "offers" !( word ) ) / ( "private" !( word ) ) / ( "property" !( word ) ) / ( "protected" !( word ) ) / ( "public" !( word ) ) / ( "static" !( word ) ) / ( "throws" !( word ) ) / ( "transient" !( word ) ) ) ) as x10_modifier
+
+  x10_str_item = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) )
+  x10_string = ( %x22 *( x10_str_item ) %x22 ) as x10_string
+
+  x10_char1 = ( %x27 %x5C !( %x0A ) ANY %x27 ) as x10_char1
+  x10_char2 = ( %x27 !( %x5C ) ANY %x27 ) as x10_char2
+  x10_char3 = ( %x27 %x5C "u" hex hex hex hex %x27 ) as x10_char3
+
+  x10_text = ( !( %x0A ) ANY ) as x10_text
+  x10_nl = ( %x0A ) as x10_nl_ws
+
+  root_item = x10_ws / x10_comment_line / x10_comment_block / x10_keyword / x10_type / x10_value / x10_modifier / x10_string / x10_char1 / x10_char2 / x10_char3 / x10_text / x10_nl
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "class Hello { public static def main(args:Rail[String]) { Console.OUT.println(\"hi\"); } }\n"
+    accept "val x = 'a'; // c\n/* block */\n"
+    accept ""
+  }
+}

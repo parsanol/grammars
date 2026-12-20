@@ -1,0 +1,58 @@
+# BQN grammar for Semalume.
+# Port of Pygments 2.20.0 BQNLexer (pygments/lexers/bqn.py).
+
+grammar Bqn version "1.0.0" edition 2 {
+  ws_c = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  bqn_special = ( %x1D54E / %x1D54F / %x1D53D / %x1D53E / %x1D54A / %x1D568 / %x1D569 / %x1D557 / %x1D558 / %x1D564 / %x1D563 )
+  bqn_iwc = ( !( bqn_special ) word )
+
+  bqn_ws_tok = ( 1*( ws_c ) ) as bqn_ws
+  bqn_comment_tok = ( "#" *( !( %x0A ) ANY ) ) as bqn_comment
+
+  # Single-quoted strings; quote pairs are greedy with regex-style backtracking.
+  bqn_sq_has = ( *( !( %x27 ) ANY ) %x27 )
+  bqn_sq_nonq = ( !( %x27 ) ANY )
+  bqn_sq_pair = ( %x27 %x27 &( bqn_sq_has ) )
+  bqn_string_single_tok = ( %x27 *( bqn_sq_nonq / bqn_sq_pair ) %x27 ) as bqn_string_single
+
+  bqn_dq_has = ( *( !( %x22 ) ANY ) %x22 )
+  bqn_dq_nonq = ( !( %x22 ) ANY )
+  bqn_dq_pair = ( %x22 %x22 &( bqn_dq_has ) )
+  bqn_string_double_tok = ( %x22 *( bqn_dq_nonq / bqn_dq_pair ) %x22 ) as bqn_string_double
+
+  bqn_string_symbol_tok = ( "@" ) as bqn_string_symbol
+  bqn_punct_tok = ( "." / %x22C4 / "," / "[" / "]" / %x27E8 / %x27E9 / %x203F ) as bqn_punct
+  bqn_regex_tok = ( "(" / ")" ) as bqn_regex
+
+  bqn_dig_us = ( %x30-39 / "_" )
+  bqn_number_main = ( [ %xAF ] %x30-39 *( bqn_dig_us ) [ "." 1*( bqn_dig_us ) ] [ ( "E" / "e" ) [ %xAF ] 1*( bqn_dig_us ) ] )
+  bqn_number_tok = ( bqn_number_main / %xAF / %x221E / %x3C0 / %xB7 ) as bqn_number
+
+  bqn_variable_tok = ( %x61-7A *( bqn_iwc ) ) as bqn_variable
+
+  bqn_property_sym = ( %x2218 / %x25CB / %x22B8 / %x27DC / %x233E / %x2298 / %x25F6 / %x2389 / %x2687 / %x235F / %x238A ) as bqn_property_sym_tok
+  bqn_property_under = ( "_" ( %x1D563 / 1*( %x61-7A / %x41-5A / %x30-39 ) ) "_" ) as bqn_property_under_tok
+  bqn_attribute_sym = ( %x2D9 / %x2DC / %x2D8 / %xA8 / %x231C / %x207C / %xB4 / %x2DD / "`" / %x1D563 ) as bqn_attribute_sym_tok
+  bqn_attribute_under = ( "_" ( %x1D563 / 1*( %x61-7A / %x41-5A / %x30-39 ) ) ) as bqn_attribute_under_tok
+
+  bqn_operator_sym = ( "+" / "-" / %xD7 / %xF7 / %x22C6 / %x221A / %x230A / %x2308 / %x2227 / %x2228 / %xAC / "|" / %x2264 / "<" / ">" / %x2265 / "=" / %x2260 / %x2261 / %x2262 / %x22A3 / %x22A2 / %x294A / %x223E / %x224D / %x22C8 / %x2191 / %x2193 / %x2195 / %xAB / %xBB / %x233D / %x2349 / "/" / %x234B / %x2352 / %x228F / %x2291 / %x2290 / %x2292 / %x220A / %x2377 / %x2294 / "!" / %x1D54E / %x1D54F / %x1D53D / %x1D53E / %x1D54A ) as bqn_operator_sym_tok
+  bqn_operator_upper = ( %x41-5A *( bqn_iwc ) ) as bqn_operator_upper_tok
+  bqn_operator_bullet = ( %x2022 1*( bqn_iwc ) ) as bqn_operator_bullet_tok
+
+  bqn_kw_decl = ( %x2190 / %x21A9 / %x21D0 ) as bqn_kw_decl_tok
+  bqn_kw_type = ( "{" / "}" ) as bqn_kw_type_tok
+  bqn_entity = ( ";" / ":" / "?" / %x1D568 / %x1D569 / %x1D557 / %x1D558 / %x1D564 ) as bqn_entity_tok
+  bqn_error = ( ANY ) as bqn_error_tok
+
+  root_item = bqn_ws_tok / bqn_comment_tok / bqn_string_single_tok / bqn_string_double_tok / bqn_string_symbol_tok / bqn_punct_tok / bqn_regex_tok / bqn_number_tok / bqn_variable_tok / bqn_property_sym / bqn_property_under / bqn_attribute_sym / bqn_attribute_under / bqn_operator_sym / bqn_operator_upper / bqn_operator_bullet / bqn_kw_decl / bqn_kw_type / bqn_entity / bqn_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "x ← 1 + 2 ⋄ y‿z ← ⟨1, 2, 3⟩\n# comment\n"
+    accept "'abc''def' \"hi\"\"there\" @ ¯1.5E3 ∞ π ·\n"
+    accept "F ← {𝕨 + 𝕩} ⋄ _mod_ ← ˙\n"
+    accept ""
+  }
+}

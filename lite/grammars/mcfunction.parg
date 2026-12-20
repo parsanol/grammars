@@ -1,0 +1,133 @@
+# MCFunction grammar for Semalume.
+# Port of Pygments 2.20.0 MCFunctionLexer
+# (pygments/lexers/minecraft.py).
+
+grammar Mcfunction version "1.0.0" edition 2 {
+  # ---- Character classes ----
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  w = ( %p{L} / %p{N} / "_" )
+  du = %p{Nd}
+  lower = %x61-7A
+  upper = %x41-5A
+  digit = %x30-39
+  hex = ( digit / %x41-46 / %x61-66 )
+  mc_bol = ( !< ANY / &< %x0A )
+  mc_wb_left = ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A )
+  non_nl = ( !( %x0A ) ANY )
+  dquote = %x22
+  squote = %x27
+
+  # ---- Root names rules ----
+  mc_bol_rule = mc_bol [ ( 1*( ws ) ) as mc_bol_ws ] ( 1*( lower / "_" ) ) as mc_bol_cmd
+  mc_run_rule = ( &< "run" 1*( ws ) 1*( lower / "_" ) ) as mc_run_cmd
+  mc_uuid = ( mc_wb_left 1*( hex ) "-" 1*( hex ) "-" 1*( hex ) "-" 1*( hex ) "-" 1*( hex ) !( w ) ) as mc_uuid_tok
+  mc_resource_colon = ( [ "#" ] ( lower / "_" ) *( lower / "_" / "." / "-" ) ":" 1*( lower / digit / "_" / "." / "/" / "-" ) ) as mc_resource_colon_tok
+  mc_resource_slash = ( [ "#" ] 1*( lower / digit / "_" / "." / "-" ) "/" 1*( lower / digit / "_" / "." / "/" / "-" ) ) as mc_resource_slash_tok
+  mc_cmd_const = ( ( upper / lower / "_" ) 1*( w / "." / "#" / "%" / "$" ) ) as mc_cmd_const_tok
+  mc_magic = ( ( "#" / "%" / "$" ) 1*( w / "." / "#" / "%" / "$" ) ) as mc_magic_tok
+
+  # ---- Comments ----
+  mc_decorator = ( "@" 1*( !( ws ) ANY ) ) as mc_decorator_tok
+  mc_sdoc_word = ( 1*( !( ws ) ANY ) ) as mc_sdoc_tok
+  mc_normal_word = ( 1*( !( ws ) ANY ) ) as mc_normal_word_tok
+  mc_emph_nl = ( %x0A ) as mc_emph_nl_tok
+  mc_normal_nl = ( %x0A ) as mc_normal_nl_tok
+  mc_block_ws = ( &( !( %x0A ) ws ) 1*( ws ) ) as mc_block_ws_tok
+  mc_special_item = ( mc_decorator / mc_resource_colon / mc_resource_slash / mc_magic )
+  mc_emph_item = ( mc_special_item / mc_sdoc_word / mc_block_ws )
+  mc_emph_body = *( mc_emph_item ) [ mc_emph_nl ]
+  mc_normal_item = ( mc_special_item / mc_normal_word / mc_block_ws )
+  mc_normal_body = *( mc_normal_item ) [ mc_normal_nl ]
+  mc_block_open_emph = ( mc_bol *( ws ) "#" ( ">" / "!" ) ) as mc_block_open_emph_tok
+  mc_block_open_norm = ( mc_bol *( ws ) "#" ) as mc_block_open_norm_tok
+  mc_block_extra_emph = mc_block_open_emph mc_emph_body
+  mc_block_extra_normal = mc_block_open_norm mc_normal_body
+  mc_block_tail = *( ( mc_block_extra_emph / mc_block_extra_normal ) )
+  mc_block_comment = mc_block_open_emph mc_emph_body mc_block_tail
+  mc_line_comment = ( "#" *( !( %x0A ) ANY ) ) as mc_line_comment_tok
+
+  # ---- Literals ----
+  mc_lit_dots = ( ".." ) as mc_lit_dots_tok
+  mc_lit_word = ( 1*( upper / lower / "_" ) ) as mc_lit_word_tok
+  mc_lit_byte = ( ( %x30-37 ) "b" ) as mc_lit_byte_tok
+
+  mc_num_suffix = ( [ "d" / "f" ] )
+  mc_num_exp = ( ( [ "e" / "E" ] [ "+" / "-" ] 1*( du ) ) / ( [ "+" / "-" ] 1*( du ) ) )
+  mc_num_b1 = ( 1*( du ) "." 1*( du ) )
+  mc_num_b2 = ( 1*( du ) )
+  mc_num_b3 = ( "." 1*( du ) )
+  mc_float_rest = ( ( mc_num_b1 mc_num_exp mc_num_suffix !( w ) ) / ( mc_num_b1 mc_num_exp !( w ) ) / ( mc_num_b1 mc_num_suffix !( w ) ) / ( mc_num_b1 !( w ) ) / ( mc_num_b2 mc_num_exp mc_num_suffix !( w ) ) / ( mc_num_b2 mc_num_exp !( w ) ) / ( mc_num_b2 mc_num_suffix !( w ) ) / ( mc_num_b2 !( w ) ) / ( mc_num_b3 mc_num_exp mc_num_suffix !( w ) ) / ( mc_num_b3 mc_num_exp !( w ) ) / ( mc_num_b3 mc_num_suffix !( w ) ) / ( mc_num_b3 !( w ) ) )
+  mc_number_float = ( [ "+" / "-" ] mc_float_rest ) as mc_number_float_tok
+  mc_number_int = ( [ "+" / "-" ] 1*( du ) !( w ) ) as mc_number_int_tok
+
+  # ---- Strings and newline reset ----
+  mc_dq_escape = ( %x5C !( %x0A ) ANY ) as mc_dq_escape_tok
+  mc_dq_text = ( 1*( !( %x5C / %x22 / %x0A ) ANY ) ) as mc_dq_text_tok
+  mc_dq_close = ( dquote ) as mc_dq_close_tok
+  mc_dq_reset = ( %x0A ) as mc_dq_reset_ws mc_document
+  mc_dq_error = ( !( %x0A / %x22 ) ANY ) as mc_dq_error_tok
+  mc_dq_body = *( mc_dq_escape / mc_dq_text / mc_dq_reset / mc_dq_error )
+  mc_dq_open = ( dquote ) as mc_dq_open_tok
+  mc_dq_string = mc_dq_open mc_dq_body [ mc_dq_close ]
+
+  mc_sq_escape = ( %x5C !( %x0A ) ANY ) as mc_sq_escape_tok
+  mc_sq_text = ( 1*( !( %x5C / %x27 / %x0A ) ANY ) ) as mc_sq_text_tok
+  mc_sq_close = ( squote ) as mc_sq_close_tok
+  mc_sq_reset = ( %x0A ) as mc_sq_reset_ws mc_document
+  mc_sq_error = ( !( %x0A / %x27 ) ANY ) as mc_sq_error_tok
+  mc_sq_body = *( mc_sq_escape / mc_sq_text / mc_sq_reset / mc_sq_error )
+  mc_sq_open = ( squote ) as mc_sq_open_tok
+  mc_sq_string = mc_sq_open mc_sq_body [ mc_sq_close ]
+
+  # ---- Property containers ----
+  mc_tag_colon = ( [ "#" ] ( lower / "_" ) *( lower / "_" / "." / "-" ) ":" 1*( lower / digit / "_" / "." / "/" / "-" ) ) as mc_tag_colon_tok
+  mc_tag_simple = ( [ "#" ] ( lower / "_" ) 1*( lower / digit / "_" / "." / "-" / "/" ) ) as mc_tag_simple_tok
+
+  mc_delim_punct = ( ( ":" / "=" ) [ "!" ] ) as mc_delim_punct_tok
+  mc_delim_comma = ( "," ) as mc_delim_comma_tok
+  mc_value_item = ( mc_ws_tok / mc_tag_colon / mc_tag_simple / mc_lit_dots / mc_lit_word / mc_lit_byte / mc_number_float / mc_number_int / mc_dq_string / mc_sq_string / mc_prop_curly / mc_prop_square )
+  mc_value_flow = *( mc_value_item )
+  mc_delim_pair = mc_delim_punct mc_value_flow
+  mc_delim_flow = *( mc_ws_tok / mc_delim_pair / mc_delim_comma )
+
+  mc_key_open_dq = ( dquote ) as mc_key_open_dq_tok
+  mc_key_dq = mc_key_open_dq mc_delim_flow
+  mc_key_open_sq = ( squote ) as mc_key_open_sq_tok
+  mc_key_sq = mc_key_open_sq mc_delim_flow
+
+  mc_key_attr_colon = ( [ "#" ] ( lower / "_" ) *( lower / "_" / "." / "-" ) ":" 1*( lower / digit / "_" / "." / "/" / "-" ) &( *( ws ) "=" ) ) as mc_key_attr_colon_tok
+  mc_key_attr_simple = ( [ "#" ] ( lower / "_" ) 1*( lower / digit / "_" / "." / "-" / "/" ) ) as mc_key_attr_simple_tok
+  mc_key_attr_word = ( 1*( upper / lower / "_" / "-" / "+" ) ) as mc_key_attr_word_tok
+  mc_key_int = ( [ "-" ] 1*( du ) ) as mc_key_int_tok
+
+  mc_key_flow = *( mc_ws_tok / ( mc_key_dq ) / ( mc_key_sq ) / ( mc_key_attr_colon mc_delim_flow ) / ( mc_key_attr_simple mc_delim_flow ) / ( mc_key_attr_word mc_delim_flow ) / ( mc_key_int mc_delim_flow ) )
+
+  mc_curly_open = ( "{" ) as mc_curly_open_tok
+  mc_curly_close = ( "}" ) as mc_curly_close_tok
+  mc_curly_err = ( !( "}" ) ANY ) as mc_curly_err_tok
+  mc_square_open = ( "[" ) as mc_square_open_tok
+  mc_square_close = ( "]" ) as mc_square_close_tok
+  mc_square_comma = ( "," ) as mc_square_comma_tok
+  mc_square_err = ( !( "]" ) ANY ) as mc_square_err_tok
+
+  mc_prop_curly = mc_curly_open mc_key_flow *( mc_ws_tok / mc_prop_curly / mc_prop_square / mc_curly_err ) [ mc_curly_close ]
+  mc_prop_square = mc_square_open mc_key_flow *( mc_ws_tok / mc_prop_curly / mc_prop_square / mc_square_comma / mc_square_err ) [ mc_square_close ]
+
+  # ---- Whitespace, operators, selectors ----
+  mc_ws_tok = ( 1*( ws ) ) as mc_ws_tok
+  mc_operator_tok = ( ( "-" / "~" / "%" / "^" / "?" / "!" / "+" / "*" / "<" / ">" / %x5C / "/" / "|" / "&" / "=" / "." ) ) as mc_operator_tok
+  mc_selector = ( "@" lower ) as mc_selector_tok
+  mc_root_err = ( ANY ) as mc_root_err_tok
+
+  mc_item = ( mc_bol_rule / mc_run_rule / mc_uuid / mc_resource_colon / mc_resource_slash / mc_cmd_const / mc_magic / mc_block_comment / mc_line_comment / mc_lit_dots / mc_lit_word / mc_lit_byte / mc_number_float / mc_number_int / mc_dq_string / mc_sq_string / mc_ws_tok / mc_prop_curly / mc_prop_square / mc_operator_tok / mc_selector / mc_root_err )
+
+  mc_document = *( mc_item )
+
+  entry main: mc_document
+  test main {
+    accept "say hello\n"
+    accept "execute run foo\n"
+    accept "[facing=up, powered=true]\n"
+    accept ""
+  }
+}

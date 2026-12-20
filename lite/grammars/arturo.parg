@@ -1,0 +1,152 @@
+# Arturo grammar for Semalume.
+# Port of Pygments 2.20.0 ArturoLexer (pygments/lexers/arturo.py).
+#
+# RegexLexer states are lowered to recursive regions.  `using(this)` content
+# (string interpolation, template blocks and the switch rule middle) is
+# re-lexed with the root item rules; `switch` slices carry pipe-bounded
+# comment/error rules and the switch middle carries paren-bounded ones.
+
+grammar Arturo version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ub = ( %p{L} / %p{N} / "_" )
+  digit = %x30-39
+  ar_any = ( !( %x0A ) ANY )
+  ar_lb = ( !< %x30-39 !< %x41-5A !< %x61-7A !< %x5F )
+  ar_line_start = ( !< ANY / &< %x0A )
+
+  # ---- comments ----
+  ar_comment = ( ";" *( !( %x0A ) ANY ) ) as ar_comment_tok
+  ar_hashbang = ( ar_line_start ( ( ws "#!" ) / "#!" ) *( !( %x0A ) ANY ) ) as ar_hashbang_tok
+  ar_comment_sw = ( ";" *( !( %x0A ) !( ")" "?" ) ANY ) ) as ar_comment_sw_tok
+  ar_comment_pipe = ( ";" *( !( %x0A ) !( "|" ) ANY ) ) as ar_comment_pipe_tok
+
+  # ---- constants, pseudo, char, property, colour ----
+  ar_const = ( ( ( "false" !( ub ) ) / ( "maybe" !( ub ) ) / ( "true" !( ub ) ) ) ) as ar_const_tok
+  ar_pseudo = ( ar_lb ( ( "init" !( ub ) ) / ( "this" !( ub ) ) ) [ "?" ] [ ":" ] ) as ar_pseudo_tok
+  ar_char = ( %x60 ar_any %x60 ) as ar_char_tok
+  ar_property = ( %x5C 1*( ub ) [ "?" ] [ ":" ] ) as ar_property_tok
+  ar_color = ( %x23 1*( ub ) ) as ar_color_tok
+
+  # ---- numbers ----
+  ar_float = ( ar_lb 1*( digit ) "." 1*( digit ) ) as ar_float_tok
+  ar_int = ( ar_lb 1*( digit ) ) as ar_int_tok
+
+  # ---- labels, literals, types, attributes ----
+  ar_label = ( 1*( ub ) [ "?" ] ":" ) as ar_label_tok
+  ar_literal = ( %x27 1*( ub ) [ "?" ] [ ":" ] ) as ar_literal_tok
+  ar_type = ( ":" 1*( ub ) ) as ar_type_tok
+  ar_attribute = ( "." 1*( ub ) [ "?" ] [ ":" ] ) as ar_attribute_tok
+
+  # ---- shared string escaping ----
+  ar_str_escape = ( %x5C ( %x22 / %x5C / "n" / "t" ) ) as ar_str_escape_tok
+
+  # ---- interpolation / template pushes ----
+  ar_pipe_tok = ( "|" ) as ar_pipe_tok
+  ar_pipe_end_tok = ( "|" ) as ar_pipe_end_tok
+  ar_tpl_tok = ( "<||" ) as ar_tpl_tok
+  ar_tpl_close_tok = ( "||>" ) as ar_tpl_close_tok
+  ar_tpl_err_tok = ( "|" ) as ar_tpl_err_tok
+
+  # ---- switch rule: (\(\()(.*?)(\)\?) ----
+  ar_sw_lp_tok = ( "(" ) as ar_sw_lp_tok
+  ar_sw_rp_tok = ( ")" ) as ar_sw_rp_tok
+  ar_sw_q_tok = ( "?" ) as ar_sw_q_tok
+  ar_sw_err_tok = ( 1*( !( %x0A ) !( ")" "?" ) ANY ) ) as ar_sw_error_tok
+  ar_sw_body = *( !( ")" "?" ) !( %x0A ) ar_sw_item )
+  ar_switch = ( ar_sw_lp_tok ar_sw_body ar_sw_rp_tok ar_sw_q_tok )
+
+  # ---- string regions ----
+  ar_dq_open_tok = ( %x22 ) as ar_dq_open_tok
+  ar_dq_close_tok = ( %x22 ) as ar_dq_close_tok
+  ar_dq_text_tok = ( 1*( !( "|" / %x22 ) ANY ) ) as ar_dq_text_tok
+  ar_dq_pipe_block = ar_pipe_tok ar_interpol_region
+  ar_dq_tpl_block = ar_tpl_tok ar_template_region
+  ar_dq_item = ar_str_escape / ar_dq_pipe_block / ar_dq_tpl_block / ar_dq_text_tok
+  ar_dq_region = ar_dq_open_tok *( ar_dq_item ) [ ar_dq_close_tok ]
+
+  ar_smart_open_tok = ( "»" ) as ar_smart_open_tok
+  ar_smart_nl_tok = ( %x0A ) as ar_smart_nl_tok
+  ar_smart_text_tok = ( 1*( !( "|" / %x0A ) ANY ) ) as ar_smart_text_tok
+  ar_smart_item = ar_str_escape / ar_dq_pipe_block / ar_dq_tpl_block / ar_smart_text_tok
+  ar_smart_region = ar_smart_open_tok *( ar_smart_item ) [ ar_smart_nl_tok ]
+
+  ar_safe_open_tok = ( "«««" ) as ar_safe_open_tok
+  ar_safe_close_tok = ( "»»»" ) as ar_safe_close_tok
+  ar_safe_text_tok = ( 1*( !( "|" / "»" ) ANY ) ) as ar_safe_text_tok
+  ar_safe_err_tok = ( "»" ) as ar_safe_err_tok
+  ar_safe_item = ar_str_escape / ar_dq_pipe_block / ar_dq_tpl_block / ar_safe_text_tok / ar_safe_err_tok
+  ar_safe_region = ar_safe_open_tok *( !( "»»»" ) ar_safe_item ) [ ar_safe_close_tok ]
+
+  ar_regex_open_tok = ( "{" "/" ) as ar_regex_open_tok
+  ar_regex_close_tok = ( "/" "}" ) as ar_regex_close_tok
+  ar_regex_escape_tok = ( %x5C 1*( "s" / "S" / "w" / "W" / "d" / "D" / "b" / "B" / "Z" / "A" / "p" / "P" / "x" / "u" / "c" / "I" / "t" / "n" / "v" / "f" / "r" / "0" ) ) as ar_regex_escape_tok
+  ar_regex_text_tok = ( 1*( !( "|" / "/" ) ANY ) ) as ar_regex_text_tok
+  ar_regex_err_tok = ( "/" ) as ar_regex_err_tok
+  ar_regex_item = ar_regex_escape_tok / ar_dq_pipe_block / ar_dq_tpl_block / ar_regex_text_tok / ar_regex_err_tok
+  ar_regex_region = ar_regex_open_tok *( !( "/}" ) ar_regex_item ) [ ar_regex_close_tok ]
+
+  ar_cverb_open_tok = ( "{" ":" ) as ar_cverb_open_tok
+  ar_cverb_close_tok = ( ":" "}" ) as ar_cverb_close_tok
+  ar_cverb_text_tok = ( 1*( !( "|" / "<" / ":" ) ANY ) ) as ar_cverb_text_tok
+  ar_cverb_err_tok = ( ":" / "<" ) as ar_cverb_err_tok
+  ar_cverb_item = ar_str_escape / ar_dq_pipe_block / ar_dq_tpl_block / ar_cverb_text_tok / ar_cverb_err_tok
+  ar_cverb_region = ar_cverb_open_tok *( !( ":" "}" ) ar_cverb_item ) [ ar_cverb_close_tok ]
+
+  ar_curly_open_tok = ( "{" ) as ar_curly_open_tok
+  ar_curly_close_tok = ( "}" ) as ar_curly_close_tok
+  ar_curly_text_tok = ( 1*( !( "|" / "<" / "}" ) ANY ) ) as ar_curly_text_tok
+  ar_curly_err_tok = ( "<" ) as ar_curly_err_tok
+  ar_curly_item = ar_str_escape / ar_dq_pipe_block / ar_dq_tpl_block / ar_curly_text_tok / ar_curly_err_tok
+  ar_curly_region = ar_curly_open_tok *( !( "}" ) ar_curly_item ) [ ar_curly_close_tok ]
+
+  ar_eof_open_tok = ( 3*( "-" ) ) as ar_eof_open_tok
+  ar_eof_text_tok = ( 1*( !( "|" / "<" ) ANY ) ) as ar_eof_text_tok
+  ar_eof_err_tok = ( "<" ) as ar_eof_err_tok
+  ar_eof_item = ar_str_escape / ar_dq_pipe_block / ar_dq_tpl_block / ar_eof_text_tok / ar_eof_err_tok
+  ar_eof_region = ar_eof_open_tok *( ar_eof_item )
+
+  # ---- annotated string: ({)(!)(\w+)(\s|\n)([\w\W]*?)(^\}) ----
+  ar_ann_open_tok = ( "{" ) as ar_ann_open_tok
+  ar_ann_bang_tok = ( "!" ) as ar_ann_bang_tok
+  ar_ann_lang_tok = ( 1*( ub ) ) as ar_ann_lang_tok
+  ar_ann_ws_tok = ( ws ) as ar_ann_ws_tok
+  ar_ann_close_at = ( &< %x0A "}" )
+  ar_ann_code_tok = ( *( !( ar_ann_close_at ) ANY ) ) as ar_ann_code_tok
+  ar_ann_close_tok = ( "}" ) as ar_ann_close_tok
+  ar_annotated_region = ar_ann_open_tok ar_ann_bang_tok ar_ann_lang_tok ar_ann_ws_tok ar_ann_code_tok ar_ann_close_tok
+
+  # ---- builtin functions ----
+  ar_builtin1_tok = ( ar_lb ( ( "attributeLabel" !( ub ) ) / ( "greaterOrEqual" !( ub ) ) / ( "lessOrEqual" !( ub ) ) / ( "dictionary" !( ub ) ) / ( "standalone" !( ub ) ) / ( "whitespace" !( ub ) ) / ( "attribute" !( ub ) ) / ( "blockchar" !( ub ) ) / ( "pathLabel" !( ub ) ) / ( "contains" !( ub ) ) / ( "database" !( ub ) ) / ( "function" !( ub ) ) / ( "negative" !( ub ) ) / ( "notEqual" !( ub ) ) / ( "positive" !( ub ) ) / ( "superset" !( ub ) ) / ( "floatin" !( ub ) ) / ( "greater" !( ub ) ) / ( "integer" !( ub ) ) / ( "literal" !( ub ) ) / ( "logical" !( ub ) ) / ( "numeric" !( ub ) ) / ( "binary" !( ub ) ) / ( "exists" !( ub ) ) / ( "inline" !( ub ) ) / ( "prefix" !( ub ) ) / ( "sorted" !( ub ) ) / ( "string" !( ub ) ) / ( "subset" !( ub ) ) / ( "suffix" !( ub ) ) / ( "unless" !( ub ) ) / ( "ascii" !( ub ) ) / ( "empty" !( ub ) ) / ( "equal" !( ub ) ) / ( "every" !( ub ) ) / ( "false" !( ub ) ) / ( "label" !( ub ) ) / ( "lower" !( ub ) ) / ( "prime" !( ub ) ) / ( "upper" !( ub ) ) / ( "ymbol" !( ub ) ) / ( "attr" !( ub ) ) / ( "date" !( ub ) ) / ( "even" !( ub ) ) / ( "leap" !( ub ) ) / ( "less" !( ub ) ) / ( "nand" !( ub ) ) / ( "null" !( ub ) ) / ( "path" !( ub ) ) / ( "some" !( ub ) ) / ( "true" !( ub ) ) / ( "type" !( ub ) ) / ( "when" !( ub ) ) / ( "word" !( ub ) ) / ( "xnor" !( ub ) ) / ( "zero" !( ub ) ) / ( "all" !( ub ) ) / ( "and" !( ub ) ) / ( "any" !( ub ) ) / ( "key" !( ub ) ) / ( "nor" !( ub ) ) / ( "not" !( ub ) ) / ( "odd" !( ub ) ) / ( "set" !( ub ) ) / ( "try" !( ub ) ) / ( "xor" !( ub ) ) / ( "if" !( ub ) ) / ( "in" !( ub ) ) / ( "is" !( ub ) ) / ( "or" !( ub ) ) ) "?" ) as ar_builtin1_tok
+  ar_builtin2_tok = ( ar_lb ( ( "intersection" !( ub ) ) / ( "levenshtein" !( ub ) ) / ( "permissions" !( ub ) ) / ( "capitalize" !( ub ) ) / ( "desaturate" !( ub ) ) / ( "dictionary" !( ub ) ) / ( "difference" !( ub ) ) / ( "benchmark" !( ub ) ) / ( "builtins1" !( ub ) ) / ( "builtins2" !( ub ) ) / ( "deviation" !( ub ) ) / ( "normalize" !( ub ) ) / ( "permutate" !( ub ) ) / ( "alphabet" !( ub ) ) / ( "continue" !( ub ) ) / ( "decouple" !( ub ) ) / ( "download" !( ub ) ) / ( "function" !( ub ) ) / ( "infinity" !( ub ) ) / ( "kurtosis" !( ub ) ) / ( "powerset" !( ub ) ) / ( "relative" !( ub ) ) / ( "saturate" !( ub ) ) / ( "skewness" !( ub ) ) / ( "terminal" !( ub ) ) / ( "truncate" !( ub ) ) / ( "variance" !( ub ) ) / ( "wordwrap" !( ub ) ) / ( "average" !( ub ) ) / ( "cluster" !( ub ) ) / ( "combine" !( ub ) ) / ( "epsilon" !( ub ) ) / ( "execute" !( ub ) ) / ( "extract" !( ub ) ) / ( "factors" !( ub ) ) / ( "flatten" !( ub ) ) / ( "inspect" !( ub ) ) / ( "lighten" !( ub ) ) / ( "outdent" !( ub ) ) / ( "process" !( ub ) ) / ( "product" !( ub ) ) / ( "replace" !( ub ) ) / ( "request" !( ub ) ) / ( "reverse" !( ub ) ) / ( "shuffle" !( ub ) ) / ( "squeeze" !( ub ) ) / ( "symbols" !( ub ) ) / ( "symlink" !( ub ) ) / ( "webview" !( ub ) ) / ( "acsech" !( ub ) ) / ( "actanh" !( ub ) ) / ( "append" !( ub ) ) / ( "before" !( ub ) ) / ( "couple" !( ub ) ) / ( "cursor" !( ub ) ) / ( "darken" !( ub ) ) / ( "decode" !( ub ) ) / ( "define" !( ub ) ) / ( "delete" !( ub ) ) / ( "digest" !( ub ) ) / ( "digits" !( ub ) ) / ( "encode" !( ub ) ) / ( "ensure" !( ub ) ) / ( "escape" !( ub ) ) / ( "extend" !( ub ) ) / ( "filter" !( ub ) ) / ( "indent" !( ub ) ) / ( "insert" !( ub ) ) / ( "invert" !( ub ) ) / ( "median" !( ub ) ) / ( "module" !( ub ) ) / ( "powmod" !( ub ) ) / ( "prefix" !( ub ) ) / ( "prints" !( ub ) ) / ( "random" !( ub ) ) / ( "remove" !( ub ) ) / ( "rename" !( ub ) ) / ( "render" !( ub ) ) / ( "repeat" !( ub ) ) / ( "return" !( ub ) ) / ( "sample" !( ub ) ) / ( "script" !( ub ) ) / ( "select" !( ub ) ) / ( "suffix" !( ub ) ) / ( "switch" !( ub ) ) / ( "unique" !( ub ) ) / ( "unless" !( ub ) ) / ( "values" !( ub ) ) / ( "volume" !( ub ) ) / ( "acosh" !( ub ) ) / ( "acsec" !( ub ) ) / ( "actan" !( ub ) ) / ( "after" !( ub ) ) / ( "angle" !( ub ) ) / ( "arity" !( ub ) ) / ( "array" !( ub ) ) / ( "asech" !( ub ) ) / ( "asinh" !( ub ) ) / ( "atan2" !( ub ) ) / ( "atanh" !( ub ) ) / ( "attrs" !( ub ) ) / ( "blend" !( ub ) ) / ( "break" !( ub ) ) / ( "chunk" !( ub ) ) / ( "clear" !( ub ) ) / ( "close" !( ub ) ) / ( "color" !( ub ) ) / ( "csech" !( ub ) ) / ( "ctanh" !( ub ) ) / ( "empty" !( ub ) ) / ( "false" !( ub ) ) / ( "first" !( ub ) ) / ( "floor" !( ub ) ) / ( "gamma" !( ub ) ) / ( "hypot" !( ub ) ) / ( "index" !( ub ) ) / ( "input" !( ub ) ) / ( "lower" !( ub ) ) / ( "match" !( ub ) ) / ( "maybe" !( ub ) ) / ( "panic" !( ub ) ) / ( "pause" !( ub ) ) / ( "print" !( ub ) ) / ( "query" !( ub ) ) / ( "range" !( ub ) ) / ( "round" !( ub ) ) / ( "serve" !( ub ) ) / ( "slice" !( ub ) ) / ( "split" !( ub ) ) / ( "stack" !( ub ) ) / ( "strip" !( ub ) ) / ( "union" !( ub ) ) / ( "until" !( ub ) ) / ( "unzip" !( ub ) ) / ( "upper" !( ub ) ) / ( "while" !( ub ) ) / ( "write" !( ub ) ) / ( "acos" !( ub ) ) / ( "args" !( ub ) ) / ( "asec" !( ub ) ) / ( "asin" !( ub ) ) / ( "atan" !( ub ) ) / ( "attr" !( ub ) ) / ( "call" !( ub ) ) / ( "case" !( ub ) ) / ( "ceil" !( ub ) ) / ( "chop" !( ub ) ) / ( "conj" !( ub ) ) / ( "copy" !( ub ) ) / ( "cosh" !( ub ) ) / ( "csec" !( ub ) ) / ( "ctan" !( ub ) ) / ( "drop" !( ub ) ) / ( "else" !( ub ) ) / ( "exit" !( ub ) ) / ( "fdiv" !( ub ) ) / ( "fold" !( ub ) ) / ( "from" !( ub ) ) / ( "goto" !( ub ) ) / ( "hash" !( ub ) ) / ( "help" !( ub ) ) / ( "info" !( ub ) ) / ( "join" !( ub ) ) / ( "keys" !( ub ) ) / ( "last" !( ub ) ) / ( "list" !( ub ) ) / ( "loop" !( ub ) ) / ( "mail" !( ub ) ) / ( "nand" !( ub ) ) / ( "null" !( ub ) ) / ( "open" !( ub ) ) / ( "path" !( ub ) ) / ( "read" !( ub ) ) / ( "sech" !( ub ) ) / ( "sinh" !( ub ) ) / ( "size" !( ub ) ) / ( "sort" !( ub ) ) / ( "sqrt" !( ub ) ) / ( "take" !( ub ) ) / ( "tanh" !( ub ) ) / ( "true" !( ub ) ) / ( "type" !( ub ) ) / ( "with" !( ub ) ) / ( "xnor" !( ub ) ) / ( "abs" !( ub ) ) / ( "add" !( ub ) ) / ( "and" !( ub ) ) / ( "arg" !( ub ) ) / ( "cos" !( ub ) ) / ( "dec" !( ub ) ) / ( "div" !( ub ) ) / ( "dup" !( ub ) ) / ( "env" !( ub ) ) / ( "exp" !( ub ) ) / ( "gcd" !( ub ) ) / ( "get" !( ub ) ) / ( "inc" !( ub ) ) / ( "let" !( ub ) ) / ( "log" !( ub ) ) / ( "map" !( ub ) ) / ( "max" !( ub ) ) / ( "min" !( ub ) ) / ( "mod" !( ub ) ) / ( "mul" !( ub ) ) / ( "neg" !( ub ) ) / ( "new" !( ub ) ) / ( "nor" !( ub ) ) / ( "not" !( ub ) ) / ( "now" !( ub ) ) / ( "pad" !( ub ) ) / ( "pop" !( ub ) ) / ( "pow" !( ub ) ) / ( "sec" !( ub ) ) / ( "set" !( ub ) ) / ( "shl" !( ub ) ) / ( "shr" !( ub ) ) / ( "sin" !( ub ) ) / ( "sub" !( ub ) ) / ( "sum" !( ub ) ) / ( "sys" !( ub ) ) / ( "tan" !( ub ) ) / ( "try" !( ub ) ) / ( "var" !( ub ) ) / ( "xor" !( ub ) ) / ( "zip" !( ub ) ) / ( "as" !( ub ) ) / ( "do" !( ub ) ) / ( "if" !( ub ) ) / ( "in" !( ub ) ) / ( "ln" !( ub ) ) / ( "or" !( ub ) ) / ( "pi" !( ub ) ) / ( "to" !( ub ) ) / ( "e" !( ub ) ) ) ) as ar_builtin2_tok
+
+  # ---- punctuation, sugar, operators, names ----
+  ar_punct_tok = ( "(" / ")" / "[" / "]" / "," ) as ar_punct_tok
+  ar_decorator_tok = ( ( ( "!" "!" ) / ( "-" ">" ) / ( "." "/" ) / ( ":" ":" ) / ( "=" "=" ">" ) / ( ( "!" / "#" / "$" / "&" / "@" / "|" ) ) ) ) as ar_decorator_tok
+  ar_operator_tok = ( ( ( "-" ( ( "-" ">" ) / ( ":" ) ) ) / ( "." "." ) / ( "/" "/" ) / ( ":" ( "-" / "<" / ">" ) ) / ( "<" ( ( "-" [ ( "-" ) ] ">" ) / ( ( ( "<" "=" [ ( "=" ) ] ">" ) / ( "=" [ ( "=" ) ] ) ) ">" ) / ( ( ":" / ">" / %x5C ) ) ) ) / ( "=" ( ( "=" ">" ) / ( ">" ">" ) / ( "|" ) ) ) / ( ">" ":" ) / ( "|" "=" ) / ( ( "%" / "*" / "+" / "-" / "." / "/" / "<" / "=" / ">" / %x5C / "^" / "_" / "~" / "ø" / "∞" ) ) ) ) as ar_operator_tok
+  ar_name_tok = ( ar_lb 1*( ub ) ) as ar_name_tok
+  ar_ws_tok = ( 1*( ws ) ) as ar_ws_tok
+  ar_error_tok = ( 1*( ar_any ) ) as ar_error_tok
+  ar_error_pipe_tok = ( 1*( !( %x0A ) !( "|" ) ANY ) ) as ar_error_pipe_tok
+
+  # ---- shared item body (root order) ----
+  ar_item_body = ar_const / ar_pseudo / ar_char / ar_property / ar_color / ar_float / ar_int / ar_label / ar_literal / ar_type / ar_attribute / ar_switch / ar_dq_region / ar_smart_region / ar_safe_region / ar_regex_region / ar_cverb_region / ar_annotated_region / ar_curly_region / ar_eof_region / ar_builtin1_tok / ar_builtin2_tok / ar_punct_tok / ar_decorator_tok / ar_operator_tok / ar_name_tok / ar_ws_tok
+  ar_root_item = ar_comment / ar_hashbang / ar_item_body / ar_error_tok
+  ar_sw_item = ar_comment_sw / ar_hashbang / ar_item_body / ar_sw_err_tok
+  ar_pipe_item = ar_comment_pipe / ar_hashbang / ar_item_body / ar_error_pipe_tok
+
+  # ---- using(this) interpolation and template content ----
+  ar_pipe_chunk = *( !( "|" ) ar_pipe_item )
+  ar_interpol_region = ar_pipe_chunk [ ar_pipe_end_tok ]
+  ar_tpl_step = ( !( "||>" ) ar_tpl_err_tok ar_pipe_chunk )
+  ar_template_region = ar_pipe_chunk *( ar_tpl_step ) [ ar_tpl_close_tok ]
+
+  document = *( ar_root_item )
+
+  entry main: document
+  test main {
+    accept "print \"hello |name|!\"\n"
+    accept "x: 1 + 2\nif? x > 1 -> print \"big\"\n"
+    accept "f: function [x][x * 2]\n"
+    accept ""
+  }
+}

@@ -1,0 +1,28 @@
+# MiniZinc constraint modeling language grammar for Semalume.
+grammar Minizinc version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( "%" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+  line_continuation = ( "\\" ( %x0D.0A / %x0A ) ) as line_continuation
+  string_double = ( %x22 *( ( "\\" ANY ) / !( %x22 / "\\" ) ANY ) %x22 ) as string_double
+
+  operator = ( "<->" / ".." / "++" / "->" / "<-" / "\\/" / "/\\" / "<=" / ">=" / "==" / "!=" / "xor" / "not" / "div" / "mod" / "<" / ">" / "=" / "+" / "-" / "*" / "/" / "\\" ) as operator
+  punctuation = ( "|" / "(" / ")" / "[" / "]" / "{" / "}" / "," / ":" / ";" ) as punctuation
+  bool_const = ( ( "true" / "false" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as bool_const
+  number = ( 1*( %x30-39 ) [ "." !"." *( %x30-39 ) ] [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ] ) as number
+
+  keyword_word = ( ( ( "a" ( "nnotation" / "nn" / "ny" ) ) / ( "c" ( "onstraint" ) ) / ( "e" ( "ndif" / "lse" ) ) / ( "f" ( "unction" / "orall" / "or" ) ) / ( "i" ( "nclude" / "f" ) ) / ( "l" ( "ist" ) ) / ( "m" ( "aximize" / "inimize" ) ) / ( "o" ( "utput" / "f" / "p" ) ) / ( "p" ( "redicate" / "ar" ) ) / ( "r" ( "ecord" ) ) / ( "s" ( "atisfy" / "olve" ) ) / ( "t" ( "est" / "hen" / "ype" ) ) / ( "v" ( "ar" ) ) / ( "w" ( "here" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword_word
+  type_word = ( ( ( "a" ( "rray" ) ) / ( "b" ( "ool" ) ) / ( "e" ( "num" ) ) / ( "f" ( "loat" ) ) / ( "i" ( "nt" ) ) / ( "s" ( "tring" / "et" ) ) / ( "t" ( "uple" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as type_word
+  builtin_word = ( ( ( "a" ( "rray_intersect" / "rray_union" / "rray1d" / "rray2d" / "rray3d" / "rray4d" / "rray5d" / "rray6d" / "ssert" / "bort" / "cosh" / "sin" / "tan" / "bs" ) ) / ( "b" ( "ool2int" ) ) / ( "c" ( "oncat" / "ard" / "eil" / "osh" / "os" ) ) / ( "d" ( "om_array" / "om_size" / "om" ) ) / ( "e" ( "xp" ) ) / ( "f" ( "loor" / "ix" ) ) / ( "i" ( "ndex_set_1of2" / "ndex_set_1of3" / "ndex_set_2of2" / "ndex_set_2of3" / "ndex_set_3of3" / "ndex_set" / "nt2float" / "s_fixed" ) ) / ( "j" ( "oin" ) ) / ( "l" ( "b_array" / "ength" / "og10" / "og2" / "og" / "b" / "n" ) ) / ( "m" ( "ax" / "in" ) ) / ( "p" ( "roduct" / "ow" ) ) / ( "r" ( "ound" ) ) / ( "s" ( "how_float" / "et2array" / "how_int" / "how" / "inh" / "qrt" / "in" / "um" ) ) / ( "t" ( "race" / "anh" / "an" ) ) / ( "u" ( "b_array" / "b" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as builtin_word
+  operator_word = ( ( ( "d" ( "iff" ) ) / ( "i" ( "ntersect" / "n" ) ) / ( "s" ( "uperset" / "ymdiff" / "ubset" ) ) / ( "u" ( "nion" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as operator_word
+  ident = ( ( %x24 / %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as ident
+
+  token = spacing / line_continuation / comment_line / comment_block / string_double / operator / punctuation / bool_const / number / keyword_word / type_word / builtin_word / operator_word / ident
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "% comment\nint: n = 5;\narray[1..n] of var int: x;\nconstraint forall(i in 1..n)(x[i] >= 0);\nsolve satisfy;\n"
+    accept ""
+  }
+}

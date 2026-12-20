@@ -1,0 +1,77 @@
+# TypoScriptCssData grammar for Semalume.
+# Port of Pygments 2.20.0 TypoScriptCssDataLexer (pygments/lexers/typoscript.py).
+
+grammar Typoscriptcssdata version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  wch = ( word / "-" )
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+  non_nl = ( !( %x0A ) ANY )
+
+  # marker: (.*)(###\w+###)(.*) -- greedy prefix selects the rightmost
+  # marker on the current line; the tail consumes the rest of that line.
+  ts_marker_raw = ( "###" 1*( word ) "###" )
+  ts_r1_marker = ( ts_marker_raw ) as ts_r1_constant
+  ts_r1_exists = ts_marker_raw / ( non_nl ts_r1_exists )
+  ts_r1_prefix_char = ( &( non_nl ts_r1_exists ) non_nl )
+  ts_r1_prefix = ( 1*( ts_r1_prefix_char ) ) as ts_r1_prefix
+  ts_r1_tail = ( 1*( non_nl ) ) as ts_r1_tail
+  ts_marker_rule = [ ts_r1_prefix ] ts_r1_marker [ ts_r1_tail ]
+
+  # constant: {$some.constant}
+  ts_c_open = ( "{" ) as ts_c_open
+  ts_c_dollar = ( "$" ) as ts_c_dollar
+  ts_c_seg = ( 1*( wch ) "." ) as ts_c_seg
+  ts_c_last = ( 1*( wch ) ) as ts_c_last
+  ts_c_close = ( "}" ) as ts_c_close
+  ts_const_rule = ts_c_open ts_c_dollar *( ts_c_seg ) ts_c_last ts_c_close
+
+  # constant: {register:somevalue} -- greedy prefix selects the rightmost
+  # valid register on the current line; \s* may cross newlines.
+  ts_r3_body_raw = ( "{" 1*( wch ) *( ws ) ":" *( ws ) 1*( wch ) "}" )
+  ts_r3_open = ( "{" ) as ts_r3_open
+  ts_r3_name = ( 1*( wch ) ) as ts_r3_name
+  ts_r3_ws1 = ( 1*( ws ) ) as ts_r3_ws1
+  ts_r3_colon = ( ":" ) as ts_r3_colon
+  ts_r3_ws2 = ( 1*( ws ) ) as ts_r3_ws2
+  ts_r3_val = ( 1*( wch ) ) as ts_r3_val
+  ts_r3_close = ( "}" ) as ts_r3_close
+  ts_r3_body = ts_r3_open ts_r3_name [ ts_r3_ws1 ] ts_r3_colon [ ts_r3_ws2 ] ts_r3_val ts_r3_close
+  ts_r3_exists = ts_r3_body_raw / ( non_nl ts_r3_exists )
+  ts_r3_prefix_char = ( &( non_nl ts_r3_exists ) non_nl )
+  ts_r3_prefix = ( 1*( ts_r3_prefix_char ) ) as ts_r3_prefix
+  ts_r3_tail = ( 1*( non_nl ) ) as ts_r3_tail
+  ts_register_rule = [ ts_r3_prefix ] ts_r3_body [ ts_r3_tail ]
+
+  # whitespace (\s+ -> Text)
+  ts_ws_rule = ( 1*( ws ) ) as ts_ws
+
+  # block comment: /\*(?:(?!\*/).)*\*/
+  ts_comment_block = ( "/*" *( !( "*/" ) !( %x0A ) ANY ) "*/" ) as ts_comment_block
+
+  # line comment: (?<!(#|'|"))(?:#(?!(?:hex6|hex3))[^\n#]+|//[^\n]*)
+  ts_hex3 = ( hex hex hex )
+  ts_hash_comment = ( "#" !( ts_hex3 ) 1*( !( %x0A / "#" ) ANY ) )
+  ts_slash_comment = ( "//" *( !( %x0A ) ANY ) )
+  ts_comment_line = ( !< %x23 !< %x27 !< %x22 ( ts_hash_comment / ts_slash_comment ) ) as ts_comment_line
+
+  # other single char: [<>,:=.*%+|]
+  ts_other_single = ( "<" / ">" / "," / ":" / "=" / "." / "*" / "%" / "+" / "|" ) as ts_other_single
+
+  # other run: [\w"\-!/&;(){}]+
+  ts_string_run = ( 1*( word / %x22 / "-" / "!" / "/" / "&" / ";" / "(" / ")" / "{" / "}" ) ) as ts_string_run
+
+  # RegexLexer Error fallback
+  ts_error = ( ANY ) as ts_error
+
+  root_item = ts_marker_rule / ts_const_rule / ts_register_rule / ts_ws_rule / ts_comment_block / ts_comment_line / ts_other_single / ts_string_run / ts_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "###MARK###\n"
+    accept "color: {$foo.bar} #ff0000 /* c */\n"
+    accept "{label:value} alpha#comment // tail\n"
+    accept ""
+  }
+}

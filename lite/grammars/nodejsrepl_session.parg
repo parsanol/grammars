@@ -1,0 +1,43 @@
+# Node.js REPL session helper grammar for Semalume.
+# Port of Pygments 2.20.0 NodeConsoleLexer line state machine
+# (pygments/lexers/javascript.py).
+#
+# Pygments iterates line_re = /.*?\n/ (a final unterminated segment is
+# dropped). Per line:
+#   "> " prefix: insertions Generic.Prompt ">" and Whitespace " ";
+#                curcode += line[2:]
+#   "..." prefix: lead = number of leading dots at the start of the line;
+#                 insertion Generic.Prompt = those dots; curcode += lstrip('.')
+#   otherwise:    flush curcode; then yield the tokens of
+#                 jslexer.get_tokens_unprocessed(line) (the output line is
+#                 lexed by the inner lexer, not emitted as Generic.Output).
+#
+# The inner lexer receives the concatenation of all `other` spans: prompt
+# line remainder, continuation remainder, and output lines. Each such span
+# ends in LF, so per-line/per-chunk inner lexing resets at line boundaries
+# and the concatenation matches Pygments for all line-independent JS tokens.
+# The "> " prompt contributes two adjacent insertion tokens in order
+# (markup.prompt then whitespace).
+
+grammar NodejsreplSession version "1.0.0" edition 2 {
+  node_line = ( *( !( %x0A ) ANY ) %x0A )
+
+  node_prompt_line = ( ">" as prompt " " as ws ( node_line ) as code )
+  # "..." line: line.lstrip('.') strips every leading dot; lead is their
+  # count (>= 3 because of the startswith('...') guard).
+  node_cont_line = ( ( 3*"." *( "." ) ) as prompt ( node_line ) as code )
+  node_out_line = ( node_line as code )
+
+  node_step = ( node_prompt_line / node_cont_line / node_out_line )
+  node_tail = ( 1*( !( %x0A ) ANY ) !( ANY ) )
+
+  document = *( node_step ) [ ( node_tail as code ) ]
+
+  entry main: document
+  test main {
+    accept ""
+    accept "> let a = 3\nundefined\n> a\n3\n"
+    accept "...x\n"
+    accept "> 1\n\n"
+  }
+}

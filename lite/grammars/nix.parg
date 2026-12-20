@@ -1,0 +1,100 @@
+# Nix expression language grammar for Semalume.
+# Port of Rouge::Lexers::Nix (Rouge 5.1.0).
+grammar Nix version "1.0.0" edition 2 {
+  ws_char = ( %x20 / %x09 / %x0A / %x0D / %x0B / %x0C )
+  spacing = ( 1*( ws_char ) ) as spacing
+
+  # id_boundary = /(?![a-zA-Z0-9_'-])/
+  id_boundary = !( %x30-39 / %x41-5A / %x5F / %x61-7A / %x27 / %x2D )
+
+  comment_line = ( "#" *( !%x0A ANY ) ) as comment_line
+  comment_block_open = ( "/*" ) as comment_block_open
+  comment_block_text = ( 1*( !( "*/" ) ANY ) ) as comment_block_text
+  comment_block_close = ( "*/" ) as comment_block_close
+  comment_block = comment_block_open [ comment_block_text ] [ comment_block_close ]
+
+  keyword_constant_bool = ( ( "true" / "false" ) id_boundary ) as keyword_constant_bool
+  keyword_constant_null = ( "null" id_boundary ) as keyword_constant_null
+  number_integer = ( %x30-39 ) as number_integer
+
+  # path state regex:
+  # root  = (/word)+
+  # tilde = ~(/word)+
+  # basic = word(/word)+
+  # url   = [a-z+]+://(/?basic)
+  path_word_char = ( %x30-39 / %x41-5A / %x61-7A / "." / "_" / "-" )
+  path_word = ( 1*( path_word_char ) )
+  path_section = ( "/" path_word )
+  path_root = ( 1*( path_section ) )
+  path_tilde = ( "~" 1*( path_section ) )
+  path_basic = ( path_word 1*( path_section ) )
+  path_prefix = ( 1*( %x61-7A / "+" ) "://" )
+  path_url = ( path_prefix [ "/" ] path_basic )
+  path = ( path_root / path_tilde / path_basic / path_url ) as string_other
+
+  keyword_namespace = ( ( "inherit" / "with" / "in" ) id_boundary ) as keyword_namespace
+  keyword_declaration = ( "let" id_boundary ) as keyword_declaration
+  keyword_conditional = ( ( "if" / "then" / "else" ) id_boundary ) as keyword_conditional
+  keyword_reserved = ( ( "rec" / "assert" / "map" ) id_boundary ) as keyword_reserved
+  keyword_builtin = ( ( "abort" / "baseNameOf" / "builtins" / "derivation" / "fetchTarball" / "import" / "isNull" / "removeAttrs" / "throw" / "toString" ) id_boundary ) as keyword_builtin
+
+  operator = ( "." / "?" / "++" / "+" / "!=" / "!" / "//" / "==" / "&&" / "||" / "->" / "/" / "*" / "-" / "<" / ">" / "<=" / "=>" ) as operator_sym
+  accessor = ( "$" ) as accessor_sym
+  assignment = ( "=" / "@" ) as assignment_sym
+  delimiter = ( ";" / "," / ":" ) as delimiter_sym
+  binding = ( ( %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A / %x27 / %x2D ) ) as entity_variable
+
+  string_escape = ( "\\" !%x0A ANY ) as string_escape_sym
+
+  string_dq_open = ( %x22 ) as string_dq_open
+  string_dq_close = ( %x22 ) as string_dq_close
+  string_dq_dollar_escape = ( "$$" ) as string_dq_dollar_escape
+  string_dq_plain = ( !( %x0A / %x22 ) ANY ) as string_dq_plain
+  string_dq_newline = ( %x0A ) as string_dq_newline
+
+  string_iq_open = ( "''" ) as string_iq_open
+  string_iq_close = ( "''" ) as string_iq_close
+  string_iq_escape_triple = ( "'''" ) as string_iq_escape_triple
+  string_iq_escape_quote_dollar = ( "''$" ) as string_iq_escape_quote_dollar
+  string_iq_escape_dollar = ( "$$" ) as string_iq_escape_dollar
+  string_iq_escape_quote_backslash = ( "''" "\\" !%x0A ANY ) as string_iq_escape_quote_backslash
+  string_iq_plain = ( !( "''" / %x0A ) ANY ) as string_iq_plain
+  string_iq_newline = ( %x0A ) as string_iq_newline
+
+  string_interpol_open = ( "${" ) as string_interpol_open
+  string_interpol_close = ( "}" ) as string_interpol_close
+  string_interp = string_interpol_open expr_brace [ string_interpol_close ]
+
+  string_dq = string_dq_open *( string_escape / string_dq_dollar_escape / string_interp / string_dq_plain / string_dq_newline ) [ string_dq_close ]
+  string_iq = string_iq_open *( string_iq_escape_triple / string_iq_escape_quote_dollar / string_iq_escape_dollar / string_iq_escape_quote_backslash / string_interp / string_iq_plain / string_iq_newline ) [ string_iq_close ]
+
+  punct_open_paren = ( "(" ) as punct_open_paren
+  punct_close_paren = ( ")" ) as punct_close_paren
+  punct_open_brace = ( "{" ) as punct_open_brace
+  punct_close_brace = ( "}" ) as punct_close_brace
+  punct_open_bracket = ( "[" ) as punct_open_bracket
+  punct_close_bracket = ( "]" ) as punct_close_bracket
+
+  error_any = ( ANY ) as error_any
+  error_not_paren = ( !( ")" ) ANY ) as error_not_paren
+  error_not_brace = ( !( "}" ) ANY ) as error_not_brace
+  error_not_bracket = ( !( "]" ) ANY ) as error_not_bracket
+
+  atom = punct_open_paren expr_atom [ punct_close_paren ]
+  list = punct_open_bracket expr_bracket [ punct_close_bracket ]
+  set_literal = punct_open_brace expr_brace [ punct_close_brace ]
+
+  expr_core = spacing / comment_line / comment_block / keyword_constant_bool / keyword_constant_null / number_integer / path / string_dq / string_iq / keyword_namespace / keyword_declaration / keyword_conditional / keyword_reserved / keyword_builtin / operator / accessor / assignment / delimiter / binding / atom / set_literal / list
+
+  expr_atom = *( expr_core / error_not_paren )
+  expr_brace = *( expr_core / error_not_brace )
+  expr_bracket = *( expr_core / error_not_bracket )
+  expr_main = *( expr_core / error_any )
+
+  entry main: expr_main
+  test main {
+    accept "let x = 1; in x\n"
+    accept "{ a = \"hi ${name}\"; b = [ 1 ./path/here ]; }\n"
+    accept ""
+  }
+}

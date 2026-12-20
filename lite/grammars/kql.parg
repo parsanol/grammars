@@ -1,0 +1,86 @@
+# Kusto Query Language (KQL) grammar for Semalume.
+# Port of Pygments 2.20.0 KustoLexer (pygments/lexers/kusto.py).
+
+grammar Kql version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = %p{Nd}
+  word = ( %p{L} / %p{N} / "_" )
+  name_start = ( %p{L} / %p{Nl} / %p{No} / "_" )
+
+  # words(KUSTO_KEYWORDS, suffix=r'\b') — keywords ordered longest-first.
+  # Each branch carries its own trailing boundary so a longer phrase that
+  # fails \b falls back to a shorter keyword prefix, as the regex trie does.
+  kql_keyword = ( ( "project-reorder" !( word ) ) / ( "sample-distinct" !( word ) ) / ( "project-rename" !( word ) ) / ( "matches regex" !( word ) ) / ( "notcontainscs" !( word ) ) / ( "project-away" !( word ) ) / ( "project-keep" !( word ) ) / ( "!startswith" !( word ) ) / ( "make-series" !( word ) ) / ( "notcontains" !( word ) ) / ( "parse-where" !( word ) ) / ( "top-hitters" !( word ) ) / ( "containscs" !( word ) ) / ( "startswith" !( word ) ) / ( "top-nested" !( word ) ) / ( "!contains" !( word ) ) / ( "getschema" !( word ) ) / ( "mv-expand" !( word ) ) / ( "partition" !( word ) ) / ( "serialize" !( word ) ) / ( "summarize" !( word ) ) / ( "contains" !( word ) ) / ( "datetime" !( word ) ) / ( "distinct" !( word ) ) / ( "evaluate" !( word ) ) / ( "mv-apply" !( word ) ) / ( "parse-kv" !( word ) ) / ( "between" !( word ) ) / ( "consume" !( word ) ) / ( "project" !( word ) ) / ( "extend" !( word ) ) / ( "filter" !( word ) ) / ( "invoke" !( word ) ) / ( "lookup" !( word ) ) / ( "reduce" !( word ) ) / ( "render" !( word ) ) / ( "sample" !( word ) ) / ( "search" !( word ) ) / ( "string" !( word ) ) / ( "typeof" !( word ) ) / ( "count" !( word ) ) / ( "facet" !( word ) ) / ( "limit" !( word ) ) / ( "order" !( word ) ) / ( "parse" !( word ) ) / ( "print" !( word ) ) / ( "range" !( word ) ) / ( "regex" !( word ) ) / ( "union" !( word ) ) / ( "where" !( word ) ) / ( "!has" !( word ) ) / ( "bool" !( word ) ) / ( "date" !( word ) ) / ( "find" !( word ) ) / ( "fork" !( word ) ) / ( "join" !( word ) ) / ( "long" !( word ) ) / ( "real" !( word ) ) / ( "scan" !( word ) ) / ( "sort" !( word ) ) / ( "take" !( word ) ) / ( "time" !( word ) ) / ( "and" !( word ) ) / ( "has" !( word ) ) / ( "int" !( word ) ) / ( "top" !( word ) ) / ( "as" !( word ) ) / ( "by" !( word ) ) / ( "on" !( word ) ) / ( "or" !( word ) ) ) as kql_keyword
+
+  # \s+
+  kql_ws = ( 1*( ws ) ) as kql_ws
+
+  # //.*
+  kql_comment = ( "//" *( !( %x0A ) ANY ) ) as kql_comment
+
+  # words(KUSTO_PUNCTUATION) — longest-first (".." "!" is the literal "..!").
+  kql_punct_words = ( "..!" / "!=" / "!~" / "<=" / "<>" / "<|" / "==" / "=>" / "=~" / ">=" / "%" / "(" / ")" / "*" / "+" / "," / "-" / "/" / ":" / ";" / "<" / "=" / ">" / "?" / "[" / "]" / "{" / "|" / "}" )
+  kql_punct = ( kql_punct_words ) as kql_punct
+
+  # [^\W\d]\w*
+  kql_name = ( name_start *( word ) ) as kql_name
+
+  # \d+[.]\d*|[.]\d+
+  kql_float_a = ( 1*( digit ) "." *( digit ) )
+  kql_float_b = ( "." 1*( digit ) )
+  kql_float = ( kql_float_a / kql_float_b ) as kql_float
+
+  # \d+
+  kql_integer = ( 1*( digit ) ) as kql_integer
+
+  # single_string: ' ... ' with \\. escapes
+  kql_sq_open = ( %x27 ) as kql_sq_open_tok
+  kql_sq_close = ( %x27 ) as kql_sq_close_tok
+  kql_sq_text = ( 1*( !( %x27 / %x5C ) ANY ) ) as kql_sq_text_tok
+  kql_sq_escape = ( %x5C !( %x0A ) ANY ) as kql_sq_escape_tok
+  kql_sq_error = ( ANY ) as kql_sq_error_tok
+  kql_sq_item = kql_sq_escape / kql_sq_text / kql_sq_error
+  kql_sq_string = kql_sq_open *( !( %x27 ) kql_sq_item ) [ kql_sq_close ]
+
+  # double_string: " ... " with \\. escapes
+  kql_dq_open = ( %x22 ) as kql_dq_open_tok
+  kql_dq_close = ( %x22 ) as kql_dq_close_tok
+  kql_dq_text = ( 1*( !( %x22 / %x5C ) ANY ) ) as kql_dq_text_tok
+  kql_dq_escape = ( %x5C !( %x0A ) ANY ) as kql_dq_escape_tok
+  kql_dq_error = ( ANY ) as kql_dq_error_tok
+  kql_dq_item = kql_dq_escape / kql_dq_text / kql_dq_error
+  kql_dq_string = kql_dq_open *( !( %x22 ) kql_dq_item ) [ kql_dq_close ]
+
+  # single_verbatim: @' ... '
+  kql_sv_open = ( "@" %x27 ) as kql_sv_open_tok
+  kql_sv_close = ( %x27 ) as kql_sv_close_tok
+  kql_sv_text = ( 1*( !( %x27 ) ANY ) ) as kql_sv_text_tok
+  kql_sv_string = kql_sv_open *( !( %x27 ) kql_sv_text ) [ kql_sv_close ]
+
+  # double_verbatim: @" ... "
+  kql_dv_open = ( "@" %x22 ) as kql_dv_open_tok
+  kql_dv_close = ( %x22 ) as kql_dv_close_tok
+  kql_dv_text = ( 1*( !( %x22 ) ANY ) ) as kql_dv_text_tok
+  kql_dv_string = kql_dv_open *( !( %x22 ) kql_dv_text ) [ kql_dv_close ]
+
+  # multi_string: ``` ... ``` with single backticks inside
+  kql_ms_open = ( "```" ) as kql_ms_open_tok
+  kql_ms_close = ( "```" ) as kql_ms_close_tok
+  kql_ms_text = ( 1*( !( %x60 ) ANY ) ) as kql_ms_text_tok
+  kql_ms_tick = ( %x60 ) as kql_ms_tick_tok
+  kql_ms_item = kql_ms_text / kql_ms_tick
+  kql_ms_string = kql_ms_open *( !( "```" ) kql_ms_item ) [ kql_ms_close ]
+
+  kql_error = ( ANY ) as kql_root_error_tok
+
+  kql_token = kql_ws / kql_keyword / kql_comment / kql_punct / kql_name / kql_float / kql_integer / kql_sq_string / kql_dq_string / kql_sv_string / kql_dv_string / kql_ms_string / kql_error
+  document = *( kql_token )
+
+  entry main: document
+  test main {
+    accept "T | where x > 1 and name = 'a'\n"
+    accept "project-away a, b\n| summarize count() by bin\n"
+    accept "@'raw\\path' @\"raw\" ```multi `x` line```\n"
+    accept ""
+  }
+}

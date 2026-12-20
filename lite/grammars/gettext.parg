@@ -1,0 +1,47 @@
+# Gettext catalog grammar for Semalume.
+# Port of Pygments 2.20.0 GettextLexer (pygments/lexers/textfmts.py).
+
+grammar Gettext version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eol = ( &( %x0A ) / !( ANY ) )
+  non_nl = ( !( %x0A / %x0D ) ANY )
+
+  gt_kw_type = ( line_start "#," ws *( non_nl ) eol ) as gt_keyword_type
+  gt_kw_decl = ( line_start "#:" ws *( non_nl ) eol ) as gt_keyword_decl
+  gt_comment = ( line_start "#" *( non_nl ) eol ) as gt_comment
+
+  gt_alpha_dash = ( 1*( %x41-5A / %x61-7A / "-" ) )
+  gt_string_open = ( %x22 ) as gt_string_open
+  gt_property = ( gt_alpha_dash ":" ) as gt_property
+  gt_string_tail = ( ( *( !( %x0A / %x0D / ( %x22 eol ) ) ANY ) %x22 ) ) as gt_string_tail
+  gt_header = line_start gt_string_open gt_property gt_string_tail eol
+
+  gt_string_line = ( line_start %x22 *( !( %x0A / %x0D / ( %x22 eol ) ) ANY ) %x22 eol ) as gt_string_line
+
+  gt_msg_kw = ( "msgid_plural" / "msgctxt" / "msgstr" / "msgid" ) as gt_var
+  gt_msg_ws = ( 1*( ws ) ) as gt_text
+  gt_msg_str = ( ( %x22 *( !( %x0A / %x0D / ( %x22 eol ) ) ANY ) %x22 ) ) as gt_string_lit
+  gt_msg = line_start gt_msg_kw gt_msg_ws gt_msg_str eol
+
+  gt_var7 = ( "msgstr[" ) as gt_var7
+  gt_digit7 = ( %p{Nd} ) as gt_number7
+  gt_close7 = ( "]" ) as gt_var7_close
+  gt_ws7 = ( 1*( ws ) ) as gt_ws7
+  gt_str7 = ( ( %x22 *( !( %x0A / %x0D / ( %x22 eol ) ) ANY ) %x22 ) ) as gt_str7
+  gt_msgstr = line_start gt_var7 gt_digit7 gt_close7 gt_ws7 gt_str7 eol
+
+  gt_nl = ( [ %x0D ] %x0A ) as gt_nl
+  gt_error = ( ANY ) as gt_error
+
+  root_item = gt_kw_type / gt_kw_decl / gt_comment / gt_header / gt_string_line / gt_msg / gt_msgstr / gt_nl / gt_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "msgid \"hello\"\nmsgstr \"hola\"\n"
+    accept "#, fuzzy\n#: file.c:1\n# comment\n"
+    accept "\"Project-Id-Version: app 1.0\"\n"
+    accept ""
+  }
+}

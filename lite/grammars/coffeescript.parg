@@ -1,0 +1,142 @@
+# CoffeeScript programming language grammar for Semalume.
+# Port of Rouge::Lexers::Coffeescript (Rouge 5.1.0).
+#
+# Rouge's CoffeeScript lexer is a RegexLexer with a root state and the
+# slash_starts_regex lookahead state, plus string, interpolation, and
+# multiline-regex states. The slash state is modeled with the PARG state
+# slot ctx (N = root, S = slash_starts_regex); prevw tracks whether the
+# previously consumed character is a Ruby word character (for the \b
+# guards on word operators). Strings, interpolations, and multiline
+# regexes are recursive regions.
+grammar CoffeeScript version "1.0.0" edition 2 {
+  state state: string
+
+  # ---- character classes ----
+  ws_char = ( %x20 / %x09 / %x0A / %x0D / %x0B / %x0C )
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ident_first = ( "$" / %x41-5A / "_" / %x61-7A )
+  ident_rest = ( digit / %x41-5A / "_" / %x61-7A )
+  ident_core = ( ident_first *( ident_rest ) )
+  ident_cont = ( digit / %x41-5A / "_" / %x61-7A )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  line_start_guard = ( !< ANY / &< %x0A )
+
+  # ---- comments and whitespace ----
+  comment_block = ( "###" !"#" ANY *( !( "###" ) ANY ) "###" ) as comment_block set state = "NN"
+  comment_line = ( "#" *( !%x0A ANY ) ) as comment_line set state = "NN"
+  slash_comment_block = ( "###" !"#" ANY *( !( "###" ) ANY ) "###" ) as slash_comment_block set state = "SN"
+  slash_comment_line = ( "#" *( !%x0A ANY ) ) as slash_comment_line set state = "SN"
+  spacing = ( 1*( ws_char ) ) as spacing set state = "NN"
+  slash_spacing = ( 1*( ws_char ) ) as slash_spacing set state = "SN"
+
+  # ---- root tokens ----
+  word_operator_core = ( "and" / "or" / "isnt" / "is" / "not" / "in" / "of" )
+  word_operator = ( word_operator_core !( boundary_char ) ) as word_operator set state = "SW"
+  operator_symbolic = ( "++" / "--" / "~" / "&&" / "?" / ":" / "=" / "||" / ( "\\" &( %x0A ) ) / ( ( "<<" / ( ">>" [ ">" ] ) / ( "=" [ "=" ] ) / ( "!" [ "=" ] ) / ( "-" / "<" / ">" / "+" / "*" / "`" / "%" / "&" / "|" / "^" / "/" ) ) [ "=" ] ) ) as operator_symbolic set state = "SN"
+  instance_var = ( ( "@" ) as instance_marker [ ( 1*( %x20 / %x09 ) ) as instance_spacing ] ( ident_core ) as instance_name ) set state = "SW"
+  dot_attr = ( ( "." ) as dot_marker [ ( 1*( %x20 / %x09 ) ) as dot_spacing ] ( ident_core ) as dot_name ) set state = "SW"
+  prop_name = ( ( ident_core ) as attribute_name &( *( ws_char ) ":" ) ) set state = "SW"
+  keyword = ( ( "instanceof" / "continue" / "debugger" / "extends" / "finally" / "delete" / "export" / "import" / "return" / "switch" / "typeof" / "await" / "break" / "catch" / "class" / "super" / "throw" / "until" / "while" / "yield" / "else" / "loop" / "then" / "this" / "when" / "for" / "new" / "try" / "by" / "do" / "if" ) !( ident_cont ) ) as keyword set state = "SW"
+  constant_name = ( ( "undefined" / "Infinity" / "false" / "null" / "true" / "NaN" / "off" / "yes" / "no" / "on" ) !( ident_cont ) ) as constant_name set state = "SW"
+  builtin_name = ( ( "decodeURIComponent" / "encodeURIComponent" / "parseFloat" / "decodeURI" / "encodeURI" / "Function" / "Packages" / "document" / "isFinite" / "netscape" / "parseInt" / "Boolean" / "Number" / "Object" / "RegExp" / "String" / "window" / "Array" / "Error" / "isNaN" / "Date" / "Math" / "eval" / "sun" ) !( ident_cont ) ) as builtin_name set state = "SW"
+  name_other = ( ident_core ) as name_other set state = "SW"
+  punctuation_push = ( "{" / "(" / "[" / ";" / "," ) as punctuation_push set state = "SN"
+  punctuation_end = ( "}" / ")" / "]" / "." ) as punctuation_end set state = "NN"
+  float_num = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] [ ( "f" / "d" ) ] ) as float_num set state = "NW"
+  hex_num = ( "0x" 1*( hex_digit ) ) as hex_num set state = "NW"
+  integer_num = ( 1*( digit ) ) as integer_num set state = "NW"
+
+  # ---- escapes ----
+  code_escape = ( "\\" ( ( "c" %x41-5A ) / ( "x" hex_digit hex_digit ) / ( "u" hex_digit hex_digit hex_digit hex_digit ) / ( "u{" hex_digit hex_digit hex_digit hex_digit "}" ) ) ) as code_escape
+  string_generic_escape = ( "\\" !( %x0A ) ANY ) as string_generic_escape
+  string_error = ( "\\" ) as string_error
+
+  # ---- interpolation ----
+  interpolation_open = ( "#{" ) as interpolation_open set state = "NN"
+  interpolation_close = ( "}" ) as interpolation_close set state = "NN"
+  interpolation_region = interpolation_open *( !( "}" ) state_dispatch ) [ interpolation_close ]
+
+  # ---- strings ----
+  dqs_open = ( %x22 ) as dqs_open
+  dqs_close = ( %x22 ) as dqs_close
+  dqs_text = ( 1*( !( %x5C / %x22 / "#{" ) ANY ) ) as dqs_text
+  dqs_region = dqs_open *( interpolation_region / code_escape / string_generic_escape / string_error / dqs_text ) [ dqs_close ] set state = "NN"
+
+  tdqs_open = ( %x22 %x22 %x22 ) as tdqs_open
+  tdqs_close = ( %x22 %x22 %x22 ) as tdqs_close
+  tdqs_text = ( 1*( !( %x5C / "#{" / ( %x22 %x22 %x22 ) ) ANY ) ) as tdqs_text
+  tdqs_region = tdqs_open *( interpolation_region / code_escape / string_generic_escape / string_error / tdqs_text ) [ tdqs_close ] set state = "NN"
+
+  sqs_open = ( %x27 ) as sqs_open
+  sqs_close = ( %x27 ) as sqs_close
+  sqs_text = ( 1*( !( %x5C / %x27 ) ANY ) ) as sqs_text
+  sqs_region = sqs_open *( code_escape / string_generic_escape / string_error / sqs_text ) [ sqs_close ] set state = "NN"
+
+  tsqs_open = ( %x27 %x27 %x27 ) as tsqs_open
+  tsqs_close = ( %x27 %x27 %x27 ) as tsqs_close
+  tsqs_text = ( 1*( !( %x5C / ( %x27 %x27 %x27 ) ) ANY ) ) as tsqs_text
+  tsqs_region = tsqs_open *( code_escape / string_generic_escape / string_error / tsqs_text ) [ tsqs_close ] set state = "NN"
+
+  # ---- regex literals ----
+  regex_escape_char = ( "\\" !( %x0A ) ANY )
+  regex_plain_char = ( !( "[" / "/" / "\\" / %x0A ) ANY )
+  regex_bracket_inner = ( regex_escape_char / ( !( "]" / "\\" / %x0A ) ANY ) )
+  regex_bracket = ( "[" *( regex_bracket_inner ) "]" )
+  regex_inner = ( regex_escape_char / regex_bracket / regex_plain_char )
+  regex_literal_flags = ( "/" 1*( regex_inner ) "/" 1*( "g" / "i" / "m" / "y" ) !( boundary_char ) ) as regex_literal_flags set state = "NW"
+  regex_literal_bare = ( "/" 1*( regex_inner ) "/" !( boundary_char ) ) as regex_literal_bare set state = "NN"
+
+  # ---- multiline regex ----
+  multiline_regex_open = ( "///" ) as multiline_regex_open
+  mlr_end_guard = ( "///" ( 1*( "g" / "i" / "m" / "y" ) !( boundary_char ) / !( boundary_char ) ) )
+  multiline_regex_end_flags = ( "///" 1*( "g" / "i" / "m" / "y" ) !( boundary_char ) ) as mlr_end_flags set state = "SW"
+  multiline_regex_end_bare = ( "///" !( boundary_char ) ) as mlr_end_bare set state = "SN"
+  mlr_line_comment = ( line_start_guard "#" !"{" *( !%x0A ANY ) ) as mlr_line_comment
+  mlr_ws_text = ( 1*( ws_char ) ) as mlr_ws_text
+  mlr_ws_comment = ( mlr_ws_text ( "#" !"{" *( !%x0A ANY ) ) as mlr_ws_comment )
+  mlr_comment_block = ( "###" !"#" ANY *( !( "###" ) ANY ) "###" ) as mlr_comment_block
+  mlr_comment_line = ( "#" *( !%x0A ANY ) ) as mlr_comment_line
+  mlr_spacing = ( 1*( ws_char ) ) as mlr_spacing
+  regex_escape_nondigit = ( "\\" !( digit ) ANY ) as regex_escape_nondigit
+  regex_escape_digits = ( "\\" 1*( digit ) ) as regex_escape_digits
+  mlr_char = ( ANY ) as mlr_char
+  mlr_body_item = mlr_line_comment / mlr_ws_comment / interpolation_region / mlr_comment_block / mlr_comment_line / mlr_spacing / code_escape / regex_escape_nondigit / regex_escape_digits / mlr_char
+  multiline_regex_region = multiline_regex_open *( !( mlr_end_guard ) mlr_body_item ) [ ( multiline_regex_end_flags / multiline_regex_end_bare ) ]
+
+  # ---- errors ----
+  error_word = ( boundary_char ) as error_word set state = "NW"
+  error_other = ( !( boundary_char ) ANY ) as error_other set state = "NN"
+  line_start_lt_error = &( "<!--" ) ( "<" ) as line_start_lt_error set state = "NN"
+  line_start_error_slash = ( "/" ) as line_start_error_slash set state = "SN"
+
+  # ---- slash_starts_regex state ----
+  slash_specific_tokens = slash_comment_block / slash_comment_line / slash_spacing / multiline_regex_region / regex_literal_flags / regex_literal_bare
+  line_start_ws_token = slash_spacing
+  line_start_slash_token = multiline_regex_region / regex_literal_flags / regex_literal_bare / line_start_error_slash
+  line_start_trigger = line_start_guard ( line_start_ws_token / line_start_slash_token / line_start_lt_error )
+
+  # ---- root state token stream ----
+  root_tokens_word = comment_block / comment_line / spacing / operator_symbolic / instance_var / dot_attr / prop_name / keyword / constant_name / builtin_name / name_other / punctuation_push / punctuation_end / float_num / hex_num / integer_num / tdqs_region / tsqs_region / dqs_region / sqs_region / error_word / error_other
+  root_tokens_nonword = comment_block / comment_line / spacing / word_operator / operator_symbolic / instance_var / dot_attr / prop_name / keyword / constant_name / builtin_name / name_other / punctuation_push / punctuation_end / float_num / hex_num / integer_num / tdqs_region / tsqs_region / dqs_region / sqs_region / error_word / error_other
+  token_normal_nonword_list = line_start_trigger / root_tokens_nonword
+  token_normal_word_list = line_start_trigger / root_tokens_word
+  token_slash_nonword_list = slash_specific_tokens / line_start_trigger / root_tokens_nonword
+  token_slash_word_list = slash_specific_tokens / line_start_trigger / root_tokens_word
+  token_normal_nonword_target = ( token_normal_nonword_list ) as token_normal_nonword_target
+  token_normal_word_target = ( token_normal_word_list ) as token_normal_word_target
+  token_slash_nonword_target = ( token_slash_nonword_list ) as token_slash_nonword_target
+  token_slash_word_target = ( token_slash_word_list ) as token_slash_word_target
+  state_dispatch = switch state { "SN" -> token_slash_nonword_target "SW" -> token_slash_word_target "NW" -> token_normal_word_target _ -> token_normal_nonword_target }
+  keep_alive = ( !( ANY ) token_normal_nonword_target ) / ( !( ANY ) token_normal_word_target ) / ( !( ANY ) token_slash_nonword_target ) / ( !( ANY ) token_slash_word_target )
+  document = ( set state = "NN" ) *( state_dispatch ) [ keep_alive ]
+
+  entry main: document
+  test main {
+    accept "square = (x) -> x * x\n"
+    accept "str = \"Hello, \#{name}!\"\n"
+    accept "re = /ab+c/gi\n"
+    accept "### block ###\nc = /x/\n"
+    accept ""
+  }
+}

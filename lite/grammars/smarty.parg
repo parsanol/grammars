@@ -1,0 +1,136 @@
+# Smarty template language grammar for Semalume.
+# Port of Rouge::Lexers::Smarty (Rouge 5.1.0).
+# Template states (root, smarty) are modeled declaratively. Text outside
+# template delimiters is delegated to Rouge's default HTML parent lexer; the
+# inline HTML subset from the html language port is reused with
+# template-interruption gates.
+grammar Smarty version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  alpha_us = ( %x41-5A / %x61-7A / %x5F )
+  ascii_alnum = ( %x30-39 / %x41-5A / %x61-7A )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  digit = ( %x30-39 )
+
+  # Smarty lookahead boundary: a "{" followed by one of / a-zA-Z0-9 $ # * " '
+  tpl_stop = ( "{" ( "/" / ascii_alnum / "$" / "#" / "*" / %x22 / %x27 ) )
+
+  # ---- Smarty template constructs ----
+  tpl_comment = ( "{" "*" *( !( "*}" ) ANY ) "*}" ) as tpl_comment
+
+  tpl_expr_open = ( ( "{" "/" !( ws_char / "*" ) ) / ( "{" !( ws_char / "*" ) ) ) as tpl_keyword_open
+  tpl_expr_close = ( "}" ) as tpl_keyword_close
+  tpl_expr_ws = ( 1*( ws_char ) ) as tpl_ws
+  tpl_expr_op = ( ( "~" / "!" / "%" / "^" / "&" / "*" / "(" / ")" / "+" / "=" / "|" / "[" / "]" / ":" / ";" / "," / "." / "<" / ">" / "/" / "@" / "?" / "-" ) ) as tpl_op
+  tpl_expr_hash_var = ( "#" alpha_us *( ascii_word ) "#" ) as tpl_variable
+  tpl_expr_dollar_var = ( "$" alpha_us *( ascii_word ) *( "." 1*( ascii_word ) ) ) as tpl_variable
+  tpl_expr_const = ( ( "true" / "false" / "null" ) !( ascii_word ) ) as tpl_const
+  tpl_expr_num = ( ( digit [ "." *( digit ) ] [ "e" "E" ( "+" / "-" ) digit ] [ ( "f" / "l" / "F" / "L" / "d" / "D" ) ] ) / ( "0" ( "x" / "X" ) 1*( hex_digit ) [ "L" / "l" ] ) ) as tpl_num
+  tpl_expr_dq_tail = ( ( %x5C !( %x0A ) ANY ) / !( %x22 / %x0A ) ANY )
+  tpl_expr_dq = ( %x22 *( tpl_expr_dq_tail ) %x22 ) as tpl_string_double
+  tpl_expr_sq_tail = ( ( %x5C !( %x0A ) ANY ) / !( %x27 / %x0A ) ANY )
+  tpl_expr_sq = ( %x27 *( tpl_expr_sq_tail ) %x27 ) as tpl_string_single
+
+  tpl_builtin_a = ( "append" / "assign" )
+  tpl_builtin_b = ( "block" / "break" )
+  tpl_builtin_c = ( "count_characters" / "count_paragraphs" / "count_sentences" / "config_load" / "count_words" / "capitalize" / "continue" / "capture" / "counter" / "cycle" / "call" / "cat" )
+  tpl_builtin_d = ( "date_format" / "default" / "debug" )
+  tpl_builtin_e = ( "extends" / "elseif" / "escape" / "else" / "eval" )
+  tpl_builtin_f = ( "from_charset" / "foreachelse" / "function" / "foreach" / "fetch" / "for" )
+  tpl_builtin_h = ( "html_select_date" / "html_select_time" / "html_checkboxes" / "html_options" / "html_radios" / "html_image" / "html_table" )
+  tpl_builtin_i = ( "include_php" / "include" / "indent" / "insert" / "if" )
+  tpl_builtin_l = ( "literal" / "ldelim" / "lower" )
+  tpl_builtin_m = ( "mailto" / "math" )
+  tpl_builtin_n = ( "nocache" / "nl2br" )
+  tpl_builtin_p = ( "php" )
+  tpl_builtin_r = ( "regex_replace" / "replace" / "rdelim" )
+  tpl_builtin_s = ( "string_format" / "sectionelse" / "strip_tags" / "setfilter" / "section" / "spacify" / "strip" )
+  tpl_builtin_t = ( "textformat" / "to_charset" / "truncate" )
+  tpl_builtin_u = ( "unescape" / "upper" )
+  tpl_builtin_w = ( "wordwrap" / "while" )
+  tpl_builtin_core = ( tpl_builtin_a / tpl_builtin_b / tpl_builtin_c / tpl_builtin_d / tpl_builtin_e / tpl_builtin_f / tpl_builtin_h / tpl_builtin_i / tpl_builtin_l / tpl_builtin_m / tpl_builtin_n / tpl_builtin_p / tpl_builtin_r / tpl_builtin_s / tpl_builtin_t / tpl_builtin_u / tpl_builtin_w )
+  tpl_expr_builtin = ( tpl_builtin_core !( ascii_word ) ) as tpl_builtin
+  tpl_expr_ident = ( alpha_us *( ascii_word ) ) as tpl_attr
+  tpl_expr_error = ( ANY ) as tpl_error
+
+  tpl_expr_item = ( tpl_expr / tpl_expr_ws / tpl_expr_op / tpl_expr_hash_var / tpl_expr_dollar_var / tpl_expr_const / tpl_expr_num / tpl_expr_dq / tpl_expr_sq / tpl_expr_builtin / tpl_expr_ident / tpl_expr_error )
+  tpl_expr_content = *( !( "}" ) tpl_expr_item ) [ tpl_expr_close ]
+  tpl_expr = tpl_expr_open tpl_expr_content
+
+  tpl_construct = ( tpl_comment / tpl_expr )
+  tpl_text_brace = ( "{" ) as tpl_brace_text
+
+  # ---- inline HTML parent subset (Rouge::Lexers::HTML) ----
+  h_ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  h_word_char = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C-200D )
+  h_tag_name_start = ( %p{L} / ":" / "_" / "-" )
+  h_tag_name_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "-" )
+  h_tag_name = ( h_tag_name_start *( h_tag_name_rest ) )
+
+  h_attr_eq_start = ( %p{L} / ":" / "_" / "[" / "]" / "(" / ")" / "*" / "." / "-" )
+  h_attr_eq_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "[" / "]" / "(" / ")" / "*" / "-" )
+  h_attr_eq = ( h_attr_eq_start *( h_attr_eq_rest ) *( h_ws ) "=" *( h_ws ) ) as h_attr_name
+
+  h_attr_bare_start = ( %p{L} / ":" / "_" / "*" / "#" / "-" )
+  h_attr_bare_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "*" / "#" / "-" )
+  h_attr_bare = ( h_attr_bare_start *( h_attr_bare_rest ) ) as h_attr_name_bare
+
+  h_attr_dq_open = ( %x22 ) as h_attr_value_dq_open
+  h_attr_dq_close = ( %x22 ) as h_attr_value_dq_close
+  h_attr_dq_text = ( 1*( !( %x22 / tpl_stop ) ANY ) ) as h_attr_dq_text
+  h_attr_value_dq = h_attr_dq_open *( h_attr_dq_text / tpl_construct / tpl_text_brace ) [ h_attr_dq_close ]
+
+  h_attr_sq_open = ( %x27 ) as h_attr_value_sq_open
+  h_attr_sq_close = ( %x27 ) as h_attr_value_sq_close
+  h_attr_sq_text = ( 1*( !( %x27 / tpl_stop ) ANY ) ) as h_attr_sq_text
+  h_attr_value_sq = h_attr_sq_open *( h_attr_sq_text / tpl_construct / tpl_text_brace ) [ h_attr_sq_close ]
+
+  h_attr_value_unquoted = ( 1*( !( h_ws / ">" / tpl_stop ) ANY ) ) as h_attr_value_unquoted
+  h_attr_value = ( h_attr_value_dq / h_attr_value_sq / h_attr_value_unquoted )
+  h_tag_attribute = h_attr_eq [ h_attr_value ]
+
+  h_tag_ws = ( 1*( h_ws ) ) as h_tag_ws
+  h_tag_end = ( [ "/" ] *( h_ws ) ">" ) as h_tag_end
+  h_tag_pre_invalid = ( !( h_tag_end / tpl_stop ) ANY ) as h_tag_invalid
+  h_tag_pre_item = ( h_tag_ws / h_tag_attribute / h_attr_bare / tpl_construct / tpl_text_brace / h_tag_pre_invalid )
+  h_tag_body = *( h_tag_pre_item ) [ h_tag_end ]
+
+  h_tag_start_ws = ( 1*( h_ws ) ) as h_tag_start_ws
+  h_open_mark = ( "<" ) as h_open_mark
+  h_open_name = ( h_tag_name ) as h_open_name
+  h_open_tag = h_open_mark [ h_tag_start_ws ] [ h_open_name ] h_tag_body
+
+  h_close_open = ( "</" ) as h_close_open
+  h_close_ws = ( 1*( h_ws ) ) as h_close_ws
+  h_close_name = ( h_tag_name ) as h_close_name
+  h_close_junk_pre = ( !( h_ws / ">" / h_tag_name_start / tpl_stop ) ANY ) as h_close_junk_pre
+  h_close_pre_loop = *( h_close_ws / tpl_construct / tpl_text_brace / h_close_junk_pre )
+  h_close_junk_post = ( !( h_ws / ">" / tpl_stop ) ANY ) as h_close_junk_post
+  h_close_post_loop = *( h_close_ws / tpl_construct / tpl_text_brace / h_close_junk_post )
+  h_close_end = ( ">" ) as h_close_end
+  h_close_tag = h_close_open h_close_pre_loop [ h_close_name h_close_post_loop ] [ h_close_end ]
+
+  h_text = ( 1*( !( "<" / "&" / tpl_stop ) ANY ) ) as h_text
+  h_entity = ( "&" *( !( ";" / h_ws / tpl_stop ) ANY ) ";" ) as h_entity
+  h_doctype = ( %i"<!doctype " *( !( ">" / tpl_stop ) ANY ) ">" ) as h_doctype
+  h_cdata = ( "<![CDATA[" *( !( "]]>" / tpl_stop ) ANY ) "]]>" ) as h_cdata
+  h_comment_open = ( "<!--" ) as h_comment_open
+  h_comment_text = ( 1*( !( "-->" / tpl_stop ) ANY ) ) as h_comment_text
+  h_comment_close = ( "-->" ) as h_comment_close
+  h_comment = h_comment_open *( h_comment_text / tpl_construct / tpl_text_brace ) [ h_comment_close ]
+  h_pi = ( "<?" *( !( "?>" / tpl_stop ) ANY ) "?>" ) as h_pi
+  h_error = ( ANY ) as h_error
+
+  html_token = ( h_text / h_entity / h_doctype / h_cdata / h_comment / h_pi / h_close_tag / h_open_tag / h_error )
+
+  document = *( tpl_construct / tpl_text_brace / html_token )
+
+  entry main: document
+  test main {
+    accept "{if $user}<p>Hello {$user.name|upper}</p>{/if}\n"
+    accept "{* comment *}{$a.b} {'single'} {\"double\"}\n"
+    accept "{ 1 } {{x}}\n"
+    accept ""
+  }
+}

@@ -1,0 +1,104 @@
+# FunC grammar for Semalume.
+# Port of Pygments 2.20.0 FuncLexer (pygments/lexers/func.py).
+# Previous-character class is carried in the PARG state slot func_ctx:
+# "W" = previous char is a Python \w char, "S" = previous char is a Python
+# \s char, "O" = other (including start of input). This drives leading \b
+# guards, the whitespace-delimited operator rule, and the numeric \b variants.
+
+grammar Func version "1.0.0" edition 2 {
+  state func_ctx: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  fword = ( %p{L} / %p{N} / "_" )
+  fdigit = %p{Nd}
+  ascii_digit = %x30-39
+  num_digit = ( fdigit / "_" )
+  num_hex = ( fdigit / "_" / %x41-46 / %x61-66 )
+  any_non_nl = ( !( %x0A ) ANY )
+  num_ahead = &( ws / ")" / "]" / "," / ";" )
+
+  # ---- whitespace ----
+  func_ws_tok = ( 1*( ws ) ) as func_whitespace set func_ctx = "S"
+
+  # ---- whitespace-delimited operators ----
+  func_ops_alt = ( "!=" / "%=" / "&=" / "*=" / "+=" / "-=" / "/%" / "/=" / "<<=" / "<=>" / "<<" / "<=" / "==" / ">>=" / ">>" / ">=" / "^%=" / "^/=" / "^>>=" / "^>>" / "^%" / "^/" / "^=" / "|=" / "~/=" / "~>>=" / "~>>" / "~%" / "~/" / "%" / "&" / "*" / "+" / "-" / "/" / ":" / "<" / "=" / ">" / "?" / "^" / "|" / "~" )
+  func_operator_tok = ( func_ops_alt &( ws ) ) as func_operator set func_ctx = "O"
+
+  # ---- keywords and constants ----
+  func_keyword_alt = ( "elseifnot" / "elseif" / "else" / "inline_ref" / "inline" / "ifnot" / "impure" / "if" / "repeat" / "return" / "forall" / "method_id" / "asm" / "do" / "until" / "while" )
+  func_keyword_tok = ( func_keyword_alt !( fword ) ) as func_keyword set func_ctx = "W"
+  func_const_alt = ( "false" / "true" )
+  func_constant_tok = ( func_const_alt !( fword ) ) as func_keyword_constant set func_ctx = "W"
+
+  # ---- strings ----
+  func_string_suffix_tok = ( %x22 1*( !( %x22 / %x0A ) ANY ) %x22 ( "H" / "h" / "c" / "u" / "s" / "a" ) ) as func_string_suffix set func_ctx = "W"
+  func_string_plain_tok = ( %x22 1*( !( %x22 / %x0A ) ANY ) %x22 ) as func_string_plain set func_ctx = "O"
+
+  # ---- directives (#include / #pragma) ----
+  func_directive_kw_tok = ( "#include" / "#pragma" ) as func_keyword_directive set func_ctx = "W"
+  func_dir_string_tok = ( %x22 1*( !( %x22 / %x0A ) ANY ) %x22 [ ( "H" / "h" / "c" / "u" / "s" / "a" ) ] ) as func_string_dir
+  func_dir_ws_tok = ( 1*( ws ) ) as func_whitespace_dir
+  func_dir_version_tok = ( "version" / "not-version" ) as func_keyword_dir
+  func_dir_number_tok = ( [ ( ">=" / "<=" / "=" / ">" / "<" / "^" ) ] 1*( ascii_digit ) [ ( any_non_nl 1*( ascii_digit ) ) ] [ ( any_non_nl 1*( ascii_digit ) ) ] ) as func_number_dir
+  func_directive_semi_tok = ( ";" ) as func_directive_semi set func_ctx = "O"
+  func_dir_error_tok = ( !( ";" ) ANY ) as func_error_dir
+  func_directive_item = ( func_dir_string_tok / func_dir_ws_tok / func_dir_version_tok / func_dir_number_tok / func_dir_error_tok )
+  func_directive_body = *( func_directive_item ) [ func_directive_semi_tok ]
+  func_directive_construct = func_directive_kw_tok func_directive_body
+
+  # ---- numeric literals (leading \b split by context) ----
+  func_num_a = ( !( "_" ) 1*( num_digit ) !< "_" num_ahead ) as func_number
+  func_num_b = ( "0" "x" 1*( num_hex ) !< "_" num_ahead ) as func_number
+  func_num_c = ( "0" "b" 1*( "1" / "_" / "0" ) !< "_" num_ahead ) as func_number
+  func_num_minus_a = ( "-" !( "_" ) 1*( num_digit ) !< "_" num_ahead ) as func_number
+  func_num_minus_b = ( "-" "0" "x" 1*( num_hex ) !< "_" num_ahead ) as func_number
+  func_number_nonword = ( func_num_a / func_num_b / func_num_c )
+  func_number_word = ( func_num_minus_a / func_num_minus_b )
+
+  # ---- comments ----
+  func_comment_line_tok = ( ";;" *( !( %x0A ) ANY ) ) as func_comment_single set func_ctx = "O"
+  func_comment_close = ( "-}" )
+  func_comment_text = ( 1*( !( "-" / "}" / "{" ) ANY ) )
+  func_comment_single_char = ( !( "{-" / "-}" ) ( "-" / "}" / "{" ) )
+  func_comment_loop = *( ( "{-" func_comment_loop ) / func_comment_text / func_comment_single_char ) [ func_comment_close ]
+  func_comment_region_tok = ( "{-" func_comment_loop ) as func_comment_block set func_ctx = "O"
+
+  # ---- storage and const keywords ----
+  func_storage_alt = ( "_" / "builder" / "cell" / "cont" / "int" / "slice" / "tuple" / "var" )
+  func_storage_tok = ( func_storage_alt &( ws / "(" / ")" / "," / "[" / "]" ) ) as func_keyword_type set func_ctx = "W"
+  func_const_kw_alt = ( "global" / "const" )
+  func_const_kw_tok = ( func_const_kw_alt !( fword ) ) as func_keyword_const set func_ctx = "W"
+
+  # ---- identifiers ----
+  func_c = ( !( ";" / "," / "[" / "]" / "(" / ")" / ws / "~" / "." ) ANY )
+  func_ident_backtick = ( "`" 1*( !( "`" ) ANY ) "`" )
+  func_ident_special = ( ( "_" / "{" / "}" ) 1*( func_c ) )
+  func_ident_normal = ( !( "_" / "`" / "{" / "}" ) func_c *( func_c ) )
+  func_ident_core = ( !( %x22 ) ( func_ident_backtick / func_ident_special / func_ident_normal ) )
+  func_function_tok = ( func_ident_core &( "(" ) ) as func_name_function set func_ctx = "O"
+  func_variable_tok = ( func_ident_core ) as func_name_variable set func_ctx = "O"
+
+  # ---- punctuation ----
+  func_punct_tok = ( "." / ";" / "(" / ")" / "," / "[" / "]" / "~" / "{" / "}" ) as func_punctuation set func_ctx = "O"
+
+  # ---- fallback ----
+  func_error_word_tok = ( fword ) as func_error_word set func_ctx = "W"
+  func_error_other_tok = ( !( fword ) ANY ) as func_error_other set func_ctx = "O"
+
+  # ---- context-aware root dispatch ----
+  func_s_list = ( func_ws_tok / func_operator_tok / func_keyword_tok / func_constant_tok / func_string_suffix_tok / func_string_plain_tok / func_directive_construct / func_number_nonword / func_comment_line_tok / func_comment_region_tok / func_storage_tok / func_const_kw_tok / func_function_tok / func_variable_tok / func_punct_tok / func_error_word_tok / func_error_other_tok )
+  func_o_list = ( func_ws_tok / func_keyword_tok / func_constant_tok / func_string_suffix_tok / func_string_plain_tok / func_directive_construct / func_number_nonword / func_comment_line_tok / func_comment_region_tok / func_storage_tok / func_const_kw_tok / func_function_tok / func_variable_tok / func_punct_tok / func_error_word_tok / func_error_other_tok )
+  func_w_list = ( func_ws_tok / func_string_suffix_tok / func_string_plain_tok / func_directive_construct / func_number_word / func_comment_line_tok / func_comment_region_tok / func_function_tok / func_variable_tok / func_punct_tok / func_error_word_tok / func_error_other_tok )
+  func_s_target = ( func_s_list ) as func_s_target
+  func_o_target = ( func_o_list ) as func_o_target
+  func_w_target = ( func_w_list ) as func_w_target
+  func_dispatch = switch func_ctx { "S" -> func_s_target "W" -> func_w_target _ -> func_o_target }
+  document = ( set func_ctx = "O" ) *( func_dispatch )
+
+  entry main: document
+  test main {
+    accept "() recv_internal(int x) method_id { return (); }\n"
+    accept "#include \"std.fc\";\nint x = 42;\n{- nested {- c -} -}\n"
+    accept "forall i, j: (int, int) { return (i + j, true); }\n"
+    accept ""
+  }
+}

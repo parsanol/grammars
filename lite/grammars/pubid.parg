@@ -1,0 +1,396 @@
+# PubID identifier grammar for Semalume.
+#
+# A broad, highlight-oriented lexer for PubID standard document identifiers
+# ("ISO 8601-1:2019", "ISO/IEC 10646:2020/Amd 1:2021", "IEC 60034-1:2022",
+# "BS ISO 1234:2020", "IEEE Std 802.11-2020", ...). It is not a per-flavor
+# PubID parser: every non-whitespace byte is tokenized, and the token stream
+# classifies publishers, stages, document-type words, numbers, years, dates,
+# amendment/supplement markers, separators, and generic words. Whitespace is
+# left to the runtime gap policy (whitespace characters are consumed by the
+# glue rule `ws_char` and never captured).
+#
+# Structure is drawn from the pubid-grammar grammar families (grammars/*.parg,
+# tables/organizations.yaml, tables/typed_stages*.yaml) and the pubid monorepo
+# (lib/pubid) identifier grammar notes, BSD-2-Clause.
+
+grammar Pubid version "1.0.0" edition 2 {
+  ## Whitespace characters covered by the runtime gap policy.
+  ws_char = ( %x09-0D / %x20 / %x85 / %p{Z} )
+
+  digit = ( %x30-39 )
+  alpha = ( %x41-5A / %x61-7A )
+  unicode_letter = ( %p{L} )
+  ## Characters that may continue a word or code token.
+  word_cont = ( alpha / digit / "_" / %p{L} / %p{N} )
+  ## Characters that may start a word or code token.
+  word_start = ( alpha / "_" / %p{L} )
+  ## Word boundary: another letter/underscore must not follow a keyword.
+  ## Digits are allowed so attached ballot/amendment numbers ("CD4", "Am1",
+  ## "FDIS1", "Cor1", "ed2") split into keyword + number tokens.
+  kw_end = !( alpha / unicode_letter / "_" )
+
+  glue ws_char digit alpha unicode_letter word_cont word_start kw_end
+
+  ## Publishers and organizations: entity.name.namespace.
+  publisher_kw = {
+      ( "CENELEC" kw_end )
+    / ( "ASHRAE" kw_end )
+    / ( "IECEE" kw_end )
+    / ( "IECEx" kw_end )
+    / ( "IECQ" kw_end )
+    / ( "CISPR" kw_end )
+    / ( "CCSDS" kw_end )
+    / ( "JCGM" kw_end )
+    / ( "ITU-R" kw_end )
+    / ( "ITU-T" kw_end )
+    / ( "ANSI" kw_end )
+    / ( "IEEE" kw_end )
+    / ( "AIEE" kw_end )
+    / ( "CIPM" kw_end )
+    / ( "CGPM" kw_end )
+    / ( "BIPM" kw_end )
+    / ( "NIST" kw_end )
+    / ( "IETF" kw_end )
+    / ( "OASIS" kw_end )
+    / ( "PLATEAU" kw_end )
+    / ( "3GPP2" kw_end )
+    / ( "3GPP" kw_end )
+    / ( "ISO" kw_end )
+    / ( "IEC" kw_end )
+    / ( "BSI" kw_end )
+    / ( "BS" kw_end )
+    / ( "DIN" kw_end )
+    / ( "JIS" kw_end )
+    / ( "GB" kw_end )
+    / ( "GOST" kw_end )
+    / ( "ASME" kw_end )
+    / ( "ASTM" kw_end )
+    / ( "AMCA" kw_end )
+    / ( "SAE" kw_end )
+    / ( "API" kw_end )
+    / ( "CSA" kw_end )
+    / ( "CIE" kw_end )
+    / ( "CIW" kw_end )
+    / ( "ECMA" kw_end )
+    / ( "ETSI" kw_end )
+    / ( "EVS" kw_end )
+    / ( "ITU" kw_end )
+    / ( "JCG" kw_end )
+    / ( "IHO" kw_end )
+    / ( "IALA" kw_end )
+    / ( "OIML" kw_end )
+    / ( "OMG" kw_end )
+    / ( "W3C" kw_end )
+    / ( "WMO" kw_end )
+    / ( "OECD" kw_end )
+    / ( "HL7" kw_end )
+    / ( "UNDP" kw_end )
+    / ( "CEI" kw_end )
+    / ( "CEN" kw_end )
+    / ( "CLC" kw_end )
+    / ( "CC" kw_end )
+    / ( "NBS" kw_end )
+    / ( "IRE" kw_end )
+    / ( "UL" kw_end )
+    / ( "NISO" kw_end )
+    / ( "AAMI" kw_end )
+    / ( "TIA" kw_end )
+    / ( "ISA" kw_end )
+    / ( "ANS" kw_end )
+    / ( "ASC" kw_end )
+    / ( "IES" kw_end )
+    / ( "Adobe" kw_end )
+    / ( "ADOBE" kw_end )
+    / ( "ATN" kw_end )
+    / ( "arXiv" kw_end )
+    / ( "arxiv" kw_end )
+    / ( "doi" kw_end )
+    / ( "DOI" kw_end )
+    / ( "Doi" kw_end )
+    / ( "IDF" kw_end )
+    / ( "UN" kw_end )
+    / ( "CEFACT" kw_end )
+    / ( "XEP" kw_end )
+    / ( "IANA" kw_end )
+    / ( "EU" kw_end )
+    / ( "WES" kw_end )
+  }
+  publisher_tok = ( publisher_kw ) as publisher_tok
+
+  ## Stage and short type tokens: keyword.
+  stage_kw = {
+      ( "FprISO" kw_end )
+    / ( "FprEN" kw_end )
+    / ( "FprEVS" kw_end )
+    / ( "prEVS" kw_end )
+    / ( "prEN" kw_end )
+    / ( "preCD" kw_end )
+    / ( "PreCD" kw_end )
+    / ( "DGuide" kw_end )
+    / ( "FDGuide" kw_end )
+    / ( "DGUIDE" kw_end )
+    / ( "DSuppl" kw_end )
+    / ( "FDSuppl" kw_end )
+    / ( "CDTS" kw_end )
+    / ( "PDTS" kw_end )
+    / ( "FDTS" kw_end )
+    / ( "DTS" kw_end )
+    / ( "DTTA" kw_end )
+    / ( "FDTTA" kw_end )
+    / ( "TTA" kw_end )
+    / ( "CDVM" kw_end )
+    / ( "CDM" kw_end )
+    / ( "CDV" kw_end )
+    / ( "ACDV" kw_end )
+    / ( "CCDV" kw_end )
+    / ( "NCDV" kw_end )
+    / ( "ACD" kw_end )
+    / ( "FPD" kw_end )
+    / ( "FCD" kw_end )
+    / ( "FDIS" kw_end )
+    / ( "NFDIS" kw_end )
+    / ( "NADIS" kw_end )
+    / ( "RDISH" kw_end )
+    / ( "RFDIS" kw_end )
+    / ( "CFDIS" kw_end )
+    / ( "PRF" kw_end )
+    / ( "Fpr" kw_end )
+    / ( "WDS" kw_end )
+    / ( "WDR" kw_end )
+    / ( "WDA" kw_end )
+    / ( "WDAR" kw_end )
+    / ( "WD" kw_end )
+    / ( "PWI" kw_end )
+    / ( "NWIP" kw_end )
+    / ( "NP" kw_end )
+    / ( "AWI" kw_end )
+    / ( "ANW" kw_end )
+    / ( "AWIN" kw_end )
+    / ( "AMW" kw_end )
+    / ( "PNW" kw_end )
+    / ( "BWG" kw_end )
+    / ( "DAD" kw_end )
+    / ( "DAdd" kw_end )
+    / ( "FDAD" kw_end )
+    / ( "FDAdd" kw_end )
+    / ( "DIS" kw_end )
+    / ( "CD" kw_end )
+    / ( "IS" kw_end )
+    / ( "PAS" kw_end )
+    / ( "DPAS" kw_end )
+    / ( "FDPAS" kw_end )
+    / ( "DISP" kw_end )
+    / ( "FDISP" kw_end )
+    / ( "DIWA" kw_end )
+    / ( "IWA" kw_end )
+    / ( "DTR" kw_end )
+    / ( "PDTR" kw_end )
+    / ( "FDTR" kw_end )
+    / ( "ETR" kw_end )
+    / ( "ETS" kw_end )
+    / ( "EG" kw_end )
+    / ( "EN" kw_end )
+    / ( "GR" kw_end )
+    / ( "GTS" kw_end )
+    / ( "I-ETS" kw_end )
+    / ( "TS" kw_end )
+    / ( "TR" kw_end )
+    / ( "Std" kw_end )
+    / ( "STD" kw_end )
+    / ( "Guide" kw_end )
+    / ( "GUIDE" kw_end )
+  }
+  stage_tok = ( stage_kw ) as stage_tok
+
+  ## Document-type words and structural designators: keyword.type.
+  doc_type_kw = {
+      ( "Specification" kw_end )
+    / ( "Specifications" kw_end )
+    / ( "Recommendation" kw_end )
+    / ( "Recommendations" kw_end )
+    / ( "Interpretation" kw_end )
+    / ( "Interpretations" kw_end )
+    / ( "Transactions" kw_end )
+    / ( "Regulations" kw_end )
+    / ( "Guidelines" kw_end )
+    / ( "GUIDELINES" kw_end )
+    / ( "Guideline" kw_end )
+    / ( "GUIDELINE" kw_end )
+    / ( "Directives" kw_end )
+    / ( "Handbook" kw_end )
+    / ( "Handbooks" kw_end )
+    / ( "Standard" kw_end )
+    / ( "Standards" kw_end )
+    / ( "Technical" kw_end )
+    / ( "Brochure" kw_end )
+    / ( "Regulation" kw_end )
+    / ( "Directive" kw_end )
+    / ( "Revision" kw_end )
+    / ( "edition" kw_end )
+    / ( "Edition" kw_end )
+    / ( "Annexes" kw_end )
+    / ( "Annex" kw_end )
+    / ( "Section" kw_end )
+    / ( "Volume" kw_end )
+    / ( "Report" kw_end )
+    / ( "Reports" kw_end )
+    / ( "Manual" kw_end )
+    / ( "Draft" kw_end )
+    / ( "Study" kw_end )
+    / ( "Preprint" kw_end )
+    / ( "Proposal" kw_end )
+    / ( "Proposals" kw_end )
+    / ( "Meeting" kw_end )
+    / ( "Publication" kw_end )
+    / ( "Series" kw_end )
+    / ( "SERIES" kw_end )
+    / ( "Trans" kw_end )
+    / ( "Spec" kw_end )
+    / ( "SPEC" kw_end )
+    / ( "Part" kw_end )
+    / ( "Rev" kw_end )
+    / ( "Vol" kw_end )
+    / ( "Note" kw_end )
+    / ( "NOTE" kw_end )
+    / ( "REC" kw_end )
+    / ( "RFC" kw_end )
+    / ( "BCP" kw_end )
+    / ( "ISBN" kw_end )
+    / ( "Ed" kw_end )
+    / ( "ED" kw_end )
+    / ( "ed" kw_end )
+    / ( "TC" kw_end )
+    / ( "SC" kw_end )
+    / ( "WG" kw_end )
+    / ( "JTC" kw_end )
+    / ( "PC" kw_end )
+  }
+  doc_type_tok = ( doc_type_kw ) as doc_type_tok
+
+  ## Amendment and supplement markers: keyword.control.
+  marker_kw = {
+      ( "Amendments" kw_end )
+    / ( "Amendment" kw_end )
+    / ( "Amend" kw_end )
+    / ( "Corrigenda" kw_end )
+    / ( "Corrigendum" kw_end )
+    / ( "Supplements" kw_end )
+    / ( "Supplement" kw_end )
+    / ( "Addenda" kw_end )
+    / ( "Addendum" kw_end )
+    / ( "Erratum" kw_end )
+    / ( "Errata" kw_end )
+    / ( "Amd" kw_end )
+    / ( "AMD" kw_end )
+    / ( "Am" kw_end )
+    / ( "Corr" kw_end )
+    / ( "Cor" kw_end )
+    / ( "COR" kw_end )
+    / ( "Suppl" kw_end )
+    / ( "SUPPL" kw_end )
+    / ( "Supp" kw_end )
+    / ( "SUP" kw_end )
+    / ( "Add" kw_end )
+    / ( "ADD" kw_end )
+    / ( "Ext" kw_end )
+    / ( "DIR" kw_end )
+    / ( "FPDAM" kw_end )
+    / ( "PDAM" kw_end )
+    / ( "FDAM" kw_end )
+    / ( "CDAM" kw_end )
+    / ( "DAM" kw_end )
+    / ( "DAmd" kw_end )
+    / ( "FDAmd" kw_end )
+    / ( "CDCor" kw_end )
+    / ( "CDCOR" kw_end )
+    / ( "WDCor" kw_end )
+    / ( "pDCOR" kw_end )
+    / ( "FDCor" kw_end )
+    / ( "FDCOR" kw_end )
+    / ( "DCor" kw_end )
+    / ( "DCOR" kw_end )
+    / ( "FCOR" kw_end )
+  }
+  marker_tok = ( marker_kw ) as marker_tok
+
+  ## Month names: literal.date.
+  month_kw = {
+      ( "September" kw_end )
+    / ( "February" kw_end )
+    / ( "November" kw_end )
+    / ( "December" kw_end )
+    / ( "January" kw_end )
+    / ( "October" kw_end )
+    / ( "August" kw_end )
+    / ( "March" kw_end )
+    / ( "April" kw_end )
+    / ( "June" kw_end )
+    / ( "July" kw_end )
+    / ( "Sept" kw_end )
+    / ( "May" kw_end )
+    / ( "Jan" kw_end )
+    / ( "Feb" kw_end )
+    / ( "Mar" kw_end )
+    / ( "Apr" kw_end )
+    / ( "Jun" kw_end )
+    / ( "Jul" kw_end )
+    / ( "Aug" kw_end )
+    / ( "Sep" kw_end )
+    / ( "Oct" kw_end )
+    / ( "Nov" kw_end )
+    / ( "Dec" kw_end )
+  }
+  month_tok = ( month_kw ) as month_tok
+
+  ## Four-digit years (19xx / 20xx): literal.date.
+  year_tok = ( ( "19" / "20" ) 2*digit !digit ) as year_tok
+
+  ## Integer runs: number.integer.
+  number_tok = ( 1*digit ) as number_tok
+
+  ## Letter-led code tokens containing a digit ("C63", "A370", "P29119",
+  ## "Z259", "V2"): entity.name.other.
+  code_tok = ( word_start *( alpha / unicode_letter / "_" ) 1*digit *( word_cont ) ) as code_tok
+
+  ## Remaining words: text.
+  word_tok = ( word_start *( word_cont ) ) as word_tok
+
+  ## Separators: punctuation.
+  punct_tok = ( ":" / "/" / "-" / "." / "," / "(" / ")" / "[" / "]" / "#" / "%" / ";" / "_" / "?" / %x2010-2015 ) as punct_tok
+
+  ## Join and operator characters: operator.
+  operator_tok = ( "+" / "|" / "&" / "=" / "*" / "<" / ">" / "~" / "!" / "^" ) as operator_tok
+
+  ## Any other non-whitespace character: text.
+  other_tok = ( !( ws_char ) ANY ) as other_tok
+
+  token = {
+      publisher_tok
+    / stage_tok
+    / doc_type_tok
+    / marker_tok
+    / month_tok
+    / year_tok
+    / number_tok
+    / code_tok
+    / word_tok
+    / punct_tok
+    / operator_tok
+    / other_tok
+  }
+
+  document = *( ws_char / token )
+
+  entry main: document
+
+  test main {
+    accept "ISO 8601-1:2019"
+    accept "ISO/IEC WD TS 25025"
+    accept "ISO/IEC 10646:2020/Amd 1:2021"
+    accept "ISO/TC 184/SC 4 N 789"
+    accept "IEEE Std 802.11-2020"
+    accept "BS ISO 1234:2020"
+    accept "ISO/IEC DIR 1:2022 + IEC SUP:2022"
+    accept ""
+  }
+}

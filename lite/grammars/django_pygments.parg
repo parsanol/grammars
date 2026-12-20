@@ -1,0 +1,160 @@
+# Django/Jinja template grammar for Semalume.
+# Port of Pygments 2.20.0 DjangoLexer (pygments/lexers/templates.py).
+# The RegexLexer states root/var/block are modeled as recursive regions;
+# bygroups are split into per-group captures with the same byte roles.
+# Capture names are unique per rule so nested sequence results never collide.
+
+grammar DjangoPygments version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  ident_start = ( %x41-5A / %x61-7A / "_" )
+  ident_ascii = ( ident_start *( word ) )
+  digit = %x30-39
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+
+  # ---- shared token leaves ----
+  dj_ws_tok = ( 1*( ws ) ) as dj_ws_tok
+
+  # ---- varnames rules (shared by var and block states) ----
+  dj_vn_filter_pipe = ( "|" ) as dj_vn_filter_pipe
+  dj_vn_filter_ws = ( 1*( ws ) ) as dj_vn_filter_ws
+  dj_vn_filter_fn = ( ident_ascii ) as dj_vn_filter_fn
+  dj_vn_filter = dj_vn_filter_pipe [ dj_vn_filter_ws ] dj_vn_filter_fn
+
+  dj_is_kw = ( "is" ) as dj_is_kw
+  dj_is_ws = ( 1*( ws ) ) as dj_is_ws
+  dj_not_kw = ( "not" ) as dj_not_kw
+  dj_is_not_ws = ( 1*( ws ) ) as dj_is_not_ws
+  dj_is_fn = ( ident_ascii ) as dj_is_fn
+  dj_is_not_tail = dj_not_kw [ dj_is_not_ws ] dj_is_fn
+  dj_is_plain_tail = dj_is_fn
+  dj_is_tail = dj_is_not_tail / dj_is_plain_tail
+  dj_is_rule = dj_is_kw dj_is_ws dj_is_tail
+
+  dj_vn_pseudo = ( ( "_" / "true" / "false" / "none" / "True" / "False" / "None" ) !( word ) ) as dj_vn_pseudo
+
+  dj_kw_in = ( "in" !( word ) )
+  dj_kw_as = ( "as" !( word ) )
+  dj_kw_reversed = ( "reversed" !( word ) )
+  dj_kw_recursive = ( "recursive" !( word ) )
+  dj_kw_not = ( "not" !( word ) )
+  dj_kw_and = ( "and" !( word ) )
+  dj_kw_or = ( "or" !( word ) )
+  dj_kw_is = ( "is" !( word ) )
+  dj_kw_if = ( "if" !( word ) )
+  dj_kw_else = ( "else" !( word ) )
+  dj_kw_import = ( "import" !( word ) )
+  dj_kw_scoped = ( "scoped" !( word ) )
+  dj_kw_with_long = ( "with" [ "out" ] *( ws ) "context" ) !( word )
+  dj_kw_with_short = ( "with" !( word ) )
+  dj_kw_with = dj_kw_with_long / dj_kw_with_short
+  dj_kw_ignore = ( ( "ignore" 1*( ws ) "missing" ) !( word ) )
+  dj_kw_plain = dj_kw_in / dj_kw_as / dj_kw_reversed / dj_kw_recursive / dj_kw_not / dj_kw_and / dj_kw_or / dj_kw_is / dj_kw_if / dj_kw_else / dj_kw_import / dj_kw_scoped
+  dj_vn_keyword = ( dj_kw_plain / dj_kw_with / dj_kw_ignore ) as dj_vn_keyword
+
+  dj_vn_builtin = ( ( "loop" !( word ) ) / ( "block" !( word ) ) / ( "super" !( word ) ) / ( "forloop" !( word ) ) ) as dj_vn_builtin
+
+  dj_vn_var = ( ident_start *( word / "-" ) ) as dj_vn_var
+  dj_vn_dot_var = ( "." 1*( word ) ) as dj_vn_dot_var
+
+  dj_dq_bs2 = ( %x5C %x5C )
+  dj_dq_bsx = ( %x5C !( %x5C ) ANY )
+  dj_dq_other = ( !( %x22 / %x5C ) ANY )
+  dj_vn_string_dq = ( [ ":" ] %x22 *( dj_dq_bs2 / dj_dq_bsx / dj_dq_other ) %x22 ) as dj_vn_string_dq
+  dj_sq_bsx = ( %x5C !( %x5C ) ANY )
+  dj_sq_other = ( !( %x27 / %x5C ) ANY )
+  dj_vn_string_sq = ( [ ":" ] %x27 *( dj_dq_bs2 / dj_sq_bsx / dj_sq_other ) %x27 ) as dj_vn_string_sq
+
+  dj_op_char = ( "{" / "}" / "(" / ")" / "[" / "]" / "+" / "-" / "*" / "/" / "%" / "," / ":" / "~" )
+  dj_op_cmp = ( ( "<" / ">" / "=" ) [ "=" ] )
+  dj_op_ne = ( "!" "=" )
+  dj_vn_operator = ( dj_op_char / dj_op_cmp / dj_op_ne ) as dj_vn_operator
+
+  dj_num_dec = ( digit [ "." *( digit ) ] [ "eE" ( "+" / "-" ) digit ] [ "f" / "l" / "F" / "L" / "d" / "D" ] )
+  dj_num_hex = ( "0" ( "x" / "X" ) 1*( hexd ) [ "L" / "l" ] )
+  dj_vn_number = ( dj_num_dec / dj_num_hex ) as dj_vn_number
+
+  dj_vn_common = dj_vn_filter / dj_is_rule / dj_vn_pseudo / dj_vn_keyword / dj_vn_builtin / dj_vn_var / dj_vn_dot_var / dj_vn_string_dq / dj_vn_string_sq / dj_vn_operator / dj_vn_number
+
+  # ---- var state ----
+  dj_var_close_span = ( [ "-" ] "}}" )
+  dj_var_close_minus = ( "-" ) as dj_var_close_minus
+  dj_var_close_brace = ( "}}" ) as dj_var_close_brace
+  dj_var_close = [ dj_var_close_minus ] dj_var_close_brace
+  dj_var_error = ( ANY ) as dj_var_error
+  dj_var_item = dj_ws_tok / dj_vn_common / dj_var_error
+  dj_var_region = *( !( dj_var_close_span ) dj_var_item ) [ dj_var_close ]
+  dj_pp_open_var = ( "{{" ) as dj_pp_open_var
+  dj_var_construct = dj_pp_open_var dj_var_region
+
+  # ---- block state ----
+  dj_block_close_span = ( [ "-" ] "%}" )
+  dj_block_close_minus = ( "-" ) as dj_block_close_minus
+  dj_block_close_brace = ( "%}" ) as dj_block_close_brace
+  dj_block_close = [ dj_block_close_minus ] dj_block_close_brace
+  dj_block_punct = ( ANY ) as dj_block_punct
+  dj_block_item = dj_ws_tok / dj_vn_common / dj_block_punct
+  dj_block_region = *( !( dj_block_close_span ) dj_block_item ) [ dj_block_close ]
+
+  # ---- root constructs ----
+  dj_other = ( 1*( !( "{" ) ANY ) ) as dj_other
+  dj_lbrace = ( "{" ) as dj_lbrace
+  dj_jcomment = ( "{#" *( !( "#}" ) ANY ) "#}" ) as dj_jcomment
+
+  dj_dc_tail_span = ( "{%" [ "-" ] *( ws ) "endcomment" *( ws ) [ "-" ] "%}" )
+  dj_dc_p1 = ( "{%" ) as dj_dc_p1
+  dj_dc_o1 = ( [ "-" ] *( ws ) ) as dj_dc_o1
+  dj_dc_k1 = ( "comment" ) as dj_dc_k1
+  dj_dc_c1 = ( *( ws ) [ "-" ] ) as dj_dc_c1
+  dj_dc_p2 = ( "%}" ) as dj_dc_p2
+  dj_dc_body = ( 1*( !( dj_dc_tail_span ) ANY ) ) as dj_dc_body
+  dj_dc_p3 = ( "{%" ) as dj_dc_p3
+  dj_dc_o2 = ( [ "-" ] *( ws ) ) as dj_dc_o2
+  dj_dc_k2 = ( "endcomment" ) as dj_dc_k2
+  dj_dc_c2 = ( *( ws ) [ "-" ] ) as dj_dc_c2
+  dj_dc_p4 = ( "%}" ) as dj_dc_p4
+  dj_dcomment_rule = dj_dc_p1 dj_dc_o1 dj_dc_k1 dj_dc_c1 dj_dc_p2 [ dj_dc_body ] dj_dc_p3 dj_dc_o2 dj_dc_k2 dj_dc_c2 dj_dc_p4
+
+  dj_raw_tail_span = ( "{%" [ "-" ] *( ws ) "endraw" *( ws ) [ "-" ] "%}" )
+  dj_raw_p1 = ( "{%" ) as dj_raw_p1
+  dj_raw_o1 = ( [ "-" ] *( ws ) ) as dj_raw_o1
+  dj_raw_k1 = ( "raw" ) as dj_raw_k1
+  dj_raw_c1 = ( *( ws ) [ "-" ] ) as dj_raw_c1
+  dj_raw_p2 = ( "%}" ) as dj_raw_p2
+  dj_raw_body = ( 1*( !( dj_raw_tail_span ) ANY ) ) as dj_raw_body
+  dj_raw_p3 = ( "{%" ) as dj_raw_p3
+  dj_raw_o2 = ( [ "-" ] *( ws ) ) as dj_raw_o2
+  dj_raw_k2 = ( "endraw" ) as dj_raw_k2
+  dj_raw_c2 = ( *( ws ) [ "-" ] ) as dj_raw_c2
+  dj_raw_p4 = ( "%}" ) as dj_raw_p4
+  dj_raw_rule = dj_raw_p1 dj_raw_o1 dj_raw_k1 dj_raw_c1 dj_raw_p2 [ dj_raw_body ] dj_raw_p3 dj_raw_o2 dj_raw_k2 dj_raw_c2 dj_raw_p4
+
+  dj_flt_p1 = ( "{%" ) as dj_flt_p1
+  dj_flt_o1 = ( [ "-" ] *( ws ) ) as dj_flt_o1
+  dj_flt_k1 = ( "filter" ) as dj_flt_k1
+  dj_flt_ws1 = ( 1*( ws ) ) as dj_flt_ws1
+  dj_flt_fn = ( ident_ascii ) as dj_flt_fn
+  dj_filter_rule = dj_flt_p1 dj_flt_o1 dj_flt_k1 dj_flt_ws1 dj_flt_fn dj_block_region
+
+  dj_gb_p1 = ( "{%" ) as dj_gb_p1
+  dj_gb_o1 = ( [ "-" ] *( ws ) ) as dj_gb_o1
+  dj_gb_k1 = ( ident_ascii ) as dj_gb_k1
+  dj_generic_block_rule = dj_gb_p1 dj_gb_o1 dj_gb_k1 dj_block_region
+
+  dj_root_item = dj_other / dj_var_construct / dj_jcomment / dj_dcomment_rule / dj_raw_rule / dj_filter_rule / dj_generic_block_rule / dj_lbrace
+  document = *( dj_root_item )
+
+  entry main: document
+  test main {
+    accept "Hello {{ name | upper }}!\n"
+    accept "{% if x %}yes{% endif %}\n"
+    accept "{# comment #}\n"
+    accept "{% comment %}hi{% endcomment %}\n"
+    accept "{% raw %}{{x}}{% endraw %}\n"
+    accept "{%- filter upper -%}x{% endfilter %}\n"
+    accept "{{ x is not defined }}\n"
+    accept "{{ 1.5e+3 }} {{ \"a\\\"b\" }} {{ a.b }}\n"
+    accept "{ unclosed\n"
+    accept ""
+  }
+}

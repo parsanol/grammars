@@ -1,0 +1,125 @@
+# PostgreSQL console (psql) session grammar for Semalume.
+# Port of Pygments 2.20.0 PostgresConsoleLexer (pygments/lexers/sql.py).
+# Complete lines drive the prompt-output cycle: a command phase consumes
+# lines (stripping a re_prompt prefix into Generic.Prompt insertions and
+# buffering the rest as code for the delegated psql_regex_pygments lexer)
+# until the accumulated code matches re_psql_command (psql backslash command)
+# or re_end_command (semicolon with optional trailing comment).  The end
+# condition is tracked by a two-part DFA in PARG state slots.  The output
+# phase emits Generic.Output lines, splits re_message headers into
+# Generic.Strong + Output/Error bodies (ERROR/FATAL switch the output token
+# to Generic.Error for the remainder of the phase), and stops at the next
+# re_prompt line.  A '$'-prefixed first line in a command phase takes the
+# console (BashSessionLexer) shell-prompt path: the prompt is emitted and
+# the rest of the line is embedded through bash_pygments.
+
+grammar PsqlSession version "1.0.0" edition 2 {
+  state ps_state: string
+  state ps_stop: string
+  state ps_out: string
+
+  nl = %x0A
+  non_nl = !( nl ) ANY
+  pws = ( %x09-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  pws_no_nl = ( %x09 / %x0B-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  ps_empty = &( ANY / !( ANY ) )
+
+  # ---- re_prompt = ^(\S.*?)??[=\(\-\$\'\"][#>] ----
+  ps_seta = ( "=" / "-" / "(" / "$" / %x27 / %x22 )
+  ps_hashgt = ( "#" / ">" )
+  ps_nonspace = !( pws ) ANY
+  ps_rprompt_0 = ( ps_seta ps_hashgt )
+  ps_rprompt_n = ( ps_nonspace *( !( ps_seta ps_hashgt ) non_nl ) ps_seta ps_hashgt )
+  ps_rprompt = ps_rprompt_0 / ps_rprompt_n
+
+  # ---- command-end DFA character classes / code tokens ----
+  ps_tok_ws = ( 1*( pws_no_nl ) ) as ps_code
+  ps_tok_semi = ( ";" ) as ps_code
+  ps_tok_dash = ( "-" ) as ps_code
+  ps_tok_bs = ( "\\" ) as ps_code
+  ps_tok_other = ( 1*( !( ";" / "-" / "\\" / pws ) ANY ) ) as ps_code
+
+  ps_step_s0 = ( ( ps_tok_ws ( set ps_state = "s0" ) ) / ( ps_tok_semi ( set ps_state = "s1" ) ) / ( ps_tok_dash ( set ps_state = "s2" ) ) / ( ps_tok_bs ( set ps_state = "s3" ) ) / ( ps_tok_other ( set ps_state = "s2" ) ) )
+  ps_step_s1 = ( ( ps_tok_ws ( set ps_state = "s1" ) ) / ( ps_tok_semi ( set ps_state = "s1" ) ) / ( ps_tok_dash ( set ps_state = "s4" ) ) / ( ps_tok_bs ( set ps_state = "s2" ) ) / ( ps_tok_other ( set ps_state = "s2" ) ) )
+  ps_step_s2 = ( ( ps_tok_ws ( set ps_state = "s2" ) ) / ( ps_tok_semi ( set ps_state = "s1" ) ) / ( ps_tok_dash ( set ps_state = "s2" ) ) / ( ps_tok_bs ( set ps_state = "s2" ) ) / ( ps_tok_other ( set ps_state = "s2" ) ) )
+  ps_step_s3 = ( ( ps_tok_ws ( set ps_state = "s5" ) ) / ( ps_tok_semi ( set ps_state = "s6" ) ) / ( ps_tok_dash ( set ps_state = "s5" ) ) / ( ps_tok_bs ( set ps_state = "s5" ) ) / ( ps_tok_other ( set ps_state = "s5" ) ) )
+  ps_step_s4 = ( ( ps_tok_ws ( set ps_state = "s2" ) ) / ( ps_tok_semi ( set ps_state = "s1" ) ) / ( ps_tok_dash ( set ps_state = "s7" ) ) / ( ps_tok_bs ( set ps_state = "s2" ) ) / ( ps_tok_other ( set ps_state = "s2" ) ) )
+  ps_step_s5 = ( ( ps_tok_ws ( set ps_state = "s5" ) ) / ( ps_tok_semi ( set ps_state = "s6" ) ) / ( ps_tok_dash ( set ps_state = "s5" ) ) / ( ps_tok_bs ( set ps_state = "s5" ) ) / ( ps_tok_other ( set ps_state = "s5" ) ) )
+  ps_step_s6 = ( ( ps_tok_ws ( set ps_state = "s6" ) ) / ( ps_tok_semi ( set ps_state = "s6" ) ) / ( ps_tok_dash ( set ps_state = "s9" ) ) / ( ps_tok_bs ( set ps_state = "s5" ) ) / ( ps_tok_other ( set ps_state = "s5" ) ) )
+  ps_step_s7 = ( ( ps_tok_ws ( set ps_state = "s7" ) ) / ( ps_tok_semi ( set ps_state = "s11" ) ) / ( ps_tok_dash ( set ps_state = "s7" ) ) / ( ps_tok_bs ( set ps_state = "s7" ) ) / ( ps_tok_other ( set ps_state = "s7" ) ) )
+  ps_step_s8 = ( ( ps_tok_ws ( set ps_state = "s8" ) ) / ( ps_tok_semi ( set ps_state = "s1" ) ) / ( ps_tok_dash ( set ps_state = "s2" ) ) / ( ps_tok_bs ( set ps_state = "s2" ) ) / ( ps_tok_other ( set ps_state = "s2" ) ) )
+  ps_step_s9 = ( ( ps_tok_ws ( set ps_state = "s5" ) ) / ( ps_tok_semi ( set ps_state = "s6" ) ) / ( ps_tok_dash ( set ps_state = "s12" ) ) / ( ps_tok_bs ( set ps_state = "s5" ) ) / ( ps_tok_other ( set ps_state = "s5" ) ) )
+  ps_step_s10 = ( ( ps_tok_ws ( set ps_state = "s10" ) ) / ( ps_tok_semi ( set ps_state = "s1" ) ) / ( ps_tok_dash ( set ps_state = "s4" ) ) / ( ps_tok_bs ( set ps_state = "s2" ) ) / ( ps_tok_other ( set ps_state = "s2" ) ) )
+  ps_step_s11 = ( ( ps_tok_ws ( set ps_state = "s11" ) ) / ( ps_tok_semi ( set ps_state = "s11" ) ) / ( ps_tok_dash ( set ps_state = "s13" ) ) / ( ps_tok_bs ( set ps_state = "s7" ) ) / ( ps_tok_other ( set ps_state = "s7" ) ) )
+  ps_step_s12 = ( ( ps_tok_ws ( set ps_state = "s12" ) ) / ( ps_tok_semi ( set ps_state = "s14" ) ) / ( ps_tok_dash ( set ps_state = "s12" ) ) / ( ps_tok_bs ( set ps_state = "s12" ) ) / ( ps_tok_other ( set ps_state = "s12" ) ) )
+  ps_step_s13 = ( ( ps_tok_ws ( set ps_state = "s7" ) ) / ( ps_tok_semi ( set ps_state = "s11" ) ) / ( ps_tok_dash ( set ps_state = "s7" ) ) / ( ps_tok_bs ( set ps_state = "s7" ) ) / ( ps_tok_other ( set ps_state = "s7" ) ) )
+  ps_step_s14 = ( ( ps_tok_ws ( set ps_state = "s14" ) ) / ( ps_tok_semi ( set ps_state = "s14" ) ) / ( ps_tok_dash ( set ps_state = "s15" ) ) / ( ps_tok_bs ( set ps_state = "s12" ) ) / ( ps_tok_other ( set ps_state = "s12" ) ) )
+  ps_step_s15 = ( ( ps_tok_ws ( set ps_state = "s12" ) ) / ( ps_tok_semi ( set ps_state = "s14" ) ) / ( ps_tok_dash ( set ps_state = "s12" ) ) / ( ps_tok_bs ( set ps_state = "s12" ) ) / ( ps_tok_other ( set ps_state = "s12" ) ) )
+  ps_content_unit = switch ps_state { "s0" -> ps_step_s0 "s1" -> ps_step_s1 "s2" -> ps_step_s2 "s3" -> ps_step_s3 "s4" -> ps_step_s4 "s5" -> ps_step_s5 "s6" -> ps_step_s6 "s7" -> ps_step_s7 "s8" -> ps_step_s8 "s9" -> ps_step_s9 "s10" -> ps_step_s10 "s11" -> ps_step_s11 "s12" -> ps_step_s12 "s13" -> ps_step_s13 "s14" -> ps_step_s14 "s15" -> ps_step_s15 _ -> ps_step_s0 }
+  ps_cmd_content = *( ps_content_unit )
+
+  ps_end_s0 = ( ( nl ) as ps_code ( set ps_state = "s0" ) ( set ps_stop = "0" ) )
+  ps_end_s1 = ( ( nl ) as ps_code ( set ps_state = "s1" ) ( set ps_stop = "1" ) )
+  ps_end_s2 = ( ( nl ) as ps_code ( set ps_state = "s2" ) ( set ps_stop = "0" ) )
+  ps_end_s3 = ( ( nl ) as ps_code ( set ps_state = "s2" ) ( set ps_stop = "0" ) )
+  ps_end_s4 = ( ( nl ) as ps_code ( set ps_state = "s2" ) ( set ps_stop = "0" ) )
+  ps_end_s5 = ( ( nl ) as ps_code ( set ps_state = "s8" ) ( set ps_stop = "1" ) )
+  ps_end_s6 = ( ( nl ) as ps_code ( set ps_state = "s10" ) ( set ps_stop = "1" ) )
+  ps_end_s7 = ( ( nl ) as ps_code ( set ps_state = "s2" ) ( set ps_stop = "1" ) )
+  ps_end_s8 = ( ( nl ) as ps_code ( set ps_state = "s8" ) ( set ps_stop = "1" ) )
+  ps_end_s9 = ( ( nl ) as ps_code ( set ps_state = "s8" ) ( set ps_stop = "1" ) )
+  ps_end_s10 = ( ( nl ) as ps_code ( set ps_state = "s10" ) ( set ps_stop = "1" ) )
+  ps_end_s11 = ( ( nl ) as ps_code ( set ps_state = "s1" ) ( set ps_stop = "1" ) )
+  ps_end_s12 = ( ( nl ) as ps_code ( set ps_state = "s8" ) ( set ps_stop = "1" ) )
+  ps_end_s13 = ( ( nl ) as ps_code ( set ps_state = "s2" ) ( set ps_stop = "1" ) )
+  ps_end_s14 = ( ( nl ) as ps_code ( set ps_state = "s10" ) ( set ps_stop = "1" ) )
+  ps_end_s15 = ( ( nl ) as ps_code ( set ps_state = "s8" ) ( set ps_stop = "1" ) )
+  ps_line_end = switch ps_state { "s0" -> ps_end_s0 "s1" -> ps_end_s1 "s2" -> ps_end_s2 "s3" -> ps_end_s3 "s4" -> ps_end_s4 "s5" -> ps_end_s5 "s6" -> ps_end_s6 "s7" -> ps_end_s7 "s8" -> ps_end_s8 "s9" -> ps_end_s9 "s10" -> ps_end_s10 "s11" -> ps_end_s11 "s12" -> ps_end_s12 "s13" -> ps_end_s13 "s14" -> ps_end_s14 "s15" -> ps_end_s15 _ -> ps_end_s0 }
+
+  # ---- command lines ----
+  ps_cmd_prompt_line = ( ps_rprompt ) as ps_prompt ps_cmd_content ps_line_end
+  ps_cmd_plain_line = ps_cmd_content ps_line_end
+  ps_cmd_line = ps_cmd_prompt_line / ps_cmd_plain_line
+  ps_more_continue = [ ps_command_lines ]
+  ps_cmd_more = switch ps_stop { "1" -> ps_empty _ -> ps_more_continue }
+  ps_command_lines = ps_cmd_line ps_cmd_more
+
+  # ---- '$' shell prompt path (BashSessionLexer on the single line) ----
+  ps_dollar_prompt_eol = ( "$" *( pws_no_nl ) nl ) as ps_prompt
+  ps_dollar_prompt = ( "$" *( pws_no_nl ) ) as ps_prompt
+  ps_bash_region = ( *( non_nl ) nl ) as ps_bash_region
+  ps_dollar_line = ps_dollar_prompt_eol / ( ps_dollar_prompt ps_bash_region )
+
+  # ---- output lines ----
+  ps_msg_header_err = ( "ERROR:" / "FATAL:" )
+  ps_msg_header_other = ( "DEBUG:" / "INFO:" / "NOTICE:" / "WARNING:" / "HINT:" / "DETAIL:" / "CONTEXT:" / ( "LINE " 1*( %x30-39 ) ":" ) )
+  ps_msg_body = ( *( non_nl ) nl )
+  ps_msg_body_e = ( ps_msg_body ) as ps_msg_error
+  ps_msg_body_o = ( ps_msg_body ) as ps_msg_output
+  ps_msg_body_sw = switch ps_out { "E" -> ps_msg_body_e _ -> ps_msg_body_o }
+  ps_out_msg_err = ( ps_msg_header_err ) as ps_msg_strong ( set ps_out = "E" ) ps_msg_body_e
+  ps_out_msg_other = ( ps_msg_header_other ) as ps_msg_strong ps_msg_body_sw
+
+  ps_plain_line = ( *( non_nl ) nl )
+  ps_out_plain_e = ( ps_plain_line ) as ps_out_error
+  ps_out_plain_o = ( ps_plain_line ) as ps_out_output
+  ps_out_plain_sw = switch ps_out { "E" -> ps_out_plain_e _ -> ps_out_plain_o }
+  ps_output_line = !( ps_rprompt ) ( ps_out_msg_err / ps_out_msg_other / ps_out_plain_sw )
+
+  ps_output_block = ( set ps_out = "O" ) *( ps_output_line ) [ ps_command_phase ]
+
+  # ---- prompt-output cycle ----
+  ps_command_phase = ( set ps_state = "s0" ) ( ps_dollar_line ps_output_block / ps_command_lines ps_output_block )
+  ps_doc_tail = *( ( 1*( !( nl ) ANY ) ) as ps_out_output )
+  ps_document = ( set ps_state = "s0" ) ( set ps_stop = "0" ) ( set ps_out = "O" ) [ ps_command_phase ] ps_doc_tail
+
+  entry main: ps_document
+  test main {
+    accept ""
+    accept "postgres=# SELECT 1;\n1\n"
+    accept "postgres=# SELECT 1\npostgres-# ;\n1\nERROR: boom\nDETAIL: detail\n"
+    accept "postgres=# \\dt\nList of relations\n"
+    accept "$ psql -U postgres\npsql (16.1)\npostgres=# SELECT 1;\n"
+    accept "\n\nplain output\n"
+  }
+}

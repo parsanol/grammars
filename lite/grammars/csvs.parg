@@ -1,0 +1,34 @@
+# CSV Schema Language (CSVS) grammar for Semalume.
+grammar Csvs version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( "//" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+
+  version_kw = ( "version" ) as version_kw
+  version_space = ( " " ) as version_space
+  version_number = ( 1*( %x30-39 ) "." 1*( %x30-39 ) ) as version_number
+  version_expr = version_kw version_space version_number
+
+  date_time = ( [ "T" ] 2*( %x30-39 ) ":" 2*( %x30-39 ) ":" 2*( %x30-39 ) [ "." 5*( %x30-39 ) ] [ ( "Z" / ( ( "-" / "+" ) 2*( %x30-39 ) ":" 2*( %x30-39 ) ) ) ] ) as date_time
+  date_iso = ( 4*( %x30-39 ) "-" 2*( %x30-39 ) "-" 2*( %x30-39 ) ) as date_iso
+  date_slash = ( 2*( %x30-39 ) "/" 2*( %x30-39 ) "/" 4*( %x30-39 ) ) as date_slash
+
+  number_float = ( ( ( 1*( %x30-39 ) [ "." ] *( %x30-39 ) ) / ( *( %x30-39 ) "." 1*( %x30-39 ) ) ) [ ( %x65 / %x45 ) [ %x2B / %x2D ] 1*( %x30-39 ) ] ) as number_float
+  number_integer = ( 1*( %x30-39 ) ) as number_integer
+
+  pseudo = ( "@" 1*( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as pseudo
+  variable_name = ( 1*( %x2D / %x2E / %x30-39 / %x41-5A / %x5F / %x61-7A ) ":" ) as variable_name
+  variable_ref = ( "$" ( 1*( %x2D / %x2E / %x30-39 / %x41-5A / %x5F / %x61-7A ) / ( %x22 1*( !%x22 ANY ) %x22 ) ) [ "/" ] ) as variable_ref
+
+  keyword = ( 1*( %x41-5A / %x61-7A ) ) as keyword
+  string_double = ( %x22 *( !%x22 ANY ) %x22 ) as string_double
+  char_lit = ( %x27 !( %x0A / %x0D / %x0C / %x27 ) ANY %x27 ) as char_lit
+  punctuation = ( "," / "(" / ")" / "*" ) as punctuation
+
+  document = *( spacing / comment_line / comment_block / version_expr / date_time / date_iso / date_slash / number_float / number_integer / pseudo / variable_name / variable_ref / keyword / string_double / char_lit / punctuation )
+  entry main: document
+  test main {
+    accept "// comment\nversion 1.2\n/* block */\n@rule\ndate 2024-01-02\nschema: \"Name\"\n$x/y\nfoo\n1.5e3 42\n(,)*\n"
+    accept ""
+  }
+}

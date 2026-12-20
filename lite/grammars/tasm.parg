@@ -1,0 +1,137 @@
+# TASM (Turbo Assembler) grammar for Semalume.
+# Port of Pygments 2.20.0 TasmLexer (pygments/lexers/asm.py).
+# Flags IGNORECASE | MULTILINE are modeled explicitly: literal keywords are
+# case-insensitive, ^ matches only at start or after LF, and the preproc /
+# instruction-args states are recursive regions ending at their pop newline.
+
+grammar Tasm version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  ascii_digit = ( %x30-39 )
+  ascii_letter = ( %x41-5A / %x61-7A )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  tasm_bol = ( !< ANY / &< %x0A )
+  tasm_b = ( "b" / "B" )
+  tasm_w = ( "w" / "W" )
+  tasm_d = ( "d" / "D" )
+  tasm_q = ( "q" / "Q" )
+  tasm_t = ( "t" / "T" )
+  tasm_bwd = ( tasm_b / tasm_w / tasm_d )
+
+  # ---- preproc state ----
+  tasm_preproc_start_tok = ( tasm_bol *( ws ) "%" ) as tasm_preproc_start
+  tasm_preproc_text_tok = ( 1*( !( ";" / %x0A ) ANY ) ) as tasm_preproc_text
+  tasm_has_nl_ahead = ( *( !( %x0A ) ANY ) %x0A )
+  tasm_preproc_err_tok = ( ";" !( tasm_has_nl_ahead ) ) as tasm_invalid_preproc
+  tasm_preproc_comment_tok = ( ";" *( !( %x0A ) ANY ) %x0A ) as tasm_comment_single_preproc
+  tasm_preproc_nl_tok = ( %x0A ) as tasm_preproc_nl
+  tasm_preproc_item = ( tasm_preproc_text_tok / tasm_preproc_err_tok )
+  tasm_preproc_pop = ( tasm_preproc_comment_tok / tasm_preproc_nl_tok )
+  tasm_preproc_body = *( tasm_preproc_item ) [ tasm_preproc_pop ]
+  tasm_preproc_construct = tasm_preproc_start_tok tasm_preproc_body
+
+  # ---- root whitespace, comments, labels ----
+  tasm_root_nl_tok = ( %x0A / %x0D ) as tasm_ws_nl
+  tasm_root_bsnl_tok = ( ( %x5C ) as tasm_text_root_bs ( %x0A / %x0D ) as tasm_ws_root_nl )
+  tasm_space_run_tok = ( 1*( " " / %x09 ) ) as tasm_ws_space
+  tasm_line_comment_tok = ( ";" *( !( %x0A ) ANY ) ) as tasm_comment_single
+
+  tasm_ident_start = ( "@" / "$" / "." / "_" / "?" / %x41-5A / %x61-7A )
+  tasm_ident_rest = ( word / "$" / "." / "?" / "#" / "@" / "~" )
+  tasm_identifier = tasm_ident_start *( tasm_ident_rest )
+  tasm_label_tok = ( tasm_identifier ":" ) as tasm_name_label
+
+  # ---- root keyword tables ----
+  tasm_directive_alt = ( %i"bits" / %i"use16" / %i"use32" / %i"section" / %i"segment" / %i"absolute" / %i"extern" / %i"global" / %i"org" / %i"align" / %i"struc" / %i"endstruc" / %i"ends" / %i"common" / %i"cpu" / %i"group" / %i"uppercase" / %i"include" / %i"export" / %i"library" / %i"module" / %i"proc" / %i"endp" / %i"uses" / %i"arg" / %i"dataseg" / %i"udataseg" / %i"end" / %i"ideal" / %i"p386" / %i"model" / %i"assume" / %i"codeseg" / %i"size" )
+  tasm_directive_tok = ( tasm_directive_alt ) as tasm_keyword
+
+  tasm_datatype_alt = ( %i"db" / %i"dd" / %i"dw" / ( %i"t" ascii_letter 1*( ascii_letter ) ) )
+  tasm_dt_ident_tok = ( tasm_identifier ) as tasm_name_constant
+  tasm_dt_ws_tok = ( 1*( ws ) ) as tasm_ws_dt
+  tasm_dt_type_tok = ( tasm_datatype_alt ) as tasm_keyword_decl_dt
+
+  tasm_declkw_alt = ( %i"resb" / %i"resw" / %i"resd" / %i"resq" / %i"rest" / %i"db" / %i"dw" / %i"dd" / %i"dq" / %i"dt" / %i"times" )
+  tasm_declkw_tok = ( tasm_declkw_alt ) as tasm_keyword_declaration
+
+  # ---- instruction-args state ----
+  # Greedy regex strings with regex backtracking: the greedy scan uses
+  # (\"|[^"\n])*; when no bare closing quote exists on the line, the last
+  # escaped quote pair is split back into a backslash plus closing quote.
+  tasm_no_quote_dq = !( *( !( %x22 / %x0A ) ANY ) %x22 )
+  tasm_dq_close_candidate = ( %x5C %x22 tasm_no_quote_dq )
+  tasm_dq_item = ( ( %x5C !( %x0A ) ANY ) / ( !( %x5C / %x22 / %x0A ) ANY ) )
+  tasm_dq_prefix_item = ( !( tasm_dq_close_candidate ) ( ( %x5C !( %x0A ) ANY ) / ( !( %x5C / %x22 / %x0A ) ANY ) ) )
+  tasm_string_dq_a = ( %x22 *( tasm_dq_item ) %x22 )
+  tasm_string_dq_b = ( %x22 *( tasm_dq_prefix_item ) %x5C %x22 )
+  tasm_no_quote_sq = !( *( !( %x27 / %x0A ) ANY ) %x27 )
+  tasm_sq_close_candidate = ( %x5C %x27 tasm_no_quote_sq )
+  tasm_sq_item = ( ( %x5C !( %x0A ) ANY ) / ( !( %x5C / %x27 / %x0A ) ANY ) )
+  tasm_sq_prefix_item = ( !( tasm_sq_close_candidate ) ( ( %x5C !( %x0A ) ANY ) / ( !( %x5C / %x27 / %x0A ) ANY ) ) )
+  tasm_string_sq_a = ( %x27 *( tasm_sq_item ) %x27 )
+  tasm_string_sq_b = ( %x27 *( tasm_sq_prefix_item ) %x5C %x27 )
+  tasm_no_quote_bq = !( *( !( %x60 / %x0A ) ANY ) %x60 )
+  tasm_bq_close_candidate = ( %x5C %x60 tasm_no_quote_bq )
+  tasm_bq_item = ( ( %x5C !( %x0A ) ANY ) / ( !( %x5C / %x60 / %x0A ) ANY ) )
+  tasm_bq_prefix_item = ( !( tasm_bq_close_candidate ) ( ( %x5C !( %x0A ) ANY ) / ( !( %x5C / %x60 / %x0A ) ANY ) ) )
+  tasm_string_bq_a = ( %x60 *( tasm_bq_item ) %x60 )
+  tasm_string_bq_b = ( %x60 *( tasm_bq_prefix_item ) %x5C %x60 )
+  tasm_string_tok = ( tasm_string_dq_a / tasm_string_dq_b / tasm_string_sq_a / tasm_string_sq_b / tasm_string_bq_a / tasm_string_bq_b ) as tasm_string
+
+  tasm_hex_alt = ( ( %i"0x" 1*( hex_digit ) ) / ( 1*( ascii_digit ) *( hex_digit ) %i"h" ) )
+  tasm_number_hex_tok = ( tasm_hex_alt ) as tasm_number_hex
+  tasm_number_oct_tok = ( 1*( %x30-37 ) %i"q" ) as tasm_number_oct
+  tasm_number_bin_tok = ( 1*( "0" / "1" ) %i"b" ) as tasm_number_bin
+  tasm_number_float_tok = ( 1*( ascii_digit ) "." [ ( "e" / "E" ) ] 1*( ascii_digit ) ) as tasm_number_float
+  tasm_number_int_tok = ( 1*( ascii_digit ) ) as tasm_number_int
+
+  tasm_punct_tok = ( 1*( "," / "(" / ")" / ":" / "[" / "]" ) ) as tasm_punctuation
+  tasm_operator_tok = ( 1*( "&" / "|" / "^" / "<" / ">" / "+" / "*" / "=" / "/" / "%" / "~" / "-" ) ) as tasm_operator
+  tasm_dollar_tok = ( 1*( "$" ) ) as tasm_keyword_constant
+  tasm_wordop_tok = ( %i"seg" / %i"wrt" / %i"strict" ) as tasm_operator_word
+  tasm_type_tok = ( %i"byte" / %i"dword" / %i"qword" / %i"word" ) as tasm_keyword_type
+
+  tasm_reg_alt = ( ( ( "r" / "R" ) ascii_digit [ ( %x30-35 ) ] tasm_bwd ) / ( ( %x41-44 / %x61-64 ) ( "l" / "L" / "h" / "H" ) ) / ( [ ( "e" / "E" / "r" / "R" ) ] ( %x41-44 / %x61-64 ) ( "x" / "X" ) ) / ( [ ( "e" / "E" / "r" / "R" ) ] ( "s" / "S" / "b" / "B" ) ( "p" / "P" ) ) / ( [ ( "e" / "E" / "r" / "R" ) ] ( "s" / "S" / "d" / "D" ) ( "i" / "I" ) ) / ( ( %x43-47 / %x63-67 / "s" / "S" ) ( "s" / "S" ) ) / ( ( "s" / "S" ) tasm_t ( %x30-37 ) ) / ( ( "m" / "M" ) ( "m" / "M" ) ( %x30-37 ) ) / ( ( "c" / "C" ) ( "r" / "R" ) ( %x30-34 ) ) / ( ( "d" / "D" ) ( "r" / "R" ) ( %x30-33 / %x36-37 ) ) / ( ( "t" / "T" ) ( "r" / "R" ) ( %x33-37 ) ) )
+  tasm_register_tok = ( tasm_reg_alt !( word ) ) as tasm_register
+
+  tasm_variable_tok = ( tasm_identifier ) as tasm_name_variable
+
+  # backslash-comment newline rule: (\\)(\s*)(;.*)([\r\n])
+  tasm_bs_text_a = ( %x5C ) as tasm_text_bs
+  tasm_bs_ws_a = ( *( ws ) ) as tasm_ws_bs
+  tasm_bs_comment_a = ( ";" *( !( %x0A ) ANY ) ) as tasm_comment_single_bs
+  tasm_bs_nl_a = ( %x0A ) as tasm_ws_bsnl_a
+  tasm_bs_comment_construct_a = ( tasm_bs_text_a tasm_bs_ws_a tasm_bs_comment_a tasm_bs_nl_a )
+  tasm_cr_more = &( *( !( %x0D / %x0A ) ANY ) %x0D )
+  tasm_bsb_char = ( ( !( %x0D / %x0A ) ANY ) / ( %x0D tasm_cr_more ) )
+  tasm_bs_text_b = ( %x5C ) as tasm_text_bsb
+  tasm_bs_ws_b = ( *( ws ) ) as tasm_ws_bsb
+  tasm_bs_comment_b = ( ";" *( tasm_bsb_char ) ) as tasm_comment_single_bsb
+  tasm_bs_nl_b = ( %x0D ) as tasm_ws_bsnl_b
+  tasm_bs_comment_construct_b = ( tasm_bs_text_b tasm_bs_ws_b tasm_bs_comment_b tasm_bs_nl_b )
+  tasm_bs_comment_construct = ( tasm_bs_comment_construct_a / tasm_bs_comment_construct_b )
+
+  tasm_bsnl_tok = ( ( %x5C ) as tasm_text_bsnl ( %x0A / %x0D ) as tasm_ws_bsnl )
+
+  tasm_args_pop_tok = ( 1*( %x0A / %x0D ) ) as tasm_ws_args_pop
+  tasm_error_tok = ( !( %x0A / %x0D ) ANY ) as tasm_invalid
+
+  tasm_args_item = ( tasm_string_tok / tasm_number_hex_tok / tasm_number_oct_tok / tasm_number_bin_tok / tasm_number_float_tok / tasm_number_int_tok / tasm_punct_tok / tasm_operator_tok / tasm_dollar_tok / tasm_wordop_tok / tasm_type_tok / tasm_register_tok / tasm_variable_tok / tasm_bs_comment_construct / tasm_bsnl_tok / tasm_space_run_tok / tasm_line_comment_tok / tasm_error_tok )
+  tasm_args_body = *( tasm_args_item ) [ tasm_args_pop_tok ]
+
+  # ---- root constructs that push instruction-args ----
+  tasm_directive_construct = tasm_directive_tok tasm_args_body
+  tasm_datatype_construct = tasm_dt_ident_tok tasm_dt_ws_tok tasm_dt_type_tok tasm_args_body
+  tasm_declkw_construct = tasm_declkw_tok tasm_args_body
+  tasm_function_construct = ( tasm_identifier ) as tasm_name_function tasm_args_body
+
+  tasm_root_item = ( tasm_preproc_construct / tasm_root_nl_tok / tasm_root_bsnl_tok / tasm_space_run_tok / tasm_line_comment_tok / tasm_label_tok / tasm_directive_construct / tasm_datatype_construct / tasm_declkw_construct / tasm_function_construct / tasm_error_tok )
+  document = *( tasm_root_item )
+
+  entry main: document
+  test main {
+    accept "BITS 32\nmov ax, 0x1F\nmov bx, 1Fh\nret\n"
+    accept "Data db 1, 2\nCOUNT dw 0\nfoo PROC\n  mov ax, [bp+4]\n  mov ax, 'x'\nfoo ENDP\n"
+    accept "%include \"a.inc\"\n%define X 1;\n"
+    accept ""
+  }
+}

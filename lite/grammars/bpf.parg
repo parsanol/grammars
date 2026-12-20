@@ -1,0 +1,171 @@
+# BPF bytecode syntax grammar for Semalume.
+# Port of Rouge::Lexers::BPF (Rouge 5.1.0).
+grammar Bpf version "1.0.0" edition 2 {
+  # Character classes.
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ws_plus = ( 1*( ws_char ) )
+  digit_plus = ( 1*( digit ) )
+  word_plus = ( 1*( word_char ) )
+  hex_plus = ( 1*( hex_digit ) )
+
+  # ---- Leaf tokens: labels, punctuation, whitespace, words, numbers ----
+  bpf_lineno = ( digit_plus ) as bpf_lineno
+  bpf_colon_line = ( ":" ) as bpf_colon_line
+  bpf_ws_line = ( ws_plus ) as bpf_ws_line
+  bpf_hex_paren = ( "(" 2*( hex_digit ) ")" ) as bpf_hex_paren
+  bpf_hex_row = ( 8*( 2*( hex_digit ) %x20 ) ) as bpf_hex_row
+
+  bpf_call_kw = ( %i"call" ) as bpf_call_kw
+  bpf_ws_call = ( ws_plus ) as bpf_ws_call
+  bpf_integer_call = ( digit_plus ) as bpf_integer_call
+  bpf_builtin_name = ( word_plus ) as bpf_builtin_name
+  bpf_hash_call = ( "#" ) as bpf_hash_call
+  bpf_integer_calloff = ( digit_plus ) as bpf_integer_calloff
+
+  bpf_goto_l_kw = ( %i"gotol" ) as bpf_goto_l_kw
+  bpf_goto_kw = ( %i"goto" ) as bpf_goto_kw
+  bpf_ws_jt_w1 = ( ws_plus ) as bpf_ws_jt_w1
+  bpf_ws_jt_w2a = ( ws_plus ) as bpf_ws_jt_w2a
+  bpf_ws_jt_w2b = ( ws_plus ) as bpf_ws_jt_w2b
+  bpf_ws_jt_w2c = ( ws_plus ) as bpf_ws_jt_w2c
+  bpf_sign = ( "+" / "-" )
+  bpf_hex_prefix = ( "0" ( "x" / "X" ) )
+  bpf_hex_offset_full = ( bpf_sign bpf_hex_prefix word_plus ) as bpf_hex_offset
+  bpf_hex_offset_split = ( bpf_sign bpf_hex_prefix 1*( ( word_char ) &( word_char ) ) ) as bpf_hex_offset_split
+  bpf_int_offset_full = ( bpf_sign digit_plus ) as bpf_int_offset
+  bpf_int_offset_split = ( bpf_sign 1*( ( digit ) &( digit ) ) ) as bpf_int_offset_split
+  bpf_label = ( [ "<" ] word_plus [ ">" ] ) as bpf_label
+
+  bpf_if_kw = ( %i"if" ) as bpf_if_kw
+  bpf_ws_if_after = ( ws_plus ) as bpf_ws_if_after
+  bpf_cond_reg_a = ( ( %x52 / %x57 / %x72 / %x77 ) digit_plus ) as bpf_cond_reg_a
+  bpf_ws_cond_before = ( ws_plus ) as bpf_ws_cond_before
+  bpf_cond_op = ( 1*( %x21 / %x3C / %x3D / %x3E / %x53 / %x73 ) ) as bpf_cond_op
+  bpf_ws_cond_after = ( ws_plus ) as bpf_ws_cond_after
+  bpf_cond_value = ( ( ( "0" ( "x" / "X" ) ) hex_plus ) / ( [ "-" ] digit_plus ) ) as bpf_cond_value
+  bpf_cond_reg_b = ( ( %x52 / %x57 / %x72 / %x77 ) digit_plus ) as bpf_cond_reg_b
+  bpf_ws_cond_tail = ( ws_plus ) as bpf_ws_cond_tail
+
+  bpf_star_d1 = ( "*" ) as bpf_star_d1
+  bpf_ws_d1 = ( ws_plus ) as bpf_ws_d1
+  bpf_lparen_d = ( "(" ) as bpf_lparen_d
+  bpf_type_keyword = ( ( ( %i"u" ( %i"64" / %i"32" / %i"16" / %i"8" ) ) / ( %i"s" ( %i"64" / %i"32" / %i"16" / %i"8" ) ) / %i"ll" ) ) as bpf_type_keyword
+  bpf_ws_d2 = ( ws_plus ) as bpf_ws_d2
+  bpf_star_d2 = ( "*" ) as bpf_star_d2
+  bpf_rparen_d = ( ")" ) as bpf_rparen_d
+
+  bpf_lparen_a = ( "(" ) as bpf_lparen_a
+  bpf_reg_a = ( ( %x52 / %x57 / %x72 / %x77 ) digit_plus ) as bpf_reg_a
+  bpf_ws_a1 = ( ws_plus ) as bpf_ws_a1
+  bpf_addr_sign = ( "+" / "-" ) as bpf_addr_sign
+  bpf_ws_a2 = ( ws_plus ) as bpf_ws_a2
+  bpf_integer_a = ( digit_plus ) as bpf_integer_a
+  bpf_rparen_a = ( ")" ) as bpf_rparen_a
+
+  bpf_name_b = ( word_plus ) as bpf_name_b
+  bpf_lbracket_b = ( "[" ) as bpf_lbracket_b
+  bpf_integer_b = ( digit_plus ) as bpf_integer_b
+  bpf_rbracket_b = ( "]" ) as bpf_rbracket_b
+
+  bpf_name_c = ( word_plus ) as bpf_name_c
+  bpf_lbracket_c = ( "[" ) as bpf_lbracket_c
+  bpf_reg_c = ( ( %x52 / %x57 / %x72 / %x77 ) digit_plus ) as bpf_reg_c
+  bpf_rbracket_c = ( "]" ) as bpf_rbracket_c
+
+  invalid_char = ( ANY ) as invalid_char
+  bpf_text_char = ( ANY ) as bpf_text_char
+
+  # ---- Line numbers / hexdump prefixes ----
+  line_hexdisasm = bpf_lineno bpf_colon_line bpf_ws_line bpf_hex_paren
+  line_bytes = bpf_lineno bpf_colon_line bpf_ws_line bpf_hex_row
+  line_plain = bpf_lineno bpf_colon_line bpf_ws_line
+
+  # ---- Calls ----
+  call_offset = bpf_hash_call bpf_integer_calloff
+  call_number = bpf_call_kw bpf_ws_call bpf_integer_call
+  call_named = bpf_call_kw bpf_ws_call bpf_builtin_name [ call_offset ]
+
+  # ---- Jump targets (unconditional/conditional tail) ----
+  # Rouge's optional offset groups are greedy regex groups that can hand
+  # trailing word characters or digits back to the required label group;
+  # the ordered alternatives below reproduce that backtracking outcome.
+  bpf_jump_tail_core = ( ( bpf_hex_offset_full bpf_int_offset_full [ bpf_ws_jt_w2a ] bpf_label ) / ( bpf_hex_offset_full bpf_int_offset_split bpf_label ) / ( bpf_hex_offset_full [ bpf_ws_jt_w2b ] bpf_label ) / ( bpf_hex_offset_split bpf_label ) / ( bpf_int_offset_full [ bpf_ws_jt_w2c ] bpf_label ) / ( bpf_int_offset_split bpf_label ) / bpf_label )
+  bpf_jump_tail = [ bpf_ws_jt_w1 ] bpf_jump_tail_core
+
+  # gotol? prefers "gotol"; on failure the regex retries "goto" so the
+  # trailing "l" can begin the label.
+  goto_jump = ( ( bpf_goto_l_kw bpf_jump_tail ) / ( bpf_goto_kw bpf_jump_tail ) )
+
+  # ---- Conditional jumps ----
+  cond_immediate = bpf_if_kw bpf_ws_if_after bpf_cond_reg_a [ bpf_ws_cond_before ] bpf_cond_op [ bpf_ws_cond_after ] bpf_cond_value [ bpf_ws_cond_tail ] goto_jump
+  cond_register = bpf_if_kw bpf_ws_if_after bpf_cond_reg_a [ bpf_ws_cond_before ] bpf_cond_op [ bpf_ws_cond_after ] bpf_cond_reg_b [ bpf_ws_cond_tail ] goto_jump
+
+  # ---- Dereferences and the follow-up address state ----
+  bpf_deref = bpf_star_d1 [ bpf_ws_d1 ] bpf_lparen_d bpf_type_keyword [ bpf_ws_d2 ] bpf_star_d2 bpf_rparen_d
+  bpf_addr_reg = bpf_lparen_a bpf_reg_a [ bpf_ws_a1 ] bpf_addr_sign [ bpf_ws_a2 ] bpf_integer_a bpf_rparen_a
+  bpf_addr_index_num = bpf_name_b bpf_lbracket_b bpf_integer_b bpf_rbracket_b
+  bpf_addr_index_reg = bpf_name_c bpf_lbracket_c bpf_reg_c bpf_rbracket_c
+  bpf_address_rule = bpf_addr_reg / bpf_addr_index_num / bpf_addr_index_reg
+  bpf_address_tail = *( !( bpf_address_rule ) invalid_char ) [ bpf_address_rule ]
+  bpf_deref_address = bpf_deref bpf_address_tail
+
+  # ---- Operators ----
+  # Rouge's class [+-\/\*&|><^s] also matches ',' (the '+-.' range) and
+  # 'S' (/i); the 0..3-repetition followed by '=' is unrolled longest-first.
+  bpf_op_char = ( %x26 / %x2A / %x2B / %x2C / %x2D / %x2E / %x2F / %x3C / %x3E / %x53 / %x5E / %x73 / %x7C )
+  bpf_operator = ( ( ( bpf_op_char bpf_op_char bpf_op_char "=" ) / ( bpf_op_char bpf_op_char "=" ) / ( bpf_op_char "=" ) / "=" ) ) as bpf_operator
+
+  # ---- Registers with optional sign ----
+  bpf_reg_sign = ( "+" / "-" ) as bpf_reg_sign
+  bpf_register = ( ( %x52 / %x57 / %x72 / %x77 ) digit_plus ) as bpf_register
+  register_signed = [ bpf_reg_sign ] bpf_register
+
+  # ---- Comments ----
+  bpf_comment_line_open = ( "//" ) as bpf_comment_line_open
+  bpf_comment_line_text = ( 1*( !%x0A ANY ) ) as bpf_comment_line_text
+  bpf_comment_line_nl = ( %x0A ) as bpf_comment_line_nl
+  bpf_line_comment = bpf_comment_line_open [ bpf_comment_line_text ] [ bpf_comment_line_nl ]
+
+  bpf_comment_block_open = ( "/*" ) as bpf_comment_block_open
+  bpf_comment_block_chunk = ( 1*( !"*/" ANY ) ) as bpf_comment_block_chunk
+  bpf_comment_block_close = ( "*/" ) as bpf_comment_block_close
+  bpf_block_comment = bpf_comment_block_open *( bpf_comment_block_chunk ) [ bpf_comment_block_close ]
+
+  # ---- Misc keywords (no word boundary in Rouge) ----
+  bpf_misc_keyword = ( ( ( %i"b" ( %i"swap16" / %i"swap32" / %i"swap64" / %i"e16" / %i"e32" / %i"e64" ) ) / ( %i"e" ( %i"xit" ) ) / ( %i"l" ( %i"e16" / %i"e32" / %i"e64" / %i"ock" ) ) / ( %i"m" ( %i"ap" ) ) ) ) as bpf_misc_keyword
+
+  # ---- Numeric literals ----
+  bpf_number_lit = ( ( ( [ "-" ] bpf_hex_prefix ) hex_plus ) / ( [ "-" ] digit_plus ) ) as bpf_number_lit
+  bpf_ws_number = ( ws_plus ) as bpf_ws_number
+  bpf_ll_number = ( %i"ll" ) as bpf_ll_number
+  bpf_literal_rule = bpf_number_lit [ bpf_ws_number ] [ bpf_ll_number ]
+
+  # ---- Word followed by ll, with Rouge's greedy \w+ backtracking ----
+  bpf_last_ll_ahead = &( !( %i"l" *( !%i"ll" word_char ) %i"ll" ) %i"ll" )
+  bpf_word_ll_ws = bpf_name_ws [ bpf_ws_word_ll ] bpf_ll_ws
+  bpf_name_ws = ( word_plus ) as bpf_name_ws
+  bpf_ws_word_ll = ( ws_plus ) as bpf_ws_word_ll
+  bpf_ll_ws = ( %i"ll" ) as bpf_ll_ws
+  bpf_word_ll_prefix = ( 1*( !( bpf_last_ll_ahead ) word_char ) ) as bpf_name_word_ll
+  bpf_ll_inline = ( %i"ll" ) as bpf_ll_inline
+  bpf_word_ll_inline = bpf_word_ll_prefix bpf_ll_inline
+  bpf_word_ll_rule = bpf_word_ll_ws / bpf_word_ll_inline
+
+  # ---- Labels ----
+  bpf_label_word = ( word_plus ) as bpf_label_word
+  bpf_ws_label = ( ws_plus ) as bpf_ws_label
+  bpf_colon_label = ( ":" ) as bpf_colon_label
+  bpf_label_rule = bpf_label_word [ bpf_ws_label ] bpf_colon_label
+
+  token = line_hexdisasm / line_bytes / line_plain / call_number / call_named / goto_jump / cond_immediate / cond_register / bpf_deref_address / bpf_operator / register_signed / bpf_line_comment / bpf_block_comment / bpf_misc_keyword / bpf_literal_rule / bpf_word_ll_rule / bpf_label_rule / bpf_text_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "0: (bf) r6 = r1\n1: (85) call bpf_get_prandom_u32#7\n2: (b7) r0 = 0\n3: (15) if r0 == 0x0 goto pc+1\n4: (95) exit\n5: *(u32 *)(r1 + 4) = r2\n6: r1 += 5\n7: // comment\n8: /* block */ exit\nLBB0_1:\n"
+    accept ""
+  }
+}

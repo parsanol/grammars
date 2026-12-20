@@ -1,0 +1,155 @@
+# Handlebars / Mustache template grammar for Semalume.
+# Port of Rouge::Lexers::Handlebars (Rouge 5.1.0).
+# Template delimiters, block/line comments, mustache expressions, block names
+# and structurals are modeled directly. Text outside delimiters is delegated
+# to Rouge's default HTML parent lexer; this port inlines the HTML parent's
+# text/tag/attribute/entity/comment/doctype/CDATA/PI subset with template
+# interruption gates (see manifest provenance.deviations for the HTML
+# script/style content gap).
+grammar Handlebars version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hb_id_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A / "$" / "-" )
+  hb_id = ( 1*( hb_id_char ) )
+
+  # ---- handlebars escape and comments ----
+  hb_escape_raw = ( "\\" 1*( "{" ) )
+  hb_escape_text_tok = hb_escape_raw as hb_escape_text
+  hb_escape_dq_tok = hb_escape_raw as attr_value_dq_escape
+  hb_escape_sq_tok = hb_escape_raw as attr_value_sq_escape
+  hb_escape_comment_tok = hb_escape_raw as hb_escape_comment
+
+  # block comment: {{!-- ... --}} with nested {{ ... }} pairing (all Comment)
+  hb_c_text = ( 1*( !( "{" / "}" ) ANY ) )
+  hb_c_single_brace = ( !( "{{" / "}}" ) ( "{" / "}" ) )
+  hb_c_body = *( hb_c_nested / hb_c_text / hb_c_single_brace )
+  hb_c_nested = "{{" hb_c_body [ "}}" ]
+  hb_block_comment = ( "{{!--" hb_c_body [ "}}" ] ) as hb_block_comment_tok
+
+  hb_line_comment = ( "{{!" *( !( %x0A / "}}" ) ANY ) "}}" ) as hb_line_comment_tok
+
+  # ---- mustache / stache state ----
+  hb_open_delim = ( "{{" [ "{" ] ) as hb_kw_open
+  hb_open_sym_raw = ( ">" / "^" / "&" / "~" )
+  hb_open_sym = ( 1*( hb_open_sym_raw ) ) as hb_kw_sym
+  hb_block_sigil = ( "#" / "/" ) as hb_kw_sigil
+  hb_block_if = ( "if" &( "}" / ws ) ) as hb_kw_block_if
+  hb_block_id = ( hb_id ) as hb_block_ns
+  hb_block_name = ( hb_block_if / hb_block_id )
+  hb_open_seq = hb_open_delim [ hb_open_sym ] [ ( hb_block_sigil [ hb_block_name ] ) ]
+
+  hb_close = ( "}}" [ "}" ] ) as hb_kw_close
+  hb_stache_pipe = ( "|" ) as hb_punct_pipe
+  hb_stache_tilde = ( "~" ) as hb_kw_tilde
+  hb_stache_ws = ( 1*( ws ) ) as hb_text_stache_ws
+  hb_stache_eq = ( "=" ) as hb_op_eq
+  hb_stache_bracket = ( "[" / "]" ) as hb_punct_bracket
+  hb_stache_paren = ( "(" / ")" ) as hb_punct_paren
+  hb_stache_dot_after = ( "." &( "}" / ws ) ) as hb_var_dot
+  hb_stache_dotdot = ( ".." ) as hb_var_dotdot
+  hb_stache_slash_dot = ( "/" / "." ) as hb_punct_slash_dot
+  hb_stache_dq = ( %x22 *( ( "\\" !( %x0A ) ANY ) / !( %x22 / %x0A ) ANY ) %x22 ) as hb_str_dq
+  hb_stache_sq = ( %x27 *( ( "\\" !( %x0A ) ANY ) / !( %x27 / %x0A ) ANY ) %x27 ) as hb_str_sq
+  hb_stache_num = ( ( 1*( digit ) &( "}" ws ) ) ) as hb_num
+  hb_stache_truefalse = ( ( "true" / "false" ) &( "}" / ws ) ) as hb_kw_const
+  hb_stache_else = ( "else" &( "}" / ws ) ) as hb_kw_else
+  hb_stache_this = ( "this" &( "}" / ws ) ) as hb_builtin_pseudo
+  hb_stache_at_id = ( "@" hb_id ) as hb_attr_at
+  hb_stache_id = ( hb_id ) as hb_var_id
+  hb_stache_error = ( ANY ) as hb_error
+  hb_stache_item = !( hb_close ) ( hb_stache_pipe / hb_stache_tilde / hb_stache_ws / hb_stache_eq / hb_stache_bracket / hb_stache_paren / hb_stache_dot_after / hb_stache_dotdot / hb_stache_slash_dot / hb_stache_dq / hb_stache_sq / hb_stache_num / hb_stache_truefalse / hb_stache_else / hb_stache_this / hb_stache_at_id / hb_stache_id / hb_stache_error )
+  hb_stache = hb_open_seq *( hb_stache_item ) [ hb_close ]
+
+  # ---- HTML parent lexer subset (Rouge::Lexers::HTML) ----
+  h_word_char = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C-200D )
+  h_tag_name_start = ( %p{L} / ":" / "_" / "-" )
+  h_tag_name_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "-" )
+  h_tag_name = ( h_tag_name_start *( h_tag_name_rest ) )
+
+  h_attr_eq_start = ( %p{L} / ":" / "_" / "[" / "]" / "(" / ")" / "*" / "." / "-" )
+  h_attr_eq_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "[" / "]" / "(" / ")" / "*" / "-" )
+  h_attr_eq = ( h_attr_eq_start *( h_attr_eq_rest ) *( ws ) "=" *( ws ) ) as attr_name
+
+  h_attr_bare_start = ( %p{L} / ":" / "_" / "*" / "#" / "-" )
+  h_attr_bare_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "*" / "#" / "-" )
+  h_attr_bare = ( h_attr_bare_start *( h_attr_bare_rest ) ) as attr_name_bare
+
+  h_tpl_item = ( hb_escape_text_tok / hb_block_comment / hb_line_comment / hb_stache )
+
+  # attribute values with template-interruption gates
+  h_attr_dq_open = ( %x22 ) as attr_value_dq_open
+  h_attr_dq_text_tok = ( 1*( !( %x22 / "{{" / ( "\\" &( "{" ) ) ) ANY ) ) as attr_value_dq_text
+  h_attr_dq_item = ( hb_escape_dq_tok / hb_block_comment / hb_line_comment / hb_stache / h_attr_dq_text_tok )
+  h_attr_dq_close = ( %x22 ) as attr_value_dq_close
+  h_attr_value_dq = h_attr_dq_open *( h_attr_dq_item ) [ h_attr_dq_close ]
+
+  h_attr_sq_open = ( %x27 ) as attr_value_sq_open
+  h_attr_sq_text_tok = ( 1*( !( %x27 / "{{" / ( "\\" &( "{" ) ) ) ANY ) ) as attr_value_sq_text
+  h_attr_sq_item = ( hb_escape_sq_tok / hb_block_comment / hb_line_comment / hb_stache / h_attr_sq_text_tok )
+  h_attr_sq_close = ( %x27 ) as attr_value_sq_close
+  h_attr_value_sq = h_attr_sq_open *( h_attr_sq_item ) [ h_attr_sq_close ]
+
+  h_attr_unquoted = ( 1*( !( ws / ">" / "{{" / ( "\\" &( "{" ) ) ) ANY ) ) as attr_value_unquoted
+  h_attr_value = ( h_attr_value_dq / h_attr_value_sq / h_attr_unquoted )
+
+  h_tag_ws = ( 1*( ws ) ) as html_tag_ws
+  h_tag_end = ( [ "/" ] *( ws ) ">" ) as html_tag_end
+  h_tag_invalid = !( h_tag_end ) ( ANY ) as html_tag_invalid
+  h_tag_item = ( h_tpl_item / h_tag_ws / ( h_attr_eq [ h_attr_value ] ) / h_attr_bare / h_tag_invalid )
+  h_tag_body = *( h_tag_item ) [ h_tag_end ]
+
+  h_tag_start_ws = ( 1*( ws ) ) as html_tag_start_ws
+  h_open_mark = ( "<" ) as html_tag_mark
+  h_open_name = ( h_tag_name ) as html_tag_name
+  h_open_tag = h_open_mark [ h_tag_start_ws ] [ h_open_name ] h_tag_body
+
+  h_close_open = ( "</" ) as html_close_mark
+  h_close_ws = ( 1*( ws ) ) as html_close_ws
+  h_close_name = ( h_tag_name ) as html_close_name
+  h_close_junk_pre = ( !( ws / ">" / h_tag_name_start ) ANY ) as html_close_invalid
+  h_close_pre_loop = *( h_close_ws / h_close_junk_pre )
+  h_close_junk_post = ( !( ws / ">" ) ANY ) as html_close_invalid_post
+  h_close_post_loop = *( h_close_ws / h_close_junk_post )
+  h_close_end = ( ">" ) as html_close_end
+  h_close_tag = h_close_open h_close_pre_loop [ h_close_name h_close_post_loop ] [ h_close_end ]
+
+  h_html_text = ( 1*( !( "<" / "&" / "{{" / ( "\\" &( "{" ) ) ) ANY ) ) as html_text
+  h_html_entity = ( "&" *( !( ";" / ws / "{{" ) ANY ) ";" ) as html_entity
+  h_html_doctype = ( %i"<!doctype " *( !( ">" / "{{" ) ANY ) ">" ) as html_doctype
+  h_html_cdata = ( "<![CDATA[" *( !( "]]>" / "{{" ) ANY ) "]]>" ) as html_cdata
+
+  h_comment_open = ( "<!--" ) as html_comment_open
+  h_comment_text_tok = ( 1*( !( "-" / "{{" / ( "\\" &( "{" ) ) ) ANY ) ) as html_comment_text
+  h_comment_dash = ( !( "-->" ) "-" ) as html_comment_dash
+  h_comment_item = ( hb_escape_comment_tok / hb_block_comment / hb_line_comment / hb_stache / h_comment_text_tok / h_comment_dash )
+  h_comment_close = ( "-->" ) as html_comment_close
+  h_html_comment = h_comment_open *( h_comment_item ) [ h_comment_close ]
+
+  h_html_pi = ( "<?" *( !( "?>" / "{{" ) ANY ) "?>" ) as html_pi
+  h_html_error = ( ANY ) as html_error
+
+  html_token = {
+      h_html_text
+    / h_html_entity
+    / h_html_doctype
+    / h_html_cdata
+    / h_html_comment
+    / h_html_pi
+    / h_close_tag
+    / h_open_tag
+    / h_html_error
+  }
+
+  root_item = ( h_tpl_item / html_token )
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "<div class=\"{{user.name}}\">{{#if loggedIn}}Hi {{name}}!{{/if}}</div>\n"
+    accept "{{!-- block {{ nested }} comment --}}{{! line }}\n"
+    accept "{{#each items}}{{this}} {{@index}}{{else}}none{{/each}}\n"
+    accept "\\{{escaped}} and a\\b\n"
+    accept ""
+  }
+}

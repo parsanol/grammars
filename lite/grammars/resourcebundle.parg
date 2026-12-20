@@ -1,0 +1,106 @@
+# ICU ResourceBundle grammar for Semalume.
+# Port of Pygments 2.20.0 ResourceLexer (pygments/lexers/resource.py).
+#
+# ResourceLexer runs with re.MULTILINE | re.IGNORECASE: every literal and
+# [a-z] class is ASCII/Unicode case-insensitive (we encode the IGNORECASE
+# extras of Python's [a-z] range explicitly). The state stack (root, string,
+# msgname, message, choice, str) is modelled as recursive step regions; the
+# choice state's `#pop,#pop` exit terminates both the choice and its enclosing
+# message region.
+
+grammar Resourcebundle version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  rb_digit = ( %p{Nd} )
+  rb_hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  # [a-z] with Python re.IGNORECASE: A-Z plus the case-folding extras
+  rb_alpha = ( %x41-5A / %x61-7A / %x130 / %x131 / %x17F / %x212A )
+
+  # ---- root rules ----
+  rb_comment = ( "//" *( !( %x0A ) ANY ) ) as rb_comment
+  rb_string_open = ( %x22 ) as rb_string_open
+  rb_number_integer_root = ( [ "-" ] 1*( rb_digit ) ) as rb_number_integer
+  rb_operator_brace = ( ( "," / "{" / "}" ) ) as rb_operator
+  rb_root_name = ( 1*( !( ws / "{" / ":" ) ANY ) ) as rb_entity_name
+  rb_root_type = ( ( %i":table" / %i":array" / %i":string" / %i":bin" / %i":import" / %i":intvector" / %i":int" / %i":alias" ) ) as rb_keyword_root_type
+  rb_root_text_rule5 = ( 1*( ws ) ) as rb_text_rule5
+  rb_root_name_colon = rb_root_name [ rb_root_text_rule5 ] rb_root_type
+  rb_root_text = ( 1*( ws ) ) as rb_text_rule6
+  rb_error_root = ( ANY ) as rb_error_root
+
+  # ---- string state ----
+  rb_string_unit = ( ( %x5C ( "x" / "X" ) 2( rb_hexd ) ) / ( %x5C ( "u" / "U" ) 4( rb_hexd ) ) / ( %x5C ( "U" / "u" ) "00" 6( rb_hexd ) ) / ( %x5C 1*3( %x30-37 ) ) / ( %x5C ( "c" / "C" ) !( %x0A ) ANY ) / ( %x5C ( "a" / "A" / "b" / "B" / "t" / "T" / "n" / "N" / "v" / "V" / "f" / "F" / "r" / "R" / "e" / "E" / %x27 / %x22 / "?" / %x5C ) ) / ( %x5C "{" ) / ( !( %x22 / "{" / %x5C ) ANY ) )
+  rb_string_run = ( 1*( rb_string_unit ) ) as rb_string_text
+  rb_string_escape_brace = ( "{" ) as rb_string_escape_brace
+  rb_string_close = ( %x22 ) as rb_string_close
+  rb_error_string = ( ANY ) as rb_error_string
+  rb_string_step = ( rb_string_run rb_string_step_tail ) / ( rb_string_escape_brace rb_msgname_region_cap rb_string_step_tail ) / ( rb_string_close ) / ( rb_error_string rb_string_step_tail ) / ( !( ANY ) )
+  rb_string_step_tail = ( rb_string_step ) as rb_string_rest
+  rb_string_region_cap = ( rb_string_step ) as rb_string_region
+
+  # ---- msgname state ----
+  rb_msgname_name = ( 1*( !( "{" / "}" / "," ) ANY ) ) as rb_entity_name
+  rb_error_msgname = ( !( %x0A ) ANY ) as rb_error_msgname
+  rb_msgname_step = ( rb_msgname_name rb_message_region_cap ) / ( rb_error_msgname rb_msgname_step_tail ) / ( !( ANY ) )
+  rb_msgname_step_tail = ( rb_msgname_step ) as rb_msgname_rest
+  rb_msgname_region_cap = ( rb_msgname_step ) as rb_msgname_region
+
+  # ---- message state ----
+  rb_msg_lbrace = ( "{" ) as rb_string_escape_msg_lbrace
+  rb_msg_rbrace = ( "}" ) as rb_string_escape_msg_rbrace
+  rb_msg_rbrace3 = ( "}" ) as rb_string_escape_msg_rbrace3
+  rb_msg_comma1 = ( "," ) as rb_operator_msg_comma1
+  rb_msg_comma2 = ( "," ) as rb_operator_msg_comma2
+  rb_msg_ws = ( 1*( ws ) ) as rb_string_escape_msg_ws
+  rb_msg_ws1 = ( 1*( ws ) ) as rb_string_escape_msg_ws1
+  rb_msg_ws2 = ( 1*( ws ) ) as rb_string_escape_msg_ws2
+  rb_msg_ws3 = ( 1*( ws ) ) as rb_string_escape_msg_ws3
+  rb_msg_ws4 = ( 1*( ws ) ) as rb_string_escape_msg_ws4
+  rb_msg_ws5 = ( 1*( ws ) ) as rb_string_escape_msg_ws5
+  rb_msg_ws6 = ( 1*( ws ) ) as rb_string_escape_msg_ws6
+  rb_msg_word = ( 1*( rb_alpha ) ) as rb_keyword_msg_word
+  rb_msg_offset = ( %i"offset" ) as rb_operator_word_offset
+  rb_msg_colon = ( ":" ) as rb_operator_msg_colon
+  rb_msg_int = ( [ "-" ] 1*( rb_digit ) ) as rb_number_integer_msg
+  rb_error_message = ( !( %x0A ) ANY ) as rb_error_message
+  rb_message_step = ( rb_msg_lbrace rb_msgname_region_cap rb_message_step_tail ) / ( rb_msg_rbrace ) / ( rb_msg_comma1 [ rb_msg_ws1 ] rb_msg_word [ rb_msg_ws2 ] rb_msg_rbrace3 ) / ( rb_msg_comma1 [ rb_msg_ws1 ] rb_msg_word [ rb_msg_ws2 ] rb_msg_comma2 [ rb_msg_ws3 ] rb_msg_offset [ rb_msg_ws4 ] rb_msg_colon [ rb_msg_ws5 ] rb_msg_int [ rb_msg_ws6 ] rb_choice_region_cap ) / ( rb_msg_comma1 [ rb_msg_ws1 ] rb_msg_word [ rb_msg_ws2 ] rb_msg_comma2 [ rb_msg_ws3 ] rb_choice_region_cap ) / ( rb_msg_ws rb_message_step_tail ) / ( rb_error_message rb_message_step_tail ) / ( !( ANY ) )
+  rb_message_step_tail = ( rb_message_step ) as rb_message_rest
+  rb_message_region_cap = ( rb_message_step ) as rb_message_region
+
+  # ---- choice state ----
+  rb_choice_op = ( ( "<=" / ">=" / "!=" / "=" / "<" / ">" ) ) as rb_operator_choice
+  rb_choice_int = ( [ "-" ] 1*( rb_digit ) ) as rb_number_integer_choice
+  rb_choice_ws1 = ( 1*( ws ) ) as rb_string_escape_choice_ws1
+  rb_choice_brace1 = ( "{" ) as rb_string_escape_choice_brace1
+  rb_choice_ident = ( 1*( rb_alpha ) ) as rb_keyword_type
+  rb_choice_ws2 = ( 1*( ws ) ) as rb_string_escape_choice_ws2
+  rb_choice_brace2 = ( "{" ) as rb_string_escape_choice_brace2
+  rb_choice_rbrace = ( "}" ) as rb_string_escape_choice_rbrace
+  rb_choice_ws = ( 1*( ws ) ) as rb_string_escape_choice_ws
+  rb_error_choice = ( !( %x0A ) ANY ) as rb_error_choice
+  rb_choice_step = ( rb_choice_op rb_choice_int [ rb_choice_ws1 ] rb_choice_brace1 rb_message_region_cap rb_choice_step_tail ) / ( rb_choice_ident [ rb_choice_ws2 ] rb_choice_brace2 rb_str_region_cap rb_choice_step_tail ) / ( rb_choice_rbrace ) / ( rb_choice_ws rb_choice_step_tail ) / ( rb_error_choice rb_choice_step_tail ) / ( !( ANY ) )
+  rb_choice_step_tail = ( rb_choice_step ) as rb_choice_rest
+  rb_choice_region_cap = ( rb_choice_step ) as rb_choice_region
+
+  # ---- str state ----
+  rb_str_close = ( "}" ) as rb_string_escape_str_close
+  rb_str_open = ( "{" ) as rb_string_escape_str_open
+  rb_str_text = ( 1*( !( "{" / "}" ) ANY ) ) as rb_string_text_str
+  rb_str_step = ( rb_str_close ) / ( rb_str_open rb_msgname_region_cap rb_str_step_tail ) / ( rb_str_text rb_str_step_tail ) / ( !( ANY ) )
+  rb_str_step_tail = ( rb_str_step ) as rb_str_rest
+  rb_str_region_cap = ( rb_str_step ) as rb_str_region
+
+  # ---- root step ----
+  rb_root_step = ( rb_comment rb_root_step_tail ) / ( rb_string_open rb_string_region_cap rb_root_step_tail ) / ( rb_number_integer_root rb_root_step_tail ) / ( rb_operator_brace rb_root_step_tail ) / ( rb_root_name_colon rb_root_step_tail ) / ( rb_root_text rb_root_step_tail ) / ( rb_root_type rb_root_step_tail ) / ( rb_error_root rb_root_step_tail ) / ( !( ANY ) )
+  rb_root_step_tail = ( rb_root_step ) as rb_root_rest
+
+  document = rb_root_step
+
+  entry main: document
+  test main {
+    accept "root:table { key:string { \"hello\" } }\n"
+    accept "\"Hello, {name}!\"\n"
+    accept "key:array { \"a\" \"b\" }\n"
+    accept "\"msg\" = \"v\" { plural, offset:1 =0 {one} other {many} }\n"
+    accept ""
+  }
+}

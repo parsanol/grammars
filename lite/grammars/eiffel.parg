@@ -1,0 +1,42 @@
+# Eiffel grammar for Semalume.
+grammar Eiffel version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( "--" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+
+  aligned_verbatim_open = ( %x22 "[" ) as aligned_verbatim_open
+  aligned_verbatim_close = ( "]" %x22 ) as aligned_verbatim_close
+  aligned_verbatim_text = ( 1*( !( "]" %x22 ) ANY ) ) as aligned_verbatim_text
+  aligned_verbatim = aligned_verbatim_open *( aligned_verbatim / aligned_verbatim_text ) aligned_verbatim_close
+  nonaligned_verbatim_open = ( %x22 "{" ) as nonaligned_verbatim_open
+  nonaligned_verbatim_close = ( "}" %x22 ) as nonaligned_verbatim_close
+  nonaligned_verbatim_text = ( 1*( !( "}" %x22 ) ANY ) ) as nonaligned_verbatim_text
+  nonaligned_verbatim = nonaligned_verbatim_open *( nonaligned_verbatim / nonaligned_verbatim_text ) nonaligned_verbatim_close
+
+  string_double = ( %x22 *( ( "%" ( %x41-44 / %x46 / %x48 / %x4C / %x4E / %x51 / %x52 / %x54-56 / "%" / %x27 / %x22 / "(" / ")" / "<" / ">" ) ) / ( "%/" *( !"%/" ANY ) "%/" ) / !( %x22 / "%" / %x0A / %x0D ) ANY ) %x22 ) as string_double
+  char_lit = ( %x27 ( ( "%" ( %x41-44 / %x46 / %x48 / %x4C / %x4E / %x51 / %x52 / %x54-56 / "%" / %x27 / %x22 / "(" / ")" / "<" / ">" ) ) / ( "%/" *( !"%/" ANY ) "%/" ) / !( %x27 / "%" / %x0A / %x0D ) ANY ) %x27 ) as char_lit
+
+  keyword = ( ( ( "P" ( "recursor" ) ) / ( "V" ( "oid" ) ) / ( "a" ( "ttribute" / "ttached" / "cross" / "ssign" / "gent" / "lias" / "ll" / "nd" / "s" ) ) / ( "c" ( "onvert" / "reate" / "heck" / "lass" ) ) / ( "d" ( "etachable" / "eferred" / "ebug" / "o" ) ) / ( "e" ( "xpanded" / "xternal" / "lseif" / "nsure" / "xport" / "lse" / "nd" ) ) / ( "f" ( "eature" / "rozen" / "rom" ) ) / ( "i" ( "nvariant" / "mplies" / "nherit" / "nspect" / "f" ) ) / ( "l" ( "ocal" / "ike" / "oop" ) ) / ( "n" ( "ote" / "ot" ) ) / ( "o" ( "bsolete" / "nce" / "ld" / "r" ) ) / ( "r" ( "edefine" / "equire" / "ename" / "escue" / "etry" ) ) / ( "s" ( "eparate" / "elect" / "ome" ) ) / ( "t" ( "hen" ) ) / ( "u" ( "ndefine" / "ntil" ) ) / ( "v" ( "ariant" ) ) / ( "w" ( "hen" ) ) / ( "x" ( "or" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword
+  keyword_var = ( ( ( "C" ( "urrent" ) ) / ( "R" ( "esult" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword_var
+  keyword_const = ( ( ( "F" ( "alse" ) ) / ( "T" ( "rue" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword_const
+
+  hex_num = ( "0" ( "x" / "X" ) 1*( %x30-39 / %x41-46 / %x61-66 / "_" ) ) as hex_num
+  oct_num = ( "0" ( "c" / "C" ) 1*( %x30-37 ) [ "_" 1*( %x30-37 ) ] ) as oct_num
+  bin_num = ( "0" ( "b" / "B" ) 1*( %x30-31 ) [ "_" 1*( %x30-31 ) ] ) as bin_num
+  integer_num = ( 1*( %x30-39 ) *( "_" 1*( %x30-39 ) ) ) as integer_num
+  float_num = ( [ ( 1*( %x30-39 ) *( "_" 1*( %x30-39 ) ) ) ] "." [ ( 1*( %x30-39 ) *( "_" 1*( %x30-39 ) ) ) ( "e" / "E" ) [ ( "+" / "-" ) ] ] ( 1*( %x30-39 ) *( "_" 1*( %x30-39 ) ) ) ) as float_num
+
+  punctuation = ( ":=" / "<<" / ">>" / "(|" / "|)" / "->" / "." / "[" / "]" / "{" / "}" / ";" / "(" / ")" / "," / ":" / "?" ) as punctuation
+  operator = ( "\\" / "|..|" / ".." / ( "/" [ ( "~" / "/" ) ] ) / ( ( ">" / "<" / "/" ) [ "=" ] ) / "-" / "+" / "*" / "^" / "=" / "~" / ( "≤" / "≥" / "−" / "∀" / "∃" / "¦" / "⟳" / "⟲" ) ) as operator
+
+  class_ident = ( 1*( %x41-5A ) *( %x30-39 / %x41-5A / %x5F ) ) as class_ident
+  ident = ( ( %x41-5A / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as ident
+
+  token = spacing / comment_line / aligned_verbatim / nonaligned_verbatim / string_double / char_lit / keyword / keyword_var / keyword_const / hex_num / oct_num / bin_num / integer_num / float_num / punctuation / operator / class_ident / ident
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "class HELLO\nfeature\n  make is\n    do\n      print (\"hi\") -- comment\n    end\nend\n"
+    accept ""
+  }
+}

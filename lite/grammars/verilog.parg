@@ -1,0 +1,97 @@
+# Verilog and System Verilog grammar for Semalume.
+# Port of Rouge::Lexers::Verilog (Rouge 5.1.0).
+grammar Verilog version "1.0.0" edition 2 {
+  # Character classes matching the Ruby regexes in Rouge's Verilog lexer.
+  ident_start = ( %x41-5A / %x5F / %x61-7A )
+  ident_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  num_digit = ( %x30-39 / %x5F )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = ( %x30-37 )
+
+  # Whitespace and comments.
+  spacing_inline = ( 1*( %x20 / %x09 / %x0D ) ) as spacing_inline
+  spacing_continuation = ( "\\" %x0A ) as spacing_continuation
+  spacing_newline = ( 1*( %x0A ) ) as spacing_newline
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+
+  # Block comment: / (\\\n)? [*] .*? [*] (\\\n)? / with lazy content.
+  block_comment_close = ( "*" [ ( "\\" %x0A ) ] "/" )
+  comment_block = ( "/" [ ( "\\" %x0A ) ] "*" *( !( block_comment_close ) ANY ) block_comment_close ) as comment_block
+
+  # Keyword, type, system-task tables generated from Rouge's Verilog sets
+  # (longest suffix first, identifier boundary check).
+  keyword_core = ( ( "a" ( "ssert_strobe" / "lways_latch" / "lways_comb" / "lways_ff" / "ttribute" / "utomatic" / "lways" / "ssert" / "ssign" / "ssume" / "lias" ) ) / ( "b" ( "efore" / "insof" / "egin" / "reak" / "ind" / "ins" ) ) / ( "c" ( "onstraint" / "overgroup" / "overpoint" / "locking" / "ontinue" / "ontext" / "onfig" / "asex" / "asez" / "over" / "ross" / "ase" ) ) / ( "d" ( "eassign" / "efparam" / "efault" / "esign" / "ist" / "o" ) ) / ( "e" ( "ndattribute" / "ndinterface" / "ndprimitive" / "ndclocking" / "ndfunction" / "ndgenerate" / "ndproperty" / "ndsequence" / "ndpackage" / "ndprogram" / "ndspecify" / "ndconfig" / "ndmodule" / "ndclass" / "ndgroup" / "ndtable" / "ndcase" / "ndtask" / "xtends" / "xpect" / "xport" / "xtern" / "lse" / "nd" ) ) / ( "f" ( "irst_match" / "orkjoin" / "unction" / "oreach" / "orever" / "inal" / "orce" / "ork" / "or" ) ) / ( "g" ( "enerate" / "envar" ) ) / ( "i" ( "llegal_bins" / "gnore_bins" / "nterface" / "ntersect" / "nstance" / "nclude" / "nitial" / "fnone" / "mport" / "ncdir" / "nside" / "ff" / "f" ) ) / ( "j" ( "oin_none" / "oin_any" / "oin" ) ) / ( "l" ( "ocalparam" / "iblist" / "ibrary" / "ocal" ) ) / ( "m" ( "atches" / "odport" / "odule" ) ) / ( "n" ( "oshowcancelled" / "ull" / "ew" ) ) / ( "p" ( "ulsestyle_ondetect" / "ulsestyle_onevent" / "arameter" / "rimitive" / "rotected" / "riority" / "roperty" / "ackage" / "rogram" / "ure" ) ) / ( "r" ( "andsequence" / "andcase" / "elease" / "eturn" / "andc" / "and" ) ) / ( "s" ( "howcancelled" / "equence" / "pecify" / "olve" / "uper" ) ) / ( "t" ( "imeprecision" / "hroughout" / "imeunit" / "ypedef" / "able" / "ask" / "his" / "ype" ) ) / ( "u" ( "nique" / "se" ) ) / ( "w" ( "ait_order" / "ildcard" / "ithin" / "hile" / "ait" / "ith" ) ) )
+  keyword_word = ( keyword_core !( ident_cont ) ) as keyword_word
+
+  keyword_type_core = ( ( "a" ( "nd" ) ) / ( "b" ( "ufif0" / "ufif1" / "yte" / "it" / "uf" ) ) / ( "c" ( "handle" / "lass" / "onst" / "ell" / "mos" ) ) / ( "d" ( "isable" ) ) / ( "e" ( "vent" / "dge" / "num" ) ) / ( "h" ( "ighz0" / "ighz1" ) ) / ( "i" ( "nitial" / "nteger" / "nout" / "nput" / "nt" ) ) / ( "j" ( "oin" ) ) / ( "l" ( "ongint" / "ogic" ) ) / ( "m" ( "acromodule" / "edium" ) ) / ( "n" ( "egedge" / "otif0" / "otif1" / "and" / "mos" / "or" / "ot" ) ) / ( "o" ( "utput" / "r" ) ) / ( "p" ( "arameter" / "ulldown" / "osedge" / "acked" / "ullup" / "ull0" / "ull1" / "mos" ) ) / ( "r" ( "ealtime" / "tranif0" / "tranif1" / "epeat" / "cmos" / "nmos" / "pmos" / "tran" / "eal" / "ef" / "eg" ) ) / ( "s" ( "hortreal" / "pecparam" / "calared" / "hortint" / "trength" / "trong0" / "trong1" / "upply0" / "upply1" / "igned" / "tatic" / "tring" / "truct" ) ) / ( "t" ( "ranif0" / "ranif1" / "agged" / "riand" / "rireg" / "rior" / "ime" / "ran" / "ri0" / "ri1" / "ri" ) ) / ( "u" ( "nsigned" / "nion" / "wire" ) ) / ( "v" ( "ectored" / "irtual" / "oid" / "ar" ) ) / ( "w" ( "ait" / "and" / "ire" / "or" ) ) / ( "x" ( "nor" / "or" ) ) )
+  keyword_type_word = ( keyword_type_core !( ident_cont ) ) as keyword_type_word
+
+  system_task_core = ( ( "a" ( "ssertnonvacuouson" / "ssertvacuousoff" / "ssertfailoff" / "ssertpassoff" / "ssertfailon" / "ssertpasson" / "ssertkill" / "ssertoff" / "sserton" / "cosh" / "sinh" / "tan2" / "tanh" / "cos" / "sin" / "tan" ) ) / ( "b" ( "itstoshortreal" / "itstoreal" / "its" ) ) / ( "c" ( "overage_control" / "overage_get_max" / "overage_merge" / "hanging_gclk" / "overage_save" / "hanged_gclk" / "overage_get" / "ountones" / "hanged" / "log2" / "ast" / "eil" / "osh" / "os" ) ) / ( "d" ( "ist_exponential" / "ist_chi_square" / "umpportsflush" / "umpportslimit" / "ist_poisson" / "ist_uniform" / "umpportsall" / "umpportsoff" / "ist_erlang" / "ist_normal" / "umpportson" / "imensions" / "umpflush" / "umplimit" / "umpports" / "isplayb" / "isplayh" / "isplayo" / "umpfile" / "umpvars" / "isplay" / "umpall" / "umpoff" / "ist_t" / "umpon" ) ) / ( "e" ( "rror" / "xit" / "xp" ) ) / ( "f" ( "alling_gclk" / "uture_gclk" / "displayb" / "displayh" / "displayo" / "ell_gclk" / "monitorb" / "monitorh" / "monitoro" / "display" / "monitor" / "strobeb" / "strobeh" / "strobeo" / "strobe" / "writeb" / "writeh" / "writeo" / "close" / "error" / "flush" / "inish" / "scanf" / "write" / "getc" / "gets" / "loor" / "open" / "read" / "seek" / "tell" / "ell" / "eof" ) ) / ( "g" ( "et_coverage" ) ) / ( "h" ( "ypot" / "igh" ) ) / ( "i" ( "sunbounded" / "ncrement" / "sunknown" / "nfo" / "tor" ) ) / ( "l" ( "oad_coverage_db" / "og10" / "eft" / "ow" / "n" ) ) / ( "m" ( "onitoroff" / "onitoron" / "onitorb" / "onitorh" / "onitoro" / "onitor" ) ) / ( "o" ( "nehot0" / "nehot" ) ) / ( "p" ( "rinttimescale" / "ast_gclk" / "ast" / "ow" ) ) / ( "q" ( "_initialize" / "_remove" / "_exam" / "_full" / "_add" ) ) / ( "r" ( "ising_gclk" / "ealtobits" / "ose_gclk" / "eadmemb" / "eadmemh" / "ealtime" / "andom" / "ewind" / "ight" / "ose" / "toi" ) ) / ( "s" ( "et_coverage_db_name" / "hortrealtobits" / "table_gclk" / "teady_gclk" / "formatf" / "ampled" / "format" / "trobeb" / "trobeh" / "trobeo" / "writeb" / "writeh" / "writeo" / "igned" / "scanf" / "table" / "trobe" / "write" / "ystem" / "time" / "inh" / "ize" / "qrt" / "top" / "in" ) ) / ( "t" ( "imeformat" / "ypename" / "anh" / "ime" / "an" ) ) / ( "u" ( "npacked_dimensions" / "nsigned" / "ngetc" ) ) / ( "w" ( "ritememb" / "ritememh" / "arning" / "riteb" / "riteh" / "riteo" / "rite" ) ) )
+  system_task_word = ( system_task_core !( ident_cont ) ) as system_task_word
+  ident_word = ( ident_start *( ident_cont ) ) as ident_word
+
+  # Label rule in :bol state: id followed by a colon not part of "::".
+  label = ( ident_start *( ident_cont ) ":" !( ":" ) ) as label
+
+  # String state modeled as a sequential region; newlines emit Error and keep
+  # the string state open until a closing quote or end of input.
+  string_open = ( [ "L" ] %x22 ) as string_open
+  string_close = ( %x22 ) as string_close
+  string_escape = ( "\\" ( ( "\\" / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / ( "x" 2*4( hex_digit ) ) / ( 1*3( oct_digit ) ) ) ) as string_escape
+  string_text = ( 1*( !( "\\" / %x22 / %x0A ) ANY ) ) as string_text
+  string_continuation = ( "\\" %x0A ) as string_continuation
+  string_backslash = ( "\\" ) as string_backslash
+  string_newline_error = ( %x0A ) as string_newline_error
+  string_region = string_open *( string_escape / string_text / string_continuation / string_backslash / string_newline_error ) [ string_close ]
+
+  # Numeric literals (rules ordered as in Rouge's :statement state).
+  float_dec = ( ( ( 1*( num_digit ) "." *( num_digit ) ) / ( *( num_digit ) "." 1*( num_digit ) ) ) [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( num_digit ) ) ] ) as float_dec
+  float_exp_only = ( 1*( num_digit ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( num_digit ) ) as float_exp_only
+  hex_num = ( *( %x30-39 ) "'h" 1*( %x30-39 / hex_digit / %x5F / %x3F ) ) as hex_num
+  bin_num = ( *( %x30-39 ) "'" [ "b" ] 1*( "0" / "1" / "x" / "z" / %x5F / %x3F ) ) as bin_num
+  dec_base_num = ( *( %x30-39 ) "'d" 1*( %x30-39 / %x5F / %x3F ) ) as dec_base_num
+  int_num = ( 1*( num_digit ) *( "l" / "L" / "u" / "U" ) ) as int_num
+
+  # Operators and punctuation (single-character rules in Rouge).
+  operator = ( %x2D / %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x2B / %x3D / %x7C / %x3F / %x3A / %x3C / %x3E / %x2F / %x40 / %x7B / %x7D ) as operator
+  punctuation = ( %x28 / %x29 / %x5B / %x5D / %x2C / %x2E / %x24 / %x23 / %x3B ) as punctuation
+
+  # Preprocessor tokens.
+  preproc_token = ( "`" 1*( ident_cont ) ) as preproc_token
+  preproc_define = ( "`define" ) as preproc_define
+
+  # :macro state.
+  macro_word = ( 1*( ident_cont ) ) as macro_word
+  macro_semicolon = ( ";" ) as macro_semicolon
+  macro_equals = ( "=" ) as macro_equals
+  macro_error_char = ( !( %x0A ) ANY ) as macro_error_char
+  macro_newline = ( %x0A ) as macro_newline
+  macro_item = spacing_inline / spacing_continuation / comment_block / macro_semicolon / macro_equals / macro_word / macro_error_char
+  macro_region = *( macro_item ) [ macro_newline ]
+  define_macro = preproc_define macro_region
+
+  # :expr_bol and :bol states (line start after newline / after comment or newline).
+  expr_bol_item = spacing_inline / spacing_continuation / comment_block / define_macro
+  expr_bol_region = *( expr_bol_item )
+  bol_item = label / spacing_inline / spacing_continuation / comment_block / define_macro
+  bol_region = *( bol_item )
+
+  root_newline = spacing_newline expr_bol_region
+  statement_newline = spacing_newline bol_region
+
+  root_item = root_newline / comment_line / spacing_inline / spacing_continuation / comment_block
+
+  error_char = ( ANY ) as error_char
+
+  statement_item = statement_newline / comment_line / spacing_inline / spacing_continuation / comment_block / string_region / float_dec / float_exp_only / hex_num / bin_num / dec_base_num / int_num / operator / punctuation / preproc_token / keyword_word / keyword_type_word / system_task_word / ident_word / error_char
+
+  document = *( root_item ) *( statement_item )
+
+  entry main: document
+  test main {
+    accept "module m;\n  always @(posedge clk) q <= d;\nendmodule\n"
+    accept "`define WIDTH 8\nwire [WIDTH-1:0] x = 8'hFF;\n"
+    accept "\nfoo: begin\n  x = 4'b10xz + 12'd99 + 1.5e-3;\nend\n"
+    accept ""
+  }
+}

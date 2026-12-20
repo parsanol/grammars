@@ -1,0 +1,165 @@
+# Blueprint grammar for Semalume.
+# Port of Pygments 2.20.0 BlueprintLexer (pygments/lexers/blueprint.py).
+# RegexLexer states are modelled as recursive regions.
+
+grammar Blueprint version "1.0.0" edition 2 {
+  # ---- character classes ----
+  bp_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  bp_nd = %p{Nd}
+  bp_letter = ( %x41-5A / %x61-7A / "_" )
+  bp_tail = ( %x41-5A / %x61-7A / %x30-39 / "_" / "-" )
+  bp_name = ( bp_letter *( bp_tail ) )
+  bp_ns_tail = ( %x41-5A / %x61-7A / %x30-39 / "_" )
+
+  # ---- whitespace and comments ----
+  bp_ws_run = ( 1*( bp_ws ) ) as bp_ws_tok
+  bp_comment_line = ( "//" *( !( %x0A ) ANY ) %x0A ) as bp_comment_line_tok
+  bp_comment_block_open = ( "/*" ) as bp_comment_block_open_tok
+  bp_comment_block_close = ( "*/" ) as bp_comment_block_close_tok
+  bp_comment_block_text = ( 1*( !( "*" ) ANY ) ) as bp_comment_block_text_tok
+  bp_comment_block_star = ( "*" !( "/" ) ) as bp_comment_block_star_tok
+  bp_comment_block_region = *( bp_comment_block_text / bp_comment_block_star ) [ bp_comment_block_close ]
+  bp_comment_block_construct = bp_comment_block_open bp_comment_block_region
+  bp_ws_construct = ( bp_ws_run / bp_comment_line / bp_comment_block_construct )
+
+  # ---- type state (inlined into typeof and template) ----
+  bp_type_dollar = ( "$" *( bp_ws ) bp_name ) as bp_class_tok
+  bp_type_ns = ( bp_name ) as bp_namespace_tok [ ( 1*( bp_ws ) ) as bp_ws_a_tok ] ( "." ) as bp_punct_a_tok [ ( 1*( bp_ws ) ) as bp_ws_b_tok ] ( bp_name ) as bp_class_b_tok
+  bp_type_plain = ( bp_name ) as bp_class_c_tok
+  bp_type_item = ( bp_type_dollar / bp_type_ns / bp_type_plain )
+
+  # ---- shared value rules ----
+  bp_typeof_open = ( %i"typeof" ) as bp_kw_a_tok [ ( 1*( bp_ws ) ) as bp_ws_d_tok ] ( "<" ) as bp_punct_d_tok
+  bp_value_typeof = bp_typeof_open bp_typeof_region
+  bp_value_const = ( %i"false" / %i"null" / %i"true" ) as bp_kw_const_tok
+  bp_value_variable = ( bp_name ) as bp_variable_tok
+  bp_value_pipe = ( "|" ) as bp_operator_tok
+  bp_value_dq = ( "\"" *( !( "\"" / %x0A ) ANY ) "\"" ) as bp_string_dq_tok
+  bp_value_sq = ( "'" *( !( "'" / %x0A ) ANY ) "'" ) as bp_string_sq_tok
+  bp_value_hex = ( %i"0x" *( bp_nd / "_" ) ) as bp_number_hex_tok
+  bp_value_int = ( 1*( %x30-39 / "_" ) ) as bp_number_int_tok
+  bp_value_generic = ( bp_nd *( bp_nd / "." / %x41-5A / %x61-7A / "_" ) ) as bp_number_tok
+  bp_value_item = ( bp_value_typeof / bp_value_const / bp_value_variable / bp_value_pipe / bp_value_dq / bp_value_sq / bp_value_hex / bp_value_int / bp_value_generic )
+
+  # ---- content state ----
+  bp_content_keyword = ( %i"after" / %i"bidirectional" / %i"bind-property" / %i"bind" / %i"default" / %i"destructive" / %i"disabled" / %i"inverted" / %i"no-sync-create" / %i"suggested" / %i"swapped" / %i"sync-create" / %i"template" ) as bp_kw_tok
+  bp_trans_head = ( %i"c_" / "_" ) as bp_function_a_tok
+  bp_trans_construct = bp_trans_head [ ( 1*( bp_ws ) ) as bp_ws_c_tok ] ( "(" ) as bp_punct_b_tok bp_paren_content_region
+  bp_cast_open = ( %i"as" ) as bp_kw_b_tok [ ( 1*( bp_ws ) ) as bp_ws_e_tok ] ( "<" ) as bp_punct_c_tok
+  bp_cast_construct = bp_cast_open bp_typeof_region
+  bp_closure_name = ( [ "$" ] bp_name ) as bp_function_b_tok
+  bp_closure_construct = bp_closure_name [ ( 1*( bp_ws ) ) as bp_ws_cc_tok ] ( "(" ) as bp_punct_cc_tok bp_paren_content_region
+  bp_content_punct = ( "," / "." ) as bp_punct_tok
+
+  # ---- object construct ----
+  bp_obj_dollar_name = ( "$" *( bp_ws ) bp_letter 1*( bp_tail ) ) as bp_class_obj_tok
+  bp_obj_ns_prefix = ( bp_name ) as bp_namespace_obj_tok [ ( 1*( bp_ws ) ) as bp_ws_obj_a ] ( "." ) as bp_punct_obj_a [ ( 1*( bp_ws ) ) as bp_ws_obj_b ] ( bp_name ) as bp_class_obj_b
+  bp_obj_plain_name = ( bp_name ) as bp_class_obj_c
+  bp_obj_var_part = ( 1*( bp_ws ) ) as bp_ws_obj_c ( bp_name ) as bp_variable_obj_tok
+  bp_obj_ws_d = [ ( 1*( bp_ws ) ) as bp_ws_obj_d ]
+  bp_obj_alt_dollar_var = bp_obj_dollar_name bp_obj_var_part bp_obj_ws_d ( "{" ) as bp_punct_obj_b bp_brace_block
+  bp_obj_alt_dollar_novar = bp_obj_dollar_name bp_obj_ws_d ( "{" ) as bp_punct_obj_open bp_brace_block
+  bp_obj_alt_ns_var = bp_obj_ns_prefix bp_obj_var_part bp_obj_ws_d ( "{" ) as bp_punct_obj_c bp_brace_block
+  bp_obj_alt_ns_novar = bp_obj_ns_prefix bp_obj_ws_d ( "{" ) as bp_punct_obj_d bp_brace_block
+  bp_obj_alt_plain_var = bp_obj_plain_name bp_obj_var_part bp_obj_ws_d ( "{" ) as bp_punct_obj_e bp_brace_block
+  bp_obj_alt_plain_novar = bp_obj_plain_name bp_obj_ws_d ( "{" ) as bp_punct_obj_f bp_brace_block
+  bp_object_construct = ( bp_obj_alt_dollar_var / bp_obj_alt_dollar_novar / bp_obj_alt_ns_var / bp_obj_alt_ns_novar / bp_obj_alt_plain_var / bp_obj_alt_plain_novar )
+
+  bp_content_item = ( bp_ws_construct / bp_content_keyword / bp_trans_construct / bp_cast_construct / bp_closure_construct / bp_object_construct / bp_value_item / bp_content_punct )
+
+  # ---- child-type state ----
+  bp_ct_action_kw = ( %i"action" ) as bp_kw_g_tok
+  bp_ct_action_ws1 = ( 1*( bp_ws ) ) as bp_ws_l_tok
+  bp_ct_response = ( %i"response" ) as bp_attribute_tok
+  bp_ct_ws_opt1 = [ ( 1*( bp_ws ) ) as bp_ws_m_tok ]
+  bp_ct_eq = ( "=" ) as bp_punct_k_tok
+  bp_ct_ws_opt2 = [ ( 1*( bp_ws ) ) as bp_ws_n_tok ]
+  bp_ct_action_construct = bp_ct_action_kw bp_ct_action_ws1 bp_ct_response bp_ct_ws_opt1 bp_ct_eq bp_ct_ws_opt2
+  bp_ct_words = ( %i"default" / %i"internal-child" / %i"response" ) as bp_kw_h_tok
+  bp_ct_decorator = ( bp_name ) as bp_decorator_tok
+  bp_ct_eq_rule = ( "=" ) as bp_punct_l_tok
+  bp_ct_error_rule = ( !( "]" / %x0A ) ANY ) as bp_err_tok
+  bp_child_type_region = *( bp_ws_construct / bp_ct_action_construct / bp_ct_words / bp_ct_decorator / bp_value_item / bp_ct_eq_rule / bp_ct_error_rule ) [ ( "]" ) as bp_close_bracket_tok ]
+
+  # ---- typeof / template states ----
+  bp_typeof_error_rule = ( !( ">" / %x0A ) ANY ) as bp_err_tok
+  bp_typeof_close = ( ">" ) as bp_close_gt_tok
+  bp_typeof_region = *( bp_ws_construct / bp_type_item / bp_typeof_error_rule ) [ bp_typeof_close ]
+
+  bp_template_colon = ( ":" ) as bp_punct_n_tok
+  bp_template_error_rule = ( !( "{" / %x0A ) ANY ) as bp_err_tok
+  bp_template_open = ( "{" ) as bp_punct_o_tok
+  bp_template_region = *( bp_ws_construct / bp_type_item / bp_template_colon / bp_template_error_rule ) [ bp_template_open bp_brace_block ]
+
+  # ---- block-specific constructs ----
+  bp_using_kw = ( %i"using" ) as bp_kw_c_tok
+  bp_using_ws1 = ( 1*( bp_ws ) ) as bp_ws_f_tok
+  bp_using_ns = ( bp_name ) as bp_namespace_b_tok
+  bp_using_ws2 = ( 1*( bp_ws ) ) as bp_ws_g_tok
+  bp_using_ver = ( bp_nd *( bp_nd / "." ) ) as bp_namespace_c_tok
+  bp_using_semi = ( ";" ) as bp_punct_e_tok
+  bp_using_construct = bp_using_kw bp_using_ws1 bp_using_ns bp_using_ws2 bp_using_ver bp_using_semi
+
+  bp_menu_kw = ( %i"menu" / %i"section" / %i"submenu" ) as bp_kw_d_tok
+  bp_menu_var = ( 1*( bp_ws ) ) as bp_ws_h_tok ( bp_name ) as bp_variable_a_tok
+  bp_menu_ws_opt = [ ( 1*( bp_ws ) ) as bp_ws_i_tok ]
+  bp_menu_alt_var = bp_menu_kw bp_menu_var bp_menu_ws_opt ( "{" ) as bp_punct_f_tok bp_brace_block
+  bp_menu_alt_novar = bp_menu_kw bp_menu_ws_opt ( "{" ) as bp_punct_g_tok bp_brace_block
+  bp_menu_construct = ( bp_menu_alt_var / bp_menu_alt_novar )
+
+  bp_item_brace = ( %i"item" ) as bp_kw_e_tok [ ( 1*( bp_ws ) ) as bp_ws_j_tok ] ( "{" ) as bp_punct_h_tok bp_brace_block
+  bp_item_paren = ( %i"item" ) as bp_kw_i_tok [ ( 1*( bp_ws ) ) as bp_ws_jj_tok ] ( "(" ) as bp_punct_i_tok bp_paren_block_region
+
+  bp_template_construct = ( %i"template" ) as bp_kw_decl_tok bp_template_region
+
+  bp_bracket_kw = ( %i"responses" / %i"items" / %i"mime-types" / %i"patterns" / %i"suffixes" / %i"marks" / %i"widgets" / %i"strings" / %i"styles" ) as bp_kw_f_tok
+  bp_bracket_construct = bp_bracket_kw [ ( 1*( bp_ws ) ) as bp_ws_r_tok ] ( "[" ) as bp_punct_r_tok bp_bracket_block_region
+
+  bp_access_kw = ( %i"accessibility" / %i"setters" / %i"layout" / %i"item" ) as bp_kw_j_tok
+  bp_access_construct = bp_access_kw [ ( 1*( bp_ws ) ) as bp_ws_s_tok ] ( "{" ) as bp_punct_s_tok bp_brace_block
+
+  bp_condition_kw = ( %i"condition" / %i"mark" / %i"item" ) as bp_kw_k_tok
+  bp_condition_construct = bp_condition_kw [ ( 1*( bp_ws ) ) as bp_ws_t_tok ] ( "(" ) as bp_punct_t_tok bp_paren_content_region
+
+  bp_child_open = ( "[" ) as bp_punct_u_tok
+  bp_child_type_construct = bp_child_open bp_child_type_region
+
+  bp_prop_with_ns = ( bp_letter *( bp_tail ) "::" 1*( bp_ns_tail ) ) as bp_property_b_tok
+  bp_prop_plain = ( bp_name ) as bp_property_c_tok
+  bp_prop_ws = [ ( 1*( bp_ws ) ) as bp_ws_k_tok ]
+  bp_prop_sign = ( ":" / "=>" ) as bp_punct_j_tok
+  bp_prop_alt_ns = bp_prop_with_ns bp_prop_ws bp_prop_sign bp_statement_region
+  bp_prop_alt_plain = bp_prop_plain bp_prop_ws bp_prop_sign bp_statement_region
+  bp_property_construct = ( bp_prop_alt_ns / bp_prop_alt_plain )
+
+  bp_block_content_item = ( bp_using_construct / bp_menu_construct / bp_item_brace / bp_item_paren / bp_template_construct / bp_bracket_construct / bp_access_construct / bp_condition_construct / bp_child_type_construct / bp_property_construct / bp_content_item )
+
+  # ---- block regions ----
+  bp_close_paren_tok_rule = ( ")" ) as bp_close_paren_tok
+  bp_close_semi_tok_rule = ( ";" ) as bp_close_semi_tok
+  bp_close_bracket_tok_rule = ( "]" ) as bp_close_bracket_tok
+  bp_close_brace_tok_rule = ( "}" ) as bp_close_brace_tok
+
+  bp_error_non_semi = ( !( ";" / %x0A ) ANY ) as bp_err_tok
+  bp_error_non_paren = ( !( ")" / %x0A ) ANY ) as bp_err_tok
+  bp_error_non_bracket = ( !( "]" / %x0A ) ANY ) as bp_err_tok
+  bp_error_non_brace = ( !( "}" / %x0A ) ANY ) as bp_err_tok
+
+  bp_statement_region = *( bp_content_item / bp_error_non_semi ) [ bp_close_semi_tok_rule ]
+  bp_paren_content_region = *( bp_content_item / bp_error_non_paren ) [ bp_close_paren_tok_rule ]
+
+  bp_paren_block_region = *( bp_block_content_item / bp_error_non_paren ) [ bp_close_paren_tok_rule ]
+  bp_bracket_block_region = *( bp_block_content_item / bp_error_non_bracket ) [ bp_close_bracket_tok_rule ]
+  bp_brace_block = *( bp_block_content_item / bp_error_non_brace ) [ bp_close_brace_tok_rule ]
+
+  bp_root_error_rule = ( !( %x0A ) ANY ) as bp_err_tok
+  document = *( bp_block_content_item / bp_root_error_rule )
+
+  entry main: document
+  test main {
+    accept "using Gtk 4.0;\n"
+    accept "template MyWindow : Window {\n  Label label {\n    label: \"Hello\";\n  }\n}\n"
+    accept "// comment\n/* block */\n"
+    accept ""
+  }
+}

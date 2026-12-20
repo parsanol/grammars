@@ -1,0 +1,116 @@
+# VCL (Varnish Configuration Language) grammar for Semalume.
+# Port of Rouge::Lexers::Varnish (Rouge 5.1.0).
+# States are modeled as recursive regions: root, double-quoted string, and
+# inline C (delegated to the embedded C grammar). The heredoc-style long
+# string `{word"..."word}` cannot enforce the backreference requirement in
+# PARG; it is modeled as matching identical-shaped delimiters.
+grammar Vcl version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09-0D / %x20 )
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  letter = ( %x41-5A / %x61-7A )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ident_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x2E / %x2D )
+  sub_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x2D )
+  word_run = ( 1*( word_char ) )
+  digit_run = ( 1*( digit ) )
+  hex_run = ( 1*( hex_digit ) )
+  ws_run = ( 1*( ws_char ) )
+
+  # ---- long strings and comments ----
+  string_long_plain = ( %x7B %x22 *( !( %x22 %x7D ) ANY ) %x22 %x7D ) as vcl_string_single
+  string_long_word = ( %x7B word_run %x22 *( !( %x22 word_run %x7D ) ANY ) %x22 word_run %x7D ) as vcl_string_single
+  comment_block = ( "/" "*" *( !( "*" "/" ) ANY ) "*" "/" ) as vcl_comment_block
+  comment_line = ( ( "//" / "#" ) *( !( %x0A ) ANY ) ) as vcl_comment_line
+
+  # ---- keywords, functions and variables (static lookup tables) ----
+  keyword_const = ( "true" / "false" ) as vcl_keyword_const
+  http_var = ( ( "beresp" / "bereq" / "resp" / "req" / "obj" ) ".http." 1*( ident_char ) ) as vcl_var_http
+  local_var = ( "var." 1*( ident_char ) ) as vcl_var_local
+
+  keyword_core = ( ( "B" ( "OOL" ) ) / ( "F" ( "LOAT" ) ) / ( "I" ( "NTEGER" / "P" ) ) / ( "R" ( "TIME" ) ) / ( "S" ( "TRING" ) ) / ( "T" ( "IME" ) ) / ( "a" ( "cl" ) ) / ( "b" ( "ackend" ) ) / ( "d" ( "irector" / "eclare" ) ) / ( "e" ( "lseif" / "lsif" / "lif" / "lse" ) ) / ( "i" ( "nclude" / "mport" / "f" ) ) / ( "l" ( "ocal" ) ) / ( "p" ( "robe" ) ) / ( "s" ( "et" ) ) / ( "u" ( "nset" ) ) / ( "v" ( "cl" ) ) )
+  function_core = ( ( "b" ( "an" ) ) / ( "c" ( "all" ) ) / ( "h" ( "ash_data" ) ) / ( "n" ( "ew" ) ) / ( "r" ( "egsuball" / "ollback" / "egsub" / "eturn" ) ) / ( "s" ( "td.cache_req_body" / "td.time2integer" / "td.set_ip_tos" / "td.querysort" / "td.real2time" / "td.time2real" / "td.timestamp" / "td.duration" / "td.fileread" / "td.rollback" / "td.collect" / "td.healthy" / "td.integer" / "td.tolower" / "td.toupper" / "td.random" / "td.strstr" / "td.syslog" / "ynthetic" / "td.port" / "td.real" / "td.time" / "td.log" / "td.ip" / "ynth" ) ) )
+  variable_core = ( ( "b" ( "ereq.between_bytes_timeout" / "ereq.first_byte_timeout" / "ereq.connect_timeout" / "eresp.backend.name" / "eresp.storage_hint" / "eresp.uncacheable" / "ereq.uncacheable" / "eresp.backend.ip" / "eresp.do_gunzip" / "eresp.do_stream" / "eresp.backend" / "eresp.do_gzip" / "eresp.was_304" / "ereq.backend" / "ereq.retries" / "eresp.do_esi" / "eresp.reason" / "eresp.status" / "ereq.method" / "eresp.grace" / "eresp.proto" / "ereq.proto" / "eresp.keep" / "eresp.age" / "eresp.ttl" / "ereq.url" / "ereq.xid" / "eresp" / "ereq" ) ) / ( "c" ( "lient.identity" / "lient.ip" ) ) / ( "l" ( "ocal.ip" ) ) / ( "n" ( "ow" ) ) / ( "o" ( "bj.uncacheable" / "bj.reason" / "bj.status" / "bj.grace" / "bj.proto" / "bj.hits" / "bj.keep" / "bj.age" / "bj.ttl" ) ) / ( "r" ( "eq.hash_always_miss" / "eq.hash_ignore_busy" / "eq.backend_hint" / "eq.esi_level" / "eq.can_gzip" / "eq.restarts" / "esp.reason" / "esp.status" / "eq.method" / "esp.proto" / "emote.ip" / "eq.proto" / "eq.esi" / "eq.ttl" / "eq.url" / "eq.xid" / "esp" / "eq" ) ) / ( "s" ( "erver.hostname" / "erver.identity" / "erver.ip" ) ) )
+  keyword_token = ( keyword_core !( ident_char ) ) as vcl_keyword
+  function_token = ( function_core !( ident_char ) ) as vcl_function
+  variable_token = ( variable_core !( ident_char ) ) as vcl_var_name
+  ident_pattern = ( [ %x2E ] ( letter / %x5F ) *( ident_char ) )
+  identifier_text_token = ( ident_pattern ) as vcl_text_ident
+
+  # ---- sub declaration: sub SPACE name ----
+  sub_kw = ( "sub" ) as vcl_keyword_sub
+  sub_space = ( ws_run ) as vcl_text_space
+  sub_name = ( 1*( sub_char ) ) as vcl_sub_name
+  sub_construct = sub_kw sub_space sub_name
+
+  # ---- numbers ----
+  hex_prefix = ( "0" ( "x" / "X" ) )
+  hex_exp = ( ( "p" / "P" ) ( "+" / "-" ) hex_run / ( "p" / "P" ) hex_run )
+  dec_exp = ( ( "e" / "E" ) ( "+" / "-" ) digit_run / ( "e" / "E" ) digit_run )
+  duration_suffix = ( "ms" / "s" / "m" / "h" / "d" / "w" / "y" )
+
+  hex_float_dot = ( hex_prefix hex_run "." hex_run [ hex_exp ] )
+  hex_float_p = ( hex_prefix hex_run hex_exp )
+  hex_int_lower = ( "0x" hex_run )
+  hex_int_upper = ( "0X" hex_run )
+  dec_float_dot = ( digit_run "." digit_run [ dec_exp ] )
+  dec_float_exp = ( digit_run dec_exp )
+  dec_int = ( digit_run )
+
+  duration_hex_dot = ( hex_prefix hex_run "." hex_run [ hex_exp ] duration_suffix ) as vcl_number_other
+  duration_hex_p = ( hex_prefix hex_run hex_exp duration_suffix ) as vcl_number_other
+  duration_hex_plain = ( hex_prefix hex_run duration_suffix ) as vcl_number_other
+  duration_dec_dot = ( digit_run "." digit_run [ dec_exp ] duration_suffix ) as vcl_number_other
+  duration_dec_exp = ( digit_run dec_exp duration_suffix ) as vcl_number_other
+  duration_dec_int = ( digit_run duration_suffix ) as vcl_number_other
+
+  numeric_hex_float_dot = ( hex_float_dot ) as vcl_number_float
+  numeric_hex_float_p = ( hex_float_p ) as vcl_number_float
+  numeric_hex_int_lower = ( hex_int_lower ) as vcl_number_integer
+  numeric_hex_int_upper = ( hex_int_upper ) as vcl_number_float
+  numeric_dec_float_dot = ( dec_float_dot ) as vcl_number_float
+  numeric_dec_float_exp = ( dec_float_exp ) as vcl_number_float
+  numeric_dec_int = ( dec_int ) as vcl_number_integer
+
+  # ---- double-quoted strings ----
+  string_dq_open = ( %x22 ) as vcl_string_dq_open
+  string_dq_close = ( %x22 ) as vcl_string_dq_close
+  string_dq_escape = ( %x5C ( %x5C / %x22 / "n" / "t" ) ) as vcl_string_escape
+  string_dq_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as vcl_string_dq_text
+  string_dq_backslash = ( %x5C ) as vcl_string_dq_backslash
+  string_dq_region = string_dq_open *( string_dq_escape / string_dq_text / string_dq_backslash ) [ string_dq_close ]
+
+  # ---- inline C (delegated to the embedded C language) ----
+  c_open_token = ( "C{" ) as vcl_preproc_open
+  c_close_token = ( "}C" ) as vcl_preproc_close
+  c_body_region = ( 1*( !( "}C" ) ANY ) ) as vcl_c_region
+  c_error_rest = ( 1*( ANY ) ) as vcl_invalid
+  c_closed = &( *( !( "}C" ) ANY ) "}C" ) [ c_body_region ] c_close_token
+  c_unclosed = [ c_error_rest ]
+  c_construct = c_open_token ( c_closed / c_unclosed )
+
+  # ---- operators and punctuation ----
+  operator_pair_a = ( ( "&" / "|" / "+" / "-" ) ( "&" / "|" / "+" / "-" ) ) as vcl_operator
+  operator_pair_b = ( ( "<" / "=" / ">" / "!" / "*" / "/" / "+" / "-" ) "=" ) as vcl_operator
+  operator_pair_c = ( "<<" / ">>" / "!~" ) as vcl_operator
+  operator_single = ( "-" / "+" / "*" / "/" / "%" / ">" / "<" / "=" / "!" / "&" / "|" / "~" ) as vcl_operator
+  operator_token = operator_pair_a / operator_pair_b / operator_pair_c / operator_single
+  punctuation_token = ( "{" / "}" / "(" / ")" / ";" / "." / "," ) as vcl_punct
+  newline_token = ( %x0D %x0A / %x0D / %x0A ) as vcl_text_newline
+  any_text_token = ( ANY ) as vcl_text_any
+
+  # ---- root document ----
+  document_item = string_long_plain / string_long_word / comment_block / comment_line / keyword_const / http_var / local_var / sub_construct / c_construct / keyword_token / function_token / variable_token / identifier_text_token / duration_hex_dot / duration_hex_p / duration_hex_plain / duration_dec_dot / duration_dec_exp / duration_dec_int / numeric_hex_float_dot / numeric_hex_float_p / numeric_hex_int_lower / numeric_hex_int_upper / numeric_dec_float_dot / numeric_dec_float_exp / numeric_dec_int / string_dq_region / operator_token / punctuation_token / newline_token / any_text_token
+  document = *( document_item )
+
+  entry main: document
+  test main {
+    accept "sub vcl_recv {\n  set req.http.Host = \"example.com\";\n  if (req.url ~ \"^/api\") { return (pass); }\n}\n"
+    accept "/* comment */ // line\n# hash\n"
+    accept "10ms 0x1F 0X1f 0x1.8p3 10.5 10e3 true false var.x req.http.Y\n"
+    accept "{\"long string\"} {tag\"body\"tag}\n"
+    accept "C{int x = 1; }C\n"
+    accept ""
+  }
+}

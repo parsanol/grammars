@@ -1,0 +1,281 @@
+# Kuin grammar for Semalume.
+# Port of Pygments 2.20.0 KuinLexer (pygments/lexers/kuin.py).
+# RegexLexer states are modelled as recursive regions.  The header states
+# (*_ states) parse an expression then a newline and descend into the block
+# body state; body states scan statement tokens until their `end ...` rule
+# (which is equivalent to #pop:2).  `using(this)` on block-header whitespace
+# continuation groups is modelled by hdr_ws_req: spaces, newlines and `|`
+# behave as root-state Whitespace/Text tokens (other whitespace becomes
+# Error, matching the root state fallback).  Unmatched non-newline characters
+# become Error (invalid); RegexLexer's unmatched-newline reset-to-root is
+# modelled where it can occur (toStrInString).
+
+grammar Kuin version "1.0.0" edition 2 {
+  hws = ( " " / %x09 )
+  ws_plain = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  ascii_digit = %x30-39
+  ascii_start = ( %x41-5A / %x61-7A / "_" )
+  ascii_cont = ( %x41-5A / %x61-7A / %x30-39 / "_" )
+  hex_upper = ( %x30-39 / %x41-46 )
+  line_start = ( !< ANY / &< %x0A )
+  pre_word_boundary = !< WORD
+  post_word_boundary = !( word )
+  ident_ascii = ( ascii_start *( ascii_cont ) )
+
+  # ---- whitespace include ----
+  kw_comment_indent = ( 1*( hws ) ) as kw_comment_indent
+  kw_comment_semi = ( ";" *( !( %x0A ) ANY ) ) as kw_comment_semi
+  kw_comment_line = line_start [ kw_comment_indent ] kw_comment_semi
+  kw_spaces = ( 1*( hws ) !( ";" / %x20 / %x09 ) ) as kw_spaces
+  kw_lbrace = ( "{" ) as kw_lbrace
+
+  # ---- multiline comment state ----
+  kw_mc_lbrace = ( "{" ) as kw_mc_lbrace
+  kw_mc_semi = ( *( ws_plain ) ";" *( !( %x0A ) ANY ) ) as kw_mc_semi
+  kw_mc_text = ( 1*( !( "{" / "}" / %x0A ) ANY ) ) as kw_mc_text
+  kw_mc_nl = ( %x0A ) as kw_mc_nl
+  kw_mc_rbrace = ( "}" ) as kw_mc_rbrace
+  mc_open = kw_mc_lbrace multiline_comment_region
+  multiline_comment_region = *( mc_open / kw_mc_semi / kw_mc_text / kw_mc_nl ) [ kw_mc_rbrace ]
+  kw_ws_lbrace_region = kw_lbrace multiline_comment_region
+
+  # ---- expression tokens ----
+  kw_punct = ( "(" / ")" / "[" / "]" / "," ) as kw_punct
+  kw_const = ( pre_word_boundary ( "false" / "inf" / "null" / "true" ) post_word_boundary ) as kw_const
+  kw_em = ( pre_word_boundary ( "e" / "m" ) post_word_boundary ) as kw_em
+  kw_type = ( pre_word_boundary ( "bit16" / "bit32" / "bit64" / "bit8" / "bool" / "char" / "class" / "dict" / "enum" / "float" / "func" / "int" / "list" / "queue" / "stack" ) post_word_boundary ) as kw_type
+
+  kw_float_base = ( ascii_digit "." 1*( ascii_digit ) !( "." ) )
+  kw_float_exp = ( [ ":" ] "e" ( "+" / "-" ) 1*( ascii_digit ) )
+  kw_num_float = ( pre_word_boundary ( ( kw_float_base kw_float_exp post_word_boundary ) / ( kw_float_base post_word_boundary ) ) ) as kw_num_float
+  kw_bin_suffix = ( "b" ( "8" / "16" / "32" / "64" ) )
+  kw_num_bin = ( pre_word_boundary ( ( "2#" 1*( "0" / "1" ) kw_bin_suffix post_word_boundary ) / ( "2#" 1*( "0" / "1" ) post_word_boundary ) ) ) as kw_num_bin
+  kw_num_oct = ( pre_word_boundary ( ( "8#" 1*( %x30-37 ) kw_bin_suffix post_word_boundary ) / ( "8#" 1*( %x30-37 ) post_word_boundary ) ) ) as kw_num_oct
+  kw_num_hex = ( pre_word_boundary ( ( "16#" 1*( hex_upper ) kw_bin_suffix post_word_boundary ) / ( "16#" 1*( hex_upper ) post_word_boundary ) ) ) as kw_num_hex
+  kw_num_dec = ( pre_word_boundary ( ( 1*( ascii_digit ) kw_bin_suffix post_word_boundary ) / ( 1*( ascii_digit ) post_word_boundary ) ) ) as kw_num_dec
+
+  kw_dquote_open = ( %x22 ) as kw_dquote_open
+  kw_dquote_region = kw_dquote_open string_region
+  kw_str_alt1 = ( %x5C !( "{" / %x0A ) ANY )
+  kw_str_alt2 = ( !( %x22 / %x5C ) ANY )
+  kw_str_chunk = ( 1*( kw_str_alt1 / kw_str_alt2 ) ) as kw_str_chunk
+  kw_str_tostr_open = ( %x5C "{" ) as kw_str_tostr_open
+  kw_str_close = ( %x22 ) as kw_str_close
+  kw_str_error = ( !( %x0A ) ANY ) as kw_str_error
+  kw_str_tostr_region = kw_str_tostr_open to_str_region
+  string_item = kw_str_chunk / kw_str_tostr_region / kw_str_error
+  string_region = *( !( %x22 ) string_item ) [ kw_str_close ]
+  kw_tostr_close = ( "}" ) as kw_tostr_close
+  kw_ws_tostr_reset = ( %x0A ) as kw_ws_tostr root_region
+  to_str_region = *( !( "}" ) expr_item ) [ ( kw_tostr_close / kw_ws_tostr_reset ) ]
+
+  kw_char_unit = ( %x5C !( %x0A ) ANY / !( %x0A ) ANY )
+  kw_char_lit = ( %x27 kw_char_unit *( !( %x27 ) kw_char_unit ) %x27 ) as kw_char_lit
+
+  kw_op_dot = ( "." / ( "$" [ ( ">" / "<" ) ] ) ) as kw_op_dot
+  kw_op_caret = ( "^" ) as kw_op_caret
+  kw_op_add = ( "+" / "-" / "!" / ( "#" [ "#" ] ) ) as kw_op_add
+  kw_op_mul = ( "*" / "/" / "%" ) as kw_op_mul
+  kw_op_tilde = ( "~" ) as kw_op_tilde
+  kw_op_cmp = ( ( ( "=" / "<>" ) [ ( "&" / "$" ) ] ) / ( "<" [ "=" ] ) / ( ">" [ "=" ] ) ) as kw_op_cmp
+  kw_op_amp = ( "&" ) as kw_op_amp
+  kw_op_pipe = ( "|" ) as kw_op_pipe
+  kw_op_q = ( "?" ) as kw_op_q
+  kw_op_colon = ( ":" [ ( ":" / "+" / "-" / "*" / "/" / "%" / "^" / "~" ) ] ) as kw_op_colon
+
+  kw_name_before_at = ( pre_word_boundary ident_ascii &( "@" ) ) as kw_name_before_at
+  kw_at_marker = ( "@" ) as kw_at_marker
+  kw_at_var = ( ident_ascii post_word_boundary ) as kw_at_var
+  kw_plain_var = ( ident_ascii post_word_boundary ) as kw_plain_var
+  kw_at_ident_group = ( kw_at_marker pre_word_boundary kw_at_var ) / ( pre_word_boundary kw_plain_var )
+  kw_error_expr = ( !( %x0A ) ANY ) as kw_error_expr
+
+  expr_item = kw_comment_line / kw_spaces / kw_ws_lbrace_region / kw_punct / kw_const / kw_em / kw_type / kw_num_float / kw_num_bin / kw_num_oct / kw_num_hex / kw_num_dec / kw_dquote_region / kw_char_lit / kw_op_dot / kw_op_caret / kw_op_add / kw_op_mul / kw_op_tilde / kw_op_cmp / kw_op_amp / kw_op_pipe / kw_op_q / kw_op_colon / kw_name_before_at / kw_at_ident_group / kw_error_expr
+
+  # ---- using(this) header whitespace group ----
+  hdr_ws_lead = ( 1*( hws ) ) as kw_hdr_ws_lead
+  hdr_ws_trail = ( 1*( hws ) ) as kw_hdr_ws_trail
+  hdr_ws_nl = ( %x0A ) as kw_hdr_ws_nl
+  hdr_ws_bar = ( "|" ) as kw_hdr_ws_bar
+  hdr_ws_ch_ws = ( " " / %x09 / %x0A ) as kw_hdr_ws_ch
+  hdr_ws_ch_other = ( ws_plain !( " " / %x09 / %x0A ) ) as kw_hdr_ws_invalid
+  hdr_ws_ch = hdr_ws_ch_ws / hdr_ws_ch_other
+  hdr_ws_wsseg = *( hdr_ws_ch )
+  hdr_ws_unit = hdr_ws_nl hdr_ws_wsseg hdr_ws_bar
+  hdr_ws_req = hdr_ws_lead *( hdr_ws_unit ) [ hdr_ws_trail ]
+  hdr_ws_shape = 1*( hws ) *( %x0A *( ws_plain ) "|" ) *( hws )
+
+  # ---- block headers ----
+  fh_plus = ( "+" ) as kw_fh_plus
+  fh_spa = ( 1*( hws ) ) as kw_fh_spa
+  fh_star = ( "*" ) as kw_fh_star
+  fh_spb = ( 1*( hws ) ) as kw_fh_spb
+  func_pfx_plus_a_star = fh_plus fh_spa fh_star [ fh_spb ]
+  func_pfx_plus_star = fh_plus fh_star [ fh_spb ]
+  func_pfx_plus_a = fh_plus fh_spa
+  func_pfx_plus = fh_plus
+  func_pfx_a_star = fh_spa fh_star [ fh_spb ]
+  func_pfx_star = fh_star [ fh_spb ]
+  func_pfx_a = fh_spa
+  func_pfx = func_pfx_plus_a_star / func_pfx_plus_star / func_pfx_plus_a / func_pfx_plus / func_pfx_a_star / func_pfx_star / func_pfx_a
+  kw_fh_func = ( "func" ) as kw_fh_func
+  kw_fh_name = ( ident_ascii ) as kw_fh_name
+  func_header = [ func_pfx ] pre_word_boundary kw_fh_func hdr_ws_req kw_fh_name func_hdr_region
+
+  kw_hdr_class_kw = ( pre_word_boundary "class" ) as kw_hdr_class_kw
+  kw_hdr_class_name = ( ident_ascii ) as kw_hdr_class_name
+  class_header = kw_hdr_class_kw hdr_ws_req kw_hdr_class_name class_hdr_region
+
+  kw_hdr_enum_kw = ( pre_word_boundary "enum" ) as kw_hdr_enum_kw
+  kw_hdr_enum_name = ( ident_ascii ) as kw_hdr_enum_name
+  enum_header = kw_hdr_enum_kw hdr_ws_req kw_hdr_enum_name enum_hdr_region
+
+  kw_hdr_block_kw = ( pre_word_boundary "block" !( word ) ) as kw_hdr_block_kw
+  kw_hdr_block_name = ( ident_ascii ) as kw_hdr_block_name
+  block_header = kw_hdr_block_kw [ hdr_ws_req kw_hdr_block_name ] block_hdr_region
+
+  kw_hdr_ifdef_kw = ( pre_word_boundary "ifdef" !( word ) ) as kw_hdr_ifdef_kw
+  kw_hdr_ifdef_name = ( ident_ascii ) as kw_hdr_ifdef_name
+  ifdef_header = kw_hdr_ifdef_kw [ hdr_ws_req kw_hdr_ifdef_name ] ifdef_hdr_region
+
+  kw_hdr_if_kw = ( pre_word_boundary "if" !( word ) ) as kw_hdr_if_kw
+  kw_hdr_if_name = ( ident_ascii ) as kw_hdr_if_name
+  if_header = kw_hdr_if_kw [ hdr_ws_req kw_hdr_if_name ] if_hdr_region
+
+  kw_hdr_switch_kw = ( pre_word_boundary "switch" !( word ) ) as kw_hdr_switch_kw
+  kw_hdr_switch_name = ( ident_ascii ) as kw_hdr_switch_name
+  switch_header = kw_hdr_switch_kw [ hdr_ws_req kw_hdr_switch_name ] switch_hdr_region
+
+  kw_hdr_while_kw = ( pre_word_boundary "while" !( word ) ) as kw_hdr_while_kw
+  kw_hdr_while_name = ( ident_ascii ) as kw_hdr_while_name
+  while_header = kw_hdr_while_kw [ hdr_ws_req kw_hdr_while_name ] while_hdr_region
+
+  kw_hdr_for_kw = ( pre_word_boundary "for" !( word ) ) as kw_hdr_for_kw
+  kw_hdr_for_name = ( ident_ascii ) as kw_hdr_for_name
+  for_header = kw_hdr_for_kw [ hdr_ws_req kw_hdr_for_name ] for_hdr_region
+
+  kw_hdr_foreach_kw = ( pre_word_boundary "foreach" !( word ) ) as kw_hdr_foreach_kw
+  kw_hdr_foreach_name = ( ident_ascii ) as kw_hdr_foreach_name
+  foreach_header = kw_hdr_foreach_kw [ hdr_ws_req kw_hdr_foreach_name ] foreach_hdr_region
+
+  kw_hdr_try_kw = ( pre_word_boundary "try" !( word ) ) as kw_hdr_try_kw
+  kw_hdr_try_name = ( ident_ascii ) as kw_hdr_try_name
+  try_header = kw_hdr_try_kw [ hdr_ws_req kw_hdr_try_name ] try_hdr_region
+
+  # ---- line statements ----
+  kw_ws_line_nl = ( %x0A ) as kw_ws_line_nl
+  line_pop_region = *( expr_item ) [ kw_ws_line_nl ]
+
+  kw_do_kw = ( pre_word_boundary "do" !( word ) ) as kw_do_kw
+  kw_do_stmt = kw_do_kw line_pop_region
+  kw_var_kw = ( [ "+" ] *( hws ) pre_word_boundary "var" !( word ) ) as kw_var_kw
+  kw_var_stmt = kw_var_kw line_pop_region
+  kw_const_kw = ( pre_word_boundary "const" !( word ) ) as kw_const_kw
+  kw_const_stmt = kw_const_kw line_pop_region
+  kw_ret_kw = ( pre_word_boundary "ret" !( word ) ) as kw_ret_kw
+  kw_ret_stmt = kw_ret_kw line_pop_region
+  kw_throw_kw = ( pre_word_boundary "throw" !( word ) ) as kw_throw_kw
+  kw_throw_stmt = kw_throw_kw line_pop_region
+  kw_alias_kw = ( pre_word_boundary "alias" !( word ) ) as kw_alias_kw
+  kw_alias_stmt = kw_alias_kw line_pop_region
+  kw_assert_kw = ( pre_word_boundary "assert" !( word ) ) as kw_assert_kw
+  kw_assert_stmt = kw_assert_kw line_pop_region
+  kw_pipe_tok = ( "|" ) as kw_pipe_tok
+  kw_pipe_stmt = kw_pipe_tok line_pop_region
+  kw_stmt_newline = ( *( hws ) %x0A ) as kw_ws_stmt_nl
+
+  # ---- shared body helpers ----
+  kw_break_kw = ( pre_word_boundary "break" !( word ) ) as kw_break_kw
+  kw_break_ws = ( 1*( hws ) ) as kw_break_ws
+  kw_break_name = ( ident_ascii ) as kw_break_name
+  break_rule = kw_break_kw kw_break_ws kw_break_name
+  kw_skip_kw = ( pre_word_boundary "skip" !( word ) ) as kw_skip_kw
+  kw_skip_ws = ( 1*( hws ) ) as kw_skip_ws
+  kw_skip_name = ( ident_ascii ) as kw_skip_name
+  skip_rule = kw_skip_kw kw_skip_ws kw_skip_name
+  kw_ifdef_sp_cond = ( pre_word_boundary ( "dbg" / "rls" ) post_word_boundary ) as kw_ifdef_sp_cond
+  ifdef_sp_rule = kw_ifdef_sp_cond line_pop_region
+  kw_if_sp_cond = ( pre_word_boundary ( "elif" / "else" ) post_word_boundary ) as kw_if_sp_cond
+  if_sp_rule = kw_if_sp_cond line_pop_region
+  kw_switch_sp_cond = ( pre_word_boundary ( "case" / "default" / "to" ) post_word_boundary ) as kw_switch_sp_cond
+  switch_sp_rule = kw_switch_sp_cond line_pop_region
+  kw_try_sp_cond = ( pre_word_boundary ( "catch" / "finally" / "to" ) post_word_boundary ) as kw_try_sp_cond
+  try_sp_rule = kw_try_sp_cond line_pop_region
+  kw_ws_enum_nl = ( %x0A ) as kw_ws_enum_nl
+
+  # ---- end rules and lookaheads ----
+  look_end_func = pre_word_boundary "end" hdr_ws_shape ( "func" !( word ) )
+  look_end_class = pre_word_boundary "end" hdr_ws_shape ( "class" !( word ) )
+  look_end_enum = pre_word_boundary "end" hdr_ws_shape ( "enum" !( word ) )
+  look_end_block = pre_word_boundary "end" hdr_ws_shape ( "block" !( word ) )
+  look_end_ifdef = pre_word_boundary "end" hdr_ws_shape ( "ifdef" !( word ) )
+  look_end_if = pre_word_boundary "end" hdr_ws_shape ( "if" !( word ) )
+  look_end_switch = pre_word_boundary "end" hdr_ws_shape ( "switch" !( word ) )
+  look_end_while = pre_word_boundary "end" hdr_ws_shape ( "while" !( word ) )
+  look_end_for = pre_word_boundary "end" hdr_ws_shape ( "for" !( word ) )
+  look_end_foreach = pre_word_boundary "end" hdr_ws_shape ( "foreach" !( word ) )
+  look_end_try = pre_word_boundary "end" hdr_ws_shape ( "try" !( word ) )
+
+  end_func_rule = ( pre_word_boundary "end" ) as kw_end_func_kw hdr_ws_req ( "func" !( word ) ) as kw_end_func_tgt
+  end_class_rule = ( pre_word_boundary "end" ) as kw_end_class_kw hdr_ws_req ( "class" !( word ) ) as kw_end_class_tgt
+  end_enum_rule = ( pre_word_boundary "end" ) as kw_end_enum_kw hdr_ws_req ( "enum" !( word ) ) as kw_end_enum_tgt
+  end_block_rule = ( pre_word_boundary "end" ) as kw_end_block_kw hdr_ws_req ( "block" !( word ) ) as kw_end_block_tgt
+  end_ifdef_rule = ( pre_word_boundary "end" ) as kw_end_ifdef_kw hdr_ws_req ( "ifdef" !( word ) ) as kw_end_ifdef_tgt
+  end_if_rule = ( pre_word_boundary "end" ) as kw_end_if_kw hdr_ws_req ( "if" !( word ) ) as kw_end_if_tgt
+  end_switch_rule = ( pre_word_boundary "end" ) as kw_end_switch_kw hdr_ws_req ( "switch" !( word ) ) as kw_end_switch_tgt
+  end_while_rule = ( pre_word_boundary "end" ) as kw_end_while_kw hdr_ws_req ( "while" !( word ) ) as kw_end_while_tgt
+  end_for_rule = ( pre_word_boundary "end" ) as kw_end_for_kw hdr_ws_req ( "for" !( word ) ) as kw_end_for_tgt
+  end_foreach_rule = ( pre_word_boundary "end" ) as kw_end_foreach_kw hdr_ws_req ( "foreach" !( word ) ) as kw_end_foreach_tgt
+  end_try_rule = ( pre_word_boundary "end" ) as kw_end_try_kw hdr_ws_req ( "try" !( word ) ) as kw_end_try_tgt
+
+  # ---- bodies ----
+  func_body_region = *( !( look_end_func ) ( statement_token / kw_error_stmt ) ) [ end_func_rule ]
+  class_body_region = *( !( look_end_class ) ( statement_token / kw_error_stmt ) ) [ end_class_rule ]
+  enum_body_region = *( !( look_end_enum ) ( expr_item / kw_ws_enum_nl ) ) [ end_enum_rule ]
+  block_body_item = statement_token / break_rule / skip_rule / kw_error_stmt
+  block_body_region = *( !( look_end_block ) block_body_item ) [ end_block_rule ]
+  ifdef_body_item = ifdef_sp_rule / statement_token / break_rule / skip_rule / kw_error_stmt
+  ifdef_body_region = *( !( look_end_ifdef ) ifdef_body_item ) [ end_ifdef_rule ]
+  if_body_item = if_sp_rule / statement_token / break_rule / skip_rule / kw_error_stmt
+  if_body_region = *( !( look_end_if ) if_body_item ) [ end_if_rule ]
+  switch_body_item = switch_sp_rule / statement_token / break_rule / skip_rule / kw_error_stmt
+  switch_body_region = *( !( look_end_switch ) switch_body_item ) [ end_switch_rule ]
+  while_body_item = statement_token / break_rule / skip_rule / kw_error_stmt
+  while_body_region = *( !( look_end_while ) while_body_item ) [ end_while_rule ]
+  for_body_item = statement_token / break_rule / skip_rule / kw_error_stmt
+  for_body_region = *( !( look_end_for ) for_body_item ) [ end_for_rule ]
+  foreach_body_item = statement_token / break_rule / skip_rule / kw_error_stmt
+  foreach_body_region = *( !( look_end_foreach ) foreach_body_item ) [ end_foreach_rule ]
+  try_body_item = try_sp_rule / statement_token / break_rule / skip_rule / kw_error_stmt
+  try_body_region = *( !( look_end_try ) try_body_item ) [ end_try_rule ]
+
+  # ---- header tails ----
+  kw_ws_hdr_nl = ( %x0A ) as kw_ws_hdr_nl
+  func_hdr_region = *( expr_item ) [ kw_ws_hdr_nl func_body_region ]
+  class_hdr_region = *( expr_item ) [ kw_ws_hdr_nl class_body_region ]
+  enum_hdr_region = *( expr_item ) [ kw_ws_hdr_nl enum_body_region ]
+  block_hdr_region = *( expr_item ) [ kw_ws_hdr_nl block_body_region ]
+  ifdef_hdr_region = *( expr_item ) [ kw_ws_hdr_nl ifdef_body_region ]
+  if_hdr_region = *( expr_item ) [ kw_ws_hdr_nl if_body_region ]
+  switch_hdr_region = *( expr_item ) [ kw_ws_hdr_nl switch_body_region ]
+  while_hdr_region = *( expr_item ) [ kw_ws_hdr_nl while_body_region ]
+  for_hdr_region = *( expr_item ) [ kw_ws_hdr_nl for_body_region ]
+  foreach_hdr_region = *( expr_item ) [ kw_ws_hdr_nl foreach_body_region ]
+  try_hdr_region = *( expr_item ) [ kw_ws_hdr_nl try_body_region ]
+
+  # ---- statement state ----
+  statement_token = kw_comment_line / kw_spaces / kw_ws_lbrace_region / func_header / class_header / enum_header / block_header / ifdef_header / if_header / switch_header / while_header / for_header / foreach_header / try_header / kw_do_stmt / kw_var_stmt / kw_const_stmt / kw_ret_stmt / kw_throw_stmt / kw_alias_stmt / kw_assert_stmt / kw_pipe_stmt / kw_stmt_newline
+  kw_error_stmt = ( !( %x0A ) ANY ) as kw_error_stmt
+  statement_region = *( statement_token / kw_error_stmt )
+  root_region = statement_region
+  document = statement_region
+
+  entry main: document
+  test main {
+    accept "func foo\nend func\n"
+    accept "var x = 1.5\n"
+    accept "\"hello\"\n"
+    accept ""
+  }
+}

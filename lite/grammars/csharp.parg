@@ -1,0 +1,143 @@
+# C# programming language grammar for Semalume.
+# Port of Rouge::Lexers::CSharp (Rouge 5.1.0).
+grammar CSharp version "1.0.0" edition 2 {
+  ws_char = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  non_nl = ( !( %x0A ) ANY )
+
+  # Identifier character classes transcribed from Rouge's `id` regex.
+  id_start = ( %x5F / %p{Lu} / %p{Ll} / %p{Lt} / %p{Lm} / %p{Nl} )
+  id_rest = ( %p{Lu} / %p{Ll} / %p{Lt} / %p{Lm} / %p{Nl} / %p{Nd} / %p{Pc} / %p{Cf} / %p{Mn} / %p{Mc} )
+  id_raw = ( [ "@" ] id_start *( id_rest ) )
+
+  # Ruby \b word characters (Unicode word boundary).
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x200C / %x200D )
+
+  line_start_guard = ( !< ANY / &< %x0A )
+
+  # Whitespace and comments.
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as comment_block
+
+  # Punctuation (single character class from Rouge).
+  punctuation_char = ( %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x28 / %x29 / %x2B / %x3D / %x7C / %x5B / %x5D / %x7B / %x7D / %x3A / %x3B / %x2C / %x2E / %x3C / %x3E / %x2F / %x3F / %x2D )
+  punctuation = ( punctuation_char ) as csharp_punctuation
+
+  # Interpolation brace tokens (nest state).
+  nest_punctuation_char = ( %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x28 / %x29 / %x2B / %x3D / %x7C / %x5B / %x5D / %x3A / %x3B / %x2C / %x2E / %x3C / %x3E / %x2F / %x3F / %x2D )
+  nest_punctuation = ( nest_punctuation_char ) as csharp_nest_punctuation
+  nest_open = ( "{" ) as csharp_nest_open
+  nest_close = ( "}" ) as csharp_nest_close
+
+  # Attribute-like keyword forms: "<[ ... ]>" / "<[ id: ...".
+  attr_open_keyword = ( "<[" *( ws_char ) [ ( id_raw ":" ) ] ) as csharp_attr_open_keyword
+  attr_close_keyword = ( "]>" ) as csharp_attr_close_keyword
+
+  # String and character literals.
+  string_escape = ( "\\" non_nl )
+  string_char = ( !( %x22 / %x0A ) ANY )
+  string_double = ( %x22 *( string_escape / string_char ) ( %x22 / %x0A ) ) as csharp_string
+  verbatim_string = ( "@" %x22 *( ( %x22 %x22 ) / !( %x22 ) ANY ) %x22 ) as csharp_verbatim_string
+  char_lit = ( %x27 ( ( "\\" non_nl ) / non_nl ) %x27 ) as csharp_char_lit
+
+  # Interpolated strings: ($"..." and $@"...").
+  splice_string_open = ( "$" *( ws_char ) %x22 ) as csharp_splice_string_open
+  splice_string_escape = ( "\\" non_nl ) as csharp_splice_string_escape
+  splice_string_text = ( 1*( !( %x22 / %x0A / %x7B / %x5C ) ANY ) ) as csharp_splice_string_text
+  splice_string_backslash = ( "\\" ) as csharp_splice_string_backslash
+  splice_string_close = ( %x22 / %x0A ) as csharp_splice_string_close
+  splice_string = splice_string_open *( splice_string_escape / nest_region / splice_string_text / splice_string_backslash ) [ splice_string_close ]
+
+  splice_literal_open = ( "$" "@" *( ws_char ) %x22 ) as csharp_splice_literal_open
+  splice_literal_pair = ( %x22 %x22 ) as csharp_splice_literal_pair
+  splice_literal_text = ( 1*( !( %x22 / %x0A / %x7B ) ANY ) ) as csharp_splice_literal_text
+  splice_literal_newline = ( %x0A ) as csharp_splice_literal_newline
+  splice_literal_close = ( %x22 ) as csharp_splice_literal_close
+  splice_literal = splice_literal_open *( splice_literal_pair / nest_region / splice_literal_text / splice_literal_newline ) [ splice_literal_close ]
+
+  # Recursive brace-nesting region shared by both interpolation forms.
+  nest_region = nest_open *( nest_item ) [ nest_close ]
+
+  # Numbers.
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  num_tail_chunk = ( *( %x5F ) digit )
+  number_int = ( digit *( num_tail_chunk ) )
+  number_frac = ( "." digit *( num_tail_chunk ) )
+  number_exp = ( ( "e" / "E" ) [ ( "+" / "-" ) ] digit *( num_tail_chunk ) )
+  number_suffix = [ ( "f" / "F" / "l" / "L" / "d" / "D" / "u" / "U" / "m" / "M" ) ]
+  decimal_number = ( number_int [ number_frac ] [ number_exp ] number_suffix ) as csharp_decimal_number
+  hex_number = ( "0" ( "x" / "X" ) 1*( "_" / hex_digit ) [ ( "l" / "L" / "u" / "U" ) ] ) as csharp_hex_number
+  bin_number = ( "0" ( "b" / "B" ) 1*( "_" / "0" / "1" ) [ ( "l" / "L" / "u" / "U" ) ] ) as csharp_bin_number
+
+  # Keyword tables generated from Rouge's CSharp lists (first-letter
+  # groups, longest-first suffixes, trailing word-boundary check).
+  keyword_core = ( ( ( "a" ( "scending" / "bstract" / "lias" / "sync" / "wait" / "dd" / "nd" / "s" ) ) / ( "b" ( "reak" / "ase" / "y" ) ) / ( "c" ( "ontinue" / "hecked" / "atch" / "onst" / "ase" ) ) / ( "d" ( "escending" / "elegate" / "efault" / "o" ) ) / ( "e" ( "xplicit" / "quals" / "xtern" / "vent" / "lse" / "num" ) ) / ( "f" ( "inally" / "oreach" / "alse" / "ixed" / "rom" / "or" ) ) / ( "g" ( "lobal" / "roup" / "oto" / "et" ) ) / ( "i" ( "nterface" / "mplicit" / "nternal" / "nit" / "nto" / "f" / "n" / "s" ) ) / ( "j" ( "oin" ) ) / ( "l" ( "ock" / "et" ) ) / ( "n" ( "otnull" / "ameof" / "ull" / "ew" ) ) / ( "o" ( "perator" / "verride" / "rderby" / "ut" / "n" ) ) / ( "p" ( "rotected" / "artial" / "rivate" / "arams" / "ublic" ) ) / ( "r" ( "eadonly" / "emove" / "eturn" / "ef" ) ) / ( "s" ( "tackalloc" / "ealed" / "izeof" / "tatic" / "witch" / "et" ) ) / ( "t" ( "ypeof" / "hrow" / "his" / "rue" / "ry" ) ) / ( "u" ( "nchecked" / "nmanaged" / "nsafe" ) ) / ( "v" ( "olatile" / "irtual" / "alue" / "oid" ) ) / ( "w" ( "here" / "hile" / "hen" / "ith" ) ) / ( "y" ( "ield" ) ) ) )
+  keyword_word = ( keyword_core !( boundary_char ) ) as csharp_keyword
+  keyword_type_core = ( ( ( "b" ( "ool" / "yte" ) ) / ( "c" ( "har" ) ) / ( "d" ( "ecimal" / "ynamic" / "ouble" ) ) / ( "f" ( "loat" ) ) / ( "i" ( "nt" ) ) / ( "l" ( "ong" ) ) / ( "n" ( "uint" / "int" ) ) / ( "o" ( "bject" ) ) / ( "s" ( "tring" / "byte" / "hort" ) ) / ( "u" ( "short" / "long" / "int" ) ) / ( "v" ( "ar" ) ) ) )
+  keyword_type_word = ( keyword_type_core !( boundary_char ) ) as csharp_keyword_type
+  cpp_keyword_core = ( ( ( "d" ( "efine" ) ) / ( "e" ( "ndregion" / "ndif" / "rror" / "lif" / "lse" ) ) / ( "i" ( "f" ) ) / ( "l" ( "ine" ) ) / ( "n" ( "ullable" ) ) / ( "p" ( "ragma" ) ) / ( "r" ( "egion" ) ) / ( "u" ( "ndef" ) ) / ( "w" ( "arning" ) ) ) )
+  preproc_line = ( line_start_guard "#" *( %x20 / %x09 ) cpp_keyword_core !( boundary_char ) *( !( %x0A ) ANY ) %x0A ) as csharp_preproc_line
+
+  # Class declarations: the :class state persists over whitespace, comments
+  # and unmatched Error characters until an identifier is found and popped.
+  class_keyword_core = ( "class" / "record" / "struct" / "interface" )
+  class_keyword = ( class_keyword_core !( boundary_char ) ) as csharp_class_keyword
+  class_name = ( id_raw ) as csharp_class_name
+  class_error_at = ( "@" !( id_start ) ) as csharp_class_error_at
+  class_error_other = ( !( ws_char / id_start / "@" ) ANY ) as csharp_class_error_other
+  class_item = spacing / comment_line / comment_block / class_error_at / class_error_other
+  class_decl = class_keyword *( class_item ) [ class_name ]
+
+  # Namespace / using declarations: the :namespace state persists over
+  # whitespace, comments and Error characters until "(" or a name pops it.
+  namespace_keyword_core = ( "namespace" / "using" )
+  namespace_keyword = ( namespace_keyword_core !( boundary_char ) ) as csharp_namespace_keyword
+  namespace_name = ( 1*( id_raw / "." ) ) as csharp_namespace_name
+  namespace_error_at = ( "@" !( id_start ) ) as csharp_namespace_error_at
+  namespace_error_other = ( !( ws_char / id_start / "@" / "." / "(" ) ANY ) as csharp_namespace_error_other
+  namespace_item = spacing / comment_line / comment_block / namespace_error_at / namespace_error_other
+  namespace_decl = namespace_keyword *( namespace_item ) [ namespace_name ]
+
+  # Function calls and identifiers.
+  function_name = ( id_raw &( *( ws_char ) "(" ) ) as csharp_function_name
+  ident = ( id_raw ) as csharp_ident
+
+  # Unmatched characters. Boundary characters leave Ruby's \b leading
+  # guard unsatisfied, so the token after them is lexed in "after-word"
+  # state (keyword rules suppressed).
+  error_word = ( boundary_char ) as csharp_error_word
+  error_other = ( !( boundary_char ) ANY ) as csharp_error_other
+
+  # After-boundary ("B") state: a repetition of stay tokens (numbers and
+  # unmatched boundary characters), then optionally one exit token.
+  b_exit = spacing / comment_line / comment_block / splice_string / splice_literal / attr_open_keyword / attr_close_keyword / punctuation / verbatim_string / string_double / char_lit / preproc_line / function_name / ident / ( !( boundary_char ) ANY ) as csharp_b_error_other
+  b_error_word_stay = ( &( boundary_char ) !( b_exit ) boundary_char ) as csharp_b_error_word
+  b_stay_token = bin_number / hex_number / decimal_number / b_error_word_stay
+  b_region = *( b_stay_token ) [ b_exit ]
+
+  number_a = ( bin_number / hex_number / decimal_number ) [ b_region ]
+  error_word_a = error_word [ b_region ]
+
+  token = spacing / comment_line / comment_block / splice_string / splice_literal / attr_open_keyword / attr_close_keyword / punctuation / verbatim_string / string_double / char_lit / number_a / class_decl / namespace_decl / preproc_line / keyword_word / keyword_type_word / function_name / ident / error_word_a / error_other
+
+  # Nest-state tokens (inside interpolation braces): root rules plus
+  # brace recursion and the same after-boundary state handling.
+  nest_error_other = ( !( boundary_char / "{" / "}" ) ANY ) as csharp_nest_error_other
+  nest_b_exit = spacing / comment_line / comment_block / splice_string / splice_literal / attr_open_keyword / attr_close_keyword / nest_region / nest_punctuation / verbatim_string / string_double / char_lit / preproc_line / function_name / ident / nest_error_other
+  nest_b_error_word_stay = ( &( boundary_char ) !( nest_b_exit ) boundary_char ) as csharp_nest_error_word
+  nest_b_stay_token = bin_number / hex_number / decimal_number / nest_b_error_word_stay
+  nest_b_region = *( nest_b_stay_token ) [ nest_b_exit ]
+  nest_number_a = ( bin_number / hex_number / decimal_number ) [ nest_b_region ]
+  nest_error_word_a = error_word [ nest_b_region ]
+  nest_token = spacing / comment_line / comment_block / splice_string / splice_literal / attr_open_keyword / attr_close_keyword / nest_punctuation / verbatim_string / string_double / char_lit / nest_number_a / class_decl / namespace_decl / preproc_line / keyword_word / keyword_type_word / function_name / ident / nest_error_word_a / nest_error_other
+  nest_item = nest_region / nest_token
+
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "using System;\nnamespace Demo {\n  public class Hello {\n    static int Main(string[] args) {\n      var x = 0x1F + 42;\n      System.Console.WriteLine(\"hi\\n\");\n      return 0;\n    }\n  }\n}\n"
+    accept ""
+  }
+}

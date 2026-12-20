@@ -1,0 +1,90 @@
+# Velocity template grammar for Semalume.
+# Port of Pygments 2.20.0 VelocityLexer (pygments/lexers/templates.py).
+# RegexLexer states are modeled as recursive state regions; pops return from the
+# region and the variable state's default('#pop') is the region fall-through.
+# Include-shared push rules push the current state dynamically (Pygments
+# '#push'), so directiveparams, rangeoperator and funcparams recurse on
+# themselves.
+
+grammar VelocityPygments version "1.0.0" edition 2 {
+  vel_word_char = ( %p{L} / %p{N} / "_" )
+  vel_ident_pat = ( %x41-5A / %x61-7A / "_" ) *( vel_word_char )
+  vel_ws_char = ( %x09-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  vel_wprev = &< ( %p{L} / %p{N} / %x5F )
+  vel_wnext = &( vel_word_char )
+  vel_boundary = !( ( vel_wnext vel_wprev ) / ( !( vel_wnext ) !( vel_wprev ) ) )
+
+  # ---- root state rules ----
+  vel_other = ( 1*( !( "{" / "#" / "$" ) ANY ) ) as vel_other
+  vel_cmt_body = ( "*" *( !( "*#" ) ANY ) "*" ) as vel_comment
+  vel_cmt_block = ( "#" ) as vel_preproc_open vel_cmt_body ( "#" ) as vel_preproc_close
+  vel_cmt_line = ( "##" ) as vel_preproc_line ( *( !( %x0A / !( ANY ) ) ANY ) ) as vel_comment
+
+  vel_dir_head = ( "#" [ "{" ] ) as vel_preproc_head
+  vel_name_func = ( vel_ident_pat ) as vel_func
+  vel_dir_mid = [ ( "}" ) as vel_preproc_mid ]
+  vel_dir_lparen = ( [ vel_ws_char ] "(" ) as vel_punct
+  vel_dir_func = vel_dir_head vel_name_func vel_dir_mid vel_dir_lparen
+  vel_dir_bare_tail = ( ( "}" ) as vel_preproc_tail / !( vel_word_char ) )
+  vel_dir_bare = vel_dir_head vel_name_func vel_dir_bare_tail
+
+  vel_var_open = ( "$" [ "!" ] [ "{" ] ) as vel_punct
+
+  vel_root_item = vel_other / vel_cmt_block / vel_cmt_line / ( vel_dir_func ( vel_dp_region ) as w_vel_dp_root ) / vel_dir_bare / ( vel_var_open ( vel_var_region ) as w_vel_var_root ) / ( ( ANY ) as vel_error )
+  vel_document = *( vel_root_item )
+
+  # ---- variable state ----
+  vel_var_ident = ( vel_ident_pat ) as vel_var
+  vel_var_lparen = ( "(" ) as vel_punct ( vel_fp_region ) as w_vel_fp_lparen
+  vel_var_dot = ( "." ) as vel_punct vel_var_ident ( vel_var_region ) as w_vel_var_dot
+  vel_var_step = vel_var_ident / vel_var_lparen / vel_var_dot
+  vel_var_region = *( vel_var_step ) [ ( ( "}" ) as vel_punct_vclose ) ]
+
+  # ---- funcparams state ----
+  vel_f_var = vel_var_open ( vel_var_region ) as w_vel_var_f
+  vel_f_text = ( 1*( vel_ws_char ) ) as vel_text
+  vel_f_comma = ( "," / ":" ) as vel_punct_comma
+  vel_dq_body = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) )
+  vel_str_dq = ( %x22 *( vel_dq_body ) %x22 ) as vel_str_dq
+  vel_sq_body = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x27 / %x5C ) ANY ) )
+  vel_str_sq = ( %x27 *( vel_sq_body ) %x27 ) as vel_str_sq
+  vel_f_hex = ( "0" ( "x" / "X" ) 1*( %x30-39 / %x41-46 / %x61-66 ) [ ( "L" / "l" ) ] ) as vel_num
+  vel_f_int = ( vel_boundary 1*( %x30-39 ) vel_boundary ) as vel_num
+  vel_kw_const = ( ( "true" / "false" / "null" ) !( vel_word_char ) ) as vel_kw_const
+  vel_f_lparen = ( "(" ) as vel_punct ( vel_fp_region ) as w_vel_fp_lparen
+  vel_f_lbrace = ( "{" ) as vel_punct ( vel_fp_region ) as w_vel_fp_lbrace
+  vel_f_lbracket = ( "[" ) as vel_punct ( vel_fp_region ) as w_vel_fp_lbracket
+  vel_fp_error = ( !( ")" / "}" / "]" ) ANY ) as vel_error
+
+  vel_fp_pop = ( ( ")" / "}" / "]" ) as vel_punct_fppop )
+  vel_fp_item = vel_f_var / vel_f_text / vel_f_comma / vel_str_dq / vel_str_sq / vel_f_hex / vel_f_int / vel_kw_const / vel_f_lparen / vel_f_lbrace / vel_f_lbracket / vel_fp_error
+  vel_fp_region = *( vel_fp_item ) [ vel_fp_pop ]
+
+  # ---- rangeoperator state ----
+  vel_ro_lparen = ( "(" ) as vel_punct ( vel_ro_region ) as w_vel_ro_lparen
+  vel_ro_lbrace = ( "{" ) as vel_punct ( vel_ro_region ) as w_vel_ro_lbrace
+  vel_ro_lbracket = ( "[" ) as vel_punct ( vel_ro_region ) as w_vel_ro_lbracket
+  vel_ro_item = ( ".." ) as vel_operator / vel_f_var / vel_f_text / vel_f_comma / vel_str_dq / vel_str_sq / vel_f_hex / vel_f_int / vel_kw_const / vel_ro_lparen / vel_ro_lbrace / vel_ro_lbracket / vel_fp_error
+  vel_ro_region = *( vel_ro_item ) [ vel_fp_pop ]
+
+  # ---- directiveparams state ----
+  vel_op_sym = ( "&&" / "||" / "==" / "=" / "!=" / "!" / "-" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" )
+  vel_op_word = ( vel_boundary ( "eq" / "ne" / "gt" / "lt" / "ge" / "le" / "not" / "in" ) vel_boundary )
+  vel_dp_op = ( vel_op_sym / vel_op_word ) as vel_operator
+  vel_dp_lbracket = ( "[" ) as vel_operator ( vel_ro_region ) as w_vel_ro_dp
+  vel_dp_func = ( vel_boundary vel_ident_pat vel_boundary ) as vel_func
+  vel_dp_lparen = ( "(" ) as vel_punct ( vel_dp_region ) as w_vel_dp_lparen
+  vel_dp_lbrace = ( "{" ) as vel_punct ( vel_dp_region ) as w_vel_dp_lbrace
+  vel_dp_item = vel_dp_op / vel_dp_lbracket / vel_dp_func / vel_f_var / vel_f_text / vel_f_comma / vel_str_dq / vel_str_sq / vel_f_hex / vel_f_int / vel_kw_const / vel_dp_lparen / vel_dp_lbrace / vel_fp_error
+  vel_dp_region = *( vel_dp_item ) [ vel_fp_pop ]
+
+  entry main: vel_document
+
+  test main {
+    accept "## comment\n#* block *#\n#foreach ($x in $y)\n  $x.a($b, \"s\", 1.5)\n#end\n"
+    accept "#set($x = 0x1f + 1) #if($a && $b || $c != 1)\n"
+    accept "#foreach($i in [1..3]) $!{a.b.c(1)} $a.b} c\n"
+    accept "$x $xy ${unterminated $a. #1 nope\n"
+    accept ""
+  }
+}

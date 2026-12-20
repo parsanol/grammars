@@ -1,0 +1,182 @@
+# Koka grammar for Semalume.
+# Port of Pygments 2.20.0 KokaLexer (pygments/lexers/haskell.py).
+# RegexLexer states are modelled as recursive regions; regex backtracking in
+# namespace paths and optional groups is encoded with ordered-choice splits.
+grammar Koka version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word_ch = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  hex_digit = ( digit / %x41-46 / %x61-66 )
+  symchar = ( "$" / "%" / "&" / "*" / "+" / "@" / "!" / "/" / %x5C / "^" / "~" / "=" / "." / ":" / "-" / "?" / "|" / "<" / ">" )
+  koka_boundary = ( !( word_ch / "/" ) )
+  koka_line_start = ( !< ANY / &< %x0A )
+
+  ## Whitespace include state.
+  koka_preproc_ws_tok = ( %x0A *( ws ) ) as koka_preproc_ws_tok
+  koka_preproc_tok = ( "#" *( !( %x0A ) ANY ) ) as koka_preproc_tok
+  koka_preproc_seq = koka_preproc_ws_tok koka_preproc_tok
+  koka_ws_tok = ( 1*( ws ) ) as koka_ws_tok
+  koka_line_comment_tok = ( "//" *( !( %x0A ) ANY ) ) as koka_line_comment_tok
+  koka_comment_open_tok = ( "/*" ) as koka_comment_open_tok
+  koka_comment_close_tok = ( "*/" ) as koka_comment_close_tok
+  koka_comment_text_tok = ( 1*( !( "/" / "*" ) ANY ) ) as koka_comment_text_tok
+  koka_comment_char_tok = ( "*" / "/" ) as koka_comment_char_tok
+  koka_comment_region = koka_comment_open_tok *( !( "*/" ) ( koka_comment_text_tok / koka_comment_region / koka_comment_char_tok ) ) [ koka_comment_close_tok ]
+  koka_ws_item = koka_preproc_seq / koka_ws_tok / koka_comment_region / koka_line_comment_tok
+
+  ## Namespace path pieces and name rules.
+  koka_seg_pat = ( %x61-7A *( word_ch ) "/" )
+  koka_kw_ops_pat = ( ( "::" / ":" ) / "->" / ( ( "=" / "." ) !( symchar ) ) )
+  koka_kwop_tok = ( koka_kw_ops_pat ) as koka_kwop_tok
+  koka_type_colon_tok = ( ( "::" / ":" ) !( symchar ) ) as koka_type_colon_tok
+  koka_paren_sym_pat = ( "(" 1*( symchar ) ")" )
+
+  koka_constructor_tok = ( %x41-5A *( word_ch ) ) as koka_constructor_tok
+  koka_lower_name_tok = ( %x61-7A *( word_ch ) ) as koka_lower_name_tok
+  koka_paren_name_tok = ( koka_paren_sym_pat ) as koka_paren_name_tok
+  koka_underscore_tok = ( "_" *( word_ch ) ) as koka_underscore_tok
+  koka_upper_ns_tok = ( 1*( koka_seg_pat ) ) as koka_ns_upper_tok
+  koka_upper_seq = [ koka_upper_ns_tok ] koka_constructor_tok
+  koka_lower_ns_a_tok = ( 1*( koka_seg_pat ) ) as koka_ns_lower_a_tok
+  koka_lower_a_seq = [ koka_lower_ns_a_tok ] koka_lower_name_tok
+  koka_lower_ns_b_tok = ( 1*( &( koka_seg_pat 1*( koka_seg_pat ) ) koka_seg_pat ) ) as koka_ns_lower_b_tok
+  koka_lower_b_seq = [ koka_lower_ns_b_tok ] koka_lower_name_tok &( "/" )
+  koka_lower_seq = koka_lower_a_seq / koka_lower_b_seq
+  koka_paren_ns_tok = ( 1*( koka_seg_pat ) ) as koka_ns_paren_tok
+  koka_paren_seq = [ koka_paren_ns_tok ] koka_paren_name_tok
+
+  ## Type states.
+  koka_kind_tok = ( ( %x45 / %x50 / %x48 / %x56 / %x58 ) koka_boundary ) as koka_kind_tok
+  koka_typename_short_tok = ( %x61-7A *( digit ) koka_boundary ) as koka_typename_short_tok
+  koka_type_underscore_tok = ( "_" *( word_ch ) ) as koka_type_underscore_tok
+  koka_type_upper_ns_tok = ( 1*( koka_seg_pat ) ) as koka_type_upper_ns_tok
+  koka_type_ctor_tok = ( %x41-5A *( word_ch ) ) as koka_type_ctor_tok
+  koka_type_upper_seq = [ koka_type_upper_ns_tok ] koka_type_ctor_tok
+  koka_type_name2_pat = ( %x61-7A 1*( word_ch ) )
+  koka_type_lower_name2_tok = ( koka_type_name2_pat ) as koka_type_lower_name2_tok
+  koka_type_lower_ns_a_tok = ( 1*( koka_seg_pat ) ) as koka_type_lower_ns_a_tok
+  koka_type_lower_a_seq = [ koka_type_lower_ns_a_tok ] koka_type_lower_name2_tok
+  koka_type_cand_raw = ( koka_type_name2_pat / ( koka_seg_pat koka_type_cand_raw ) )
+  koka_type_lower_ns_b_tok = ( 1*( &( koka_seg_pat koka_type_cand_raw ) koka_seg_pat ) ) as koka_type_lower_ns_b_tok
+  koka_type_lower_b_seq = [ koka_type_lower_ns_b_tok ] koka_type_lower_name2_tok &( "/" )
+  koka_type_lower_seq = koka_type_lower_a_seq / koka_type_lower_b_seq
+  koka_type_kwop_tok = ( "::" / "->" / ( "." / ":" / "|" ) ) as koka_type_kwop_tok
+  koka_type_shared_item = koka_ws_item / koka_typekeyword_tok / koka_kind_tok / koka_typename_short_tok / koka_type_underscore_tok / koka_type_upper_seq / koka_type_lower_seq / koka_type_kwop_tok
+
+  koka_topen_tok = ( "(" / "[" / "<" ) as koka_topen_tok
+  koka_tclose_tok = ( ")" / "]" / ">" ) as koka_tclose_tok
+  koka_type_comma_tok = ( "," ) as koka_type_comma_tok
+  koka_type_param_name_tok = ( %x61-7A *( word_ch ) ) as koka_type_param_name_tok
+  koka_type_param_ws_tok = ( 1*( ws ) ) as koka_type_param_ws_tok
+  koka_type_param_colon_tok = ( ":" !( ":" ) ) as koka_type_param_colon_tok
+  koka_type_param_seq = koka_type_param_name_tok [ koka_type_param_ws_tok ] koka_type_param_colon_tok
+  koka_type_nested_region = *( !( koka_tclose_pat ) !( koka_kw_pop_pat ) ( ( koka_topen_tok koka_type_nested_region ) / koka_type_comma_tok / koka_type_param_seq / koka_type_shared_item ) ) [ koka_tclose_tok ]
+  koka_tclose_pat = ( ")" / "]" / ">" )
+  koka_type_region = *( !( koka_kw_pop_pat ) ( ( koka_topen_tok koka_type_nested_region ) / koka_type_shared_item ) )
+  koka_alias_eq_tok = ( "=" ) as koka_alias_eq_tok
+  koka_alias_type_region = *( !( koka_kw_pop_pat ) ( koka_alias_eq_tok / ( koka_topen_tok koka_type_nested_region ) / koka_type_shared_item ) )
+  koka_struct_pop_pat = ( "(" !( *( "," ) ")" ) )
+  koka_struct_type_region = *( !( koka_struct_pop_pat ) !( koka_kw_pop_pat ) ( ( koka_topen_tok koka_type_nested_region ) / koka_type_shared_item ) )
+
+  ## Keyword lookahead (stops type states).
+  koka_main_kw_pat = ( "infix" koka_boundary / "infixr" koka_boundary / "infixl" koka_boundary / "type" koka_boundary / "cotype" koka_boundary / "rectype" koka_boundary / "alias" koka_boundary / "struct" koka_boundary / "con" koka_boundary / "fun" koka_boundary / "function" koka_boundary / "val" koka_boundary / "var" koka_boundary / "external" koka_boundary / "if" koka_boundary / "then" koka_boundary / "else" koka_boundary / "elif" koka_boundary / "return" koka_boundary / "match" koka_boundary / "private" koka_boundary / "public" koka_boundary / "module" koka_boundary / "import" koka_boundary / "as" koka_boundary / "include" koka_boundary / "inline" koka_boundary / "rec" koka_boundary / "try" koka_boundary / "yield" koka_boundary / "enum" koka_boundary / "interface" koka_boundary / "instance" koka_boundary )
+  koka_kw_pop_pat = koka_main_kw_pat
+  koka_typekeyword_pat = ( "forall" koka_boundary / "exists" koka_boundary / "some" koka_boundary / "with" koka_boundary )
+  koka_typekeyword_tok = ( koka_typekeyword_pat ) as koka_typekeyword_tok
+  koka_typekeyword_root_tok = ( koka_typekeyword_pat ) as koka_typekeyword_root_tok
+
+  ## Root declaration rules.
+  koka_alias_kw_tok = ( "alias" ) as koka_alias_kw_tok
+  koka_decl_ws_tok = ( 1*( ws ) ) as koka_decl_ws_tok
+  koka_alias_name_tok = ( %x61-7A *( word_ch ) ) as koka_alias_name_tok
+  koka_alias_seq = koka_alias_kw_tok koka_decl_ws_tok [ koka_alias_name_tok ] koka_alias_type_region
+  koka_struct_kw_tok = ( "struct" ) as koka_struct_kw_tok
+  koka_struct_name_tok = ( %x61-7A *( word_ch ) ) as koka_struct_name_tok
+  koka_struct_seq = koka_struct_kw_tok koka_decl_ws_tok [ koka_struct_name_tok ] koka_struct_type_region
+  koka_typestart_core = ( "type" / "cotype" / "rectype" / "alias" / "struct" / "enum" )
+  koka_typestart_kw_tok = ( koka_typestart_core ) as koka_typestart_kw_tok
+  koka_typestart_name_tok = ( %x61-7A *( word_ch ) ) as koka_typestart_name_tok
+  koka_typestart_seq = koka_typestart_kw_tok koka_decl_ws_tok [ koka_typestart_name_tok ] koka_type_region
+
+  koka_nspath_a = ( *( koka_seg_pat ) %x61-7A *( word_ch ) )
+  koka_nspath_b = ( *( &( koka_seg_pat 1*( koka_seg_pat ) ) koka_seg_pat ) %x61-7A *( word_ch ) &( "/" ) )
+  koka_nspath_pat = koka_nspath_a / koka_nspath_b
+  koka_module_kw_tok = ( "module" ) as koka_module_kw_tok
+  koka_module_ws1_tok = ( 1*( ws ) ) as koka_module_ws1_tok
+  koka_module_iface_tok = ( "interface" &( ws ) ) as koka_module_iface_tok
+  koka_module_ws2_tok = ( 1*( ws ) ) as koka_module_ws2_tok
+  koka_module_ns_tok = ( koka_nspath_pat ) as koka_module_ns_tok
+  koka_module_seq = koka_module_kw_tok koka_module_ws1_tok [ koka_module_iface_tok ] [ koka_module_ws2_tok ] koka_module_ns_tok
+
+  koka_import_kw_tok = ( "import" ) as koka_import_kw_tok
+  koka_import_ws1_tok = ( 1*( ws ) ) as koka_import_ws1_tok
+  koka_import_ns1_tok = ( koka_nspath_pat ) as koka_import_ns1_tok
+  koka_import_ws2_tok = ( 1*( ws ) ) as koka_import_ws2_tok
+  koka_import_eq_tok = ( "=" ) as koka_import_eq_tok
+  koka_import_ws3_tok = ( 1*( ws ) ) as koka_import_ws3_tok
+  koka_import_qual_tok = ( "qualified" ) as koka_import_qual_tok
+  koka_import_ws4_tok = ( 1*( ws ) ) as koka_import_ws4_tok
+  koka_import_ns2_tok = ( koka_nspath_pat ) as koka_import_ns2_tok
+  koka_import_tail = [ koka_import_ws2_tok ] koka_import_eq_tok [ koka_import_ws3_tok ] [ koka_import_qual_tok ] [ koka_import_ws4_tok ] koka_import_ns2_tok
+  koka_import_seq = koka_import_kw_tok koka_import_ws1_tok koka_import_ns1_tok [ koka_import_tail ]
+
+  koka_fun_vis_tok = ( "public" / "private" ) as koka_fun_vis_tok
+  koka_fun_ws1_tok = ( 1*( ws ) ) as koka_fun_ws1_tok
+  koka_fun_kw_tok = ( "function" / "fun" / "val" ) as koka_fun_kw_tok
+  koka_fun_ws2_tok = ( 1*( ws ) ) as koka_fun_ws2_tok
+  koka_fun_name_tok = ( ( %x61-7A *( word_ch ) ) / koka_paren_sym_pat ) as koka_fun_name_tok
+  koka_fun_seq = koka_line_start [ koka_fun_vis_tok ] [ koka_fun_ws1_tok ] koka_fun_kw_tok koka_fun_ws2_tok koka_fun_name_tok
+
+  koka_ext_vis_tok = ( ( "public" / "private" ) &( 1*( ws ) "external" ) ) as koka_ext_vis_tok
+  koka_ext_ws1_tok = ( 1*( ws ) ) as koka_ext_ws1_tok
+  koka_ext_kw_tok = ( "external" ) as koka_ext_kw_tok
+  koka_ext_ws2_tok = ( 1*( ws ) ) as koka_ext_ws2_tok
+  koka_ext_inline_tok = ( "inline" &( ws ) ) as koka_ext_inline_tok
+  koka_ext_ws3_tok = ( 1*( ws ) ) as koka_ext_ws3_tok
+  koka_ext_name_tok = ( ( %x61-7A *( word_ch ) ) / koka_paren_sym_pat ) as koka_ext_name_tok
+  koka_ext_seq = koka_line_start [ koka_ext_vis_tok ] [ koka_ext_ws1_tok ] koka_ext_kw_tok koka_ext_ws2_tok [ koka_ext_inline_tok ] [ koka_ext_ws3_tok ] koka_ext_name_tok
+
+  ## Root keywords / builtins / operators / names.
+  koka_keyword_tok = ( koka_main_kw_pat ) as koka_keyword_tok
+  koka_builtin_pat = ( "for" koka_boundary / "while" koka_boundary / "repeat" koka_boundary / "foreach" koka_boundary / "foreach-indexed" koka_boundary / "error" koka_boundary / "catch" koka_boundary / "finally" koka_boundary / "cs" koka_boundary / "js" koka_boundary / "file" koka_boundary / "ref" koka_boundary / "assigned" koka_boundary )
+  koka_builtin_tok = ( koka_builtin_pat ) as koka_builtin_tok
+  koka_operator_tok = ( 1*( symchar ) ) as koka_operator_tok
+  koka_backtick_tok = ( "`" ) as koka_backtick_tok
+  koka_punct_tok = ( "{" / "}" / "(" / ")" / "[" / "]" / ";" / "," ) as koka_punct_tok
+  koka_float_tok = ( 1*( digit ) "." 1*( digit ) [ ( ( "e" / "E" ) [ "+" / "-" ] 1*( digit ) ) ] ) as koka_float_tok
+  koka_hex_tok = ( "0" ( "x" / "X" ) 1*( hex_digit ) ) as koka_hex_tok
+  koka_int_tok = ( 1*( digit ) ) as koka_int_tok
+
+  ## Literals.
+  koka_litstring_open_tok = ( "@" %x22 ) as koka_litstring_open_tok
+  koka_litstring_text_tok = ( 1*( !( %x22 ) ANY ) ) as koka_litstring_text_tok
+  koka_litstring_doubled_tok = ( %x22 %x22 ) as koka_litstring_doubled_tok
+  koka_litstring_close_tok = ( %x22 ) as koka_litstring_close_tok
+  koka_litstring_region = koka_litstring_open_tok *( koka_litstring_text_tok / koka_litstring_doubled_tok ) [ koka_litstring_close_tok ]
+
+  koka_escape_tok = ( ( %x5C ( "n" / "r" / "t" / %x5C / %x22 / %x27 ) ) / ( %x5C "x" hex_digit hex_digit ) / ( %x5C "u" hex_digit hex_digit hex_digit hex_digit ) / ( %x5C "U" hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit ) ) as koka_escape_tok
+
+  koka_char_open_tok = ( %x27 ) as koka_char_open_tok
+  koka_char_text_tok = ( 1*( !( %x5C / %x27 / %x0A ) ANY ) ) as koka_char_text_tok
+  koka_char_error_tok = ( %x5C ) as koka_char_error_tok
+  koka_char_close_tok = ( %x27 / %x0A ) as koka_char_close_tok
+  koka_char_region = koka_char_open_tok *( koka_char_text_tok / koka_escape_tok / koka_char_error_tok ) [ koka_char_close_tok ]
+
+  koka_string_open_tok = ( %x22 ) as koka_string_open_tok
+  koka_string_text_tok = ( 1*( !( %x5C / %x22 / %x0A ) ANY ) ) as koka_string_text_tok
+  koka_string_error_tok = ( %x5C ) as koka_string_error_tok
+  koka_string_close_tok = ( %x22 / %x0A ) as koka_string_close_tok
+  koka_string_region = koka_string_open_tok *( koka_string_text_tok / koka_escape_tok / koka_string_error_tok ) [ koka_string_close_tok ]
+
+  koka_error_tok = ( ANY ) as koka_error_tok
+
+  koka_root_item = koka_ws_item / ( koka_type_colon_tok koka_type_region ) / koka_alias_seq / koka_struct_seq / koka_typestart_seq / koka_module_seq / koka_import_seq / koka_fun_seq / koka_ext_seq / koka_typekeyword_root_tok / koka_keyword_tok / koka_builtin_tok / koka_kwop_tok / koka_upper_seq / koka_lower_seq / koka_paren_seq / koka_underscore_tok / koka_litstring_region / koka_operator_tok / koka_backtick_tok / koka_punct_tok / koka_float_tok / koka_hex_tok / koka_int_tok / koka_char_region / koka_string_region / koka_error_tok
+  document = *( koka_root_item )
+
+  entry main: document
+  test main {
+    accept "fun f(x: int): int { x }\n"
+    accept "alias foo = int\n"
+    accept ""
+  }
+}

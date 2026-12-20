@@ -1,0 +1,491 @@
+# Forth grammar for Semalume.
+# Port of Pygments 2.20.0 ForthLexer (pygments/lexers/forth.py).
+# Pygments flags: re.IGNORECASE | re.MULTILINE.
+
+grammar Forth version "1.0.0" edition 2 {
+  ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  non_ws = ( !( ws_char ) ANY )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+
+  forth_ws = ( 1*( ws_char ) ) as forth_ws
+
+  # \\.*?$  (MULTILINE: $ matches before LF or at end of input)
+  forth_comment_line = ( "\\" *( !( %x0A ) ANY ) ) as forth_comment_line
+  # \([\s].*?\)
+  forth_comment_paren = ( "(" ws_char *( !( %x0A / ")" ) ANY ) ")" ) as forth_comment_paren
+
+  # (:|variable|constant|value|buffer:)(\s+) -> Keyword.Namespace, Whitespace; push worddef
+  forth_def_kw = ( %i":" / %i"variable" / %i"constant" / %i"value" / %i"buffer:" ) as forth_def_kw
+  forth_def_ws = ( 1*( ws_char ) ) as forth_def_ws
+  forth_def_target = ( 1*( non_ws ) ) as forth_def_target
+  forth_def = forth_def_kw forth_def_ws [ forth_def_target ]
+
+  # ([.sc]")(\s+?) -> String, Whitespace; push stringdef
+  forth_string_open = ( ( "." / %i"s" / %i"c" ) %x22 ) as forth_string_open
+  forth_string_ws = ( ws_char ) as forth_string_ws
+  forth_string_quote_error = ( %x22 ) as forth_string_state_error
+  forth_string_body = ( 1*( !( %x22 ) ANY ) ) as forth_string_body
+  forth_string = forth_string_open forth_string_ws *( forth_string_quote_error ) [ forth_string_body ]
+
+  # wordset keywords with negative lookahead (?!\S); guard inside each alternative
+  forth_keyword_body = {
+      ( %i"blk" !( non_ws ) ) /
+      ( %i"block" !( non_ws ) ) /
+      ( %i"buffer" !( non_ws ) ) /
+      ( %i"evaluate" !( non_ws ) ) /
+      ( %i"flush" !( non_ws ) ) /
+      ( %i"load" !( non_ws ) ) /
+      ( %i"save-buffers" !( non_ws ) ) /
+      ( %i"update" !( non_ws ) ) /
+      ( %i"empty-buffers" !( non_ws ) ) /
+      ( %i"list" !( non_ws ) ) /
+      ( %i"refill" !( non_ws ) ) /
+      ( %i"scr" !( non_ws ) ) /
+      ( %i"thru" !( non_ws ) ) /
+      ( %i"#s" !( non_ws ) ) /
+      ( %i"*/mod" !( non_ws ) ) /
+      ( %i"+loop" !( non_ws ) ) /
+      ( %i"/mod" !( non_ws ) ) /
+      ( %i"0<" !( non_ws ) ) /
+      ( %i"0=" !( non_ws ) ) /
+      ( %i"1+" !( non_ws ) ) /
+      ( %i"1-" !( non_ws ) ) /
+      ( %i"2!" !( non_ws ) ) /
+      ( %i"2*" !( non_ws ) ) /
+      ( %i"2/" !( non_ws ) ) /
+      ( %i"2@" !( non_ws ) ) /
+      ( %i"2drop" !( non_ws ) ) /
+      ( %i"2dup" !( non_ws ) ) /
+      ( %i"2over" !( non_ws ) ) /
+      ( %i"2swap" !( non_ws ) ) /
+      ( %i">body" !( non_ws ) ) /
+      ( %i">in" !( non_ws ) ) /
+      ( %i">number" !( non_ws ) ) /
+      ( %i">r" !( non_ws ) ) /
+      ( %i"?dup" !( non_ws ) ) /
+      ( %i"abort" !( non_ws ) ) /
+      ( %i"abort\"" !( non_ws ) ) /
+      ( %i"abs" !( non_ws ) ) /
+      ( %i"accept" !( non_ws ) ) /
+      ( %i"align" !( non_ws ) ) /
+      ( %i"aligned" !( non_ws ) ) /
+      ( %i"allot" !( non_ws ) ) /
+      ( %i"and" !( non_ws ) ) /
+      ( %i"base" !( non_ws ) ) /
+      ( %i"begin" !( non_ws ) ) /
+      ( %i"bl" !( non_ws ) ) /
+      ( %i"c!" !( non_ws ) ) /
+      ( %i"c," !( non_ws ) ) /
+      ( %i"c@" !( non_ws ) ) /
+      ( %i"cell+" !( non_ws ) ) /
+      ( %i"cells" !( non_ws ) ) /
+      ( %i"char" !( non_ws ) ) /
+      ( %i"char+" !( non_ws ) ) /
+      ( %i"chars" !( non_ws ) ) /
+      ( %i"constant" !( non_ws ) ) /
+      ( %i"count" !( non_ws ) ) /
+      ( %i"cr" !( non_ws ) ) /
+      ( %i"create" !( non_ws ) ) /
+      ( %i"decimal" !( non_ws ) ) /
+      ( %i"depth" !( non_ws ) ) /
+      ( %i"do" !( non_ws ) ) /
+      ( %i"does>" !( non_ws ) ) /
+      ( %i"drop" !( non_ws ) ) /
+      ( %i"dup" !( non_ws ) ) /
+      ( %i"else" !( non_ws ) ) /
+      ( %i"emit" !( non_ws ) ) /
+      ( %i"environment?" !( non_ws ) ) /
+      ( %i"execute" !( non_ws ) ) /
+      ( %i"exit" !( non_ws ) ) /
+      ( %i"fill" !( non_ws ) ) /
+      ( %i"find" !( non_ws ) ) /
+      ( %i"fm/mod" !( non_ws ) ) /
+      ( %i"here" !( non_ws ) ) /
+      ( %i"hold" !( non_ws ) ) /
+      ( %i"i" !( non_ws ) ) /
+      ( %i"if" !( non_ws ) ) /
+      ( %i"immediate" !( non_ws ) ) /
+      ( %i"invert" !( non_ws ) ) /
+      ( %i"j" !( non_ws ) ) /
+      ( %i"key" !( non_ws ) ) /
+      ( %i"leave" !( non_ws ) ) /
+      ( %i"literal" !( non_ws ) ) /
+      ( %i"loop" !( non_ws ) ) /
+      ( %i"lshift" !( non_ws ) ) /
+      ( %i"m*" !( non_ws ) ) /
+      ( %i"max" !( non_ws ) ) /
+      ( %i"min" !( non_ws ) ) /
+      ( %i"mod" !( non_ws ) ) /
+      ( %i"move" !( non_ws ) ) /
+      ( %i"negate" !( non_ws ) ) /
+      ( %i"or" !( non_ws ) ) /
+      ( %i"over" !( non_ws ) ) /
+      ( %i"postpone" !( non_ws ) ) /
+      ( %i"quit" !( non_ws ) ) /
+      ( %i"r>" !( non_ws ) ) /
+      ( %i"r@" !( non_ws ) ) /
+      ( %i"recurse" !( non_ws ) ) /
+      ( %i"repeat" !( non_ws ) ) /
+      ( %i"rot" !( non_ws ) ) /
+      ( %i"rshift" !( non_ws ) ) /
+      ( %i"s\"" !( non_ws ) ) /
+      ( %i"s>d" !( non_ws ) ) /
+      ( %i"sign" !( non_ws ) ) /
+      ( %i"sm/rem" !( non_ws ) ) /
+      ( %i"source" !( non_ws ) ) /
+      ( %i"space" !( non_ws ) ) /
+      ( %i"spaces" !( non_ws ) ) /
+      ( %i"state" !( non_ws ) ) /
+      ( %i"swap" !( non_ws ) ) /
+      ( %i"then" !( non_ws ) ) /
+      ( %i"type" !( non_ws ) ) /
+      ( %i"u." !( non_ws ) ) /
+      ( %i"u<" !( non_ws ) ) /
+      ( %i"um*" !( non_ws ) ) /
+      ( %i"um/mod" !( non_ws ) ) /
+      ( %i"unloop" !( non_ws ) ) /
+      ( %i"until" !( non_ws ) ) /
+      ( %i"variable" !( non_ws ) ) /
+      ( %i"while" !( non_ws ) ) /
+      ( %i"word" !( non_ws ) ) /
+      ( %i"xor" !( non_ws ) ) /
+      ( %i"[char]" !( non_ws ) ) /
+      ( %i"[']" !( non_ws ) ) /
+      ( %i"@" !( non_ws ) ) /
+      ( %i"!" !( non_ws ) ) /
+      ( %i"#" !( non_ws ) ) /
+      ( %i"<#" !( non_ws ) ) /
+      ( %i"#>" !( non_ws ) ) /
+      ( %i":" !( non_ws ) ) /
+      ( %i";" !( non_ws ) ) /
+      ( %i"+" !( non_ws ) ) /
+      ( %i"-" !( non_ws ) ) /
+      ( %i"*" !( non_ws ) ) /
+      ( %i"/" !( non_ws ) ) /
+      ( %i"," !( non_ws ) ) /
+      ( %i"<" !( non_ws ) ) /
+      ( %i">" !( non_ws ) ) /
+      ( %i"|1+" !( non_ws ) ) /
+      ( %i"." !( non_ws ) ) /
+      ( %i".r" !( non_ws ) ) /
+      ( %i"0<>" !( non_ws ) ) /
+      ( %i"0>" !( non_ws ) ) /
+      ( %i"2>r" !( non_ws ) ) /
+      ( %i"2r>" !( non_ws ) ) /
+      ( %i"2r@" !( non_ws ) ) /
+      ( %i":noname" !( non_ws ) ) /
+      ( %i"?do" !( non_ws ) ) /
+      ( %i"again" !( non_ws ) ) /
+      ( %i"c\"" !( non_ws ) ) /
+      ( %i"case" !( non_ws ) ) /
+      ( %i"compile," !( non_ws ) ) /
+      ( %i"endcase" !( non_ws ) ) /
+      ( %i"endof" !( non_ws ) ) /
+      ( %i"erase" !( non_ws ) ) /
+      ( %i"false" !( non_ws ) ) /
+      ( %i"hex" !( non_ws ) ) /
+      ( %i"marker" !( non_ws ) ) /
+      ( %i"nip" !( non_ws ) ) /
+      ( %i"of" !( non_ws ) ) /
+      ( %i"pad" !( non_ws ) ) /
+      ( %i"parse" !( non_ws ) ) /
+      ( %i"pick" !( non_ws ) ) /
+      ( %i"restore-input" !( non_ws ) ) /
+      ( %i"roll" !( non_ws ) ) /
+      ( %i"save-input" !( non_ws ) ) /
+      ( %i"source-id" !( non_ws ) ) /
+      ( %i"to" !( non_ws ) ) /
+      ( %i"true" !( non_ws ) ) /
+      ( %i"tuck" !( non_ws ) ) /
+      ( %i"u.r" !( non_ws ) ) /
+      ( %i"u>" !( non_ws ) ) /
+      ( %i"unused" !( non_ws ) ) /
+      ( %i"value" !( non_ws ) ) /
+      ( %i"within" !( non_ws ) ) /
+      ( %i"[compile]" !( non_ws ) ) /
+      ( %i"#tib" !( non_ws ) ) /
+      ( %i"convert" !( non_ws ) ) /
+      ( %i"expect" !( non_ws ) ) /
+      ( %i"query" !( non_ws ) ) /
+      ( %i"span" !( non_ws ) ) /
+      ( %i"tib" !( non_ws ) ) /
+      ( %i"2constant" !( non_ws ) ) /
+      ( %i"2literal" !( non_ws ) ) /
+      ( %i"2variable" !( non_ws ) ) /
+      ( %i"d+" !( non_ws ) ) /
+      ( %i"d-" !( non_ws ) ) /
+      ( %i"d." !( non_ws ) ) /
+      ( %i"d.r" !( non_ws ) ) /
+      ( %i"d0<" !( non_ws ) ) /
+      ( %i"d0=" !( non_ws ) ) /
+      ( %i"d2*" !( non_ws ) ) /
+      ( %i"d2/" !( non_ws ) ) /
+      ( %i"d<" !( non_ws ) ) /
+      ( %i"d=" !( non_ws ) ) /
+      ( %i"d>s" !( non_ws ) ) /
+      ( %i"dabs" !( non_ws ) ) /
+      ( %i"dmax" !( non_ws ) ) /
+      ( %i"dmin" !( non_ws ) ) /
+      ( %i"dnegate" !( non_ws ) ) /
+      ( %i"m*/" !( non_ws ) ) /
+      ( %i"m+" !( non_ws ) ) /
+      ( %i"2rot" !( non_ws ) ) /
+      ( %i"du<" !( non_ws ) ) /
+      ( %i"catch" !( non_ws ) ) /
+      ( %i"throw" !( non_ws ) ) /
+      ( %i"at-xy" !( non_ws ) ) /
+      ( %i"key?" !( non_ws ) ) /
+      ( %i"page" !( non_ws ) ) /
+      ( %i"ekey" !( non_ws ) ) /
+      ( %i"ekey>char" !( non_ws ) ) /
+      ( %i"ekey?" !( non_ws ) ) /
+      ( %i"emit?" !( non_ws ) ) /
+      ( %i"ms" !( non_ws ) ) /
+      ( %i"time&date" !( non_ws ) ) /
+      ( %i"BIN" !( non_ws ) ) /
+      ( %i"CLOSE-FILE" !( non_ws ) ) /
+      ( %i"CREATE-FILE" !( non_ws ) ) /
+      ( %i"DELETE-FILE" !( non_ws ) ) /
+      ( %i"FILE-POSITION" !( non_ws ) ) /
+      ( %i"FILE-SIZE" !( non_ws ) ) /
+      ( %i"INCLUDE-FILE" !( non_ws ) ) /
+      ( %i"INCLUDED" !( non_ws ) ) /
+      ( %i"OPEN-FILE" !( non_ws ) ) /
+      ( %i"R/O" !( non_ws ) ) /
+      ( %i"R/W" !( non_ws ) ) /
+      ( %i"READ-FILE" !( non_ws ) ) /
+      ( %i"READ-LINE" !( non_ws ) ) /
+      ( %i"REPOSITION-FILE" !( non_ws ) ) /
+      ( %i"RESIZE-FILE" !( non_ws ) ) /
+      ( %i"S\"" !( non_ws ) ) /
+      ( %i"SOURCE-ID" !( non_ws ) ) /
+      ( %i"W/O" !( non_ws ) ) /
+      ( %i"WRITE-FILE" !( non_ws ) ) /
+      ( %i"WRITE-LINE" !( non_ws ) ) /
+      ( %i"FILE-STATUS" !( non_ws ) ) /
+      ( %i"FLUSH-FILE" !( non_ws ) ) /
+      ( %i"REFILL" !( non_ws ) ) /
+      ( %i"RENAME-FILE" !( non_ws ) ) /
+      ( %i">float" !( non_ws ) ) /
+      ( %i"d>f" !( non_ws ) ) /
+      ( %i"f!" !( non_ws ) ) /
+      ( %i"f*" !( non_ws ) ) /
+      ( %i"f+" !( non_ws ) ) /
+      ( %i"f-" !( non_ws ) ) /
+      ( %i"f/" !( non_ws ) ) /
+      ( %i"f0<" !( non_ws ) ) /
+      ( %i"f0=" !( non_ws ) ) /
+      ( %i"f<" !( non_ws ) ) /
+      ( %i"f>d" !( non_ws ) ) /
+      ( %i"f@" !( non_ws ) ) /
+      ( %i"falign" !( non_ws ) ) /
+      ( %i"faligned" !( non_ws ) ) /
+      ( %i"fconstant" !( non_ws ) ) /
+      ( %i"fdepth" !( non_ws ) ) /
+      ( %i"fdrop" !( non_ws ) ) /
+      ( %i"fdup" !( non_ws ) ) /
+      ( %i"fliteral" !( non_ws ) ) /
+      ( %i"float+" !( non_ws ) ) /
+      ( %i"floats" !( non_ws ) ) /
+      ( %i"floor" !( non_ws ) ) /
+      ( %i"fmax" !( non_ws ) ) /
+      ( %i"fmin" !( non_ws ) ) /
+      ( %i"fnegate" !( non_ws ) ) /
+      ( %i"fover" !( non_ws ) ) /
+      ( %i"frot" !( non_ws ) ) /
+      ( %i"fround" !( non_ws ) ) /
+      ( %i"fswap" !( non_ws ) ) /
+      ( %i"fvariable" !( non_ws ) ) /
+      ( %i"represent" !( non_ws ) ) /
+      ( %i"df!" !( non_ws ) ) /
+      ( %i"df@" !( non_ws ) ) /
+      ( %i"dfalign" !( non_ws ) ) /
+      ( %i"dfaligned" !( non_ws ) ) /
+      ( %i"dfloat+" !( non_ws ) ) /
+      ( %i"dfloats" !( non_ws ) ) /
+      ( %i"f**" !( non_ws ) ) /
+      ( %i"f." !( non_ws ) ) /
+      ( %i"fabs" !( non_ws ) ) /
+      ( %i"facos" !( non_ws ) ) /
+      ( %i"facosh" !( non_ws ) ) /
+      ( %i"falog" !( non_ws ) ) /
+      ( %i"fasin" !( non_ws ) ) /
+      ( %i"fasinh" !( non_ws ) ) /
+      ( %i"fatan" !( non_ws ) ) /
+      ( %i"fatan2" !( non_ws ) ) /
+      ( %i"fatanh" !( non_ws ) ) /
+      ( %i"fcos" !( non_ws ) ) /
+      ( %i"fcosh" !( non_ws ) ) /
+      ( %i"fe." !( non_ws ) ) /
+      ( %i"fexp" !( non_ws ) ) /
+      ( %i"fexpm1" !( non_ws ) ) /
+      ( %i"fln" !( non_ws ) ) /
+      ( %i"flnp1" !( non_ws ) ) /
+      ( %i"flog" !( non_ws ) ) /
+      ( %i"fs." !( non_ws ) ) /
+      ( %i"fsin" !( non_ws ) ) /
+      ( %i"fsincos" !( non_ws ) ) /
+      ( %i"fsinh" !( non_ws ) ) /
+      ( %i"fsqrt" !( non_ws ) ) /
+      ( %i"ftan" !( non_ws ) ) /
+      ( %i"ftanh" !( non_ws ) ) /
+      ( %i"f~" !( non_ws ) ) /
+      ( %i"precision" !( non_ws ) ) /
+      ( %i"set-precision" !( non_ws ) ) /
+      ( %i"sf!" !( non_ws ) ) /
+      ( %i"sf@" !( non_ws ) ) /
+      ( %i"sfalign" !( non_ws ) ) /
+      ( %i"sfaligned" !( non_ws ) ) /
+      ( %i"sfloat+" !( non_ws ) ) /
+      ( %i"sfloats" !( non_ws ) ) /
+      ( %i"(local)" !( non_ws ) ) /
+      ( %i"locals|" !( non_ws ) ) /
+      ( %i"allocate" !( non_ws ) ) /
+      ( %i"free" !( non_ws ) ) /
+      ( %i"resize" !( non_ws ) ) /
+      ( %i"definitions" !( non_ws ) ) /
+      ( %i"forth-wordlist" !( non_ws ) ) /
+      ( %i"get-current" !( non_ws ) ) /
+      ( %i"get-order" !( non_ws ) ) /
+      ( %i"search-wordlist" !( non_ws ) ) /
+      ( %i"set-current" !( non_ws ) ) /
+      ( %i"set-order" !( non_ws ) ) /
+      ( %i"wordlist" !( non_ws ) ) /
+      ( %i"also" !( non_ws ) ) /
+      ( %i"forth" !( non_ws ) ) /
+      ( %i"only" !( non_ws ) ) /
+      ( %i"order" !( non_ws ) ) /
+      ( %i"previous" !( non_ws ) ) /
+      ( %i"-trailing" !( non_ws ) ) /
+      ( %i"/string" !( non_ws ) ) /
+      ( %i"blank" !( non_ws ) ) /
+      ( %i"cmove" !( non_ws ) ) /
+      ( %i"cmove>" !( non_ws ) ) /
+      ( %i"compare" !( non_ws ) ) /
+      ( %i"search" !( non_ws ) ) /
+      ( %i"sliteral" !( non_ws ) ) /
+      ( !( %x0A ) ANY %i"s" !( non_ws ) ) /
+      ( %i"dump" !( non_ws ) ) /
+      ( %i"see" !( non_ws ) ) /
+      ( %i"words" !( non_ws ) ) /
+      ( %i";code" !( non_ws ) ) /
+      ( %i"ahead" !( non_ws ) ) /
+      ( %i"assembler" !( non_ws ) ) /
+      ( %i"bye" !( non_ws ) ) /
+      ( %i"code" !( non_ws ) ) /
+      ( %i"cs-pick" !( non_ws ) ) /
+      ( %i"cs-roll" !( non_ws ) ) /
+      ( %i"editor" !( non_ws ) ) /
+      ( %i"[else]" !( non_ws ) ) /
+      ( %i"[if]" !( non_ws ) ) /
+      ( %i"[then]" !( non_ws ) ) /
+      ( %i"forget" !( non_ws ) ) /
+      ( %i"defer" !( non_ws ) ) /
+      ( %i"defer@" !( non_ws ) ) /
+      ( %i"defer!" !( non_ws ) ) /
+      ( %i"action-of" !( non_ws ) ) /
+      ( %i"begin-structure" !( non_ws ) ) /
+      ( %i"field:" !( non_ws ) ) /
+      ( %i"buffer:" !( non_ws ) ) /
+      ( %i"parse-name" !( non_ws ) ) /
+      ( %i"traverse-wordlist" !( non_ws ) ) /
+      ( %i"n>r" !( non_ws ) ) /
+      ( %i"nr>" !( non_ws ) ) /
+      ( %i"2value" !( non_ws ) ) /
+      ( %i"fvalue" !( non_ws ) ) /
+      ( %i"name>interpret" !( non_ws ) ) /
+      ( %i"name>compile" !( non_ws ) ) /
+      ( %i"name>string" !( non_ws ) ) /
+      ( %i"cfield:" !( non_ws ) ) /
+      ( %i"end-structure" !( non_ws ) )
+  }
+  forth_keyword = ( forth_keyword_body ) as forth_keyword
+
+  forth_hex = ( "$" 1*( hex_digit ) ) as forth_hex
+  forth_number_int = ( [ ( "#" / "%" / "&" / "-" / "+" ) ] 1*( digit ) ) as forth_number_int
+  forth_number_dotted = ( [ ( "#" / "%" / "&" / "-" / "+" ) ] 1*( digit / "." ) ) as forth_number_dotted
+
+  # amforth words with negative lookahead (?!\S)
+  forth_amforth_body = {
+      ( %i"@i" !( non_ws ) ) /
+      ( %i"!i" !( non_ws ) ) /
+      ( %i"@e" !( non_ws ) ) /
+      ( %i"!e" !( non_ws ) ) /
+      ( %i"pause" !( non_ws ) ) /
+      ( %i"noop" !( non_ws ) ) /
+      ( %i"turnkey" !( non_ws ) ) /
+      ( %i"sleep" !( non_ws ) ) /
+      ( %i"itype" !( non_ws ) ) /
+      ( %i"icompare" !( non_ws ) ) /
+      ( %i"sp@" !( non_ws ) ) /
+      ( %i"sp!" !( non_ws ) ) /
+      ( %i"rp@" !( non_ws ) ) /
+      ( %i"rp!" !( non_ws ) ) /
+      ( %i"up@" !( non_ws ) ) /
+      ( %i"up!" !( non_ws ) ) /
+      ( %i">a" !( non_ws ) ) /
+      ( %i"a>" !( non_ws ) ) /
+      ( %i"a@" !( non_ws ) ) /
+      ( %i"a!" !( non_ws ) ) /
+      ( %i"a@+" !( non_ws ) ) /
+      ( %i"a@-" !( non_ws ) ) /
+      ( %i">b" !( non_ws ) ) /
+      ( %i"b>" !( non_ws ) ) /
+      ( %i"b@" !( non_ws ) ) /
+      ( %i"b!" !( non_ws ) ) /
+      ( %i"b@+" !( non_ws ) ) /
+      ( %i"b@-" !( non_ws ) ) /
+      ( %i"find-name" !( non_ws ) ) /
+      ( %i"1ms" !( non_ws ) ) /
+      ( %i"sp0" !( non_ws ) ) /
+      ( %i"rp0" !( non_ws ) ) /
+      ( %i"(evaluate)" !( non_ws ) ) /
+      ( %i"int-trap" !( non_ws ) ) /
+      ( %i"int!" !( non_ws ) )
+  }
+  forth_amforth = ( forth_amforth_body ) as forth_amforth
+
+  # proposal words with negative lookahead (?!\S)
+  forth_proposal_body = {
+      ( %i"do-recognizer" !( non_ws ) ) /
+      ( %i"r:fail" !( non_ws ) ) /
+      ( %i"recognizer:" !( non_ws ) ) /
+      ( %i"get-recognizers" !( non_ws ) ) /
+      ( %i"set-recognizers" !( non_ws ) ) /
+      ( %i"r:float" !( non_ws ) ) /
+      ( %i"r>comp" !( non_ws ) ) /
+      ( %i"r>int" !( non_ws ) ) /
+      ( %i"r>post" !( non_ws ) ) /
+      ( %i"r:name" !( non_ws ) ) /
+      ( %i"r:word" !( non_ws ) ) /
+      ( %i"r:dnum" !( non_ws ) ) /
+      ( %i"r:num" !( non_ws ) ) /
+      ( %i"recognizer" !( non_ws ) ) /
+      ( %i"forth-recognizer" !( non_ws ) ) /
+      ( %i"rec:num" !( non_ws ) ) /
+      ( %i"rec:float" !( non_ws ) ) /
+      ( %i"rec:word" !( non_ws ) )
+  }
+  forth_proposal = ( forth_proposal_body ) as forth_proposal
+
+  # (Evalue|Rvalue|Uvalue|Edefer|Rdefer|Udefer)(\s+) -> Keyword.Namespace, Text; push worddef
+  forth_def2_kw = ( %i"Evalue" / %i"Rvalue" / %i"Uvalue" / %i"Edefer" / %i"Rdefer" / %i"Udefer" ) as forth_def2_kw
+  forth_def2_ws = ( 1*( ws_char ) ) as forth_def2_ws
+  forth_def2_target = ( 1*( non_ws ) ) as forth_def2_target
+  forth_def2 = forth_def2_kw forth_def2_ws [ forth_def2_target ]
+
+  forth_word = ( 1*( non_ws ) ) as forth_word
+
+  root_item = forth_ws / forth_comment_line / forth_comment_paren / forth_def / forth_string / forth_keyword / forth_hex / forth_number_int / forth_number_dotted / forth_amforth / forth_proposal / forth_def2 / forth_word
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept ": foo ;\n"
+    accept "variable x dup @ ;\n"
+    accept "s\" hi\" .\n"
+    accept "\\ comment\n"
+    accept ""
+  }
+}

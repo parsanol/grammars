@@ -1,0 +1,83 @@
+# Whiley grammar for Semalume.
+# Port of Pygments 2.20.0 WhileyLexer (pygments/lexers/whiley.py).
+
+grammar Whiley version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_no_lf = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+
+  w_text_ws = ( 1*( ws ) ) as w_text_ws
+  w_comment_line = ( "//" *( !( %x0A ) ANY ) ) as w_comment_line
+  w_comment_empty = ( "/" "*" "*" "/" ) as w_comment_empty_block
+  w_comment_doc = ( "/" "*" "*" *( !( "*" "/" ) ANY ) "*" "/" ) as w_comment_doc
+  w_comment_block = ( "/" "*" *( !( "*" "/" ) ANY ) "*" "/" ) as w_comment_block
+
+  w_keyword_reserved = ( ( "if" !( word ) ) / ( "else" !( word ) ) / ( "while" !( word ) ) / ( "for" !( word ) ) / ( "do" !( word ) ) / ( "return" !( word ) ) / ( "switch" !( word ) ) / ( "case" !( word ) ) / ( "default" !( word ) ) / ( "break" !( word ) ) / ( "continue" !( word ) ) / ( "requires" !( word ) ) / ( "ensures" !( word ) ) / ( "where" !( word ) ) / ( "assert" !( word ) ) / ( "assume" !( word ) ) / ( "all" !( word ) ) / ( "no" !( word ) ) / ( "some" !( word ) ) / ( "in" !( word ) ) / ( "is" !( word ) ) / ( "new" !( word ) ) / ( "throw" !( word ) ) / ( "try" !( word ) ) / ( "catch" !( word ) ) / ( "debug" !( word ) ) / ( "skip" !( word ) ) / ( "fail" !( word ) ) / ( "finite" !( word ) ) / ( "total" !( word ) ) ) as w_keyword_reserved
+  w_keyword_declaration = ( ( "function" !( word ) ) / ( "method" !( word ) ) / ( "public" !( word ) ) / ( "private" !( word ) ) / ( "protected" !( word ) ) / ( "export" !( word ) ) / ( "native" !( word ) ) ) as w_keyword_declaration
+
+  w_decl_kw = ( "constant" / "type" ) as w_keyword_decl_const
+  w_decl_ws1 = ( 1*( ws ) ) as w_text_decl_ws1
+  w_decl_name = ( ( %x41-5A / %x61-7A / "_" ) *( word ) ) as w_name_decl
+  w_decl_ws2 = ( 1*( ws ) ) as w_text_decl_ws2
+  w_decl_is = ( "is" !( word ) ) as w_keyword_reserved_const
+  w_const_decl = w_decl_kw w_decl_ws1 w_decl_name w_decl_ws2 w_decl_is
+
+  w_keyword_constant = ( ( "true" !( word ) ) / ( "false" !( word ) ) / ( "null" !( word ) ) ) as w_keyword_constant
+  w_keyword_type = ( ( "bool" !( word ) ) / ( "byte" !( word ) ) / ( "int" !( word ) ) / ( "real" !( word ) ) / ( "any" !( word ) ) / ( "void" !( word ) ) ) as w_keyword_type
+
+  w_imp_star_kw = ( "import" ) as w_keyword_ns_imp_star
+  w_imp_star_ws1 = ( 1*( ws ) ) as w_text_imp_star1
+  w_imp_star_tok = ( "*" ) as w_punct_imp_star
+  w_imp_star_ws2 = ( 1*( ws_no_lf ) ) as w_text_imp_star2
+  w_imp_star_from = ( "from" !( word ) ) as w_keyword_ns_from_star
+  w_import_star = w_imp_star_kw w_imp_star_ws1 w_imp_star_tok w_imp_star_ws2 w_imp_star_from
+
+  w_imp_name_kw = ( "import" ) as w_keyword_ns_imp_name
+  w_imp_name_ws1 = ( 1*( ws ) ) as w_text_imp_name1
+  w_imp_name_tok = ( ( %x41-5A / %x61-7A / "_" ) *( word ) ) as w_name_import
+  w_imp_name_ws2 = ( 1*( ws_no_lf ) ) as w_text_imp_name2
+  w_imp_name_from = ( "from" !( word ) ) as w_keyword_ns_from_name
+  w_import_name = w_imp_name_kw w_imp_name_ws1 w_imp_name_tok w_imp_name_ws2 w_imp_name_from
+
+  w_keyword_namespace = ( ( "package" !( word ) ) / ( "import" !( word ) ) ) as w_keyword_namespace
+  w_name_builtin = ( ( "i8" !( word ) ) / ( "i16" !( word ) ) / ( "i32" !( word ) ) / ( "i64" !( word ) ) / ( "u8" !( word ) ) / ( "u16" !( word ) ) / ( "u32" !( word ) ) / ( "u64" !( word ) ) / ( "uint" !( word ) ) / ( "nat" !( word ) ) / ( "toString" !( word ) ) ) as w_name_builtin
+
+  w_number_binary = ( 1*( "0" / "1" ) "b" ) as w_number_binary
+  w_number_float = ( 1*( digit ) "." 1*( digit ) ) as w_number_float
+  w_number_float_dot = ( 1*( digit ) "." !( "." ) ) as w_number_float_dot
+  w_number_hex = ( "0x" 1*( hex_digit ) ) as w_number_hex
+  w_number_integer = ( 1*( digit ) ) as w_number_integer
+
+  w_string_char = ( "'" !( "\\" ) ANY "'" ) as w_string_char
+  w_char_esc_q1 = ( "'" ) as w_string_char_esc_q1
+  w_char_esc_seq = ( "\\" ( "'" / %x22 / "\\" / "b" / "t" / "n" / "f" / "r" ) ) as w_string_escape_char
+  w_char_esc_q2 = ( "'" ) as w_string_char_esc_q2
+  w_char_escape = w_char_esc_q1 w_char_esc_seq w_char_esc_q2
+
+  w_string_open = ( %x22 ) as w_string_open
+  w_string_close = ( %x22 ) as w_string_close
+  w_string_escape_simple = ( "\\" ( "b" / "t" / "n" / "f" / "r" ) ) as w_string_escape_simple
+  w_string_escape_unicode = ( "\\" "u" hex_digit hex_digit hex_digit hex_digit ) as w_string_escape_unicode
+  w_string_escape_other = ( "\\" !( %x0A ) ANY ) as w_string_escape_other
+  w_string_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as w_string_text
+  w_string_error = ( "\\" &( %x0A / !( ANY ) ) ) as w_string_error
+  w_string_region = w_string_open *( w_string_escape_simple / w_string_escape_unicode / w_string_escape_other / w_string_text / w_string_error ) [ w_string_close ]
+
+  w_punctuation = ( "{" / "}" / "(" / ")" / "[" / "]" / "," / "." / ";" ) as w_punctuation
+  w_operator = ( "+" / "-" / "*" / "/" / "%" / "&" / "|" / "<" / ">" / "^" / "!" / "~" / "@" / "=" / ":" / "?" / %x2200 / %x2203 / %x2205 / %x2282 / %x2286 / %x2283 / %x2287 / %x222A / %x2229 / %x2264 / %x2265 / %x2208 / %x2227 / %x2228 ) as w_operator
+  w_name_ident = ( ( %x41-5A / %x61-7A / "_" ) *( word ) ) as w_name_ident
+  w_error = ( !( %x0A ) ANY ) as w_error
+
+  root_item = w_text_ws / w_comment_line / w_comment_empty / w_comment_doc / w_comment_block / w_keyword_reserved / w_keyword_declaration / w_const_decl / w_keyword_constant / w_keyword_type / w_import_star / w_import_name / w_keyword_namespace / w_name_builtin / w_number_binary / w_number_float / w_number_float_dot / w_number_hex / w_number_integer / w_string_char / w_char_escape / w_string_region / w_punctuation / w_operator / w_name_ident / w_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "function add(int x, int y) -> int:\n  return x + y\n"
+    accept "constant MAX is 10\nimport * from std::io\n"
+    accept "/** doc */ type T is bool\n// line\n"
+    accept ""
+  }
+}

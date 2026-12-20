@@ -1,0 +1,128 @@
+# Visual Prolog grammar grammar for Semalume.
+# Port of Pygments 2.20.0 VisualPrologGrammarLexer (pygments/lexers/vip.py).
+#
+# Flags: re.MULTILINE (no IGNORECASE).  The root state delegates to the
+# inheriting VisualPrologBaseLexer states (comment/commentline/string
+# family); each pushed state is modelled as a recursive region.
+#
+# Leading \b in the `\bend\s+(foreach|if|try)\b` rule is the only
+# Unicode word-boundary lookbehind; PARG lookbehind accepts classes/
+# literals only, so the previous-character wordness is threaded through
+# the vp_mode state slot ("W" = previous character is a Unicode word
+# character, "B" = boundary).
+
+grammar VisualPrologGrammar version "1.0.0" edition 2 {
+  state vp_mode: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+
+  # ---- root state, rules in Pygments order ----
+
+  # rule 0: words(majorkw, suffix=r'\b') -> Keyword
+  vp_major_alt = ( "grammar" / "namespace" / "nonterminals" / "open" / "precedence" / "rules" / "startsymbols" / "terminals" )
+  vp_major = ( vp_major_alt !( word ) ) as vp_keyword_major set vp_mode = "W"
+
+  # rule 1: words(directivekw, prefix='#', suffix=r'\b') -> Keyword.Directive
+  vp_directive = ( "#" ( "bininclude" / "stringinclude" ) !( word ) ) as vp_keyword_directive set vp_mode = "W"
+
+  # rule 2: \s+ -> Whitespace
+  vp_ws_tok = ( 1*( ws ) ) as vp_ws set vp_mode = "B"
+
+  # rule 3: \bend\s+(foreach|if|try)\b -> Keyword.Minor
+  vp_end_kw = ( !( eq vp_mode = "W" ) "end" 1*( ws ) ( ( "foreach" !( word ) ) / ( "if" !( word ) ) / ( "try" !( word ) ) ) ) as vp_keyword_end set vp_mode = "W"
+
+  # rule 4: end -> Keyword
+  vp_end_lit = ( "end" ) as vp_keyword_end_lit set vp_mode = "W"
+
+  # rule 5: words(minorkwexp, suffix=r'\b') -> Keyword.Minor
+  vp_minor_alt = ( ( "erroneous" !( word ) ) / ( "externally" !( word ) ) / ( "otherwise" !( word ) ) / ( "elseif" !( word ) ) / ( "foreach" !( word ) ) / ( "finally" !( word ) ) / ( "failure" !( word ) ) / ( "orelse" !( word ) ) / ( "catch" !( word ) ) / ( "quot" !( word ) ) / ( "then" !( word ) ) / ( "else" !( word ) ) / ( "and" !( word ) ) / ( "try" !( word ) ) / ( "div" !( word ) ) / ( "mod" !( word ) ) / ( "rem" !( word ) ) / ( "if" !( word ) ) / ( "or" !( word ) ) / ( "do" !( word ) ) )
+  vp_minor = ( vp_minor_alt ) as vp_keyword_minor set vp_mode = "W"
+
+  # rule 6: 0[xo][\da-fA-F_]+ -> Number
+  vp_num_prefix = ( "0" ( "x" / "o" ) 1*( digit / %x41-46 / %x61-66 / "_" ) ) as vp_number_prefix set vp_mode = "W"
+
+  # rule 7: ((\d[\d_]*)?\.)?\d[\d_]*([eE][\-+]?\d+)? -> Number
+  vp_decrun = ( digit *( digit / "_" ) )
+  vp_exp = ( ( "e" / "E" ) [ ( "-" / "+" ) ] 1*( digit ) )
+  vp_number_dot = ( [ vp_decrun ] "." vp_decrun [ vp_exp ] )
+  vp_number_plain = ( vp_decrun [ vp_exp ] )
+  vp_number = ( vp_number_dot / vp_number_plain ) as vp_number_tok set vp_mode = "W"
+
+  # rule 8: _\w* -> Name.Variable.Anonymous
+  vp_anon_var = ( "_" *( word ) ) as vp_variable_anon set vp_mode = "W"
+
+  # rule 9: [A-Z]\w* -> Name.Variable
+  vp_upper_var = ( %x41-5A *( word ) ) as vp_variable set vp_mode = "W"
+
+  # rule 10: @\w+ -> Name.Variable
+  vp_at_var = ( "@" 1*( word ) ) as vp_variable_at set vp_mode = "W"
+
+  # rule 11: [a-z]\w* -> Name
+  vp_lower_var = ( %x61-7A *( word ) ) as vp_name set vp_mode = "W"
+
+  # rule 12: /\* -> Comment, push 'comment'
+  vp_comment_open = ( "/" "*" ) as vp_comment_block_open
+  vp_comment_close = ( "*" "/" ) as vp_comment_block_close
+  vp_comment_doc = ( "@" ( "detail" / "end" / "short" / "withdomain" ) !( word ) ) as vp_comment_preproc
+  vp_comment_at = ( "@" ) as vp_comment_at
+  vp_comment_text = ( 1*( !( "@" / "*" / "/" ) ANY ) ) as vp_comment_block_text
+  vp_comment_star = ( "*" !( "/" ) ) as vp_comment_block_star
+  vp_comment_slash = ( "/" !( "*" ) ) as vp_comment_block_slash
+  vp_comment_nested = vp_comment_open vp_comment_body
+  vp_comment_body = *( vp_comment_doc / vp_comment_at / vp_comment_text / vp_comment_nested / vp_comment_star / vp_comment_slash ) [ vp_comment_close ]
+  vp_comment_region = vp_comment_open vp_comment_body set vp_mode = "B"
+
+  # rule 13: \% -> Comment, push 'commentline'
+  vp_cl_open = ( "%" ) as vp_comment_line_open
+  vp_cl_text = ( 1*( !( "@" / %x0A ) ANY ) ) as vp_comment_line_text
+  vp_commentline_region = vp_cl_open *( vp_comment_doc / vp_comment_at / vp_cl_text ) set vp_mode = "B"
+
+  # rule 14: " -> String.Symbol, push 'string'
+  vp_dq_open = ( %x22 ) as vp_string_dq_open
+  vp_str_escape = ( ( "\\" "u" hex hex hex hex ) / ( "\\" ( %x27 / %x22 / "n" / "t" / "r" / "\\" ) ) ) as vp_string_escape
+  vp_dq_text = ( 1*( !( %x22 / "\\" / %x0A ) ANY ) ) as vp_string_dq_text
+  vp_dq_badslash = ( "\\" ) as vp_string_dq_error
+  vp_dq_close = ( %x22 ) as vp_string_dq_close
+  vp_dq_nl = ( %x0A ) as vp_string_dq_newline
+  vp_dq_region = vp_dq_open *( vp_str_escape / vp_dq_text / vp_dq_badslash ) [ vp_dq_close / vp_dq_nl ] set vp_mode = "B"
+
+  # rule 15: ' -> String.Symbol, push 'stringsingle'
+  vp_sq_open = ( %x27 ) as vp_string_sq_open
+  vp_sq_text = ( 1*( !( %x27 / "\\" / %x0A ) ANY ) ) as vp_string_sq_text
+  vp_sq_badslash = ( "\\" ) as vp_string_sq_error
+  vp_sq_close = ( %x27 ) as vp_string_sq_close
+  vp_sq_nl = ( %x0A ) as vp_string_sq_newline
+  vp_sq_region = vp_sq_open *( vp_str_escape / vp_sq_text / vp_sq_badslash ) [ vp_sq_close / vp_sq_nl ] set vp_mode = "B"
+
+  # rule 16: @" -> String.Symbol, push 'atstring'
+  vp_at_open = ( "@" %x22 ) as vp_string_at_open
+  vp_at_escape = ( %x22 %x22 ) as vp_string_at_escape
+  vp_at_text = ( 1*( !( %x22 ) ANY ) ) as vp_string_at_text
+  vp_at_close = ( %x22 ) as vp_string_at_close
+  vp_at_region = vp_at_open *( vp_at_escape / vp_at_text ) [ vp_at_close ] set vp_mode = "B"
+
+  # rule 17: [\-+*^/!?<>=~:]+ -> Operator
+  vp_operator = ( 1*( "-" / "+" / "*" / "^" / "/" / "!" / "?" / "<" / ">" / "=" / "~" / ":" ) ) as vp_operator_tok set vp_mode = "B"
+
+  # rule 18: [$,.[\]|(){}\\]+ -> Punctuation
+  vp_punctuation = ( 1*( "$" / "," / "." / "[" / "]" / "|" / "(" / ")" / "{" / "}" / "\\" ) ) as vp_punctuation_tok set vp_mode = "B"
+
+  # rule 19: . -> Text (split by previous-char wordness for the mode)
+  vp_text_word = ( &( word ) !( %x0A ) ANY ) as vp_text_w set vp_mode = "W"
+  vp_text_other = ( !( word ) !( %x0A ) ANY ) as vp_text_o set vp_mode = "B"
+
+  # Root item order mirrors Pygments' VisualPrologBaseLexer root state.
+  vp_step = vp_major / vp_directive / vp_ws_tok / vp_end_kw / vp_end_lit / vp_minor / vp_num_prefix / vp_number / vp_anon_var / vp_upper_var / vp_at_var / vp_lower_var / vp_comment_region / vp_commentline_region / vp_dq_region / vp_sq_region / vp_at_region / vp_operator / vp_punctuation / vp_text_word / vp_text_other
+  document = ( set vp_mode = "B" ) *( vp_step )
+
+  entry main: document
+  test main {
+    accept "grammar g\nrules\nend grammar\n"
+    accept "#bininclude \"a\"\nopen\nnonterminals\n"
+    accept "/* c @short */ % line @detail\n"
+    accept "A = 1.5e3 _X @y \"s\\n\" 'q' @\"raw\"\n"
+    accept ""
+  }
+}

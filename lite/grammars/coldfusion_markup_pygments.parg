@@ -1,0 +1,112 @@
+# Coldfusion markup grammar for Semalume.
+# Port of Pygments 2.20.0 ColdfusionMarkupLexer (pygments/lexers/templates.py).
+# RegexLexer states (root, tags, cfoutput, cfcomment) are modelled as recursive
+# regions; ColdfusionLexer expression groups are delegated to the embedded cfs
+# language.
+
+grammar ColdfusionMarkupPygments version "1.0.0" edition 2 {
+  # State slots record the pop taken by the innermost cfcomment / cfoutput
+  # loop so that a nested state unwinds and its parent keeps scanning.
+  state cm_cfcm_done: string
+  state cm_cfout_done: string
+  cm_ok = &( ANY / !( ANY ) )
+  cm_never = ( !( ANY ) ANY )
+  cm_cm_step = switch cm_cfcm_done { "1" -> cm_never _ -> cm_ok }
+  cm_out_step = switch cm_cfout_done { "1" -> cm_never _ -> cm_ok }
+
+  # Python \w word characters (for the \b boundary in the cf tag rule).
+  cm_word = ( %p{L} / %p{N} / "_" )
+
+  # ---- cfcomment state ----
+  # rules: <!--- (push), ---> (pop), ([^<-]|<(?!!---)|-(?!-->))+
+  cm_cfcomment_open = ( "<!---" ) as cm_block_open
+  cm_cfcomment_close = ( "--->" ) as cm_block_close
+  cm_cfcm_run_alt = ( !( "<" / "-" ) ANY ) / ( "<" !( "!---" ) ) / ( "-" !( "-->" ) )
+  cm_cfcomment_text = ( 1*( cm_cfcm_run_alt ) ) as cm_block
+  cm_cfcm_open_item = cm_cfcomment_open cm_cfcomment_state ( set cm_cfcm_done = "0" )
+  cm_cfcm_close_item = cm_cfcomment_close ( set cm_cfcm_done = "1" )
+  cm_cfcomment_step = cm_cfcm_open_item / cm_cfcm_close_item / cm_cfcomment_text
+  cm_cfcomment_state = ( set cm_cfcm_done = "0" ) *( cm_cm_step ( set cm_cfcm_done = "0" ) cm_cfcomment_step )
+
+  # ---- tags include rules ----
+  # (1) <!--- push cfcomment
+  # (2) (?s)<!--.*?-->              -> Comment
+  cm_comment_html = ( "<!--" *( !( "-->" ) ANY ) "-->" ) as cm_comment
+  # (3) <cfoutput.*?>               -> Name.Builtin, push cfoutput
+  cm_cfoutput_open = ( "<cfoutput" *( !( %x0A / ">" ) ANY ) ">" ) as cm_builtin_open
+  # (4) (?s)(<cfscript.*?>)(.+?)(</cfscript.*?>) -> bygroups
+  cm_cfscript_open = ( "<cfscript" *( !( ">" ) ANY ) ">" ) as cm_builtin_open
+  cm_cfscript_close_pat = ( "</cfscript" *( !( ">" ) ANY ) ">" )
+  cm_cfscript_close = cm_cfscript_close_pat as cm_builtin_close
+  cm_cfscript_body = ( 1*( !( cm_cfscript_close_pat ) ANY ) ) as cm_cf_code
+  cm_cfscript_region = cm_cfscript_open cm_cfscript_body cm_cfscript_close
+  # (5) (?s)(</?cf(?:...)\b)(.*?)((?<!\\)>) -> bygroups
+  cm_ck_component = ( "component" !( cm_word ) )
+  cm_ck_include = ( "include" !( cm_word ) )
+  cm_ck_if = ( "if" !( cm_word ) )
+  cm_ck_else = ( "else" !( cm_word ) )
+  cm_ck_elseif = ( "elseif" !( cm_word ) )
+  cm_ck_loop = ( "loop" !( cm_word ) )
+  cm_ck_return = ( "return" !( cm_word ) )
+  cm_ck_dbinfo = ( "dbinfo" !( cm_word ) )
+  cm_ck_dump = ( "dump" !( cm_word ) )
+  cm_ck_abort = ( "abort" !( cm_word ) )
+  cm_ck_location = ( "location" !( cm_word ) )
+  cm_ck_invoke = ( "invoke" !( cm_word ) )
+  cm_ck_throw = ( "throw" !( cm_word ) )
+  cm_ck_file = ( "file" !( cm_word ) )
+  cm_ck_savecontent = ( "savecontent" !( cm_word ) )
+  cm_ck_mailpart = ( "mailpart" !( cm_word ) )
+  cm_ck_mail = ( "mail" !( cm_word ) )
+  cm_ck_header = ( "header" !( cm_word ) )
+  cm_ck_content = ( "content" !( cm_word ) )
+  cm_ck_zip = ( "zip" !( cm_word ) )
+  cm_ck_image = ( "image" !( cm_word ) )
+  cm_ck_lock = ( "lock" !( cm_word ) )
+  cm_ck_argument = ( "argument" !( cm_word ) )
+  cm_ck_try = ( "try" !( cm_word ) )
+  cm_ck_catch = ( "catch" !( cm_word ) )
+  cm_ck_break = ( "break" !( cm_word ) )
+  cm_ck_directory = ( "directory" !( cm_word ) )
+  cm_ck_http = ( "http" !( cm_word ) )
+  cm_ck_set = ( "set" !( cm_word ) )
+  cm_ck_function = ( "function" !( cm_word ) )
+  cm_ck_param = ( "param" !( cm_word ) )
+  cm_cftag_word = ( cm_ck_component / cm_ck_include / cm_ck_if / cm_ck_else / cm_ck_elseif / cm_ck_loop / cm_ck_return / cm_ck_dbinfo / cm_ck_dump / cm_ck_abort / cm_ck_location / cm_ck_invoke / cm_ck_throw / cm_ck_file / cm_ck_savecontent / cm_ck_mailpart / cm_ck_mail / cm_ck_header / cm_ck_content / cm_ck_zip / cm_ck_image / cm_ck_lock / cm_ck_argument / cm_ck_try / cm_ck_catch / cm_ck_break / cm_ck_directory / cm_ck_http / cm_ck_set / cm_ck_function / cm_ck_param )
+  cm_cftag_open = ( "<" [ "/" ] "cf" cm_cftag_word ) as cm_builtin_open
+  cm_cftag_close_pat = ( !< %x5C ">" )
+  cm_cftag_close = cm_cftag_close_pat as cm_builtin_close
+  cm_cftag_body = ( 1*( !( cm_cftag_close_pat ) ANY ) ) as cm_cf_code
+  cm_cftag_region = cm_cftag_open [ cm_cftag_body ] cm_cftag_close
+
+  # ---- cfoutput state (defined recursively with tags) ----
+  cm_hash_open = ( "#" ) as cm_hash_open
+  cm_hash_close = ( "#" ) as cm_hash_close
+  cm_hash_code = ( 1*( !( %x0A / "#" ) ANY ) ) as cm_cf_code
+  cm_cfo_hash = cm_hash_open [ cm_hash_code ] cm_hash_close
+  cm_cfoutput_close = ( "</cfoutput" *( !( %x0A / ">" ) ANY ) ">" ) as cm_builtin_close
+  cm_cfo_text = ( 1*( !( "#" / "<" ) ANY ) ) as cm_other
+  cm_cfo_lt_other = ( "<" *( !( "<" / ">" ) ANY ) ) as cm_other
+  cm_cfo_hash_single = ( "#" ) as cm_other
+
+  cm_tags_step = cm_cfcm_open_item / cm_comment_html / cm_cfoutput_region / cm_cfscript_region / cm_cftag_region
+  cm_cfoutput_region = cm_cfoutput_open cm_cfoutput_state ( set cm_cfout_done = "0" )
+
+  cm_cfout_step = cm_cfo_text / cm_cfo_hash / ( cm_cfoutput_close ( set cm_cfout_done = "1" ) ) / cm_tags_step / cm_cfo_lt_other / cm_cfo_hash_single
+  cm_cfoutput_state = ( set cm_cfout_done = "0" ) *( cm_out_step ( set cm_cfout_done = "0" ) cm_cfout_step )
+
+  # ---- root state ----
+  cm_root_text = ( 1*( !( "<" ) ANY ) ) as cm_other
+  cm_root_lt_other = ( "<" *( !( "<" / ">" ) ANY ) ) as cm_other
+  cm_root_item = cm_root_text / cm_tags_step / cm_root_lt_other
+  document = *( cm_root_item )
+
+  entry main: document
+  test main {
+    accept "<cfset x = 1><cfoutput>#q#</cfoutput>\n"
+    accept "<cfscript>if (x == 1) return \"a\";</cfscript>\n"
+    accept "<cfif a \\> b>hi</cfif>\n"
+    accept "<!-- html --><!--- cf --->\n"
+    accept ""
+  }
+}

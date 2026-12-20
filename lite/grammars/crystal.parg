@@ -1,0 +1,824 @@
+# Crystal programming language grammar for Semalume.
+# Port of Rouge::Lexers::Crystal (Rouge 5.1.0).
+# The RegexLexer state stack is modeled as recursive regions: root,
+# expr_start (regex/char/sigils), method_call/method_call_spaced,
+# funcname/classname/defexpr/ternary, string and interpolation states,
+# sigil strings (enumerated ASCII delimiters), and heredoc queue/resolve.
+grammar Crystal version "1.0.0" edition 2 {
+  state hname: string
+  state hname10: string
+  state hname11: string
+  state hname12: string
+  state hname13: string
+  state hname14: string
+  state hname15: string
+  state hname16: string
+  state hname2: string
+  state hname3: string
+  state hname4: string
+  state hname5: string
+  state hname6: string
+  state hname7: string
+  state hname8: string
+  state hname9: string
+  state hopen10: string
+  state hopen11: string
+  state hopen12: string
+  state hopen13: string
+  state hopen14: string
+  state hopen15: string
+  state hopen16: string
+  state hopen2: string
+  state hopen3: string
+  state hopen4: string
+  state hopen5: string
+  state hopen6: string
+  state hopen7: string
+  state hopen8: string
+  state hopen9: string
+  state htol: string
+  state htol10: string
+  state htol11: string
+  state htol12: string
+  state htol13: string
+  state htol14: string
+  state htol15: string
+  state htol16: string
+  state htol2: string
+  state htol3: string
+  state htol4: string
+  state htol5: string
+  state htol6: string
+  state htol7: string
+  state htol8: string
+  state htol9: string
+  state sig_gen_delims: stack
+  # ---- character classes ----
+  ws_any = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_inline = ( %x09 / %x0D / %x20 )
+  ws_sl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  digit = %x30-39
+  oct_digit = %x30-37
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_boundary = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+  cased_letter = ( %p{Ll} / %p{Lu} / %p{Lt} / %x5F )
+  upper_start = ( %p{Lu} / %x5F )
+  ident_part = ( %p{L} / %x5F )
+  flag_char = ( "m" / "i" / "x" / "o" / "u" / "n" / "s" / "e" )
+
+  # ---- whitespace / comments ----
+  text_ws_inline = ( 1*( ws_inline ) ) as text_ws_inline
+  text_ws_newline = ( %x0A *( ws_any ) ) as text_ws_newline
+  comment_line_tok = ( "#" *( !( %x0A ) ANY ) ) as comment_line_tok
+  comment_block_tok = ( "=begin" !( word_boundary ) *( !( ( %x0A "=end" !( word_boundary ) ) ) ANY ) %x0A "=end" !( word_boundary ) ) as comment_block_tok
+
+  # ---- numbers ----
+  num_oct = ( "0o" 1*( oct_digit ) *( "_" 1*( oct_digit ) ) ) as number_oct
+  num_hex = ( "0x" 1*( hex_digit ) *( "_" 1*( hex_digit ) ) ) as number_hex
+  num_bin = ( "0b" 1*( "0" / "1" ) *( "_" 1*( "0" / "1" ) ) ) as number_bin
+  num_float_d = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ] [ ( "_f32" / "_F32" ) ] ) as number_float_d
+  num_float_e = ( 1*( digit ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) as number_float_e
+  num_float_f = ( 1*( digit ) ( "_f32" / "_F32" ) ) as number_float_f
+  num_int = ( 1*( digit ) *( "_" 1*( digit ) ) [ ( "_" ( "i" / "u" ) 1*( digit ) ) ] ) as number_int
+
+  # ---- decorator and variables ----
+  decorator_tok = ( "@[" 1*( !( "]" ) ANY ) "]" ) as decorator_tok
+  var_class_tok = ( "@@" cased_letter *( word_boundary ) ) as var_class_tok
+  var_inst_tok = ( "@" cased_letter *( word_boundary ) ) as var_inst_tok
+  var_global_word = ( "$" 1*( word_boundary ) ) as var_global_word
+  var_global_special = ( "$" ( "!" / "@" / "&" / "`" / "'" / "+" / "~" / "=" / "/" / "\\" / "," / ";" / "." / "<" / ">" / "_" / "*" / "$" / "?" / ":" / %x22 ) ) as var_global_special
+  var_global_flag = ( "$-" ( "0" / "a" / "d" / "F" / "i" / "I" / "l" / "p" / "v" / "w" ) ) as var_global_flag
+  colon_colon_tok = ( "::" ) as operator_cc
+
+  # ---- string interpolation shared pieces ----
+  string_interp_open = ( "#{" ) as string_interp_open
+  string_interp_var = ( "#" ( "@@" / "@" / "$" ) cased_letter *( word_boundary ) ) as string_interp_var
+  esc_basic = ( "\\" ( ( "\\" / "a" / "b" / "e" / "f" / "n" / "r" / "s" / "t" / "v" / "#" / %x22 / "'" ) / ( "x" 1*2( hex_digit ) ) / ( 1*3( oct_digit ) ) ) ) as string_escape_basic
+  esc_u = ( "\\u" ( ( 4*( hex_digit ) ) / ( "{" 1*( !( "}" ) ANY ) "}" ) ) ) as string_escape_u
+  esc_generic = ( "\\" !( %x0A ) ANY ) as string_escape_generic
+  string_intp_item = ( ( string_interp_open in_interp_region ) / string_interp_var / esc_basic / esc_u / esc_generic )
+  string_interp_brace = ( ( "#{" ) as string_interp_open in_interp_region )
+
+  # ---- symbols ----
+  symbol_id = ( ":" 0*2( "@" ) cased_letter *( word_boundary ) [ ( "!" / "?" ) ] ) as symbol_id
+  symbol_special = ( ":" ( "===" / ( [ "=" ] "~" ) / ( "[" "]" [ ( "=" / "?" ) ] ) / ( "**" [ "=" ] ) / ( "//" [ "=" ] ) / ( ( "=" / "^" / "*" / "/" / "+" / "-" ) [ "=" ] ) / ( "&" [ ( "&" / "*" / "+" / "-" ) ] [ "=" ] ) / ( "|" [ "|" ] [ "=" ] ) / ( "!" [ ( "=" / "~" ) ] ) / ( "%" [ "=" ] ) / "<=>" / ( "<" [ "<" ] [ "=" ] ) / ( ">" [ ">" ] [ "=" ] ) / ( ".." [ "." ] ) ) ) as symbol_special
+  symbol_sq = ( ":'" *( ( "\\" "\\" ) / ( "\\" "'" ) / ( !( "'" ) ANY ) ) "'" ) as symbol_sq
+  symbol_dq_open = ( ":" %x22 ) as symbol_dq_open
+  symbol_ws_label = ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" ( %p{Ll} / %x5F ) *( word_boundary ) [ ( "!" / "?" ) ] ":" 1*( ws_any ) ) as symbol_label
+
+  # ---- simple string / symbol / backtick regions ----
+  simple_string_region = *( simple_string_item ) [ ( %x22 ) as string_double_close ]
+  simple_string_item = ( string_intp_item / ( 1*( !( "\\" / %x22 / "#" ) ANY ) ) as string_double_content / ( ( "\\" / "#" ) ) as string_double_bshash )
+  simple_sym_region = *( simple_sym_item ) [ ( %x22 ) as string_sym_close ]
+  simple_sym_item = ( string_intp_item / ( 1*( !( "\\" / %x22 / "#" ) ANY ) ) as string_sym_content / ( ( "\\" / "#" ) ) as string_sym_bshash )
+  simple_backtick_region = *( simple_backtick_item ) [ ( "`" ) as string_backtick_close ]
+  simple_backtick_item = ( string_intp_item / ( 1*( !( "\\" / "`" / "#" ) ANY ) ) as string_backtick_content / ( ( "\\" / "#" ) ) as string_backtick_bshash )
+
+  # ---- single-quoted string (Rouge rule; semantic full content) ----
+  sq_escape = ( "\\u" ( 4*( hex_digit ) / ( "{" 1*6( hex_digit ) "}" ) ) ) / ( "\\" ( "a" / "b" / "e" / "f" / "n" / "r" / "t" / "v" ) )
+  sq_content = ( *( ( "\\" "\\" ) / ( "\\" "'" ) / ( !( "'" / %x0A ) ANY ) ) )
+  sq_string = ( ( "'" ) as string_single_open [ ( sq_escape ) as string_single_escape ] ( sq_content ) as string_single_content ( "'" ) as string_single_close )
+  sq_string_no_empty = ( ( "'" ) as string_single_open [ ( sq_escape ) as string_single_escape ] ( sq_content ) as string_single_content ( "'" ) as string_single_close )
+
+  # ---- regex (slash) state ----
+  slash_regex_item = ( ( ( "#{" ) as string_interp_open in_interp_region ) / string_interp_var / ( ( "\\\\" ) as string_regex_esc2 ) / ( ( "\\/" ) as string_regex_esc_slash ) / ( ( "\\" / "#" ) ) as string_regex_bshash / ( ( 1*( !( "\\" / "/" / "#" ) ANY ) ) as string_regex_content ) )
+  slash_regex_close = ( ( "/" ) as string_regex_close [ ( 1*( flag_char ) ) as regex_flags_tok ] )
+  slash_regex_region = *( slash_regex_item ) [ slash_regex_close ]
+
+  # ---- expr_start state ----
+  es_inline_ws = ( 1*( ws_inline ) ) as text_ws_es
+  char_mod = ( "\\" ( "M" / "C" ) "-" )
+  char_escape_basic = ( "\\" ( ( "\\" / "a" / "b" / "e" / "f" / "n" / "r" / "s" / "t" / "v" / "#" / %x22 / "'" ) / ( "x" 1*2( hex_digit ) ) / ( 1*3( oct_digit ) ) ) )
+  char_plain = ( !( ws_any ) ANY )
+  char_literal = ( "?" *( char_mod ) ( char_escape_basic / char_plain ) !( word_boundary ) ) as string_char
+  space_sigil_prefix = [ ( 1*( ws_any ) ) as text_ws_space_sigil ]
+  space_sigil_content = ( "%" [ ( "r" / "q" / "s" / "w" / "Q" / "W" / "x" / "i" / "I" ) ] " " *( !( ws_any ) ANY ) " " ) as string_other_space_sigil
+  space_sigil_item = space_sigil_prefix space_sigil_content
+  slash_regex_start_item = ( ( "/" ) as string_regex_slash ) slash_regex_region
+  es_nonterminal = ( es_inline_ws / sigil_any )
+  es_terminal = ( slash_regex_start_item / char_literal / space_sigil_item )
+  expr_start_region = *( es_nonterminal ) [ es_terminal ]
+
+  # ---- ternary / defexpr / interpolation contexts ----
+  ternary_item = ( !( ":" !( ":" ) ) root_item )
+  ternary_colon = ( ( ":" !( ":" ) ) as punct_ternary_colon ) expr_start_region
+  ternary_region = *( ternary_item ) [ ternary_colon ]
+  punct_question = ( "?" ) as punct_question
+  question_item = punct_question expr_start_region ternary_region
+
+  interp_close_tok = ( "}" ) as string_interp_close
+  in_interp_region = *( !( "}" ) root_item ) [ interp_close_tok ]
+
+  defexpr_paren_item = ( ( "(" ) as punct_defexpr_paren ) expr_start_region defexpr_region
+  defexpr_close_item = ( ( ")" ) as punct_defexpr_close [ ( "." / "::" ) as operator_defexpr_dot ] )
+  defexpr_region = *( !( ")" ) ( defexpr_paren_item / root_item ) ) [ defexpr_close_item ]
+
+  # ---- funcname / classname states ----
+  funcname_ws = ( 1*( ws_any ) ) as text_funcname_ws
+  funcname_paren_item = ( ( "(" ) as punct_funcname_paren ) defexpr_region
+  fn_name_alt = ( ( ( %p{L} / %x5F ) *( word_boundary ) [ ( "!" / "?" ) ] ) / ( "*" [ "*" ] ) / ( ( "-" / "+" ) [ "@" ] ) / ( "/" / "%" / "&" / "|" / "^" / "`" / "~" ) / ( "[" "]" [ "=" ] ) / ( "<" [ "<" ] ) / ( ">" [ ">" ] ) / ( "<=" [ ">" ] ) / ">=" / ( "==" [ "=" ] ) )
+  fn_name_tok = ( fn_name_alt ) as name_function_fn
+  fn_class_tok = ( ident_part *( word_boundary ) ) as name_class_fn
+  fn_dot_tok = ( "." ) as operator_fn_dot
+  funcname_dotted = fn_class_tok fn_dot_tok fn_name_tok
+  funcname_plain = fn_name_tok
+  funcname_fn_item = ( funcname_dotted / funcname_plain )
+  funcname_region = *( funcname_ws / funcname_paren_item ) [ funcname_fn_item ]
+
+  classname_ws = ( 1*( ws_any ) ) as text_classname_ws
+  classname_paren_item = ( ( "(" ) as punct_classname_paren ) expr_start_region defexpr_region
+  classname_ltlt_item = ( ( "<<" ) as operator_classname_ltlt ) expr_start_region
+  classname_name_tok = ( upper_start *( word_boundary ) ) as name_class_cls
+  classname_region = *( classname_ws / classname_paren_item ) [ classname_ltlt_item / classname_name_tok ]
+
+  # ---- method_call states ----
+  mc_slash_item = ( ( "/" ) as operator_mc_slash ) expr_start_region
+  mcs_inline_ws = ( 1*( ws_inline ) ) as text_ws_mcs
+  mcs_newline_item = text_ws_newline expr_start_region
+  mcs_operator_item = ( ( ( "%" / "/" ) "=" ) as operator_mcs_assign ) expr_start_region
+  mcs_slash_regex_item = ( ( "/" &( ( !( ws_any ) ANY ) / ( *( ws_any ) "/" ) ) ) as string_regex_mcs ) slash_regex_region
+  mcs_ws_goto_expr = ( ( 1*( ws_any ) ) as text_ws_mcs_goto ) expr_start_region
+  mcs_pop_lookahead = ( &( *( ws_any ) "/" ) )
+  mcs_sigil_item = ( !( "%=" / "/=" ) sigil_any )
+  mcs_nonterminal = ( mcs_inline_ws / mcs_newline_item / comment_line_tok / comment_block_tok / mcs_sigil_item )
+  mcs_terminal = ( mcs_operator_item / mcs_slash_regex_item / mcs_pop_lookahead / mcs_ws_goto_expr )
+  mcs_region = *( mcs_nonterminal ) [ mcs_terminal ]
+  method_call_region = ( mc_slash_item / mcs_region )
+
+  # ---- root item rules ----
+  ri_ws_inline = text_ws_inline
+  ri_ws_newline = ( text_ws_newline expr_start_region )
+  ri_comment_line = comment_line_tok
+  ri_comment_block = comment_block_tok
+  ri_end = ( ( "__END__" ) as comment_preproc_end [ ( 1*( ANY ) ) as comment_preproc_rest ] )
+  ri_num_oct = num_oct
+  ri_num_hex = num_hex
+  ri_num_bin = num_bin
+  ri_num_float_d = num_float_d
+  ri_num_float_e = num_float_e
+  ri_num_float_f = num_float_f
+  ri_num_int = num_int
+  ri_decorator = decorator_tok
+  ri_var_class = var_class_tok
+  ri_var_inst = var_inst_tok
+  ri_var_global_word = var_global_word
+  ri_var_global_special = var_global_special
+  ri_var_global_flag = var_global_flag
+  ri_cc = colon_colon_tok
+  ri_symbol_id = symbol_id
+  ri_symbol_special = symbol_special
+  ri_symbol_sq = symbol_sq
+  ri_symbol_dq = ( symbol_dq_open simple_sym_region )
+  ri_label = ( symbol_ws_label expr_start_region )
+  ri_double_string = ( ( %x22 ) as string_double_open simple_string_region )
+  ri_backtick = ( ( !< "." ( "`" ) as string_backtick_open ) simple_backtick_region )
+  ri_single_string = sq_string
+  ri_keyword = ( ( "BEGIN" !( word_boundary ) / "END" !( word_boundary ) / "alias" !( word_boundary ) / "begin" !( word_boundary ) / "break" !( word_boundary ) / "case" !( word_boundary ) / "defined\\?" &( word_boundary ) / "do" !( word_boundary ) / "else" !( word_boundary ) / "elsif" !( word_boundary ) / "end" !( word_boundary ) / "ensure" !( word_boundary ) / "for" !( word_boundary ) / "if" !( word_boundary ) / "ifdef" !( word_boundary ) / "in" !( word_boundary ) / "next" !( word_boundary ) / "redo" !( word_boundary ) / "rescue" !( word_boundary ) / "raise" !( word_boundary ) / "retry" !( word_boundary ) / "return" !( word_boundary ) / "super" !( word_boundary ) / "then" !( word_boundary ) / "undef" !( word_boundary ) / "unless" !( word_boundary ) / "until" !( word_boundary ) / "when" !( word_boundary ) / "while" !( word_boundary ) / "yield" !( word_boundary ) / "lib" !( word_boundary ) / "fun" !( word_boundary ) / "type" !( word_boundary ) / "of" !( word_boundary ) / "as" !( word_boundary ) ) as keyword_tok ) expr_start_region
+  ri_pseudo = ( ( "initialize" !( word_boundary ) / "new" !( word_boundary ) / "loop" !( word_boundary ) / "include" !( word_boundary ) / "extend" !( word_boundary ) / "raise" !( word_boundary ) / "attr_reader" !( word_boundary ) / "attr_writer" !( word_boundary ) / "attr_accessor" !( word_boundary ) / "alias_method" !( word_boundary ) / "attr" !( word_boundary ) / "catch" !( word_boundary ) / "throw" !( word_boundary ) / "private" !( word_boundary ) / "module_function" !( word_boundary ) / "public" !( word_boundary ) / "protected" !( word_boundary ) / "true" !( word_boundary ) / "false" !( word_boundary ) / "nil" !( word_boundary ) / "__FILE__" !( word_boundary ) / "__LINE__" !( word_boundary ) / "getter" !( word_boundary ) / "getter?" &( word_boundary ) / "getter!" &( word_boundary ) / "property" !( word_boundary ) / "property?" &( word_boundary ) / "property!" &( word_boundary ) / "struct" !( word_boundary ) / "record" !( word_boundary ) ) as keyword_pseudo_tok ) expr_start_region
+  module_ns = ( ident_part *( ( %p{L} / digit / %x5F ) ) *( "::" ident_part *( ( %p{L} / digit / %x5F ) ) ) )
+  ri_module = ( ( "module" ) as keyword_module ( 1*( ws_any ) ) as text_module_ws ( module_ns ) as name_namespace_module )
+  def_kw = ( "def" / ( "macro" !( word_boundary ) ) )
+  def_space = [ ( 1*( ws_any ) ) as text_def_space ]
+  ri_def = ( ( def_kw ) as keyword_def def_space funcname_region )
+  class_kw = ( "class" !( word_boundary ) )
+  class_space = [ ( 1*( ws_any ) ) as text_class_space ]
+  ri_class = ( ( class_kw ) as keyword_class class_space classname_region )
+  builtins_q_core = "eql" / "equal" / "include" / "is_a" / "iterator" / "kind_of" / "nil"
+  builtins_b_core = "chomp" / "chop" / "exit" / "gsub" / "sub"
+  ri_builtin_q = ( ( builtins_q_core "?" ) as name_builtin_q ) expr_start_region
+  ri_builtin_b = ( ( builtins_b_core "!" ) as name_builtin_b ) expr_start_region
+  ri_builtin_g = ( ( !< "." ( ( "abort" !( word_boundary ) / "ancestors" !( word_boundary ) / "at_exit" !( word_boundary ) / "caller" !( word_boundary ) / "catch" !( word_boundary ) / "chomp" !( word_boundary ) / "chop" !( word_boundary ) / "clone" !( word_boundary ) / "constants" !( word_boundary ) / "display" !( word_boundary ) / "dup" !( word_boundary ) / "eval" !( word_boundary ) / "exec" !( word_boundary ) / "exit" !( word_boundary ) / "extend" !( word_boundary ) / "fail" !( word_boundary ) / "fork" !( word_boundary ) / "format" !( word_boundary ) / "freeze" !( word_boundary ) / "getc" !( word_boundary ) / "gets" !( word_boundary ) / "global_variables" !( word_boundary ) / "gsub" !( word_boundary ) / "hash" !( word_boundary ) / "id" !( word_boundary ) / "included_modules" !( word_boundary ) / "inspect" !( word_boundary ) / "instance_eval" !( word_boundary ) / "instance_method" !( word_boundary ) / "instance_methods" !( word_boundary ) / "lambda" !( word_boundary ) / "loop" !( word_boundary ) / "method" !( word_boundary ) / "method_missing" !( word_boundary ) / "methods" !( word_boundary ) / "module_eval" !( word_boundary ) / "name" !( word_boundary ) / "object_id" !( word_boundary ) / "open" !( word_boundary ) / "p" !( word_boundary ) / "print" !( word_boundary ) / "printf" !( word_boundary ) / "proc" !( word_boundary ) / "putc" !( word_boundary ) / "puts" !( word_boundary ) / "raise" !( word_boundary ) / "rand" !( word_boundary ) / "readline" !( word_boundary ) / "readlines" !( word_boundary ) / "require" !( word_boundary ) / "scan" !( word_boundary ) / "select" !( word_boundary ) / "self" !( word_boundary ) / "send" !( word_boundary ) / "sleep" !( word_boundary ) / "split" !( word_boundary ) / "sprintf" !( word_boundary ) / "srand" !( word_boundary ) / "sub" !( word_boundary ) / "syscall" !( word_boundary ) / "system" !( word_boundary ) / "test" !( word_boundary ) / "throw" !( word_boundary ) / "to_a" !( word_boundary ) / "to_s" !( word_boundary ) / "trap" !( word_boundary ) / "warn" !( word_boundary ) ) ) ) as name_builtin_g ) method_call_region
+  hd_name = ( ident_part *( word_boundary ) )
+  hd_guard = ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" )
+  hd_op_tol = ( ( "<<" ( "-" / "~" ) ) as operator_heredoc_tol )
+  hd_op_ntol = ( "<<" ) as operator_heredoc_ntol
+  hd_q_dq_open = ( %x22 ) as constant_heredoc_open_q
+  hd_q_bq_open = ( "`" ) as constant_heredoc_open_q
+  hd_q_sq_open = ( "'" ) as constant_heredoc_open_q
+  hd_q_dq_close = ( %x22 ) as constant_heredoc_close_q
+  hd_q_bq_close = ( "`" ) as constant_heredoc_close_q
+  hd_q_sq_close = ( "'" ) as constant_heredoc_close_q
+  hd_name_cap_tol = ( set hname = ( hd_name ) set htol = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol = ( set hname = ( hd_name ) set htol = "F" ) as constant_heredoc_name
+  hd_tol_unquoted = ( hd_guard hd_op_tol hd_name_cap_tol )
+  hd_tol_dq = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol hd_q_dq_close )
+  hd_tol_bq = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol hd_q_bq_close )
+  hd_tol_sq = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol hd_q_sq_close )
+  hd_ntol_unquoted = ( hd_guard hd_op_ntol hd_name_cap_ntol )
+  hd_ntol_dq = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol hd_q_dq_close )
+  hd_ntol_bq = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol hd_q_bq_close )
+  hd_ntol_sq = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol hd_q_sq_close )
+  heredoc_open_item = ( hd_tol_unquoted / hd_tol_dq / hd_tol_bq / hd_tol_sq / hd_ntol_unquoted / hd_ntol_dq / hd_ntol_bq / hd_ntol_sq )
+  # -- heredoc queue slot 2 --
+  hd_name_cap_tol_2 = ( set hname2 = ( hd_name ) set htol2 = "T" set hopen2 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_2 = ( set hname2 = ( hd_name ) set htol2 = "F" set hopen2 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_2 = ( hd_guard hd_op_tol hd_name_cap_tol_2 )
+  hd_tol_dq_2 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_2 hd_q_dq_close )
+  hd_tol_bq_2 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_2 hd_q_bq_close )
+  hd_tol_sq_2 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_2 hd_q_sq_close )
+  hd_ntol_unquoted_2 = ( hd_guard hd_op_ntol hd_name_cap_ntol_2 )
+  hd_ntol_dq_2 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_2 hd_q_dq_close )
+  hd_ntol_bq_2 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_2 hd_q_bq_close )
+  hd_ntol_sq_2 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_2 hd_q_sq_close )
+  heredoc_open_item_2 = ( hd_tol_unquoted_2 / hd_tol_dq_2 / hd_tol_bq_2 / hd_tol_sq_2 / hd_ntol_unquoted_2 / hd_ntol_dq_2 / hd_ntol_bq_2 / hd_ntol_sq_2 )
+  # -- heredoc queue slot 3 --
+  hd_name_cap_tol_3 = ( set hname3 = ( hd_name ) set htol3 = "T" set hopen3 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_3 = ( set hname3 = ( hd_name ) set htol3 = "F" set hopen3 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_3 = ( hd_guard hd_op_tol hd_name_cap_tol_3 )
+  hd_tol_dq_3 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_3 hd_q_dq_close )
+  hd_tol_bq_3 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_3 hd_q_bq_close )
+  hd_tol_sq_3 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_3 hd_q_sq_close )
+  hd_ntol_unquoted_3 = ( hd_guard hd_op_ntol hd_name_cap_ntol_3 )
+  hd_ntol_dq_3 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_3 hd_q_dq_close )
+  hd_ntol_bq_3 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_3 hd_q_bq_close )
+  hd_ntol_sq_3 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_3 hd_q_sq_close )
+  heredoc_open_item_3 = ( hd_tol_unquoted_3 / hd_tol_dq_3 / hd_tol_bq_3 / hd_tol_sq_3 / hd_ntol_unquoted_3 / hd_ntol_dq_3 / hd_ntol_bq_3 / hd_ntol_sq_3 )
+  # -- heredoc queue slot 4 --
+  hd_name_cap_tol_4 = ( set hname4 = ( hd_name ) set htol4 = "T" set hopen4 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_4 = ( set hname4 = ( hd_name ) set htol4 = "F" set hopen4 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_4 = ( hd_guard hd_op_tol hd_name_cap_tol_4 )
+  hd_tol_dq_4 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_4 hd_q_dq_close )
+  hd_tol_bq_4 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_4 hd_q_bq_close )
+  hd_tol_sq_4 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_4 hd_q_sq_close )
+  hd_ntol_unquoted_4 = ( hd_guard hd_op_ntol hd_name_cap_ntol_4 )
+  hd_ntol_dq_4 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_4 hd_q_dq_close )
+  hd_ntol_bq_4 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_4 hd_q_bq_close )
+  hd_ntol_sq_4 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_4 hd_q_sq_close )
+  heredoc_open_item_4 = ( hd_tol_unquoted_4 / hd_tol_dq_4 / hd_tol_bq_4 / hd_tol_sq_4 / hd_ntol_unquoted_4 / hd_ntol_dq_4 / hd_ntol_bq_4 / hd_ntol_sq_4 )
+  # -- heredoc queue slot 5 --
+  hd_name_cap_tol_5 = ( set hname5 = ( hd_name ) set htol5 = "T" set hopen5 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_5 = ( set hname5 = ( hd_name ) set htol5 = "F" set hopen5 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_5 = ( hd_guard hd_op_tol hd_name_cap_tol_5 )
+  hd_tol_dq_5 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_5 hd_q_dq_close )
+  hd_tol_bq_5 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_5 hd_q_bq_close )
+  hd_tol_sq_5 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_5 hd_q_sq_close )
+  hd_ntol_unquoted_5 = ( hd_guard hd_op_ntol hd_name_cap_ntol_5 )
+  hd_ntol_dq_5 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_5 hd_q_dq_close )
+  hd_ntol_bq_5 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_5 hd_q_bq_close )
+  hd_ntol_sq_5 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_5 hd_q_sq_close )
+  heredoc_open_item_5 = ( hd_tol_unquoted_5 / hd_tol_dq_5 / hd_tol_bq_5 / hd_tol_sq_5 / hd_ntol_unquoted_5 / hd_ntol_dq_5 / hd_ntol_bq_5 / hd_ntol_sq_5 )
+  # -- heredoc queue slot 6 --
+  hd_name_cap_tol_6 = ( set hname6 = ( hd_name ) set htol6 = "T" set hopen6 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_6 = ( set hname6 = ( hd_name ) set htol6 = "F" set hopen6 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_6 = ( hd_guard hd_op_tol hd_name_cap_tol_6 )
+  hd_tol_dq_6 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_6 hd_q_dq_close )
+  hd_tol_bq_6 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_6 hd_q_bq_close )
+  hd_tol_sq_6 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_6 hd_q_sq_close )
+  hd_ntol_unquoted_6 = ( hd_guard hd_op_ntol hd_name_cap_ntol_6 )
+  hd_ntol_dq_6 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_6 hd_q_dq_close )
+  hd_ntol_bq_6 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_6 hd_q_bq_close )
+  hd_ntol_sq_6 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_6 hd_q_sq_close )
+  heredoc_open_item_6 = ( hd_tol_unquoted_6 / hd_tol_dq_6 / hd_tol_bq_6 / hd_tol_sq_6 / hd_ntol_unquoted_6 / hd_ntol_dq_6 / hd_ntol_bq_6 / hd_ntol_sq_6 )
+  # -- heredoc queue slot 7 --
+  hd_name_cap_tol_7 = ( set hname7 = ( hd_name ) set htol7 = "T" set hopen7 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_7 = ( set hname7 = ( hd_name ) set htol7 = "F" set hopen7 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_7 = ( hd_guard hd_op_tol hd_name_cap_tol_7 )
+  hd_tol_dq_7 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_7 hd_q_dq_close )
+  hd_tol_bq_7 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_7 hd_q_bq_close )
+  hd_tol_sq_7 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_7 hd_q_sq_close )
+  hd_ntol_unquoted_7 = ( hd_guard hd_op_ntol hd_name_cap_ntol_7 )
+  hd_ntol_dq_7 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_7 hd_q_dq_close )
+  hd_ntol_bq_7 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_7 hd_q_bq_close )
+  hd_ntol_sq_7 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_7 hd_q_sq_close )
+  heredoc_open_item_7 = ( hd_tol_unquoted_7 / hd_tol_dq_7 / hd_tol_bq_7 / hd_tol_sq_7 / hd_ntol_unquoted_7 / hd_ntol_dq_7 / hd_ntol_bq_7 / hd_ntol_sq_7 )
+  # -- heredoc queue slot 8 --
+  hd_name_cap_tol_8 = ( set hname8 = ( hd_name ) set htol8 = "T" set hopen8 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_8 = ( set hname8 = ( hd_name ) set htol8 = "F" set hopen8 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_8 = ( hd_guard hd_op_tol hd_name_cap_tol_8 )
+  hd_tol_dq_8 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_8 hd_q_dq_close )
+  hd_tol_bq_8 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_8 hd_q_bq_close )
+  hd_tol_sq_8 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_8 hd_q_sq_close )
+  hd_ntol_unquoted_8 = ( hd_guard hd_op_ntol hd_name_cap_ntol_8 )
+  hd_ntol_dq_8 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_8 hd_q_dq_close )
+  hd_ntol_bq_8 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_8 hd_q_bq_close )
+  hd_ntol_sq_8 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_8 hd_q_sq_close )
+  heredoc_open_item_8 = ( hd_tol_unquoted_8 / hd_tol_dq_8 / hd_tol_bq_8 / hd_tol_sq_8 / hd_ntol_unquoted_8 / hd_ntol_dq_8 / hd_ntol_bq_8 / hd_ntol_sq_8 )
+  # -- heredoc queue slot 9 --
+  hd_name_cap_tol_9 = ( set hname9 = ( hd_name ) set htol9 = "T" set hopen9 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_9 = ( set hname9 = ( hd_name ) set htol9 = "F" set hopen9 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_9 = ( hd_guard hd_op_tol hd_name_cap_tol_9 )
+  hd_tol_dq_9 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_9 hd_q_dq_close )
+  hd_tol_bq_9 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_9 hd_q_bq_close )
+  hd_tol_sq_9 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_9 hd_q_sq_close )
+  hd_ntol_unquoted_9 = ( hd_guard hd_op_ntol hd_name_cap_ntol_9 )
+  hd_ntol_dq_9 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_9 hd_q_dq_close )
+  hd_ntol_bq_9 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_9 hd_q_bq_close )
+  hd_ntol_sq_9 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_9 hd_q_sq_close )
+  heredoc_open_item_9 = ( hd_tol_unquoted_9 / hd_tol_dq_9 / hd_tol_bq_9 / hd_tol_sq_9 / hd_ntol_unquoted_9 / hd_ntol_dq_9 / hd_ntol_bq_9 / hd_ntol_sq_9 )
+  # -- heredoc queue slot 10 --
+  hd_name_cap_tol_10 = ( set hname10 = ( hd_name ) set htol10 = "T" set hopen10 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_10 = ( set hname10 = ( hd_name ) set htol10 = "F" set hopen10 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_10 = ( hd_guard hd_op_tol hd_name_cap_tol_10 )
+  hd_tol_dq_10 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_10 hd_q_dq_close )
+  hd_tol_bq_10 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_10 hd_q_bq_close )
+  hd_tol_sq_10 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_10 hd_q_sq_close )
+  hd_ntol_unquoted_10 = ( hd_guard hd_op_ntol hd_name_cap_ntol_10 )
+  hd_ntol_dq_10 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_10 hd_q_dq_close )
+  hd_ntol_bq_10 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_10 hd_q_bq_close )
+  hd_ntol_sq_10 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_10 hd_q_sq_close )
+  heredoc_open_item_10 = ( hd_tol_unquoted_10 / hd_tol_dq_10 / hd_tol_bq_10 / hd_tol_sq_10 / hd_ntol_unquoted_10 / hd_ntol_dq_10 / hd_ntol_bq_10 / hd_ntol_sq_10 )
+  # -- heredoc queue slot 11 --
+  hd_name_cap_tol_11 = ( set hname11 = ( hd_name ) set htol11 = "T" set hopen11 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_11 = ( set hname11 = ( hd_name ) set htol11 = "F" set hopen11 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_11 = ( hd_guard hd_op_tol hd_name_cap_tol_11 )
+  hd_tol_dq_11 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_11 hd_q_dq_close )
+  hd_tol_bq_11 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_11 hd_q_bq_close )
+  hd_tol_sq_11 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_11 hd_q_sq_close )
+  hd_ntol_unquoted_11 = ( hd_guard hd_op_ntol hd_name_cap_ntol_11 )
+  hd_ntol_dq_11 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_11 hd_q_dq_close )
+  hd_ntol_bq_11 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_11 hd_q_bq_close )
+  hd_ntol_sq_11 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_11 hd_q_sq_close )
+  heredoc_open_item_11 = ( hd_tol_unquoted_11 / hd_tol_dq_11 / hd_tol_bq_11 / hd_tol_sq_11 / hd_ntol_unquoted_11 / hd_ntol_dq_11 / hd_ntol_bq_11 / hd_ntol_sq_11 )
+  # -- heredoc queue slot 12 --
+  hd_name_cap_tol_12 = ( set hname12 = ( hd_name ) set htol12 = "T" set hopen12 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_12 = ( set hname12 = ( hd_name ) set htol12 = "F" set hopen12 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_12 = ( hd_guard hd_op_tol hd_name_cap_tol_12 )
+  hd_tol_dq_12 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_12 hd_q_dq_close )
+  hd_tol_bq_12 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_12 hd_q_bq_close )
+  hd_tol_sq_12 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_12 hd_q_sq_close )
+  hd_ntol_unquoted_12 = ( hd_guard hd_op_ntol hd_name_cap_ntol_12 )
+  hd_ntol_dq_12 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_12 hd_q_dq_close )
+  hd_ntol_bq_12 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_12 hd_q_bq_close )
+  hd_ntol_sq_12 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_12 hd_q_sq_close )
+  heredoc_open_item_12 = ( hd_tol_unquoted_12 / hd_tol_dq_12 / hd_tol_bq_12 / hd_tol_sq_12 / hd_ntol_unquoted_12 / hd_ntol_dq_12 / hd_ntol_bq_12 / hd_ntol_sq_12 )
+  # -- heredoc queue slot 13 --
+  hd_name_cap_tol_13 = ( set hname13 = ( hd_name ) set htol13 = "T" set hopen13 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_13 = ( set hname13 = ( hd_name ) set htol13 = "F" set hopen13 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_13 = ( hd_guard hd_op_tol hd_name_cap_tol_13 )
+  hd_tol_dq_13 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_13 hd_q_dq_close )
+  hd_tol_bq_13 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_13 hd_q_bq_close )
+  hd_tol_sq_13 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_13 hd_q_sq_close )
+  hd_ntol_unquoted_13 = ( hd_guard hd_op_ntol hd_name_cap_ntol_13 )
+  hd_ntol_dq_13 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_13 hd_q_dq_close )
+  hd_ntol_bq_13 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_13 hd_q_bq_close )
+  hd_ntol_sq_13 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_13 hd_q_sq_close )
+  heredoc_open_item_13 = ( hd_tol_unquoted_13 / hd_tol_dq_13 / hd_tol_bq_13 / hd_tol_sq_13 / hd_ntol_unquoted_13 / hd_ntol_dq_13 / hd_ntol_bq_13 / hd_ntol_sq_13 )
+  # -- heredoc queue slot 14 --
+  hd_name_cap_tol_14 = ( set hname14 = ( hd_name ) set htol14 = "T" set hopen14 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_14 = ( set hname14 = ( hd_name ) set htol14 = "F" set hopen14 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_14 = ( hd_guard hd_op_tol hd_name_cap_tol_14 )
+  hd_tol_dq_14 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_14 hd_q_dq_close )
+  hd_tol_bq_14 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_14 hd_q_bq_close )
+  hd_tol_sq_14 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_14 hd_q_sq_close )
+  hd_ntol_unquoted_14 = ( hd_guard hd_op_ntol hd_name_cap_ntol_14 )
+  hd_ntol_dq_14 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_14 hd_q_dq_close )
+  hd_ntol_bq_14 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_14 hd_q_bq_close )
+  hd_ntol_sq_14 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_14 hd_q_sq_close )
+  heredoc_open_item_14 = ( hd_tol_unquoted_14 / hd_tol_dq_14 / hd_tol_bq_14 / hd_tol_sq_14 / hd_ntol_unquoted_14 / hd_ntol_dq_14 / hd_ntol_bq_14 / hd_ntol_sq_14 )
+  # -- heredoc queue slot 15 --
+  hd_name_cap_tol_15 = ( set hname15 = ( hd_name ) set htol15 = "T" set hopen15 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_15 = ( set hname15 = ( hd_name ) set htol15 = "F" set hopen15 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_15 = ( hd_guard hd_op_tol hd_name_cap_tol_15 )
+  hd_tol_dq_15 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_15 hd_q_dq_close )
+  hd_tol_bq_15 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_15 hd_q_bq_close )
+  hd_tol_sq_15 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_15 hd_q_sq_close )
+  hd_ntol_unquoted_15 = ( hd_guard hd_op_ntol hd_name_cap_ntol_15 )
+  hd_ntol_dq_15 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_15 hd_q_dq_close )
+  hd_ntol_bq_15 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_15 hd_q_bq_close )
+  hd_ntol_sq_15 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_15 hd_q_sq_close )
+  heredoc_open_item_15 = ( hd_tol_unquoted_15 / hd_tol_dq_15 / hd_tol_bq_15 / hd_tol_sq_15 / hd_ntol_unquoted_15 / hd_ntol_dq_15 / hd_ntol_bq_15 / hd_ntol_sq_15 )
+  # -- heredoc queue slot 16 --
+  hd_name_cap_tol_16 = ( set hname16 = ( hd_name ) set htol16 = "T" set hopen16 = "T" ) as constant_heredoc_name
+  hd_name_cap_ntol_16 = ( set hname16 = ( hd_name ) set htol16 = "F" set hopen16 = "T" ) as constant_heredoc_name
+  hd_tol_unquoted_16 = ( hd_guard hd_op_tol hd_name_cap_tol_16 )
+  hd_tol_dq_16 = ( hd_guard hd_op_tol hd_q_dq_open hd_name_cap_tol_16 hd_q_dq_close )
+  hd_tol_bq_16 = ( hd_guard hd_op_tol hd_q_bq_open hd_name_cap_tol_16 hd_q_bq_close )
+  hd_tol_sq_16 = ( hd_guard hd_op_tol hd_q_sq_open hd_name_cap_tol_16 hd_q_sq_close )
+  hd_ntol_unquoted_16 = ( hd_guard hd_op_ntol hd_name_cap_ntol_16 )
+  hd_ntol_dq_16 = ( hd_guard hd_op_ntol hd_q_dq_open hd_name_cap_ntol_16 hd_q_dq_close )
+  hd_ntol_bq_16 = ( hd_guard hd_op_ntol hd_q_bq_open hd_name_cap_ntol_16 hd_q_bq_close )
+  hd_ntol_sq_16 = ( hd_guard hd_op_ntol hd_q_sq_open hd_name_cap_ntol_16 hd_q_sq_close )
+  heredoc_open_item_16 = ( hd_tol_unquoted_16 / hd_tol_dq_16 / hd_tol_bq_16 / hd_tol_sq_16 / hd_ntol_unquoted_16 / hd_ntol_dq_16 / hd_ntol_bq_16 / hd_ntol_sq_16 )
+  ri_heredoc = ( ( set hopen2 = "F" ) ( set hopen3 = "F" ) ( set hopen4 = "F" ) ( set hopen5 = "F" ) ( set hopen6 = "F" ) ( set hopen7 = "F" ) ( set hopen8 = "F" ) ( set hopen9 = "F" ) ( set hopen10 = "F" ) ( set hopen11 = "F" ) ( set hopen12 = "F" ) ( set hopen13 = "F" ) ( set hopen14 = "F" ) ( set hopen15 = "F" ) ( set hopen16 = "F" ) heredoc_open_item hq_region )
+  hd_guard_true = ( &( ANY ) )
+  hd_guard_no_ws = ( &( !( ws_sl ) ) )
+  hd_guard_choose = switch htol { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item = ( hd_guard_choose [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_line_tok = ( 1*( !( "#" / "\\" / %x0A ) ANY ) ) as hd_clean_line
+  hd_nl_tok = ( %x0A ) as hd_heredoc_nl
+  hd_clean_nonempty = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty = ( hd_nl_tok ( hd_line ) as hd_tail )
+  hd_hash_bs_tok = ( "\\" / "#" ) as hd_hash_bs
+  hd_content_run = ( 1*( !( "#" / "\\" / %x0A ) ANY ) ) as hd_content_run
+  hd_dirty = ( ( string_intp_item ( hd_dirty ) as hd_tail ) / ( hd_nl_tok ( hd_line ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty ) as hd_tail ) / ( hd_content_run ( hd_dirty ) as hd_tail ) / ( !( ANY ) ) )
+  # -- multi-heredoc resolution chain: bodies follow opener order (FIFO) --
+  hd_guard_any = ( &( ANY ) / !( ANY ) )
+  hd_after_term_1 = switch hopen2 { "T" -> hd_body_2 _ -> hd_guard_any }
+  hd_body_2 = ( hd_nl_tok ( hd_line_2 ) as hd_tail )
+  hd_after_term_2 = switch hopen3 { "T" -> hd_body_3 _ -> hd_guard_any }
+  hd_body_3 = ( hd_nl_tok ( hd_line_3 ) as hd_tail )
+  hd_after_term_3 = switch hopen4 { "T" -> hd_body_4 _ -> hd_guard_any }
+  hd_body_4 = ( hd_nl_tok ( hd_line_4 ) as hd_tail )
+  hd_after_term_4 = switch hopen5 { "T" -> hd_body_5 _ -> hd_guard_any }
+  hd_body_5 = ( hd_nl_tok ( hd_line_5 ) as hd_tail )
+  hd_after_term_5 = switch hopen6 { "T" -> hd_body_6 _ -> hd_guard_any }
+  hd_body_6 = ( hd_nl_tok ( hd_line_6 ) as hd_tail )
+  hd_after_term_6 = switch hopen7 { "T" -> hd_body_7 _ -> hd_guard_any }
+  hd_body_7 = ( hd_nl_tok ( hd_line_7 ) as hd_tail )
+  hd_after_term_7 = switch hopen8 { "T" -> hd_body_8 _ -> hd_guard_any }
+  hd_body_8 = ( hd_nl_tok ( hd_line_8 ) as hd_tail )
+  hd_after_term_8 = switch hopen9 { "T" -> hd_body_9 _ -> hd_guard_any }
+  hd_body_9 = ( hd_nl_tok ( hd_line_9 ) as hd_tail )
+  hd_after_term_9 = switch hopen10 { "T" -> hd_body_10 _ -> hd_guard_any }
+  hd_body_10 = ( hd_nl_tok ( hd_line_10 ) as hd_tail )
+  hd_after_term_10 = switch hopen11 { "T" -> hd_body_11 _ -> hd_guard_any }
+  hd_body_11 = ( hd_nl_tok ( hd_line_11 ) as hd_tail )
+  hd_after_term_11 = switch hopen12 { "T" -> hd_body_12 _ -> hd_guard_any }
+  hd_body_12 = ( hd_nl_tok ( hd_line_12 ) as hd_tail )
+  hd_after_term_12 = switch hopen13 { "T" -> hd_body_13 _ -> hd_guard_any }
+  hd_body_13 = ( hd_nl_tok ( hd_line_13 ) as hd_tail )
+  hd_after_term_13 = switch hopen14 { "T" -> hd_body_14 _ -> hd_guard_any }
+  hd_body_14 = ( hd_nl_tok ( hd_line_14 ) as hd_tail )
+  hd_after_term_14 = switch hopen15 { "T" -> hd_body_15 _ -> hd_guard_any }
+  hd_body_15 = ( hd_nl_tok ( hd_line_15 ) as hd_tail )
+  hd_after_term_15 = switch hopen16 { "T" -> hd_body_16 _ -> hd_guard_any }
+  hd_body_16 = ( hd_nl_tok ( hd_line_16 ) as hd_tail )
+  hd_guard_choose_2 = switch htol2 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_2 = ( hd_guard_choose_2 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname2 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_2 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_2 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_2 = ( hd_nl_tok ( hd_line_2 ) as hd_tail )
+  hd_dirty_2 = ( ( string_intp_item ( hd_dirty_2 ) as hd_tail ) / ( hd_nl_tok ( hd_line_2 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_2 ) as hd_tail ) / ( hd_content_run ( hd_dirty_2 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_2 = ( hd_term_item_2 hd_after_term_2 / hd_clean_nonempty_2 / hd_clean_empty_2 / hd_dirty_2 )
+  hd_guard_choose_3 = switch htol3 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_3 = ( hd_guard_choose_3 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname3 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_3 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_3 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_3 = ( hd_nl_tok ( hd_line_3 ) as hd_tail )
+  hd_dirty_3 = ( ( string_intp_item ( hd_dirty_3 ) as hd_tail ) / ( hd_nl_tok ( hd_line_3 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_3 ) as hd_tail ) / ( hd_content_run ( hd_dirty_3 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_3 = ( hd_term_item_3 hd_after_term_3 / hd_clean_nonempty_3 / hd_clean_empty_3 / hd_dirty_3 )
+  hd_guard_choose_4 = switch htol4 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_4 = ( hd_guard_choose_4 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname4 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_4 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_4 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_4 = ( hd_nl_tok ( hd_line_4 ) as hd_tail )
+  hd_dirty_4 = ( ( string_intp_item ( hd_dirty_4 ) as hd_tail ) / ( hd_nl_tok ( hd_line_4 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_4 ) as hd_tail ) / ( hd_content_run ( hd_dirty_4 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_4 = ( hd_term_item_4 hd_after_term_4 / hd_clean_nonempty_4 / hd_clean_empty_4 / hd_dirty_4 )
+  hd_guard_choose_5 = switch htol5 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_5 = ( hd_guard_choose_5 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname5 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_5 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_5 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_5 = ( hd_nl_tok ( hd_line_5 ) as hd_tail )
+  hd_dirty_5 = ( ( string_intp_item ( hd_dirty_5 ) as hd_tail ) / ( hd_nl_tok ( hd_line_5 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_5 ) as hd_tail ) / ( hd_content_run ( hd_dirty_5 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_5 = ( hd_term_item_5 hd_after_term_5 / hd_clean_nonempty_5 / hd_clean_empty_5 / hd_dirty_5 )
+  hd_guard_choose_6 = switch htol6 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_6 = ( hd_guard_choose_6 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname6 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_6 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_6 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_6 = ( hd_nl_tok ( hd_line_6 ) as hd_tail )
+  hd_dirty_6 = ( ( string_intp_item ( hd_dirty_6 ) as hd_tail ) / ( hd_nl_tok ( hd_line_6 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_6 ) as hd_tail ) / ( hd_content_run ( hd_dirty_6 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_6 = ( hd_term_item_6 hd_after_term_6 / hd_clean_nonempty_6 / hd_clean_empty_6 / hd_dirty_6 )
+  hd_guard_choose_7 = switch htol7 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_7 = ( hd_guard_choose_7 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname7 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_7 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_7 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_7 = ( hd_nl_tok ( hd_line_7 ) as hd_tail )
+  hd_dirty_7 = ( ( string_intp_item ( hd_dirty_7 ) as hd_tail ) / ( hd_nl_tok ( hd_line_7 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_7 ) as hd_tail ) / ( hd_content_run ( hd_dirty_7 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_7 = ( hd_term_item_7 hd_after_term_7 / hd_clean_nonempty_7 / hd_clean_empty_7 / hd_dirty_7 )
+  hd_guard_choose_8 = switch htol8 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_8 = ( hd_guard_choose_8 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname8 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_8 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_8 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_8 = ( hd_nl_tok ( hd_line_8 ) as hd_tail )
+  hd_dirty_8 = ( ( string_intp_item ( hd_dirty_8 ) as hd_tail ) / ( hd_nl_tok ( hd_line_8 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_8 ) as hd_tail ) / ( hd_content_run ( hd_dirty_8 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_8 = ( hd_term_item_8 hd_after_term_8 / hd_clean_nonempty_8 / hd_clean_empty_8 / hd_dirty_8 )
+  hd_guard_choose_9 = switch htol9 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_9 = ( hd_guard_choose_9 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname9 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_9 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_9 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_9 = ( hd_nl_tok ( hd_line_9 ) as hd_tail )
+  hd_dirty_9 = ( ( string_intp_item ( hd_dirty_9 ) as hd_tail ) / ( hd_nl_tok ( hd_line_9 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_9 ) as hd_tail ) / ( hd_content_run ( hd_dirty_9 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_9 = ( hd_term_item_9 hd_after_term_9 / hd_clean_nonempty_9 / hd_clean_empty_9 / hd_dirty_9 )
+  hd_guard_choose_10 = switch htol10 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_10 = ( hd_guard_choose_10 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname10 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_10 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_10 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_10 = ( hd_nl_tok ( hd_line_10 ) as hd_tail )
+  hd_dirty_10 = ( ( string_intp_item ( hd_dirty_10 ) as hd_tail ) / ( hd_nl_tok ( hd_line_10 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_10 ) as hd_tail ) / ( hd_content_run ( hd_dirty_10 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_10 = ( hd_term_item_10 hd_after_term_10 / hd_clean_nonempty_10 / hd_clean_empty_10 / hd_dirty_10 )
+  hd_guard_choose_11 = switch htol11 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_11 = ( hd_guard_choose_11 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname11 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_11 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_11 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_11 = ( hd_nl_tok ( hd_line_11 ) as hd_tail )
+  hd_dirty_11 = ( ( string_intp_item ( hd_dirty_11 ) as hd_tail ) / ( hd_nl_tok ( hd_line_11 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_11 ) as hd_tail ) / ( hd_content_run ( hd_dirty_11 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_11 = ( hd_term_item_11 hd_after_term_11 / hd_clean_nonempty_11 / hd_clean_empty_11 / hd_dirty_11 )
+  hd_guard_choose_12 = switch htol12 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_12 = ( hd_guard_choose_12 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname12 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_12 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_12 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_12 = ( hd_nl_tok ( hd_line_12 ) as hd_tail )
+  hd_dirty_12 = ( ( string_intp_item ( hd_dirty_12 ) as hd_tail ) / ( hd_nl_tok ( hd_line_12 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_12 ) as hd_tail ) / ( hd_content_run ( hd_dirty_12 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_12 = ( hd_term_item_12 hd_after_term_12 / hd_clean_nonempty_12 / hd_clean_empty_12 / hd_dirty_12 )
+  hd_guard_choose_13 = switch htol13 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_13 = ( hd_guard_choose_13 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname13 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_13 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_13 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_13 = ( hd_nl_tok ( hd_line_13 ) as hd_tail )
+  hd_dirty_13 = ( ( string_intp_item ( hd_dirty_13 ) as hd_tail ) / ( hd_nl_tok ( hd_line_13 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_13 ) as hd_tail ) / ( hd_content_run ( hd_dirty_13 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_13 = ( hd_term_item_13 hd_after_term_13 / hd_clean_nonempty_13 / hd_clean_empty_13 / hd_dirty_13 )
+  hd_guard_choose_14 = switch htol14 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_14 = ( hd_guard_choose_14 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname14 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_14 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_14 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_14 = ( hd_nl_tok ( hd_line_14 ) as hd_tail )
+  hd_dirty_14 = ( ( string_intp_item ( hd_dirty_14 ) as hd_tail ) / ( hd_nl_tok ( hd_line_14 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_14 ) as hd_tail ) / ( hd_content_run ( hd_dirty_14 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_14 = ( hd_term_item_14 hd_after_term_14 / hd_clean_nonempty_14 / hd_clean_empty_14 / hd_dirty_14 )
+  hd_guard_choose_15 = switch htol15 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_15 = ( hd_guard_choose_15 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname15 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_15 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_15 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_15 = ( hd_nl_tok ( hd_line_15 ) as hd_tail )
+  hd_dirty_15 = ( ( string_intp_item ( hd_dirty_15 ) as hd_tail ) / ( hd_nl_tok ( hd_line_15 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_15 ) as hd_tail ) / ( hd_content_run ( hd_dirty_15 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_15 = ( hd_term_item_15 hd_after_term_15 / hd_clean_nonempty_15 / hd_clean_empty_15 / hd_dirty_15 )
+  hd_guard_choose_16 = switch htol16 { "T" -> hd_guard_true "F" -> hd_guard_no_ws }
+  hd_term_item_16 = ( hd_guard_choose_16 [ ( 1*( ws_sl ) ) as constant_term_ws ] &( state hname16 *( ws_sl ) &( %x0A / !( ANY ) ) ) ( 1*( !( %x0A / ws_sl ) ANY ) ) as constant_term_name [ ( 1*( ws_sl ) ) as constant_term_ws2 ] )
+  hd_clean_nonempty_16 = ( hd_clean_line_tok &( %x0A / !( ANY ) ) ( ( hd_nl_tok ( hd_line_16 ) as hd_tail ) / &( !( ANY ) ) ) )
+  hd_clean_empty_16 = ( hd_nl_tok ( hd_line_16 ) as hd_tail )
+  hd_dirty_16 = ( ( string_intp_item ( hd_dirty_16 ) as hd_tail ) / ( hd_nl_tok ( hd_line_16 ) as hd_tail ) / ( hd_hash_bs_tok ( hd_dirty_16 ) as hd_tail ) / ( hd_content_run ( hd_dirty_16 ) as hd_tail ) / ( !( ANY ) ) )
+  hd_line_16 = ( hd_term_item_16 / hd_clean_nonempty_16 / hd_clean_empty_16 / hd_dirty_16 )
+  hd_line = ( hd_term_item hd_after_term_1 / hd_clean_nonempty / hd_clean_empty / hd_dirty )
+  heredoc_resolve = ( hd_nl_tok ( hd_line ) as hd_tail )
+  hq_inline_ws = text_ws_inline
+  hq_item = ( hq_inline_ws / ri_comment_line / ri_comment_block / ri_end / ri_num_oct / ri_num_hex / ri_num_bin / ri_num_float_d / ri_num_float_e / ri_num_float_f / ri_num_int / ri_decorator / ri_var_class / ri_var_inst / ri_var_global_word / ri_var_global_special / ri_var_global_flag / ri_cc / ri_symbol_id / ri_symbol_special / ri_symbol_sq / ri_symbol_dq / ri_label / ri_double_string / ri_backtick / ri_single_string / ri_keyword / ri_pseudo / ri_module / ri_def / ri_class / ri_builtin_q / ri_builtin_b / ri_builtin_g / ri_range / ri_constant / ri_member / ri_name_bang / ri_name / ri_operator_a / ri_pct_brace / ri_operator_b / question_item / ri_punct_open / ri_punct_close / hq_fallback )
+  hq_open_at_2 = ( !( eq hopen2 = "T" ) heredoc_open_item_2 )
+  hq_open_at_3 = ( !( eq hopen3 = "T" ) heredoc_open_item_3 )
+  hq_open_at_4 = ( !( eq hopen4 = "T" ) heredoc_open_item_4 )
+  hq_open_at_5 = ( !( eq hopen5 = "T" ) heredoc_open_item_5 )
+  hq_open_at_6 = ( !( eq hopen6 = "T" ) heredoc_open_item_6 )
+  hq_open_at_7 = ( !( eq hopen7 = "T" ) heredoc_open_item_7 )
+  hq_open_at_8 = ( !( eq hopen8 = "T" ) heredoc_open_item_8 )
+  hq_open_at_9 = ( !( eq hopen9 = "T" ) heredoc_open_item_9 )
+  hq_open_at_10 = ( !( eq hopen10 = "T" ) heredoc_open_item_10 )
+  hq_open_at_11 = ( !( eq hopen11 = "T" ) heredoc_open_item_11 )
+  hq_open_at_12 = ( !( eq hopen12 = "T" ) heredoc_open_item_12 )
+  hq_open_at_13 = ( !( eq hopen13 = "T" ) heredoc_open_item_13 )
+  hq_open_at_14 = ( !( eq hopen14 = "T" ) heredoc_open_item_14 )
+  hq_open_at_15 = ( !( eq hopen15 = "T" ) heredoc_open_item_15 )
+  hq_open_at_16 = ( !( eq hopen16 = "T" ) heredoc_open_item_16 )
+  hq_rest_item = ( hq_open_at_2 / hq_open_at_3 / hq_open_at_4 / hq_open_at_5 / hq_open_at_6 / hq_open_at_7 / hq_open_at_8 / hq_open_at_9 / hq_open_at_10 / hq_open_at_11 / hq_open_at_12 / hq_open_at_13 / hq_open_at_14 / hq_open_at_15 / hq_open_at_16 / hq_item )
+  hq_region = *( hq_rest_item ) ( heredoc_resolve / &( !( ANY ) ) )
+  ri_range = ( ( "..." / ".." ) as operator_range ) expr_start_region
+  ri_constant = ( ( upper_start *( ( %p{L} / digit / %x5F ) ) ) as name_constant ) method_call_region
+  ri_member_punct = ( ( "." / "::" ) ) as punct_member
+  ri_member_ws = [ ( 1*( ws_any ) ) as text_member_ws ]
+  ri_member_fn = ( ( ( %p{Ll} / %x5F ) *( word_boundary ) [ ( "!" / "?" ) ] ) / ( "*" / "%" / "&" / "^" / "`" / "~" / "+" / "," / "-" / "." / "/" / "[" / "<" / ">" / "=" ) ) as name_function_member
+  ri_member = ( ri_member_punct ri_member_ws ri_member_fn method_call_region )
+  ri_name_bang = ( ( ident_part *( word_boundary ) ( "!" / "?" ) ) as name_bang ) expr_start_region
+  ri_name = ( ( ident_part *( word_boundary ) ) as name_tok ) method_call_region
+  operator_a_core = ( ( "**" / "//" / ">=" / "<=>" / "<=" / ( "<" [ "<" ] ) / ( ">" [ ">" ] ) / "=~" / "===" / "!~" / ( "&" [ "&" ] ) / "||" / "." ) )
+  ri_operator_a = ( ( operator_a_core ) as operator_a_tok ) expr_start_region
+  ri_pct_brace = ( ( "{%" / "%}" ) as punct_pct_brace )
+  symop_char = ( %x2D / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "!" / "^" / "|" / "~" )
+  ri_operator_b = ( ( symop_char [ "=" ] ) as operator_b_tok ) expr_start_region
+  ri_punct_open = ( ( "[" / "(" / "{" / "," / ":" / "\\" / ";" / "/" ) as punct_open_tok ) expr_start_region
+  ri_punct_close = ( ( "]" / ")" / "}" ) as punct_close_tok )
+  root_fallback = ( ANY ) as root_error_tok
+  hq_fallback = ( !( %x0A ) ANY ) as root_error_tok
+  root_item = ( ri_ws_inline / ri_ws_newline / ri_comment_line / ri_comment_block / ri_end / ri_num_oct / ri_num_hex / ri_num_bin / ri_num_float_d / ri_num_float_e / ri_num_float_f / ri_num_int / ri_decorator / ri_var_class / ri_var_inst / ri_var_global_word / ri_var_global_special / ri_var_global_flag / ri_cc / ri_symbol_id / ri_symbol_special / ri_symbol_sq / ri_symbol_dq / ri_label / ri_double_string / ri_backtick / ri_single_string / ri_keyword / ri_pseudo / ri_module / ri_def / ri_class / ri_builtin_q / ri_builtin_b / ri_builtin_g / ri_heredoc / ri_range / ri_constant / ri_member / ri_name_bang / ri_name / ri_operator_a / ri_pct_brace / ri_operator_b / question_item / ri_punct_open / ri_punct_close / root_fallback )
+  root_seq = ( root_item ( root_seq ) as root_tail / &( !( ANY ) ) )
+  document = expr_start_region root_seq
+
+  # ---- sigil strings ----
+  sig_plain_esc_0 = ( "\\" ( "\\" / "#" / "!" ) ) as sig_escape_tok
+  sig_plain_body_0 = ( ( sig_plain_esc_0 ( sig_plain_body_0 ) as sig_tail_a ) / ( ( "!" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_0 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "!" / "!" ) ANY ) ) as sig_other_content ( sig_plain_body_0 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_0 = ( "\\" ( "\\" / "#" / "!" ) ) as sig_escape_tok
+  sig_interp_body_0 = ( ( sig_interp_esc_0 ( sig_interp_body_0 ) as sig_tail_a ) / ( ( "!" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_0 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_0 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "!" / "!" ) ANY ) ) as sig_other_content ( sig_interp_body_0 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_0 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_0 = ( "\\" ( "\\" / "#" / "!" ) ) as sig_escape_tok
+  sig_regex_body_0 = ( ( sig_regex_esc_0 ( sig_regex_body_0 ) as sig_tail_a ) / ( ( "!" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_0 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_0 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "!" / "!" ) ANY ) ) as sig_regex_content ( sig_regex_body_0 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_0 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_1 = ( "\\" ( "\\" / "#" / "\"" ) ) as sig_escape_tok
+  sig_plain_body_1 = ( ( sig_plain_esc_1 ( sig_plain_body_1 ) as sig_tail_a ) / ( ( "\"" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_1 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "\"" / "\"" ) ANY ) ) as sig_other_content ( sig_plain_body_1 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_1 = ( "\\" ( "\\" / "#" / "\"" ) ) as sig_escape_tok
+  sig_interp_body_1 = ( ( sig_interp_esc_1 ( sig_interp_body_1 ) as sig_tail_a ) / ( ( "\"" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_1 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_1 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "\"" / "\"" ) ANY ) ) as sig_other_content ( sig_interp_body_1 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_1 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_1 = ( "\\" ( "\\" / "#" / "\"" ) ) as sig_escape_tok
+  sig_regex_body_1 = ( ( sig_regex_esc_1 ( sig_regex_body_1 ) as sig_tail_a ) / ( ( "\"" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_1 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_1 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "\"" / "\"" ) ANY ) ) as sig_regex_content ( sig_regex_body_1 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_1 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_2 = ( "\\" ( "\\" / "#" ) ) as sig_escape_tok
+  sig_plain_body_2 = ( ( sig_plain_esc_2 ( sig_plain_body_2 ) as sig_tail_a ) / ( ( "#" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_2 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "#" / "#" ) ANY ) ) as sig_other_content ( sig_plain_body_2 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_2 = ( "\\" ( "\\" / "#" ) ) as sig_escape_tok
+  sig_interp_body_2 = ( ( sig_interp_esc_2 ( sig_interp_body_2 ) as sig_tail_a ) / ( ( "#" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_2 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_2 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "#" / "#" ) ANY ) ) as sig_other_content ( sig_interp_body_2 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_2 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_2 = ( "\\" ( "\\" / "#" ) ) as sig_escape_tok
+  sig_regex_body_2 = ( ( sig_regex_esc_2 ( sig_regex_body_2 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_2 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_2 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "#" / "#" ) ANY ) ) as sig_regex_content ( sig_regex_body_2 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_2 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_3 = ( "\\" ( "\\" / "#" / "$" ) ) as sig_escape_tok
+  sig_plain_body_3 = ( ( sig_plain_esc_3 ( sig_plain_body_3 ) as sig_tail_a ) / ( ( "$" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_3 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "$" / "$" ) ANY ) ) as sig_other_content ( sig_plain_body_3 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_3 = ( "\\" ( "\\" / "#" / "$" ) ) as sig_escape_tok
+  sig_interp_body_3 = ( ( sig_interp_esc_3 ( sig_interp_body_3 ) as sig_tail_a ) / ( ( "$" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_3 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_3 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "$" / "$" ) ANY ) ) as sig_other_content ( sig_interp_body_3 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_3 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_3 = ( "\\" ( "\\" / "#" / "$" ) ) as sig_escape_tok
+  sig_regex_body_3 = ( ( sig_regex_esc_3 ( sig_regex_body_3 ) as sig_tail_a ) / ( ( "$" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_3 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_3 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "$" / "$" ) ANY ) ) as sig_regex_content ( sig_regex_body_3 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_3 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_4 = ( "\\" ( "\\" / "#" / "%" ) ) as sig_escape_tok
+  sig_plain_body_4 = ( ( sig_plain_esc_4 ( sig_plain_body_4 ) as sig_tail_a ) / ( ( "%" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_4 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "%" / "%" ) ANY ) ) as sig_other_content ( sig_plain_body_4 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_4 = ( "\\" ( "\\" / "#" / "%" ) ) as sig_escape_tok
+  sig_interp_body_4 = ( ( sig_interp_esc_4 ( sig_interp_body_4 ) as sig_tail_a ) / ( ( "%" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_4 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_4 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "%" / "%" ) ANY ) ) as sig_other_content ( sig_interp_body_4 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_4 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_4 = ( "\\" ( "\\" / "#" / "%" ) ) as sig_escape_tok
+  sig_regex_body_4 = ( ( sig_regex_esc_4 ( sig_regex_body_4 ) as sig_tail_a ) / ( ( "%" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_4 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_4 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "%" / "%" ) ANY ) ) as sig_regex_content ( sig_regex_body_4 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_4 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_5 = ( "\\" ( "\\" / "#" / "&" ) ) as sig_escape_tok
+  sig_plain_body_5 = ( ( sig_plain_esc_5 ( sig_plain_body_5 ) as sig_tail_a ) / ( ( "&" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_5 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "&" / "&" ) ANY ) ) as sig_other_content ( sig_plain_body_5 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_5 = ( "\\" ( "\\" / "#" / "&" ) ) as sig_escape_tok
+  sig_interp_body_5 = ( ( sig_interp_esc_5 ( sig_interp_body_5 ) as sig_tail_a ) / ( ( "&" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_5 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_5 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "&" / "&" ) ANY ) ) as sig_other_content ( sig_interp_body_5 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_5 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_5 = ( "\\" ( "\\" / "#" / "&" ) ) as sig_escape_tok
+  sig_regex_body_5 = ( ( sig_regex_esc_5 ( sig_regex_body_5 ) as sig_tail_a ) / ( ( "&" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_5 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_5 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "&" / "&" ) ANY ) ) as sig_regex_content ( sig_regex_body_5 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_5 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_6 = ( "\\" ( "\\" / "#" / "'" ) ) as sig_escape_tok
+  sig_plain_body_6 = ( ( sig_plain_esc_6 ( sig_plain_body_6 ) as sig_tail_a ) / ( ( "'" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_6 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "'" / "'" ) ANY ) ) as sig_other_content ( sig_plain_body_6 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_6 = ( "\\" ( "\\" / "#" / "'" ) ) as sig_escape_tok
+  sig_interp_body_6 = ( ( sig_interp_esc_6 ( sig_interp_body_6 ) as sig_tail_a ) / ( ( "'" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_6 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_6 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "'" / "'" ) ANY ) ) as sig_other_content ( sig_interp_body_6 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_6 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_6 = ( "\\" ( "\\" / "#" / "'" ) ) as sig_escape_tok
+  sig_regex_body_6 = ( ( sig_regex_esc_6 ( sig_regex_body_6 ) as sig_tail_a ) / ( ( "'" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_6 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_6 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "'" / "'" ) ANY ) ) as sig_regex_content ( sig_regex_body_6 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_6 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_7 = ( "\\" ( "\\" / "#" / "(" / ")" ) ) as sig_escape_tok
+  sig_plain_body_7 = ( ( sig_plain_esc_7 ( sig_plain_body_7 ) as sig_tail_a ) / ( ( "(" ) as sig_other_nested ( sig_plain_body_7 ) as sig_tail_n ( sig_plain_body_7 ) as sig_tail_a ) / ( ( ")" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_7 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "(" / ")" ) ANY ) ) as sig_other_content ( sig_plain_body_7 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_7 = ( "\\" ( "\\" / "#" / "(" / ")" ) ) as sig_escape_tok
+  sig_interp_body_7 = ( ( sig_interp_esc_7 ( sig_interp_body_7 ) as sig_tail_a ) / ( ( "(" ) as sig_other_nested ( sig_interp_body_7 ) as sig_tail_n ( sig_interp_body_7 ) as sig_tail_a ) / ( ( ")" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_7 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_7 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "(" / ")" ) ANY ) ) as sig_other_content ( sig_interp_body_7 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_7 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_7 = ( "\\" ( "\\" / "#" / "(" / ")" ) ) as sig_escape_tok
+  sig_regex_body_7 = ( ( sig_regex_esc_7 ( sig_regex_body_7 ) as sig_tail_a ) / ( ( "(" ) as sig_regex_nested ( sig_regex_body_7 ) as sig_tail_n ( sig_regex_body_7 ) as sig_tail_a ) / ( ( ")" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_7 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_7 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "(" / ")" ) ANY ) ) as sig_regex_content ( sig_regex_body_7 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_7 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_8 = ( "\\" ( "\\" / "#" / ")" ) ) as sig_escape_tok
+  sig_plain_body_8 = ( ( sig_plain_esc_8 ( sig_plain_body_8 ) as sig_tail_a ) / ( ( ")" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_8 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / ")" / ")" ) ANY ) ) as sig_other_content ( sig_plain_body_8 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_8 = ( "\\" ( "\\" / "#" / ")" ) ) as sig_escape_tok
+  sig_interp_body_8 = ( ( sig_interp_esc_8 ( sig_interp_body_8 ) as sig_tail_a ) / ( ( ")" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_8 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_8 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / ")" / ")" ) ANY ) ) as sig_other_content ( sig_interp_body_8 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_8 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_8 = ( "\\" ( "\\" / "#" / ")" ) ) as sig_escape_tok
+  sig_regex_body_8 = ( ( sig_regex_esc_8 ( sig_regex_body_8 ) as sig_tail_a ) / ( ( ")" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_8 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_8 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / ")" / ")" ) ANY ) ) as sig_regex_content ( sig_regex_body_8 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_8 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_9 = ( "\\" ( "\\" / "#" / "*" ) ) as sig_escape_tok
+  sig_plain_body_9 = ( ( sig_plain_esc_9 ( sig_plain_body_9 ) as sig_tail_a ) / ( ( "*" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_9 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "*" / "*" ) ANY ) ) as sig_other_content ( sig_plain_body_9 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_9 = ( "\\" ( "\\" / "#" / "*" ) ) as sig_escape_tok
+  sig_interp_body_9 = ( ( sig_interp_esc_9 ( sig_interp_body_9 ) as sig_tail_a ) / ( ( "*" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_9 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_9 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "*" / "*" ) ANY ) ) as sig_other_content ( sig_interp_body_9 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_9 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_9 = ( "\\" ( "\\" / "#" / "*" ) ) as sig_escape_tok
+  sig_regex_body_9 = ( ( sig_regex_esc_9 ( sig_regex_body_9 ) as sig_tail_a ) / ( ( "*" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_9 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_9 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "*" / "*" ) ANY ) ) as sig_regex_content ( sig_regex_body_9 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_9 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_10 = ( "\\" ( "\\" / "#" / "+" ) ) as sig_escape_tok
+  sig_plain_body_10 = ( ( sig_plain_esc_10 ( sig_plain_body_10 ) as sig_tail_a ) / ( ( "+" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_10 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "+" / "+" ) ANY ) ) as sig_other_content ( sig_plain_body_10 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_10 = ( "\\" ( "\\" / "#" / "+" ) ) as sig_escape_tok
+  sig_interp_body_10 = ( ( sig_interp_esc_10 ( sig_interp_body_10 ) as sig_tail_a ) / ( ( "+" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_10 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_10 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "+" / "+" ) ANY ) ) as sig_other_content ( sig_interp_body_10 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_10 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_10 = ( "\\" ( "\\" / "#" / "+" ) ) as sig_escape_tok
+  sig_regex_body_10 = ( ( sig_regex_esc_10 ( sig_regex_body_10 ) as sig_tail_a ) / ( ( "+" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_10 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_10 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "+" / "+" ) ANY ) ) as sig_regex_content ( sig_regex_body_10 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_10 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_11 = ( "\\" ( "\\" / "#" / "," ) ) as sig_escape_tok
+  sig_plain_body_11 = ( ( sig_plain_esc_11 ( sig_plain_body_11 ) as sig_tail_a ) / ( ( "," ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_11 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "," / "," ) ANY ) ) as sig_other_content ( sig_plain_body_11 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_11 = ( "\\" ( "\\" / "#" / "," ) ) as sig_escape_tok
+  sig_interp_body_11 = ( ( sig_interp_esc_11 ( sig_interp_body_11 ) as sig_tail_a ) / ( ( "," ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_11 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_11 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "," / "," ) ANY ) ) as sig_other_content ( sig_interp_body_11 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_11 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_11 = ( "\\" ( "\\" / "#" / "," ) ) as sig_escape_tok
+  sig_regex_body_11 = ( ( sig_regex_esc_11 ( sig_regex_body_11 ) as sig_tail_a ) / ( ( "," ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_11 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_11 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "," / "," ) ANY ) ) as sig_regex_content ( sig_regex_body_11 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_11 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_12 = ( "\\" ( "\\" / "#" / "-" ) ) as sig_escape_tok
+  sig_plain_body_12 = ( ( sig_plain_esc_12 ( sig_plain_body_12 ) as sig_tail_a ) / ( ( "-" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_12 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "-" / "-" ) ANY ) ) as sig_other_content ( sig_plain_body_12 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_12 = ( "\\" ( "\\" / "#" / "-" ) ) as sig_escape_tok
+  sig_interp_body_12 = ( ( sig_interp_esc_12 ( sig_interp_body_12 ) as sig_tail_a ) / ( ( "-" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_12 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_12 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "-" / "-" ) ANY ) ) as sig_other_content ( sig_interp_body_12 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_12 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_12 = ( "\\" ( "\\" / "#" / "-" ) ) as sig_escape_tok
+  sig_regex_body_12 = ( ( sig_regex_esc_12 ( sig_regex_body_12 ) as sig_tail_a ) / ( ( "-" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_12 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_12 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "-" / "-" ) ANY ) ) as sig_regex_content ( sig_regex_body_12 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_12 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_13 = ( "\\" ( "\\" / "#" / "." ) ) as sig_escape_tok
+  sig_plain_body_13 = ( ( sig_plain_esc_13 ( sig_plain_body_13 ) as sig_tail_a ) / ( ( "." ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_13 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "." / "." ) ANY ) ) as sig_other_content ( sig_plain_body_13 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_13 = ( "\\" ( "\\" / "#" / "." ) ) as sig_escape_tok
+  sig_interp_body_13 = ( ( sig_interp_esc_13 ( sig_interp_body_13 ) as sig_tail_a ) / ( ( "." ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_13 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_13 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "." / "." ) ANY ) ) as sig_other_content ( sig_interp_body_13 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_13 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_13 = ( "\\" ( "\\" / "#" / "." ) ) as sig_escape_tok
+  sig_regex_body_13 = ( ( sig_regex_esc_13 ( sig_regex_body_13 ) as sig_tail_a ) / ( ( "." ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_13 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_13 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "." / "." ) ANY ) ) as sig_regex_content ( sig_regex_body_13 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_13 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_14 = ( "\\" ( "\\" / "#" / "/" ) ) as sig_escape_tok
+  sig_plain_body_14 = ( ( sig_plain_esc_14 ( sig_plain_body_14 ) as sig_tail_a ) / ( ( "/" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_14 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "/" / "/" ) ANY ) ) as sig_other_content ( sig_plain_body_14 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_14 = ( "\\" ( "\\" / "#" / "/" ) ) as sig_escape_tok
+  sig_interp_body_14 = ( ( sig_interp_esc_14 ( sig_interp_body_14 ) as sig_tail_a ) / ( ( "/" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_14 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_14 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "/" / "/" ) ANY ) ) as sig_other_content ( sig_interp_body_14 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_14 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_14 = ( "\\" ( "\\" / "#" / "/" ) ) as sig_escape_tok
+  sig_regex_body_14 = ( ( sig_regex_esc_14 ( sig_regex_body_14 ) as sig_tail_a ) / ( ( "/" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_14 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_14 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "/" / "/" ) ANY ) ) as sig_regex_content ( sig_regex_body_14 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_14 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_15 = ( "\\" ( "\\" / "#" / ":" ) ) as sig_escape_tok
+  sig_plain_body_15 = ( ( sig_plain_esc_15 ( sig_plain_body_15 ) as sig_tail_a ) / ( ( ":" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_15 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / ":" / ":" ) ANY ) ) as sig_other_content ( sig_plain_body_15 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_15 = ( "\\" ( "\\" / "#" / ":" ) ) as sig_escape_tok
+  sig_interp_body_15 = ( ( sig_interp_esc_15 ( sig_interp_body_15 ) as sig_tail_a ) / ( ( ":" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_15 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_15 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / ":" / ":" ) ANY ) ) as sig_other_content ( sig_interp_body_15 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_15 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_15 = ( "\\" ( "\\" / "#" / ":" ) ) as sig_escape_tok
+  sig_regex_body_15 = ( ( sig_regex_esc_15 ( sig_regex_body_15 ) as sig_tail_a ) / ( ( ":" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_15 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_15 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / ":" / ":" ) ANY ) ) as sig_regex_content ( sig_regex_body_15 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_15 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_16 = ( "\\" ( "\\" / "#" / ";" ) ) as sig_escape_tok
+  sig_plain_body_16 = ( ( sig_plain_esc_16 ( sig_plain_body_16 ) as sig_tail_a ) / ( ( ";" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_16 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / ";" / ";" ) ANY ) ) as sig_other_content ( sig_plain_body_16 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_16 = ( "\\" ( "\\" / "#" / ";" ) ) as sig_escape_tok
+  sig_interp_body_16 = ( ( sig_interp_esc_16 ( sig_interp_body_16 ) as sig_tail_a ) / ( ( ";" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_16 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_16 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / ";" / ";" ) ANY ) ) as sig_other_content ( sig_interp_body_16 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_16 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_16 = ( "\\" ( "\\" / "#" / ";" ) ) as sig_escape_tok
+  sig_regex_body_16 = ( ( sig_regex_esc_16 ( sig_regex_body_16 ) as sig_tail_a ) / ( ( ";" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_16 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_16 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / ";" / ";" ) ANY ) ) as sig_regex_content ( sig_regex_body_16 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_16 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_17 = ( "\\" ( "\\" / "#" / "<" / ">" ) ) as sig_escape_tok
+  sig_plain_body_17 = ( ( sig_plain_esc_17 ( sig_plain_body_17 ) as sig_tail_a ) / ( ( "<" ) as sig_other_nested ( sig_plain_body_17 ) as sig_tail_n ( sig_plain_body_17 ) as sig_tail_a ) / ( ( ">" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_17 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "<" / ">" ) ANY ) ) as sig_other_content ( sig_plain_body_17 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_17 = ( "\\" ( "\\" / "#" / "<" / ">" ) ) as sig_escape_tok
+  sig_interp_body_17 = ( ( sig_interp_esc_17 ( sig_interp_body_17 ) as sig_tail_a ) / ( ( "<" ) as sig_other_nested ( sig_interp_body_17 ) as sig_tail_n ( sig_interp_body_17 ) as sig_tail_a ) / ( ( ">" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_17 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_17 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "<" / ">" ) ANY ) ) as sig_other_content ( sig_interp_body_17 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_17 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_17 = ( "\\" ( "\\" / "#" / "<" / ">" ) ) as sig_escape_tok
+  sig_regex_body_17 = ( ( sig_regex_esc_17 ( sig_regex_body_17 ) as sig_tail_a ) / ( ( "<" ) as sig_regex_nested ( sig_regex_body_17 ) as sig_tail_n ( sig_regex_body_17 ) as sig_tail_a ) / ( ( ">" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_17 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_17 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "<" / ">" ) ANY ) ) as sig_regex_content ( sig_regex_body_17 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_17 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_18 = ( "\\" ( "\\" / "#" / "=" ) ) as sig_escape_tok
+  sig_plain_body_18 = ( ( sig_plain_esc_18 ( sig_plain_body_18 ) as sig_tail_a ) / ( ( "=" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_18 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "=" / "=" ) ANY ) ) as sig_other_content ( sig_plain_body_18 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_18 = ( "\\" ( "\\" / "#" / "=" ) ) as sig_escape_tok
+  sig_interp_body_18 = ( ( sig_interp_esc_18 ( sig_interp_body_18 ) as sig_tail_a ) / ( ( "=" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_18 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_18 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "=" / "=" ) ANY ) ) as sig_other_content ( sig_interp_body_18 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_18 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_18 = ( "\\" ( "\\" / "#" / "=" ) ) as sig_escape_tok
+  sig_regex_body_18 = ( ( sig_regex_esc_18 ( sig_regex_body_18 ) as sig_tail_a ) / ( ( "=" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_18 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_18 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "=" / "=" ) ANY ) ) as sig_regex_content ( sig_regex_body_18 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_18 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_19 = ( "\\" ( "\\" / "#" / ">" ) ) as sig_escape_tok
+  sig_plain_body_19 = ( ( sig_plain_esc_19 ( sig_plain_body_19 ) as sig_tail_a ) / ( ( ">" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_19 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / ">" / ">" ) ANY ) ) as sig_other_content ( sig_plain_body_19 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_19 = ( "\\" ( "\\" / "#" / ">" ) ) as sig_escape_tok
+  sig_interp_body_19 = ( ( sig_interp_esc_19 ( sig_interp_body_19 ) as sig_tail_a ) / ( ( ">" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_19 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_19 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / ">" / ">" ) ANY ) ) as sig_other_content ( sig_interp_body_19 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_19 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_19 = ( "\\" ( "\\" / "#" / ">" ) ) as sig_escape_tok
+  sig_regex_body_19 = ( ( sig_regex_esc_19 ( sig_regex_body_19 ) as sig_tail_a ) / ( ( ">" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_19 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_19 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / ">" / ">" ) ANY ) ) as sig_regex_content ( sig_regex_body_19 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_19 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_20 = ( "\\" ( "\\" / "#" / "?" ) ) as sig_escape_tok
+  sig_plain_body_20 = ( ( sig_plain_esc_20 ( sig_plain_body_20 ) as sig_tail_a ) / ( ( "?" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_20 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "?" / "?" ) ANY ) ) as sig_other_content ( sig_plain_body_20 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_20 = ( "\\" ( "\\" / "#" / "?" ) ) as sig_escape_tok
+  sig_interp_body_20 = ( ( sig_interp_esc_20 ( sig_interp_body_20 ) as sig_tail_a ) / ( ( "?" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_20 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_20 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "?" / "?" ) ANY ) ) as sig_other_content ( sig_interp_body_20 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_20 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_20 = ( "\\" ( "\\" / "#" / "?" ) ) as sig_escape_tok
+  sig_regex_body_20 = ( ( sig_regex_esc_20 ( sig_regex_body_20 ) as sig_tail_a ) / ( ( "?" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_20 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_20 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "?" / "?" ) ANY ) ) as sig_regex_content ( sig_regex_body_20 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_20 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_21 = ( "\\" ( "\\" / "#" / "@" ) ) as sig_escape_tok
+  sig_plain_body_21 = ( ( sig_plain_esc_21 ( sig_plain_body_21 ) as sig_tail_a ) / ( ( "@" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_21 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "@" / "@" ) ANY ) ) as sig_other_content ( sig_plain_body_21 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_21 = ( "\\" ( "\\" / "#" / "@" ) ) as sig_escape_tok
+  sig_interp_body_21 = ( ( sig_interp_esc_21 ( sig_interp_body_21 ) as sig_tail_a ) / ( ( "@" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_21 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_21 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "@" / "@" ) ANY ) ) as sig_other_content ( sig_interp_body_21 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_21 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_21 = ( "\\" ( "\\" / "#" / "@" ) ) as sig_escape_tok
+  sig_regex_body_21 = ( ( sig_regex_esc_21 ( sig_regex_body_21 ) as sig_tail_a ) / ( ( "@" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_21 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_21 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "@" / "@" ) ANY ) ) as sig_regex_content ( sig_regex_body_21 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_21 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_22 = ( "\\" ( "\\" / "#" / "[" / "]" ) ) as sig_escape_tok
+  sig_plain_body_22 = ( ( sig_plain_esc_22 ( sig_plain_body_22 ) as sig_tail_a ) / ( ( "[" ) as sig_other_nested ( sig_plain_body_22 ) as sig_tail_n ( sig_plain_body_22 ) as sig_tail_a ) / ( ( "]" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_22 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "[" / "]" ) ANY ) ) as sig_other_content ( sig_plain_body_22 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_22 = ( "\\" ( "\\" / "#" / "[" / "]" ) ) as sig_escape_tok
+  sig_interp_body_22 = ( ( sig_interp_esc_22 ( sig_interp_body_22 ) as sig_tail_a ) / ( ( "[" ) as sig_other_nested ( sig_interp_body_22 ) as sig_tail_n ( sig_interp_body_22 ) as sig_tail_a ) / ( ( "]" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_22 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_22 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "[" / "]" ) ANY ) ) as sig_other_content ( sig_interp_body_22 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_22 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_22 = ( "\\" ( "\\" / "#" / "[" / "]" ) ) as sig_escape_tok
+  sig_regex_body_22 = ( ( sig_regex_esc_22 ( sig_regex_body_22 ) as sig_tail_a ) / ( ( "[" ) as sig_regex_nested ( sig_regex_body_22 ) as sig_tail_n ( sig_regex_body_22 ) as sig_tail_a ) / ( ( "]" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_22 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_22 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "[" / "]" ) ANY ) ) as sig_regex_content ( sig_regex_body_22 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_22 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_23 = ( "\\" ( "\\" / "#" ) ) as sig_escape_tok
+  sig_plain_body_23 = ( ( sig_plain_esc_23 ( sig_plain_body_23 ) as sig_tail_a ) / ( ( "\\" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_23 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "\\" / "\\" ) ANY ) ) as sig_other_content ( sig_plain_body_23 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_23 = ( "\\" ( "\\" / "#" ) ) as sig_escape_tok
+  sig_interp_body_23 = ( ( sig_interp_esc_23 ( sig_interp_body_23 ) as sig_tail_a ) / ( ( "\\" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_23 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_23 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "\\" / "\\" ) ANY ) ) as sig_other_content ( sig_interp_body_23 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_23 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_23 = ( "\\" ( "\\" / "#" ) ) as sig_escape_tok
+  sig_regex_body_23 = ( ( sig_regex_esc_23 ( sig_regex_body_23 ) as sig_tail_a ) / ( ( "\\" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_23 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_23 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "\\" / "\\" ) ANY ) ) as sig_regex_content ( sig_regex_body_23 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_23 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_24 = ( "\\" ( "\\" / "#" / "]" ) ) as sig_escape_tok
+  sig_plain_body_24 = ( ( sig_plain_esc_24 ( sig_plain_body_24 ) as sig_tail_a ) / ( ( "]" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_24 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "]" / "]" ) ANY ) ) as sig_other_content ( sig_plain_body_24 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_24 = ( "\\" ( "\\" / "#" / "]" ) ) as sig_escape_tok
+  sig_interp_body_24 = ( ( sig_interp_esc_24 ( sig_interp_body_24 ) as sig_tail_a ) / ( ( "]" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_24 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_24 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "]" / "]" ) ANY ) ) as sig_other_content ( sig_interp_body_24 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_24 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_24 = ( "\\" ( "\\" / "#" / "]" ) ) as sig_escape_tok
+  sig_regex_body_24 = ( ( sig_regex_esc_24 ( sig_regex_body_24 ) as sig_tail_a ) / ( ( "]" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_24 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_24 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "]" / "]" ) ANY ) ) as sig_regex_content ( sig_regex_body_24 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_24 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_25 = ( "\\" ( "\\" / "#" / "^" ) ) as sig_escape_tok
+  sig_plain_body_25 = ( ( sig_plain_esc_25 ( sig_plain_body_25 ) as sig_tail_a ) / ( ( "^" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_25 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "^" / "^" ) ANY ) ) as sig_other_content ( sig_plain_body_25 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_25 = ( "\\" ( "\\" / "#" / "^" ) ) as sig_escape_tok
+  sig_interp_body_25 = ( ( sig_interp_esc_25 ( sig_interp_body_25 ) as sig_tail_a ) / ( ( "^" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_25 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_25 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "^" / "^" ) ANY ) ) as sig_other_content ( sig_interp_body_25 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_25 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_25 = ( "\\" ( "\\" / "#" / "^" ) ) as sig_escape_tok
+  sig_regex_body_25 = ( ( sig_regex_esc_25 ( sig_regex_body_25 ) as sig_tail_a ) / ( ( "^" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_25 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_25 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "^" / "^" ) ANY ) ) as sig_regex_content ( sig_regex_body_25 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_25 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_26 = ( "\\" ( "\\" / "#" / "`" ) ) as sig_escape_tok
+  sig_plain_body_26 = ( ( sig_plain_esc_26 ( sig_plain_body_26 ) as sig_tail_a ) / ( ( "`" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_26 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "`" / "`" ) ANY ) ) as sig_other_content ( sig_plain_body_26 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_26 = ( "\\" ( "\\" / "#" / "`" ) ) as sig_escape_tok
+  sig_interp_body_26 = ( ( sig_interp_esc_26 ( sig_interp_body_26 ) as sig_tail_a ) / ( ( "`" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_26 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_26 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "`" / "`" ) ANY ) ) as sig_other_content ( sig_interp_body_26 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_26 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_26 = ( "\\" ( "\\" / "#" / "`" ) ) as sig_escape_tok
+  sig_regex_body_26 = ( ( sig_regex_esc_26 ( sig_regex_body_26 ) as sig_tail_a ) / ( ( "`" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_26 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_26 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "`" / "`" ) ANY ) ) as sig_regex_content ( sig_regex_body_26 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_26 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_27 = ( "\\" ( "\\" / "#" / "{" / "}" ) ) as sig_escape_tok
+  sig_plain_body_27 = ( ( sig_plain_esc_27 ( sig_plain_body_27 ) as sig_tail_a ) / ( ( "{" ) as sig_other_nested ( sig_plain_body_27 ) as sig_tail_n ( sig_plain_body_27 ) as sig_tail_a ) / ( ( "}" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_27 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "{" / "}" ) ANY ) ) as sig_other_content ( sig_plain_body_27 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_27 = ( "\\" ( "\\" / "#" / "{" / "}" ) ) as sig_escape_tok
+  sig_interp_body_27 = ( ( sig_interp_esc_27 ( sig_interp_body_27 ) as sig_tail_a ) / ( ( "{" ) as sig_other_nested ( sig_interp_body_27 ) as sig_tail_n ( sig_interp_body_27 ) as sig_tail_a ) / ( ( "}" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_27 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_27 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "{" / "}" ) ANY ) ) as sig_other_content ( sig_interp_body_27 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_27 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_27 = ( "\\" ( "\\" / "#" / "{" / "}" ) ) as sig_escape_tok
+  sig_regex_body_27 = ( ( sig_regex_esc_27 ( sig_regex_body_27 ) as sig_tail_a ) / ( ( "{" ) as sig_regex_nested ( sig_regex_body_27 ) as sig_tail_n ( sig_regex_body_27 ) as sig_tail_a ) / ( ( "}" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_27 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_27 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "{" / "}" ) ANY ) ) as sig_regex_content ( sig_regex_body_27 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_27 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_28 = ( "\\" ( "\\" / "#" / "|" ) ) as sig_escape_tok
+  sig_plain_body_28 = ( ( sig_plain_esc_28 ( sig_plain_body_28 ) as sig_tail_a ) / ( ( "|" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_28 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "|" / "|" ) ANY ) ) as sig_other_content ( sig_plain_body_28 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_28 = ( "\\" ( "\\" / "#" / "|" ) ) as sig_escape_tok
+  sig_interp_body_28 = ( ( sig_interp_esc_28 ( sig_interp_body_28 ) as sig_tail_a ) / ( ( "|" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_28 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_28 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "|" / "|" ) ANY ) ) as sig_other_content ( sig_interp_body_28 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_28 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_28 = ( "\\" ( "\\" / "#" / "|" ) ) as sig_escape_tok
+  sig_regex_body_28 = ( ( sig_regex_esc_28 ( sig_regex_body_28 ) as sig_tail_a ) / ( ( "|" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_28 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_28 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "|" / "|" ) ANY ) ) as sig_regex_content ( sig_regex_body_28 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_28 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_esc_29 = ( "\\" ( "\\" / "#" / "~" ) ) as sig_escape_tok
+  sig_plain_body_29 = ( ( sig_plain_esc_29 ( sig_plain_body_29 ) as sig_tail_a ) / ( ( "~" ) as sig_other_close ) / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_plain_body_29 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "~" / "~" ) ANY ) ) as sig_other_content ( sig_plain_body_29 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_interp_esc_29 = ( "\\" ( "\\" / "#" / "~" ) ) as sig_escape_tok
+  sig_interp_body_29 = ( ( sig_interp_esc_29 ( sig_interp_body_29 ) as sig_tail_a ) / ( ( "~" ) as sig_other_close ) / ( string_intp_item ( sig_interp_body_29 ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_interp_body_29 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "~" / "~" ) ANY ) ) as sig_other_content ( sig_interp_body_29 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_interp_body_29 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_regex_esc_29 = ( "\\" ( "\\" / "#" / "~" ) ) as sig_escape_tok
+  sig_regex_body_29 = ( ( sig_regex_esc_29 ( sig_regex_body_29 ) as sig_tail_a ) / ( ( "~" ) as sig_regex_close ) / ( string_intp_item ( sig_regex_body_29 ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_regex_body_29 ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / "~" / "~" ) ANY ) ) as sig_regex_content ( sig_regex_body_29 ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_regex_body_29 ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_plain_branches = ( ( ( ( "%" [ "q" / "s" / "w" / "i" ] "!" ) as sig_other_open ) sig_plain_body_0 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "\"" ) as sig_other_open ) sig_plain_body_1 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "#" ) as sig_other_open ) sig_plain_body_2 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "$" ) as sig_other_open ) sig_plain_body_3 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "%" ) as sig_other_open ) sig_plain_body_4 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "&" ) as sig_other_open ) sig_plain_body_5 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "'" ) as sig_other_open ) sig_plain_body_6 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "(" ) as sig_other_open ) sig_plain_body_7 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] ")" ) as sig_other_open ) sig_plain_body_8 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "*" ) as sig_other_open ) sig_plain_body_9 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "+" ) as sig_other_open ) sig_plain_body_10 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "," ) as sig_other_open ) sig_plain_body_11 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "-" ) as sig_other_open ) sig_plain_body_12 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "." ) as sig_other_open ) sig_plain_body_13 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "/" ) as sig_other_open ) sig_plain_body_14 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] ":" ) as sig_other_open ) sig_plain_body_15 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] ";" ) as sig_other_open ) sig_plain_body_16 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "<" ) as sig_other_open ) sig_plain_body_17 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "=" ) as sig_other_open ) sig_plain_body_18 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] ">" ) as sig_other_open ) sig_plain_body_19 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "?" ) as sig_other_open ) sig_plain_body_20 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "@" ) as sig_other_open ) sig_plain_body_21 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "[" ) as sig_other_open ) sig_plain_body_22 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "\\" ) as sig_other_open ) sig_plain_body_23 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "]" ) as sig_other_open ) sig_plain_body_24 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "^" ) as sig_other_open ) sig_plain_body_25 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "`" ) as sig_other_open ) sig_plain_body_26 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "{" ) as sig_other_open ) sig_plain_body_27 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "|" ) as sig_other_open ) sig_plain_body_28 ) / ( ( ( "%" [ "q" / "s" / "w" / "i" ] "~" ) as sig_other_open ) sig_plain_body_29 ) )
+  sig_interp_branches = ( ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "!" ) as sig_other_open ) sig_interp_body_0 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "\"" ) as sig_other_open ) sig_interp_body_1 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "#" ) as sig_other_open ) sig_interp_body_2 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "$" ) as sig_other_open ) sig_interp_body_3 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "%" ) as sig_other_open ) sig_interp_body_4 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "&" ) as sig_other_open ) sig_interp_body_5 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "'" ) as sig_other_open ) sig_interp_body_6 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "(" ) as sig_other_open ) sig_interp_body_7 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) ")" ) as sig_other_open ) sig_interp_body_8 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "*" ) as sig_other_open ) sig_interp_body_9 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "+" ) as sig_other_open ) sig_interp_body_10 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "," ) as sig_other_open ) sig_interp_body_11 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "-" ) as sig_other_open ) sig_interp_body_12 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "." ) as sig_other_open ) sig_interp_body_13 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "/" ) as sig_other_open ) sig_interp_body_14 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) ":" ) as sig_other_open ) sig_interp_body_15 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) ";" ) as sig_other_open ) sig_interp_body_16 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "<" ) as sig_other_open ) sig_interp_body_17 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "=" ) as sig_other_open ) sig_interp_body_18 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) ">" ) as sig_other_open ) sig_interp_body_19 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "?" ) as sig_other_open ) sig_interp_body_20 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "@" ) as sig_other_open ) sig_interp_body_21 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "[" ) as sig_other_open ) sig_interp_body_22 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "\\" ) as sig_other_open ) sig_interp_body_23 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "]" ) as sig_other_open ) sig_interp_body_24 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "^" ) as sig_other_open ) sig_interp_body_25 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "`" ) as sig_other_open ) sig_interp_body_26 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "{" ) as sig_other_open ) sig_interp_body_27 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "|" ) as sig_other_open ) sig_interp_body_28 ) / ( ( ( "%" ( "Q" / "W" / "x" / "I" ) "~" ) as sig_other_open ) sig_interp_body_29 ) )
+  sig_regex_branches = ( ( ( ( "%r" "!" ) as sig_regex_open ) sig_regex_body_0 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "\"" ) as sig_regex_open ) sig_regex_body_1 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "#" ) as sig_regex_open ) sig_regex_body_2 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "$" ) as sig_regex_open ) sig_regex_body_3 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "%" ) as sig_regex_open ) sig_regex_body_4 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "&" ) as sig_regex_open ) sig_regex_body_5 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "'" ) as sig_regex_open ) sig_regex_body_6 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "(" ) as sig_regex_open ) sig_regex_body_7 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" ")" ) as sig_regex_open ) sig_regex_body_8 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "*" ) as sig_regex_open ) sig_regex_body_9 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "+" ) as sig_regex_open ) sig_regex_body_10 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "," ) as sig_regex_open ) sig_regex_body_11 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "-" ) as sig_regex_open ) sig_regex_body_12 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "." ) as sig_regex_open ) sig_regex_body_13 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "/" ) as sig_regex_open ) sig_regex_body_14 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" ":" ) as sig_regex_open ) sig_regex_body_15 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" ";" ) as sig_regex_open ) sig_regex_body_16 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "<" ) as sig_regex_open ) sig_regex_body_17 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "=" ) as sig_regex_open ) sig_regex_body_18 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" ">" ) as sig_regex_open ) sig_regex_body_19 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "?" ) as sig_regex_open ) sig_regex_body_20 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "@" ) as sig_regex_open ) sig_regex_body_21 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "[" ) as sig_regex_open ) sig_regex_body_22 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "\\" ) as sig_regex_open ) sig_regex_body_23 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "]" ) as sig_regex_open ) sig_regex_body_24 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "^" ) as sig_regex_open ) sig_regex_body_25 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "`" ) as sig_regex_open ) sig_regex_body_26 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "{" ) as sig_regex_open ) sig_regex_body_27 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "|" ) as sig_regex_open ) sig_regex_body_28 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) / ( ( ( "%r" "~" ) as sig_regex_open ) sig_regex_body_29 [ ( 1*( flag_char ) ) as sig_regex_flags ] ) )
+  # ---- generic sigil strings: delimiter any non-word, non-space, non-"}" char ----
+  # Rouge's sigil rule accepts any such delimiter (not just the ASCII ones
+  # enumerated above). Delimiters live on a PARG stack state slot (`push` at
+  # the opener; `peek`/`pop` for escapes, content stops, and the closer), so
+  # nested generic-delimiter sigils inside interpolations keep the outer
+  # delimiter with no depth bound.
+  sig_gen_delim_char = ( !( "}" ) !( ws_any ) !( word_boundary ) ANY )
+  sig_gen_plain_open = ( ( "%" [ ( "q" / "s" / "w" / "i" ) ] ( push sig_gen_delims = ( sig_gen_delim_char ) ) ) as sig_other_open )
+  sig_gen_interp_open = ( ( "%" ( "Q" / "W" / "x" / "I" ) ( push sig_gen_delims = ( sig_gen_delim_char ) ) ) as sig_other_open )
+  sig_gen_regex_open = ( ( "%r" ( push sig_gen_delims = ( sig_gen_delim_char ) ) ) as sig_regex_open )
+  sig_gen_esc = ( "\\" ( "\\" / "#" / ( peek sig_gen_delims ) ) ) as sig_escape_tok
+  sig_gen_other_close = ( pop sig_gen_delims ) as sig_other_close
+  sig_gen_regex_close = ( pop sig_gen_delims ) as sig_regex_close
+  sig_gen_delim_here = ( peek sig_gen_delims )
+  sig_gen_plain_body = ( ( sig_gen_esc ( sig_gen_plain_body ) as sig_tail_a ) / sig_gen_other_close / ( ( ( "\\" / "#" ) ) as sig_other_bs ( sig_gen_plain_body ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / sig_gen_delim_here ) ANY ) ) as sig_other_content ( sig_gen_plain_body ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_gen_interp_body = ( ( sig_gen_esc ( sig_gen_interp_body ) as sig_tail_a ) / sig_gen_other_close / ( string_intp_item ( sig_gen_interp_body ) as sig_tail_a ) / ( ( "#" ) as sig_other_hash ( sig_gen_interp_body ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / sig_gen_delim_here ) ANY ) ) as sig_other_content ( sig_gen_interp_body ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_gen_interp_body ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_gen_regex_body = ( ( sig_gen_esc ( sig_gen_regex_body ) as sig_tail_a ) / sig_gen_regex_close / ( string_intp_item ( sig_gen_regex_body ) as sig_tail_a ) / ( ( "#" ) as sig_regex_hash ( sig_gen_regex_body ) as sig_tail_a ) / ( ( 1*( !( "#" / "\\" / sig_gen_delim_here ) ANY ) ) as sig_regex_content ( sig_gen_regex_body ) as sig_tail_a ) / ( ( "\\" ) as sig_err_bs ( sig_gen_regex_body ) as sig_tail_a ) / ( !( ANY ) ) )
+  sig_gen_plain_branch = sig_gen_plain_open sig_gen_plain_body
+  sig_gen_interp_branch = sig_gen_interp_open sig_gen_interp_body
+  sig_gen_regex_branch = sig_gen_regex_open sig_gen_regex_body [ ( 1*( flag_char ) ) as sig_regex_flags ]
+  sig_gen_branches = ( sig_gen_plain_branch / sig_gen_interp_branch / sig_gen_regex_branch )
+  sigil_any = ( sig_plain_branches / sig_interp_branches / sig_regex_branches / sig_gen_branches )
+
+  entry main: document
+  test main {
+    accept "x = 1\n"
+    accept "def foo(a)\n  a + 1\nend\n"
+    accept "s = 1\n"
+    accept "r = /abc/i\n"
+    accept "y = 2"
+    accept ""
+  }
+}

@@ -1,0 +1,101 @@
+# Cypher query language grammar for Semalume.
+# Port of Rouge::Lexers::Cypher (Rouge 5.1.0).
+#
+# The Rouge lexer's root state is an ordered regex rule list plus one
+# recursive multiline-comment state. The ordered rules are reproduced as
+# ordered PARG alternatives; keyword, function, and predicate tables are
+# generated from Rouge's lists (case-insensitive, first-letter groups,
+# longest-first suffixes, word boundaries).
+
+grammar Cypher version "1.0.0" edition 2 {
+  ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  word_run_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x2E / %x24 )
+
+  ## Whitespace (Ruby \s).
+  spacing = ( 1*( ws ) ) as spacing
+  ## Whitespace captured inside Rouge's Text::Whitespace groups.
+  whitespace_token = ( 1*( ws ) ) as whitespace_token
+
+  ## // line comment.
+  comment_single = ( "//" *( !( %x0A ) ANY ) ) as comment_single
+
+  ## /* ... */ nested multiline comment.
+  comment_block_open = ( "/*" ) as comment_block_token
+  comment_block_close = ( "*/" ) as comment_block_token
+  comment_block_text = ( 1*( !( "/*" / "*/" ) ANY ) ) as comment_block_token
+  comment_block = comment_block_open *( comment_block / comment_block_text ) [ comment_block_close ]
+
+  ## Keyword/function/predicate tables (case-insensitive, longest-first).
+  function_table = ( ( %i"a" ( %i"llshortestpaths" / %i"tan2" / %i"cos" / %i"sin" / %i"tan" / %i"bs" / %i"vg" ) ) / ( %i"c" ( %i"oalesce" / %i"ollect" / %i"ount" / %i"eil" / %i"os" / %i"ot" ) ) / ( %i"d" ( %i"egrees" / %i"ate" ) ) / ( ( %i"e" ( %i"ndnode" / %i"xtract" / %i"xp" ) ) / %i"e" ) / ( %i"f" ( %i"ilter" / %i"loor" ) ) / ( %i"h" ( %i"aversin" / %i"ead" ) ) / ( %i"i" ( %i"d" ) ) / ( %i"k" ( %i"eys" ) ) / ( %i"l" ( %i"abels" / %i"ength" / %i"og10" / %i"ower" / %i"trim" / %i"ast" / %i"eft" / %i"og" ) ) / ( %i"m" ( %i"ax" / %i"in" ) ) / ( %i"n" ( %i"odes" / %i"ode" ) ) / ( %i"p" ( %i"ercentilecont" / %i"ercentiledisc" / %i"i" ) ) / ( %i"r" ( %i"elationships" / %i"elationship" / %i"adians" / %i"eplace" / %i"everse" / %i"educe" / %i"ange" / %i"ight" / %i"ound" / %i"trim" / %i"and" / %i"el" ) ) / ( %i"s" ( %i"hortestpath" / %i"tartnode" / %i"ubstring" / %i"tdevp" / %i"plit" / %i"tdev" / %i"ign" / %i"ize" / %i"qrt" / %i"in" / %i"tr" / %i"um" ) ) / ( %i"t" ( %i"imestamp" / %i"ointeger" / %i"ostring" / %i"ofloat" / %i"oint" / %i"ail" / %i"rim" / %i"ype" / %i"an" ) ) / ( %i"u" ( %i"pper" ) ) )
+  keyword_table = ( ( %i"a" ( %i"scending" / %i"ssert" / %i"sc" / %i"s" ) ) / ( %i"b" ( %i"y" ) ) / ( %i"c" ( %i"onstraint" / %i"ommit" / %i"reate" / %i"ypher" / %i"all" / %i"ase" / %i"sv" ) ) / ( %i"d" ( %i"escending" / %i"istinct" / %i"elete" / %i"etach" / %i"esc" / %i"rop" ) ) / ( %i"e" ( %i"xplain" / %i"lse" / %i"nds" / %i"nd" ) ) / ( %i"f" ( %i"ieldterminator" / %i"oreach" / %i"alse" / %i"rom" ) ) / ( %i"h" ( %i"eaders" ) ) / ( %i"i" ( %i"ndex" / %i"n" / %i"s" ) ) / ( %i"j" ( %i"oin" ) ) / ( %i"l" ( %i"imit" / %i"oad" ) ) / ( %i"m" ( %i"atch" / %i"erge" ) ) / ( %i"n" ( %i"ull" ) ) / ( %i"o" ( %i"ptional" / %i"rder" / %i"n" ) ) / ( %i"p" ( %i"eriodic" / %i"rofile" ) ) / ( %i"r" ( %i"emove" / %i"eturn" ) ) / ( %i"s" ( %i"tarts" / %i"tart" / %i"can" / %i"kip" / %i"et" ) ) / ( %i"t" ( %i"hen" / %i"rue" ) ) / ( %i"u" ( %i"nique" / %i"nwind" / %i"nion" / %i"sing" ) ) / ( %i"w" ( %i"here" / %i"hen" / %i"ith" ) ) / ( %i"y" ( %i"ield" ) ) )
+  predicate_table = ( ( %i"a" ( %i"ll" / %i"nd" / %i"ny" ) ) / ( %i"c" ( %i"ontains" ) ) / ( %i"e" ( %i"xists" ) ) / ( %i"h" ( %i"as" ) ) / ( %i"i" ( %i"n" ) ) / ( %i"n" ( %i"one" / %i"ot" ) ) / ( %i"o" ( %i"r" ) ) / ( %i"s" ( %i"ingle" ) ) / ( %i"x" ( %i"or" ) ) )
+
+  ## Operators and punctuation.
+  operator_char = ( "*" / "+" / "-" / "<" / ">" / "=" / "&" / "|" / "~" / "%" / "^" ) as operator
+  symbol_punct = ( "{" / "}" / ")" / "," / ";" / "[" / "]" ) as string_symbol
+  paren_symbol = ( "(" ) as string_symbol
+
+  ## Label literal: (\w+)(:)(\s*)(-?[._\d]+)
+  label_word = ( 1*( word_char ) ) as label_name
+  label_colon = ( ":" ) as label_delimiter
+  label_number = ( [ "-" ] 1*( %x2E / %x5F / digit ) ) as label_number
+  label = label_word label_colon [ whitespace_token ] label_number
+
+  ## Function-like rule: (word)(ws)( )
+  function_call = ( function_table ) as function_call_name !( word_char ) [ whitespace_token ] paren_symbol
+  keyword_call = ( keyword_table ) as keyword_call_name !( word_char ) [ whitespace_token ] paren_symbol
+  name_call = ( 1*( word_char ) ) as name_call_name [ whitespace_token ] paren_symbol
+  call_like = function_call / keyword_call / name_call
+
+  ## :word class name.
+  class_name = ( ":" 1*( word_char ) ) as class_name
+
+  ## Numeric range: (-?\d+)(\.\.)(-?\d+)
+  range_left = ( [ "-" ] 1*( digit ) ) as range_number_left
+  range_dots = ( ".." ) as range_operator
+  range_right = ( [ "-" ] 1*( digit ) ) as range_number_right
+  number_range = range_left range_dots range_right
+
+  ## Numbers.
+  number_float = ( ( ( 1*( digit ) "." *( digit ) ) / ( *( digit ) "." 1*( digit ) ) ) [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) ] ) as number_float
+  number_float_exp = ( 1*( digit ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) as number_float
+  number_octal = ( "0" 1*( %x30-37 ) ) as number_octal
+  number_hex = ( ( "0x" / "0X" ) 1*( %x30-39 / %x41-46 / %x61-66 ) ) as number_hex
+  number_integer = ( 1*( digit ) ) as number_integer
+
+  ## Property: [.\w]+:
+  property = ( 1*( word_char / "." ) ":" ) as property
+
+  ## Word rule: [.\w$]+ with predicate/keyword lookup on the uppercased match.
+  run_guard = !( word_run_char )
+  predicate_item = ( predicate_table ) as predicate_word run_guard
+  keyword_item = ( keyword_table ) as keyword_word run_guard
+  generic_word = ( 1*( word_run_char ) ) as name_word
+  word_item = predicate_item / keyword_item / generic_word
+
+  ## Strings (double, single, backtick); Ruby regex order:
+  ## two backslashes, backslash+quote, any non-quote.
+  string_double = ( %x22 *( ( %x5C.5C / %x5C.22 / ( !%x22 ANY ) ) ) %x22 ) as string_double
+  string_single = ( %x27 *( ( %x5C.5C / %x5C.27 / ( !%x27 ANY ) ) ) %x27 ) as string_single
+  string_backtick = ( %x60 *( ( %x5C.5C / %x5C.60 / ( !%x60 ANY ) ) ) %x60 ) as string_backtick
+
+  error_char = ( ANY ) as error_char
+
+  root_item = spacing / comment_single / comment_block / operator_char / symbol_punct / label / call_like / class_name / number_range / number_float / number_float_exp / number_octal / number_hex / number_integer / property / paren_symbol / word_item / string_double / string_single / string_backtick / error_char
+  document = *( root_item )
+
+  entry main: document
+
+  test main {
+    accept ""
+    accept "MATCH (n:Person) RETURN n"
+    accept "CREATE (john:Person {name: 'John'})\nMATCH (user)-[:friend]->(follower)\nWHERE user.name IN ['Joe', 'John'] AND follower.name =~ 'S.*'\nRETURN user.name\n"
+    accept "/* outer /* inner */ comment */ RETURN 1"
+    accept "// line comment\r\nRETURN 0x1F, 0755, 3.14, .5, 1e3, 1..5"
+    accept "RETURN count(n), toUpper(n.name), `odd name`, \"str\\\"q\""
+    accept "MATCH (n) WHERE (n.a > 1 AND n.b < 2) RETURN n"
+    accept "12 ( 0x1F ( CALL db.labels() YIELD label"
+  }
+}

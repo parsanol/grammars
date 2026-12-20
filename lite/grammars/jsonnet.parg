@@ -1,0 +1,69 @@
+# Jsonnet grammar for Semalume.
+# Port of Rouge::Lexers::Jsonnet (Rouge 5.1.0).
+grammar Jsonnet version "1.0.0" edition 2 {
+  # Character classes (Rouge ASCII identifier and Ruby \s whitespace).
+  ws_char = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ident_start = ( %x41-5A / %x5F / %x61-7A )
+  ident_rest = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ident_end = !( ident_rest )
+
+  # Trivia.
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment_line = ( ( "//" / "#" ) *( !( %x0A ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+
+  # Numbers. Rouge tests Float before Integer; exponents require a sign.
+  number_float = ( [ %x2D ] ( "0" / ( %x31-39 *( %x30-39 ) ) ) "." 1*( %x30-39 ) [ ( ( "e" / "E" ) ( "+" / "-" ) 1*( %x30-39 ) ) ] ) as number_float
+  number_integer = ( [ %x2D ] ( "0" / ( %x31-39 *( %x30-39 ) ) ) [ ( ( "e" / "E" ) ( "+" / "-" ) 1*( %x30-39 ) ) ] ) as number_integer
+
+  # Punctuation class [{}:\.,;+\[\]=%\(\)].
+  punctuation = ( "{" / "}" / ":" / "." / "," / ";" / "+" / "[" / "]" / "=" / %x25 / "(" / ")" ) as punctuation
+
+  # Strings: double, single, and block (||| ... |||).
+  double_quote_open = ( %x22 ) as string_double_quote_open
+  double_quote_close = ( %x22 ) as string_double_quote_close
+  single_quote_open = ( %x27 ) as string_single_quote_open
+  triple_pipe_open = ( %x7C %x7C %x7C ) as string_triple_pipe_open
+  triple_pipe_close = ( %x7C %x7C %x7C ) as string_triple_pipe_close
+
+  string_escape_u = ( %x5C "u" 4*4( hex_digit ) ) as string_escape_u
+  string_escape_short = ( %x5C ( %x5C / %x2F / "b" / "f" / "n" / "r" / "t" ) ) as string_escape_short
+  string_escape_any = ( %x5C !( %x0A ) ANY ) as string_escape_any
+  string_backslash_error = ( %x5C !( !( %x0A ) ANY ) ) as string_error
+
+  string_double_content = ( 1*( !( %x22 / %x5C ) ANY ) ) as string_double_content
+  string_single_content = ( 1*( !( %x27 / %x5C ) ANY ) ) as string_single_content
+  string_block_content = ( 1*( !( %x7C / %x5C ) ANY ) ) as string_block_content
+  string_block_pipe = ( !( %x7C %x7C %x7C ) %x7C ) as string_block_pipe
+  string_single_triple = ( %x27 %x27 %x27 ) as string_single_triple
+  string_single_close = ( !( %x27 %x27 %x27 ) %x27 ) as string_single_close
+
+  string_double = double_quote_open *( string_escape_u / string_escape_short / string_escape_any / string_backslash_error / string_double_content ) [ double_quote_close ]
+  string_single = single_quote_open *( string_escape_u / string_escape_short / string_escape_any / string_backslash_error / string_single_content / string_single_triple ) [ string_single_close ]
+  string_block = triple_pipe_open *( string_escape_u / string_escape_short / string_escape_any / string_backslash_error / string_block_content / string_block_pipe ) [ triple_pipe_close ]
+
+  # Keywords, declarations, constants, builtins (generated from Rouge lists).
+  keyword_core = ( ( "a" "ssert" ) / ( "e" ( "rror" / "lse" ) ) / ( "f" "or" ) / ( "i" ( "mportstr" / "mport" / "f" / "n" ) ) / ( "l" "ocal" ) / ( "s" ( "uper" / "elf" ) ) / ( "t" ( "ailstrict" / "hen" ) ) )
+  keyword_word = ( keyword_core ident_end ) as keyword_word
+  declaration_word = ( ( "f" "unction" ) ident_end ) as declaration_word
+  constant_core = ( ( "f" "alse" ) / ( "n" "ull" ) / ( "t" "rue" ) )
+  constant_word = ( constant_core ident_end ) as constant_word
+  builtin_core = ( ( "a" ( "ssertEqual" / "cos" / "sin" / "tan" / "bs" ) ) / ( "c" ( "odepoint" / "eil" / "har" / "os" ) ) / ( "e" ( "scapeStringDollars" / "scapeStringPython" / "scapeStringBash" / "scapeStringJson" / "xponent" / "xp" ) ) / ( "f" ( "lattenArrays" / "ilterMap" / "ilter" / "ormat" / "loor" / "oldl" / "oldr" / "orce" ) ) / ( "j" "oin" ) / ( "l" ( "ength" / "ines" / "og" ) ) / ( "m" ( "anifestPythonVars" / "anifestPython" / "anifestIni" / "akeArray" / "antissa" / "ap" / "ax" / "in" / "od" ) ) / ( "o" ( "bjectFields" / "bjectHas" ) ) / ( "p" "ow" ) / ( "r" "ange" ) / ( "s" ( "tringChars" / "etMember" / "etInter" / "etUnion" / "etDiff" / "ubstr" / "plit" / "ort" / "qrt" / "et" / "in" ) ) / ( "t" ( "hisFile" / "oString" / "ype" / "an" ) ) / ( "u" "niq" ) )
+  builtin_word = ( builtin_core ident_end ) as builtin_word
+  identifier = ( ident_start *( ident_rest ) ) as identifier
+  dollar = ( "$" ) as dollar
+
+  # Unmatched single characters become invalid tokens (Rouge Error).
+  error_char = ( ANY ) as error_char
+
+  token = spacing / comment_line / comment_block / number_float / number_integer / punctuation / string_double / string_single / string_block / dollar / keyword_word / declaration_word / constant_word / builtin_word / identifier / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "local f(x) = if x > 0 then x else -x;\n{ key: f(1), s: \"a\\n\" }\n"
+    accept "|||block text||| # comment\n"
+    accept ""
+  }
+}

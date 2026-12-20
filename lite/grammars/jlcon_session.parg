@@ -1,0 +1,55 @@
+# Julia console session helper grammar for Semalume.
+# Port of Pygments 2.20.0 JuliaConsoleLexer line state machine
+# (pygments/lexers/julia.py).
+#
+# Lines are Python str.splitlines(keepends=True) segments: terminators are
+# CR LF, CR, LF, VT, FF, FS, GS, RS, NEL, LS, PS. State flags output/error:
+#   output/error false:
+#     "julia>" line -> prompt(6) + code(rest)            ; reset flags
+#     "help?>" / "shell>" line -> prompt(6) + text(rest)  ; reset flags
+#     when not output: six spaces line -> whitespace(6) + code(rest)
+#     "ERROR: " line -> error(whole line)                ; output/error on
+#     any other line -> output(whole line)               ; output on
+#   output true, error false:
+#     julia>/help?>/shell> as above (reset flags)
+#     "ERROR: " line -> error, error on
+#     any other line -> output (six-space lines are NOT continuations)
+#   output true, error true:
+#     julia>/help?>/shell> as above (reset flags)
+#     any other line -> error
+# Code spans use the `other` needle role for the delegate consumer.
+
+grammar JlconSession version "1.0.0" edition 2 {
+  state jl_st: string
+
+  jl_sl_end = ( %x0D %x0A / %x0D / %x0A / %x0B / %x0C / %x1C / %x1D / %x1E / %x85 / %x2028 / %x2029 )
+  jl_sl_body = ( *( !( jl_sl_end ) ANY ) )
+  jl_sl_line = ( jl_sl_body jl_sl_end / 1*( !( jl_sl_end ) ANY ) !( ANY ) )
+  jl_sl_rest = ( jl_sl_body [ jl_sl_end ] )
+
+  jl_prompt_line = ( "julia>" as prompt ( jl_sl_rest ) as code )
+  jl_help_line = ( ( "help?>" / "shell>" ) as prompt ( jl_sl_rest ) as text )
+  jl_cont = ( "      " as ws ( jl_sl_rest ) as code )
+  jl_err_pref = ( ( "ERROR: " jl_sl_rest ) as error )
+  jl_err_any = ( jl_sl_line as error )
+  jl_out = ( jl_sl_line as output )
+
+  # S0: output false, error false.
+  jl_step_s0 = ( jl_prompt_line / jl_help_line / jl_cont / jl_err_pref ( set jl_st = "S2" ) / jl_out ( set jl_st = "S1" ) )
+  # S1: output true, error false.
+  jl_step_s1 = ( jl_prompt_line ( set jl_st = "S0" ) / jl_help_line ( set jl_st = "S0" ) / jl_err_pref ( set jl_st = "S2" ) / jl_out )
+  # S2: output true, error true.
+  jl_step_s2 = ( jl_prompt_line ( set jl_st = "S0" ) / jl_help_line ( set jl_st = "S0" ) / jl_err_any )
+
+  jl_dispatch = switch jl_st { "S0" -> jl_step_s0 "S1" -> jl_step_s1 "S2" -> jl_step_s2 _ -> jl_step_s0 }
+  document = ( set jl_st = "S0" ) *( jl_dispatch )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "julia> x = 1\n1\n"
+    accept "help?> println\nprintln(x)\n"
+    accept "shell> ls\nfoo\n"
+    accept "julia> x\nERROR: boom\nmore\n"
+  }
+}

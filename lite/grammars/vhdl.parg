@@ -1,0 +1,60 @@
+# VHDL 2008 grammar for Semalume.
+# Port of Rouge::Lexers::VHDL (Rouge 5.1.0).
+grammar Vhdl version "1.0.0" edition 2 {
+  # Character classes.
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_start = ( %x41-5A / %x61-7A )
+  id_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+
+  # Whitespace and comments (Rouge :whitespace mixin).
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment_line = ( "--" *( !%x0A ANY ) ) as comment_line
+  comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+
+  # Numbers. Rouge tries the integer rule before the float rule, so a
+  # decimal literal is lexed as integer + '.' operator + integer.
+  number_integer = ( [ "-" ] 1*( digit ) ) as number_integer
+  number_float = ( [ "-" ] 1*( digit ) "." 1*( digit ) ) as number_float
+
+  # String literals: [box]?"[^"]*" (case-insensitive prefix).
+  string_lit = ( [ ( "b" / "B" / "o" / "O" / "x" / "X" ) ] %x22 *( !%x22 ANY ) %x22 ) as string_lit
+
+  # Character literals: '[^']?', then attributes: '#id.
+  char_lit = ( %x27 [ ( !%x27 ANY ) ] %x27 ) as char_lit
+  attribute_lit = ( %x27 id_start *( id_cont ) ) as attribute_lit
+
+  # Punctuation.
+  punctuation = ( %x28 / %x29 / %x2C / %x3A / %x3B ) as punctuation
+
+  # Boolean and NULL builtins (word-boundary checked, case-insensitive).
+  builtin_bool = ( ( %i"true" / %i"false" / %i"null" ) !( word_char ) ) as builtin_bool
+
+  # Keyword tables generated from Rouge's lists: first-letter groups,
+  # longest-first suffixes, word-boundary checked, case-insensitive.
+  keyword = ( ( ( %i"a" ( %i"ssume_guarantee" / %i"rchitecture" / %i"ttribute" / %i"ccess" / %i"ssert" / %i"ssume" / %i"fter" / %i"lias" / %i"rray" / %i"ll" ) ) / ( %i"b" ( %i"uffer" / %i"egin" / %i"lock" / %i"ody" / %i"us" ) ) / ( %i"c" ( %i"onfiguration" / %i"omponent" / %i"onstant" / %i"ontext" / %i"over" / %i"ase" ) ) / ( %i"d" ( %i"isconnect" / %i"efault" / %i"ownto" ) ) / ( %i"e" ( %i"ntity" / %i"lsif" / %i"lse" / %i"xit" / %i"nd" ) ) / ( %i"f" ( %i"airness" / %i"unction" / %i"orce" / %i"ile" / %i"or" ) ) / ( %i"g" ( %i"enerate" / %i"eneric" / %i"uarded" / %i"roup" ) ) / ( %i"i" ( %i"nertial" / %i"mpure" / %i"nout" / %i"f" / %i"n" / %i"s" ) ) / ( %i"l" ( %i"ibrary" / %i"inkage" / %i"iteral" / %i"abel" / %i"oop" ) ) / ( %i"m" ( %i"ap" ) ) / ( %i"n" ( %i"ext" / %i"ull" / %i"ew" ) ) / ( %i"o" ( %i"thers" / %i"pen" / %i"ut" / %i"f" / %i"n" ) ) / ( %i"p" ( %i"arameter" / %i"ostponed" / %i"rocedure" / %i"rotected" / %i"roperty" / %i"ackage" / %i"rocess" / %i"ort" / %i"ure" ) ) / ( %i"r" ( %i"egister" / %i"elease" / %i"ecord" / %i"eject" / %i"eport" / %i"eturn" / %i"ange" ) ) / ( %i"s" ( %i"equence" / %i"everity" / %i"ubtype" / %i"elect" / %i"hared" / %i"ignal" / %i"trong" ) ) / ( %i"t" ( %i"ransport" / %i"hen" / %i"ype" / %i"o" ) ) / ( %i"u" ( %i"naffected" / %i"nits" / %i"ntil" / %i"se" ) ) / ( %i"v" ( %i"ariable" / %i"mode" / %i"prop" / %i"unit" ) ) / ( %i"w" ( %i"hile" / %i"ait" / %i"hen" / %i"ith" ) ) ) !( word_char ) ) as keyword
+  keyword_type = ( ( ( %i"b" ( %i"oolean_vector" / %i"it_vector" / %i"oolean" / %i"it" ) ) / ( %i"c" ( %i"haracter" ) ) / ( %i"i" ( %i"nteger_vector" / %i"nteger" ) ) / ( %i"n" ( %i"atural" ) ) / ( %i"p" ( %i"ositive" ) ) / ( %i"r" ( %i"eal_vector" / %i"eal" ) ) / ( %i"s" ( %i"td_ulogic_vector" / %i"td_logic_vector" / %i"everity_level" / %i"td_ulogic" / %i"td_logic" / %i"igned" / %i"tring" ) ) / ( %i"t" ( %i"ime_vector" / %i"ime" ) ) / ( %i"u" ( %i"nsigned" ) ) ) !( word_char ) ) as keyword_type
+  operator_word = ( ( ( %i"a" ( %i"bs" / %i"nd" ) ) / ( %i"m" ( %i"od" ) ) / ( %i"n" ( %i"and" / %i"or" / %i"ot" ) ) / ( %i"o" ( %i"r" ) ) / ( %i"r" ( %i"em" / %i"ol" / %i"or" ) ) / ( %i"s" ( %i"la" / %i"ll" / %i"ra" / %i"rl" ) ) / ( %i"x" ( %i"nor" / %i"or" ) ) ) !( word_char ) ) as operator_word
+
+  # Identifiers: Rouge lowercases the matched ident before keyword lookup,
+  # so keywords match case-insensitively while other identifiers are Name.
+  ident = ( id_start *( id_cont ) ) as ident
+
+  # Operators. Alternative order mirrors the Ruby regex alternation; the
+  # single-character class includes ',' because Ruby reads '+-.' as the
+  # range '+', ',', '-', '.' (',' is unreachable: punctuation matches first).
+  operator = ( ( "=>" / "**" / ":=" / "/=" / ">=" / "<=" / "<>" / "??" / "?=" / "?/=" / "?>" / "?<" / "?>=" / "?<=" / "<<" / ">>" / ( %x23 / %x26 / %x27 / %x2A / %x2B / %x2C / %x2D / %x2E / %x2F / %x3A / %x3C / %x3D / %x3E / %x3F / %x40 / %x5E ) ) ) as operator
+
+  # Rouge falls through to Error for any other character.
+  invalid_char = ( ANY ) as invalid_char
+
+  token = spacing / comment_line / comment_block / number_integer / number_float / string_lit / char_lit / attribute_lit / punctuation / builtin_bool / keyword / keyword_type / operator_word / ident / operator / invalid_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "library ieee;\nuse ieee.std_logic_1164.all;\n\nentity demo is\n  port (clk : in std_logic; q : out std_logic);\nend entity;\n\narchitecture rtl of demo is\n  signal s : bit_vector(7 downto 0) := x\"00\";\nbegin\n  -- comment\n  /* block\n     comment */\n  process(clk)\n  begin\n    if clk'event and clk = '1' then\n      q <= s(0) after 10 ns;\n    end if;\n  end process;\nend architecture;\n"
+    accept ""
+  }
+}

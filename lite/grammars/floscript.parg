@@ -1,0 +1,65 @@
+# FloScript configuration language grammar for Semalume.
+# Port of Pygments 2.20.0 FloScriptLexer (pygments/lexers/floscript.py).
+
+grammar Floscript version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  ascii_digit = ( %x30-39 )
+  ascii_hex = ( %x30-39 / %x41-46 / %x61-66 )
+
+  fl_ws = ( 1*( ws ) ) as fl_ws
+  fl_punct = ( "[" / "]" / "{" / "}" / ":" / "(" / ")" / "," / ";" ) as fl_punct
+
+  # (\\)(\n) -> Text, Whitespace
+  fl_esc_bs = ( %x5C ) as fl_esc_bs
+  fl_esc_nl = ( %x0A ) as fl_esc_nl
+  fl_esc_line = fl_esc_bs fl_esc_nl
+  fl_bs = ( %x5C ) as fl_bs
+
+  # (to|by|with|...|and|not)\b -> Operator.Word
+  fl_opword_alt = ( "into" / "to" / "by" / "with" / "from" / "per" / "for" / "cum" / "qua" / "via" / "as" / "at" / "in" / "of" / "on" / "re" / "is" / "if" / "be" / "and" / "not" )
+  fl_opword = ( fl_opword_alt !( word ) ) as fl_opword
+
+  # !=|==|<<|>>|[-~+/*%=<>&^|.] -> Operator
+  fl_operator = ( "!=" / "==" / "<<" / ">>" / "-" / "~" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "|" / "." ) as fl_operator
+
+  # builtin words -> Name.Builtin
+  fl_builtin_alt = ( "logger" / "loggee" / "timeout" / "repeat" / "native" / "benter" / "precur" / "renter" / "rexit" / "server" / "first" / "under" / "ready" / "start" / "abort" / "log" / "load" / "init" / "over" / "next" / "done" / "enter" / "recur" / "exit" / "print" / "copy" / "rear" / "raze" / "stop" / "give" / "take" / "put" / "inc" / "set" / "aux" / "let" / "bid" / "run" / "use" / "flo" / "go" / "do" )
+  fl_builtin = ( fl_builtin_alt !( word ) ) as fl_builtin
+
+  # (frame|framer|house)\b -> Keyword
+  fl_keyword = ( ( "framer" / "frame" / "house" ) !( word ) ) as fl_keyword
+
+  # " opens string state: [^"]+ String; " String pop
+  fl_string = ( %x22 *( !( %x22 ) ANY ) [ %x22 ] ) as fl_string
+
+  # include('name'): @[\w.]+ Name.Decorator; [a-zA-Z_]\w* Name
+  fl_decorator = ( "@" 1*( word / "." ) ) as fl_decorator
+  fl_name = ( ( %x41-5A / %x61-7A / "_" ) *( word ) ) as fl_name
+
+  # include('numbers')
+  fl_float = ( ( ( 1*( digit ) "." *( digit ) ) / ( *( digit ) "." 1*( digit ) ) ) [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( ascii_digit ) ) ] [ "j" ] ) as fl_float
+  fl_float_exp = ( 1*( digit ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( ascii_digit ) [ "j" ] ) as fl_float_exp
+  fl_oct = ( "0" 1*( %x30-37 ) [ "j" ] ) as fl_oct
+  fl_bin = ( "0" ( "b" / "B" ) 1*( %x30-31 ) ) as fl_bin
+  fl_hex = ( "0" ( "x" / "X" ) 1*( ascii_hex ) ) as fl_hex
+  fl_int_long = ( 1*( digit ) "L" ) as fl_int_long
+  fl_int = ( 1*( digit ) [ "j" ] ) as fl_int
+
+  # #.+$ -> Comment.Single
+  fl_comment = ( "#" 1*( !( %x0A ) ANY ) ) as fl_comment
+
+  fl_error = ( ANY ) as fl_error
+
+  root_item = fl_ws / fl_punct / fl_esc_line / fl_bs / fl_opword / fl_operator / fl_builtin / fl_keyword / fl_string / fl_decorator / fl_name / fl_float / fl_float_exp / fl_oct / fl_bin / fl_hex / fl_int_long / fl_int / fl_comment / fl_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "load init\nserver log \"hi\" # note\n"
+    accept "value = 1.5e3 + 0x1F + 0b101 + 07 + 42L + 3j\n"
+    accept "to frame framer house @foo.bar \\\n"
+    accept ""
+  }
+}

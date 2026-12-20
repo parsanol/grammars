@@ -1,0 +1,52 @@
+# Elixir iex session helper grammar for Semalume.
+# Port of Pygments 2.20.0 ElixirConsoleLexer line state machine
+# (pygments/lexers/erlang.py).
+#
+# Pygments iterates line_re = /.*?\n/ (a final unterminated segment is
+# dropped). Per line:
+#   "** " prefix: insertion Generic.Error = line[:-1], curcode += line[-1:],
+#                 in_error = True
+#   prompt match: in_error = False, prompt insertion, curcode += rest
+#   otherwise:    flush curcode; Generic.Error if in_error else Generic.Output
+# Prompt regex: (iex|\.{3})((?:\([\w@_.]+\))?\d+|\(\d+\))?>
+# with Python Unicode \w and \d classes. The newline of a "** " line is
+# curcode text (other); the text before it is the error insertion. Code
+# spans use the `other` needle role for the delegate consumer.
+
+grammar IexSession version "1.0.0" edition 2 {
+  state iex_st: string
+
+  iex_line = ( *( !( %x0A ) ANY ) %x0A )
+  iex_rest = ( *( !( %x0A ) ANY ) %x0A )
+
+  # Python re \w: L*, N*, underscore; [\w@_.] also allows @ and .
+  iex_wclass = ( %p{L} / %p{N} / "_" / "@" / "." )
+  iex_nd = %p{Nd}
+
+  # (?:\([\w@_.]+\))?\d+ | \(\d+\)
+  iex_group2 = ( [ ( "(" 1*( iex_wclass ) ")" ) ] 1*( iex_nd ) / ( "(" 1*( iex_nd ) ")" ) )
+  iex_prompt_core = ( ( "iex" / "..." ) [ iex_group2 ] "> " )
+
+  iex_prompt_line = ( iex_prompt_core as prompt ( iex_rest ) as code )
+  iex_err_line = ( ( "** " *( !( %x0A ) ANY ) ) as error ( %x0A ) as code )
+  iex_out_line = ( iex_line as output )
+  iex_err_any = ( iex_line as error )
+
+  # E0: in_error false.
+  iex_step_e0 = ( iex_err_line ( set iex_st = "E1" ) / iex_prompt_line / iex_out_line )
+  # E1: in_error true; a prompt line resets the flag.
+  iex_step_e1 = ( iex_err_line / iex_prompt_line ( set iex_st = "E0" ) / iex_err_any )
+
+  iex_tail = ( 1*( !( %x0A ) ANY ) !( ANY ) )
+
+  iex_dispatch = switch iex_st { "E0" -> iex_step_e0 _ -> iex_step_e1 }
+  document = ( set iex_st = "E0" ) *( iex_dispatch ) [ ( iex_tail as output ) ]
+
+  entry main: document
+  test main {
+    accept ""
+    accept "iex> x = 1\n1\n"
+    accept "iex(2)> y\n** (error) x\n"
+    accept "...(1)> z\n"
+  }
+}

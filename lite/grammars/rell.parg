@@ -1,0 +1,89 @@
+# Rell grammar for Semalume.
+# Port of Pygments 2.20.0 RellLexer (pygments/lexers/rell.py).
+#
+# Pygments \b is Unicode-aware (a keyword only ends at a non-\w character).
+# The double-quoted string regex backtracks on EOF: when the greedy scan
+# reaches end of input with no closing quote but has consumed at least one
+# \" escape pair, the last escaped quote becomes the closing delimiter.
+# That fallback is modelled as a second alternative selected by a
+# no-more-quotes lookahead.
+
+grammar Rell version "1.0.0" edition 2 {
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+  rell_space = ( %x20 / %x09 / %x0A / %x0D )
+
+  rell_ident = ( ( %x41-5A / %x61-7A / "_" ) *( %x41-5A / %x61-7A / %x30-39 / "_" ) )
+
+  # ---- keywords ----
+  rell_kw_type = ( ( "byte_array" / "big_integer" / "boolean" / "decimal" / "integer" / "mutable" / "virtual" / "gtv" / "json" / "list" / "map" / "set" / "text" ) !( word ) ) as rell_kw_type
+  rell_kw_const = ( ( "false" / "true" / "null" ) !( word ) ) as rell_kw_const
+  rell_kw_decl = ( ( "namespace" / "entity" / "enum" / "object" / "struct" ) !( word ) ) as rell_kw_decl
+
+  # function/operation/query push the 'function' state: optional whitespace
+  # then an identifier (Name.Function) pops it, or the default pop fires.
+  rell_kw_decl_func = ( ( "function" / "operation" / "query" ) !( word ) ) as rell_kw_decl_func
+  rell_func_ws = ( 1*( rell_space ) ) as rell_func_ws
+  rell_func_name = ( rell_ident ) as rell_func_name
+  rell_function_region = rell_kw_decl_func [ rell_func_ws ] [ rell_func_name ]
+
+  rell_kw_reserved = ( ( "abstract" / "continue" / "override" / "import" / "return" / "update" / "module" / "offset" / "delete" / "create" / "break" / "index" / "limit" / "when" / "else" / "while" / "for" / "and" / "not" / "key" / "val" / "var" / "if" / "in" / "or" ) !( word ) ) as rell_kw_reserved
+
+  # ---- comments ----
+  # //.*?$ -> Comment.Single
+  rell_comment_line = ( "//" *( !( %x0A ) ANY ) ) as rell_comment_line
+  # /\*(.|\n|\r)*?\*/ -> Comment.Multiline (lazy: first */ closes; an
+  # unterminated opener fails and falls back to character tokens)
+  rell_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as rell_comment_block
+
+  # ---- strings ----
+  # "(\\\\|\\"|[^"])*" -> String.Double
+  rell_dq_term = ( ( %x5C ( %x5C / %x22 ) ) / %x5C / ( !( %x22 / %x5C ) ANY ) )
+  rell_dq_pfx_term = ( ( %x5C %x5C ) / ( ( %x5C %x22 ) &( *( !( %x22 ) ANY ) %x22 ) ) / ( %x5C !( %x5C / %x22 ) ) / ( !( %x22 / %x5C ) ANY ) )
+  rell_dq_normal = ( %x22 *( rell_dq_term ) %x22 )
+  rell_dq_eof = ( %x22 *( rell_dq_pfx_term ) %x5C %x22 !( *( !( %x22 ) ANY ) %x22 ) )
+  rell_string_double = ( rell_dq_normal / rell_dq_eof ) as rell_string_double
+
+  # \'(\\\\|\\\'|[^\\\'])*\' -> String.Single
+  rell_sq_term = ( ( %x5C ( %x5C / %x27 ) ) / ( !( %x5C / %x27 ) ANY ) )
+  rell_string_single = ( %x27 *( rell_sq_term ) %x27 ) as rell_string_single
+
+  # ---- numbers ----
+  # -?[0-9]*\.[0-9]+([eE][+-][0-9]+)? -> Number.Float
+  rell_float = ( [ "-" ] *( digit ) "." 1*( digit ) [ ( ( "e" / "E" ) ( "+" / "-" ) 1*( digit ) ) ] ) as rell_float
+  # -?[0-9]+([eE][+-][0-9]+|[lL])? -> Number.Integer
+  rell_integer = ( [ "-" ] 1*( digit ) [ ( ( ( "e" / "E" ) ( "+" / "-" ) 1*( digit ) ) / ( "l" / "L" ) ) ] ) as rell_integer
+
+  # x('...'|"...") hexadecimal string -> String.Binary
+  rell_binary_string = ( "x" ( ( %x27 *( hex ) %x27 ) / ( %x22 *( hex ) %x22 ) ) ) as rell_binary_string
+
+  # (\.)([ \n\t\r]*)(ident) -> Punctuation, Whitespace, Name.Attribute
+  rell_attr = rell_attr_dot [ rell_attr_ws ] rell_attr_name
+  rell_attr_dot = ( "." ) as rell_attr_dot
+  rell_attr_ws = ( 1*( rell_space ) ) as rell_attr_ws
+  rell_attr_name = ( rell_ident ) as rell_attr_name
+
+  # ---- punctuation and identifiers ----
+  rell_punct = ( 1*( "{" / "}" / "(" / ")" / ":" / ";" / "," ) ) as rell_punct
+  rell_ws = ( 1*( rell_space ) ) as rell_ws
+  rell_decorator = ( "@" rell_ident ) as rell_decorator
+  rell_marker = ( "~" / "^" / "*" / "!" / "%" / "&" / "[" / "]" / "<" / ">" / "|" / "+" / "=" / "/" / "?" / "-" / "@" / "$" ) as rell_marker
+  rell_name = ( rell_ident ) as rell_name
+  rell_dot_punct = ( 1*( "." ) ) as rell_dot_punct
+  rell_error = ( ANY ) as rell_error
+
+  root_item = rell_kw_type / rell_kw_const / rell_kw_decl / rell_function_region / rell_kw_reserved / rell_comment_line / rell_comment_block / rell_string_double / rell_string_single / rell_float / rell_integer / rell_binary_string / rell_attr / rell_punct / rell_ws / rell_decorator / rell_marker / rell_name / rell_dot_punct / rell_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "entity Foo { key id: integer; mutable val name: text; }\n"
+    accept "function add(a: integer, b: integer): integer { return a + b; }\n"
+    accept "query get_user(user_id: byte_array) { return .users[user_id]; }\n"
+    accept "// comment\n/* block */ x = -1.5e+3 + 1L + x'0aFF';\n"
+    accept "@decorator struct S { virtual val v: list<map<text, json>>; }\n"
+    accept "\"str ${x}\" 'single' .foo @bar\n"
+    accept ""
+  }
+}

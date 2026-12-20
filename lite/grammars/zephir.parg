@@ -1,0 +1,84 @@
+# Zephir grammar for Semalume.
+# Port of Pygments 2.20.0 ZephirLexer (pygments/lexers/php.py).
+#
+# States root, slashstartsregex and commentsandwhitespace (flattened into
+# root/slashstartsregex) are modelled as regions. A rule that pushes
+# slashstartsregex consumes its token and then continues in the
+# slashstartsregex region until a regex literal, a lone "/" or the
+# default '#pop' returns to root. DOTALL semantics: "." matches newline.
+
+grammar Zephir version "1.0.0" edition 2 {
+  ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  alpha = ( %x41-5A / %x61-7A )
+  digit = ( %x30-39 )
+  line_start = ( !< ANY / &< %x0A )
+
+  ## ---- comments and whitespace ----
+  z_line_comment = ( "//" *( !( %x0A ) ANY ) %x0A ) as z_line_comment
+  z_block_comment = ( "/*" *( !( "*/" ) ANY ) "*/" ) as z_block_comment
+
+  root_ws = ( 1*( ws_char ) ) as root_ws
+  ssr_ws = ( 1*( ws_char ) ) as ssr_ws
+  ssr_line_comment = ( "//" *( !( %x0A ) ANY ) %x0A ) as ssr_line_comment
+  ssr_block_comment = ( "/*" *( !( "*/" ) ANY ) "*/" ) as ssr_block_comment
+
+  ## ---- root operators ----
+  z_op_core = ( "++" / "--" / "~" / "&&" / "?" / ":" / "||" / ( %x5C &( %x0A ) ) / ( ( "<<" / ( ">>" [ ">" ] ) / ( "=" [ "=" ] ) / ( "!" [ "=" ] ) / "->" / ( "-" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" ) ) [ "=" ] ) )
+  root_operator = ( z_op_core ) as root_operator
+
+  ## ---- punctuation ----
+  root_punct_open = ( "{" / "(" / "[" / ";" / "," ) as root_punct_open
+  root_punct_close = ( "}" / ")" / "]" / "." ) as root_punct_close
+
+  ## ---- keywords ----
+  root_keyword = ( ( "for" !( word ) / "in" !( word ) / "while" !( word ) / "do" !( word ) / "break" !( word ) / "return" !( word ) / "continue" !( word ) / "switch" !( word ) / "case" !( word ) / "default" !( word ) / "if" !( word ) / "else" !( word ) / "loop" !( word ) / "require" !( word ) / "inline" !( word ) / "throw" !( word ) / "try" !( word ) / "catch" !( word ) / "finally" !( word ) / "new" !( word ) / "delete" !( word ) / "typeof" !( word ) / "instanceof" !( word ) / "void" !( word ) / "namespace" !( word ) / "use" !( word ) / "extends" !( word ) / "this" !( word ) / "fetch" !( word ) / "isset" !( word ) / "unset" !( word ) / "echo" !( word ) / "likely" !( word ) / "unlikely" !( word ) / "empty" !( word ) ) ) as root_keyword
+  root_decl_keyword = ( ( "var" !( word ) / "let" !( word ) / "with" !( word ) / "function" !( word ) ) ) as root_decl_keyword
+  root_reserved = ( ( "abstract" !( word ) / "boolean" !( word ) / "bool" !( word ) / "char" !( word ) / "class" !( word ) / "const" !( word ) / "double" !( word ) / "enum" !( word ) / "export" !( word ) / "extends" !( word ) / "final" !( word ) / "native" !( word ) / "goto" !( word ) / "implements" !( word ) / "import" !( word ) / "int" !( word ) / "string" !( word ) / "interface" !( word ) / "long" !( word ) / "ulong" !( word ) / "char" !( word ) / "uchar" !( word ) / "float" !( word ) / "unsigned" !( word ) / "private" !( word ) / "protected" !( word ) / "public" !( word ) / "short" !( word ) / "static" !( word ) / "self" !( word ) / "throws" !( word ) / "reverse" !( word ) / "transient" !( word ) / "volatile" !( word ) / "readonly" !( word ) ) ) as root_reserved
+  root_constant = ( ( "true" !( word ) / "false" !( word ) / "null" !( word ) / "undefined" !( word ) ) ) as root_constant
+  root_builtin = ( ( "Array" !( word ) / "Boolean" !( word ) / "Date" !( word ) / "_REQUEST" !( word ) / "_COOKIE" !( word ) / "_SESSION" !( word ) / "_GET" !( word ) / "_POST" !( word ) / "_SERVER" !( word ) / "this" !( word ) / "stdClass" !( word ) / "range" !( word ) / "count" !( word ) / "iterator" !( word ) / "window" !( word ) ) ) as root_builtin
+
+  ## ---- identifiers and numbers ----
+  root_ident = ( ( "$" / alpha / "_" ) *( word / %x5C ) ) as root_ident
+  root_float = ( digit *( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] [ ( "f" / "d" ) ] ) as root_float
+  root_hex = ( "0x" 1*( digit / %x41-46 / %x61-66 ) ) as root_hex
+  root_int = ( 1*( digit ) ) as root_int
+
+  ## ---- strings ----
+  dq_unit = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) )
+  root_dq_string = ( %x22 *( dq_unit ) %x22 ) as root_dq_string
+  sq_unit = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x27 / %x5C ) ANY ) )
+  root_sq_string = ( %x27 *( sq_unit ) %x27 ) as root_sq_string
+
+  ## ---- slashstartsregex state ----
+  ssr_regex_escape = ( %x5C ANY )
+  ssr_regex_plain = ( !( "[" / "/" / %x5C / %x0A ) ANY )
+  ssr_regex_class = ( "[" *( ( %x5C ANY ) / ( !( "]" / %x5C / %x0A ) ANY ) ) "]" )
+  ssr_regex_body = ( 1*( ssr_regex_escape / ssr_regex_plain / ssr_regex_class ) )
+  ssr_regex_flags = ( 1*( "g" / "i" / "m" ) !( word ) / !( word ) )
+  ssr_regex = ( "/" ssr_regex_body "/" ssr_regex_flags ) as ssr_regex
+  ssr_slash = ( "/" ) as ssr_slash
+
+  ssr_region = *( ssr_ws / ssr_line_comment / ssr_block_comment ) [ ssr_regex / ssr_slash ]
+
+  ## ---- root state ----
+  root_line_start_trigger = line_start &( ws_char / "/" ) ssr_region
+
+  root_op_then_ssr = root_operator ssr_region
+  root_punct_open_then_ssr = root_punct_open ssr_region
+  root_keyword_then_ssr = root_keyword ssr_region
+  root_decl_then_ssr = root_decl_keyword ssr_region
+
+  root_error = ( ANY ) as root_error
+
+  root_item = root_line_start_trigger / root_ws / z_line_comment / z_block_comment / root_op_then_ssr / root_punct_open_then_ssr / root_punct_close / root_keyword_then_ssr / root_decl_then_ssr / root_reserved / root_constant / root_builtin / root_ident / root_float / root_hex / root_int / root_dq_string / root_sq_string / root_error
+
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "<?php\nnamespace Foo;\nclass Bar {\n  public function baz(var x) -> int {\n    var y = x + 1;\n    return y;\n  }\n}\n"
+    accept "var x = /ab+c/i;\n"
+    accept ""
+  }
+}

@@ -1,0 +1,35 @@
+# Flatline grammar for Semalume.
+# Port of Pygments 2.20.0 FlatlineLexer (pygments/lexers/dsls.py).
+# The upstream 0x... Number.Hex rule is shadowed by the preceding integer
+# rule and is therefore unreachable; it is omitted from the port.
+
+grammar Flatline version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  name_char = ( word / "!" / "$" / "%" / "*" / "+" / "<" / "=" / ">" / "?" / "/" / "." / "#" / "-" )
+
+  flat_commas = ( 1*( "," ) ) as flat_text
+  flat_ws = ( 1*( ws ) ) as flat_whitespace
+  flat_float = ( [ "-" ] 1*( digit ) "." 1*( digit ) ) as flat_number_float
+  flat_int = ( [ "-" ] 1*( digit ) ) as flat_number_integer
+  flat_string = ( %x22 *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) ) %x22 ) as flat_string
+  flat_char = ( "\\" !( %x0A / %x0D ) ANY ) as flat_string_char
+  flat_sym = ( "_" ) as flat_string_symbol
+  flat_kw_let = ( "let" " " ) as flat_keyword
+  flat_builtin = ( ( "!=" " " ) / ( "*" " " ) / ( "+" " " ) / ( "-" " " ) / ( "<" " " ) / ( "<=" " " ) / ( "=" " " ) / ( ">" " " ) / ( ">=" " " ) / ( "abs" " " ) / ( "acos" " " ) / ( "all" " " ) / ( "all-but" " " ) / ( "all-with-defaults" " " ) / ( "all-with-numeric-default" " " ) / ( "and" " " ) / ( "asin" " " ) / ( "atan" " " ) / ( "avg" " " ) / ( "avg-window" " " ) / ( "bin-center" " " ) / ( "bin-count" " " ) / ( "call" " " ) / ( "category-count" " " ) / ( "ceil" " " ) / ( "cond" " " ) / ( "cond-window" " " ) / ( "cons" " " ) / ( "cos" " " ) / ( "cosh" " " ) / ( "count" " " ) / ( "diff-window" " " ) / ( "div" " " ) / ( "ensure-value" " " ) / ( "ensure-weighted-value" " " ) / ( "epoch" " " ) / ( "epoch-day" " " ) / ( "epoch-fields" " " ) / ( "epoch-hour" " " ) / ( "epoch-millisecond" " " ) / ( "epoch-minute" " " ) / ( "epoch-month" " " ) / ( "epoch-second" " " ) / ( "epoch-weekday" " " ) / ( "epoch-year" " " ) / ( "exp" " " ) / ( "f" " " ) / ( "field" " " ) / ( "field-prop" " " ) / ( "fields" " " ) / ( "filter" " " ) / ( "first" " " ) / ( "floor" " " ) / ( "head" " " ) / ( "if" " " ) / ( "in" " " ) / ( "integer" " " ) / ( "language" " " ) / ( "length" " " ) / ( "levenshtein" " " ) / ( "linear-regression" " " ) / ( "list" " " ) / ( "ln" " " ) / ( "log" " " ) / ( "log10" " " ) / ( "map" " " ) / ( "matches" " " ) / ( "matches?" " " ) / ( "max" " " ) / ( "maximum" " " ) / ( "md5" " " ) / ( "mean" " " ) / ( "median" " " ) / ( "min" " " ) / ( "minimum" " " ) / ( "missing" " " ) / ( "missing-count" " " ) / ( "missing?" " " ) / ( "missing_count" " " ) / ( "mod" " " ) / ( "mode" " " ) / ( "normalize" " " ) / ( "not" " " ) / ( "nth" " " ) / ( "occurrences" " " ) / ( "or" " " ) / ( "percentile" " " ) / ( "percentile-label" " " ) / ( "population" " " ) / ( "population-fraction" " " ) / ( "pow" " " ) / ( "preferred" " " ) / ( "preferred?" " " ) / ( "quantile-label" " " ) / ( "rand" " " ) / ( "rand-int" " " ) / ( "random-value" " " ) / ( "re-quote" " " ) / ( "real" " " ) / ( "replace" " " ) / ( "replace-first" " " ) / ( "rest" " " ) / ( "round" " " ) / ( "row-number" " " ) / ( "segment-label" " " ) / ( "sha1" " " ) / ( "sha256" " " ) / ( "sin" " " ) / ( "sinh" " " ) / ( "sqrt" " " ) / ( "square" " " ) / ( "standard-deviation" " " ) / ( "standard_deviation" " " ) / ( "str" " " ) / ( "subs" " " ) / ( "sum" " " ) / ( "sum-squares" " " ) / ( "sum-window" " " ) / ( "sum_squares" " " ) / ( "summary" " " ) / ( "summary-no" " " ) / ( "summary-str" " " ) / ( "tail" " " ) / ( "tan" " " ) / ( "tanh" " " ) / ( "to-degrees" " " ) / ( "to-radians" " " ) / ( "variance" " " ) / ( "vectorize" " " ) / ( "weighted-random-value" " " ) / ( "window" " " ) / ( "winnow" " " ) / ( "within-percentiles?" " " ) / ( "z-score" " " ) ) as flat_builtin
+  flat_func = ( &< "(" !( "#" ) 1*( name_char ) ) as flat_name_function
+  flat_var = ( !( "#" ) 1*( name_char ) ) as flat_name_variable
+  flat_punct = ( "(" / ")" ) as flat_punctuation
+  flat_error = ( ANY ) as flat_invalid
+
+  root_item = flat_commas / flat_ws / flat_float / flat_int / flat_string / flat_char / flat_sym / flat_kw_let / flat_builtin / flat_func / flat_var / flat_punct / flat_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "let x = sum (a, b) + 1.5\n"
+    accept "(foo-bar _ \"str\" \\a # )\n"
+    accept ""
+  }
+}

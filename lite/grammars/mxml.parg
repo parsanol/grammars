@@ -1,0 +1,73 @@
+# MXML grammar for Semalume.
+# Port of Rouge::Lexers::MXML (Rouge 5.1.0).
+# CDATA and attribute interpolation regions delegate to the Actionscript
+# grammar (matching Rouge::Lexers::MXML, which delegates Actionscript).
+grammar Mxml version "1.0.0" edition 2 {
+  ws_char_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  tag_name_char = ( word_char / ":" / "." / "-" )
+
+  # ---- MXML root state ----
+
+  mxml_text = ( 1*( !( "<" / "&" ) ANY ) ) as mxml_text
+  mxml_entity = ( "&" *( !( ";" / ws_char_all ) ANY ) ";" ) as mxml_entity
+  mxml_comment = ( "<!--" *( !("-->") ANY ) [ "-->" ] ) as mxml_comment
+  mxml_processing_instruction = ( "<?" *( !("?>") ANY ) "?>" ) as mxml_processing_instruction
+  mxml_doctype = ( "<!" *( !">" ANY ) ">" ) as mxml_doctype
+  mxml_error = ( ANY ) as mxml_error
+
+  mxml_cdata_open = ( "<![CDATA[" ) as mxml_cdata_open
+  mxml_cdata_close = ( "]]>" ) as mxml_cdata_close
+  cdata_boundary_lookahead = ( *( !( "]]>" ) ANY ) "]]>" )
+  mxml_cdata_unclosed = ( 1*( ANY ) ) as mxml_cdata_unclosed
+  mxml_cdata_closed = &( cdata_boundary_lookahead ) mxml_cdata_body mxml_cdata_close
+  mxml_cdata = mxml_cdata_open ( mxml_cdata_closed / [ mxml_cdata_unclosed ] )
+
+  # Tags.
+  mxml_open_tag_token = ( "<" *( ws_char_all ) 1*( tag_name_char ) ) as mxml_open_tag
+  mxml_close_tag = ( "<" *( ws_char_all ) "/" *( ws_char_all ) 1*( tag_name_char ) *( ws_char_all ) ">" ) as mxml_close_tag
+
+  tag_close_raw = ( "/" *( ws_char_all ) ">" / ">" )
+  mxml_tag_close_token = ( tag_close_raw ) as mxml_tag_close
+  mxml_tag_ws = ( 1*( ws_char_all ) ) as mxml_tag_ws
+  mxml_tag_error = ( !( tag_close_raw ) ANY ) as mxml_tag_error
+
+  mxml_attr_ws = ( 1*( ws_char_all ) ) as mxml_attr_ws
+  mxml_attr_error = ( ">" ) as mxml_attr_error
+
+  mxml_attr_name = ( 1*( tag_name_char ) *( ws_char_all ) "=" ) as mxml_attr_name
+
+  attr_boundary_lookahead = ( *( !( "}" %x22 ) ANY ) "}" %x22 )
+  attr_interp_quote = ( %x22 ) as mxml_attr_interp_quote
+  attr_interp_delim = ( "@{" / "{" ) as mxml_attr_interp_delim
+  attr_interp_close_brace = ( "}" ) as mxml_attr_interp_close_brace
+  attr_interp_close_quote = ( %x22 ) as mxml_attr_interp_close_quote
+  attr_interp_unclosed = ( 1*( ANY ) ) as mxml_attr_interp_unclosed
+  attr_interp_closed = &( attr_boundary_lookahead ) mxml_attr_interp_body attr_interp_close_brace attr_interp_close_quote
+  attr_interp_body = ( attr_interp_closed / [ attr_interp_unclosed ] )
+  mxml_attr_interp = attr_interp_quote attr_interp_delim attr_interp_body
+
+  mxml_attr_string = ( ( %x22 *( !( %x22 / %x0A ) ANY ) %x22 ) / ( %x27 *( !( %x27 / %x0A ) ANY ) %x27 ) / ( 1*( !( ws_char_all / ">" ) ANY ) ) ) as mxml_attr_string
+  mxml_attr_state = *( mxml_attr_ws / mxml_attr_error ) [ ( mxml_attr_interp / mxml_attr_string ) ]
+  mxml_tag_attribute = mxml_attr_name mxml_attr_state
+
+  mxml_tag_item = ( mxml_tag_ws / mxml_tag_attribute / mxml_tag_error )
+  mxml_tag_body = *( mxml_tag_item ) [ mxml_tag_close_token ]
+  mxml_open_tag = mxml_open_tag_token mxml_tag_body
+
+  # ---- Embedded Actionscript delegation ----
+  mxml_cdata_body = ( *( !( "]]>" ) ANY ) ) as mxml_cdata_body
+  mxml_attr_interp_body = ( *( !( "}" %x22 ) ANY ) ) as mxml_attr_interp_body
+
+  # ---- Document ----
+
+  mxml_root_item = ( mxml_text / mxml_entity / mxml_cdata / mxml_comment / mxml_processing_instruction / mxml_doctype / mxml_open_tag / mxml_close_tag / mxml_error )
+  mxml_root = *( mxml_root_item )
+
+  entry main: mxml_root
+  test main {
+    accept "<?xml version=\"1.0\"?>\n<s:Application x=\"1\">text &amp;</s:Application>\n"
+    accept "<![CDATA[var x = 1;]]>"
+    accept ""
+  }
+}

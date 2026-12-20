@@ -1,0 +1,149 @@
+# Syzlang grammar for Semalume.
+# Port of Rouge::Lexers::Syzlang (Rouge 5.1.0).
+# The Rouge state machine (27 states) is modeled as recursive regions:
+# space_break, inline_break, term_list, arg_type, include, define, resource,
+# flags, syscall, struct, type, and their sub-regions. Empty-match pop rules
+# become optional or bounded repetitions.
+grammar Syzlang version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09-0D / %x20 )
+  inline_ws_char = ( %x20 / %x09 )
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_start = ( %x41-5A / %x5F / %x61-7A )
+  id_pattern = ( id_start *( word_char ) )
+  num_id = ( 1*( word_char ) )
+  inline_ws_run = ( 1*( inline_ws_char ) )
+  ws_run = ( 1*( ws_char ) )
+
+  # ---- leaf tokens ----
+  ws_token = ( ws_run ) as syz_text_ws
+  inline_ws_token = ( inline_ws_run ) as syz_text_inline
+  comment_token = ( "#" *( !( %x0A ) ANY ) ) as syz_comment
+
+  hex_token = ( [ "-" ] ( "0x" / "0X" ) 1*( hex_digit ) ) as syz_hex
+  integer_token = ( [ "-" ] 1*( digit ) ) as syz_integer
+  char_any = ( !( %x27 ) ANY )
+  char_token = ( %x27 [ char_any ] %x27 ) as syz_char
+  string_double_token = ( %x22 *( !( %x22 ) ANY ) %x22 ) as syz_string_double
+  string_backtick_token = ( %x60 *( !( %x60 ) ANY ) %x60 ) as syz_string_backtick
+
+  keyword_core = ( ( "a" ( "lign" ) ) / ( "b" ( "reaks_returns" ) ) / ( "d" ( "isabled" / "efine" / "ec" ) ) / ( "h" ( "ex" ) ) / ( "i" ( "gnore_return" / "nclude" / "ncdir" / "nout" / "net" / "n" ) ) / ( "o" ( "ct" / "pt" / "ut" ) ) / ( "p" ( "rog_timeout" / "acked" / "arent" / "seudo" ) ) / ( "r" ( "esource" ) ) / ( "s" ( "yscall" / "ize" ) ) / ( "t" ( "imeout" / "ype" ) ) / ( "v" ( "arlen" ) ) )
+  type_keyword_core = ( ( "a" ( "rray" ) ) / ( "b" ( "ytesize2" / "ytesize4" / "ytesize8" / "ytesize" / "itsize" / "oolptr" / "ool16" / "ool32" / "ool64" / "uffer" / "ool8" ) ) / ( "c" ( "onst" / "sum" ) ) / ( "f" ( "ilename" / "ileoff" / "lags" / "mt" ) ) / ( "i" ( "nt16be" / "nt32be" / "nt64be" / "nt8be" / "ntptr" / "nt16" / "nt32" / "nt64" / "nt8" ) ) / ( "l" ( "en" ) ) / ( "o" ( "ffsetof" / "ptional" ) ) / ( "p" ( "tr64" / "roc" / "tr" ) ) / ( "s" ( "tringnoz" / "tring" ) ) / ( "t" ( "ext" ) ) / ( "v" ( "ma64" / "oid" / "ma" ) ) )
+  keyword_token = ( keyword_core !( word_char ) ) as syz_keyword
+  type_keyword_token = ( type_keyword_core !( word_char ) ) as syz_type_keyword
+  id_name_token = ( id_pattern ) as syz_name
+  dollar_name_token = ( "$" ) as syz_name_dollar
+
+  # ---- punctuation and operators ----
+  colon_punct_token = ( ":" ) as syz_punct_colon
+  comma_punct_token = ( "," ) as syz_punct_comma
+  lbracket_punct_token = ( "[" ) as syz_punct_lbracket
+  rbracket_punct_token = ( "]" ) as syz_punct_rbracket
+  lparen_punct_token = ( "(" ) as syz_punct_lparen
+  rparen_punct_token = ( ")" ) as syz_punct_rparen
+  dot_punct_token = ( "." ) as syz_punct_dot
+  lt_punct_token = ( "<" ) as syz_punct_lt
+  gt_punct_token = ( ">" ) as syz_punct_gt
+  struct_open_token = ( "{" / "[" ) as syz_punct_struct_open
+  struct_close_token = ( "}" / "]" ) as syz_punct_struct_close
+  term_list_close_token = ( "]" / ")" ) as syz_punct_term_close
+  type_body_open_token = ( "{" / "[" ) as syz_punct_typebody_open
+  define_punct_token = ( "(" / ")" / "{" / "}" / "[" / "]" / ";" / "," ) as syz_punct_define
+  define_op_token = ( %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x2D / %x2B / %x2F / %x7C / %x3C / %x3E / %x3F / %x3A ) as syz_operator
+  eq_punct_token = ( "=" ) as syz_punct_eq
+  syscall_dollar_token = ( "$" ) as syz_punct_dollar
+  syscall_fn_token = ( id_pattern ) as syz_function
+  syscall_magic_token = ( num_id ) as syz_function_magic
+  struct_name_token = ( id_pattern "$" num_id / id_pattern ) as syz_struct_name
+  include_str_token = ( 1*( !( ">" ) ANY ) ) as syz_include_string
+  invalid_char = ( ANY ) as syz_invalid
+
+  keyword_include_token = ( "include" / "incdir" ) as syz_kw_include
+  keyword_define_token = ( "define" ) as syz_kw_define
+  keyword_resource_token = ( "resource" ) as syz_kw_resource
+  keyword_type_token = ( "type" ) as syz_kw_type
+  keyword_underscore_token = ( "_" ) as syz_kw_underscore
+
+  # ---- shared term grammar (mixin_term) ----
+  mixin_term_item = hex_token / integer_token / char_token / string_double_token / string_backtick_token / keyword_token / type_keyword_token / id_name_token / colon_punct_token / dollar_name_token
+
+  # ---- space_break / inline_break ----
+  space_break_region = *( ws_token / comment_token )
+  inline_break_region = *( inline_ws_token )
+
+  # ---- term_list ----
+  term_list_nested = lbracket_punct_token ( term_list_region ) as tl_nest_wrap
+  term_list_item = ws_token / comment_token / mixin_term_item / term_list_nested / comma_punct_token / invalid_char
+  term_list_region = *( !( "]" / ")" ) term_list_item ) [ term_list_close_token ]
+
+  # ---- arg_type ----
+  arg_type_region = *( mixin_term_item / ( lbracket_punct_token ( term_list_region ) as at_tl_wrap ) )
+
+  # ---- include ----
+  include_angle = lt_punct_token include_str_token gt_punct_token
+  include_region = *( include_angle )
+
+  # ---- define ----
+  define_name_region = [ id_name_token ]
+  define_exp_item = id_name_token / hex_token / integer_token / char_token / string_double_token / string_backtick_token / define_op_token / define_punct_token / inline_ws_token
+  define_exp_region = *( define_exp_item )
+
+  # ---- resource ----
+  resource_name_region = [ id_name_token ]
+  resource_type_region = *( !( "]" ) ( lbracket_punct_token ( arg_type_region ) as rt_arg_wrap / invalid_char ) ) [ rbracket_punct_token ]
+  rvl_comma_region = comma_punct_token ( space_break_region ) as rvl_sb_wrap
+  resource_values_list_region = *( inline_ws_token / id_name_token / hex_token / integer_token / char_token / string_double_token / string_backtick_token / rvl_comma_region )
+  resource_values_region = *( colon_punct_token ( space_break_region ) as rv_sb_wrap ( resource_values_list_region ) as rv_list_wrap )
+
+  # ---- flags ----
+  fli_comma_region = comma_punct_token ( space_break_region ) as fli_sb_wrap
+  flags_list_region = *( inline_ws_token / dot_punct_token / id_name_token / hex_token / integer_token / char_token / string_double_token / string_backtick_token / fli_comma_region )
+
+  # ---- syscall ----
+  syscall_arg_decl = id_name_token ( space_break_region ) as sa_sb_wrap ( arg_type_region ) as sa_type_wrap
+  syscall_args_item = ws_token / comment_token / dot_punct_token / syscall_arg_decl / comma_punct_token / invalid_char
+  syscall_args_region = *( !( ")" ) syscall_args_item ) [ rparen_punct_token ]
+  syscall_retval_region = [ id_name_token ]
+  syscall_mods_region = *( lparen_punct_token ( term_list_region ) as sm_term_wrap )
+
+  # ---- struct fields / mods ----
+  struct_field_mods_region = *( lparen_punct_token ( term_list_region ) as sfm_term_wrap )
+  struct_mods_region = *( lbracket_punct_token ( term_list_region ) as stm_term_wrap )
+  struct_field = id_name_token ( space_break_region ) as sf_sb1_wrap ( arg_type_region ) as sf_type_wrap ( inline_break_region ) as sf_ib_wrap ( struct_field_mods_region ) as sf_mods_wrap ( space_break_region ) as sf_sb2_wrap
+  struct_fields_region = *( !( "}" / "]" ) ( struct_field / invalid_char ) ) [ struct_close_token ]
+
+  # ---- type ----
+  type_name_region = [ id_name_token ]
+  type_args_list_item = ws_token / comment_token / id_name_token / comma_punct_token / invalid_char
+  type_args_list_region = *( !( "]" ) type_args_list_item ) [ rbracket_punct_token ]
+  type_args_region = *( lbracket_punct_token ( type_args_list_region ) as ta_list_wrap )
+  type_body_block = type_body_open_token ( space_break_region ) as tb_sb1_wrap ( struct_fields_region ) as tb_fields_wrap ( inline_break_region ) as tb_ib_wrap ( struct_mods_region ) as tb_mods_wrap ( space_break_region ) as tb_sb2_wrap
+  type_body_region = type_body_block / arg_type_region
+
+  # ---- root constructs ----
+  include_construct = keyword_include_token ( space_break_region ) as inc_sb_wrap ( include_region ) as inc_region_wrap
+  define_construct = keyword_define_token ( space_break_region ) as def_sb1_wrap ( define_name_region ) as def_name_wrap ( space_break_region ) as def_sb2_wrap ( define_exp_region ) as def_exp_wrap
+  resource_construct = keyword_resource_token ( space_break_region ) as res_sb_wrap ( resource_name_region ) as res_name_wrap ( inline_break_region ) as res_ib1_wrap ( resource_type_region ) as res_type_wrap ( inline_break_region ) as res_ib2_wrap ( resource_values_region ) as res_values_wrap
+  flags_special_construct = keyword_underscore_token ( ws_token ) as fl_sp_wrap eq_punct_token ( space_break_region ) as fl_sb_wrap ( flags_list_region ) as fl_list_wrap
+  flags_generic_construct = id_name_token ( ws_token ) as fl_sp_wrap eq_punct_token ( space_break_region ) as fl_sb_wrap ( flags_list_region ) as fl_list_wrap
+  syscall_construct = syscall_fn_token [ syscall_dollar_token ] [ syscall_magic_token ] [ ( ws_token ) as sc_ws_wrap ] lparen_punct_token ( space_break_region ) as sc_sb_wrap ( syscall_args_region ) as sc_args_wrap ( inline_break_region ) as sc_ib1_wrap ( syscall_retval_region ) as sc_ret_wrap ( inline_break_region ) as sc_ib2_wrap ( syscall_mods_region ) as sc_mods_wrap
+  struct_construct = struct_name_token [ ( ws_token ) as st_ws_wrap ] struct_open_token ( space_break_region ) as st_sb_wrap ( struct_fields_region ) as st_fields_wrap ( inline_break_region ) as st_ib1_wrap ( struct_mods_region ) as st_mods_wrap ( inline_break_region ) as st_ib2_wrap
+  type_construct = keyword_type_token ( space_break_region ) as ty_sb1_wrap ( type_name_region ) as ty_name_wrap ( type_args_region ) as ty_args_wrap ( space_break_region ) as ty_sb2_wrap ( type_body_region ) as ty_body_wrap
+
+  root_item = ws_token / comment_token / include_construct / define_construct / resource_construct / flags_special_construct / flags_generic_construct / syscall_construct / struct_construct / type_construct / invalid_char
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "include <uapi/linux/foo.h>\n"
+    accept "define FOO (1 + 2) * -3\n"
+    accept "resource fd[int32]: -1, 0x1\n"
+    accept "read(fd fd, buf ptr[in, array[int8]], count intptr)\n"
+    accept "foo$bar(a int32) (x: 1, y: r2)\n"
+    accept "bar[opt] {\n  a int32 (x)\n}\n"
+    accept "type foo[A] { a int32 }\n"
+    accept ""
+  }
+}

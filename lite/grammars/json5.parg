@@ -1,0 +1,136 @@
+# JSON5 grammar for Semalume.
+# Port of Rouge::Lexers::JSON5 (Rouge 5.1.0), which extends Rouge::Lexers::JSON.
+# The base JSON states are copied/adapted here with JSON5's comments, unquoted
+# and single-quoted strings, object-name overrides, and numeric/constant rules.
+grammar Json5 version "1.0.0" edition 2 {
+  ws_char = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  ws_token = ( 1*( ws_char ) ) as ws_token
+  line_comment = ( "//" *( !( %x0A ) ANY ) ) as line_comment
+  block_comment = ( "/*" *( !"*/" ANY ) "*/" ) as block_comment
+
+  lbrace = ( "{" ) as lbrace
+  rbrace = ( "}" ) as rbrace
+  lbracket = ( "[" ) as lbracket
+  rbracket = ( "]" ) as rbracket
+  colon = ( ":" ) as colon
+  comma = ( "," ) as comma
+
+  # prepend :name -- Javascript.id_regex => Name::Label
+  name_id_start = ( %p{L} / %p{Nl} / "$" / "_" )
+  name_id_rest = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C-200D / "$" )
+  name_id = ( name_id_start *( name_id_rest ) ) as name_id
+
+  # prepend :name -- /".*?"/ => Name::Label (no newline in dot)
+  name_quoted = ( %x22 *( !( %x22 / %x0A ) ANY ) %x22 ) as name_quoted
+
+  # override :constants -- JSON5 numeric and constant rules (in Rouge order).
+  # The true/false/null and Infinity/NaN rules carry \b boundaries.
+  keyword_constant = ( !< WORD ( "true" / "false" / "null" ) !( WORD ) ) as keyword_constant
+  infinity_constant = ( [ "+" / "-" ] !< WORD ( "Infinity" / "NaN" ) !( WORD ) ) as keyword_constant
+  hex_number = ( [ "+" / "-" ] ( "0x" / "0X" ) 1*( %x30-39 / %x41-46 / %x61-66 ) ) as hex_number
+  float_number = ( [ "+" / "-" / "." ] 1*( %x30-39 ) [ "." ] [ %x30-39 ] [ ( "e" / "E" ) [ "-" ] 1*( %x30-39 ) ] ) as float_number
+
+  # :string (JSON base) plus appended multi-line escape
+  dq_open = ( %x22 ) as dq_open
+  dq_close = ( %x22 ) as dq_close
+  dq_content = ( 1*( !( "\\" / %x22 ) ANY ) ) as dq_content
+  dq_escape = ( "\\" ANY ) as dq_escape
+  dq_trailing = ( "\\" ) as error_char
+  string_double = dq_open *( dq_content / dq_escape ) [ ( dq_close / dq_trailing ) ]
+
+  # :sstring -- single-quoted strings
+  sq_open = ( %x27 ) as sq_open
+  sq_close = ( %x27 ) as sq_close
+  sq_content = ( 1*( !( "\\" / %x27 ) ANY ) ) as sq_content
+  sq_escape = ( "\\" ANY ) as sq_escape
+  sq_trailing = ( "\\" ) as error_char
+  string_single = sq_open *( sq_content / sq_escape ) [ ( sq_close / sq_trailing ) ]
+
+  # ---- :array state ----
+  array = lbracket *( array_item ) [ rbracket ]
+  array_item = {
+      ws_token
+    / line_comment
+    / block_comment
+    / keyword_constant
+    / infinity_constant
+    / hex_number
+    / float_number
+    / string_double
+    / array
+    / object
+    / string_single
+    / comma
+    / array_error
+  }
+  array_error = ( !( "]" ) ANY ) as error_char
+
+  # ---- :object / :object_value states ----
+  # In :object, :name precedes :value; a colon switches to :object_value;
+  # a comma returns to :object; a closing brace pops either state.
+  object = lbrace object_o
+  object_o = *( object_o_item ) [ ( rbrace ) / ( colon object_v ) / ( comma object_o ) ]
+  object_o_item = {
+      ws_token
+    / line_comment
+    / block_comment
+    / name_id
+    / name_quoted
+    / keyword_constant
+    / infinity_constant
+    / hex_number
+    / float_number
+    / string_double
+    / array
+    / object
+    / string_single
+    / o_error
+  }
+  o_error = ( !( "}" / "," / ":" ) ANY ) as error_char
+
+  object_v = *( object_v_item ) [ ( rbrace ) / ( comma object_o ) ]
+  object_v_item = {
+      ws_token
+    / line_comment
+    / block_comment
+    / keyword_constant
+    / infinity_constant
+    / hex_number
+    / float_number
+    / string_double
+    / array
+    / object
+    / string_single
+    / v_error
+  }
+  v_error = ( !( "}" / "," ) ANY ) as error_char
+
+  # ---- :root state ----
+  document = *( root_token )
+  root_token = {
+      ws_token
+    / line_comment
+    / block_comment
+    / object
+    / array
+    / name_id
+    / name_quoted
+    / keyword_constant
+    / infinity_constant
+    / hex_number
+    / float_number
+    / string_double
+    / string_single
+    / root_punct
+    / root_error
+  }
+  root_punct = ( "]" / "}" ) as root_punct
+  root_error = ( !( "]" / "}" ) ANY ) as error_char
+
+  entry main: document
+  test main {
+    accept "{\"a\": [1, true, null], b: 'x', // c\n/* d */ c: 0x1F}"
+    accept "[.5, +Infinity, NaN, 1e3, \"x\\ny\"]"
+    accept ""
+  }
+}

@@ -1,0 +1,117 @@
+# Debian control file grammar for Semalume.
+# Port of Pygments 2.20.0 DebianControlLexer (pygments/lexers/installers.py).
+# Pygments states (description, maintainer, package_list, package_list_vers)
+# are modelled as recursive regions; the package_list_vers newline fallback
+# resets the whole state stack to root, so it re-enters the root loop directly.
+
+grammar Debcontrol version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  line_start = ( !< ANY / &< %x0A )
+  eol = ( &( %x0A ) / !( ANY ) )
+  key_char = ( %x41-5A / %x61-7A / "-" / %x30-39 / "." )
+
+  # ---- header keywords ----
+  dc_desc_kw = ( "Description" ) as dc_keyword_desc
+  dc_mt_kw = ( "Maintainer" / "Uploaders" / "Changed-By" ) as dc_keyword_mt
+  dc_dep_kw = ( [ ( "Build-" / "Pre-" ) ] "Depends" [ ( "-Indep" / "-Arch" ) ] ) as dc_keyword_dep
+  dc_pk_kw = ( "Recommends" / "Suggests" / "Enhances" / "Breaks" / "Replaces" / "Provides" / "Conflicts" ) as dc_keyword_pk
+  dc_ver_kw = ( [ "Python-" ] "Version" ) as dc_keyword_ver
+  dc_size_kw = ( [ "Installed-" ] "Size" ) as dc_keyword_size
+  dc_hash_kw = ( "MD5Sum" / "SHA1" / "SHA256" ) as dc_keyword_hash
+  dc_colon = ( ":" ) as dc_punct
+  dc_ws = ( 1*( ws ) ) as dc_whitespace
+
+  # ---- description state ----
+  dc_desc_line_char = ( !( %x0A ) ANY )
+  dc_desc_cand = ( "Homepage" ": " 1*( !( ws ) ANY ) )
+  dc_desc_scan = *( !( dc_desc_cand ) dc_desc_line_char )
+  dc_desc_step = ( &( dc_desc_line_char dc_desc_scan dc_desc_cand ) dc_desc_line_char )
+  dc_desc_prefix = ( 1*( dc_desc_step ) ) as dc_desc_text
+  dc_desc_home = ( "Homepage" ) as dc_desc_home
+  dc_desc_name = ( ": " ) as dc_desc_name
+  dc_desc_class = ( 1*( !( ws ) ANY ) ) as dc_desc_class
+  dc_desc_r1 = [ dc_desc_prefix ] dc_desc_home dc_desc_name dc_desc_class
+  dc_desc_strong = ( ":" *( !( %x0A ) ANY ) %x0A ) as dc_desc_strong
+  dc_desc_indent = ( " " *( !( %x0A ) ANY ) %x0A ) as dc_desc_sp
+  dc_desc_region = *( dc_desc_r1 / dc_desc_strong / dc_desc_indent )
+
+  # ---- maintainer state ----
+  dc_mt_strong = ( "<" 1*( !( ">" ) ANY ) ">" ) as dc_mt_strong
+  dc_mt_strong_pop = ( "<" 1*( !( ">" ) ANY ) ">" ) as dc_mt_strong_pop
+  dc_mt_comma = ( "," [ %x0A ] ) as dc_mt_ws
+  dc_mt_text_bare = ( 1*( !( "," / "<" ) ANY ) ) as dc_mt_text
+  dc_mt_lastnl_pat = ( %x0A *( !( "," / "<" / %x0A ) ANY ) ( &( "," / "<" ) / !( ANY ) ) )
+  dc_mt_r1 = dc_mt_strong_pop eol
+  dc_mt_r4_eof = ( 1*( !( "," / "<" ) ANY ) ) as dc_mt_text_eof !( ANY )
+  dc_mt_r4_pre = ( 1*( !( dc_mt_lastnl_pat ) !( "," / "<" ) ANY ) ) as dc_mt_text_mid
+  dc_mt_r4_mid = dc_mt_r4_pre &( %x0A )
+  dc_mt_r4 = dc_mt_r4_eof / dc_mt_r4_mid
+  dc_mt_stop = dc_mt_r1 / dc_mt_r4
+  dc_mt_err = ( ANY ) as dc_mt_err
+  dc_mt_body = dc_mt_strong / dc_mt_comma / dc_mt_text_bare / dc_mt_err
+  dc_mt_region = *( !( dc_mt_stop ) dc_mt_body ) [ dc_mt_stop ]
+
+  # ---- package_list_vers state ----
+  dc_vers_close = ( ")" ) as dc_vers_punct
+  dc_vers_op = ( 1*( ">" / "<" / "=" ) ) as dc_vers_operator
+  dc_vers_number = ( 1*( !( ")" ) ANY ) ) as dc_vers_number
+  dc_vers_ws_a = ( 1*( ws ) ) as dc_vers_ws
+  dc_vers_ws_b = ( 1*( ws &( ws ) ) ) as dc_vers_ws_b
+  dc_vers_rest_a = [ dc_vers_ws_a ] &( !( ")" ) ANY ) dc_vers_number
+  dc_vers_rest_b = [ dc_vers_ws_b ] dc_vers_number
+  dc_vers_rule2 = dc_vers_op ( dc_vers_rest_a / dc_vers_rest_b )
+  dc_vers_reset = ( %x0A ) as dc_vers_reset_ws root_loop
+  dc_vers_err = ( !( %x0A ) ANY ) as dc_vers_err
+  dc_vers_item = dc_vers_rule2 / dc_vers_reset / dc_vers_err
+  dc_vers_region = *( !( ")" ) dc_vers_item ) [ dc_vers_close ]
+
+  # ---- package_list state ----
+  dc_pl_ws_a = ( 1*( ws ) ) as dc_pl_ws
+  dc_pl_ws_b = ( 1*( ws ) ) as dc_pl_ws_b
+  dc_pl_r1 = ( "$" ) as dc_pl_op1 ( "{" ) as dc_pl_punc1 ( 1*( word ) ) as dc_pl_ent1 [ dc_pl_ws_a ] ( ":" ) as dc_pl_punc2 [ dc_pl_ws_b ] ( 1*( word ) ) as dc_pl_txt1 ( "}" ) as dc_pl_punc3
+  dc_pl_r2 = ( "(" ) as dc_pl_lparen dc_vers_region
+  dc_pl_r3 = ( "|" ) as dc_pl_pipe
+  dc_pl_r4 = ( %x0A ws ) as dc_pl_ws_nl
+  dc_pl_stop = ( %x0A !( ws ) ) as dc_pl_stop_ws
+  dc_pl_r6 = ( "," / ws ) as dc_pl_sep
+  dc_pl_r7 = ( 1*( "+" / "." / %x41-5A / %x61-7A / %x30-39 / "-" ) ) as dc_pl_pkg
+  dc_pl_lbracket = ( "[" ) as dc_pl_lbracket
+  dc_pl_bang = ( "!" ) as dc_pl_bang
+  dc_pl_mid = ( 1*( !( "]" / %x0A ) ANY ) ) as dc_pl_env
+  dc_pl_rbracket = ( "]" ) as dc_pl_rbracket
+  dc_pl_r8 = dc_pl_lbracket [ dc_pl_bang ] [ dc_pl_mid ] dc_pl_rbracket
+  dc_pl_err = ( !( %x0A ) ANY ) as dc_pl_err
+  dc_pl_body = dc_pl_r1 / dc_pl_r2 / dc_pl_r3 / dc_pl_r4 / dc_pl_r6 / dc_pl_r7 / dc_pl_r8 / dc_pl_err
+  dc_pl_region = *( !( dc_pl_stop ) dc_pl_body ) [ dc_pl_stop ]
+
+  # ---- root state ----
+  dc_num_ver = ( 1*( !( ws ) ANY ) ) as dc_number
+  dc_num_size = ( 1*( !( ws ) ANY ) ) as dc_number_size
+  dc_num_hash = ( 1*( !( ws ) ANY ) ) as dc_number_hash
+  dc_header_desc = line_start dc_desc_kw dc_desc_region
+  dc_header_mt = line_start dc_mt_kw dc_colon [ dc_ws ] dc_mt_region
+  dc_header_dep = line_start dc_dep_kw dc_colon [ dc_ws ] dc_pl_region
+  dc_header_pk = line_start dc_pk_kw dc_colon [ dc_ws ] dc_pl_region
+  dc_header_ver = line_start dc_ver_kw dc_colon [ dc_ws ] dc_num_ver eol
+  dc_header_size = line_start dc_size_kw dc_colon [ dc_ws ] dc_num_size eol
+  dc_header_hash = line_start dc_hash_kw dc_colon [ dc_ws ] dc_num_hash eol
+  dc_punct_field = ( ":" ) as dc_punct_field
+  dc_key = ( 1*( key_char ) ) as dc_keyword_field
+  dc_val_generic = ( 1*( !( %x0A ) ANY ) ) as dc_string
+  dc_header_generic = line_start [ dc_key ] dc_punct_field [ dc_ws ] [ dc_val_generic ]
+  dc_root_nl = ( %x0A ) as dc_root_ws
+  dc_root_err = ( ANY ) as dc_root_err
+
+  root_item = dc_header_desc / dc_header_mt / dc_header_dep / dc_header_pk / dc_header_ver / dc_header_size / dc_header_hash / dc_header_generic / dc_root_nl / dc_root_err
+  root_loop = *( root_item )
+  document = root_loop
+
+  entry main: document
+  test main {
+    accept "Package: foo\nVersion: 1.0\nMaintainer: A <a@b.c>\nDepends: foo (>= 1.0), bar\nDescription: hi\n more\n"
+    accept "Description: x Homepage: http://a\n indented\n"
+    accept "Depends: ${a:b} foo [amd64 i386]\n"
+    accept ""
+  }
+}

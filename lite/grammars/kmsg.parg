@@ -1,0 +1,81 @@
+# Kernel log ("dmesg") grammar for Semalume.
+# Port of Pygments 2.20.0 KernelLogLexer (pygments/lexers/textfmts.py).
+
+grammar KernelLog version "1.0.0" edition 2 {
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # Root prefix rules: ^[^:]+:LEVEL : (?=\[)
+  kmsg_prefix_debug = ( line_start 1*( !( ":" ) ANY ) ":debug : " &( "[" ) ) as kmsg_prefix_debug
+  kmsg_prefix_info = ( line_start 1*( !( ":" ) ANY ) ":info  : " &( "[" ) ) as kmsg_prefix_info
+  kmsg_prefix_warn = ( line_start 1*( !( ":" ) ANY ) ":warn  : " &( "[" ) ) as kmsg_prefix_warn
+  kmsg_prefix_notice = ( line_start 1*( !( ":" ) ANY ) ":notice: " &( "[" ) ) as kmsg_prefix_notice
+  kmsg_prefix_err = ( line_start 1*( !( ":" ) ANY ) ":err   : " &( "[" ) ) as kmsg_prefix_err
+  kmsg_prefix_crit = ( line_start 1*( !( ":" ) ANY ) ":crit  : " &( "[" ) ) as kmsg_prefix_crit
+
+  # base rules (included in debug/info/warn/error)
+  #   \[[0-9. ]+\]  -> Number
+  kmsg_number = ( "[" 1*( %x30-39 / "." / " " ) "] " ) as kmsg_number
+
+  #   (?<=\] ).+?:  -> Keyword
+  kmsg_keyword = ( &< "] " ( !( %x0A ) ANY ) *( !( %x0A / ":" ) ANY ) ":" ) as kmsg_keyword
+
+  #   \n -> Text, #pop
+  kmsg_nl = ( %x0A ) as kmsg_nl
+
+  # Fallback Error chars occur only when the state-specific ".+\n" cannot
+  # match, i.e. when no newline remains before end of input.
+  kmsg_no_nl_ahead = !( *( !( %x0A ) ANY ) %x0A )
+  kmsg_state_error = ( kmsg_no_nl_ahead ( !( %x0A ) ANY ) ) as kmsg_state_error
+
+  # State-specific rest-of-line rules: .+\n -> <role>, #pop
+  kmsg_debug_rest = ( 1*( !( %x0A ) ANY ) %x0A ) as kmsg_debug_rest
+  kmsg_info_rest = ( 1*( !( %x0A ) ANY ) %x0A ) as kmsg_info_rest
+  kmsg_warn_rest = ( 1*( !( %x0A ) ANY ) %x0A ) as kmsg_warn_rest
+  kmsg_error_rest = ( 1*( !( %x0A ) ANY ) %x0A ) as kmsg_error_rest
+
+  kmsg_debug_body = *( kmsg_number / kmsg_keyword / kmsg_state_error ) [ kmsg_nl / kmsg_debug_rest ]
+  kmsg_info_body = *( kmsg_number / kmsg_keyword / kmsg_state_error ) [ kmsg_nl / kmsg_info_rest ]
+  kmsg_warn_body = *( kmsg_number / kmsg_keyword / kmsg_state_error ) [ kmsg_nl / kmsg_warn_rest ]
+  kmsg_error_body = *( kmsg_number / kmsg_keyword / kmsg_state_error ) [ kmsg_nl / kmsg_error_rest ]
+
+  # Non-empty variants (same token language, but structurally consuming) for
+  # use as an unbounded repetition body.
+  kmsg_debug_body_ne = ( kmsg_number / kmsg_keyword / kmsg_state_error ) kmsg_debug_body / kmsg_nl / kmsg_debug_rest
+  kmsg_info_body_ne = ( kmsg_number / kmsg_keyword / kmsg_state_error ) kmsg_info_body / kmsg_nl / kmsg_info_rest
+  kmsg_warn_body_ne = ( kmsg_number / kmsg_keyword / kmsg_state_error ) kmsg_warn_body / kmsg_nl / kmsg_warn_rest
+  kmsg_error_body_ne = ( kmsg_number / kmsg_keyword / kmsg_state_error ) kmsg_error_body / kmsg_nl / kmsg_error_rest
+
+  # unknown state lookaheads: ^(?=.+(warning|notice|audit|deprecated))
+  kmsg_unk_warn_kw = ( "warning" / "notice" / "audit" / "deprecated" )
+  kmsg_unk_error_kw = ( "error" / "critical" / "fail" / "Bug" )
+  kmsg_unk_warn_look = &( ( !( %x0A ) ANY ) *( !( %x0A / kmsg_unk_warn_kw ) ANY ) kmsg_unk_warn_kw )
+  kmsg_unk_error_look = &( ( !( %x0A ) ANY ) *( !( %x0A / kmsg_unk_error_kw ) ANY ) kmsg_unk_error_kw )
+
+  # unknown state: warn / error / default info; each line stays in unknown.
+  kmsg_unknown_line = kmsg_unk_warn_look kmsg_warn_body_ne / kmsg_unk_error_look kmsg_error_body_ne / kmsg_info_body_ne
+
+  # ^(?=\[) -> Text (zero width), state unknown (persists for following lines)
+  kmsg_unknown_region = line_start &( "[" ) 1*( kmsg_unknown_line )
+
+  # root prefix lines
+  kmsg_debug_line = kmsg_prefix_debug kmsg_debug_body
+  kmsg_info_line = kmsg_prefix_info kmsg_info_body
+  kmsg_warn_line = kmsg_prefix_warn kmsg_warn_body
+  kmsg_notice_line = kmsg_prefix_notice kmsg_warn_body
+  kmsg_err_line = kmsg_prefix_err kmsg_error_body
+  kmsg_crit_line = kmsg_prefix_crit kmsg_error_body
+
+  # root fallback: newline -> Whitespace; other char -> Error
+  kmsg_root_nl = ( %x0A ) as kmsg_root_nl
+  kmsg_root_error = ( !( %x0A ) ANY ) as kmsg_root_error
+
+  root_item = kmsg_debug_line / kmsg_info_line / kmsg_warn_line / kmsg_notice_line / kmsg_err_line / kmsg_crit_line / kmsg_unknown_region / kmsg_root_nl / kmsg_root_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "foo:info  : [  1.234] hello world\n"
+    accept "[  0.000] boot\n[  0.100] warning: something\n[  0.200] error: bad\n"
+    accept ""
+  }
+}

@@ -1,0 +1,62 @@
+# Ezhil grammar for Semalume.
+# Port of Pygments 2.20.0 EzhilLexer (pygments/lexers/ezhil.py).
+
+grammar Ezhil version "1.0.0" edition 2 {
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  # [^\S\n]: Python whitespace minus LF (CR is whitespace here).
+  ws_no_nl = ( %x09 / %x0B / %x0C / %x0D / %x1C-1F / %x85 / %p{Z} )
+  # (?:[a-zA-Z_]|[஀-௿])
+  tletter = ( %x41-5A / %x61-7A / "_" / %x0B80-0BFF )
+  # (?:[0-9]|[a-zA-Z_]|[஀-௿])
+  tletter_cont = ( %x30-39 / %x41-5A / %x61-7A / "_" / %x0B80-0BFF )
+
+  # keywords state (included first in root). The separate Operator.Word
+  # rule for 'இல்' is shadowed by this rule's 'இல்' alternative.
+  ez_keyword = ( "பதிப்பி" / "தேர்ந்தெடு" / "தேர்வு" / "ஏதேனில்" / "ஆனால்" / "இல்லைஆனால்" / "இல்லை" / "ஆக" / "ஒவ்வொன்றாக" / "இல்" / "வரை" / "செய்" / "முடியேனில்" / "பின்கொடு" / "முடி" / "நிரல்பாகம்" / "தொடர்" / "நிறுத்து" ) as ez_keyword
+
+  # #.*$ (MULTILINE; dot excludes LF)
+  ez_comment = ( "#" *( !( %x0A ) ANY ) ) as ez_comment
+
+  # [@+/*,^\-%]|[!<>=]=?|&&?|\|\|?
+  ez_operator = ( ( "@" / "+" / "/" / "*" / "," / "^" / "-" / "%" ) / ( ( "!" / "<" / ">" / "=" ) [ "=" ] ) / ( "&" [ "&" ] ) / ( "|" [ "|" ] ) ) as ez_operator
+
+  # words(..., suffix=r'\b'): Python \b is a word/non-word transition.
+  # Alternatives whose last character is a word character need a
+  # non-word next char; Tamil words ending in a combining mark (Mn/Mc)
+  # are non-word, so their boundary only holds before a word character.
+  # Guards sit inside each alternative so a failed prefix is retried.
+  ez_builtin_alt = ( ( "சரம்_கண்டுபிடி" &( word ) ) / ( "வரிசைப்படுத்து" &( word ) ) / ( "கோப்பை_எழுது" &( word ) ) / ( "சரம்_இடமாற்று" &( word ) ) / ( "கோப்பை_மூடு" &( word ) ) / ( "கோப்பை_திற" !( word ) ) / ( "நீட்டிக்க" !( word ) ) / ( "பட்டியல்" &( word ) ) / ( "தலைகீழ்" &( word ) ) / ( "நுழைக்க" !( word ) ) / ( "பின்இணை" &( word ) ) / ( "assert" !( word ) ) / ( "hypot" !( word ) ) / ( "log10" !( word ) ) / ( "நீளம்" &( word ) ) / ( "exit" !( word ) ) / ( "sqrt" !( word ) ) / ( "cos" !( word ) ) / ( "exp" !( word ) ) / ( "log" !( word ) ) / ( "max" !( word ) ) / ( "min" !( word ) ) / ( "pow" !( word ) ) / ( "sin" !( word ) ) / ( "tan" !( word ) ) / ( "எடு" &( word ) ) / ( "pi" !( word ) ) / ( "வை" &( word ) ) )
+  ez_builtin = ( ez_builtin_alt ) as ez_builtin
+
+  # (True|False)\b
+  ez_constant = ( ( "True" !( word ) ) / ( "False" !( word ) ) ) as ez_constant
+
+  # [^\S\n]+
+  ez_whitespace = ( 1*( ws_no_nl ) ) as ez_whitespace
+
+  # identifier state
+  ez_identifier = ( tletter *( tletter_cont ) ) as ez_identifier
+
+  # literal state: ".*?" (dot excludes LF), float, integer
+  ez_string = ( %x22 *( !( %x22 / %x0A ) ANY ) %x22 ) as ez_string
+  ez_float = ( 1*( digit ) ( ( [ "." *( digit ) ] ( "e" / "E" ) [ "+" / "-" ] 1*( digit ) ) / ( "." *( digit ) ) ) ) as ez_float
+  ez_integer = ( 1*( digit ) ) as ez_integer
+
+  ez_punctuation = ( "(" / ")" / "{" / "}" / "[" / "]" / ":" / ";" / "." ) as ez_punctuation
+
+  # Unmatched LF: Pygments yields Whitespace and resets state to root.
+  ez_newline = ( %x0A ) as ez_newline
+  ez_error = ( ANY ) as ez_error
+
+  root_item = ez_keyword / ez_comment / ez_operator / ez_builtin / ez_constant / ez_whitespace / ez_identifier / ez_string / ez_float / ez_integer / ez_punctuation / ez_newline / ez_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "பதிப்பி \"வணக்கம்\"\nx = 1 + 2\n"
+    accept "நிரல்பாகம் f(அ, இ)\n  பின்கொடு அ\nமுடி\n"
+    accept "x = sin(0.5) # note\n"
+    accept ""
+  }
+}

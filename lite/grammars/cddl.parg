@@ -1,0 +1,134 @@
+# CDDL grammar for Semalume.
+# Port of Pygments 2.20.0 CddlLexer (pygments/lexers/cddl.py).
+#
+# The RegexLexer root state and its bytestring states (bstrb64url, bstrh,
+# bstr) are modelled as recursive regions.  Python's `\b` is a Unicode word
+# boundary, so the leading boundary of the prelude-type rule is tracked with
+# a previous-character mode slot ("W" = previous char is a Unicode word
+# character, "B" otherwise), as in abnf.parg.
+
+grammar Cddl version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  dnd = %p{Nd}
+  hex2 = ( %x30-39 / %x41-46 / %x61-66 )
+  id_start = ( %x24 / %x40 / %x41-5A / %x5F / %x61-7A )
+  id_cont = ( %x24 / %x40 / %x30-39 / %x41-5A / %x5F / %x61-7A )
+  b64char = ( %x30-39 / %x41-5A / %x61-7A / "-" / "_" / "=" )
+
+  state cddl_mode: string
+
+  # ---- shared lexical pieces ----
+  cddl_ws_tok = ( 1*( ws ) ) as cddl_ws
+  cddl_comment = ( ";" 1*( !( %x0A ) ANY ) ) as cddl_comment
+
+  cddl_uint = ( "0b" 1*( "0" / "1" ) / "0x" 1*( hex2 ) / %x31-39 *( dnd ) / "0" !( dnd ) )
+  cddl_int = [ "-" ] cddl_uint
+  cddl_id = ( id_start *( ( 1*( "-" / "." ) &( id_cont ) ) / id_cont ) )
+
+  # ---- tag types ----
+  cddl_tag_num = ( "#" dnd "." cddl_uint ) as cddl_tag_num
+  cddl_tag_plain = ( "#" ) as cddl_tag_plain
+
+  # ---- occurrence ----
+  cddl_occ_num1 = ( cddl_uint ) as cddl_occ_num1
+  cddl_occ_star = ( "*" ) as cddl_occ_star
+  cddl_occ_num2 = ( cddl_uint ) as cddl_occ_num2
+  cddl_occ_endnum = [ cddl_occ_num1 ] cddl_occ_star cddl_occ_num2
+  cddl_occ_endstar = [ cddl_occ_num1 ] cddl_occ_star
+
+  cddl_question = ( "?" ) as cddl_question
+  cddl_plus = ( "+" ) as cddl_plus
+  cddl_caret = ( "^" ) as cddl_caret
+  cddl_dots = ( "..." / ".." ) as cddl_dots
+
+  cddl_control = ( ( ".cborseq" / ".cbor" / ".default" / ".regexp" / ".within" / ".and" / ".bits" / ".eq" / ".ge" / ".gt" / ".le" / ".lt" / ".ne" / ".size" ) !( word ) ) as cddl_control
+
+  cddl_amp = ( "&" &( *( ws ) ( cddl_id / "(" ) ) ) as cddl_amp
+  cddl_tilde = ( "~" &( *( ws ) cddl_id ) ) as cddl_tilde
+  cddl_slash_op = ( "//" / "/" !( "/" ) ) as cddl_slash_op
+  cddl_eq_op = ( "=>" / "/==" / "/=" / "=" ) as cddl_eq_op
+  cddl_punct = ( "[" / "]" / "{" / "}" / "(" / ")" / "," / "<" / ">" / ":" ) as cddl_punct
+
+  # ---- bytestring: b64'...' (state bstrb64url) ----
+  cddl_b64_affix = ( "b64" ) as cddl_b64_affix
+  cddl_b64_quote = ( "'" ) as cddl_b64_quote
+  cddl_b64_ws = ( 1*( ws ) ) as cddl_b64_ws
+  cddl_b64_comment = ( ";" 1*( !( %x0A ) ANY ) ) as cddl_b64_comment
+  cddl_b64_escape = ( "\\" !( %x0A ) ANY ) as cddl_b64_escape
+  cddl_b64_chars = ( 1*( b64char ) ) as cddl_b64_chars
+  cddl_b64_bad = ( !( "'" / %x0A ) ANY ) as cddl_b64_bad
+  cddl_b64_close = ( "'" ) as cddl_b64_close
+  cddl_b64_region = cddl_b64_affix cddl_b64_quote *( cddl_b64_ws / cddl_b64_comment / cddl_b64_escape / cddl_b64_chars / cddl_b64_bad ) [ cddl_b64_close ]
+
+  # ---- bytestring: h'...' (state bstrh) ----
+  cddl_h_affix = ( "h" ) as cddl_h_affix
+  cddl_h_quote = ( "'" ) as cddl_h_quote
+  cddl_h_ws = ( 1*( ws ) ) as cddl_h_ws
+  cddl_h_comment = ( ";" 1*( !( %x0A ) ANY ) ) as cddl_h_comment
+  cddl_h_escape = ( "\\" !( %x0A ) ANY ) as cddl_h_escape
+  cddl_h_chars = ( 1*( hex2 ) ) as cddl_h_chars
+  cddl_h_bad = ( !( "'" / %x0A ) ANY ) as cddl_h_bad
+  cddl_h_close = ( "'" ) as cddl_h_close
+  cddl_h_region = cddl_h_affix cddl_h_quote *( cddl_h_ws / cddl_h_comment / cddl_h_escape / cddl_h_chars / cddl_h_bad ) [ cddl_h_close ]
+
+  # ---- bytestring: '...' (state bstr) ----
+  cddl_sq_open = ( "'" ) as cddl_sq_open
+  cddl_bstr_escape = ( "\\" !( %x0A ) ANY ) as cddl_bstr_escape
+  cddl_bstr_chars = ( 1*( !( "'" / "\\" ) ANY ) ) as cddl_bstr_chars
+  cddl_bstr_err = ( "\\" ) as cddl_bstr_err
+  cddl_bstr_close = ( "'" ) as cddl_bstr_close
+  cddl_bstr_region = cddl_sq_open *( cddl_bstr_escape / cddl_bstr_chars / cddl_bstr_err ) [ cddl_bstr_close ]
+
+  # ---- bareword key ----
+  cddl_key_id = ( cddl_id ) as cddl_key_id
+  cddl_key_ws = ( 1*( ws ) ) as cddl_key_ws
+  cddl_key_colon = ( ":" ) as cddl_key_colon
+  cddl_key = cddl_key_id [ cddl_key_ws ] cddl_key_colon
+
+  # ---- predefined types ----
+  cddl_prelude_alt = ( "encoded-cbor" / "mime-message" / "float16-32" / "float32-64" / "eb64legacy" / "b64legacy" / "undefined" / "cbor-any" / "bigfloat" / "unsigned" / "eb64url" / "float16" / "float32" / "float64" / "integer" / "bignint" / "biguint" / "bigint" / "decfrac" / "number" / "regexp" / "b64url" / "bytes" / "false" / "float" / "tdate" / "nint" / "null" / "text" / "time" / "true" / "tstr" / "uint" / "bool" / "bstr" / "eb16" / "nil" / "any" / "uri" / "int" )
+  cddl_prelude = ( cddl_prelude_alt !( word ) !( "-" / "_" / "$" / "@" ) ) as cddl_prelude
+
+  # ---- user names ----
+  cddl_name = ( cddl_id ) as cddl_name
+
+  # ---- values ----
+  cddl_num_bin = ( "0b" 1*( "0" / "1" ) ) as cddl_num_bin
+  cddl_num_oct = ( "0o" 1*( %x30-37 ) ) as cddl_num_oct
+  cddl_num_hexfloat = ( "0x" 1*( hex2 ) [ "." 1*( hex2 ) ] "p" [ "+" / "-" ] 1*( dnd ) ) as cddl_num_hexfloat
+  cddl_num_hex = ( "0x" 1*( hex2 ) ) as cddl_num_hex
+  # `_re_int` may backtrack its 0x hex run so the float lookahead can succeed
+  # (e.g. -0x1e3 -> int "-0x1", exponent "e3").
+  cddl_hex_float_a = ( "-" "0x" 1*( hex2 ) "." 1*( dnd ) [ "e" [ "+" / "-" ] 1*( dnd ) ] )
+  cddl_hex_tail = ( hex2 cddl_hex_tail ) / ( "e" [ "+" / "-" ] 1*( dnd ) )
+  cddl_hex_float_b = ( "-" "0x" hex2 cddl_hex_tail )
+  cddl_num_float = ( cddl_hex_float_a / cddl_hex_float_b / ( cddl_int &( ( "." dnd ) / ( "e" [ "+" / "-" ] dnd ) ) [ "." 1*( dnd ) ] [ "e" [ "+" / "-" ] 1*( dnd ) ] ) ) as cddl_num_float
+  cddl_num_int = ( cddl_int ) as cddl_num_int
+
+  # Double-quoted text string: `"(\\\\|\\"|[^"])*"`.  The regex allows a lone
+  # backslash via [^"]; greedy scan with backtracking on EOF is modelled as a
+  # recursive body preferring `\\`, then `\"`, then a non-quote character.
+  cddl_dq_body = ( "\\\\" cddl_dq_body ) / ( "\\\"" cddl_dq_body ) / ( !( %x22 ) ANY cddl_dq_body ) / ( %x22 )
+  cddl_string_dq = ( %x22 cddl_dq_body ) as cddl_string_dq
+
+  # ---- fallback errors (split by trailing word-ness for the mode slot) ----
+  cddl_error_word = ( !( %x0A ) &( word ) ANY ) as cddl_error_word
+  cddl_error_other = ( !( %x0A ) !( word ) ANY ) as cddl_error_other
+
+  # ---- root state machine (previous-character mode) ----
+  cddl_step_b = cddl_ws_tok ( set cddl_mode = "B" ) / cddl_comment ( set cddl_mode = "B" ) / cddl_tag_num ( set cddl_mode = "W" ) / cddl_tag_plain ( set cddl_mode = "B" ) / cddl_occ_endnum ( set cddl_mode = "W" ) / cddl_occ_endstar ( set cddl_mode = "B" ) / cddl_question ( set cddl_mode = "B" ) / cddl_plus ( set cddl_mode = "B" ) / cddl_caret ( set cddl_mode = "B" ) / cddl_dots ( set cddl_mode = "B" ) / cddl_control ( set cddl_mode = "W" ) / cddl_amp ( set cddl_mode = "B" ) / cddl_tilde ( set cddl_mode = "B" ) / cddl_slash_op ( set cddl_mode = "B" ) / cddl_eq_op ( set cddl_mode = "B" ) / cddl_punct ( set cddl_mode = "B" ) / cddl_b64_region ( set cddl_mode = "B" ) / cddl_h_region ( set cddl_mode = "B" ) / cddl_bstr_region ( set cddl_mode = "B" ) / cddl_key ( set cddl_mode = "B" ) / cddl_prelude ( set cddl_mode = "W" ) / cddl_name ( set cddl_mode = "W" ) / cddl_num_bin ( set cddl_mode = "W" ) / cddl_num_oct ( set cddl_mode = "W" ) / cddl_num_hexfloat ( set cddl_mode = "W" ) / cddl_num_hex ( set cddl_mode = "W" ) / cddl_num_float ( set cddl_mode = "W" ) / cddl_num_int ( set cddl_mode = "W" ) / cddl_string_dq ( set cddl_mode = "B" ) / cddl_error_word ( set cddl_mode = "W" ) / cddl_error_other ( set cddl_mode = "B" )
+
+  cddl_step_w = cddl_ws_tok ( set cddl_mode = "B" ) / cddl_comment ( set cddl_mode = "B" ) / cddl_tag_num ( set cddl_mode = "W" ) / cddl_tag_plain ( set cddl_mode = "B" ) / cddl_occ_endnum ( set cddl_mode = "W" ) / cddl_occ_endstar ( set cddl_mode = "B" ) / cddl_question ( set cddl_mode = "B" ) / cddl_plus ( set cddl_mode = "B" ) / cddl_caret ( set cddl_mode = "B" ) / cddl_dots ( set cddl_mode = "B" ) / cddl_control ( set cddl_mode = "W" ) / cddl_amp ( set cddl_mode = "B" ) / cddl_tilde ( set cddl_mode = "B" ) / cddl_slash_op ( set cddl_mode = "B" ) / cddl_eq_op ( set cddl_mode = "B" ) / cddl_punct ( set cddl_mode = "B" ) / cddl_b64_region ( set cddl_mode = "B" ) / cddl_h_region ( set cddl_mode = "B" ) / cddl_bstr_region ( set cddl_mode = "B" ) / cddl_key ( set cddl_mode = "B" ) / cddl_name ( set cddl_mode = "W" ) / cddl_num_bin ( set cddl_mode = "W" ) / cddl_num_oct ( set cddl_mode = "W" ) / cddl_num_hexfloat ( set cddl_mode = "W" ) / cddl_num_hex ( set cddl_mode = "W" ) / cddl_num_float ( set cddl_mode = "W" ) / cddl_num_int ( set cddl_mode = "W" ) / cddl_string_dq ( set cddl_mode = "B" ) / cddl_error_word ( set cddl_mode = "W" ) / cddl_error_other ( set cddl_mode = "B" )
+
+  cddl_dispatch = switch cddl_mode { "B" -> cddl_step_b _ -> cddl_step_w }
+  document = ( set cddl_mode = "B" ) *( cddl_dispatch )
+
+  entry main: document
+  test main {
+    accept "person = { name: text, age: uint }\n"
+    accept "b64'YWJj ZA==' h'0aF' 'raw\\n'\n"
+    accept "a = #6.10(1*2) .and 0x1f; c\n"
+    accept ""
+  }
+}

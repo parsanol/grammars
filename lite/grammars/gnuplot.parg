@@ -1,0 +1,191 @@
+# Gnuplot grammar for Semalume.
+# Port of Pygments 2.20.0 GnuplotLexer (pygments/lexers/graphics.py).
+#
+# States are lowered to recursive regions: each pushed state is a region
+# that ends when its pop token is consumed.  The "optionarg" state is the
+# only state without a newline rule; an unmatched newline there resets the
+# whole state stack to root (handled by the optionarg tail alternatives).
+# Shortened command words are Pygments' _shortened() prefix alternatives
+# with the trailing \b guard applied per alternative.
+
+grammar Gnuplot version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = %x30-39
+  ub = ( %p{L} / %p{N} / "_" )
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  gp_hspace = ( %x20 / %x09 / %x0B / %x0C / %x0D )
+  gp_eof = !( ANY )
+
+  gp_hspace_run = ( 1*( gp_hspace ) ) as gp_hspace_run
+
+  # ---- comment state: '#' has been consumed, ends before a newline ----
+  gp_comment_open = ( "#" ) as gp_comment_open
+  gp_comment_text = ( 1*( !( %x5C / %x0A ) ANY ) ) as gp_comment_text
+  gp_comment_cont = ( %x5C %x0A ) as gp_comment_cont
+  gp_comment_bs = ( %x5C ) as gp_comment_bs
+  gp_comment_body = *( gp_comment_text / gp_comment_cont / gp_comment_bs )
+  gp_comment_region = gp_comment_open gp_comment_body
+
+  # ---- genericargs shared tokens ----
+  gp_semi_punct = ( ";" ) as gp_semi_punct
+  gp_nl_ws = ( %x0A ) as gp_nl_ws
+  gp_generic_ender = ( ";" / %x0A )
+  gp_generic_ender_tokens = gp_semi_punct / gp_nl_ws
+
+  # double quoted string state (dqstring)
+  gp_dq_open = ( %x22 ) as gp_dq_open
+  gp_dq_close = ( %x22 ) as gp_dq_close
+  gp_dq_escape = ( ( %x5C ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) ) / ( %x5C "x" 2*4( hexd ) ) / ( %x5C 1*3( %x30-37 ) ) ) as gp_dq_escape
+  gp_dq_text = ( 1*( !( %x5C / %x22 / %x0A ) ANY ) ) as gp_dq_text
+  gp_dq_cont = ( %x5C %x0A ) as gp_dq_cont
+  gp_dq_bs = ( %x5C ) as gp_dq_bs
+  gp_dq_nl = ( %x0A ) as gp_dq_nl
+  gp_dq_inner = gp_dq_escape / gp_dq_text / gp_dq_cont / gp_dq_bs
+  gp_dq_region = gp_dq_open *( gp_dq_inner ) [ ( gp_dq_close / gp_dq_nl ) ]
+
+  # single quoted string state (sqstring)
+  gp_sq_open = ( %x27 ) as gp_sq_open
+  gp_sq_escaped = ( %x27 %x27 ) as gp_sq_escaped
+  gp_sq_close = ( %x27 ) as gp_sq_close
+  gp_sq_text = ( 1*( !( %x5C / %x27 / %x0A ) ANY ) ) as gp_sq_text
+  gp_sq_cont = ( %x5C %x0A ) as gp_sq_cont
+  gp_sq_bs = ( %x5C ) as gp_sq_bs
+  gp_sq_nl = ( %x0A ) as gp_sq_nl
+  gp_sq_inner = gp_sq_text / gp_sq_cont / gp_sq_bs
+  gp_sq_region = gp_sq_open *( gp_sq_escaped / gp_sq_inner ) [ ( gp_sq_close / gp_sq_nl ) ]
+
+  # numbers
+  gp_float_exp = ( ( ( 1*( digit ) "." *( digit ) ) / ( "." 1*( digit ) ) / ( 1*( digit ) ) ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) as gp_float_exp
+  gp_float = ( ( 1*( digit ) "." *( digit ) ) / ( "." 1*( digit ) ) ) as gp_float
+  gp_int = ( [ "-" ] 1*( digit ) ) as gp_int
+
+  # operators, punctuation, eq/ne
+  gp_opchar = ( "," / "." / "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) as gp_opchar
+  gp_punctchar = ( "{" / "}" / "(" / ")" / "[" / "]" ) as gp_punctchar
+  gp_eqne = ( ( "eq" / "ne" ) !( ub ) ) as gp_eqne
+
+  # names and function-call head in genericargs
+  gp_ascii_word = ( ( %x41-5A / %x61-7A / "_" ) *( ub ) )
+  gp_fnname2 = ( gp_ascii_word ) as gp_fnname2
+  gp_fnws2 = ( 1*( ws ) ) as gp_fnws2
+  gp_fnlp2 = ( "(" ) as gp_fnlp2
+  gp_fncall2 = gp_fnname2 [ gp_fnws2 ] gp_fnlp2
+  gp_name = ( gp_ascii_word ) as gp_name
+  gp_macro2 = ( "@" ( %x41-5A / %x61-7A / "_" ) *( ub ) ) as gp_macro2
+  gp_lincont2 = gp_lincont_bs gp_lincont_nl
+  gp_lincont_bs = ( %x5C ) as gp_lincont_bs
+  gp_lincont_nl = ( %x0A ) as gp_lincont_nl
+  gp_generic_err = ( ANY ) as gp_generic_err
+
+  gp_generic_item = gp_comment_region / gp_hspace_run / gp_dq_region / gp_sq_region / gp_float_exp / gp_float / gp_int / gp_opchar / gp_punctchar / gp_eqne / gp_fncall2 / gp_name / gp_macro2 / gp_lincont2 / gp_generic_err
+  gp_generic_body = *( !( gp_generic_ender ) gp_generic_item ) [ gp_generic_ender_tokens ]
+
+  # ---- noargs state ----
+  gp_noargs_err = ( ANY ) as gp_noargs_err
+  gp_noargs_item = gp_comment_region / gp_hspace_run / gp_noargs_err
+  gp_noargs_body = *( !( gp_generic_ender ) gp_noargs_item ) [ gp_generic_ender_tokens ]
+
+  # ---- optionarg state ----
+  gp_optarg_builtin = ( ( "all" !( ub ) ) / ( "al" !( ub ) ) / ( "a" !( ub ) ) / ( "angles" !( ub ) ) / ( "angle" !( ub ) ) / ( "angl" !( ub ) ) / ( "ang" !( ub ) ) / ( "an" !( ub ) ) / ( "arrow" !( ub ) ) / ( "arro" !( ub ) ) / ( "arr" !( ub ) ) / ( "ar" !( ub ) ) / ( "autoscale" !( ub ) ) / ( "autoscal" !( ub ) ) / ( "autosca" !( ub ) ) / ( "autosc" !( ub ) ) / ( "autos" !( ub ) ) / ( "auto" !( ub ) ) / ( "aut" !( ub ) ) / ( "au" !( ub ) ) / ( "bars" !( ub ) ) / ( "bar" !( ub ) ) / ( "ba" !( ub ) ) / ( "b" !( ub ) ) / ( "border" !( ub ) ) / ( "borde" !( ub ) ) / ( "bord" !( ub ) ) / ( "bor" !( ub ) ) / ( "boxwidth" !( ub ) ) / ( "boxwidt" !( ub ) ) / ( "boxwid" !( ub ) ) / ( "boxwi" !( ub ) ) / ( "boxw" !( ub ) ) / ( "box" !( ub ) ) / ( "clabel" !( ub ) ) / ( "clabe" !( ub ) ) / ( "clab" !( ub ) ) / ( "cla" !( ub ) ) / ( "cl" !( ub ) ) / ( "clip" !( ub ) ) / ( "cli" !( ub ) ) / ( "cl" !( ub ) ) / ( "c" !( ub ) ) / ( "cntrparam" !( ub ) ) / ( "cntrpara" !( ub ) ) / ( "cntrpar" !( ub ) ) / ( "cntrpa" !( ub ) ) / ( "cntrp" !( ub ) ) / ( "cntr" !( ub ) ) / ( "cnt" !( ub ) ) / ( "cn" !( ub ) ) / ( "contour" !( ub ) ) / ( "contou" !( ub ) ) / ( "conto" !( ub ) ) / ( "cont" !( ub ) ) / ( "con" !( ub ) ) / ( "co" !( ub ) ) / ( "data" !( ub ) ) / ( "dat" !( ub ) ) / ( "da" !( ub ) ) / ( "datafile" !( ub ) ) / ( "datafil" !( ub ) ) / ( "datafi" !( ub ) ) / ( "dataf" !( ub ) ) / ( "data" !( ub ) ) / ( "dgrid3d" !( ub ) ) / ( "dgrid3" !( ub ) ) / ( "dgrid" !( ub ) ) / ( "dgri" !( ub ) ) / ( "dgr" !( ub ) ) / ( "dg" !( ub ) ) / ( "dummy" !( ub ) ) / ( "dumm" !( ub ) ) / ( "dum" !( ub ) ) / ( "du" !( ub ) ) / ( "encoding" !( ub ) ) / ( "encodin" !( ub ) ) / ( "encodi" !( ub ) ) / ( "encod" !( ub ) ) / ( "enco" !( ub ) ) / ( "enc" !( ub ) ) / ( "decimalsign" !( ub ) ) / ( "decimalsig" !( ub ) ) / ( "decimalsi" !( ub ) ) / ( "decimals" !( ub ) ) / ( "decimal" !( ub ) ) / ( "decima" !( ub ) ) / ( "decim" !( ub ) ) / ( "deci" !( ub ) ) / ( "dec" !( ub ) ) / ( "fit" !( ub ) ) / ( "fontpath" !( ub ) ) / ( "fontpat" !( ub ) ) / ( "fontpa" !( ub ) ) / ( "fontp" !( ub ) ) / ( "font" !( ub ) ) / ( "format" !( ub ) ) / ( "forma" !( ub ) ) / ( "form" !( ub ) ) / ( "for" !( ub ) ) / ( "fo" !( ub ) ) / ( "function" !( ub ) ) / ( "functio" !( ub ) ) / ( "functi" !( ub ) ) / ( "funct" !( ub ) ) / ( "func" !( ub ) ) / ( "fun" !( ub ) ) / ( "fu" !( ub ) ) / ( "functions" !( ub ) ) / ( "function" !( ub ) ) / ( "functio" !( ub ) ) / ( "functi" !( ub ) ) / ( "funct" !( ub ) ) / ( "func" !( ub ) ) / ( "fun" !( ub ) ) / ( "fu" !( ub ) ) / ( "grid" !( ub ) ) / ( "gri" !( ub ) ) / ( "gr" !( ub ) ) / ( "g" !( ub ) ) / ( "hidden3d" !( ub ) ) / ( "hidden3" !( ub ) ) / ( "hidden" !( ub ) ) / ( "hidde" !( ub ) ) / ( "hidd" !( ub ) ) / ( "hid" !( ub ) ) / ( "historysize" !( ub ) ) / ( "historysiz" !( ub ) ) / ( "historysi" !( ub ) ) / ( "historys" !( ub ) ) / ( "history" !( ub ) ) / ( "histor" !( ub ) ) / ( "histo" !( ub ) ) / ( "hist" !( ub ) ) / ( "his" !( ub ) ) / ( "isosamples" !( ub ) ) / ( "isosample" !( ub ) ) / ( "isosampl" !( ub ) ) / ( "isosamp" !( ub ) ) / ( "isosam" !( ub ) ) / ( "isosa" !( ub ) ) / ( "isos" !( ub ) ) / ( "iso" !( ub ) ) / ( "is" !( ub ) ) / ( "key" !( ub ) ) / ( "ke" !( ub ) ) / ( "k" !( ub ) ) / ( "keytitle" !( ub ) ) / ( "keytitl" !( ub ) ) / ( "keytit" !( ub ) ) / ( "keyti" !( ub ) ) / ( "keyt" !( ub ) ) / ( "label" !( ub ) ) / ( "labe" !( ub ) ) / ( "lab" !( ub ) ) / ( "la" !( ub ) ) / ( "linestyle" !( ub ) ) / ( "linestyl" !( ub ) ) / ( "linesty" !( ub ) ) / ( "linest" !( ub ) ) / ( "lines" !( ub ) ) / ( "line" !( ub ) ) / ( "lin" !( ub ) ) / ( "li" !( ub ) ) / ( "ls" !( ub ) ) / ( "loadpath" !( ub ) ) / ( "loadpat" !( ub ) ) / ( "loadpa" !( ub ) ) / ( "loadp" !( ub ) ) / ( "load" !( ub ) ) / ( "loa" !( ub ) ) / ( "locale" !( ub ) ) / ( "local" !( ub ) ) / ( "loca" !( ub ) ) / ( "loc" !( ub ) ) / ( "logscale" !( ub ) ) / ( "logscal" !( ub ) ) / ( "logsca" !( ub ) ) / ( "logsc" !( ub ) ) / ( "logs" !( ub ) ) / ( "log" !( ub ) ) / ( "macros" !( ub ) ) / ( "macro" !( ub ) ) / ( "macr" !( ub ) ) / ( "mac" !( ub ) ) / ( "mapping" !( ub ) ) / ( "mappin" !( ub ) ) / ( "mappi" !( ub ) ) / ( "mapp" !( ub ) ) / ( "map" !( ub ) ) / ( "mapping3d" !( ub ) ) / ( "mapping3" !( ub ) ) / ( "mapping" !( ub ) ) / ( "mappin" !( ub ) ) / ( "mappi" !( ub ) ) / ( "mapp" !( ub ) ) / ( "map" !( ub ) ) / ( "margin" !( ub ) ) / ( "margi" !( ub ) ) / ( "marg" !( ub ) ) / ( "mar" !( ub ) ) / ( "lmargin" !( ub ) ) / ( "lmargi" !( ub ) ) / ( "lmarg" !( ub ) ) / ( "lmar" !( ub ) ) / ( "rmargin" !( ub ) ) / ( "rmargi" !( ub ) ) / ( "rmarg" !( ub ) ) / ( "rmar" !( ub ) ) / ( "tmargin" !( ub ) ) / ( "tmargi" !( ub ) ) / ( "tmarg" !( ub ) ) / ( "tmar" !( ub ) ) / ( "bmargin" !( ub ) ) / ( "bmargi" !( ub ) ) / ( "bmarg" !( ub ) ) / ( "bmar" !( ub ) ) / ( "mouse" !( ub ) ) / ( "mous" !( ub ) ) / ( "mou" !( ub ) ) / ( "mo" !( ub ) ) / ( "multiplot" !( ub ) ) / ( "multiplo" !( ub ) ) / ( "multipl" !( ub ) ) / ( "multip" !( ub ) ) / ( "multi" !( ub ) ) / ( "mxtics" !( ub ) ) / ( "mxtic" !( ub ) ) / ( "mxti" !( ub ) ) / ( "mxt" !( ub ) ) / ( "nomxtics" !( ub ) ) / ( "nomxtic" !( ub ) ) / ( "nomxti" !( ub ) ) / ( "nomxt" !( ub ) ) / ( "mx2tics" !( ub ) ) / ( "mx2tic" !( ub ) ) / ( "mx2ti" !( ub ) ) / ( "mx2t" !( ub ) ) / ( "nomx2tics" !( ub ) ) / ( "nomx2tic" !( ub ) ) / ( "nomx2ti" !( ub ) ) / ( "nomx2t" !( ub ) ) / ( "mytics" !( ub ) ) / ( "mytic" !( ub ) ) / ( "myti" !( ub ) ) / ( "myt" !( ub ) ) / ( "nomytics" !( ub ) ) / ( "nomytic" !( ub ) ) / ( "nomyti" !( ub ) ) / ( "nomyt" !( ub ) ) / ( "my2tics" !( ub ) ) / ( "my2tic" !( ub ) ) / ( "my2ti" !( ub ) ) / ( "my2t" !( ub ) ) / ( "nomy2tics" !( ub ) ) / ( "nomy2tic" !( ub ) ) / ( "nomy2ti" !( ub ) ) / ( "nomy2t" !( ub ) ) / ( "mztics" !( ub ) ) / ( "mztic" !( ub ) ) / ( "mzti" !( ub ) ) / ( "mzt" !( ub ) ) / ( "nomztics" !( ub ) ) / ( "nomztic" !( ub ) ) / ( "nomzti" !( ub ) ) / ( "nomzt" !( ub ) ) / ( "mcbtics" !( ub ) ) / ( "mcbtic" !( ub ) ) / ( "mcbti" !( ub ) ) / ( "mcbt" !( ub ) ) / ( "nomcbtics" !( ub ) ) / ( "nomcbtic" !( ub ) ) / ( "nomcbti" !( ub ) ) / ( "nomcbt" !( ub ) ) / ( "offsets" !( ub ) ) / ( "offset" !( ub ) ) / ( "offse" !( ub ) ) / ( "offs" !( ub ) ) / ( "off" !( ub ) ) / ( "of" !( ub ) ) / ( "origin" !( ub ) ) / ( "origi" !( ub ) ) / ( "orig" !( ub ) ) / ( "ori" !( ub ) ) / ( "or" !( ub ) ) / ( "output" !( ub ) ) / ( "outpu" !( ub ) ) / ( "outp" !( ub ) ) / ( "out" !( ub ) ) / ( "ou" !( ub ) ) / ( "o" !( ub ) ) / ( "parametric" !( ub ) ) / ( "parametri" !( ub ) ) / ( "parametr" !( ub ) ) / ( "paramet" !( ub ) ) / ( "parame" !( ub ) ) / ( "param" !( ub ) ) / ( "para" !( ub ) ) / ( "par" !( ub ) ) / ( "pa" !( ub ) ) / ( "pm3d" !( ub ) ) / ( "pm3" !( ub ) ) / ( "pm" !( ub ) ) / ( "palette" !( ub ) ) / ( "palett" !( ub ) ) / ( "palet" !( ub ) ) / ( "pale" !( ub ) ) / ( "pal" !( ub ) ) / ( "colorbox" !( ub ) ) / ( "colorbo" !( ub ) ) / ( "colorb" !( ub ) ) / ( "plot" !( ub ) ) / ( "plo" !( ub ) ) / ( "pl" !( ub ) ) / ( "p" !( ub ) ) / ( "pointsize" !( ub ) ) / ( "pointsiz" !( ub ) ) / ( "pointsi" !( ub ) ) / ( "points" !( ub ) ) / ( "point" !( ub ) ) / ( "poin" !( ub ) ) / ( "poi" !( ub ) ) / ( "polar" !( ub ) ) / ( "pola" !( ub ) ) / ( "pol" !( ub ) ) / ( "print" !( ub ) ) / ( "prin" !( ub ) ) / ( "pri" !( ub ) ) / ( "pr" !( ub ) ) / ( "object" !( ub ) ) / ( "objec" !( ub ) ) / ( "obje" !( ub ) ) / ( "obj" !( ub ) ) / ( "samples" !( ub ) ) / ( "sample" !( ub ) ) / ( "sampl" !( ub ) ) / ( "samp" !( ub ) ) / ( "sam" !( ub ) ) / ( "sa" !( ub ) ) / ( "size" !( ub ) ) / ( "siz" !( ub ) ) / ( "si" !( ub ) ) / ( "style" !( ub ) ) / ( "styl" !( ub ) ) / ( "sty" !( ub ) ) / ( "st" !( ub ) ) / ( "surface" !( ub ) ) / ( "surfac" !( ub ) ) / ( "surfa" !( ub ) ) / ( "surf" !( ub ) ) / ( "sur" !( ub ) ) / ( "su" !( ub ) ) / ( "table" !( ub ) ) / ( "terminal" !( ub ) ) / ( "termina" !( ub ) ) / ( "termin" !( ub ) ) / ( "termi" !( ub ) ) / ( "term" !( ub ) ) / ( "ter" !( ub ) ) / ( "te" !( ub ) ) / ( "t" !( ub ) ) / ( "termoptions" !( ub ) ) / ( "termoption" !( ub ) ) / ( "termoptio" !( ub ) ) / ( "termopti" !( ub ) ) / ( "termopt" !( ub ) ) / ( "termop" !( ub ) ) / ( "termo" !( ub ) ) / ( "tics" !( ub ) ) / ( "tic" !( ub ) ) / ( "ti" !( ub ) ) / ( "ticscale" !( ub ) ) / ( "ticscal" !( ub ) ) / ( "ticsca" !( ub ) ) / ( "ticsc" !( ub ) ) / ( "ticslevel" !( ub ) ) / ( "ticsleve" !( ub ) ) / ( "ticslev" !( ub ) ) / ( "ticsle" !( ub ) ) / ( "ticsl" !( ub ) ) / ( "timefmt" !( ub ) ) / ( "timefm" !( ub ) ) / ( "timef" !( ub ) ) / ( "timestamp" !( ub ) ) / ( "timestam" !( ub ) ) / ( "timesta" !( ub ) ) / ( "timest" !( ub ) ) / ( "times" !( ub ) ) / ( "time" !( ub ) ) / ( "tim" !( ub ) ) / ( "title" !( ub ) ) / ( "titl" !( ub ) ) / ( "tit" !( ub ) ) / ( "variables" !( ub ) ) / ( "variable" !( ub ) ) / ( "variabl" !( ub ) ) / ( "variab" !( ub ) ) / ( "varia" !( ub ) ) / ( "vari" !( ub ) ) / ( "var" !( ub ) ) / ( "va" !( ub ) ) / ( "v" !( ub ) ) / ( "version" !( ub ) ) / ( "versio" !( ub ) ) / ( "versi" !( ub ) ) / ( "vers" !( ub ) ) / ( "ver" !( ub ) ) / ( "ve" !( ub ) ) / ( "view" !( ub ) ) / ( "vie" !( ub ) ) / ( "vi" !( ub ) ) / ( "xyplane" !( ub ) ) / ( "xyplan" !( ub ) ) / ( "xypla" !( ub ) ) / ( "xypl" !( ub ) ) / ( "xyp" !( ub ) ) / ( "xdata" !( ub ) ) / ( "xdat" !( ub ) ) / ( "xda" !( ub ) ) / ( "x2data" !( ub ) ) / ( "x2dat" !( ub ) ) / ( "x2da" !( ub ) ) / ( "ydata" !( ub ) ) / ( "ydat" !( ub ) ) / ( "yda" !( ub ) ) / ( "y2data" !( ub ) ) / ( "y2dat" !( ub ) ) / ( "y2da" !( ub ) ) / ( "zdata" !( ub ) ) / ( "zdat" !( ub ) ) / ( "zda" !( ub ) ) / ( "cbdata" !( ub ) ) / ( "cbdat" !( ub ) ) / ( "cbda" !( ub ) ) / ( "xlabel" !( ub ) ) / ( "xlabe" !( ub ) ) / ( "xlab" !( ub ) ) / ( "xla" !( ub ) ) / ( "xl" !( ub ) ) / ( "x2label" !( ub ) ) / ( "x2labe" !( ub ) ) / ( "x2lab" !( ub ) ) / ( "x2la" !( ub ) ) / ( "x2l" !( ub ) ) / ( "ylabel" !( ub ) ) / ( "ylabe" !( ub ) ) / ( "ylab" !( ub ) ) / ( "yla" !( ub ) ) / ( "yl" !( ub ) ) / ( "y2label" !( ub ) ) / ( "y2labe" !( ub ) ) / ( "y2lab" !( ub ) ) / ( "y2la" !( ub ) ) / ( "y2l" !( ub ) ) / ( "zlabel" !( ub ) ) / ( "zlabe" !( ub ) ) / ( "zlab" !( ub ) ) / ( "zla" !( ub ) ) / ( "zl" !( ub ) ) / ( "cblabel" !( ub ) ) / ( "cblabe" !( ub ) ) / ( "cblab" !( ub ) ) / ( "cbla" !( ub ) ) / ( "cbl" !( ub ) ) / ( "xtics" !( ub ) ) / ( "xtic" !( ub ) ) / ( "xti" !( ub ) ) / ( "noxtics" !( ub ) ) / ( "noxtic" !( ub ) ) / ( "noxti" !( ub ) ) / ( "x2tics" !( ub ) ) / ( "x2tic" !( ub ) ) / ( "x2ti" !( ub ) ) / ( "nox2tics" !( ub ) ) / ( "nox2tic" !( ub ) ) / ( "nox2ti" !( ub ) ) / ( "ytics" !( ub ) ) / ( "ytic" !( ub ) ) / ( "yti" !( ub ) ) / ( "noytics" !( ub ) ) / ( "noytic" !( ub ) ) / ( "noyti" !( ub ) ) / ( "y2tics" !( ub ) ) / ( "y2tic" !( ub ) ) / ( "y2ti" !( ub ) ) / ( "noy2tics" !( ub ) ) / ( "noy2tic" !( ub ) ) / ( "noy2ti" !( ub ) ) / ( "ztics" !( ub ) ) / ( "ztic" !( ub ) ) / ( "zti" !( ub ) ) / ( "noztics" !( ub ) ) / ( "noztic" !( ub ) ) / ( "nozti" !( ub ) ) / ( "cbtics" !( ub ) ) / ( "cbtic" !( ub ) ) / ( "cbti" !( ub ) ) / ( "nocbtics" !( ub ) ) / ( "nocbtic" !( ub ) ) / ( "nocbti" !( ub ) ) / ( "xdtics" !( ub ) ) / ( "xdtic" !( ub ) ) / ( "xdti" !( ub ) ) / ( "noxdtics" !( ub ) ) / ( "noxdtic" !( ub ) ) / ( "noxdti" !( ub ) ) / ( "x2dtics" !( ub ) ) / ( "x2dtic" !( ub ) ) / ( "x2dti" !( ub ) ) / ( "nox2dtics" !( ub ) ) / ( "nox2dtic" !( ub ) ) / ( "nox2dti" !( ub ) ) / ( "ydtics" !( ub ) ) / ( "ydtic" !( ub ) ) / ( "ydti" !( ub ) ) / ( "noydtics" !( ub ) ) / ( "noydtic" !( ub ) ) / ( "noydti" !( ub ) ) / ( "y2dtics" !( ub ) ) / ( "y2dtic" !( ub ) ) / ( "y2dti" !( ub ) ) / ( "noy2dtics" !( ub ) ) / ( "noy2dtic" !( ub ) ) / ( "noy2dti" !( ub ) ) / ( "zdtics" !( ub ) ) / ( "zdtic" !( ub ) ) / ( "zdti" !( ub ) ) / ( "nozdtics" !( ub ) ) / ( "nozdtic" !( ub ) ) / ( "nozdti" !( ub ) ) / ( "cbdtics" !( ub ) ) / ( "cbdtic" !( ub ) ) / ( "cbdti" !( ub ) ) / ( "nocbdtics" !( ub ) ) / ( "nocbdtic" !( ub ) ) / ( "nocbdti" !( ub ) ) / ( "xmtics" !( ub ) ) / ( "xmtic" !( ub ) ) / ( "xmti" !( ub ) ) / ( "noxmtics" !( ub ) ) / ( "noxmtic" !( ub ) ) / ( "noxmti" !( ub ) ) / ( "x2mtics" !( ub ) ) / ( "x2mtic" !( ub ) ) / ( "x2mti" !( ub ) ) / ( "nox2mtics" !( ub ) ) / ( "nox2mtic" !( ub ) ) / ( "nox2mti" !( ub ) ) / ( "ymtics" !( ub ) ) / ( "ymtic" !( ub ) ) / ( "ymti" !( ub ) ) / ( "noymtics" !( ub ) ) / ( "noymtic" !( ub ) ) / ( "noymti" !( ub ) ) / ( "y2mtics" !( ub ) ) / ( "y2mtic" !( ub ) ) / ( "y2mti" !( ub ) ) / ( "noy2mtics" !( ub ) ) / ( "noy2mtic" !( ub ) ) / ( "noy2mti" !( ub ) ) / ( "zmtics" !( ub ) ) / ( "zmtic" !( ub ) ) / ( "zmti" !( ub ) ) / ( "nozmtics" !( ub ) ) / ( "nozmtic" !( ub ) ) / ( "nozmti" !( ub ) ) / ( "cbmtics" !( ub ) ) / ( "cbmtic" !( ub ) ) / ( "cbmti" !( ub ) ) / ( "nocbmtics" !( ub ) ) / ( "nocbmtic" !( ub ) ) / ( "nocbmti" !( ub ) ) / ( "xrange" !( ub ) ) / ( "xrang" !( ub ) ) / ( "xran" !( ub ) ) / ( "xra" !( ub ) ) / ( "xr" !( ub ) ) / ( "x2range" !( ub ) ) / ( "x2rang" !( ub ) ) / ( "x2ran" !( ub ) ) / ( "x2ra" !( ub ) ) / ( "x2r" !( ub ) ) / ( "yrange" !( ub ) ) / ( "yrang" !( ub ) ) / ( "yran" !( ub ) ) / ( "yra" !( ub ) ) / ( "yr" !( ub ) ) / ( "y2range" !( ub ) ) / ( "y2rang" !( ub ) ) / ( "y2ran" !( ub ) ) / ( "y2ra" !( ub ) ) / ( "y2r" !( ub ) ) / ( "zrange" !( ub ) ) / ( "zrang" !( ub ) ) / ( "zran" !( ub ) ) / ( "zra" !( ub ) ) / ( "zr" !( ub ) ) / ( "cbrange" !( ub ) ) / ( "cbrang" !( ub ) ) / ( "cbran" !( ub ) ) / ( "cbra" !( ub ) ) / ( "cbr" !( ub ) ) / ( "rrange" !( ub ) ) / ( "rrang" !( ub ) ) / ( "rran" !( ub ) ) / ( "rra" !( ub ) ) / ( "rr" !( ub ) ) / ( "trange" !( ub ) ) / ( "trang" !( ub ) ) / ( "tran" !( ub ) ) / ( "tra" !( ub ) ) / ( "tr" !( ub ) ) / ( "urange" !( ub ) ) / ( "urang" !( ub ) ) / ( "uran" !( ub ) ) / ( "ura" !( ub ) ) / ( "ur" !( ub ) ) / ( "vrange" !( ub ) ) / ( "vrang" !( ub ) ) / ( "vran" !( ub ) ) / ( "vra" !( ub ) ) / ( "vr" !( ub ) ) / ( "xzeroaxis" !( ub ) ) / ( "xzeroaxi" !( ub ) ) / ( "xzeroax" !( ub ) ) / ( "xzeroa" !( ub ) ) / ( "x2zeroaxis" !( ub ) ) / ( "x2zeroaxi" !( ub ) ) / ( "x2zeroax" !( ub ) ) / ( "x2zeroa" !( ub ) ) / ( "yzeroaxis" !( ub ) ) / ( "yzeroaxi" !( ub ) ) / ( "yzeroax" !( ub ) ) / ( "yzeroa" !( ub ) ) / ( "y2zeroaxis" !( ub ) ) / ( "y2zeroaxi" !( ub ) ) / ( "y2zeroax" !( ub ) ) / ( "y2zeroa" !( ub ) ) / ( "zzeroaxis" !( ub ) ) / ( "zzeroaxi" !( ub ) ) / ( "zzeroax" !( ub ) ) / ( "zzeroa" !( ub ) ) / ( "zeroaxis" !( ub ) ) / ( "zeroaxi" !( ub ) ) / ( "zeroax" !( ub ) ) / ( "zeroa" !( ub ) ) / ( "zero" !( ub ) ) / ( "zer" !( ub ) ) / ( "ze" !( ub ) ) / ( "z" !( ub ) ) ) as gp_optarg_builtin
+  gp_optarg_err = ( !( %x0A ) ANY ) as gp_optarg_err
+  gp_optarg_item = gp_comment_region / gp_hspace_run / gp_optarg_err
+  gp_optarg_loop = *( !( %x0A ) !( gp_optarg_builtin ) gp_optarg_item )
+  gp_optarg_then_generic = gp_optarg_loop ( ( gp_optarg_builtin gp_generic_body ) / gp_nl_ws / gp_eof )
+  gp_optarg_then_noargs = gp_optarg_loop ( ( gp_optarg_builtin gp_noargs_body ) / gp_nl_ws / gp_eof )
+
+  # ---- bind state ----
+  gp_bind_bang = ( "!" ) as gp_bind_bang
+  gp_bind_allwindows = ( ( "allwindows" !( ub ) ) / ( "allwindow" !( ub ) ) / ( "allwindo" !( ub ) ) / ( "allwind" !( ub ) ) / ( "allwin" !( ub ) ) / ( "allwi" !( ub ) ) / ( "allw" !( ub ) ) / ( "all" !( ub ) ) ) as gp_bind_allwindows
+  gp_bind_item = gp_bind_allwindows / gp_generic_item
+  gp_bind_region = *( !( gp_generic_ender ) !( gp_bind_bang ) gp_bind_item ) [ ( gp_bind_bang / gp_generic_ender_tokens ) ]
+
+  # ---- quit state ----
+  gp_quit_gnuplot = ( "gnuplot" !( ub ) ) as gp_quit_gnuplot
+  gp_quit_item = gp_quit_gnuplot / gp_noargs_item
+  gp_quit_region = *( !( gp_generic_ender ) gp_quit_item ) [ gp_generic_ender_tokens ]
+
+  # ---- plot state ----
+  gp_plot_builtin = ( ( "axes" !( ub ) ) / ( "axe" !( ub ) ) / ( "ax" !( ub ) ) / ( "axis" !( ub ) ) / ( "axi" !( ub ) ) / ( "binary" !( ub ) ) / ( "binar" !( ub ) ) / ( "bina" !( ub ) ) / ( "bin" !( ub ) ) / ( "every" !( ub ) ) / ( "ever" !( ub ) ) / ( "eve" !( ub ) ) / ( "ev" !( ub ) ) / ( "index" !( ub ) ) / ( "inde" !( ub ) ) / ( "ind" !( ub ) ) / ( "in" !( ub ) ) / ( "i" !( ub ) ) / ( "matrix" !( ub ) ) / ( "matri" !( ub ) ) / ( "matr" !( ub ) ) / ( "mat" !( ub ) ) / ( "smooth" !( ub ) ) / ( "smoot" !( ub ) ) / ( "smoo" !( ub ) ) / ( "smo" !( ub ) ) / ( "sm" !( ub ) ) / ( "s" !( ub ) ) / ( "thru" !( ub ) ) / ( "title" !( ub ) ) / ( "titl" !( ub ) ) / ( "tit" !( ub ) ) / ( "ti" !( ub ) ) / ( "t" !( ub ) ) / ( "notitle" !( ub ) ) / ( "notitl" !( ub ) ) / ( "notit" !( ub ) ) / ( "noti" !( ub ) ) / ( "not" !( ub ) ) / ( "using" !( ub ) ) / ( "usin" !( ub ) ) / ( "usi" !( ub ) ) / ( "us" !( ub ) ) / ( "u" !( ub ) ) / ( "with" !( ub ) ) / ( "wit" !( ub ) ) / ( "wi" !( ub ) ) / ( "w" !( ub ) ) ) as gp_plot_builtin
+  gp_plot_item = gp_plot_builtin / gp_generic_item
+  gp_plot_region = *( !( gp_generic_ender ) gp_plot_item ) [ gp_generic_ender_tokens ]
+
+  # ---- fit state (via + plot rules) ----
+  gp_fit_via = ( "via" !( ub ) ) as gp_fit_via
+  gp_fit_item = gp_fit_via / gp_plot_builtin / gp_generic_item
+  gp_fit_region = *( !( gp_generic_ender ) gp_fit_item ) [ gp_generic_ender_tokens ]
+
+  # ---- pause state ----
+  gp_pause_mouse = ( ( "mouse" / "any" / "button1" / "button2" / "button3" ) !( ub ) ) as gp_pause_mouse
+  gp_pause_key = ( ( "keypress" !( ub ) ) / ( "keypres" !( ub ) ) / ( "keypre" !( ub ) ) / ( "keypr" !( ub ) ) / ( "keyp" !( ub ) ) / ( "key" !( ub ) ) ) as gp_pause_key
+  gp_pause_item = gp_pause_mouse / gp_pause_key / gp_generic_item
+  gp_pause_region = *( !( gp_generic_ender ) gp_pause_item ) [ gp_generic_ender_tokens ]
+
+  # ---- save state ----
+  gp_save_builtin = ( ( "functions" !( ub ) ) / ( "function" !( ub ) ) / ( "functio" !( ub ) ) / ( "functi" !( ub ) ) / ( "funct" !( ub ) ) / ( "func" !( ub ) ) / ( "fun" !( ub ) ) / ( "fu" !( ub ) ) / ( "f" !( ub ) ) / ( "set" !( ub ) ) / ( "se" !( ub ) ) / ( "s" !( ub ) ) / ( "terminal" !( ub ) ) / ( "termina" !( ub ) ) / ( "termin" !( ub ) ) / ( "termi" !( ub ) ) / ( "term" !( ub ) ) / ( "ter" !( ub ) ) / ( "te" !( ub ) ) / ( "t" !( ub ) ) / ( "variables" !( ub ) ) / ( "variable" !( ub ) ) / ( "variabl" !( ub ) ) / ( "variab" !( ub ) ) / ( "varia" !( ub ) ) / ( "vari" !( ub ) ) / ( "var" !( ub ) ) / ( "va" !( ub ) ) / ( "v" !( ub ) ) ) as gp_save_builtin
+  gp_save_item = gp_save_builtin / gp_generic_item
+  gp_save_region = *( !( gp_generic_ender ) gp_save_item ) [ gp_generic_ender_tokens ]
+
+  # ---- if state ----
+  gp_if_rparen = ( ")" ) as gp_if_rparen
+  gp_if_region = *( !( gp_if_rparen ) !( gp_generic_ender ) gp_generic_item ) [ ( gp_if_rparen / gp_generic_ender_tokens ) ]
+
+  # ---- root keywords ----
+  gp_kw_bind = ( ( "bind" !( ub ) ) / ( "bin" !( ub ) ) / ( "bi" !( ub ) ) ) as gp_kw_bind
+  gp_kw_quit = ( ( "exit" !( ub ) ) / ( "exi" !( ub ) ) / ( "ex" !( ub ) ) / ( "quit" !( ub ) ) / ( "qui" !( ub ) ) / ( "qu" !( ub ) ) / ( "q" !( ub ) ) ) as gp_kw_quit
+  gp_kw_fit = ( ( "fit" !( ub ) ) / ( "fi" !( ub ) ) / ( "f" !( ub ) ) ) as gp_kw_fit
+  gp_kw_if = ( "if" ) as gp_kw_if
+  gp_if_ws = ( 1*( ws ) ) as gp_if_ws
+  gp_if_lparen = ( "(" ) as gp_if_lparen
+  gp_kw_else = ( "else" !( ub ) ) as gp_kw_else
+  gp_kw_pause = ( ( "pause" !( ub ) ) / ( "paus" !( ub ) ) / ( "pau" !( ub ) ) / ( "pa" !( ub ) ) ) as gp_kw_pause
+  gp_kw_plot = ( ( "plot" !( ub ) ) / ( "plo" !( ub ) ) / ( "pl" !( ub ) ) / ( "p" !( ub ) ) / ( "replot" !( ub ) ) / ( "replo" !( ub ) ) / ( "repl" !( ub ) ) / ( "rep" !( ub ) ) / ( "splot" !( ub ) ) / ( "splo" !( ub ) ) / ( "spl" !( ub ) ) / ( "sp" !( ub ) ) ) as gp_kw_plot
+  gp_kw_save = ( ( "save" !( ub ) ) / ( "sav" !( ub ) ) / ( "sa" !( ub ) ) ) as gp_kw_save
+  gp_kw_set = ( ( "set" !( ub ) ) / ( "se" !( ub ) ) ) as gp_kw_set
+  gp_kw_show = ( ( "show" !( ub ) ) / ( "sho" !( ub ) ) / ( "sh" !( ub ) ) / ( "unset" !( ub ) ) / ( "unse" !( ub ) ) / ( "uns" !( ub ) ) ) as gp_kw_show
+  gp_kw_lower = ( ( "lower" !( ub ) ) / ( "lowe" !( ub ) ) / ( "low" !( ub ) ) / ( "raise" !( ub ) ) / ( "rais" !( ub ) ) / ( "rai" !( ub ) ) / ( "ra" !( ub ) ) / ( "call" !( ub ) ) / ( "cal" !( ub ) ) / ( "ca" !( ub ) ) / ( "cd" !( ub ) ) / ( "clear" !( ub ) ) / ( "clea" !( ub ) ) / ( "cle" !( ub ) ) / ( "cl" !( ub ) ) / ( "help" !( ub ) ) / ( "hel" !( ub ) ) / ( "he" !( ub ) ) / ( "h" !( ub ) ) / ( "?" &( ub ) ) / ( "history" !( ub ) ) / ( "histor" !( ub ) ) / ( "histo" !( ub ) ) / ( "hist" !( ub ) ) / ( "his" !( ub ) ) / ( "hi" !( ub ) ) / ( "load" !( ub ) ) / ( "loa" !( ub ) ) / ( "lo" !( ub ) ) / ( "l" !( ub ) ) / ( "print" !( ub ) ) / ( "prin" !( ub ) ) / ( "pri" !( ub ) ) / ( "pr" !( ub ) ) / ( "pwd" !( ub ) ) / ( "reread" !( ub ) ) / ( "rerea" !( ub ) ) / ( "rere" !( ub ) ) / ( "rer" !( ub ) ) / ( "re" !( ub ) ) / ( "reset" !( ub ) ) / ( "rese" !( ub ) ) / ( "res" !( ub ) ) / ( "screendump" !( ub ) ) / ( "screendum" !( ub ) ) / ( "screendu" !( ub ) ) / ( "screend" !( ub ) ) / ( "screen" !( ub ) ) / ( "scree" !( ub ) ) / ( "scre" !( ub ) ) / ( "scr" !( ub ) ) / ( "shell" !( ub ) ) / ( "shel" !( ub ) ) / ( "she" !( ub ) ) / ( "system" !( ub ) ) / ( "syste" !( ub ) ) / ( "syst" !( ub ) ) / ( "sys" !( ub ) ) / ( "sy" !( ub ) ) / ( "update" !( ub ) ) / ( "updat" !( ub ) ) / ( "upda" !( ub ) ) / ( "upd" !( ub ) ) / ( "up" !( ub ) ) ) as gp_kw_lower
+  gp_kw_pwd = ( ( "pwd" !( ub ) ) / ( "reread" !( ub ) ) / ( "rerea" !( ub ) ) / ( "rere" !( ub ) ) / ( "rer" !( ub ) ) / ( "re" !( ub ) ) / ( "reset" !( ub ) ) / ( "rese" !( ub ) ) / ( "res" !( ub ) ) / ( "screendump" !( ub ) ) / ( "screendum" !( ub ) ) / ( "screendu" !( ub ) ) / ( "screend" !( ub ) ) / ( "screen" !( ub ) ) / ( "scree" !( ub ) ) / ( "scre" !( ub ) ) / ( "scr" !( ub ) ) / ( "shell" !( ub ) ) / ( "shel" !( ub ) ) / ( "she" !( ub ) ) / ( "test" !( ub ) ) ) as gp_kw_pwd
+  gp_kw_semi = ( ";" ) as gp_kw_semi
+
+  # ---- variable assign / function-call assign ----
+  gp_var_name = ( gp_ascii_word ) as gp_var_name
+  gp_var_ws = ( 1*( ws ) ) as gp_var_ws
+  gp_var_eq = ( "=" ) as gp_var_eq
+  gp_fn_name = ( gp_ascii_word ) as gp_fn_name
+  gp_fn_ws1 = ( 1*( ws ) ) as gp_fn_ws1
+  gp_fn_lp = ( "(" ) as gp_fn_lp
+  gp_fn_stop = ( ")" *( ws ) "=" )
+  gp_fn_inner_text = ( *( ( !( gp_fn_stop ) !( %x0A ) ANY ) ) ) as gp_fn_inner_text
+  gp_fn_rp = ( ")" ) as gp_fn_rp
+  gp_fn_ws2 = ( 1*( ws ) ) as gp_fn_ws2
+  gp_fn_eq = ( "=" ) as gp_fn_eq
+  gp_macro = ( "@" ( %x41-5A / %x61-7A / "_" ) *( ub ) ) as gp_macro
+
+  # ---- root command sequences ----
+  gp_bind_cmd = gp_kw_bind gp_bind_region
+  gp_quit_cmd = gp_kw_quit gp_quit_region
+  gp_fit_cmd = gp_kw_fit gp_fit_region
+  gp_if_cmd = gp_kw_if [ gp_if_ws ] gp_if_lparen gp_if_region
+  gp_pause_cmd = gp_kw_pause gp_pause_region
+  gp_plot_cmd = gp_kw_plot gp_plot_region
+  gp_save_cmd = gp_kw_save gp_save_region
+  gp_set_cmd = gp_kw_set gp_optarg_then_generic
+  gp_show_cmd = gp_kw_show gp_optarg_then_noargs
+  gp_lower_cmd = gp_kw_lower gp_generic_body
+  gp_pwd_cmd = gp_kw_pwd gp_noargs_body
+  gp_var_cmd = gp_var_name [ gp_var_ws ] gp_var_eq gp_generic_body
+  gp_fn_cmd = gp_fn_name [ gp_fn_ws1 ] gp_fn_lp gp_fn_inner_text gp_fn_rp [ gp_fn_ws2 ] gp_fn_eq gp_generic_body
+
+  gp_root_nl = ( %x0A ) as gp_root_nl
+  gp_root_err = ( ANY ) as gp_root_err
+
+  root_item = gp_comment_region / gp_hspace_run / gp_bind_cmd / gp_quit_cmd / gp_fit_cmd / gp_if_cmd / gp_kw_else / gp_pause_cmd / gp_plot_cmd / gp_save_cmd / gp_set_cmd / gp_show_cmd / gp_lower_cmd / gp_pwd_cmd / gp_var_cmd / gp_fn_cmd / gp_macro / gp_kw_semi / gp_root_nl / gp_root_err
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "set terminal png\nplot 'data.txt' with lines\n"
+    accept "if (x > 1) plot sin(x)\n"
+    accept "bind ! \"^R\" replot\n"
+    accept ""
+  }
+}

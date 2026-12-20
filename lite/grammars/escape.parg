@@ -1,0 +1,25 @@
+# Escape grammar for Semalume.
+# Port of Rouge::Lexers::Escape (Rouge 5.1.0).
+#
+# Rouge scans for the start delimiter "<!" (lexing everything before it with
+# the delegated PlainText lexer), then scans for "!>" emitting the enclosed
+# text as Escape.  Rouge consumes the two delimiters without emitting tokens;
+# Semalume requires total byte coverage, so the delimiters are explicit
+# string.delimiter tokens (an intentional total-coverage difference).
+grammar Escape version "1.0.0" edition 2 {
+  start_delim_tok = ( "<!" ) as start_delim_tok
+  end_delim_tok = ( "!>" ) as end_delim_tok
+  escape_text_tok = ( 1*( !( "!>" ) ANY ) ) as escape_text_tok
+  plain_text_tok = ( 1*( !( "<!" ) ANY ) ) as plain_text_tok
+  escape_region = start_delim_tok [ escape_text_tok ] [ end_delim_tok ]
+  document = *( escape_region / plain_text_tok )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "plain text\nwith lines"
+    accept "a <!escaped!> b"
+    accept "<!unterminated"
+    accept "a < b && c !> d"
+  }
+}

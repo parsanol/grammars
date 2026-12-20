@@ -1,0 +1,290 @@
+# Duel Views Engine grammar for Semalume.
+# Port of Pygments 2.20.0 DuelLexer (pygments/lexers/webmisc.py).
+# Embedded JavascriptLexer and HtmlLexer subsets are inlined; see
+# manifest provenance.deviations.
+
+grammar Duel version "1.0.0" edition 2 {
+  state js_state: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  js_lead_guard = ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A )
+  ucn4 = ( %x5C "u" hexd hexd hexd hexd )
+  js_ident_start = ( "$" / "_" / %p{L} / %p{Nl} / ucn4 )
+  js_ident_part = ( "$" / "_" / %p{L} / %p{Nl} / %p{Mn} / %p{Mc} / %p{Nd} / %p{Pc} / %x200C / %x200D / ucn4 )
+  js_ident_pat = ( js_ident_start *( js_ident_part ) )
+
+  # ---- Embedded JavascriptLexer context 0 (boundary "%>") ----
+  js_ws_pat_c0 = 1*( !( "%>" ) ws )
+  js_ws_n_c0 = ( js_ws_pat_c0 ) as js_ws_n_c0 set js_state = "N0"
+  js_ws_s_c0 = ( js_ws_pat_c0 ) as js_ws_s_c0 set js_state = "S0"
+  js_html_comment_n_c0 = ( ( "<!--" ) ) as js_html_comment_n_c0 set js_state = "N0"
+  js_html_comment_s_c0 = ( ( "<!--" ) ) as js_html_comment_s_c0 set js_state = "S0"
+  js_line_comment_n_c0 = ( "//" *( !( ( %x0A / "%>" ) ) ANY ) ) as js_line_comment_n_c0 set js_state = "N0"
+  js_line_comment_s_c0 = ( "//" *( !( ( %x0A / "%>" ) ) ANY ) ) as js_line_comment_s_c0 set js_state = "S0"
+  js_block_comment_n_c0 = ( "/*" *( !( ( "*/" / "%>" ) ) ANY ) "*/" ) as js_block_comment_n_c0 set js_state = "N0"
+  js_block_comment_s_c0 = ( "/*" *( !( ( "*/" / "%>" ) ) ANY ) "*/" ) as js_block_comment_s_c0 set js_state = "S0"
+  js_regex_unit_c0 = ( ( %x5C !( "%>" ) ANY ) / ( %x5B *( ( %x5C !( "%>" ) ANY ) / !( ( %x5D / %x5C / %x0A / "%>" ) ) ANY ) %x5D ) / !( ( %x5B / "/" / %x5C / %x0A / "%>" ) ) ANY )
+  js_regex_flags_c0 = *( "g" / "i" / "m" / "u" / "y" / "s" / "d" )
+  js_regex_c0 = ( "/" 1*( js_regex_unit_c0 ) "/" js_regex_flags_c0 !( word ) ) as js_regex_c0 set js_state = "N0"
+  js_badregex_c0 = ( &( "/" ) 1*( !( ( %x0A / "%>" ) ) ANY ) ) as js_badregex_c0 set js_state = "N0"
+  js_num_bin_c0 = ( "0" ( "b" / "B" ) 1*( "0" / "1" ) [ "n" ] ) as js_num_bin_c0 set js_state = "N0"
+  js_num_oct_c0 = ( "0" [ ( "o" / "O" ) ] 1*( %x30-37 ) [ "n" ] ) as js_num_oct_c0 set js_state = "N0"
+  js_num_hex_c0 = ( "0" ( "x" / "X" ) 1*( hexd ) [ "n" ] ) as js_num_hex_c0 set js_state = "N0"
+  js_num_bigint_c0 = ( 1*( %x30-39 ) "n" ) as js_num_bigint_c0 set js_state = "N0"
+  js_num_float_c0 = ( ( ( "." 1*( %x30-39 ) ) / ( 1*( %x30-39 ) "." *( %x30-39 ) ) / ( 1*( %x30-39 ) ) ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ] ) as js_num_float_c0 set js_state = "N0"
+  js_punct_dots_c0 = ( "..." / "=>" ) as js_punct_dots_c0 set js_state = "N0"
+  js_op_inner_c0 = ( "<<" / ( ">>" [ ">" ] ) / ( "=" [ "=" ] ) / ( "!" [ "=" ] ) / "**" / "||" / "&&" / ( "-" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" ) )
+  js_operator_c0 = ( "++" / "--" / "~" / ( "??" [ "=" ] ) / "?" / ":" / ( %x5C &( %x0A ) ) / ( js_op_inner_c0 [ "=" ] ) ) as js_operator_c0 set js_state = "S0"
+  js_punct_open_c0 = ( "{" / "(" / "[" / ";" / "," ) as js_punct_open_c0 set js_state = "S0"
+  js_punct_close_c0 = ( "}" / ")" / "]" / "." ) as js_punct_close_c0 set js_state = "N0"
+  js_op_word_c0 = ( ( "instanceof" !( word ) ) / ( "delete" !( word ) ) / ( "typeof" !( word ) ) / ( "void" !( word ) ) / ( "new" !( word ) ) / ( "in" !( word ) ) ) as js_op_word_c0 set js_state = "S0"
+  js_kw_reserved_lead_c0 = ( js_lead_guard ( ( "constructor" !( word ) ) / ( "from" !( word ) ) / ( "as" !( word ) ) ) ) as js_kw_reserved_lead_c0 set js_state = "N0"
+  js_keyword_c0 = ( ( "continue" !( word ) ) / ( "debugger" !( word ) ) / ( "default" !( word ) ) / ( "extends" !( word ) ) / ( "finally" !( word ) ) / ( "export" !( word ) ) / ( "import" !( word ) ) / ( "return" !( word ) ) / ( "static" !( word ) ) / ( "switch" !( word ) ) / ( "async" !( word ) ) / ( "await" !( word ) ) / ( "break" !( word ) ) / ( "catch" !( word ) ) / ( "super" !( word ) ) / ( "throw" !( word ) ) / ( "while" !( word ) ) / ( "yield" !( word ) ) / ( "case" !( word ) ) / ( "else" !( word ) ) / ( "this" !( word ) ) / ( "for" !( word ) ) / ( "try" !( word ) ) / ( "do" !( word ) ) / ( "if" !( word ) ) / ( "in" !( word ) ) / ( "of" !( word ) ) ) as js_keyword_c0 set js_state = "S0"
+  js_kw_decl_c0 = ( ( "function" !( word ) ) / ( "class" !( word ) ) / ( "const" !( word ) ) / ( "with" !( word ) ) / ( "let" !( word ) ) / ( "var" !( word ) ) ) as js_kw_decl_c0 set js_state = "S0"
+  js_kw_reserved2_c0 = ( ( "synchronized" !( word ) ) / ( "implements" !( word ) ) / ( "interface" !( word ) ) / ( "protected" !( word ) ) / ( "transient" !( word ) ) / ( "abstract" !( word ) ) / ( "volatile" !( word ) ) / ( "boolean" !( word ) ) / ( "package" !( word ) ) / ( "private" !( word ) ) / ( "double" !( word ) ) / ( "native" !( word ) ) / ( "public" !( word ) ) / ( "throws" !( word ) ) / ( "final" !( word ) ) / ( "float" !( word ) ) / ( "short" !( word ) ) / ( "byte" !( word ) ) / ( "char" !( word ) ) / ( "enum" !( word ) ) / ( "goto" !( word ) ) / ( "long" !( word ) ) / ( "int" !( word ) ) ) as js_kw_reserved2_c0 set js_state = "N0"
+  js_kw_const_c0 = ( ( "undefined" !( word ) ) / ( "Infinity" !( word ) ) / ( "false" !( word ) ) / ( "null" !( word ) ) / ( "true" !( word ) ) / ( "NaN" !( word ) ) ) as js_kw_const_c0 set js_state = "N0"
+  js_builtin_c0 = ( ( "decodeURIComponent" !( word ) ) / ( "encodeURIComponent" !( word ) ) / ( "Uint8ClampedArray" !( word ) ) / ( "BigUint64Array" !( word ) ) / ( "BigInt64Array" !( word ) ) / ( "Float32Array" !( word ) ) / ( "Float64Array" !( word ) ) / ( "ArrayBuffer" !( word ) ) / ( "Uint16Array" !( word ) ) / ( "Uint32Array" !( word ) ) / ( "Int16Array" !( word ) ) / ( "Int32Array" !( word ) ) / ( "Uint8Array" !( word ) ) / ( "globalThis" !( word ) ) / ( "parseFloat" !( word ) ) / ( "Int8Array" !( word ) ) / ( "decodeURI" !( word ) ) / ( "encodeURI" !( word ) ) / ( "DataView" !( word ) ) / ( "Function" !( word ) ) / ( "document" !( word ) ) / ( "isFinite" !( word ) ) / ( "parseInt" !( word ) ) / ( "Atomics" !( word ) ) / ( "Boolean" !( word ) ) / ( "Promise" !( word ) ) / ( "Reflect" !( word ) ) / ( "WeakMap" !( word ) ) / ( "WeakSet" !( word ) ) / ( "BigInt" !( word ) ) / ( "Number" !( word ) ) / ( "Object" !( word ) ) / ( "RegExp" !( word ) ) / ( "String" !( word ) ) / ( "Symbol" !( word ) ) / ( "global" !( word ) ) / ( "window" !( word ) ) / ( "Array" !( word ) ) / ( "Proxy" !( word ) ) / ( "isNaN" !( word ) ) / ( "Date" !( word ) ) / ( "Intl" !( word ) ) / ( "JSON" !( word ) ) / ( "Math" !( word ) ) / ( "eval" !( word ) ) / ( "Map" !( word ) ) / ( "Set" !( word ) ) ) as js_builtin_c0 set js_state = "N0"
+  js_exception_c0 = ( [ ( "Eval" / "Internal" / "Range" / "Reference" / "Syntax" / "Type" / "URI" ) ] "Error" !( word ) ) as js_exception_c0 set js_state = "N0"
+  js_func_name_c0 = ( ( %x41-5A / %x61-7A / "_" / "?" / "." / "$" ) *( word / "?" / "." / "$" ) &( "() {" ) ) as js_func_name_c0 set js_state = "S0"
+  js_ident_other_c0 = ( js_ident_pat ) as js_ident_other_c0 set js_state = "N0"
+  js_dq_unit_c0 = ( ( %x5C %x5C ) / ( %x5C !( "%>" ) ANY ) / !( ( %x22 / %x5C / "%>" ) ) ANY )
+  js_string_dq_c0 = ( %x22 *( js_dq_unit_c0 ) %x22 ) as js_string_dq_c0 set js_state = "N0"
+  js_sq_unit_c0 = ( ( %x5C %x5C ) / ( %x5C !( "%>" ) ANY ) / !( ( %x27 / %x5C / "%>" ) ) ANY )
+  js_string_sq_c0 = ( %x27 *( js_sq_unit_c0 ) %x27 ) as js_string_sq_c0 set js_state = "N0"
+  js_private_ident_c0 = ( "#" ( %x41-5A / %x61-7A / "_" ) *( word ) ) as js_private_ident_c0 set js_state = "N0"
+  js_template_open_c0 = ( %x60 ) as js_template_open_c0 set js_state = "N0"
+  js_template_close_c0 = ( %x60 ) as js_template_close_c0
+  js_template_escape_c0 = ( %x5C !( "%>" ) ANY ) as js_template_escape_c0
+  js_template_dollar_c0 = ( "$" ) as js_template_dollar_c0
+  js_template_text_c0 = ( 1*( !( ( %x60 / %x5C / "$" / "%>" ) ) ANY ) ) as js_template_text_c0
+  js_template_error_c0 = ( !( ( %x60 / "%>" ) ) ANY ) as js_template_error_c0
+  js_template_interp_open_c0 = ( "$" "{" ) as js_template_interp_open_c0 set js_state = "N0"
+  js_interp_close_c0 = ( "}" ) as js_interp_close_c0 set js_state = "N0"
+  js_interp_body_c0 = *( !( ( "}" / "%>" ) ) js_dispatch_c0 ) [ js_interp_close_c0 ]
+  js_template_body_c0 = *( !( ( %x60 / "%>" ) ) ( js_template_escape_c0 / ( js_template_interp_open_c0 js_interp_body_c0 ) / js_template_dollar_c0 / js_template_text_c0 / js_template_error_c0 ) ) [ js_template_close_c0 ]
+  js_template_literal_c0 = ( js_template_open_c0 js_template_body_c0 ) set js_state = "N0"
+  js_hashbang_c0 = ( "#!" [ ( %x20 ) ] "/" *( !( ( %x0A / "%>" ) ) ANY ) ) as js_hashbang_c0 set js_state = "N0"
+  js_unused_c0 = ( %x0A / %x3C )
+  js_error_c0 = ( !( ( %x0A / "%>" ) ) ANY ) as js_error_c0 set js_state = "N0"
+  js_s_first_token_c0 = js_ws_s_c0 / js_html_comment_s_c0 / js_line_comment_s_c0 / js_block_comment_s_c0 / js_regex_c0 / js_badregex_c0
+  js_start_line_token_c0 = ( &( ( ws / "/" / "<!--" ) ) js_s_first_token_c0 )
+  js_line_start_token_c0 = ( line_start &( ( ws / "/" / "<!--" ) ) js_s_first_token_c0 )
+  js_token_n_c0 = js_line_start_token_c0 / js_ws_n_c0 / js_html_comment_n_c0 / js_line_comment_n_c0 / js_block_comment_n_c0 / js_num_bin_c0 / js_num_oct_c0 / js_num_hex_c0 / js_num_bigint_c0 / js_num_float_c0 / js_punct_dots_c0 / js_operator_c0 / js_punct_open_c0 / js_punct_close_c0 / js_op_word_c0 / js_kw_reserved_lead_c0 / js_keyword_c0 / js_kw_decl_c0 / js_kw_reserved2_c0 / js_kw_const_c0 / js_builtin_c0 / js_exception_c0 / js_func_name_c0 / js_ident_other_c0 / js_string_dq_c0 / js_string_sq_c0 / js_template_literal_c0 / js_private_ident_c0 / js_error_c0
+  js_token_s_c0 = js_ws_s_c0 / js_html_comment_s_c0 / js_line_comment_s_c0 / js_block_comment_s_c0 / js_regex_c0 / js_badregex_c0 / js_token_n_c0
+  js_token_b_c0 = js_hashbang_c0 / js_start_line_token_c0 / js_token_n_c0
+  js_dispatch_c0 = switch js_state { "B0" -> js_token_b_c0 "S0" -> js_token_s_c0 _ -> js_token_n_c0 }
+
+  # ---- Embedded JavascriptLexer context 1 (boundary "</script>") ----
+  js_ws_pat_c1 = 1*( !( "</script>" ) ws )
+  js_ws_n_c1 = ( js_ws_pat_c1 ) as js_ws_n_c1 set js_state = "N1"
+  js_ws_s_c1 = ( js_ws_pat_c1 ) as js_ws_s_c1 set js_state = "S1"
+  js_html_comment_n_c1 = ( ( "<!--" ) ) as js_html_comment_n_c1 set js_state = "N1"
+  js_html_comment_s_c1 = ( ( "<!--" ) ) as js_html_comment_s_c1 set js_state = "S1"
+  js_line_comment_n_c1 = ( "//" *( !( ( %x0A / "</script>" ) ) ANY ) ) as js_line_comment_n_c1 set js_state = "N1"
+  js_line_comment_s_c1 = ( "//" *( !( ( %x0A / "</script>" ) ) ANY ) ) as js_line_comment_s_c1 set js_state = "S1"
+  js_block_comment_n_c1 = ( "/*" *( !( ( "*/" / "</script>" ) ) ANY ) "*/" ) as js_block_comment_n_c1 set js_state = "N1"
+  js_block_comment_s_c1 = ( "/*" *( !( ( "*/" / "</script>" ) ) ANY ) "*/" ) as js_block_comment_s_c1 set js_state = "S1"
+  js_regex_unit_c1 = ( ( %x5C !( "</script>" ) ANY ) / ( %x5B *( ( %x5C !( "</script>" ) ANY ) / !( ( %x5D / %x5C / %x0A / "</script>" ) ) ANY ) %x5D ) / !( ( %x5B / "/" / %x5C / %x0A / "</script>" ) ) ANY )
+  js_regex_flags_c1 = *( "g" / "i" / "m" / "u" / "y" / "s" / "d" )
+  js_regex_c1 = ( "/" 1*( js_regex_unit_c1 ) "/" js_regex_flags_c1 !( word ) ) as js_regex_c1 set js_state = "N1"
+  js_badregex_c1 = ( &( "/" ) 1*( !( ( %x0A / "</script>" ) ) ANY ) ) as js_badregex_c1 set js_state = "N1"
+  js_num_bin_c1 = ( "0" ( "b" / "B" ) 1*( "0" / "1" ) [ "n" ] ) as js_num_bin_c1 set js_state = "N1"
+  js_num_oct_c1 = ( "0" [ ( "o" / "O" ) ] 1*( %x30-37 ) [ "n" ] ) as js_num_oct_c1 set js_state = "N1"
+  js_num_hex_c1 = ( "0" ( "x" / "X" ) 1*( hexd ) [ "n" ] ) as js_num_hex_c1 set js_state = "N1"
+  js_num_bigint_c1 = ( 1*( %x30-39 ) "n" ) as js_num_bigint_c1 set js_state = "N1"
+  js_num_float_c1 = ( ( ( "." 1*( %x30-39 ) ) / ( 1*( %x30-39 ) "." *( %x30-39 ) ) / ( 1*( %x30-39 ) ) ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ] ) as js_num_float_c1 set js_state = "N1"
+  js_punct_dots_c1 = ( "..." / "=>" ) as js_punct_dots_c1 set js_state = "N1"
+  js_op_inner_c1 = ( "<<" / ( ">>" [ ">" ] ) / ( "=" [ "=" ] ) / ( "!" [ "=" ] ) / "**" / "||" / "&&" / ( "-" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" ) )
+  js_operator_c1 = ( "++" / "--" / "~" / ( "??" [ "=" ] ) / "?" / ":" / ( %x5C &( %x0A ) ) / ( js_op_inner_c1 [ "=" ] ) ) as js_operator_c1 set js_state = "S1"
+  js_punct_open_c1 = ( "{" / "(" / "[" / ";" / "," ) as js_punct_open_c1 set js_state = "S1"
+  js_punct_close_c1 = ( "}" / ")" / "]" / "." ) as js_punct_close_c1 set js_state = "N1"
+  js_op_word_c1 = ( ( "instanceof" !( word ) ) / ( "delete" !( word ) ) / ( "typeof" !( word ) ) / ( "void" !( word ) ) / ( "new" !( word ) ) / ( "in" !( word ) ) ) as js_op_word_c1 set js_state = "S1"
+  js_kw_reserved_lead_c1 = ( js_lead_guard ( ( "constructor" !( word ) ) / ( "from" !( word ) ) / ( "as" !( word ) ) ) ) as js_kw_reserved_lead_c1 set js_state = "N1"
+  js_keyword_c1 = ( ( "continue" !( word ) ) / ( "debugger" !( word ) ) / ( "default" !( word ) ) / ( "extends" !( word ) ) / ( "finally" !( word ) ) / ( "export" !( word ) ) / ( "import" !( word ) ) / ( "return" !( word ) ) / ( "static" !( word ) ) / ( "switch" !( word ) ) / ( "async" !( word ) ) / ( "await" !( word ) ) / ( "break" !( word ) ) / ( "catch" !( word ) ) / ( "super" !( word ) ) / ( "throw" !( word ) ) / ( "while" !( word ) ) / ( "yield" !( word ) ) / ( "case" !( word ) ) / ( "else" !( word ) ) / ( "this" !( word ) ) / ( "for" !( word ) ) / ( "try" !( word ) ) / ( "do" !( word ) ) / ( "if" !( word ) ) / ( "in" !( word ) ) / ( "of" !( word ) ) ) as js_keyword_c1 set js_state = "S1"
+  js_kw_decl_c1 = ( ( "function" !( word ) ) / ( "class" !( word ) ) / ( "const" !( word ) ) / ( "with" !( word ) ) / ( "let" !( word ) ) / ( "var" !( word ) ) ) as js_kw_decl_c1 set js_state = "S1"
+  js_kw_reserved2_c1 = ( ( "synchronized" !( word ) ) / ( "implements" !( word ) ) / ( "interface" !( word ) ) / ( "protected" !( word ) ) / ( "transient" !( word ) ) / ( "abstract" !( word ) ) / ( "volatile" !( word ) ) / ( "boolean" !( word ) ) / ( "package" !( word ) ) / ( "private" !( word ) ) / ( "double" !( word ) ) / ( "native" !( word ) ) / ( "public" !( word ) ) / ( "throws" !( word ) ) / ( "final" !( word ) ) / ( "float" !( word ) ) / ( "short" !( word ) ) / ( "byte" !( word ) ) / ( "char" !( word ) ) / ( "enum" !( word ) ) / ( "goto" !( word ) ) / ( "long" !( word ) ) / ( "int" !( word ) ) ) as js_kw_reserved2_c1 set js_state = "N1"
+  js_kw_const_c1 = ( ( "undefined" !( word ) ) / ( "Infinity" !( word ) ) / ( "false" !( word ) ) / ( "null" !( word ) ) / ( "true" !( word ) ) / ( "NaN" !( word ) ) ) as js_kw_const_c1 set js_state = "N1"
+  js_builtin_c1 = ( ( "decodeURIComponent" !( word ) ) / ( "encodeURIComponent" !( word ) ) / ( "Uint8ClampedArray" !( word ) ) / ( "BigUint64Array" !( word ) ) / ( "BigInt64Array" !( word ) ) / ( "Float32Array" !( word ) ) / ( "Float64Array" !( word ) ) / ( "ArrayBuffer" !( word ) ) / ( "Uint16Array" !( word ) ) / ( "Uint32Array" !( word ) ) / ( "Int16Array" !( word ) ) / ( "Int32Array" !( word ) ) / ( "Uint8Array" !( word ) ) / ( "globalThis" !( word ) ) / ( "parseFloat" !( word ) ) / ( "Int8Array" !( word ) ) / ( "decodeURI" !( word ) ) / ( "encodeURI" !( word ) ) / ( "DataView" !( word ) ) / ( "Function" !( word ) ) / ( "document" !( word ) ) / ( "isFinite" !( word ) ) / ( "parseInt" !( word ) ) / ( "Atomics" !( word ) ) / ( "Boolean" !( word ) ) / ( "Promise" !( word ) ) / ( "Reflect" !( word ) ) / ( "WeakMap" !( word ) ) / ( "WeakSet" !( word ) ) / ( "BigInt" !( word ) ) / ( "Number" !( word ) ) / ( "Object" !( word ) ) / ( "RegExp" !( word ) ) / ( "String" !( word ) ) / ( "Symbol" !( word ) ) / ( "global" !( word ) ) / ( "window" !( word ) ) / ( "Array" !( word ) ) / ( "Proxy" !( word ) ) / ( "isNaN" !( word ) ) / ( "Date" !( word ) ) / ( "Intl" !( word ) ) / ( "JSON" !( word ) ) / ( "Math" !( word ) ) / ( "eval" !( word ) ) / ( "Map" !( word ) ) / ( "Set" !( word ) ) ) as js_builtin_c1 set js_state = "N1"
+  js_exception_c1 = ( [ ( "Eval" / "Internal" / "Range" / "Reference" / "Syntax" / "Type" / "URI" ) ] "Error" !( word ) ) as js_exception_c1 set js_state = "N1"
+  js_func_name_c1 = ( ( %x41-5A / %x61-7A / "_" / "?" / "." / "$" ) *( word / "?" / "." / "$" ) &( "() {" ) ) as js_func_name_c1 set js_state = "S1"
+  js_ident_other_c1 = ( js_ident_pat ) as js_ident_other_c1 set js_state = "N1"
+  js_dq_unit_c1 = ( ( %x5C %x5C ) / ( %x5C !( "</script>" ) ANY ) / !( ( %x22 / %x5C / "</script>" ) ) ANY )
+  js_string_dq_c1 = ( %x22 *( js_dq_unit_c1 ) %x22 ) as js_string_dq_c1 set js_state = "N1"
+  js_sq_unit_c1 = ( ( %x5C %x5C ) / ( %x5C !( "</script>" ) ANY ) / !( ( %x27 / %x5C / "</script>" ) ) ANY )
+  js_string_sq_c1 = ( %x27 *( js_sq_unit_c1 ) %x27 ) as js_string_sq_c1 set js_state = "N1"
+  js_private_ident_c1 = ( "#" ( %x41-5A / %x61-7A / "_" ) *( word ) ) as js_private_ident_c1 set js_state = "N1"
+  js_template_open_c1 = ( %x60 ) as js_template_open_c1 set js_state = "N1"
+  js_template_close_c1 = ( %x60 ) as js_template_close_c1
+  js_template_escape_c1 = ( %x5C !( "</script>" ) ANY ) as js_template_escape_c1
+  js_template_dollar_c1 = ( "$" ) as js_template_dollar_c1
+  js_template_text_c1 = ( 1*( !( ( %x60 / %x5C / "$" / "</script>" ) ) ANY ) ) as js_template_text_c1
+  js_template_error_c1 = ( !( ( %x60 / "</script>" ) ) ANY ) as js_template_error_c1
+  js_template_interp_open_c1 = ( "$" "{" ) as js_template_interp_open_c1 set js_state = "N1"
+  js_interp_close_c1 = ( "}" ) as js_interp_close_c1 set js_state = "N1"
+  js_interp_body_c1 = *( !( ( "}" / "</script>" ) ) js_dispatch_c1 ) [ js_interp_close_c1 ]
+  js_template_body_c1 = *( !( ( %x60 / "</script>" ) ) ( js_template_escape_c1 / ( js_template_interp_open_c1 js_interp_body_c1 ) / js_template_dollar_c1 / js_template_text_c1 / js_template_error_c1 ) ) [ js_template_close_c1 ]
+  js_template_literal_c1 = ( js_template_open_c1 js_template_body_c1 ) set js_state = "N1"
+  js_hashbang_c1 = ( "#!" [ ( %x20 ) ] "/" *( !( ( %x0A / "</script>" ) ) ANY ) ) as js_hashbang_c1 set js_state = "N1"
+  js_unused_c1 = ( %x0A / %x3C )
+  js_error_c1 = ( !( ( %x0A / "</script>" ) ) ANY ) as js_error_c1 set js_state = "N1"
+  js_s_first_token_c1 = js_ws_s_c1 / js_html_comment_s_c1 / js_line_comment_s_c1 / js_block_comment_s_c1 / js_regex_c1 / js_badregex_c1
+  js_start_line_token_c1 = ( &( ( ws / "/" / "<!--" ) ) js_s_first_token_c1 )
+  js_line_start_token_c1 = ( line_start &( ( ws / "/" / "<!--" ) ) js_s_first_token_c1 )
+  js_token_n_c1 = js_line_start_token_c1 / js_ws_n_c1 / js_html_comment_n_c1 / js_line_comment_n_c1 / js_block_comment_n_c1 / js_num_bin_c1 / js_num_oct_c1 / js_num_hex_c1 / js_num_bigint_c1 / js_num_float_c1 / js_punct_dots_c1 / js_operator_c1 / js_punct_open_c1 / js_punct_close_c1 / js_op_word_c1 / js_kw_reserved_lead_c1 / js_keyword_c1 / js_kw_decl_c1 / js_kw_reserved2_c1 / js_kw_const_c1 / js_builtin_c1 / js_exception_c1 / js_func_name_c1 / js_ident_other_c1 / js_string_dq_c1 / js_string_sq_c1 / js_template_literal_c1 / js_private_ident_c1 / js_error_c1
+  js_token_s_c1 = js_ws_s_c1 / js_html_comment_s_c1 / js_line_comment_s_c1 / js_block_comment_s_c1 / js_regex_c1 / js_badregex_c1 / js_token_n_c1
+  js_token_b_c1 = js_hashbang_c1 / js_start_line_token_c1 / js_token_n_c1
+  js_dispatch_c1 = switch js_state { "B1" -> js_token_b_c1 "S1" -> js_token_s_c1 _ -> js_token_n_c1 }
+
+  # ---- Embedded JavascriptLexer context 2 (boundary ( %x0A / "<" )) ----
+  js_ws_pat_c2 = 1*( !( ( %x0A / "<" ) ) ws )
+  js_ws_n_c2 = ( js_ws_pat_c2 ) as js_ws_n_c2 set js_state = "N2"
+  js_ws_s_c2 = ( js_ws_pat_c2 ) as js_ws_s_c2 set js_state = "S2"
+  js_html_comment_n_c2 = ( ( "<!--" ) ) as js_html_comment_n_c2 set js_state = "N2"
+  js_html_comment_s_c2 = ( ( "<!--" ) ) as js_html_comment_s_c2 set js_state = "S2"
+  js_line_comment_n_c2 = ( "//" *( !( ( %x0A / ( %x0A / "<" ) ) ) ANY ) ) as js_line_comment_n_c2 set js_state = "N2"
+  js_line_comment_s_c2 = ( "//" *( !( ( %x0A / ( %x0A / "<" ) ) ) ANY ) ) as js_line_comment_s_c2 set js_state = "S2"
+  js_block_comment_n_c2 = ( "/*" *( !( ( "*/" / ( %x0A / "<" ) ) ) ANY ) "*/" ) as js_block_comment_n_c2 set js_state = "N2"
+  js_block_comment_s_c2 = ( "/*" *( !( ( "*/" / ( %x0A / "<" ) ) ) ANY ) "*/" ) as js_block_comment_s_c2 set js_state = "S2"
+  js_regex_unit_c2 = ( ( %x5C !( ( %x0A / "<" ) ) ANY ) / ( %x5B *( ( %x5C !( ( %x0A / "<" ) ) ANY ) / !( ( %x5D / %x5C / %x0A / ( %x0A / "<" ) ) ) ANY ) %x5D ) / !( ( %x5B / "/" / %x5C / %x0A / ( %x0A / "<" ) ) ) ANY )
+  js_regex_flags_c2 = *( "g" / "i" / "m" / "u" / "y" / "s" / "d" )
+  js_regex_c2 = ( "/" 1*( js_regex_unit_c2 ) "/" js_regex_flags_c2 !( word ) ) as js_regex_c2 set js_state = "N2"
+  js_badregex_c2 = ( &( "/" ) 1*( !( ( %x0A / ( %x0A / "<" ) ) ) ANY ) ) as js_badregex_c2 set js_state = "N2"
+  js_num_bin_c2 = ( "0" ( "b" / "B" ) 1*( "0" / "1" ) [ "n" ] ) as js_num_bin_c2 set js_state = "N2"
+  js_num_oct_c2 = ( "0" [ ( "o" / "O" ) ] 1*( %x30-37 ) [ "n" ] ) as js_num_oct_c2 set js_state = "N2"
+  js_num_hex_c2 = ( "0" ( "x" / "X" ) 1*( hexd ) [ "n" ] ) as js_num_hex_c2 set js_state = "N2"
+  js_num_bigint_c2 = ( 1*( %x30-39 ) "n" ) as js_num_bigint_c2 set js_state = "N2"
+  js_num_float_c2 = ( ( ( "." 1*( %x30-39 ) ) / ( 1*( %x30-39 ) "." *( %x30-39 ) ) / ( 1*( %x30-39 ) ) ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ] ) as js_num_float_c2 set js_state = "N2"
+  js_punct_dots_c2 = ( "..." / "=>" ) as js_punct_dots_c2 set js_state = "N2"
+  js_op_inner_c2 = ( "<<" / ( ">>" [ ">" ] ) / ( "=" [ "=" ] ) / ( "!" [ "=" ] ) / "**" / "||" / "&&" / ( "-" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" ) )
+  js_operator_c2 = ( "++" / "--" / "~" / ( "??" [ "=" ] ) / "?" / ":" / ( %x5C &( %x0A ) ) / ( js_op_inner_c2 [ "=" ] ) ) as js_operator_c2 set js_state = "S2"
+  js_punct_open_c2 = ( "{" / "(" / "[" / ";" / "," ) as js_punct_open_c2 set js_state = "S2"
+  js_punct_close_c2 = ( "}" / ")" / "]" / "." ) as js_punct_close_c2 set js_state = "N2"
+  js_op_word_c2 = ( ( "instanceof" !( word ) ) / ( "delete" !( word ) ) / ( "typeof" !( word ) ) / ( "void" !( word ) ) / ( "new" !( word ) ) / ( "in" !( word ) ) ) as js_op_word_c2 set js_state = "S2"
+  js_kw_reserved_lead_c2 = ( js_lead_guard ( ( "constructor" !( word ) ) / ( "from" !( word ) ) / ( "as" !( word ) ) ) ) as js_kw_reserved_lead_c2 set js_state = "N2"
+  js_keyword_c2 = ( ( "continue" !( word ) ) / ( "debugger" !( word ) ) / ( "default" !( word ) ) / ( "extends" !( word ) ) / ( "finally" !( word ) ) / ( "export" !( word ) ) / ( "import" !( word ) ) / ( "return" !( word ) ) / ( "static" !( word ) ) / ( "switch" !( word ) ) / ( "async" !( word ) ) / ( "await" !( word ) ) / ( "break" !( word ) ) / ( "catch" !( word ) ) / ( "super" !( word ) ) / ( "throw" !( word ) ) / ( "while" !( word ) ) / ( "yield" !( word ) ) / ( "case" !( word ) ) / ( "else" !( word ) ) / ( "this" !( word ) ) / ( "for" !( word ) ) / ( "try" !( word ) ) / ( "do" !( word ) ) / ( "if" !( word ) ) / ( "in" !( word ) ) / ( "of" !( word ) ) ) as js_keyword_c2 set js_state = "S2"
+  js_kw_decl_c2 = ( ( "function" !( word ) ) / ( "class" !( word ) ) / ( "const" !( word ) ) / ( "with" !( word ) ) / ( "let" !( word ) ) / ( "var" !( word ) ) ) as js_kw_decl_c2 set js_state = "S2"
+  js_kw_reserved2_c2 = ( ( "synchronized" !( word ) ) / ( "implements" !( word ) ) / ( "interface" !( word ) ) / ( "protected" !( word ) ) / ( "transient" !( word ) ) / ( "abstract" !( word ) ) / ( "volatile" !( word ) ) / ( "boolean" !( word ) ) / ( "package" !( word ) ) / ( "private" !( word ) ) / ( "double" !( word ) ) / ( "native" !( word ) ) / ( "public" !( word ) ) / ( "throws" !( word ) ) / ( "final" !( word ) ) / ( "float" !( word ) ) / ( "short" !( word ) ) / ( "byte" !( word ) ) / ( "char" !( word ) ) / ( "enum" !( word ) ) / ( "goto" !( word ) ) / ( "long" !( word ) ) / ( "int" !( word ) ) ) as js_kw_reserved2_c2 set js_state = "N2"
+  js_kw_const_c2 = ( ( "undefined" !( word ) ) / ( "Infinity" !( word ) ) / ( "false" !( word ) ) / ( "null" !( word ) ) / ( "true" !( word ) ) / ( "NaN" !( word ) ) ) as js_kw_const_c2 set js_state = "N2"
+  js_builtin_c2 = ( ( "decodeURIComponent" !( word ) ) / ( "encodeURIComponent" !( word ) ) / ( "Uint8ClampedArray" !( word ) ) / ( "BigUint64Array" !( word ) ) / ( "BigInt64Array" !( word ) ) / ( "Float32Array" !( word ) ) / ( "Float64Array" !( word ) ) / ( "ArrayBuffer" !( word ) ) / ( "Uint16Array" !( word ) ) / ( "Uint32Array" !( word ) ) / ( "Int16Array" !( word ) ) / ( "Int32Array" !( word ) ) / ( "Uint8Array" !( word ) ) / ( "globalThis" !( word ) ) / ( "parseFloat" !( word ) ) / ( "Int8Array" !( word ) ) / ( "decodeURI" !( word ) ) / ( "encodeURI" !( word ) ) / ( "DataView" !( word ) ) / ( "Function" !( word ) ) / ( "document" !( word ) ) / ( "isFinite" !( word ) ) / ( "parseInt" !( word ) ) / ( "Atomics" !( word ) ) / ( "Boolean" !( word ) ) / ( "Promise" !( word ) ) / ( "Reflect" !( word ) ) / ( "WeakMap" !( word ) ) / ( "WeakSet" !( word ) ) / ( "BigInt" !( word ) ) / ( "Number" !( word ) ) / ( "Object" !( word ) ) / ( "RegExp" !( word ) ) / ( "String" !( word ) ) / ( "Symbol" !( word ) ) / ( "global" !( word ) ) / ( "window" !( word ) ) / ( "Array" !( word ) ) / ( "Proxy" !( word ) ) / ( "isNaN" !( word ) ) / ( "Date" !( word ) ) / ( "Intl" !( word ) ) / ( "JSON" !( word ) ) / ( "Math" !( word ) ) / ( "eval" !( word ) ) / ( "Map" !( word ) ) / ( "Set" !( word ) ) ) as js_builtin_c2 set js_state = "N2"
+  js_exception_c2 = ( [ ( "Eval" / "Internal" / "Range" / "Reference" / "Syntax" / "Type" / "URI" ) ] "Error" !( word ) ) as js_exception_c2 set js_state = "N2"
+  js_func_name_c2 = ( ( %x41-5A / %x61-7A / "_" / "?" / "." / "$" ) *( word / "?" / "." / "$" ) &( "() {" ) ) as js_func_name_c2 set js_state = "S2"
+  js_ident_other_c2 = ( js_ident_pat ) as js_ident_other_c2 set js_state = "N2"
+  js_dq_unit_c2 = ( ( %x5C %x5C ) / ( %x5C !( ( %x0A / "<" ) ) ANY ) / !( ( %x22 / %x5C / ( %x0A / "<" ) ) ) ANY )
+  js_string_dq_c2 = ( %x22 *( js_dq_unit_c2 ) %x22 ) as js_string_dq_c2 set js_state = "N2"
+  js_sq_unit_c2 = ( ( %x5C %x5C ) / ( %x5C !( ( %x0A / "<" ) ) ANY ) / !( ( %x27 / %x5C / ( %x0A / "<" ) ) ) ANY )
+  js_string_sq_c2 = ( %x27 *( js_sq_unit_c2 ) %x27 ) as js_string_sq_c2 set js_state = "N2"
+  js_private_ident_c2 = ( "#" ( %x41-5A / %x61-7A / "_" ) *( word ) ) as js_private_ident_c2 set js_state = "N2"
+  js_template_open_c2 = ( %x60 ) as js_template_open_c2 set js_state = "N2"
+  js_template_close_c2 = ( %x60 ) as js_template_close_c2
+  js_template_escape_c2 = ( %x5C !( ( %x0A / "<" ) ) ANY ) as js_template_escape_c2
+  js_template_dollar_c2 = ( "$" ) as js_template_dollar_c2
+  js_template_text_c2 = ( 1*( !( ( %x60 / %x5C / "$" / ( %x0A / "<" ) ) ) ANY ) ) as js_template_text_c2
+  js_template_error_c2 = ( !( ( %x60 / ( %x0A / "<" ) ) ) ANY ) as js_template_error_c2
+  js_template_interp_open_c2 = ( "$" "{" ) as js_template_interp_open_c2 set js_state = "N2"
+  js_interp_close_c2 = ( "}" ) as js_interp_close_c2 set js_state = "N2"
+  js_interp_body_c2 = *( !( ( "}" / ( %x0A / "<" ) ) ) js_dispatch_c2 ) [ js_interp_close_c2 ]
+  js_template_body_c2 = *( !( ( %x60 / ( %x0A / "<" ) ) ) ( js_template_escape_c2 / ( js_template_interp_open_c2 js_interp_body_c2 ) / js_template_dollar_c2 / js_template_text_c2 / js_template_error_c2 ) ) [ js_template_close_c2 ]
+  js_template_literal_c2 = ( js_template_open_c2 js_template_body_c2 ) set js_state = "N2"
+  js_hashbang_c2 = ( "#!" [ ( %x20 ) ] "/" *( !( ( %x0A / ( %x0A / "<" ) ) ) ANY ) ) as js_hashbang_c2 set js_state = "N2"
+  js_unused_c2 = ( %x0A / %x3C )
+  js_error_c2 = ( !( ( %x0A / ( %x0A / "<" ) ) ) ANY ) as js_error_c2 set js_state = "N2"
+  js_s_first_token_c2 = js_ws_s_c2 / js_html_comment_s_c2 / js_line_comment_s_c2 / js_block_comment_s_c2 / js_regex_c2 / js_badregex_c2
+  js_start_line_token_c2 = ( &( ( ws / "/" / "<!--" ) ) js_s_first_token_c2 )
+  js_line_start_token_c2 = ( line_start &( ( ws / "/" / "<!--" ) ) js_s_first_token_c2 )
+  js_token_n_c2 = js_line_start_token_c2 / js_ws_n_c2 / js_html_comment_n_c2 / js_line_comment_n_c2 / js_block_comment_n_c2 / js_num_bin_c2 / js_num_oct_c2 / js_num_hex_c2 / js_num_bigint_c2 / js_num_float_c2 / js_punct_dots_c2 / js_operator_c2 / js_punct_open_c2 / js_punct_close_c2 / js_op_word_c2 / js_kw_reserved_lead_c2 / js_keyword_c2 / js_kw_decl_c2 / js_kw_reserved2_c2 / js_kw_const_c2 / js_builtin_c2 / js_exception_c2 / js_func_name_c2 / js_ident_other_c2 / js_string_dq_c2 / js_string_sq_c2 / js_template_literal_c2 / js_private_ident_c2 / js_error_c2
+  js_token_s_c2 = js_ws_s_c2 / js_html_comment_s_c2 / js_line_comment_s_c2 / js_block_comment_s_c2 / js_regex_c2 / js_badregex_c2 / js_token_n_c2
+  js_token_b_c2 = js_hashbang_c2 / js_start_line_token_c2 / js_token_n_c2
+  js_dispatch_c2 = switch js_state { "B2" -> js_token_b_c2 "S2" -> js_token_s_c2 _ -> js_token_n_c2 }
+
+  # ---- Embedded HtmlLexer (chunk tokenizer) ----
+  html_root_text = ( 1*( !( "<" / "&" ) ANY ) ) as html_root_text
+  html_root_entity = ( "&" *( !( ";" / ws / "<" ) ANY ) ";" ) as html_root_entity
+  html_root_amp_error = ( "&" ) as html_root_amp_error
+  html_plain_item = html_root_text / html_root_entity / html_root_amp_error
+
+  html_cdata = ( %i"<![CDATA[" *( !( "]]>" / "<" ) ANY ) "]]>" ) as html_cdata
+  html_comment = ( "<!--" *( !( "-->" / "<" ) ANY ) "-->" ) as html_comment
+  html_pi = ( "<?" *( !( "?>" / "<" ) ANY ) "?>" ) as html_pi
+  html_doctype = ( "<!" *( !( ">" / "<" ) ANY ) ">" ) as html_doctype
+  html_lt_error = ( "<" ) as html_lt_error
+
+  html_tag_end_ahead = &( ( ">" ) / ( "/" *( ws ) ">" ) )
+  html_tag_ws = ( 1*( ws ) ) as html_tag_ws
+  html_tag_attr_name_raw = ( 1*( word / ":" / "-" ) )
+  html_tag_attr_eq_name = ( html_tag_attr_name_raw *( ws ) ) as html_tag_attr_eq_name
+  html_tag_attr_op = ( "=" ) as html_tag_attr_op
+  html_tag_attr_ws = ( 1*( ws ) ) as html_tag_attr_ws
+  html_tag_attr_eq = html_tag_attr_eq_name html_tag_attr_op [ html_tag_attr_ws ]
+  html_tag_attr_name = ( html_tag_attr_name_raw ) as html_tag_attr_name
+  html_tag_fallback = ( !( ">" / "<" ) ANY ) as html_tag_error
+  html_tag_end_slash = ( "/" ) as html_tag_slash
+  html_tag_end_ws = ( 1*( ws ) ) as html_tag_end_ws
+  html_tag_end_gt = ( ">" ) as html_tag_gt
+  html_tag_end = [ html_tag_end_slash ] [ html_tag_end_ws ] html_tag_end_gt
+  html_attr_value_dq = ( %x22 *( !( %x22 / "<" ) ANY ) %x22 ) as html_attr_value_dq
+  html_attr_value_sq = ( %x27 *( !( %x27 / "<" ) ANY ) %x27 ) as html_attr_value_sq
+  html_attr_value_unq = ( 1*( !( ws / ">" / "<" ) ANY ) ) as html_attr_value_unq
+  html_attr_rule = html_attr_value_dq / html_attr_value_sq / html_attr_value_unq
+  html_attr_error_item = ( ws / ">" ) as html_attr_error
+  html_attr_region = *( html_attr_error_item ) [ html_attr_rule ]
+  html_tag_pre_eq = html_tag_attr_eq html_attr_region
+  html_tag_pre = html_tag_ws / html_tag_pre_eq / html_tag_attr_name / html_tag_fallback
+  html_tag_region = *( !( html_tag_end_ahead ) html_tag_pre ) [ html_tag_end ]
+  html_tag_region_required = *( !( html_tag_end_ahead ) html_tag_pre ) html_tag_end
+
+  html_open_lt = ( "<" ) as html_open_lt
+  html_open_ws = ( 1*( ws ) ) as html_open_ws
+  html_tag_name_raw = ( 1*( word / ":" / "." / "-" ) )
+  html_open_name = ( html_tag_name_raw ) as html_open_name
+  html_script_name = ( %i"script" ) as html_script_name
+  html_script_ws = ( 1*( ws ) ) as html_script_ws
+  html_script_head = html_open_lt [ html_open_ws ] html_script_name [ html_script_ws ]
+  html_script_nl = ( %x0A ) as html_script_nl
+  html_script_content_chunk = ( set js_state = "B2" ) *( !( ( "<" / %x0A ) ) js_dispatch_c2 ) [ html_script_nl ]
+  html_script_tag_region = *( !( html_tag_end_ahead ) html_tag_pre ) [ html_tag_end html_script_content_chunk ]
+  html_script_construct = html_script_head html_script_tag_region
+  html_tag_open_construct = html_open_lt [ html_open_ws ] html_open_name html_tag_region
+
+  html_close_lt = ( "<" ) as html_close_lt
+  html_close_ws1 = ( 1*( ws ) ) as html_close_ws1
+  html_close_slash = ( "/" ) as html_close_slash
+  html_close_ws2 = ( 1*( ws ) ) as html_close_ws2
+  html_close_name = ( html_tag_name_raw ) as html_close_name
+  html_close_ws3 = ( 1*( ws ) ) as html_close_ws3
+  html_close_gt = ( ">" ) as html_close_gt
+  html_close_tag = html_close_lt [ html_close_ws1 ] html_close_slash [ html_close_ws2 ] html_close_name [ html_close_ws3 ] html_close_gt
+
+  html_lt_construct = html_cdata / html_comment / html_pi / html_doctype / html_script_construct / html_tag_open_construct / html_close_tag / html_lt_error
+  html_chunk_lt = html_lt_construct *( html_plain_item )
+  html_chunk_plain_plus = 1*( html_plain_item )
+  html_chunk_region = html_chunk_lt / html_chunk_plain_plus
+
+  duel_tag_open = ( "<%" [ ( "@" / "=" / "#" / "!" / ":" ) ] ) as duel_tag_open
+  duel_tag_close = ( "%>" ) as duel_tag_close
+  duel_code_body = ( set js_state = "B0" ) *( !( "%>" ) js_dispatch_c0 )
+  duel_block = duel_tag_open duel_code_body duel_tag_close
+
+  duel_r4_lt = ( "<" ) as duel_r4_lt
+  duel_r4_name = ( "script" ) as duel_r4_name
+  duel_r4_ws = ( 1*( ws ) ) as duel_r4_ws
+  duel_r4_head = duel_r4_lt duel_r4_name [ duel_r4_ws ] html_tag_region_required
+  duel_script_body = ( set js_state = "B1" ) *( !( "</script>" ) js_dispatch_c1 )
+  duel_script_end_lt = ( "<" ) as duel_script_end_lt
+  duel_script_end_slash = ( "/" ) as duel_script_end_slash
+  duel_script_end_name = ( "script" ) as duel_script_end_name
+  duel_script_end_gt = ( ">" ) as duel_script_end_gt
+  duel_script_end = duel_script_end_lt duel_script_end_slash duel_script_end_name duel_script_end_gt
+  duel_script_rule = duel_r4_head duel_script_body duel_script_end
+
+  duel_item = duel_block / duel_script_rule / html_chunk_region
+  document = *( duel_item )
+
+  entry main: document
+  test main {
+    accept "<% var x = 1; %>\n<script>var y = 2;</script>\n<div class=\"a\">hi</div>\n"
+    accept "hello <%=\"x\"%> world\n"
+    accept ""
+  }
+}

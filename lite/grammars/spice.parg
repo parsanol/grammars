@@ -1,0 +1,78 @@
+# Spice grammar for Semalume.
+# Port of Pygments 2.20.0 SpiceLexer (pygments/lexers/spice.py).
+
+grammar Spice version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %x30-39
+  hexdig = ( %x30-39 / %x41-46 / %x61-66 )
+  ident_start = ( %p{L} / %p{Nl} / %p{No} / "_" )
+  ident_tail = ( %p{L} / %p{N} / "_" )
+
+  # ---- whitespace / line continuation ----
+  sp_nl = ( %x0A ) as sp_nl
+  sp_ws = ( 1*( ws ) ) as sp_ws
+  sp_line_cont = ( "\\" %x0A ) as sp_line_cont
+
+  # ---- comments ----
+  sp_comment_line = ( "//" *( !( %x0A ) ANY ) %x0A ) as sp_comment_line
+  sp_comment_term = ( "*" ( "/" / ( "\\" %x0A "/" ) ) )
+  sp_doc_body = *( !( sp_comment_term ) ANY )
+  sp_doc_comment = ( "/" [ "\\" %x0A ] "**" sp_doc_body sp_comment_term ) as sp_doc_comment
+  sp_block_body = *( !( sp_comment_term ) ANY )
+  sp_comment_block = ( "/" [ "\\" %x0A ] "*" sp_block_body sp_comment_term ) as sp_comment_block
+
+  # ---- keywords ----
+  sp_kw_namespace = ( ( "import" !( word ) ) / ( "as" !( word ) ) ) as sp_kw_namespace
+
+  sp_kw_declaration = ( ( "f" !( word ) ) / ( "p" !( word ) ) / ( "type" !( word ) ) / ( "struct" !( word ) ) / ( "interface" !( word ) ) / ( "enum" !( word ) ) / ( "alias" !( word ) ) / ( "operator" !( word ) ) ) as sp_kw_declaration
+
+  sp_kw_word = ( ( "if" !( word ) ) / ( "else" !( word ) ) / ( "switch" !( word ) ) / ( "case" !( word ) ) / ( "default" !( word ) ) / ( "for" !( word ) ) / ( "foreach" !( word ) ) / ( "do" !( word ) ) / ( "while" !( word ) ) / ( "break" !( word ) ) / ( "continue" !( word ) ) / ( "fallthrough" !( word ) ) / ( "return" !( word ) ) / ( "assert" !( word ) ) / ( "unsafe" !( word ) ) / ( "ext" !( word ) ) / ( "cast" !( word ) ) ) as sp_kw_word
+
+  sp_kw_pseudo = ( ( "const" !( word ) ) / ( "signed" !( word ) ) / ( "unsigned" !( word ) ) / ( "inline" !( word ) ) / ( "public" !( word ) ) / ( "heap" !( word ) ) / ( "compose" !( word ) ) ) as sp_kw_pseudo
+
+  sp_kw_reserved = ( ( "new" !( word ) ) / ( "yield" !( word ) ) / ( "stash" !( word ) ) / ( "pick" !( word ) ) / ( "sync" !( word ) ) / ( "class" !( word ) ) ) as sp_kw_reserved
+
+  sp_kw_constant = ( ( "true" !( word ) ) / ( "false" !( word ) ) / ( "nil" !( word ) ) ) as sp_kw_constant
+
+  sp_kw_type = ( ( "double" !( word ) ) / ( "int" !( word ) ) / ( "short" !( word ) ) / ( "long" !( word ) ) / ( "byte" !( word ) ) / ( "char" !( word ) ) / ( "string" !( word ) ) / ( "bool" !( word ) ) / ( "dyn" !( word ) ) ) as sp_kw_type
+
+  # ---- builtins followed by '(' ----
+  sp_builtin_alt = ( "printf" / "sizeof" / "alignof" / "len" / "panic" )
+  sp_builtin_name = ( sp_builtin_alt ) as sp_builtin_name
+  sp_builtin_paren = ( "(" ) as sp_builtin_paren
+  sp_builtin_rule = sp_builtin_name !( word ) sp_builtin_paren
+
+  # ---- numbers ----
+  sp_float = ( [ "-" ] *( digit ) "." 1*( digit ) [ ( "e" / "E" ) [ "+" / "-" ] 1*( digit ) ] ) as sp_float
+  sp_bin = ( "0" ( "b" / "B" ) 1*( "0" / "1" ) [ "s" / "l" / "u" ] ) as sp_bin
+  sp_oct = ( "0" ( "o" / "O" ) 1*( %x30-37 ) [ "s" / "l" / "u" ] ) as sp_oct
+  sp_hex = ( "0" ( "x" / "X" / "h" / "H" ) 1*( hexdig ) [ "s" / "l" / "u" ] ) as sp_hex
+  sp_int = ( ( "0" [ "d" / "D" ] 1*( digit ) [ "s" / "l" / "u" ] ) / ( 1*( digit ) [ "s" / "l" / "u" ] ) ) as sp_int
+
+  # ---- strings / chars ----
+  sp_string_chunk = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) )
+  sp_string = ( %x22 *( sp_string_chunk ) %x22 ) as sp_string
+  sp_char = ( %x27 ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x27 / %x5C ) ANY ) ) %x27 ) as sp_char
+
+  # ---- operators ----
+  sp_operator = ( "<<=" / ">>=" / "<<" / ">>" / "<=" / ">=" / "+=" / "-=" / "*=" / "/=" / "%=" / "|=" / "&=" / "^=" / "&&" / "||" / "&" / "|" / "++" / "--" / "%" / "^" / "~" / "==" / "!=" / "->" / "::" / "..." / "#!" / "#" / "+" / "-" / "*" / "/" / "&" ) as sp_operator
+
+  # ---- punctuation ----
+  sp_punct = ( "|" / "<" / ">" / "=" / "!" / "(" / ")" / "[" / "]" / "{" / "}" / "." / "," / ";" / ":" / "?" ) as sp_punct
+
+  # ---- identifier / fallback ----
+  sp_name = ( ident_start *( ident_tail ) ) as sp_name
+  sp_error = ( ANY ) as sp_error
+
+  root_item = sp_nl / sp_ws / sp_line_cont / sp_comment_line / sp_doc_comment / sp_comment_block / sp_kw_namespace / sp_kw_declaration / sp_kw_word / sp_kw_pseudo / sp_kw_reserved / sp_kw_constant / sp_kw_type / sp_builtin_rule / sp_float / sp_bin / sp_oct / sp_hex / sp_int / sp_string / sp_char / sp_operator / sp_punct / sp_name / sp_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "f main() { printf(\"hi\"); }\n"
+    accept "// c\n/** doc */\n/* block */\n"
+    accept "0x1f 0b101 0o77 .5 1.5e3\n"
+    accept ""
+  }
+}

@@ -1,0 +1,507 @@
+# API Blueprint grammar for Semalume.
+# Port of Rouge::Lexers::APIBlueprint (Rouge 5.1.0), which extends
+# Rouge::Lexers::Markdown. The Markdown base grammar is copied here and the
+# API Blueprint prepended root rules (Metadata, Resource Group, Resource \ Action,
+# Relation, MSON, Request/Response) are added ahead of the Markdown root rules.
+# Base Markdown deviations (embedded fences, YAML frontmatter subset, inline
+# HTML subset) are inherited and documented in the manifest.
+grammar Apiblueprint version "1.0.0" edition 2 {
+  ws_ruby = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_inline = ( %x20 / %x09 )
+  info_ws = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  html_ws = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+
+  line_start = ( !< ANY / &< %x0A )
+  line_end_guard = &( %x0A / !ANY )
+  edot = ( ( "\\" !( %x0A ) ANY ) / ( !( "\\" / %x0A ) ANY ) )
+  inline_item = ( ( "\\" !( %x0A ) ANY ) / ( !( "\\" ) ANY ) )
+
+  # HTML lexical character classes (same approximations as the HTML port).
+  word_char = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C-200D )
+  tag_name_start = ( %p{L} / ":" / "_" / "-" )
+  tag_name_rest = ( word_char / %p{Cf} / ":" / "." / %x00B7 / "-" )
+  attr_eq_start = ( %p{L} / ":" / "_" / "[" / "]" / "(" / ")" / "*" / "." / "-" )
+  attr_eq_rest = ( word_char / %p{Cf} / ":" / "." / %x00B7 / "[" / "]" / "(" / ")" / "*" / "-" )
+  attr_bare_start = ( %p{L} / ":" / "_" / "*" / "#" / "-" )
+  attr_bare_rest = ( word_char / %p{Cf} / ":" / "." / %x00B7 / "*" / "#" / "-" )
+  tag_name = ( tag_name_start *( tag_name_rest ) )
+
+  # ---- Document ----
+  document = [ frontmatter ] *( root_token )
+
+  # ---- YAML frontmatter (inline subset of Rouge::Lexers::YAML) ----
+  fm_open_marker = ( "---" ) as yaml_open_marker
+  fm_open_tail = ( *( !( %x0A ) ws_ruby ) %x0A ) as yaml_open_tail
+  fm_close_marker = ( "---" ) as yaml_close_marker
+  fm_close_ws = ( *( !( %x0A ) ws_ruby ) )
+  fm_close_tail = ( ( *( !( %x0A ) ws_ruby ) %x0A ) / ( 1*( !( %x0A ) ws_ruby ) ) ) as yaml_close_tail
+  fm_close_look = ( line_start "---" fm_close_ws line_end_guard )
+
+  yaml_indent_tok = ( 1*( %x20 ) ) as yaml_indent_text
+  yaml_space_tok = ( 1*( %x20 ) ) as yaml_space_text
+  yaml_newline_tok = ( %x0A ) as yaml_newline_text
+  yaml_comment_line = ( "#" *( !( %x0A ) ANY ) ) as yaml_comment
+  yaml_comment_after_space = ( "#" *( !( %x0A ) ANY ) ) as yaml_comment
+
+  yaml_indicator_tok = ( ( "-" / "?" / ":" ) &( %x20 / %x0A / !ANY ) ) as yaml_indicator
+
+  yaml_key_stop = ( ":" &( ws_ruby / !ANY ) )
+  yaml_key_forbidden = ( "#" / "," / "?" / "[" / "]" / "{" / "}" / %x22 / %x27 / %x0A )
+  yaml_key_tok = ( 1*( !( yaml_key_stop ) !( yaml_key_forbidden ) ANY ) ) as yaml_key
+  yaml_colon_tok = ( ":" ) as yaml_indicator
+
+  yaml_after_colon_space = ( 1*( %x20 ) ) as yaml_space_text
+
+  yaml_dq_open = ( %x22 ) as yaml_dq_open
+  yaml_dq_escape = ( ( "\\" ( "0" / "a" / "b" / "t" / "n" / "v" / "f" / "r" / "e" / " " / %x22 / "\\" / "N" / "_" / "L" / "P" ) ) / ( "\\" "x" 2*( %x30-39 / %x41-46 / %x61-66 ) ) / ( "\\" "u" 4*( %x30-39 / %x41-46 / %x61-66 ) ) / ( "\\" "U" 8*( %x30-39 / %x41-46 / %x61-66 ) ) ) as yaml_escape
+  yaml_dq_text = ( 1*( !( %x22 / "\\" / ws_ruby ) ANY ) ) as yaml_string
+  yaml_dq_space = ( 1*( %x20 ) ) as yaml_quoted_space
+  yaml_dq_close = ( %x22 ) as yaml_dq_close
+
+  yaml_sq_open = ( %x27 ) as yaml_sq_open
+  yaml_sq_escape = ( "\\" %x27 ) as yaml_escape
+  yaml_sq_text = ( 1*( !( %x27 / "\\" / ws_ruby ) ANY ) ) as yaml_string
+  yaml_sq_space = ( 1*( %x20 ) ) as yaml_quoted_space
+  yaml_sq_close = ( %x27 ) as yaml_sq_close
+
+  yaml_dq = yaml_dq_open *( yaml_dq_escape / yaml_dq_text / yaml_dq_space ) yaml_dq_close
+  yaml_sq = yaml_sq_open *( yaml_sq_escape / yaml_sq_text / yaml_sq_space ) yaml_sq_close
+
+  # Flow collections
+  yaml_flow_seq_open_tok = ( "[" ) as yaml_flow_seq_open
+  yaml_flow_seq_close_tok = ( "]" ) as yaml_flow_seq_close
+  yaml_flow_map_open_tok = ( "{" ) as yaml_flow_map_open
+  yaml_flow_map_close_tok = ( "}" ) as yaml_flow_map_close
+  yaml_flow_comma_tok = ( "," ) as yaml_flow_comma
+  yaml_flow_colon_tok = ( ":" ) as yaml_flow_colon
+  yaml_flow_qmark_tok = ( "?" ) as yaml_flow_qmark
+  yaml_flow_ws_tok = ( 1*( ws_ruby ) ) as yaml_flow_ws
+  yaml_flow_name_tok = ( 1*( !( ws_ruby / "," / ":" / "?" / "[" / "]" / "{" / "}" ) ANY ) ) as yaml_flow_name
+  yaml_flow_comment_tok = ( "#" *( !( %x0A ) ANY ) ) as yaml_comment
+
+  yaml_flow_seq = yaml_flow_seq_open_tok *( yaml_flow_seq_item ) yaml_flow_seq_close_tok
+  yaml_flow_map = yaml_flow_map_open_tok *( yaml_flow_map_item ) yaml_flow_map_close_tok
+  yaml_flow_seq_item = yaml_flow_ws_tok / yaml_flow_comment_tok / yaml_flow_comma_tok / yaml_flow_colon_tok / yaml_flow_qmark_tok / yaml_flow_seq / yaml_flow_map / yaml_dq / yaml_sq / yaml_flow_name_tok
+  yaml_flow_map_item = yaml_flow_ws_tok / yaml_flow_comment_tok / yaml_flow_comma_tok / yaml_flow_colon_tok / yaml_flow_qmark_tok / yaml_flow_seq / yaml_flow_map / yaml_dq / yaml_sq / yaml_flow_name_tok
+
+  # Plain scalar tokens
+  yaml_keyword_tok = ( ( "true" / "false" / "null" ) !( word_char ) ) as yaml_keyword_const
+  yaml_number_guard = &( ( %x0D %x0A / %x0A ) / ( 1*( %x20 ) "#" ) )
+  yaml_number_tok = ( 1*( digit ) [ "." 1*( digit ) ] yaml_number_guard ) as yaml_number
+  yaml_plain_colon_tail = ( *( %x20 ) ":" 1*( !( ws_ruby ) ANY ) ) as yaml_string_colon
+  yaml_plain_trailing_comment = ( ( 1*( %x20 ) ) as yaml_space_before_comment ) yaml_comment_after_space
+  yaml_plain_space_trail = ( 1*( %x20 ) &( %x0A / !ANY ) ) as yaml_space_trail
+  yaml_plain_space_inner = ( 1*( %x20 ) ) as yaml_string_space
+  yaml_plain_word = ( 1*( !( ws_ruby / ":" ) ANY ) ) as yaml_string
+
+  yaml_plain_token = yaml_plain_colon_tail / yaml_plain_trailing_comment / yaml_plain_space_trail / yaml_keyword_tok / yaml_number_tok / yaml_plain_space_inner / yaml_plain_word
+  yaml_plain_line = *( yaml_plain_token )
+
+  yaml_value_tail = yaml_flow_seq / yaml_flow_map / yaml_dq / yaml_sq / yaml_plain_line
+
+  yaml_body_line = ( [ yaml_indent_tok ] yaml_newline_tok / [ yaml_indent_tok ] yaml_comment_line yaml_newline_tok / [ yaml_indent_tok ] yaml_indicator_tok [ yaml_space_tok ] [ yaml_value_tail ] yaml_newline_tok / [ yaml_indent_tok ] yaml_key_tok yaml_colon_tok [ yaml_after_colon_space ] [ yaml_value_tail ] yaml_newline_tok / [ yaml_indent_tok ] yaml_value_tail yaml_newline_tok )
+
+  yaml_body = *( !( fm_close_look ) yaml_body_line )
+
+  frontmatter = fm_open_marker fm_open_tail yaml_body fm_close_marker [ fm_close_tail ]
+
+  # ---- Fenced code blocks ----
+  fence_open_indent_tok = ( *( %x20 / %x09 ) ) as fence_open_indent
+  fence_info_plain_tok = ( ( *( info_ws ) %x0A ) / ( *( info_ws ) "guess" *( info_ws ) %x0A ) ) as fence_info_label
+  fence_info_named_tok = ( *( !( %x0A ) ANY ) %x0A ) as fence_info_label
+  fence_close_gap_tok = ( %x0A *( %x20 / %x09 ) ) as fence_close_gap
+  fence_unclosed_close_indent_tok = ( *( %x20 / %x09 ) ) as fence_unclosed_close_indent
+  fence_unclosed_error_tok = ( 1*( ANY ) ) as fence_unclosed_error
+  fence_open_ticks_bt3 = ( %x60 %x60 %x60 !( %x60 ) ) as fence_open_ticks
+  fence_close_ticks_bt3 = ( %x60 %x60 %x60 ) as fence_close_ticks
+  fence_uc_close_ticks_bt3 = ( %x60 %x60 %x60 ) as fence_unclosed_close_ticks
+  fence_close_seq_bt3 = ( %x0A *( %x20 / %x09 ) %x60 %x60 %x60 )
+  fence_uc_close_seq_bt3 = ( line_start *( %x20 / %x09 ) %x60 %x60 %x60 )
+  fence_closed_body_text_bt3 = ( *( !( fence_close_seq_bt3 ) ANY ) ) as fence_body_text
+  fence_closed_body_code_bt3 = ( *( !( fence_close_seq_bt3 ) ANY ) ) as fence_body_code
+  fence_uc_line_text_bt3 = ( line_start !( fence_uc_close_seq_bt3 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_text
+  fence_uc_line_code_bt3 = ( line_start !( fence_uc_close_seq_bt3 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_code
+  fence_unclosed_text_bt3 = *( fence_uc_line_text_bt3 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_bt3 ) / fence_unclosed_error_tok ]
+  fence_unclosed_code_bt3 = *( fence_uc_line_code_bt3 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_bt3 ) / fence_unclosed_error_tok ]
+  fence_block_bt3 = line_start fence_open_indent_tok fence_open_ticks_bt3 ( fence_info_plain_tok ( ( fence_closed_body_text_bt3 fence_close_gap_tok fence_close_ticks_bt3 ) / fence_unclosed_text_bt3 ) / fence_info_named_tok ( ( fence_closed_body_code_bt3 fence_close_gap_tok fence_close_ticks_bt3 ) / fence_unclosed_code_bt3 ) )
+  fence_open_ticks_bt4 = ( %x60 %x60 %x60 %x60 !( %x60 ) ) as fence_open_ticks
+  fence_close_ticks_bt4 = ( %x60 %x60 %x60 %x60 ) as fence_close_ticks
+  fence_uc_close_ticks_bt4 = ( %x60 %x60 %x60 %x60 ) as fence_unclosed_close_ticks
+  fence_close_seq_bt4 = ( %x0A *( %x20 / %x09 ) %x60 %x60 %x60 %x60 )
+  fence_uc_close_seq_bt4 = ( line_start *( %x20 / %x09 ) %x60 %x60 %x60 %x60 )
+  fence_closed_body_text_bt4 = ( *( !( fence_close_seq_bt4 ) ANY ) ) as fence_body_text
+  fence_closed_body_code_bt4 = ( *( !( fence_close_seq_bt4 ) ANY ) ) as fence_body_code
+  fence_uc_line_text_bt4 = ( line_start !( fence_uc_close_seq_bt4 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_text
+  fence_uc_line_code_bt4 = ( line_start !( fence_uc_close_seq_bt4 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_code
+  fence_unclosed_text_bt4 = *( fence_uc_line_text_bt4 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_bt4 ) / fence_unclosed_error_tok ]
+  fence_unclosed_code_bt4 = *( fence_uc_line_code_bt4 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_bt4 ) / fence_unclosed_error_tok ]
+  fence_block_bt4 = line_start fence_open_indent_tok fence_open_ticks_bt4 ( fence_info_plain_tok ( ( fence_closed_body_text_bt4 fence_close_gap_tok fence_close_ticks_bt4 ) / fence_unclosed_text_bt4 ) / fence_info_named_tok ( ( fence_closed_body_code_bt4 fence_close_gap_tok fence_close_ticks_bt4 ) / fence_unclosed_code_bt4 ) )
+  fence_open_ticks_bt5 = ( %x60 %x60 %x60 %x60 %x60 !( %x60 ) ) as fence_open_ticks
+  fence_close_ticks_bt5 = ( %x60 %x60 %x60 %x60 %x60 ) as fence_close_ticks
+  fence_uc_close_ticks_bt5 = ( %x60 %x60 %x60 %x60 %x60 ) as fence_unclosed_close_ticks
+  fence_close_seq_bt5 = ( %x0A *( %x20 / %x09 ) %x60 %x60 %x60 %x60 %x60 )
+  fence_uc_close_seq_bt5 = ( line_start *( %x20 / %x09 ) %x60 %x60 %x60 %x60 %x60 )
+  fence_closed_body_text_bt5 = ( *( !( fence_close_seq_bt5 ) ANY ) ) as fence_body_text
+  fence_closed_body_code_bt5 = ( *( !( fence_close_seq_bt5 ) ANY ) ) as fence_body_code
+  fence_uc_line_text_bt5 = ( line_start !( fence_uc_close_seq_bt5 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_text
+  fence_uc_line_code_bt5 = ( line_start !( fence_uc_close_seq_bt5 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_code
+  fence_unclosed_text_bt5 = *( fence_uc_line_text_bt5 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_bt5 ) / fence_unclosed_error_tok ]
+  fence_unclosed_code_bt5 = *( fence_uc_line_code_bt5 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_bt5 ) / fence_unclosed_error_tok ]
+  fence_block_bt5 = line_start fence_open_indent_tok fence_open_ticks_bt5 ( fence_info_plain_tok ( ( fence_closed_body_text_bt5 fence_close_gap_tok fence_close_ticks_bt5 ) / fence_unclosed_text_bt5 ) / fence_info_named_tok ( ( fence_closed_body_code_bt5 fence_close_gap_tok fence_close_ticks_bt5 ) / fence_unclosed_code_bt5 ) )
+  fence_open_ticks_bt6 = ( %x60 %x60 %x60 %x60 %x60 %x60 !( %x60 ) ) as fence_open_ticks
+  fence_close_ticks_bt6 = ( %x60 %x60 %x60 %x60 %x60 %x60 ) as fence_close_ticks
+  fence_uc_close_ticks_bt6 = ( %x60 %x60 %x60 %x60 %x60 %x60 ) as fence_unclosed_close_ticks
+  fence_close_seq_bt6 = ( %x0A *( %x20 / %x09 ) %x60 %x60 %x60 %x60 %x60 %x60 )
+  fence_uc_close_seq_bt6 = ( line_start *( %x20 / %x09 ) %x60 %x60 %x60 %x60 %x60 %x60 )
+  fence_closed_body_text_bt6 = ( *( !( fence_close_seq_bt6 ) ANY ) ) as fence_body_text
+  fence_closed_body_code_bt6 = ( *( !( fence_close_seq_bt6 ) ANY ) ) as fence_body_code
+  fence_uc_line_text_bt6 = ( line_start !( fence_uc_close_seq_bt6 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_text
+  fence_uc_line_code_bt6 = ( line_start !( fence_uc_close_seq_bt6 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_code
+  fence_unclosed_text_bt6 = *( fence_uc_line_text_bt6 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_bt6 ) / fence_unclosed_error_tok ]
+  fence_unclosed_code_bt6 = *( fence_uc_line_code_bt6 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_bt6 ) / fence_unclosed_error_tok ]
+  fence_block_bt6 = line_start fence_open_indent_tok fence_open_ticks_bt6 ( fence_info_plain_tok ( ( fence_closed_body_text_bt6 fence_close_gap_tok fence_close_ticks_bt6 ) / fence_unclosed_text_bt6 ) / fence_info_named_tok ( ( fence_closed_body_code_bt6 fence_close_gap_tok fence_close_ticks_bt6 ) / fence_unclosed_code_bt6 ) )
+  fence_open_ticks_bt7 = ( %x60 %x60 %x60 %x60 %x60 %x60 %x60 !( %x60 ) ) as fence_open_ticks
+  fence_close_ticks_bt7 = ( %x60 %x60 %x60 %x60 %x60 %x60 %x60 ) as fence_close_ticks
+  fence_uc_close_ticks_bt7 = ( %x60 %x60 %x60 %x60 %x60 %x60 %x60 ) as fence_unclosed_close_ticks
+  fence_close_seq_bt7 = ( %x0A *( %x20 / %x09 ) %x60 %x60 %x60 %x60 %x60 %x60 %x60 )
+  fence_uc_close_seq_bt7 = ( line_start *( %x20 / %x09 ) %x60 %x60 %x60 %x60 %x60 %x60 %x60 )
+  fence_closed_body_text_bt7 = ( *( !( fence_close_seq_bt7 ) ANY ) ) as fence_body_text
+  fence_closed_body_code_bt7 = ( *( !( fence_close_seq_bt7 ) ANY ) ) as fence_body_code
+  fence_uc_line_text_bt7 = ( line_start !( fence_uc_close_seq_bt7 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_text
+  fence_uc_line_code_bt7 = ( line_start !( fence_uc_close_seq_bt7 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_code
+  fence_unclosed_text_bt7 = *( fence_uc_line_text_bt7 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_bt7 ) / fence_unclosed_error_tok ]
+  fence_unclosed_code_bt7 = *( fence_uc_line_code_bt7 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_bt7 ) / fence_unclosed_error_tok ]
+  fence_block_bt7 = line_start fence_open_indent_tok fence_open_ticks_bt7 ( fence_info_plain_tok ( ( fence_closed_body_text_bt7 fence_close_gap_tok fence_close_ticks_bt7 ) / fence_unclosed_text_bt7 ) / fence_info_named_tok ( ( fence_closed_body_code_bt7 fence_close_gap_tok fence_close_ticks_bt7 ) / fence_unclosed_code_bt7 ) )
+  fence_open_ticks_bt8 = ( %x60 %x60 %x60 %x60 %x60 %x60 %x60 %x60 !( %x60 ) ) as fence_open_ticks
+  fence_close_ticks_bt8 = ( %x60 %x60 %x60 %x60 %x60 %x60 %x60 %x60 ) as fence_close_ticks
+  fence_uc_close_ticks_bt8 = ( %x60 %x60 %x60 %x60 %x60 %x60 %x60 %x60 ) as fence_unclosed_close_ticks
+  fence_close_seq_bt8 = ( %x0A *( %x20 / %x09 ) %x60 %x60 %x60 %x60 %x60 %x60 %x60 %x60 )
+  fence_uc_close_seq_bt8 = ( line_start *( %x20 / %x09 ) %x60 %x60 %x60 %x60 %x60 %x60 %x60 %x60 )
+  fence_closed_body_text_bt8 = ( *( !( fence_close_seq_bt8 ) ANY ) ) as fence_body_text
+  fence_closed_body_code_bt8 = ( *( !( fence_close_seq_bt8 ) ANY ) ) as fence_body_code
+  fence_uc_line_text_bt8 = ( line_start !( fence_uc_close_seq_bt8 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_text
+  fence_uc_line_code_bt8 = ( line_start !( fence_uc_close_seq_bt8 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_code
+  fence_unclosed_text_bt8 = *( fence_uc_line_text_bt8 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_bt8 ) / fence_unclosed_error_tok ]
+  fence_unclosed_code_bt8 = *( fence_uc_line_code_bt8 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_bt8 ) / fence_unclosed_error_tok ]
+  fence_block_bt8 = line_start fence_open_indent_tok fence_open_ticks_bt8 ( fence_info_plain_tok ( ( fence_closed_body_text_bt8 fence_close_gap_tok fence_close_ticks_bt8 ) / fence_unclosed_text_bt8 ) / fence_info_named_tok ( ( fence_closed_body_code_bt8 fence_close_gap_tok fence_close_ticks_bt8 ) / fence_unclosed_code_bt8 ) )
+  fence_open_ticks_tilde3 = ( %x7E %x7E %x7E !( %x7E ) ) as fence_open_ticks
+  fence_close_ticks_tilde3 = ( %x7E %x7E %x7E ) as fence_close_ticks
+  fence_uc_close_ticks_tilde3 = ( %x7E %x7E %x7E ) as fence_unclosed_close_ticks
+  fence_close_seq_tilde3 = ( %x0A *( %x20 / %x09 ) %x7E %x7E %x7E )
+  fence_uc_close_seq_tilde3 = ( line_start *( %x20 / %x09 ) %x7E %x7E %x7E )
+  fence_closed_body_text_tilde3 = ( *( !( fence_close_seq_tilde3 ) ANY ) ) as fence_body_text
+  fence_closed_body_code_tilde3 = ( *( !( fence_close_seq_tilde3 ) ANY ) ) as fence_body_code
+  fence_uc_line_text_tilde3 = ( line_start !( fence_uc_close_seq_tilde3 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_text
+  fence_uc_line_code_tilde3 = ( line_start !( fence_uc_close_seq_tilde3 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_code
+  fence_unclosed_text_tilde3 = *( fence_uc_line_text_tilde3 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_tilde3 ) / fence_unclosed_error_tok ]
+  fence_unclosed_code_tilde3 = *( fence_uc_line_code_tilde3 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_tilde3 ) / fence_unclosed_error_tok ]
+  fence_block_tilde3 = line_start fence_open_indent_tok fence_open_ticks_tilde3 ( fence_info_plain_tok ( ( fence_closed_body_text_tilde3 fence_close_gap_tok fence_close_ticks_tilde3 ) / fence_unclosed_text_tilde3 ) / fence_info_named_tok ( ( fence_closed_body_code_tilde3 fence_close_gap_tok fence_close_ticks_tilde3 ) / fence_unclosed_code_tilde3 ) )
+  fence_open_ticks_tilde4 = ( %x7E %x7E %x7E %x7E !( %x7E ) ) as fence_open_ticks
+  fence_close_ticks_tilde4 = ( %x7E %x7E %x7E %x7E ) as fence_close_ticks
+  fence_uc_close_ticks_tilde4 = ( %x7E %x7E %x7E %x7E ) as fence_unclosed_close_ticks
+  fence_close_seq_tilde4 = ( %x0A *( %x20 / %x09 ) %x7E %x7E %x7E %x7E )
+  fence_uc_close_seq_tilde4 = ( line_start *( %x20 / %x09 ) %x7E %x7E %x7E %x7E )
+  fence_closed_body_text_tilde4 = ( *( !( fence_close_seq_tilde4 ) ANY ) ) as fence_body_text
+  fence_closed_body_code_tilde4 = ( *( !( fence_close_seq_tilde4 ) ANY ) ) as fence_body_code
+  fence_uc_line_text_tilde4 = ( line_start !( fence_uc_close_seq_tilde4 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_text
+  fence_uc_line_code_tilde4 = ( line_start !( fence_uc_close_seq_tilde4 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_code
+  fence_unclosed_text_tilde4 = *( fence_uc_line_text_tilde4 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_tilde4 ) / fence_unclosed_error_tok ]
+  fence_unclosed_code_tilde4 = *( fence_uc_line_code_tilde4 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_tilde4 ) / fence_unclosed_error_tok ]
+  fence_block_tilde4 = line_start fence_open_indent_tok fence_open_ticks_tilde4 ( fence_info_plain_tok ( ( fence_closed_body_text_tilde4 fence_close_gap_tok fence_close_ticks_tilde4 ) / fence_unclosed_text_tilde4 ) / fence_info_named_tok ( ( fence_closed_body_code_tilde4 fence_close_gap_tok fence_close_ticks_tilde4 ) / fence_unclosed_code_tilde4 ) )
+  fence_open_ticks_tilde5 = ( %x7E %x7E %x7E %x7E %x7E !( %x7E ) ) as fence_open_ticks
+  fence_close_ticks_tilde5 = ( %x7E %x7E %x7E %x7E %x7E ) as fence_close_ticks
+  fence_uc_close_ticks_tilde5 = ( %x7E %x7E %x7E %x7E %x7E ) as fence_unclosed_close_ticks
+  fence_close_seq_tilde5 = ( %x0A *( %x20 / %x09 ) %x7E %x7E %x7E %x7E %x7E )
+  fence_uc_close_seq_tilde5 = ( line_start *( %x20 / %x09 ) %x7E %x7E %x7E %x7E %x7E )
+  fence_closed_body_text_tilde5 = ( *( !( fence_close_seq_tilde5 ) ANY ) ) as fence_body_text
+  fence_closed_body_code_tilde5 = ( *( !( fence_close_seq_tilde5 ) ANY ) ) as fence_body_code
+  fence_uc_line_text_tilde5 = ( line_start !( fence_uc_close_seq_tilde5 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_text
+  fence_uc_line_code_tilde5 = ( line_start !( fence_uc_close_seq_tilde5 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_code
+  fence_unclosed_text_tilde5 = *( fence_uc_line_text_tilde5 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_tilde5 ) / fence_unclosed_error_tok ]
+  fence_unclosed_code_tilde5 = *( fence_uc_line_code_tilde5 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_tilde5 ) / fence_unclosed_error_tok ]
+  fence_block_tilde5 = line_start fence_open_indent_tok fence_open_ticks_tilde5 ( fence_info_plain_tok ( ( fence_closed_body_text_tilde5 fence_close_gap_tok fence_close_ticks_tilde5 ) / fence_unclosed_text_tilde5 ) / fence_info_named_tok ( ( fence_closed_body_code_tilde5 fence_close_gap_tok fence_close_ticks_tilde5 ) / fence_unclosed_code_tilde5 ) )
+  fence_open_ticks_tilde6 = ( %x7E %x7E %x7E %x7E %x7E %x7E !( %x7E ) ) as fence_open_ticks
+  fence_close_ticks_tilde6 = ( %x7E %x7E %x7E %x7E %x7E %x7E ) as fence_close_ticks
+  fence_uc_close_ticks_tilde6 = ( %x7E %x7E %x7E %x7E %x7E %x7E ) as fence_unclosed_close_ticks
+  fence_close_seq_tilde6 = ( %x0A *( %x20 / %x09 ) %x7E %x7E %x7E %x7E %x7E %x7E )
+  fence_uc_close_seq_tilde6 = ( line_start *( %x20 / %x09 ) %x7E %x7E %x7E %x7E %x7E %x7E )
+  fence_closed_body_text_tilde6 = ( *( !( fence_close_seq_tilde6 ) ANY ) ) as fence_body_text
+  fence_closed_body_code_tilde6 = ( *( !( fence_close_seq_tilde6 ) ANY ) ) as fence_body_code
+  fence_uc_line_text_tilde6 = ( line_start !( fence_uc_close_seq_tilde6 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_text
+  fence_uc_line_code_tilde6 = ( line_start !( fence_uc_close_seq_tilde6 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_code
+  fence_unclosed_text_tilde6 = *( fence_uc_line_text_tilde6 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_tilde6 ) / fence_unclosed_error_tok ]
+  fence_unclosed_code_tilde6 = *( fence_uc_line_code_tilde6 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_tilde6 ) / fence_unclosed_error_tok ]
+  fence_block_tilde6 = line_start fence_open_indent_tok fence_open_ticks_tilde6 ( fence_info_plain_tok ( ( fence_closed_body_text_tilde6 fence_close_gap_tok fence_close_ticks_tilde6 ) / fence_unclosed_text_tilde6 ) / fence_info_named_tok ( ( fence_closed_body_code_tilde6 fence_close_gap_tok fence_close_ticks_tilde6 ) / fence_unclosed_code_tilde6 ) )
+  fence_open_ticks_tilde7 = ( %x7E %x7E %x7E %x7E %x7E %x7E %x7E !( %x7E ) ) as fence_open_ticks
+  fence_close_ticks_tilde7 = ( %x7E %x7E %x7E %x7E %x7E %x7E %x7E ) as fence_close_ticks
+  fence_uc_close_ticks_tilde7 = ( %x7E %x7E %x7E %x7E %x7E %x7E %x7E ) as fence_unclosed_close_ticks
+  fence_close_seq_tilde7 = ( %x0A *( %x20 / %x09 ) %x7E %x7E %x7E %x7E %x7E %x7E %x7E )
+  fence_uc_close_seq_tilde7 = ( line_start *( %x20 / %x09 ) %x7E %x7E %x7E %x7E %x7E %x7E %x7E )
+  fence_closed_body_text_tilde7 = ( *( !( fence_close_seq_tilde7 ) ANY ) ) as fence_body_text
+  fence_closed_body_code_tilde7 = ( *( !( fence_close_seq_tilde7 ) ANY ) ) as fence_body_code
+  fence_uc_line_text_tilde7 = ( line_start !( fence_uc_close_seq_tilde7 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_text
+  fence_uc_line_code_tilde7 = ( line_start !( fence_uc_close_seq_tilde7 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_code
+  fence_unclosed_text_tilde7 = *( fence_uc_line_text_tilde7 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_tilde7 ) / fence_unclosed_error_tok ]
+  fence_unclosed_code_tilde7 = *( fence_uc_line_code_tilde7 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_tilde7 ) / fence_unclosed_error_tok ]
+  fence_block_tilde7 = line_start fence_open_indent_tok fence_open_ticks_tilde7 ( fence_info_plain_tok ( ( fence_closed_body_text_tilde7 fence_close_gap_tok fence_close_ticks_tilde7 ) / fence_unclosed_text_tilde7 ) / fence_info_named_tok ( ( fence_closed_body_code_tilde7 fence_close_gap_tok fence_close_ticks_tilde7 ) / fence_unclosed_code_tilde7 ) )
+  fence_open_ticks_tilde8 = ( %x7E %x7E %x7E %x7E %x7E %x7E %x7E %x7E !( %x7E ) ) as fence_open_ticks
+  fence_close_ticks_tilde8 = ( %x7E %x7E %x7E %x7E %x7E %x7E %x7E %x7E ) as fence_close_ticks
+  fence_uc_close_ticks_tilde8 = ( %x7E %x7E %x7E %x7E %x7E %x7E %x7E %x7E ) as fence_unclosed_close_ticks
+  fence_close_seq_tilde8 = ( %x0A *( %x20 / %x09 ) %x7E %x7E %x7E %x7E %x7E %x7E %x7E %x7E )
+  fence_uc_close_seq_tilde8 = ( line_start *( %x20 / %x09 ) %x7E %x7E %x7E %x7E %x7E %x7E %x7E %x7E )
+  fence_closed_body_text_tilde8 = ( *( !( fence_close_seq_tilde8 ) ANY ) ) as fence_body_text
+  fence_closed_body_code_tilde8 = ( *( !( fence_close_seq_tilde8 ) ANY ) ) as fence_body_code
+  fence_uc_line_text_tilde8 = ( line_start !( fence_uc_close_seq_tilde8 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_text
+  fence_uc_line_code_tilde8 = ( line_start !( fence_uc_close_seq_tilde8 ) *( !( %x0A ) ANY ) %x0A ) as fence_unclosed_line_code
+  fence_unclosed_text_tilde8 = *( fence_uc_line_text_tilde8 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_tilde8 ) / fence_unclosed_error_tok ]
+  fence_unclosed_code_tilde8 = *( fence_uc_line_code_tilde8 ) [ ( fence_unclosed_close_indent_tok fence_uc_close_ticks_tilde8 ) / fence_unclosed_error_tok ]
+  fence_block_tilde8 = line_start fence_open_indent_tok fence_open_ticks_tilde8 ( fence_info_plain_tok ( ( fence_closed_body_text_tilde8 fence_close_gap_tok fence_close_ticks_tilde8 ) / fence_unclosed_text_tilde8 ) / fence_info_named_tok ( ( fence_closed_body_code_tilde8 fence_close_gap_tok fence_close_ticks_tilde8 ) / fence_unclosed_code_tilde8 ) )
+  fence_block = fence_block_bt8 / fence_block_bt7 / fence_block_bt6 / fence_block_bt5 / fence_block_bt4 / fence_block_bt3 / fence_block_tilde8 / fence_block_tilde7 / fence_block_tilde6 / fence_block_tilde5 / fence_block_tilde4 / fence_block_tilde3
+
+  # ---- Inline code spans (backtick delimiter widths 1..8) ----
+  inline_open_8 = ( %x60 %x60 %x60 %x60 %x60 %x60 %x60 %x60 ) as inline_open_tok
+  inline_close_8 = ( %x60 %x60 %x60 %x60 %x60 %x60 %x60 %x60 ) as inline_close_tok
+  inline_body_8 = ( inline_item *( !( %x60 %x60 %x60 %x60 %x60 %x60 %x60 %x60 ) inline_item ) ) as inline_body_tok
+  inline_code_8 = inline_open_8 inline_body_8 inline_close_8
+  inline_open_7 = ( %x60 %x60 %x60 %x60 %x60 %x60 %x60 ) as inline_open_tok
+  inline_close_7 = ( %x60 %x60 %x60 %x60 %x60 %x60 %x60 ) as inline_close_tok
+  inline_body_7 = ( inline_item *( !( %x60 %x60 %x60 %x60 %x60 %x60 %x60 ) inline_item ) ) as inline_body_tok
+  inline_code_7 = inline_open_7 inline_body_7 inline_close_7
+  inline_open_6 = ( %x60 %x60 %x60 %x60 %x60 %x60 ) as inline_open_tok
+  inline_close_6 = ( %x60 %x60 %x60 %x60 %x60 %x60 ) as inline_close_tok
+  inline_body_6 = ( inline_item *( !( %x60 %x60 %x60 %x60 %x60 %x60 ) inline_item ) ) as inline_body_tok
+  inline_code_6 = inline_open_6 inline_body_6 inline_close_6
+  inline_open_5 = ( %x60 %x60 %x60 %x60 %x60 ) as inline_open_tok
+  inline_close_5 = ( %x60 %x60 %x60 %x60 %x60 ) as inline_close_tok
+  inline_body_5 = ( inline_item *( !( %x60 %x60 %x60 %x60 %x60 ) inline_item ) ) as inline_body_tok
+  inline_code_5 = inline_open_5 inline_body_5 inline_close_5
+  inline_open_4 = ( %x60 %x60 %x60 %x60 ) as inline_open_tok
+  inline_close_4 = ( %x60 %x60 %x60 %x60 ) as inline_close_tok
+  inline_body_4 = ( inline_item *( !( %x60 %x60 %x60 %x60 ) inline_item ) ) as inline_body_tok
+  inline_code_4 = inline_open_4 inline_body_4 inline_close_4
+  inline_open_3 = ( %x60 %x60 %x60 ) as inline_open_tok
+  inline_close_3 = ( %x60 %x60 %x60 ) as inline_close_tok
+  inline_body_3 = ( inline_item *( !( %x60 %x60 %x60 ) inline_item ) ) as inline_body_tok
+  inline_code_3 = inline_open_3 inline_body_3 inline_close_3
+  inline_open_2 = ( %x60 %x60 ) as inline_open_tok
+  inline_close_2 = ( %x60 %x60 ) as inline_close_tok
+  inline_body_2 = ( inline_item *( !( %x60 %x60 ) inline_item ) ) as inline_body_tok
+  inline_code_2 = inline_open_2 inline_body_2 inline_close_2
+  inline_open_1 = ( %x60 ) as inline_open_tok
+  inline_close_1 = ( %x60 ) as inline_close_tok
+  inline_body_1 = ( inline_item *( !( %x60 ) inline_item ) ) as inline_body_tok
+  inline_code_1 = inline_open_1 inline_body_1 inline_close_1
+  inline_code = inline_code_8 / inline_code_7 / inline_code_6 / inline_code_5 / inline_code_4 / inline_code_3 / inline_code_2 / inline_code_1
+
+  # ---- Root tokens in Rouge rule order ----
+  # ---- API Blueprint prepended :root rules ----
+  api_hashes = ( 1*( "#" ) ) as api_hashes
+  api_line_rest = ( *( !( %x0A ) ANY ) ) as api_line_rest
+  api_group_rest = ( *( !( %x0A ) ANY ) ) as api_group_rest
+
+  # Metadata: (\S+)(:\s*)(.*)$  (no line-start anchor; last colon in first run)
+  api_meta_split_colon = ( ":" *( !( ws_ruby / ":" ) ANY ) &( ws_ruby / !ANY ) )
+  api_meta_key_char = ( !( api_meta_split_colon ) !( ws_ruby ) ANY )
+  api_meta_key = ( 1*( api_meta_key_char ) ) as api_meta_key
+  api_meta_colon = ( ":" *( ws_ruby ) ) as api_meta_colon
+  api_meta_line = api_meta_key api_meta_colon api_line_rest
+
+  # Resource Group: ^(#+)(\s*Group\s+)(.*)$
+  api_group_kw = ( *( ws_ruby ) "Group" 1*( ws_ruby ) ) as api_group_kw
+  api_resource_group = line_start api_hashes api_group_kw api_group_rest
+
+  # Resource / Action: ^(#+)(.*)(\[.*\])$
+  api_bracket_shape = ( "[" *( !( "[" / %x0A ) ANY ) &< "]" &( %x0A / !ANY ) )
+  api_action_bracket = ( api_bracket_shape ) as api_action_bracket
+  api_action_tail = ( *( !( %x0A ) !( api_bracket_shape ) ANY ) ) as api_action_tail
+  api_resource_action = line_start api_hashes api_action_tail api_action_bracket
+
+  # Relation: ^([\+\-\*])(\s*Relation:)(\s*.*)$
+  api_single_bullet = ( "+" / "-" / "*" )
+  api_bullet = ( api_single_bullet ) as api_bullet
+  api_relation_kw = ( *( ws_ruby ) "Relation:" ) as api_relation_kw
+  api_relation_rest = ( *( ws_ruby ) *( !( %x0A ) ANY ) ) as api_relation_rest
+  api_relation = line_start api_bullet api_relation_kw api_relation_rest
+
+  # MSON: ^(\s+[\+\-\*]\s*)(Attributes|Parameters)(.*)$
+  api_mson_bullet = ( 1*( ws_ruby ) api_single_bullet *( ws_ruby ) ) as api_mson_bullet
+  api_mson_word = ( "Attributes" / "Parameters" ) as api_mson_word
+  api_mson = line_start api_mson_bullet api_mson_word api_line_rest
+
+  # Request/Response: ^([\+\-\*]\s*)(Request|Response)(\s+\d\d\d)?(.*)$
+  api_req_bullet = ( api_single_bullet *( ws_ruby ) ) as api_req_bullet
+  api_req_word = ( "Request" / "Response" ) as api_req_word
+  api_req_status = ( 1*( ws_ruby ) 3*3( %x30-39 ) ) as api_req_status
+  api_request_response = line_start api_req_bullet api_req_word [ api_req_status ] api_line_rest
+
+  md_escape_tok = ( "\\" !( %x0A ) ANY ) as md_escape
+
+  # Indented code: \n\n((    |\t).*?\n|\n)+
+  indented_code_unit = ( ( ( "    " / %x09 ) *( !( %x0A ) ANY ) %x0A ) / %x0A )
+  indented_code = ( %x0A %x0A 1*( indented_code_unit ) ) as md_indented_code
+
+  # Setext headings
+  setext_line = 1*( !( %x09 / %x0A / %x0B / %x0C / %x0D ) ANY )
+  setext_heading = ( line_start setext_line %x0A "--" *( "-" ) %x0A ) as md_setext_heading
+  setext_subheading = ( line_start setext_line %x0A "==" *( "=" ) %x0A ) as md_setext_subheading
+
+  # ATX headings
+  atx_rest = *( !( %x0A ) ANY )
+  atx_heading = ( line_start "#" &( !( "#" ) ANY ) atx_rest ) as md_atx_heading
+  atx_subheading = ( line_start "#" *( "#" ) atx_rest ) as md_atx_subheading
+
+  # Line breaks: ^(\s*[*]){3,}\s*$ and dash variant
+  ws_non_nl = ( %x09 / %x0B / %x0C / %x20 )
+  tail_non_nl = ( &( ( *( ws_non_nl ) ( %x0A / %x0D ) ) / ( *( ws_ruby ) !ANY ) ) ws_non_nl )
+  tail_nl = ( &( ( ( %x0A / %x0D ) *( ws_non_nl ) ( %x0A / %x0D ) ) / ( *( ws_ruby ) !ANY ) ) ( %x0A / %x0D ) )
+  linebreak_tail = *( tail_non_nl / tail_nl )
+  linebreak_unit_star = ( *( ws_ruby ) "*" )
+  linebreak_unit_dash = ( *( ws_ruby ) "-" )
+  linebreak_star = ( line_start linebreak_unit_star linebreak_unit_star linebreak_unit_star *( linebreak_unit_star ) linebreak_tail line_end_guard ) as md_linebreak_star
+  linebreak_dash = ( line_start linebreak_unit_dash linebreak_unit_dash linebreak_unit_dash *( linebreak_unit_dash ) linebreak_tail line_end_guard ) as md_linebreak_dash
+
+  # Lists
+  bullet_list = ( line_start *( ws_ruby ) ( "*" / "+" / "-" ) &( ws_ruby ) ) as md_bullet
+  numbered_list = ( line_start *( ws_ruby ) 1*( digit ) "." ) as md_numbered
+
+  # Blockquote
+  blockquote = ( line_start *( ws_ruby ) ">" atx_rest ) as md_blockquote
+
+  # Link reference definition
+  ref_ws1_tok = ( *( ws_ruby ) ) as ref_ws1
+  ref_lbracket_tok = ( "[" ) as ref_lbracket
+  ref_content_tok = ( 1*( !( "]" ) edot ) ) as ref_content
+  ref_rbracket_tok = ( "]" ) as ref_rbracket
+  ref_ws2_tok = ( *( ws_ruby ) ) as ref_ws2
+  ref_colon_tok = ( ":" ) as ref_colon
+  link_ref = line_start ref_ws1_tok ref_lbracket_tok ref_content_tok ref_rbracket_tok ref_ws2_tok ref_colon_tok url_state title_state
+
+  # Inline link/image start: (!?\[)(label)(\])(?=[\[(])
+  inline_link_open_tok = ( [ "!" ] "[" ) as inline_link_open
+  label_char = ( ( "\\" !( %x0A ) ANY ) / ( !( "]" ) ANY ) )
+  inline_link_label_tok = ( *( label_char ) ) as inline_link_label
+  inline_link_rbracket_tok = ( "]" ) as inline_link_rbracket
+  inline_link = inline_link_open_tok inline_link_label_tok inline_link_rbracket_tok &( "[" / "(" ) link_state
+
+  # Emphasis / strong
+  strong_star = ( "**" ( !( "*" / %x20 / %x0A ) ANY ) *( !( "*" / %x0A ) ANY ) "**" ) as md_strong_star
+  emphstrong_star = ( "***" ( !( "*" / %x20 / %x0A ) ANY ) *( !( "*" / %x0A ) ANY ) "***" ) as md_emphstrong_star
+  strong_underscore = ( "__" *( !( "__" ) edot ) "__" ) as md_strong_underscore
+  emph_star = ( "*" *( !( "*" ) edot ) "*" ) as md_emph_star
+  emph_underscore = ( "_" *( !( "_" ) edot ) "_" ) as md_emph_underscore
+
+  # Automatic links
+  autolink_email = ( "<" *( !( "@" / %x0A ) ANY ) "@" 1*( !( "." / %x0A ) ANY ) "." 1*( !( ">" / %x0A ) ANY ) ">" ) as md_autolink_email
+  autolink_url = ( "<" ( ( "http" [ "s" ] ) / "mailto" / "ftp" ) "://" *( !( ">" ) edot ) ">" ) as md_autolink_url
+
+  # Plain text run
+  md_text_tok = ( 1*( !( "\\" / %x60 / "[" / "*" / %x0A / "&" / "<" ) ANY ) ) as md_text
+
+  # Inline entity (Rouge delegates to HTML; entity role matches HTML text/entity)
+  entity_tok = ( "&" *( !( ws_ruby / ";" ) ANY ) ";" ) as md_entity_tok
+
+  # Inline %x60 & %x3C fallbacks
+  fallback_amp_lt = ( 1*( "&" / "<" ) ) as fallback_amp_lt
+  fallback_lbracket = ( "[" ) as fallback_lbracket
+  newline_tok = ( %x0A ) as newline_tok
+  error_tok = ( ANY ) as md_error
+
+  root_token = api_meta_line / api_resource_group / api_resource_action / api_relation / api_mson / api_request_response / md_escape_tok / fence_block / indented_code / inline_code / setext_heading / setext_subheading / atx_heading / atx_subheading / linebreak_star / linebreak_dash / bullet_list / numbered_list / blockquote / link_ref / inline_link / strong_star / emphstrong_star / strong_underscore / emph_star / emph_underscore / autolink_email / autolink_url / md_text_tok / entity_tok / md_html_slice / fallback_amp_lt / fallback_lbracket / newline_tok / error_tok
+
+  # ---- URL / title states ----
+  url_space_tok = ( 1*( %x20 / %x09 ) ) as url_space_tok
+  url_badws_tok = ( !( %x20 / %x09 ) ws_ruby ) as url_badws_tok
+  url_angle_open_tok = ( "<" ) as url_angle_open
+  url_angle_text_tok = ( *( !( ">" ) edot ) ) as url_angle_text
+  url_angle_close_tok = ( ">" ) as url_angle_close
+  url_angle = url_angle_open_tok url_angle_text_tok url_angle_close_tok
+  url_nonws_tok = ( 1*( !( ws_ruby ) ANY ) ) as url_nonws_tok
+  url_state = *( url_space_tok / url_badws_tok ) [ ( url_angle / url_nonws_tok ) ]
+
+  title_dq_tok = ( %x22 *( !( %x22 ) edot ) %x22 ) as title_dq_tok
+  title_sq_tok = ( %x27 *( !( %x27 ) edot ) %x27 ) as title_sq_tok
+  title_paren_tok = ( "(" *( !( ")" ) edot ) ")" ) as title_paren_tok
+  title_ws_tok = ( 1*( ws_ruby ) &( %x22 / %x27 / "(" / ")" ) ) as title_ws_tok
+  title_state = *( title_dq_tok / title_sq_tok / title_paren_tok / title_ws_tok )
+
+  # ---- :link state ----
+  link_ws_tok = ( 1*( %x20 / %x09 ) ) as link_ws_tok
+  link_ref_open_tok = ( "[" ) as link_ref_open
+  link_ref_text_tok = ( *( !( "]" ) edot ) ) as link_ref_text
+  link_ref_close_tok = ( "]" ) as link_ref_close
+  link_ref_label = link_ref_open_tok link_ref_text_tok link_ref_close_tok
+  link_lparen_tok = ( "(" ) as link_lparen_tok
+  link_state = *( link_ws_tok ) [ ( link_ref_label / ( link_lparen_tok inline_url_state inline_title_state ) ) ]
+
+  # ---- :inline_url state ----
+  inline_url_ws_tok = ( 1*( ws_ruby ) ) as inline_url_ws_tok
+  inline_url_plain_tok = ( 1*( !( "<" / ws_ruby / ")" ) ANY ) ) as inline_url_plain_tok
+  inline_url_angle_open_tok = ( "<" ) as inline_url_angle_open
+  inline_url_angle_text_tok = ( *( !( ">" ) edot ) ) as inline_url_angle_text
+  inline_url_angle_close_tok = ( ">" ) as inline_url_angle_close
+  inline_url_angle = inline_url_angle_open_tok inline_url_angle_text_tok inline_url_angle_close_tok
+  inline_url_nonws_tok = ( 1*( !( ws_ruby ) ANY ) ) as inline_url_nonws_tok
+  inline_url_state = *( inline_url_ws_tok ) [ ( inline_url_plain_tok / inline_url_angle / inline_url_nonws_tok ) ]
+
+  # ---- :inline_title state ----
+  inline_title_close_tok = ( ")" ) as inline_title_close_tok
+  inline_title_state = *( title_dq_tok / title_sq_tok / title_paren_tok / title_ws_tok ) [ inline_title_close_tok ]
+
+  # ---- Inline HTML (delegated to HTML by Rouge; declarative subset) ----
+  md_html_comment_tok = ( "<!--" *( !( ">" ) edot ) ">" ) as md_html_comment_tok
+  md_html_doctype_tok = ( %i"<!doctype " *( !( ">" ) edot ) ">" ) as md_html_doctype_tok
+  md_html_cdata_tok = ( "<![CDATA[" *( !( ">" / "]]>" ) edot ) "]]>" ) as md_html_cdata_tok
+  md_html_pi_tok = ( "<?" *( !( ">" / "?>" ) edot ) "?>" ) as md_html_pi_tok
+
+  html_script_open_tok = ( "<" *( html_ws ) "script" *( html_ws ) ) as html_script_open
+  html_style_open_tok = ( "<" *( html_ws ) "style" *( html_ws ) ) as html_style_open
+
+  html_open_lt_tok = ( "<" ) as html_open_lt
+  html_start_ws_tok = ( 1*( html_ws ) ) as html_start_ws
+  html_tag_name_tok = ( tag_name ) as html_tag_name
+  html_tag_ws_tok = ( 1*( html_ws ) ) as html_tag_ws
+  html_attr_eq_look = ( attr_eq_start *( attr_eq_rest ) *( html_ws ) "=" *( html_ws ) )
+  html_attr_eq_tok = ( attr_eq_start *( attr_eq_rest ) *( html_ws ) "=" *( html_ws ) ) as html_attr_eq
+  html_tag_bare_tok = ( !( html_attr_eq_look ) attr_bare_start *( attr_bare_rest ) ) as html_tag_bare
+  html_tag_error_tok = ( !( html_attr_eq_look / ( "/" *( html_ws ) ">" ) / ">" ) !( %x0A ) ANY ) as html_tag_error
+  html_tag_end_tok = ( [ "/" ] *( html_ws ) ">" ) as html_tag_end
+
+  html_attr_dq_open_tok = ( %x22 ) as html_attr_dq_open
+  html_attr_dq_text_tok = ( 1*( !( %x22 / ">" / %x0A ) ANY ) ) as html_attr_dq_text
+  html_attr_dq_close_tok = ( %x22 ) as html_attr_dq_close
+  html_attr_dq_end_tok = ( ">" ) as html_attr_dq_end
+  html_attr_sq_open_tok = ( %x27 ) as html_attr_sq_open
+  html_attr_sq_text_tok = ( 1*( !( %x27 / ">" / %x0A ) ANY ) ) as html_attr_sq_text
+  html_attr_sq_close_tok = ( %x27 ) as html_attr_sq_close
+  html_attr_sq_end_tok = ( ">" ) as html_attr_sq_end
+  html_attr_unquoted_tok = ( !( %x22 / %x27 ) 1*( !( html_ws / ">" / %x0A ) ANY ) ) as html_attr_unquoted
+  html_attr_error_tok = ( ">" ) as html_attr_error
+
+  html_attr_value_closed = ( html_attr_dq_open_tok *( html_attr_dq_text_tok ) html_attr_dq_close_tok ) / ( html_attr_sq_open_tok *( html_attr_sq_text_tok ) html_attr_sq_close_tok ) / html_attr_unquoted_tok
+  html_attr_value_end = ( html_attr_dq_open_tok *( html_attr_dq_text_tok ) html_attr_dq_end_tok ) / ( html_attr_sq_open_tok *( html_attr_sq_text_tok ) html_attr_sq_end_tok ) / html_attr_error_tok
+  html_attr_closed = html_attr_eq_tok html_attr_value_closed
+  html_attr_terminated = html_attr_eq_tok html_attr_value_end
+  html_tag_body = *( html_tag_ws_tok / html_attr_closed / html_tag_bare_tok / html_tag_error_tok ) ( html_tag_end_tok / html_attr_terminated )
+
+  html_open_tag = html_open_lt_tok [ html_start_ws_tok ] [ html_tag_name_tok ] html_tag_body
+  html_script_tag = html_script_open_tok html_tag_body
+  html_style_tag = html_style_open_tok html_tag_body
+
+  html_close_open_tok = ( "</" ) as html_close_open
+  html_close_ws1_tok = ( 1*( html_ws ) ) as html_close_ws1
+  html_close_err1_tok = ( !( %x0A / html_ws / tag_name_start / ">" ) ANY ) as html_close_err1
+  html_close_name_tok = ( tag_name ) as html_close_name
+  html_close_ws2_tok = ( 1*( html_ws ) ) as html_close_ws2
+  html_close_err2_tok = ( !( ">" / %x0A ) ANY ) as html_close_err2
+  html_close_gt_tok = ( ">" ) as html_close_gt
+  html_close_tag = html_close_open_tok *( html_close_ws1_tok / html_close_err1_tok ) [ html_close_name_tok *( html_close_ws2_tok / html_close_err2_tok ) ] html_close_gt_tok
+
+  md_html_slice = md_html_doctype_tok / md_html_cdata_tok / md_html_comment_tok / md_html_pi_tok / html_script_tag / html_style_tag / html_close_tag / html_open_tag
+
+  entry main: document
+  test main {
+    accept "# Title\n\nSome **bold** and *em* text with `code` and [link](http://x \"T\").\n\n- item\n1. one\n> quote\n\n```\nplain\n```\n\n---\ntitle: Hello\n---\n"
+    accept ""
+  }
+}

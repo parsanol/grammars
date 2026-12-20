@@ -1,0 +1,34 @@
+# G-code grammar for Semalume.
+# Port of Pygments 2.20.0 GcodeLexer (pygments/lexers/gcodelexer.py).
+
+grammar Gcode version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %p{Nd} )
+  sign = ( "+" / "-" )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  gc_comment = ( ";" *( !( %x0A ) ANY ) %x0A ) as gc_comment
+
+  gc_cmd_letter = ( "g" / "G" / "m" / "M" )
+  gc_cmd_digits = ( digit [ digit [ digit [ digit ] ] ] )
+  gc_builtin = ( line_start gc_cmd_letter gc_cmd_digits ws ) as gc_builtin
+
+  gc_kw_char = ( !( "g" / "G" / "m" / "M" ) ANY ) as gc_keyword
+  gc_number = ( [ sign ] ( 1*( digit ) [ "." 1*( digit ) ] / "." 1*( digit ) ) ) as gc_number
+  gc_kv = gc_kw_char gc_number
+
+  gc_ws = ( ws ) as gc_ws
+  gc_text = ( *( !( %x0A ) ANY ) %x0A ) as gc_text
+  gc_error = ( ANY ) as gc_error
+
+  root_item = gc_comment / gc_builtin / gc_kv / gc_ws / gc_text / gc_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "G1 X10.5 Y-20 ; comment\n"
+    accept "M104 S200\n"
+    accept "N1 G28\n"
+    accept ""
+  }
+}

@@ -1,0 +1,71 @@
+# Maxima grammar for Semalume.
+# Port of Pygments 2.20.0 MaximaLexer (pygments/lexers/maxima.py).
+#
+# The words() tables are emitted without word boundaries upstream, matching
+# the longest alternative first (regex_opt's greedy prefix groups).
+
+grammar Maxima version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  maxima_digit = ( %p{Nd} )
+
+  # ---- nested /* ... */ comments ----
+  maxima_cmt_plain = ( !( "*/" ) !( "/*" ) ANY )
+  maxima_cmt_raw = ( "/*" *( maxima_cmt_raw / maxima_cmt_plain ) [ "*/" ] )
+  maxima_comment = ( maxima_cmt_raw ) as maxima_comment
+
+  # ---- strings ----
+  maxima_str_esc = ( "\\" !( %x0A ) ANY )
+  maxima_str_plain = ( !( %x22 / "\\" ) ANY )
+  maxima_string = ( %x22 *( maxima_str_esc / maxima_str_plain ) %x22 ) as maxima_string
+
+  # ---- punctuation ----
+  maxima_punct = ( "(" / ")" / "[" / "]" / "{" / "}" / "," / ";" / "$" ) as maxima_punct
+
+  # ---- words(constants) / words(keywords) ----
+  maxima_constant = ( "infinity" / "unknown" / "%gamma" / "false" / "minf" / "true" / "done" / "%phi" / "und" / "ind" / "inf" / "%pi" / "%e" / "%i" ) as maxima_constant
+  maxima_keyword = ( "elseif" / "repeat" / "downto" / "until" / "while" / "then" / "thru" / "else" / "from" / "step" / "for" / "if" / "do" / "to" ) as maxima_keyword
+
+  # ---- operators and operator words ----
+  maxima_operator = ( %x21 / %x23 / %x27 / %x2A / %x2B / %x2D / %x2E / %x2F / %x3A / %x3C-3E / %x40 / %x5E / %x7C ) as maxima_operator
+  maxima_opword = ( "and" / "not" / "or" ) as maxima_opword
+
+  # ---- function-call rule: NAME \s* "(" ----
+  mx_wc = ( word / "#" )
+  mx_ident = ( ( %x41-5A / %x61-7A / "_" / "#" ) *( mx_wc ) )
+  mx_bt = ( %x60 *( !( %x60 ) ANY ) %x60 )
+  mx_seg = ( mx_ident / mx_bt )
+  mx_name = ( mx_seg *( ( "::" mx_ident ) / mx_bt ) )
+
+  maxima_func_name = ( mx_name ) as maxima_function
+  maxima_func_ws = ( *( ws ) ) as maxima_whitespace
+  maxima_func_open = ( "(" ) as maxima_punct
+  maxima_function = maxima_func_name maxima_func_ws maxima_func_open
+
+  # ---- variable rule ----
+  mx_vc = ( word / "#" / "%" )
+  mx_vident = ( ( %x41-5A / %x61-7A / "_" / "#" / "%" ) *( mx_vc ) )
+  mx_vseg = ( mx_vident / mx_bt )
+  mx_vname = ( mx_vseg *( ( "::" mx_vident ) / mx_bt ) )
+  maxima_variable = ( mx_vname ) as maxima_variable
+
+  # ---- numbers ----
+  maxima_float_a = ( [ ( "+" / "-" ) ] *( maxima_digit ) "." 1*( maxima_digit ) [ ( "b" / "d" / "e" / "f" / "l" / "s" ) [ ( "+" / "-" ) ] 1*( maxima_digit ) ] )
+  maxima_float_b = ( [ ( "+" / "-" ) ] 1*( maxima_digit ) [ "." *( maxima_digit ) ] ( "b" / "d" / "e" / "f" / "l" / "s" ) [ ( "+" / "-" ) ] 1*( maxima_digit ) )
+  maxima_float = ( maxima_float_a / maxima_float_b ) as maxima_float
+  maxima_integer = ( [ ( "+" / "-" ) ] 1*( maxima_digit ) ) as maxima_integer
+
+  # ---- whitespace and text fallback ----
+  maxima_ws_run = ( 1*( ws ) ) as maxima_whitespace
+  maxima_text = ( !( %x0A ) ANY ) as maxima_text
+
+  root_item = maxima_comment / maxima_string / maxima_punct / maxima_constant / maxima_keyword / maxima_operator / maxima_opword / maxima_function / maxima_variable / maxima_float / maxima_integer / maxima_ws_run / maxima_text
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "f(x) := x^2 + 1$\n"
+    accept "/* a /* nested */ b */ x : 3.5e2;\n"
+    accept ""
+  }
+}

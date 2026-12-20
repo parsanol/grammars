@@ -1,0 +1,91 @@
+# HQL (Hive Query Language) grammar for Semalume.
+# Port of Rouge::Lexers::HQL (Rouge 5.1.0), adapted from the SQL grammar.
+# HQL inherits SQL's state machine and prepends:
+#   - root: double-quoted strings (Str::Double) and ${...} hive variables
+#   - single_string: ${...} hive variables and dollar-aware text
+#   - double_string: ${...} variables, Str::Double delimiters/text
+# plus HQL-specific keyword and keyword_type tables generated from Rouge.
+grammar Hql version "1.0.0" edition 2 {
+  # Ruby \s (ASCII whitespace) and \w (ASCII word characters).
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+
+  ## Whitespace and comments.
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment_line = ( "--" *( !( %x0A ) ANY ) ) as comment_line
+
+  ## Nested block comments (:multiline_comments state).
+  comment_block_open = ( "/*" ) as comment_block_open
+  comment_block_close = ( "*/" ) as comment_block_close
+  comment_block_text = ( 1*( !( "/" / "*" ) ANY ) ) as comment_block_text
+  comment_block_slash = ( "/" !( "*" ) ) as comment_block_slash
+  comment_block_star = ( "*" !( "/" ) ) as comment_block_star
+  comment_block_body = *( comment_block / comment_block_text / comment_block_slash / comment_block_star )
+  comment_block = comment_block_open comment_block_body [ comment_block_close ]
+
+  ## Hive variable interpolation: ${...} (state :hive_variable).
+  hive_var_open = ( "$" "{" ) as hive_var_open
+  hive_var_close = ( "}" ) as hive_var_close
+  hive_var_text = ( 1*( !( "}" ) ANY ) ) as hive_var_text
+  hive_variable = hive_var_open *( hive_var_text ) [ hive_var_close ]
+
+  ## Single-quoted string (:single_string), with HQL prepends:
+  ## ${...} variable, then [^\\'$]+ as Str::Single, then SQL rules.
+  single_string_open = ( %x27 ) as single_string_open
+  ss_text_hql = ( 1*( !( %x5C / %x27 / "$" ) ANY ) ) as ss_text_hql
+  single_string_escape = ( %x5C !( %x0A ) ANY ) as single_string_escape
+  single_string_pair = ( %x27 %x27 ) as single_string_pair
+  single_string_text = ( 1*( !( %x5C / %x27 ) ANY ) ) as single_string_text
+  single_string_stray = ( %x5C ) as single_string_stray
+  single_string_close = ( %x27 ) as single_string_close
+  single_string = single_string_open *( hive_variable / ss_text_hql / single_string_escape / single_string_pair / single_string_text / single_string_stray ) [ single_string_close ]
+
+  ## Double-quoted string (:double_string). HQL root maps the opening quote
+  ## to Str::Double and pushes this state. HQL prepends: ${...}, `"` pop as
+  ## Str::Double, and [^\\"$]+ as Str::Double; SQL rules follow.
+  double_string_open = ( %x22 ) as double_string_open
+  ds_text_hql = ( 1*( !( %x5C / %x22 / "$" ) ANY ) ) as ds_text_hql
+  double_string_escape = ( %x5C !( %x0A ) ANY ) as double_string_escape
+  double_string_text_sql = ( 1*( !( %x5C / %x22 ) ANY ) ) as double_string_text_sql
+  double_string_stray = ( %x5C ) as double_string_stray
+  double_string_close = ( %x22 ) as double_string_close
+  double_string = double_string_open *( hive_variable / ds_text_hql / double_string_escape / double_string_text_sql / double_string_stray ) [ double_string_close ]
+
+  ## Backtick string (:backtick).
+  backtick_open = ( %x60 ) as backtick_open
+  backtick_escape = ( %x5C !( %x0A ) ANY ) as backtick_escape
+  backtick_pair = ( %x60 %x60 ) as backtick_pair
+  backtick_text = ( 1*( !( %x5C / %x60 ) ANY ) ) as backtick_text
+  backtick_stray = ( %x5C ) as backtick_stray
+  backtick_close = ( %x60 ) as backtick_close
+  backtick = backtick_open *( backtick_escape / backtick_pair / backtick_text / backtick_stray ) [ backtick_close ]
+
+  ## Numeric literals.
+  integer = ( 1*( %x30-39 ) ) as integer
+
+  ## Keyword and type tables generated from Rouge::Lexers::HQL lists,
+  ## matched case-insensitively (Rouge upcases the \w+ match before Set lookup).
+  keyword_type_core = ( ( %i"a" ( %i"rray" ) ) / ( %i"b" ( %i"oolean" / %i"igint" / %i"inary" ) ) / ( %i"c" ( %i"har" ) ) / ( %i"d" ( %i"ecimal" / %i"ouble" / %i"ate" ) ) / ( %i"f" ( %i"loat" ) ) / ( %i"i" ( %i"nterval" / %i"nteger" / %i"nt" ) ) / ( %i"m" ( %i"ap" ) ) / ( %i"n" ( %i"umeric" ) ) / ( %i"p" ( %i"recision" ) ) / ( %i"s" ( %i"mallint" / %i"tring" / %i"truct" ) ) / ( %i"t" ( %i"imestamp" / %i"inyint" ) ) / ( %i"u" ( %i"niontype" ) ) / ( %i"v" ( %i"archar" ) ) )
+  keyword_core = ( ( %i"a" ( %i"rray_contains" / %i"uthorization" / %i"es_decrypt" / %i"es_encrypt" / %i"ssert_true" / %i"dd_months" / %i"utocommit" / %i"nalyze" / %i"rchive" / %i"bort" / %i"rray" / %i"scii" / %i"lter" / %i"fter" / %i"dmin" / %i"sin" / %i"cos" / %i"tan" / %i"vg" / %i"bs" / %i"nd" / %i"ll" / %i"sc" / %i"dd" / %i"s" ) ) / ( %i"b" ( %i"uckets" / %i"etween" / %i"oolean" / %i"efore" / %i"ucket" / %i"igint" / %i"inary" / %i"round" / %i"ase64" / %i"oth" / %i"in" / %i"y" ) ) / ( %i"c" ( %i"urrent_timestamp" / %i"haracter_length" / %i"urrent_database" / %i"ontext_ngrams" / %i"lusterstatus" / %i"ollect_list" / %i"urrent_date" / %i"reate_union" / %i"urrent_user" / %i"oncatenate" / %i"ompactions" / %i"ollect_set" / %i"ollection" / %i"onstraint" / %i"ovar_samp" / %i"oncat_ws" / %i"ovar_pop" / %i"lustered" / %i"ontinue" / %i"oalesce" / %i"eiling" / %i"ascade" / %i"luster" / %i"olumns" / %i"omment" / %i"ompact" / %i"ompute" / %i"urrent" / %i"hange" / %i"ursor" / %i"ommit" / %i"oncat" / %i"reate" / %i"olumn" / %i"ache" / %i"rc32" / %i"ount" / %i"ross" / %i"har" / %i"ast" / %i"onv" / %i"ase" / %i"brt" / %i"eil" / %i"ube" / %i"orr" / %i"onf" / %i"hr" / %i"os" ) ) / ( %i"d" ( %i"bproperties" / %i"ate_format" / %i"irectories" / %i"ayofmonth" / %i"istribute" / %i"ependency" / %i"ayofweek" / %i"irectory" / %i"elimited" / %i"atabases" / %i"ate_sub" / %i"eferred" / %i"atetime" / %i"atabase" / %i"ate_add" / %i"atediff" / %i"escribe" / %i"istinct" / %i"efined" / %i"isable" / %i"ecimal" / %i"egrees" / %i"ecode" / %i"etail" / %i"ouble" / %i"elete" / %i"ays" / %i"rop" / %i"ate" / %i"esc" / %i"ata" / %i"ow" / %i"ay" ) ) / ( %i"e" ( %i"xpression" / %i"lem_type" / %i"xclusive" / %i"xternal" / %i"xtended" / %i"xchange" / %i"xplode" / %i"xtract" / %i"xplain" / %i"scaped" / %i"xists" / %i"xport" / %i"ncode" / %i"nable" / %i"lse" / %i"nd" / %i"xp" / %i"lt" ) ) / ( %i"f" ( %i"rom_utc_timestamp" / %i"ormat_number" / %i"rom_unixtime" / %i"ind_in_set" / %i"ileformat" / %i"ormatted" / %i"unctions" / %i"actorial" / %i"ollowing" / %i"unction" / %i"oreign" / %i"ormat" / %i"ields" / %i"loat" / %i"etch" / %i"loor" / %i"alse" / %i"irst" / %i"ield" / %i"rom" / %i"ull" / %i"ile" / %i"or" ) ) / ( %i"g" ( %i"et_json_object" / %i"rouping" / %i"reatest" / %i"rant" / %i"roup" ) ) / ( %i"h" ( %i"istogram_numeric" / %i"old_ddltime" / %i"aving" / %i"ours" / %i"our" / %i"ash" / %i"ex" ) ) / ( %i"i" ( %i"dxproperties" / %i"nputdriver" / %i"nputformat" / %i"snotnull" / %i"solation" / %i"ntersect" / %i"nterval" / %i"nitcap" / %i"ndexes" / %i"n_file" / %i"nteger" / %i"nline" / %i"snull" / %i"nsert" / %i"mport" / %i"npath" / %i"gnore" / %i"nner" / %i"tems" / %i"nstr" / %i"ndex" / %i"nto" / %i"nt" / %i"s" / %i"n" / %i"f" ) ) / ( %i"j" ( %i"ava_method" / %i"son_tuple" / %i"oin" / %i"ar" ) ) / ( %i"k" ( %i"ey_type" / %i"eys" / %i"ey" ) ) / ( %i"l" ( %i"ogged_in_user" / %i"evenshtein" / %i"ocation" / %i"ast_day" / %i"ogical" / %i"ateral" / %i"ocate" / %i"ength" / %i"trim" / %i"case" / %i"ower" / %i"east" / %i"og10" / %i"evel" / %i"ocal" / %i"ocks" / %i"ines" / %i"imit" / %i"ast" / %i"og2" / %i"ike" / %i"ess" / %i"eft" / %i"ong" / %i"ock" / %i"pad" / %i"oad" / %i"og" / %i"n" ) ) / ( %i"m" ( %i"ask_show_first_n" / %i"ask_show_last_n" / %i"onths_between" / %i"aterialized" / %i"ask_first_n" / %i"ask_last_n" / %i"ap_values" / %i"ask_hash" / %i"etadata" / %i"ap_keys" / %i"inutes" / %i"apjoin" / %i"onths" / %i"inute" / %i"acro" / %i"onth" / %i"inus" / %i"ore" / %i"ask" / %i"sck" / %i"ap" / %i"d5" / %i"in" / %i"ax" ) ) / ( %i"n" ( %i"amed_struct" / %i"ovalidate" / %i"egative" / %i"ext_day" / %i"o_drop" / %i"umeric" / %i"oscan" / %i"orely" / %i"ullif" / %i"grams" / %i"ulls" / %i"tile" / %i"one" / %i"ull" / %i"ot" / %i"vl" ) ) / ( %i"o" ( %i"ctet_length" / %i"utputdriver" / %i"utputformat" / %i"verwrite" / %i"perator" / %i"ffline" / %i"ffset" / %i"ption" / %i"wner" / %i"rder" / %i"uter" / %i"ver" / %i"nly" / %i"ut" / %i"f" / %i"n" / %i"r" ) ) / ( %i"p" ( %i"ercentile_approx" / %i"arse_url_tuple" / %i"artialscan" / %i"artitioned" / %i"rincipals" / %i"rotection" / %i"osexplode" / %i"artitions" / %i"ercentile" / %i"arse_url" / %i"recision" / %i"rocedure" / %i"receding" / %i"artition" / %i"reserve" / %i"ositive" / %i"rimary" / %i"ercent" / %i"rintf" / %i"retty" / %i"ower" / %i"urge" / %i"mod" / %i"lus" / %i"ow" / %i"i" ) ) / ( %i"q" ( %i"uarter" ) ) / ( %i"r" ( %i"egexp_replace" / %i"egexp_extract" / %i"egr_intercept" / %i"ecordreader" / %i"ecordwriter" / %i"eplication" / %i"egr_count" / %i"eferences" / %i"egr_slope" / %i"egr_avgy" / %i"egr_avgx" / %i"ollback" / %i"egr_sxx" / %i"egr_sxy" / %i"egr_syy" / %i"eadonly" / %i"estrict" / %i"eflect" / %i"ebuild" / %i"everse" / %i"ewrite" / %i"eplace" / %i"egr_r2" / %i"adians" / %i"epeat" / %i"egexp" / %i"eload" / %i"ename" / %i"epair" / %i"ollup" / %i"evoke" / %i"educe" / %i"ound" / %i"ight" / %i"eads" / %i"trim" / %i"ange" / %i"oles" / %i"like" / %i"pad" / %i"and" / %i"ely" / %i"ows" / %i"ole" / %i"ead" / %i"ow" ) ) / ( %i"s" ( %i"hiftrightunsigned" / %i"erdeproperties" / %i"ubstring_index" / %i"how_database" / %i"treamtable" / %i"tddev_samp" / %i"tr_to_map" / %i"tddev_pop" / %i"ort_array" / %i"hiftright" / %i"tatistics" / %i"ubstring" / %i"entences" / %i"hiftleft" / %i"napshot" / %i"mallint" / %i"oundex" / %i"chemas" / %i"econds" / %i"ummary" / %i"ubstr" / %i"elect" / %i"truct" / %i"tring" / %i"tored" / %i"chema" / %i"econd" / %i"hared" / %i"orted" / %i"kewed" / %i"erver" / %i"tack" / %i"tart" / %i"plit" / %i"erde" / %i"pace" / %i"ets" / %i"emi" / %i"ha1" / %i"ha2" / %i"how" / %i"ize" / %i"ort" / %i"ign" / %i"qrt" / %i"sl" / %i"ha" / %i"um" / %i"in" / %i"et" ) ) / ( %i"t" ( %i"o_utc_timestamp" / %i"blproperties" / %i"ransactions" / %i"ablesample" / %i"imestamptz" / %i"ransaction" / %i"erminated" / %i"ranslate" / %i"emporary" / %i"imestamp" / %i"ransform" / %i"runcate" / %i"inyint" / %i"o_date" / %i"rigger" / %i"ables" / %i"able" / %i"ouch" / %i"runc" / %i"rue" / %i"hen" / %i"ime" / %i"rim" / %i"an" / %i"o" ) ) / ( %i"u" ( %i"nix_timestamp" / %i"tctimestamp" / %i"tc_tmestamp" / %i"niquejoin" / %i"narchive" / %i"niontype" / %i"nbounded" / %i"nsigned" / %i"nbase64" / %i"nlock" / %i"pdate" / %i"case" / %i"pper" / %i"nhex" / %i"sing" / %i"nion" / %i"nset" / %i"ser" / %i"ndo" / %i"tc" / %i"se" / %i"ri" ) ) / ( %i"v" ( %i"ectorization" / %i"alue_type" / %i"alidate" / %i"ariance" / %i"ar_samp" / %i"archar" / %i"ersion" / %i"ar_pop" / %i"alues" / %i"iews" / %i"iew" ) ) / ( %i"w" ( %i"idth_bucket" / %i"eekofyear" / %i"indow" / %i"hile" / %i"here" / %i"rite" / %i"eeks" / %i"hen" / %i"ith" / %i"ork" / %i"eek" ) ) / ( %i"x" ( %i"path_double" / %i"path_number" / %i"path_string" / %i"path_short" / %i"path_float" / %i"path_long" / %i"path_int" / %i"path" ) ) / ( %i"y" ( %i"ears" / %i"ear" ) ) / ( %i"z" ( %i"one" ) ) )
+  keyword_type_word = ( keyword_type_core !( word_char ) ) as keyword_type_word
+  keyword_word = ( keyword_core !( word_char ) ) as keyword_word
+  ident = ( 1*( word_char ) ) as ident
+
+  ## Operators, punctuation and the Error fallback for unmatched chars.
+  operator = ( "+" / "*" / "/" / "<" / "=" / ">" / "~" / "!" / "@" / "#" / "%" / "&" / "|" / "?" / "^" / "-" ) as operator
+  punctuation = ( ";" / ":" / "(" / ")" / "[" / "]" / "{" / "}" / "," / "." ) as punctuation
+  error_char = ( ANY ) as error_char
+
+  ## Root rule order mirrors Rouge's prepended :root then SQL :root.
+  token = double_string / hive_variable / spacing / comment_line / comment_block / integer / single_string / backtick / keyword_type_word / keyword_word / ident / operator / punctuation / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "SELECT id, \"quoted ${v}\" FROM users WHERE name = 'O''Reilly' -- note\n  AND flag = TRUE;\n"
+    accept "/* outer /* nested */ still */ CREATE TABLE t (x INTEGER, y VARCHAR(10));\n"
+    accept "INSERT INTO `t` (\"a\") VALUES (1.5, '${x}\\n');\n"
+    accept "SELECT \"a ${v} b\", '${w}' FROM t;\n"
+    accept ""
+  }
+}

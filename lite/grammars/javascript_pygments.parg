@@ -1,0 +1,153 @@
+# JavaScript grammar for Semalume.
+# Port of Pygments 2.20.0 JavascriptLexer (pygments/lexers/javascript.py).
+# RegexLexer states (root, slashstartsregex, badregex, interp, interp-inside)
+# are modeled as recursive state regions. Python regex semantics (ordered
+# alternatives, greedy runs, \b word boundaries, lookahead/lookbehind) are
+# reproduced under the lexer's DOTALL | MULTILINE flags.
+
+grammar JavascriptPygments version "1.0.0" edition 2 {
+  # ---- shared character classes ----
+  # Python re \s (Unicode): Cc controls 09-0D, 1C-1F, 85 plus Z categories.
+  ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  # Python re \w (Unicode): L*, N* and underscore.
+  word_ch = ( %p{L} / %p{N} / "_" )
+  ascii_letter = ( %x41-5A / %x61-7A )
+  ascii_digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  nl = %x0A
+  # Python MULTILINE ^ (start of text or immediately after a newline).
+  bol = ( !< ANY / &< %x0A )
+
+  # JS_IDENT from pygments.lexers.javascript:
+  #   JS_IDENT_START = (?:[$_ Lu Ll Lt Lm Lo Nl]|\\u[0-9a-fA-F]{4})
+  #   JS_IDENT_PART  = (?:[$ Lu Ll Lt Lm Lo Nl Mn Mc Nd Pc U+200C U+200D]|\\u[0-9a-fA-F]{4})
+  ident_start_char = ( "$" / "_" / %p{L} / %p{Nl} / ( %x5C "u" hex_digit hex_digit hex_digit hex_digit ) )
+  ident_part_char = ( "$" / %p{L} / %p{Nl} / %p{Mn} / %p{Mc} / %p{Nd} / %p{Pc} / %x200C / %x200D / ( %x5C "u" hex_digit hex_digit hex_digit hex_digit ) )
+  js_ident = ( ident_start_char *( ident_part_char ) )
+
+  # ---- commentsandwhitespace ----
+  ws_run = ( 1*( ws_char ) ) as js_ws
+  html_comment = ( "<!--" ) as js_comment
+  line_comment = ( "//" *( !( nl ) ANY ) ) as js_comment_line
+  block_comment = ( "/*" *( !( "*/" ) ANY ) "*/" ) as js_comment_block
+  cws_item = ( ws_run / html_comment / line_comment / block_comment )
+
+  # \A#! ?/.*?$ (recognized by node.js)
+  shebang = ( !< ANY "#!" [ " " ] "/" *( !( nl ) ANY ) ) as js_comment_hashbang
+
+  # ---- numeric literals ----
+  num_bin = ( "0" ( "b" / "B" ) 1*( "0" / "1" ) [ "n" ] ) as js_number_binary
+  num_oct = ( "0" [ ( "o" / "O" ) ] 1*( %x30-37 ) [ "n" ] ) as js_number_octal
+  num_hex = ( "0" ( "x" / "X" ) 1*( hex_digit ) [ "n" ] ) as js_number_hex
+  num_int = ( 1*( ascii_digit ) "n" ) as js_number_integer
+  num_float = ( ( ( "." 1*( ascii_digit ) ) / ( 1*( ascii_digit ) "." *( ascii_digit ) ) / ( 1*( ascii_digit ) ) ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( ascii_digit ) ] ) as js_number_float
+
+  # ---- punctuation and operators ----
+  punct_ellipsis = ( "..." / "=>" ) as js_punct
+  op_group_single = ( "-" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" )
+  op_group_inner = ( "<<" / ( ">>" [ ">" ] ) / ( "=" [ "=" ] ) / ( "!" [ "=" ] ) / "**" / "||" / "&&" / op_group_single )
+  op_group = ( op_group_inner [ "=" ] )
+  op_qmark = ( "?" "?" [ "=" ] )
+  op_alt = ( "++" / "--" / "~" / op_qmark / "?" / ":" / ( %x5C &( %x0A ) ) / op_group )
+  op_tok = ( op_alt ) as js_operator
+  punct_open = ( ( "{" / "(" / "[" / ";" / "," ) ) as js_punct
+  punct_close = ( ( "}" / ")" / "]" / "." ) ) as js_punct
+
+  # ---- keywords / builtins / names ----
+  opword_core = ( "instanceof" / "typeof" / "delete" / "void" / "new" / "in" )
+  opword_tok = ( opword_core !( word_ch ) ) as js_operator_word
+
+  # \b(constructor|from|as)\b
+  kw_special_core = ( "constructor" / "from" / "as" )
+  kw_special_tok = ( !( &< ( %p{L} / %p{N} / "_" ) ) kw_special_core !( word_ch ) ) as js_keyword_reserved
+
+  kw_core = ( "continue" / "debugger" / "default" / "extends" / "finally" / "switch" / "static" / "export" / "import" / "return" / "yield" / "await" / "async" / "throw" / "catch" / "break" / "while" / "super" / "case" / "else" / "this" / "for" / "try" / "in" / "do" / "if" / "of" )
+  kw_tok = ( kw_core !( word_ch ) ) as js_keyword
+
+  kw_decl_core = ( "function" / "const" / "class" / "with" / "var" / "let" )
+  kw_decl_tok = ( kw_decl_core !( word_ch ) ) as js_keyword_decl
+
+  kw_reserved_core = ( "synchronized" / "implements" / "protected" / "transient" / "interface" / "volatile" / "abstract" / "boolean" / "private" / "package" / "throws" / "public" / "double" / "native" / "final" / "float" / "short" / "byte" / "char" / "enum" / "goto" / "long" / "int" )
+  kw_reserved_tok = ( kw_reserved_core !( word_ch ) ) as js_keyword_reserved
+
+  kw_const_core = ( "undefined" / "Infinity" / "false" / "null" / "true" / "NaN" )
+  kw_const_tok = ( kw_const_core !( word_ch ) ) as js_keyword_const
+
+  builtin_core = ( "decodeURIComponent" / "encodeURIComponent" / "Uint8ClampedArray" / "BigUint64Array" / "BigInt64Array" / "Float32Array" / "Float64Array" / "ArrayBuffer" / "Uint16Array" / "Uint32Array" / "parseFloat" / "globalThis" / "Int16Array" / "Int32Array" / "Uint8Array" / "decodeURI" / "encodeURI" / "Int8Array" / "parseInt" / "isFinite" / "DataView" / "Function" / "document" / "WeakSet" / "WeakMap" / "Promise" / "Reflect" / "Atomics" / "Boolean" / "BigInt" / "Number" / "Object" / "RegExp" / "String" / "Symbol" / "global" / "window" / "Array" / "isNaN" / "Proxy" / "Date" / "Math" / "eval" / "Intl" / "JSON" / "Set" / "Map" )
+  builtin_tok = ( builtin_core !( word_ch ) ) as js_builtin
+
+  exception_core = ( "ReferenceError" / "InternalError" / "SyntaxError" / "RangeError" / "EvalError" / "TypeError" / "URIError" / "Error" )
+  exception_tok = ( exception_core !( word_ch ) ) as js_exception
+
+  # ([a-zA-Z_?.$][\w?.$]*)(?=\(\) \{)
+  lookahead_name_start = ( ascii_letter / "_" / "?" / "." / "$" )
+  lookahead_name_part = ( word_ch / "?" / "." / "$" )
+  lookahead_name = ( ( lookahead_name_start *( lookahead_name_part ) ) as js_name_other ) &( "() {" )
+
+  ident_tok = ( js_ident ) as js_name_other
+
+  # ---- strings ----
+  # "(\\\\|\\[^\\]|[^"\\])*"
+  dq_char = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) )
+  dq_string = ( %x22 *( dq_char ) %x22 ) as js_string_double
+  # '(\\\\|\\[^\\]|[^'\\])*'
+  sq_char = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x27 / %x5C ) ANY ) )
+  sq_string = ( %x27 *( sq_char ) %x27 ) as js_string_single
+
+  # #[a-zA-Z_]\w*
+  private_name = ( "#" ( ascii_letter / "_" ) *( word_ch ) ) as js_name
+
+  # ---- interp / interp-inside states ----
+  interp_escape = ( %x5C ANY ) as js_string_backtick
+  interp_open = ( "$" "{" ) as js_string_interp
+  interp_dollar = ( "$" ) as js_string_backtick
+  interp_text = ( 1*( !( "`" / %x5C / "$" ) ANY ) ) as js_string_backtick
+  interp_bad = ( ANY ) as js_invalid
+  interp_close = ( "}" ) as js_string_interp_close
+  interp_item = ( interp_escape / ( interp_open interp_inside_region ) / interp_dollar / interp_text / interp_bad )
+  interp_region = *( !( "`" ) interp_item ) [ ( "`" ) as js_string_backtick_close ]
+  interp_inside_region = *( !( "}" ) root_step ) [ interp_close ]
+
+  # ---- slashstartsregex state ----
+  # /(\\.|[^[/\\\n]|\[(\\.|[^\]\\\n])*])+/([gimuysd]+\b|\B)
+  slash_esc = ( %x5C ANY )
+  slash_plain = ( !( "[" / "/" / %x5C / nl ) ANY )
+  slash_bracket_inner = ( ( %x5C ANY ) / ( !( "]" / %x5C / nl ) ANY ) )
+  slash_bracket = ( "[" *( slash_bracket_inner ) "]" )
+  slash_body_atom = ( slash_esc / slash_plain / slash_bracket )
+  slash_flag = ( "g" / "i" / "m" / "u" / "y" / "s" / "d" )
+  regex_tok = ( "/" 1*( slash_body_atom ) "/" [ 1*( slash_flag ) ] !( word_ch ) ) as js_string_regex
+
+  # badregex: Error characters until a newline (Whitespace, pop) or EOF.
+  badregex_region = *( !( nl ) ( ANY ) as js_invalid ) [ ( nl ) as js_ws ]
+
+  slash_state = *( cws_item ) [ regex_tok / ( &( "/" ) badregex_region ) ]
+
+  # ---- root state ----
+  # ^(?=\s|/|<!--) -> Text (zero width), push slashstartsregex.
+  bol_push = ( bol &( ws_char / "/" / "<!--" ) slash_state )
+
+  backtick_open = ( "`" ) as js_string_backtick
+  backtick_item = backtick_open interp_region
+
+  op_tok_slash = op_tok slash_state
+  punct_open_slash = punct_open slash_state
+  opword_tok_slash = opword_tok slash_state
+  kw_tok_slash = kw_tok slash_state
+  kw_decl_tok_slash = kw_decl_tok slash_state
+  lookahead_name_slash = lookahead_name slash_state
+
+  root_step = ( shebang / bol_push / ws_run / html_comment / line_comment / block_comment / num_bin / num_oct / num_hex / num_int / num_float / punct_ellipsis / op_tok_slash / punct_open_slash / punct_close / opword_tok_slash / kw_special_tok / kw_tok_slash / kw_decl_tok_slash / kw_reserved_tok / kw_const_tok / builtin_tok / exception_tok / lookahead_name_slash / ident_tok / dq_string / sq_string / backtick_item / private_name / ( ( ANY ) as js_invalid ) )
+
+  document = *( root_step )
+
+  entry main: document
+  test main {
+    accept "function greet(name) {\n  const msg = `Hello, ${name}!`;\n  return msg;\n}\n"
+    accept "class Foo extends Bar {\n  constructor(x) { this.x = x; }\n}\n"
+    accept "const re = /ab+c[^x](?:d){1,3}/gi;\nconst obj = {a: 1, b: {c: 2}, d: cond ? x : y};\n"
+    accept "// line\n/* block */ x = 0x1F + 0o17 + 0b10 + 1.5e3;\n"
+    accept "#!/usr/bin/env node\nlet a = 'hi\\n';\n"
+    accept ""
+  }
+}

@@ -1,0 +1,365 @@
+# Delphi grammar for Semalume.
+# Port of Pygments 2.20.0 DelphiLexer (pygments/lexers/pascal.py), default options.
+#
+# The hand-written scanner state machine (initial/asm/string stack states,
+# function/property block flags, brace balance, was_dot, label set) is
+# modelled with PARG state slots and ordered token steps. The integer-rule
+# lookahead backtracking is reproduced with a guarded digit element, and the
+# scanner.match.strip() update for was_dot is modelled token by token.
+
+grammar Delphi_pygments version "1.0.0" edition 2 {
+  state dp_mode: string
+  state dp_in_fn: string
+  state dp_in_prop: string
+  state dp_was_dot: string
+  state dp_next_fn: string
+  state dp_next_prop: string
+  state dp_collect: string
+  state dp_cur: string
+  state dp_bal0: string
+  state dp_bal1: string
+  state dp_lbl1: string
+  state dp_lbl2: string
+  state dp_lbl3: string
+  state dp_lbl4: string
+  state dp_lbl5: string
+  state dp_lbl6: string
+  state dp_lbl7: string
+  state dp_lbl8: string
+
+  go = &( ANY / !( ANY ) )
+  stop = ( !( ANY ) ANY )
+
+  dp_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  dp_ws_run = ( 1*( dp_ws ) ) as dp_ws_cap
+  dp_alpha_ci = ( %x41-5A / %x61-7A / %x0130 / %x0131 / %x017F / %x212A )
+  dp_ident_start = ( dp_alpha_ci / "_" )
+  dp_ident_char = ( dp_alpha_ci / "_" / %x30-39 )
+  dp_ident_raw = ( dp_ident_start *( dp_ident_char ) )
+  dp_digit = %p{Nd}
+  dp_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  dp_op_char = ( "-" / "+" / "*" / "/" / "=" / "<" / ">" / ":" / ";" / "," / "." / "@" / "^" )
+  dp_punct_char = ( "(" / ")" / "[" / "]" )
+  dp_ci_k = ( "k" / "K" / %x212A )
+
+  # ---- state predicates ----
+  dp_in_fn_ok = switch dp_in_fn { "1" -> go _ -> stop }
+  dp_in_prop_ok = switch dp_in_prop { "1" -> go _ -> stop }
+  dp_was_dot_no = switch dp_was_dot { "0" -> go _ -> stop }
+  dp_next_fn_ok = switch dp_next_fn { "1" -> go _ -> stop }
+  dp_next_prop_ok = switch dp_next_prop { "1" -> go _ -> stop }
+  dp_collect_ok = switch dp_collect { "1" -> go _ -> stop }
+  dp_in_block_ok = ( dp_in_fn_ok / dp_in_prop_ok )
+
+  # ---- state setters ----
+  dp_set_was0 = ( set dp_was_dot = "0" )
+  dp_set_was1 = ( set dp_was_dot = "1" )
+  dp_set_next_fn1 = ( set dp_next_fn = "1" )
+  dp_set_next_fn0 = ( set dp_next_fn = "0" )
+  dp_set_fn1 = ( set dp_in_fn = "1" )
+  dp_set_prop1 = ( set dp_in_prop = "1" )
+  dp_set_next_prop1 = ( set dp_next_prop = "1" )
+  dp_set_next_prop0 = ( set dp_next_prop = "0" )
+  dp_set_collect1 = ( set dp_collect = "1" )
+  dp_set_mode_init = ( set dp_mode = "init" )
+  dp_set_mode_asm = ( set dp_mode = "asm" )
+  dp_labels_clear = ( set dp_lbl1 = "~~NONE~~" ) ( set dp_lbl2 = "~~NONE~~" ) ( set dp_lbl3 = "~~NONE~~" ) ( set dp_lbl4 = "~~NONE~~" ) ( set dp_lbl5 = "~~NONE~~" ) ( set dp_lbl6 = "~~NONE~~" ) ( set dp_lbl7 = "~~NONE~~" ) ( set dp_lbl8 = "~~NONE~~" )
+
+  # ---- brace balance: bounded string counter -32..32 ----
+  dp_b0_val_m32 = ( set dp_bal0 = "-32" )
+  dp_b0_val_m31 = ( set dp_bal0 = "-31" )
+  dp_b0_val_m30 = ( set dp_bal0 = "-30" )
+  dp_b0_val_m29 = ( set dp_bal0 = "-29" )
+  dp_b0_val_m28 = ( set dp_bal0 = "-28" )
+  dp_b0_val_m27 = ( set dp_bal0 = "-27" )
+  dp_b0_val_m26 = ( set dp_bal0 = "-26" )
+  dp_b0_val_m25 = ( set dp_bal0 = "-25" )
+  dp_b0_val_m24 = ( set dp_bal0 = "-24" )
+  dp_b0_val_m23 = ( set dp_bal0 = "-23" )
+  dp_b0_val_m22 = ( set dp_bal0 = "-22" )
+  dp_b0_val_m21 = ( set dp_bal0 = "-21" )
+  dp_b0_val_m20 = ( set dp_bal0 = "-20" )
+  dp_b0_val_m19 = ( set dp_bal0 = "-19" )
+  dp_b0_val_m18 = ( set dp_bal0 = "-18" )
+  dp_b0_val_m17 = ( set dp_bal0 = "-17" )
+  dp_b0_val_m16 = ( set dp_bal0 = "-16" )
+  dp_b0_val_m15 = ( set dp_bal0 = "-15" )
+  dp_b0_val_m14 = ( set dp_bal0 = "-14" )
+  dp_b0_val_m13 = ( set dp_bal0 = "-13" )
+  dp_b0_val_m12 = ( set dp_bal0 = "-12" )
+  dp_b0_val_m11 = ( set dp_bal0 = "-11" )
+  dp_b0_val_m10 = ( set dp_bal0 = "-10" )
+  dp_b0_val_m9 = ( set dp_bal0 = "-9" )
+  dp_b0_val_m8 = ( set dp_bal0 = "-8" )
+  dp_b0_val_m7 = ( set dp_bal0 = "-7" )
+  dp_b0_val_m6 = ( set dp_bal0 = "-6" )
+  dp_b0_val_m5 = ( set dp_bal0 = "-5" )
+  dp_b0_val_m4 = ( set dp_bal0 = "-4" )
+  dp_b0_val_m3 = ( set dp_bal0 = "-3" )
+  dp_b0_val_m2 = ( set dp_bal0 = "-2" )
+  dp_b0_val_m1 = ( set dp_bal0 = "-1" )
+  dp_b0_val_z = ( set dp_bal0 = "0" )
+  dp_b0_val_p1 = ( set dp_bal0 = "1" )
+  dp_b0_val_p2 = ( set dp_bal0 = "2" )
+  dp_b0_val_p3 = ( set dp_bal0 = "3" )
+  dp_b0_val_p4 = ( set dp_bal0 = "4" )
+  dp_b0_val_p5 = ( set dp_bal0 = "5" )
+  dp_b0_val_p6 = ( set dp_bal0 = "6" )
+  dp_b0_val_p7 = ( set dp_bal0 = "7" )
+  dp_b0_val_p8 = ( set dp_bal0 = "8" )
+  dp_b0_val_p9 = ( set dp_bal0 = "9" )
+  dp_b0_val_p10 = ( set dp_bal0 = "10" )
+  dp_b0_val_p11 = ( set dp_bal0 = "11" )
+  dp_b0_val_p12 = ( set dp_bal0 = "12" )
+  dp_b0_val_p13 = ( set dp_bal0 = "13" )
+  dp_b0_val_p14 = ( set dp_bal0 = "14" )
+  dp_b0_val_p15 = ( set dp_bal0 = "15" )
+  dp_b0_val_p16 = ( set dp_bal0 = "16" )
+  dp_b0_val_p17 = ( set dp_bal0 = "17" )
+  dp_b0_val_p18 = ( set dp_bal0 = "18" )
+  dp_b0_val_p19 = ( set dp_bal0 = "19" )
+  dp_b0_val_p20 = ( set dp_bal0 = "20" )
+  dp_b0_val_p21 = ( set dp_bal0 = "21" )
+  dp_b0_val_p22 = ( set dp_bal0 = "22" )
+  dp_b0_val_p23 = ( set dp_bal0 = "23" )
+  dp_b0_val_p24 = ( set dp_bal0 = "24" )
+  dp_b0_val_p25 = ( set dp_bal0 = "25" )
+  dp_b0_val_p26 = ( set dp_bal0 = "26" )
+  dp_b0_val_p27 = ( set dp_bal0 = "27" )
+  dp_b0_val_p28 = ( set dp_bal0 = "28" )
+  dp_b0_val_p29 = ( set dp_bal0 = "29" )
+  dp_b0_val_p30 = ( set dp_bal0 = "30" )
+  dp_b0_val_p31 = ( set dp_bal0 = "31" )
+  dp_b0_val_p32 = ( set dp_bal0 = "32" )
+  dp_b0_inc = switch dp_bal0 { "-32" -> dp_b0_val_m31 "-31" -> dp_b0_val_m30 "-30" -> dp_b0_val_m29 "-29" -> dp_b0_val_m28 "-28" -> dp_b0_val_m27 "-27" -> dp_b0_val_m26 "-26" -> dp_b0_val_m25 "-25" -> dp_b0_val_m24 "-24" -> dp_b0_val_m23 "-23" -> dp_b0_val_m22 "-22" -> dp_b0_val_m21 "-21" -> dp_b0_val_m20 "-20" -> dp_b0_val_m19 "-19" -> dp_b0_val_m18 "-18" -> dp_b0_val_m17 "-17" -> dp_b0_val_m16 "-16" -> dp_b0_val_m15 "-15" -> dp_b0_val_m14 "-14" -> dp_b0_val_m13 "-13" -> dp_b0_val_m12 "-12" -> dp_b0_val_m11 "-11" -> dp_b0_val_m10 "-10" -> dp_b0_val_m9 "-9" -> dp_b0_val_m8 "-8" -> dp_b0_val_m7 "-7" -> dp_b0_val_m6 "-6" -> dp_b0_val_m5 "-5" -> dp_b0_val_m4 "-4" -> dp_b0_val_m3 "-3" -> dp_b0_val_m2 "-2" -> dp_b0_val_m1 "-1" -> dp_b0_val_z "0" -> dp_b0_val_p1 "1" -> dp_b0_val_p2 "2" -> dp_b0_val_p3 "3" -> dp_b0_val_p4 "4" -> dp_b0_val_p5 "5" -> dp_b0_val_p6 "6" -> dp_b0_val_p7 "7" -> dp_b0_val_p8 "8" -> dp_b0_val_p9 "9" -> dp_b0_val_p10 "10" -> dp_b0_val_p11 "11" -> dp_b0_val_p12 "12" -> dp_b0_val_p13 "13" -> dp_b0_val_p14 "14" -> dp_b0_val_p15 "15" -> dp_b0_val_p16 "16" -> dp_b0_val_p17 "17" -> dp_b0_val_p18 "18" -> dp_b0_val_p19 "19" -> dp_b0_val_p20 "20" -> dp_b0_val_p21 "21" -> dp_b0_val_p22 "22" -> dp_b0_val_p23 "23" -> dp_b0_val_p24 "24" -> dp_b0_val_p25 "25" -> dp_b0_val_p26 "26" -> dp_b0_val_p27 "27" -> dp_b0_val_p28 "28" -> dp_b0_val_p29 "29" -> dp_b0_val_p30 "30" -> dp_b0_val_p31 "31" -> dp_b0_val_p32 "32" -> go _ -> go }
+  dp_b0_dec = switch dp_bal0 { "-32" -> go "-31" -> dp_b0_val_m32 "-30" -> dp_b0_val_m31 "-29" -> dp_b0_val_m30 "-28" -> dp_b0_val_m29 "-27" -> dp_b0_val_m28 "-26" -> dp_b0_val_m27 "-25" -> dp_b0_val_m26 "-24" -> dp_b0_val_m25 "-23" -> dp_b0_val_m24 "-22" -> dp_b0_val_m23 "-21" -> dp_b0_val_m22 "-20" -> dp_b0_val_m21 "-19" -> dp_b0_val_m20 "-18" -> dp_b0_val_m19 "-17" -> dp_b0_val_m18 "-16" -> dp_b0_val_m17 "-15" -> dp_b0_val_m16 "-14" -> dp_b0_val_m15 "-13" -> dp_b0_val_m14 "-12" -> dp_b0_val_m13 "-11" -> dp_b0_val_m12 "-10" -> dp_b0_val_m11 "-9" -> dp_b0_val_m10 "-8" -> dp_b0_val_m9 "-7" -> dp_b0_val_m8 "-6" -> dp_b0_val_m7 "-5" -> dp_b0_val_m6 "-4" -> dp_b0_val_m5 "-3" -> dp_b0_val_m4 "-2" -> dp_b0_val_m3 "-1" -> dp_b0_val_m2 "0" -> dp_b0_val_m1 "1" -> dp_b0_val_z "2" -> dp_b0_val_p1 "3" -> dp_b0_val_p2 "4" -> dp_b0_val_p3 "5" -> dp_b0_val_p4 "6" -> dp_b0_val_p5 "7" -> dp_b0_val_p6 "8" -> dp_b0_val_p7 "9" -> dp_b0_val_p8 "10" -> dp_b0_val_p9 "11" -> dp_b0_val_p10 "12" -> dp_b0_val_p11 "13" -> dp_b0_val_p12 "14" -> dp_b0_val_p13 "15" -> dp_b0_val_p14 "16" -> dp_b0_val_p15 "17" -> dp_b0_val_p16 "18" -> dp_b0_val_p17 "19" -> dp_b0_val_p18 "20" -> dp_b0_val_p19 "21" -> dp_b0_val_p20 "22" -> dp_b0_val_p21 "23" -> dp_b0_val_p22 "24" -> dp_b0_val_p23 "25" -> dp_b0_val_p24 "26" -> dp_b0_val_p25 "27" -> dp_b0_val_p26 "28" -> dp_b0_val_p27 "29" -> dp_b0_val_p28 "30" -> dp_b0_val_p29 "31" -> dp_b0_val_p30 "32" -> dp_b0_val_p31 _ -> go }
+  dp_b0_le0 = switch dp_bal0 { "-32" -> go "-31" -> go "-30" -> go "-29" -> go "-28" -> go "-27" -> go "-26" -> go "-25" -> go "-24" -> go "-23" -> go "-22" -> go "-21" -> go "-20" -> go "-19" -> go "-18" -> go "-17" -> go "-16" -> go "-15" -> go "-14" -> go "-13" -> go "-12" -> go "-11" -> go "-10" -> go "-9" -> go "-8" -> go "-7" -> go "-6" -> go "-5" -> go "-4" -> go "-3" -> go "-2" -> go "-1" -> go "0" -> go _ -> stop }
+  dp_b1_val_m32 = ( set dp_bal1 = "-32" )
+  dp_b1_val_m31 = ( set dp_bal1 = "-31" )
+  dp_b1_val_m30 = ( set dp_bal1 = "-30" )
+  dp_b1_val_m29 = ( set dp_bal1 = "-29" )
+  dp_b1_val_m28 = ( set dp_bal1 = "-28" )
+  dp_b1_val_m27 = ( set dp_bal1 = "-27" )
+  dp_b1_val_m26 = ( set dp_bal1 = "-26" )
+  dp_b1_val_m25 = ( set dp_bal1 = "-25" )
+  dp_b1_val_m24 = ( set dp_bal1 = "-24" )
+  dp_b1_val_m23 = ( set dp_bal1 = "-23" )
+  dp_b1_val_m22 = ( set dp_bal1 = "-22" )
+  dp_b1_val_m21 = ( set dp_bal1 = "-21" )
+  dp_b1_val_m20 = ( set dp_bal1 = "-20" )
+  dp_b1_val_m19 = ( set dp_bal1 = "-19" )
+  dp_b1_val_m18 = ( set dp_bal1 = "-18" )
+  dp_b1_val_m17 = ( set dp_bal1 = "-17" )
+  dp_b1_val_m16 = ( set dp_bal1 = "-16" )
+  dp_b1_val_m15 = ( set dp_bal1 = "-15" )
+  dp_b1_val_m14 = ( set dp_bal1 = "-14" )
+  dp_b1_val_m13 = ( set dp_bal1 = "-13" )
+  dp_b1_val_m12 = ( set dp_bal1 = "-12" )
+  dp_b1_val_m11 = ( set dp_bal1 = "-11" )
+  dp_b1_val_m10 = ( set dp_bal1 = "-10" )
+  dp_b1_val_m9 = ( set dp_bal1 = "-9" )
+  dp_b1_val_m8 = ( set dp_bal1 = "-8" )
+  dp_b1_val_m7 = ( set dp_bal1 = "-7" )
+  dp_b1_val_m6 = ( set dp_bal1 = "-6" )
+  dp_b1_val_m5 = ( set dp_bal1 = "-5" )
+  dp_b1_val_m4 = ( set dp_bal1 = "-4" )
+  dp_b1_val_m3 = ( set dp_bal1 = "-3" )
+  dp_b1_val_m2 = ( set dp_bal1 = "-2" )
+  dp_b1_val_m1 = ( set dp_bal1 = "-1" )
+  dp_b1_val_z = ( set dp_bal1 = "0" )
+  dp_b1_val_p1 = ( set dp_bal1 = "1" )
+  dp_b1_val_p2 = ( set dp_bal1 = "2" )
+  dp_b1_val_p3 = ( set dp_bal1 = "3" )
+  dp_b1_val_p4 = ( set dp_bal1 = "4" )
+  dp_b1_val_p5 = ( set dp_bal1 = "5" )
+  dp_b1_val_p6 = ( set dp_bal1 = "6" )
+  dp_b1_val_p7 = ( set dp_bal1 = "7" )
+  dp_b1_val_p8 = ( set dp_bal1 = "8" )
+  dp_b1_val_p9 = ( set dp_bal1 = "9" )
+  dp_b1_val_p10 = ( set dp_bal1 = "10" )
+  dp_b1_val_p11 = ( set dp_bal1 = "11" )
+  dp_b1_val_p12 = ( set dp_bal1 = "12" )
+  dp_b1_val_p13 = ( set dp_bal1 = "13" )
+  dp_b1_val_p14 = ( set dp_bal1 = "14" )
+  dp_b1_val_p15 = ( set dp_bal1 = "15" )
+  dp_b1_val_p16 = ( set dp_bal1 = "16" )
+  dp_b1_val_p17 = ( set dp_bal1 = "17" )
+  dp_b1_val_p18 = ( set dp_bal1 = "18" )
+  dp_b1_val_p19 = ( set dp_bal1 = "19" )
+  dp_b1_val_p20 = ( set dp_bal1 = "20" )
+  dp_b1_val_p21 = ( set dp_bal1 = "21" )
+  dp_b1_val_p22 = ( set dp_bal1 = "22" )
+  dp_b1_val_p23 = ( set dp_bal1 = "23" )
+  dp_b1_val_p24 = ( set dp_bal1 = "24" )
+  dp_b1_val_p25 = ( set dp_bal1 = "25" )
+  dp_b1_val_p26 = ( set dp_bal1 = "26" )
+  dp_b1_val_p27 = ( set dp_bal1 = "27" )
+  dp_b1_val_p28 = ( set dp_bal1 = "28" )
+  dp_b1_val_p29 = ( set dp_bal1 = "29" )
+  dp_b1_val_p30 = ( set dp_bal1 = "30" )
+  dp_b1_val_p31 = ( set dp_bal1 = "31" )
+  dp_b1_val_p32 = ( set dp_bal1 = "32" )
+  dp_b1_inc = switch dp_bal1 { "-32" -> dp_b1_val_m31 "-31" -> dp_b1_val_m30 "-30" -> dp_b1_val_m29 "-29" -> dp_b1_val_m28 "-28" -> dp_b1_val_m27 "-27" -> dp_b1_val_m26 "-26" -> dp_b1_val_m25 "-25" -> dp_b1_val_m24 "-24" -> dp_b1_val_m23 "-23" -> dp_b1_val_m22 "-22" -> dp_b1_val_m21 "-21" -> dp_b1_val_m20 "-20" -> dp_b1_val_m19 "-19" -> dp_b1_val_m18 "-18" -> dp_b1_val_m17 "-17" -> dp_b1_val_m16 "-16" -> dp_b1_val_m15 "-15" -> dp_b1_val_m14 "-14" -> dp_b1_val_m13 "-13" -> dp_b1_val_m12 "-12" -> dp_b1_val_m11 "-11" -> dp_b1_val_m10 "-10" -> dp_b1_val_m9 "-9" -> dp_b1_val_m8 "-8" -> dp_b1_val_m7 "-7" -> dp_b1_val_m6 "-6" -> dp_b1_val_m5 "-5" -> dp_b1_val_m4 "-4" -> dp_b1_val_m3 "-3" -> dp_b1_val_m2 "-2" -> dp_b1_val_m1 "-1" -> dp_b1_val_z "0" -> dp_b1_val_p1 "1" -> dp_b1_val_p2 "2" -> dp_b1_val_p3 "3" -> dp_b1_val_p4 "4" -> dp_b1_val_p5 "5" -> dp_b1_val_p6 "6" -> dp_b1_val_p7 "7" -> dp_b1_val_p8 "8" -> dp_b1_val_p9 "9" -> dp_b1_val_p10 "10" -> dp_b1_val_p11 "11" -> dp_b1_val_p12 "12" -> dp_b1_val_p13 "13" -> dp_b1_val_p14 "14" -> dp_b1_val_p15 "15" -> dp_b1_val_p16 "16" -> dp_b1_val_p17 "17" -> dp_b1_val_p18 "18" -> dp_b1_val_p19 "19" -> dp_b1_val_p20 "20" -> dp_b1_val_p21 "21" -> dp_b1_val_p22 "22" -> dp_b1_val_p23 "23" -> dp_b1_val_p24 "24" -> dp_b1_val_p25 "25" -> dp_b1_val_p26 "26" -> dp_b1_val_p27 "27" -> dp_b1_val_p28 "28" -> dp_b1_val_p29 "29" -> dp_b1_val_p30 "30" -> dp_b1_val_p31 "31" -> dp_b1_val_p32 "32" -> go _ -> go }
+  dp_b1_dec = switch dp_bal1 { "-32" -> go "-31" -> dp_b1_val_m32 "-30" -> dp_b1_val_m31 "-29" -> dp_b1_val_m30 "-28" -> dp_b1_val_m29 "-27" -> dp_b1_val_m28 "-26" -> dp_b1_val_m27 "-25" -> dp_b1_val_m26 "-24" -> dp_b1_val_m25 "-23" -> dp_b1_val_m24 "-22" -> dp_b1_val_m23 "-21" -> dp_b1_val_m22 "-20" -> dp_b1_val_m21 "-19" -> dp_b1_val_m20 "-18" -> dp_b1_val_m19 "-17" -> dp_b1_val_m18 "-16" -> dp_b1_val_m17 "-15" -> dp_b1_val_m16 "-14" -> dp_b1_val_m15 "-13" -> dp_b1_val_m14 "-12" -> dp_b1_val_m13 "-11" -> dp_b1_val_m12 "-10" -> dp_b1_val_m11 "-9" -> dp_b1_val_m10 "-8" -> dp_b1_val_m9 "-7" -> dp_b1_val_m8 "-6" -> dp_b1_val_m7 "-5" -> dp_b1_val_m6 "-4" -> dp_b1_val_m5 "-3" -> dp_b1_val_m4 "-2" -> dp_b1_val_m3 "-1" -> dp_b1_val_m2 "0" -> dp_b1_val_m1 "1" -> dp_b1_val_z "2" -> dp_b1_val_p1 "3" -> dp_b1_val_p2 "4" -> dp_b1_val_p3 "5" -> dp_b1_val_p4 "6" -> dp_b1_val_p5 "7" -> dp_b1_val_p6 "8" -> dp_b1_val_p7 "9" -> dp_b1_val_p8 "10" -> dp_b1_val_p9 "11" -> dp_b1_val_p10 "12" -> dp_b1_val_p11 "13" -> dp_b1_val_p12 "14" -> dp_b1_val_p13 "15" -> dp_b1_val_p14 "16" -> dp_b1_val_p15 "17" -> dp_b1_val_p16 "18" -> dp_b1_val_p17 "19" -> dp_b1_val_p18 "20" -> dp_b1_val_p19 "21" -> dp_b1_val_p20 "22" -> dp_b1_val_p21 "23" -> dp_b1_val_p22 "24" -> dp_b1_val_p23 "25" -> dp_b1_val_p24 "26" -> dp_b1_val_p25 "27" -> dp_b1_val_p26 "28" -> dp_b1_val_p27 "29" -> dp_b1_val_p28 "30" -> dp_b1_val_p29 "31" -> dp_b1_val_p30 "32" -> dp_b1_val_p31 _ -> go }
+  dp_b1_le0 = switch dp_bal1 { "-32" -> go "-31" -> go "-30" -> go "-29" -> go "-28" -> go "-27" -> go "-26" -> go "-25" -> go "-24" -> go "-23" -> go "-22" -> go "-21" -> go "-20" -> go "-19" -> go "-18" -> go "-17" -> go "-16" -> go "-15" -> go "-14" -> go "-13" -> go "-12" -> go "-11" -> go "-10" -> go "-9" -> go "-8" -> go "-7" -> go "-6" -> go "-5" -> go "-4" -> go "-3" -> go "-2" -> go "-1" -> go "0" -> go _ -> stop }
+  dp_bal_reset = ( set dp_bal0 = "0" ) ( set dp_bal1 = "0" )
+  dp_bal0_inc_if_block = ( ( dp_in_fn_ok dp_b0_inc ) / ( dp_in_prop_ok dp_b0_inc ) / go )
+  dp_bal0_dec_if_block = ( ( dp_in_fn_ok dp_b0_dec ) / ( dp_in_prop_ok dp_b0_dec ) / go )
+  dp_bal1_inc_if_block = ( ( dp_in_fn_ok dp_b1_inc ) / ( dp_in_prop_ok dp_b1_inc ) / go )
+  dp_bal1_dec_if_block = ( ( dp_in_fn_ok dp_b1_dec ) / ( dp_in_prop_ok dp_b1_dec ) / go )
+  dp_block_reset_guard = ( dp_in_block_ok dp_b0_le0 dp_b1_le0 )
+  dp_block_reset_action = ( set dp_in_fn = "0" ) ( set dp_in_prop = "0" ) dp_bal_reset dp_labels_clear
+  dp_block_reset_opt = ( dp_block_reset_guard dp_block_reset_action ) / go
+
+  # ---- label set ----
+  dp_lbl_copy1 = ( copy dp_cur -> dp_lbl1 )
+  dp_lbl_copy2 = ( copy dp_cur -> dp_lbl2 )
+  dp_lbl_copy3 = ( copy dp_cur -> dp_lbl3 )
+  dp_lbl_copy4 = ( copy dp_cur -> dp_lbl4 )
+  dp_lbl_copy5 = ( copy dp_cur -> dp_lbl5 )
+  dp_lbl_copy6 = ( copy dp_cur -> dp_lbl6 )
+  dp_lbl_copy7 = ( copy dp_cur -> dp_lbl7 )
+  dp_lbl_copy8 = ( copy dp_cur -> dp_lbl8 )
+  dp_lbl_add = switch dp_lbl1 { "~~NONE~~" -> dp_lbl_copy1 _ -> dp_lbl_try2 }
+  dp_lbl_try2 = switch dp_lbl2 { "~~NONE~~" -> dp_lbl_copy2 _ -> dp_lbl_try3 }
+  dp_lbl_try3 = switch dp_lbl3 { "~~NONE~~" -> dp_lbl_copy3 _ -> dp_lbl_try4 }
+  dp_lbl_try4 = switch dp_lbl4 { "~~NONE~~" -> dp_lbl_copy4 _ -> dp_lbl_try5 }
+  dp_lbl_try5 = switch dp_lbl5 { "~~NONE~~" -> dp_lbl_copy5 _ -> dp_lbl_try6 }
+  dp_lbl_try6 = switch dp_lbl6 { "~~NONE~~" -> dp_lbl_copy6 _ -> dp_lbl_try7 }
+  dp_lbl_try7 = switch dp_lbl7 { "~~NONE~~" -> dp_lbl_copy7 _ -> dp_lbl_try8 }
+  dp_lbl_try8 = switch dp_lbl8 { "~~NONE~~" -> dp_lbl_copy8 _ -> go }
+  dp_lbl_hit1 = &( ( state dp_lbl1 ) !( dp_ident_char ) )
+  dp_lbl_hit2 = &( ( state dp_lbl2 ) !( dp_ident_char ) )
+  dp_lbl_hit3 = &( ( state dp_lbl3 ) !( dp_ident_char ) )
+  dp_lbl_hit4 = &( ( state dp_lbl4 ) !( dp_ident_char ) )
+  dp_lbl_hit5 = &( ( state dp_lbl5 ) !( dp_ident_char ) )
+  dp_lbl_hit6 = &( ( state dp_lbl6 ) !( dp_ident_char ) )
+  dp_lbl_hit7 = &( ( state dp_lbl7 ) !( dp_ident_char ) )
+  dp_lbl_hit8 = &( ( state dp_lbl8 ) !( dp_ident_char ) )
+  dp_lbl_member = dp_lbl_hit1 / dp_lbl_hit2 / dp_lbl_hit3 / dp_lbl_hit4 / dp_lbl_hit5 / dp_lbl_hit6 / dp_lbl_hit7 / dp_lbl_hit8
+
+  # ---- word tables ----
+  dp_word_result = ( ( %i"result" !( dp_ident_char ) ) )
+
+  dp_word_asm = ( ( %i"asm" !( dp_ident_char ) ) )
+
+  dp_word_property = ( ( %i"property" !( dp_ident_char ) ) )
+
+  dp_word_fnkind = ( ( %i"constructor" !( dp_ident_char ) ) / ( %i"destructor" !( dp_ident_char ) ) / ( %i"function" !( dp_ident_char ) ) / ( %i"operator" !( dp_ident_char ) ) / ( %i"procedure" !( dp_ident_char ) ) )
+
+  dp_word_label = ( ( %i"label" !( dp_ident_char ) ) )
+
+  dp_word_goto = ( ( %i"goto" !( dp_ident_char ) ) )
+
+  dp_word_blockonly = ( ( %i"begin" !( dp_ident_char ) ) / ( %i"class" !( dp_ident_char ) ) / ( %i"const" !( dp_ident_char ) ) / ( %i"end" !( dp_ident_char ) ) / ( %i"finalization" !( dp_ident_char ) ) / ( %i"implementation" !( dp_ident_char ) ) / ( %i"initialization" !( dp_ident_char ) ) / ( %i"library" !( dp_ident_char ) ) / ( %i"program" !( dp_ident_char ) ) / ( %i"record" !( dp_ident_char ) ) / ( %i"threadvar" !( dp_ident_char ) ) / ( %i"type" !( dp_ident_char ) ) / ( %i"unit" !( dp_ident_char ) ) / ( %i"uses" !( dp_ident_char ) ) / ( %i"var" !( dp_ident_char ) ) )
+
+  dp_word_keywords = ( ( %i"absolute" !( dp_ident_char ) ) / ( %i"and" !( dp_ident_char ) ) / ( %i"array" !( dp_ident_char ) ) / ( %i"as" !( dp_ident_char ) ) / ( %i"asm" !( dp_ident_char ) ) / ( %i"begin" !( dp_ident_char ) ) / ( ( %i"brea" dp_ci_k ) !( dp_ident_char ) ) / ( %i"case" !( dp_ident_char ) ) / ( %i"class" !( dp_ident_char ) ) / ( %i"const" !( dp_ident_char ) ) / ( %i"constructor" !( dp_ident_char ) ) / ( %i"continue" !( dp_ident_char ) ) / ( %i"destructor" !( dp_ident_char ) ) / ( %i"dispose" !( dp_ident_char ) ) / ( %i"div" !( dp_ident_char ) ) / ( %i"do" !( dp_ident_char ) ) / ( %i"downto" !( dp_ident_char ) ) / ( %i"else" !( dp_ident_char ) ) / ( %i"end" !( dp_ident_char ) ) / ( %i"except" !( dp_ident_char ) ) / ( %i"exit" !( dp_ident_char ) ) / ( %i"exports" !( dp_ident_char ) ) / ( %i"false" !( dp_ident_char ) ) / ( %i"file" !( dp_ident_char ) ) / ( %i"finalization" !( dp_ident_char ) ) / ( %i"finally" !( dp_ident_char ) ) / ( %i"for" !( dp_ident_char ) ) / ( %i"function" !( dp_ident_char ) ) / ( %i"goto" !( dp_ident_char ) ) / ( %i"if" !( dp_ident_char ) ) / ( %i"implementation" !( dp_ident_char ) ) / ( %i"in" !( dp_ident_char ) ) / ( %i"inherited" !( dp_ident_char ) ) / ( %i"initialization" !( dp_ident_char ) ) / ( %i"inline" !( dp_ident_char ) ) / ( %i"interface" !( dp_ident_char ) ) / ( %i"is" !( dp_ident_char ) ) / ( %i"label" !( dp_ident_char ) ) / ( %i"library" !( dp_ident_char ) ) / ( %i"mod" !( dp_ident_char ) ) / ( %i"new" !( dp_ident_char ) ) / ( %i"nil" !( dp_ident_char ) ) / ( %i"not" !( dp_ident_char ) ) / ( %i"object" !( dp_ident_char ) ) / ( %i"of" !( dp_ident_char ) ) / ( %i"on" !( dp_ident_char ) ) / ( %i"operator" !( dp_ident_char ) ) / ( %i"or" !( dp_ident_char ) ) / ( ( %i"pac" dp_ci_k %i"ed" ) !( dp_ident_char ) ) / ( %i"procedure" !( dp_ident_char ) ) / ( %i"program" !( dp_ident_char ) ) / ( %i"property" !( dp_ident_char ) ) / ( %i"raise" !( dp_ident_char ) ) / ( %i"record" !( dp_ident_char ) ) / ( %i"reintroduce" !( dp_ident_char ) ) / ( %i"repeat" !( dp_ident_char ) ) / ( %i"self" !( dp_ident_char ) ) / ( %i"set" !( dp_ident_char ) ) / ( %i"shl" !( dp_ident_char ) ) / ( %i"shr" !( dp_ident_char ) ) / ( %i"string" !( dp_ident_char ) ) / ( %i"then" !( dp_ident_char ) ) / ( %i"threadvar" !( dp_ident_char ) ) / ( %i"to" !( dp_ident_char ) ) / ( %i"true" !( dp_ident_char ) ) / ( %i"try" !( dp_ident_char ) ) / ( %i"type" !( dp_ident_char ) ) / ( %i"unit" !( dp_ident_char ) ) / ( %i"until" !( dp_ident_char ) ) / ( %i"uses" !( dp_ident_char ) ) / ( %i"var" !( dp_ident_char ) ) / ( %i"while" !( dp_ident_char ) ) / ( %i"with" !( dp_ident_char ) ) / ( %i"xor" !( dp_ident_char ) ) )
+
+  dp_word_fnmod = ( ( %i"alias" !( dp_ident_char ) ) / ( %i"assembler" !( dp_ident_char ) ) / ( %i"cdecl" !( dp_ident_char ) ) / ( %i"dynamic" !( dp_ident_char ) ) / ( %i"export" !( dp_ident_char ) ) / ( %i"external" !( dp_ident_char ) ) / ( %i"inline" !( dp_ident_char ) ) / ( %i"interrupt" !( dp_ident_char ) ) / ( %i"name" !( dp_ident_char ) ) / ( %i"near" !( dp_ident_char ) ) / ( ( %i"nostac" dp_ci_k %i"frame" ) !( dp_ident_char ) ) / ( %i"override" !( dp_ident_char ) ) / ( %i"pascal" !( dp_ident_char ) ) / ( %i"register" !( dp_ident_char ) ) / ( %i"safecall" !( dp_ident_char ) ) / ( %i"softfloat" !( dp_ident_char ) ) / ( %i"stdcall" !( dp_ident_char ) ) / ( %i"varargs" !( dp_ident_char ) ) / ( %i"virtual" !( dp_ident_char ) ) )
+
+  dp_word_proprw = ( ( %i"read" !( dp_ident_char ) ) / ( %i"write" !( dp_ident_char ) ) )
+
+  dp_word_btype = ( ( %i"ansichar" !( dp_ident_char ) ) / ( %i"ansistring" !( dp_ident_char ) ) / ( %i"bool" !( dp_ident_char ) ) / ( %i"boolean" !( dp_ident_char ) ) / ( %i"byte" !( dp_ident_char ) ) / ( %i"bytebool" !( dp_ident_char ) ) / ( %i"cardinal" !( dp_ident_char ) ) / ( %i"char" !( dp_ident_char ) ) / ( %i"comp" !( dp_ident_char ) ) / ( %i"currency" !( dp_ident_char ) ) / ( %i"double" !( dp_ident_char ) ) / ( %i"dword" !( dp_ident_char ) ) / ( %i"extended" !( dp_ident_char ) ) / ( %i"int64" !( dp_ident_char ) ) / ( %i"integer" !( dp_ident_char ) ) / ( ( %i"iun" dp_ci_k %i"nown" ) !( dp_ident_char ) ) / ( %i"longbool" !( dp_ident_char ) ) / ( %i"longint" !( dp_ident_char ) ) / ( %i"longword" !( dp_ident_char ) ) / ( %i"pansichar" !( dp_ident_char ) ) / ( %i"pansistring" !( dp_ident_char ) ) / ( %i"pbool" !( dp_ident_char ) ) / ( %i"pboolean" !( dp_ident_char ) ) / ( %i"pbyte" !( dp_ident_char ) ) / ( %i"pbytearray" !( dp_ident_char ) ) / ( %i"pcardinal" !( dp_ident_char ) ) / ( %i"pchar" !( dp_ident_char ) ) / ( %i"pcomp" !( dp_ident_char ) ) / ( %i"pcurrency" !( dp_ident_char ) ) / ( %i"pdate" !( dp_ident_char ) ) / ( %i"pdatetime" !( dp_ident_char ) ) / ( %i"pdouble" !( dp_ident_char ) ) / ( %i"pdword" !( dp_ident_char ) ) / ( %i"pextended" !( dp_ident_char ) ) / ( %i"phandle" !( dp_ident_char ) ) / ( %i"pint64" !( dp_ident_char ) ) / ( %i"pinteger" !( dp_ident_char ) ) / ( %i"plongint" !( dp_ident_char ) ) / ( %i"plongword" !( dp_ident_char ) ) / ( %i"pointer" !( dp_ident_char ) ) / ( %i"ppointer" !( dp_ident_char ) ) / ( %i"pshortint" !( dp_ident_char ) ) / ( %i"pshortstring" !( dp_ident_char ) ) / ( %i"psingle" !( dp_ident_char ) ) / ( %i"psmallint" !( dp_ident_char ) ) / ( %i"pstring" !( dp_ident_char ) ) / ( %i"pvariant" !( dp_ident_char ) ) / ( %i"pwidechar" !( dp_ident_char ) ) / ( %i"pwidestring" !( dp_ident_char ) ) / ( %i"pword" !( dp_ident_char ) ) / ( %i"pwordarray" !( dp_ident_char ) ) / ( %i"pwordbool" !( dp_ident_char ) ) / ( %i"real" !( dp_ident_char ) ) / ( %i"real48" !( dp_ident_char ) ) / ( %i"shortint" !( dp_ident_char ) ) / ( %i"shortstring" !( dp_ident_char ) ) / ( %i"single" !( dp_ident_char ) ) / ( %i"smallint" !( dp_ident_char ) ) / ( %i"string" !( dp_ident_char ) ) / ( %i"tclass" !( dp_ident_char ) ) / ( %i"tdate" !( dp_ident_char ) ) / ( %i"tdatetime" !( dp_ident_char ) ) / ( %i"textfile" !( dp_ident_char ) ) / ( %i"thandle" !( dp_ident_char ) ) / ( %i"tobject" !( dp_ident_char ) ) / ( %i"ttime" !( dp_ident_char ) ) / ( %i"variant" !( dp_ident_char ) ) / ( %i"widechar" !( dp_ident_char ) ) / ( %i"widestring" !( dp_ident_char ) ) / ( %i"word" !( dp_ident_char ) ) / ( %i"wordbool" !( dp_ident_char ) ) )
+
+  dp_word_directives = ( ( %i"absolute" !( dp_ident_char ) ) / ( %i"abstract" !( dp_ident_char ) ) / ( %i"assembler" !( dp_ident_char ) ) / ( %i"cppdecl" !( dp_ident_char ) ) / ( %i"default" !( dp_ident_char ) ) / ( %i"far" !( dp_ident_char ) ) / ( %i"far16" !( dp_ident_char ) ) / ( %i"forward" !( dp_ident_char ) ) / ( %i"index" !( dp_ident_char ) ) / ( %i"oldfpccall" !( dp_ident_char ) ) / ( %i"private" !( dp_ident_char ) ) / ( %i"protected" !( dp_ident_char ) ) / ( %i"public" !( dp_ident_char ) ) / ( %i"published" !( dp_ident_char ) ) )
+
+  dp_word_builtins = ( ( %i"abort" !( dp_ident_char ) ) / ( %i"abs" !( dp_ident_char ) ) / ( %i"acquireexceptionobject" !( dp_ident_char ) ) / ( %i"activateclassgroup" !( dp_ident_char ) ) / ( %i"addexitproc" !( dp_ident_char ) ) / ( %i"addr" !( dp_ident_char ) ) / ( %i"addterminateproc" !( dp_ident_char ) ) / ( ( %i"adjustlinebrea" dp_ci_k %i"s" ) !( dp_ident_char ) ) / ( %i"allocatehwnd" !( dp_ident_char ) ) / ( %i"allocmem" !( dp_ident_char ) ) / ( %i"ansicomparefilename" !( dp_ident_char ) ) / ( %i"ansicomparestr" !( dp_ident_char ) ) / ( %i"ansicomparetext" !( dp_ident_char ) ) / ( %i"ansidequotedstr" !( dp_ident_char ) ) / ( %i"ansiextractquotedstr" !( dp_ident_char ) ) / ( %i"ansilastchar" !( dp_ident_char ) ) / ( %i"ansilowercase" !( dp_ident_char ) ) / ( %i"ansilowercasefilename" !( dp_ident_char ) ) / ( %i"ansipos" !( dp_ident_char ) ) / ( %i"ansiquotedstr" !( dp_ident_char ) ) / ( %i"ansisamestr" !( dp_ident_char ) ) / ( %i"ansisametext" !( dp_ident_char ) ) / ( %i"ansistrcomp" !( dp_ident_char ) ) / ( %i"ansistricomp" !( dp_ident_char ) ) / ( %i"ansistrlastchar" !( dp_ident_char ) ) / ( %i"ansistrlcomp" !( dp_ident_char ) ) / ( %i"ansistrlicomp" !( dp_ident_char ) ) / ( %i"ansistrlower" !( dp_ident_char ) ) / ( %i"ansistrpos" !( dp_ident_char ) ) / ( %i"ansistrrscan" !( dp_ident_char ) ) / ( %i"ansistrscan" !( dp_ident_char ) ) / ( %i"ansistrupper" !( dp_ident_char ) ) / ( %i"ansitoutf8" !( dp_ident_char ) ) / ( %i"ansiuppercase" !( dp_ident_char ) ) / ( %i"ansiuppercasefilename" !( dp_ident_char ) ) / ( %i"append" !( dp_ident_char ) ) / ( %i"appendstr" !( dp_ident_char ) ) / ( %i"arccos" !( dp_ident_char ) ) / ( %i"arccosh" !( dp_ident_char ) ) / ( %i"arccot" !( dp_ident_char ) ) / ( %i"arccoth" !( dp_ident_char ) ) / ( %i"arccsc" !( dp_ident_char ) ) / ( %i"arccsch" !( dp_ident_char ) ) / ( %i"arcsec" !( dp_ident_char ) ) / ( %i"arcsech" !( dp_ident_char ) ) / ( %i"arcsin" !( dp_ident_char ) ) / ( %i"arcsinh" !( dp_ident_char ) ) / ( %i"arctan" !( dp_ident_char ) ) / ( %i"arctan2" !( dp_ident_char ) ) / ( %i"arctanh" !( dp_ident_char ) ) / ( %i"assert" !( dp_ident_char ) ) / ( %i"assigned" !( dp_ident_char ) ) / ( %i"assignfile" !( dp_ident_char ) ) / ( %i"assignstr" !( dp_ident_char ) ) / ( %i"beep" !( dp_ident_char ) ) / ( %i"beginthread" !( dp_ident_char ) ) / ( %i"bintohex" !( dp_ident_char ) ) / ( ( %i"bloc" dp_ci_k %i"read" ) !( dp_ident_char ) ) / ( ( %i"bloc" dp_ci_k %i"write" ) !( dp_ident_char ) ) / ( %i"booltostr" !( dp_ident_char ) ) / ( ( %i"brea" dp_ci_k ) !( dp_ident_char ) ) / ( %i"bytetocharindex" !( dp_ident_char ) ) / ( %i"bytetocharlen" !( dp_ident_char ) ) / ( %i"bytetype" !( dp_ident_char ) ) / ( %i"callterminateprocs" !( dp_ident_char ) ) / ( %i"ceil" !( dp_ident_char ) ) / ( %i"changefileext" !( dp_ident_char ) ) / ( %i"charlength" !( dp_ident_char ) ) / ( %i"chartobyteindex" !( dp_ident_char ) ) / ( %i"chartobytelen" !( dp_ident_char ) ) / ( %i"chdir" !( dp_ident_char ) ) / ( ( %i"chec" dp_ci_k %i"synchronize" ) !( dp_ident_char ) ) / ( %i"chr" !( dp_ident_char ) ) / ( %i"close" !( dp_ident_char ) ) / ( %i"closefile" !( dp_ident_char ) ) / ( %i"collectionsequal" !( dp_ident_char ) ) / ( %i"comparemem" !( dp_ident_char ) ) / ( %i"comparestr" !( dp_ident_char ) ) / ( %i"comparetext" !( dp_ident_char ) ) / ( %i"comparevalue" !( dp_ident_char ) ) / ( %i"comptocurrency" !( dp_ident_char ) ) / ( %i"comptodouble" !( dp_ident_char ) ) / ( %i"concat" !( dp_ident_char ) ) / ( %i"continue" !( dp_ident_char ) ) / ( %i"copy" !( dp_ident_char ) ) / ( %i"cos" !( dp_ident_char ) ) / ( %i"cosecant" !( dp_ident_char ) ) / ( %i"cosh" !( dp_ident_char ) ) / ( %i"cot" !( dp_ident_char ) ) / ( %i"cotan" !( dp_ident_char ) ) / ( %i"coth" !( dp_ident_char ) ) / ( %i"countgenerations" !( dp_ident_char ) ) / ( %i"createdir" !( dp_ident_char ) ) / ( %i"createguid" !( dp_ident_char ) ) / ( %i"csc" !( dp_ident_char ) ) / ( %i"csch" !( dp_ident_char ) ) / ( %i"currentyear" !( dp_ident_char ) ) / ( %i"currtostr" !( dp_ident_char ) ) / ( %i"currtostrf" !( dp_ident_char ) ) / ( %i"cycletodeg" !( dp_ident_char ) ) / ( %i"cycletograd" !( dp_ident_char ) ) / ( %i"cycletorad" !( dp_ident_char ) ) / ( %i"date" !( dp_ident_char ) ) / ( %i"datetimetofiledate" !( dp_ident_char ) ) / ( %i"datetimetostr" !( dp_ident_char ) ) / ( %i"datetimetostring" !( dp_ident_char ) ) / ( %i"datetimetosystemtime" !( dp_ident_char ) ) / ( %i"datetimetotimestamp" !( dp_ident_char ) ) / ( %i"datetostr" !( dp_ident_char ) ) / ( ( %i"dayofwee" dp_ci_k ) !( dp_ident_char ) ) / ( %i"deallocatehwnd" !( dp_ident_char ) ) / ( %i"dec" !( dp_ident_char ) ) / ( %i"decodedate" !( dp_ident_char ) ) / ( %i"decodedatefully" !( dp_ident_char ) ) / ( %i"decodetime" !( dp_ident_char ) ) / ( %i"degtocycle" !( dp_ident_char ) ) / ( %i"degtograd" !( dp_ident_char ) ) / ( %i"degtorad" !( dp_ident_char ) ) / ( %i"delete" !( dp_ident_char ) ) / ( %i"deletefile" !( dp_ident_char ) ) / ( %i"directoryexists" !( dp_ident_char ) ) / ( ( %i"dis" dp_ci_k %i"free" ) !( dp_ident_char ) ) / ( ( %i"dis" dp_ci_k %i"size" ) !( dp_ident_char ) ) / ( %i"dispose" !( dp_ident_char ) ) / ( %i"disposestr" !( dp_ident_char ) ) / ( %i"divmod" !( dp_ident_char ) ) / ( %i"doubledecliningbalance" !( dp_ident_char ) ) / ( %i"doubletocomp" !( dp_ident_char ) ) / ( %i"encodedate" !( dp_ident_char ) ) / ( %i"encodetime" !( dp_ident_char ) ) / ( %i"endthread" !( dp_ident_char ) ) / ( %i"ensurerange" !( dp_ident_char ) ) / ( %i"enummodules" !( dp_ident_char ) ) / ( %i"enumresourcemodules" !( dp_ident_char ) ) / ( %i"eof" !( dp_ident_char ) ) / ( %i"eoln" !( dp_ident_char ) ) / ( %i"equalrect" !( dp_ident_char ) ) / ( %i"erase" !( dp_ident_char ) ) / ( %i"exceptaddr" !( dp_ident_char ) ) / ( %i"exceptionerrormessage" !( dp_ident_char ) ) / ( %i"exceptobject" !( dp_ident_char ) ) / ( %i"exclude" !( dp_ident_char ) ) / ( ( %i"excludetrailingbac" dp_ci_k %i"slash" ) !( dp_ident_char ) ) / ( %i"excludetrailingpathdelimiter" !( dp_ident_char ) ) / ( %i"exit" !( dp_ident_char ) ) / ( %i"exp" !( dp_ident_char ) ) / ( %i"expandfilename" !( dp_ident_char ) ) / ( %i"expandfilenamecase" !( dp_ident_char ) ) / ( %i"expanduncfilename" !( dp_ident_char ) ) / ( %i"extractfiledir" !( dp_ident_char ) ) / ( %i"extractfiledrive" !( dp_ident_char ) ) / ( %i"extractfileext" !( dp_ident_char ) ) / ( %i"extractfilename" !( dp_ident_char ) ) / ( %i"extractfilepath" !( dp_ident_char ) ) / ( %i"extractrelativepath" !( dp_ident_char ) ) / ( %i"extractshortpathname" !( dp_ident_char ) ) / ( %i"extractstrings" !( dp_ident_char ) ) / ( %i"fileage" !( dp_ident_char ) ) / ( %i"fileclose" !( dp_ident_char ) ) / ( %i"filecreate" !( dp_ident_char ) ) / ( %i"filedatetodatetime" !( dp_ident_char ) ) / ( %i"fileexists" !( dp_ident_char ) ) / ( %i"filegetattr" !( dp_ident_char ) ) / ( %i"filegetdate" !( dp_ident_char ) ) / ( %i"fileisreadonly" !( dp_ident_char ) ) / ( %i"fileopen" !( dp_ident_char ) ) / ( %i"filepos" !( dp_ident_char ) ) / ( %i"fileread" !( dp_ident_char ) ) / ( %i"filesearch" !( dp_ident_char ) ) / ( ( %i"filesee" dp_ci_k ) !( dp_ident_char ) ) / ( %i"filesetattr" !( dp_ident_char ) ) / ( %i"filesetdate" !( dp_ident_char ) ) / ( %i"filesetreadonly" !( dp_ident_char ) ) / ( %i"filesize" !( dp_ident_char ) ) / ( %i"filewrite" !( dp_ident_char ) ) / ( %i"fillchar" !( dp_ident_char ) ) / ( %i"finalize" !( dp_ident_char ) ) / ( ( %i"finalizepac" dp_ci_k %i"age" ) !( dp_ident_char ) ) / ( %i"findclass" !( dp_ident_char ) ) / ( %i"findclasshinstance" !( dp_ident_char ) ) / ( %i"findclose" !( dp_ident_char ) ) / ( %i"findcmdlineswitch" !( dp_ident_char ) ) / ( %i"findfirst" !( dp_ident_char ) ) / ( %i"findglobalcomponent" !( dp_ident_char ) ) / ( %i"findhinstance" !( dp_ident_char ) ) / ( %i"findnext" !( dp_ident_char ) ) / ( %i"findresourcehinstance" !( dp_ident_char ) ) / ( %i"floattocurr" !( dp_ident_char ) ) / ( %i"floattodatetime" !( dp_ident_char ) ) / ( %i"floattodecimal" !( dp_ident_char ) ) / ( %i"floattostr" !( dp_ident_char ) ) / ( %i"floattostrf" !( dp_ident_char ) ) / ( %i"floattotext" !( dp_ident_char ) ) / ( %i"floattotextfmt" !( dp_ident_char ) ) / ( %i"floor" !( dp_ident_char ) ) / ( %i"flush" !( dp_ident_char ) ) / ( %i"fmtloadstr" !( dp_ident_char ) ) / ( %i"fmtstr" !( dp_ident_char ) ) / ( %i"forcedirectories" !( dp_ident_char ) ) / ( %i"format" !( dp_ident_char ) ) / ( %i"formatbuf" !( dp_ident_char ) ) / ( %i"formatcurr" !( dp_ident_char ) ) / ( %i"formatdatetime" !( dp_ident_char ) ) / ( %i"formatfloat" !( dp_ident_char ) ) / ( %i"frac" !( dp_ident_char ) ) / ( %i"freeandnil" !( dp_ident_char ) ) / ( %i"freemem" !( dp_ident_char ) ) / ( %i"frexp" !( dp_ident_char ) ) / ( %i"futurevalue" !( dp_ident_char ) ) / ( %i"get8087cw" !( dp_ident_char ) ) / ( %i"getclass" !( dp_ident_char ) ) / ( %i"getcurrentdir" !( dp_ident_char ) ) / ( %i"getdir" !( dp_ident_char ) ) / ( %i"getenvironmentvariable" !( dp_ident_char ) ) / ( ( %i"getexceptionmas" dp_ci_k ) !( dp_ident_char ) ) / ( %i"getfileversion" !( dp_ident_char ) ) / ( %i"getformatsettings" !( dp_ident_char ) ) / ( %i"getlasterror" !( dp_ident_char ) ) / ( %i"getlocaleformatsettings" !( dp_ident_char ) ) / ( %i"getmem" !( dp_ident_char ) ) / ( %i"getmemorymanager" !( dp_ident_char ) ) / ( %i"getmodulefilename" !( dp_ident_char ) ) / ( %i"getmodulename" !( dp_ident_char ) ) / ( ( %i"getpac" dp_ci_k %i"agedescription" ) !( dp_ident_char ) ) / ( ( %i"getpac" dp_ci_k %i"ageinfo" ) !( dp_ident_char ) ) / ( %i"getprecisionmode" !( dp_ident_char ) ) / ( %i"getroundmode" !( dp_ident_char ) ) / ( %i"gettime" !( dp_ident_char ) ) / ( %i"getvariantmanager" !( dp_ident_char ) ) / ( %i"gradtocycle" !( dp_ident_char ) ) / ( %i"gradtodeg" !( dp_ident_char ) ) / ( %i"gradtorad" !( dp_ident_char ) ) / ( %i"groupdescendantswith" !( dp_ident_char ) ) / ( %i"guidtostring" !( dp_ident_char ) ) / ( %i"halt" !( dp_ident_char ) ) / ( %i"hextobin" !( dp_ident_char ) ) / ( %i"hi" !( dp_ident_char ) ) / ( %i"high" !( dp_ident_char ) ) / ( %i"hypot" !( dp_ident_char ) ) / ( %i"identtoint" !( dp_ident_char ) ) / ( %i"inc" !( dp_ident_char ) ) / ( %i"incamonth" !( dp_ident_char ) ) / ( %i"include" !( dp_ident_char ) ) / ( ( %i"includetrailingbac" dp_ci_k %i"slash" ) !( dp_ident_char ) ) / ( %i"includetrailingpathdelimiter" !( dp_ident_char ) ) / ( %i"incmonth" !( dp_ident_char ) ) / ( %i"initialize" !( dp_ident_char ) ) / ( ( %i"initializepac" dp_ci_k %i"age" ) !( dp_ident_char ) ) / ( %i"initinheritedcomponent" !( dp_ident_char ) ) / ( %i"inrange" !( dp_ident_char ) ) / ( %i"insert" !( dp_ident_char ) ) / ( %i"int" !( dp_ident_char ) ) / ( %i"interestpayment" !( dp_ident_char ) ) / ( %i"interestrate" !( dp_ident_char ) ) / ( ( %i"interloc" dp_ci_k %i"eddecrement" ) !( dp_ident_char ) ) / ( ( %i"interloc" dp_ci_k %i"edexchange" ) !( dp_ident_char ) ) / ( ( %i"interloc" dp_ci_k %i"edexchangeadd" ) !( dp_ident_char ) ) / ( ( %i"interloc" dp_ci_k %i"edincrement" ) !( dp_ident_char ) ) / ( %i"internalrateofreturn" !( dp_ident_char ) ) / ( %i"intpower" !( dp_ident_char ) ) / ( %i"inttohex" !( dp_ident_char ) ) / ( %i"inttoident" !( dp_ident_char ) ) / ( %i"inttostr" !( dp_ident_char ) ) / ( %i"invalidpoint" !( dp_ident_char ) ) / ( %i"ioresult" !( dp_ident_char ) ) / ( %i"isdelimiter" !( dp_ident_char ) ) / ( %i"isequalguid" !( dp_ident_char ) ) / ( %i"isinfinite" !( dp_ident_char ) ) / ( %i"isleapyear" !( dp_ident_char ) ) / ( %i"ismemorymanagerset" !( dp_ident_char ) ) / ( %i"isnan" !( dp_ident_char ) ) / ( %i"ispathdelimiter" !( dp_ident_char ) ) / ( %i"isuniqueglobalcomponentname" !( dp_ident_char ) ) / ( %i"isvalidident" !( dp_ident_char ) ) / ( %i"isvariantmanagerset" !( dp_ident_char ) ) / ( %i"iszero" !( dp_ident_char ) ) / ( %i"languages" !( dp_ident_char ) ) / ( %i"lastdelimiter" !( dp_ident_char ) ) / ( %i"ldexp" !( dp_ident_char ) ) / ( %i"length" !( dp_ident_char ) ) / ( %i"linestart" !( dp_ident_char ) ) / ( %i"ln" !( dp_ident_char ) ) / ( %i"lnxp1" !( dp_ident_char ) ) / ( %i"lo" !( dp_ident_char ) ) / ( ( %i"loadpac" dp_ci_k %i"age" ) !( dp_ident_char ) ) / ( %i"loadstr" !( dp_ident_char ) ) / ( %i"log10" !( dp_ident_char ) ) / ( %i"log2" !( dp_ident_char ) ) / ( %i"logn" !( dp_ident_char ) ) / ( %i"low" !( dp_ident_char ) ) / ( %i"lowercase" !( dp_ident_char ) ) / ( %i"max" !( dp_ident_char ) ) / ( %i"maxintvalue" !( dp_ident_char ) ) / ( %i"maxvalue" !( dp_ident_char ) ) / ( %i"mean" !( dp_ident_char ) ) / ( %i"meanandstddev" !( dp_ident_char ) ) / ( %i"min" !( dp_ident_char ) ) / ( %i"minintvalue" !( dp_ident_char ) ) / ( %i"minvalue" !( dp_ident_char ) ) / ( ( %i"m" dp_ci_k %i"dir" ) !( dp_ident_char ) ) / ( ( %i"moments" dp_ci_k %i"ew" dp_ci_k %i"urtosis" ) !( dp_ident_char ) ) / ( %i"move" !( dp_ident_char ) ) / ( %i"msecstotimestamp" !( dp_ident_char ) ) / ( %i"netpresentvalue" !( dp_ident_char ) ) / ( %i"new" !( dp_ident_char ) ) / ( %i"newstr" !( dp_ident_char ) ) / ( %i"nextcharindex" !( dp_ident_char ) ) / ( %i"norm" !( dp_ident_char ) ) / ( %i"now" !( dp_ident_char ) ) / ( %i"numberofperiods" !( dp_ident_char ) ) / ( %i"objectbinarytotext" !( dp_ident_char ) ) / ( %i"objectresourcetotext" !( dp_ident_char ) ) / ( %i"objecttexttobinary" !( dp_ident_char ) ) / ( %i"objecttexttoresource" !( dp_ident_char ) ) / ( %i"odd" !( dp_ident_char ) ) / ( %i"olestrtostring" !( dp_ident_char ) ) / ( %i"olestrtostrvar" !( dp_ident_char ) ) / ( %i"ord" !( dp_ident_char ) ) / ( %i"outofmemoryerror" !( dp_ident_char ) ) / ( %i"paramcount" !( dp_ident_char ) ) / ( %i"paramstr" !( dp_ident_char ) ) / ( %i"payment" !( dp_ident_char ) ) / ( %i"periodpayment" !( dp_ident_char ) ) / ( %i"pi" !( dp_ident_char ) ) / ( %i"pointsequal" !( dp_ident_char ) ) / ( %i"poly" !( dp_ident_char ) ) / ( %i"popnstddev" !( dp_ident_char ) ) / ( %i"popnvariance" !( dp_ident_char ) ) / ( %i"pos" !( dp_ident_char ) ) / ( %i"power" !( dp_ident_char ) ) / ( %i"pred" !( dp_ident_char ) ) / ( %i"presentvalue" !( dp_ident_char ) ) / ( %i"ptr" !( dp_ident_char ) ) / ( %i"pucs4chars" !( dp_ident_char ) ) / ( %i"quotedstr" !( dp_ident_char ) ) / ( %i"radtocycle" !( dp_ident_char ) ) / ( %i"radtodeg" !( dp_ident_char ) ) / ( %i"radtograd" !( dp_ident_char ) ) / ( %i"raiselastoserror" !( dp_ident_char ) ) / ( %i"raiselastwin32error" !( dp_ident_char ) ) / ( %i"randg" !( dp_ident_char ) ) / ( %i"random" !( dp_ident_char ) ) / ( %i"randomize" !( dp_ident_char ) ) / ( %i"randomrange" !( dp_ident_char ) ) / ( %i"read" !( dp_ident_char ) ) / ( %i"readcomponentres" !( dp_ident_char ) ) / ( %i"readcomponentresex" !( dp_ident_char ) ) / ( %i"readcomponentresfile" !( dp_ident_char ) ) / ( %i"readln" !( dp_ident_char ) ) / ( %i"reallocmem" !( dp_ident_char ) ) / ( %i"rect" !( dp_ident_char ) ) / ( %i"registerclass" !( dp_ident_char ) ) / ( %i"registerclassalias" !( dp_ident_char ) ) / ( %i"registerclasses" !( dp_ident_char ) ) / ( %i"registercomponents" !( dp_ident_char ) ) / ( %i"registerintegerconsts" !( dp_ident_char ) ) / ( %i"registernoicon" !( dp_ident_char ) ) / ( %i"registernonactivex" !( dp_ident_char ) ) / ( %i"releaseexceptionobject" !( dp_ident_char ) ) / ( %i"removedir" !( dp_ident_char ) ) / ( %i"rename" !( dp_ident_char ) ) / ( %i"renamefile" !( dp_ident_char ) ) / ( %i"replacedate" !( dp_ident_char ) ) / ( %i"replacetime" !( dp_ident_char ) ) / ( %i"reset" !( dp_ident_char ) ) / ( %i"rewrite" !( dp_ident_char ) ) / ( %i"rmdir" !( dp_ident_char ) ) / ( %i"round" !( dp_ident_char ) ) / ( %i"roundto" !( dp_ident_char ) ) / ( %i"runerror" !( dp_ident_char ) ) / ( %i"safeloadlibrary" !( dp_ident_char ) ) / ( %i"samefilename" !( dp_ident_char ) ) / ( %i"sametext" !( dp_ident_char ) ) / ( %i"samevalue" !( dp_ident_char ) ) / ( %i"sec" !( dp_ident_char ) ) / ( %i"secant" !( dp_ident_char ) ) / ( %i"sech" !( dp_ident_char ) ) / ( ( %i"see" dp_ci_k ) !( dp_ident_char ) ) / ( ( %i"see" dp_ci_k %i"eof" ) !( dp_ident_char ) ) / ( ( %i"see" dp_ci_k %i"eoln" ) !( dp_ident_char ) ) / ( %i"set8087cw" !( dp_ident_char ) ) / ( %i"setcurrentdir" !( dp_ident_char ) ) / ( ( %i"setexceptionmas" dp_ci_k ) !( dp_ident_char ) ) / ( %i"setlength" !( dp_ident_char ) ) / ( ( %i"setlinebrea" dp_ci_k %i"style" ) !( dp_ident_char ) ) / ( %i"setmemorymanager" !( dp_ident_char ) ) / ( %i"setprecisionmode" !( dp_ident_char ) ) / ( %i"setroundmode" !( dp_ident_char ) ) / ( %i"setstring" !( dp_ident_char ) ) / ( %i"settextbuf" !( dp_ident_char ) ) / ( %i"setvariantmanager" !( dp_ident_char ) ) / ( %i"showexception" !( dp_ident_char ) ) / ( %i"sign" !( dp_ident_char ) ) / ( %i"simpleroundto" !( dp_ident_char ) ) / ( %i"sin" !( dp_ident_char ) ) / ( %i"sincos" !( dp_ident_char ) ) / ( %i"sinh" !( dp_ident_char ) ) / ( %i"sizeof" !( dp_ident_char ) ) / ( %i"sleep" !( dp_ident_char ) ) / ( %i"slice" !( dp_ident_char ) ) / ( %i"slndepreciation" !( dp_ident_char ) ) / ( %i"smallpoint" !( dp_ident_char ) ) / ( %i"sqr" !( dp_ident_char ) ) / ( %i"sqrt" !( dp_ident_char ) ) / ( %i"startclassgroup" !( dp_ident_char ) ) / ( %i"stddev" !( dp_ident_char ) ) / ( %i"str" !( dp_ident_char ) ) / ( %i"stralloc" !( dp_ident_char ) ) / ( %i"strbufsize" !( dp_ident_char ) ) / ( %i"strbytetype" !( dp_ident_char ) ) / ( %i"strcat" !( dp_ident_char ) ) / ( %i"strcharlength" !( dp_ident_char ) ) / ( %i"strcomp" !( dp_ident_char ) ) / ( %i"strcopy" !( dp_ident_char ) ) / ( %i"strdispose" !( dp_ident_char ) ) / ( %i"strecopy" !( dp_ident_char ) ) / ( %i"strend" !( dp_ident_char ) ) / ( %i"strfmt" !( dp_ident_char ) ) / ( %i"stricomp" !( dp_ident_char ) ) / ( %i"stringofchar" !( dp_ident_char ) ) / ( %i"stringreplace" !( dp_ident_char ) ) / ( %i"stringtoguid" !( dp_ident_char ) ) / ( %i"stringtoolestr" !( dp_ident_char ) ) / ( %i"stringtowidechar" !( dp_ident_char ) ) / ( %i"strlcat" !( dp_ident_char ) ) / ( %i"strlcomp" !( dp_ident_char ) ) / ( %i"strlcopy" !( dp_ident_char ) ) / ( %i"strlen" !( dp_ident_char ) ) / ( %i"strlfmt" !( dp_ident_char ) ) / ( %i"strlicomp" !( dp_ident_char ) ) / ( %i"strlower" !( dp_ident_char ) ) / ( %i"strmove" !( dp_ident_char ) ) / ( %i"strnew" !( dp_ident_char ) ) / ( %i"strnextchar" !( dp_ident_char ) ) / ( %i"strpas" !( dp_ident_char ) ) / ( %i"strpcopy" !( dp_ident_char ) ) / ( %i"strplcopy" !( dp_ident_char ) ) / ( %i"strpos" !( dp_ident_char ) ) / ( %i"strrscan" !( dp_ident_char ) ) / ( %i"strscan" !( dp_ident_char ) ) / ( %i"strtobool" !( dp_ident_char ) ) / ( %i"strtobooldef" !( dp_ident_char ) ) / ( %i"strtocurr" !( dp_ident_char ) ) / ( %i"strtocurrdef" !( dp_ident_char ) ) / ( %i"strtodate" !( dp_ident_char ) ) / ( %i"strtodatedef" !( dp_ident_char ) ) / ( %i"strtodatetime" !( dp_ident_char ) ) / ( %i"strtodatetimedef" !( dp_ident_char ) ) / ( %i"strtofloat" !( dp_ident_char ) ) / ( %i"strtofloatdef" !( dp_ident_char ) ) / ( %i"strtoint" !( dp_ident_char ) ) / ( %i"strtoint64" !( dp_ident_char ) ) / ( %i"strtoint64def" !( dp_ident_char ) ) / ( %i"strtointdef" !( dp_ident_char ) ) / ( %i"strtotime" !( dp_ident_char ) ) / ( %i"strtotimedef" !( dp_ident_char ) ) / ( %i"strupper" !( dp_ident_char ) ) / ( %i"succ" !( dp_ident_char ) ) / ( %i"sum" !( dp_ident_char ) ) / ( %i"sumint" !( dp_ident_char ) ) / ( %i"sumofsquares" !( dp_ident_char ) ) / ( %i"sumsandsquares" !( dp_ident_char ) ) / ( %i"supports" !( dp_ident_char ) ) / ( %i"swap" !( dp_ident_char ) ) / ( %i"syddepreciation" !( dp_ident_char ) ) / ( %i"syserrormessage" !( dp_ident_char ) ) / ( %i"systemtimetodatetime" !( dp_ident_char ) ) / ( %i"tan" !( dp_ident_char ) ) / ( %i"tanh" !( dp_ident_char ) ) / ( %i"teststreamformat" !( dp_ident_char ) ) / ( %i"texttofloat" !( dp_ident_char ) ) / ( %i"time" !( dp_ident_char ) ) / ( %i"timestamptodatetime" !( dp_ident_char ) ) / ( %i"timestamptomsecs" !( dp_ident_char ) ) / ( %i"timetostr" !( dp_ident_char ) ) / ( %i"totalvariance" !( dp_ident_char ) ) / ( %i"trim" !( dp_ident_char ) ) / ( %i"trimleft" !( dp_ident_char ) ) / ( %i"trimright" !( dp_ident_char ) ) / ( %i"trunc" !( dp_ident_char ) ) / ( %i"truncate" !( dp_ident_char ) ) / ( %i"tryencodedate" !( dp_ident_char ) ) / ( %i"tryencodetime" !( dp_ident_char ) ) / ( %i"tryfloattocurr" !( dp_ident_char ) ) / ( %i"tryfloattodatetime" !( dp_ident_char ) ) / ( %i"trystrtobool" !( dp_ident_char ) ) / ( %i"trystrtocurr" !( dp_ident_char ) ) / ( %i"trystrtodate" !( dp_ident_char ) ) / ( %i"trystrtodatetime" !( dp_ident_char ) ) / ( %i"trystrtofloat" !( dp_ident_char ) ) / ( %i"trystrtoint" !( dp_ident_char ) ) / ( %i"trystrtoint64" !( dp_ident_char ) ) / ( %i"trystrtotime" !( dp_ident_char ) ) / ( %i"typeinfo" !( dp_ident_char ) ) / ( %i"ucs4stringtowidestring" !( dp_ident_char ) ) / ( %i"unicodetoutf8" !( dp_ident_char ) ) / ( %i"uniquestring" !( dp_ident_char ) ) / ( ( %i"unloadpac" dp_ci_k %i"age" ) !( dp_ident_char ) ) / ( %i"unregisterclass" !( dp_ident_char ) ) / ( %i"unregisterclasses" !( dp_ident_char ) ) / ( %i"unregisterintegerconsts" !( dp_ident_char ) ) / ( %i"unregistermoduleclasses" !( dp_ident_char ) ) / ( %i"upcase" !( dp_ident_char ) ) / ( %i"uppercase" !( dp_ident_char ) ) / ( %i"utf8decode" !( dp_ident_char ) ) / ( %i"utf8encode" !( dp_ident_char ) ) / ( %i"utf8toansi" !( dp_ident_char ) ) / ( %i"utf8tounicode" !( dp_ident_char ) ) / ( %i"val" !( dp_ident_char ) ) / ( %i"vararrayredim" !( dp_ident_char ) ) / ( %i"varclear" !( dp_ident_char ) ) / ( %i"variance" !( dp_ident_char ) ) / ( %i"widecharlentostring" !( dp_ident_char ) ) / ( %i"widecharlentostrvar" !( dp_ident_char ) ) / ( %i"widechartostring" !( dp_ident_char ) ) / ( %i"widechartostrvar" !( dp_ident_char ) ) / ( %i"widecomparestr" !( dp_ident_char ) ) / ( %i"widecomparetext" !( dp_ident_char ) ) / ( %i"widefmtstr" !( dp_ident_char ) ) / ( %i"wideformat" !( dp_ident_char ) ) / ( %i"wideformatbuf" !( dp_ident_char ) ) / ( %i"widelowercase" !( dp_ident_char ) ) / ( %i"widesamestr" !( dp_ident_char ) ) / ( %i"widesametext" !( dp_ident_char ) ) / ( %i"widestringtoucs4string" !( dp_ident_char ) ) / ( %i"wideuppercase" !( dp_ident_char ) ) / ( ( %i"win32chec" dp_ci_k ) !( dp_ident_char ) ) / ( %i"wraptext" !( dp_ident_char ) ) / ( %i"write" !( dp_ident_char ) ) / ( %i"writecomponentresfile" !( dp_ident_char ) ) / ( %i"writeln" !( dp_ident_char ) ) )
+
+  dp_word_asm_instr = ( ( %i"aaa" !( dp_ident_char ) ) / ( %i"aad" !( dp_ident_char ) ) / ( %i"aam" !( dp_ident_char ) ) / ( %i"aas" !( dp_ident_char ) ) / ( %i"adc" !( dp_ident_char ) ) / ( %i"add" !( dp_ident_char ) ) / ( %i"and" !( dp_ident_char ) ) / ( %i"arpl" !( dp_ident_char ) ) / ( %i"bound" !( dp_ident_char ) ) / ( %i"bsf" !( dp_ident_char ) ) / ( %i"bsr" !( dp_ident_char ) ) / ( %i"bswap" !( dp_ident_char ) ) / ( %i"bt" !( dp_ident_char ) ) / ( %i"btc" !( dp_ident_char ) ) / ( %i"btr" !( dp_ident_char ) ) / ( %i"bts" !( dp_ident_char ) ) / ( %i"call" !( dp_ident_char ) ) / ( %i"cbw" !( dp_ident_char ) ) / ( %i"cdq" !( dp_ident_char ) ) / ( %i"clc" !( dp_ident_char ) ) / ( %i"cld" !( dp_ident_char ) ) / ( %i"cli" !( dp_ident_char ) ) / ( %i"clts" !( dp_ident_char ) ) / ( %i"cmc" !( dp_ident_char ) ) / ( %i"cmova" !( dp_ident_char ) ) / ( %i"cmovae" !( dp_ident_char ) ) / ( %i"cmovb" !( dp_ident_char ) ) / ( %i"cmovbe" !( dp_ident_char ) ) / ( %i"cmovc" !( dp_ident_char ) ) / ( %i"cmovcxz" !( dp_ident_char ) ) / ( %i"cmove" !( dp_ident_char ) ) / ( %i"cmovg" !( dp_ident_char ) ) / ( %i"cmovge" !( dp_ident_char ) ) / ( %i"cmovl" !( dp_ident_char ) ) / ( %i"cmovle" !( dp_ident_char ) ) / ( %i"cmovna" !( dp_ident_char ) ) / ( %i"cmovnae" !( dp_ident_char ) ) / ( %i"cmovnb" !( dp_ident_char ) ) / ( %i"cmovnbe" !( dp_ident_char ) ) / ( %i"cmovnc" !( dp_ident_char ) ) / ( %i"cmovne" !( dp_ident_char ) ) / ( %i"cmovng" !( dp_ident_char ) ) / ( %i"cmovnge" !( dp_ident_char ) ) / ( %i"cmovnl" !( dp_ident_char ) ) / ( %i"cmovnle" !( dp_ident_char ) ) / ( %i"cmovno" !( dp_ident_char ) ) / ( %i"cmovnp" !( dp_ident_char ) ) / ( %i"cmovns" !( dp_ident_char ) ) / ( %i"cmovnz" !( dp_ident_char ) ) / ( %i"cmovo" !( dp_ident_char ) ) / ( %i"cmovp" !( dp_ident_char ) ) / ( %i"cmovpe" !( dp_ident_char ) ) / ( %i"cmovpo" !( dp_ident_char ) ) / ( %i"cmovs" !( dp_ident_char ) ) / ( %i"cmovz" !( dp_ident_char ) ) / ( %i"cmp" !( dp_ident_char ) ) / ( %i"cmpsb" !( dp_ident_char ) ) / ( %i"cmpsd" !( dp_ident_char ) ) / ( %i"cmpsw" !( dp_ident_char ) ) / ( %i"cmpxchg" !( dp_ident_char ) ) / ( %i"cmpxchg486" !( dp_ident_char ) ) / ( %i"cmpxchg8b" !( dp_ident_char ) ) / ( %i"cpuid" !( dp_ident_char ) ) / ( %i"cwd" !( dp_ident_char ) ) / ( %i"cwde" !( dp_ident_char ) ) / ( %i"daa" !( dp_ident_char ) ) / ( %i"das" !( dp_ident_char ) ) / ( %i"dec" !( dp_ident_char ) ) / ( %i"div" !( dp_ident_char ) ) / ( %i"emms" !( dp_ident_char ) ) / ( %i"enter" !( dp_ident_char ) ) / ( %i"hlt" !( dp_ident_char ) ) / ( %i"ibts" !( dp_ident_char ) ) / ( %i"icebp" !( dp_ident_char ) ) / ( %i"idiv" !( dp_ident_char ) ) / ( %i"imul" !( dp_ident_char ) ) / ( %i"in" !( dp_ident_char ) ) / ( %i"inc" !( dp_ident_char ) ) / ( %i"insb" !( dp_ident_char ) ) / ( %i"insd" !( dp_ident_char ) ) / ( %i"insw" !( dp_ident_char ) ) / ( %i"int" !( dp_ident_char ) ) / ( %i"int01" !( dp_ident_char ) ) / ( %i"int03" !( dp_ident_char ) ) / ( %i"int1" !( dp_ident_char ) ) / ( %i"int3" !( dp_ident_char ) ) / ( %i"into" !( dp_ident_char ) ) / ( %i"invd" !( dp_ident_char ) ) / ( %i"invlpg" !( dp_ident_char ) ) / ( %i"iret" !( dp_ident_char ) ) / ( %i"iretd" !( dp_ident_char ) ) / ( %i"iretw" !( dp_ident_char ) ) / ( %i"ja" !( dp_ident_char ) ) / ( %i"jae" !( dp_ident_char ) ) / ( %i"jb" !( dp_ident_char ) ) / ( %i"jbe" !( dp_ident_char ) ) / ( %i"jc" !( dp_ident_char ) ) / ( %i"jcxz" !( dp_ident_char ) ) / ( %i"je" !( dp_ident_char ) ) / ( %i"jecxz" !( dp_ident_char ) ) / ( %i"jg" !( dp_ident_char ) ) / ( %i"jge" !( dp_ident_char ) ) / ( %i"jl" !( dp_ident_char ) ) / ( %i"jle" !( dp_ident_char ) ) / ( %i"jmp" !( dp_ident_char ) ) / ( %i"jna" !( dp_ident_char ) ) / ( %i"jnae" !( dp_ident_char ) ) / ( %i"jnb" !( dp_ident_char ) ) / ( %i"jnbe" !( dp_ident_char ) ) / ( %i"jnc" !( dp_ident_char ) ) / ( %i"jne" !( dp_ident_char ) ) / ( %i"jng" !( dp_ident_char ) ) / ( %i"jnge" !( dp_ident_char ) ) / ( %i"jnl" !( dp_ident_char ) ) / ( %i"jnle" !( dp_ident_char ) ) / ( %i"jno" !( dp_ident_char ) ) / ( %i"jnp" !( dp_ident_char ) ) / ( %i"jns" !( dp_ident_char ) ) / ( %i"jnz" !( dp_ident_char ) ) / ( %i"jo" !( dp_ident_char ) ) / ( %i"jp" !( dp_ident_char ) ) / ( %i"jpe" !( dp_ident_char ) ) / ( %i"jpo" !( dp_ident_char ) ) / ( %i"js" !( dp_ident_char ) ) / ( %i"jz" !( dp_ident_char ) ) / ( %i"lahf" !( dp_ident_char ) ) / ( %i"lar" !( dp_ident_char ) ) / ( %i"lcall" !( dp_ident_char ) ) / ( %i"lds" !( dp_ident_char ) ) / ( %i"lea" !( dp_ident_char ) ) / ( %i"leave" !( dp_ident_char ) ) / ( %i"les" !( dp_ident_char ) ) / ( %i"lfs" !( dp_ident_char ) ) / ( %i"lgdt" !( dp_ident_char ) ) / ( %i"lgs" !( dp_ident_char ) ) / ( %i"lidt" !( dp_ident_char ) ) / ( %i"ljmp" !( dp_ident_char ) ) / ( %i"lldt" !( dp_ident_char ) ) / ( %i"lmsw" !( dp_ident_char ) ) / ( %i"loadall" !( dp_ident_char ) ) / ( %i"loadall286" !( dp_ident_char ) ) / ( ( %i"loc" dp_ci_k ) !( dp_ident_char ) ) / ( %i"lodsb" !( dp_ident_char ) ) / ( %i"lodsd" !( dp_ident_char ) ) / ( %i"lodsw" !( dp_ident_char ) ) / ( %i"loop" !( dp_ident_char ) ) / ( %i"loope" !( dp_ident_char ) ) / ( %i"loopne" !( dp_ident_char ) ) / ( %i"loopnz" !( dp_ident_char ) ) / ( %i"loopz" !( dp_ident_char ) ) / ( %i"lsl" !( dp_ident_char ) ) / ( %i"lss" !( dp_ident_char ) ) / ( %i"ltr" !( dp_ident_char ) ) / ( %i"mov" !( dp_ident_char ) ) / ( %i"movd" !( dp_ident_char ) ) / ( %i"movq" !( dp_ident_char ) ) / ( %i"movsb" !( dp_ident_char ) ) / ( %i"movsd" !( dp_ident_char ) ) / ( %i"movsw" !( dp_ident_char ) ) / ( %i"movsx" !( dp_ident_char ) ) / ( %i"movzx" !( dp_ident_char ) ) / ( %i"mul" !( dp_ident_char ) ) / ( %i"neg" !( dp_ident_char ) ) / ( %i"nop" !( dp_ident_char ) ) / ( %i"not" !( dp_ident_char ) ) / ( %i"or" !( dp_ident_char ) ) / ( %i"out" !( dp_ident_char ) ) / ( %i"outsb" !( dp_ident_char ) ) / ( %i"outsd" !( dp_ident_char ) ) / ( %i"outsw" !( dp_ident_char ) ) / ( %i"pop" !( dp_ident_char ) ) / ( %i"popa" !( dp_ident_char ) ) / ( %i"popad" !( dp_ident_char ) ) / ( %i"popaw" !( dp_ident_char ) ) / ( %i"popf" !( dp_ident_char ) ) / ( %i"popfd" !( dp_ident_char ) ) / ( %i"popfw" !( dp_ident_char ) ) / ( %i"push" !( dp_ident_char ) ) / ( %i"pusha" !( dp_ident_char ) ) / ( %i"pushad" !( dp_ident_char ) ) / ( %i"pushaw" !( dp_ident_char ) ) / ( %i"pushf" !( dp_ident_char ) ) / ( %i"pushfd" !( dp_ident_char ) ) / ( %i"pushfw" !( dp_ident_char ) ) / ( %i"rcl" !( dp_ident_char ) ) / ( %i"rcr" !( dp_ident_char ) ) / ( %i"rdmsr" !( dp_ident_char ) ) / ( %i"rdpmc" !( dp_ident_char ) ) / ( %i"rdshr" !( dp_ident_char ) ) / ( %i"rdtsc" !( dp_ident_char ) ) / ( %i"rep" !( dp_ident_char ) ) / ( %i"repe" !( dp_ident_char ) ) / ( %i"repne" !( dp_ident_char ) ) / ( %i"repnz" !( dp_ident_char ) ) / ( %i"repz" !( dp_ident_char ) ) / ( %i"ret" !( dp_ident_char ) ) / ( %i"retf" !( dp_ident_char ) ) / ( %i"retn" !( dp_ident_char ) ) / ( %i"rol" !( dp_ident_char ) ) / ( %i"ror" !( dp_ident_char ) ) / ( %i"rsdc" !( dp_ident_char ) ) / ( %i"rsldt" !( dp_ident_char ) ) / ( %i"rsm" !( dp_ident_char ) ) / ( %i"sahf" !( dp_ident_char ) ) / ( %i"sal" !( dp_ident_char ) ) / ( %i"salc" !( dp_ident_char ) ) / ( %i"sar" !( dp_ident_char ) ) / ( %i"sbb" !( dp_ident_char ) ) / ( %i"scasb" !( dp_ident_char ) ) / ( %i"scasd" !( dp_ident_char ) ) / ( %i"scasw" !( dp_ident_char ) ) / ( %i"seta" !( dp_ident_char ) ) / ( %i"setae" !( dp_ident_char ) ) / ( %i"setb" !( dp_ident_char ) ) / ( %i"setbe" !( dp_ident_char ) ) / ( %i"setc" !( dp_ident_char ) ) / ( %i"setcxz" !( dp_ident_char ) ) / ( %i"sete" !( dp_ident_char ) ) / ( %i"setg" !( dp_ident_char ) ) / ( %i"setge" !( dp_ident_char ) ) / ( %i"setl" !( dp_ident_char ) ) / ( %i"setle" !( dp_ident_char ) ) / ( %i"setna" !( dp_ident_char ) ) / ( %i"setnae" !( dp_ident_char ) ) / ( %i"setnb" !( dp_ident_char ) ) / ( %i"setnbe" !( dp_ident_char ) ) / ( %i"setnc" !( dp_ident_char ) ) / ( %i"setne" !( dp_ident_char ) ) / ( %i"setng" !( dp_ident_char ) ) / ( %i"setnge" !( dp_ident_char ) ) / ( %i"setnl" !( dp_ident_char ) ) / ( %i"setnle" !( dp_ident_char ) ) / ( %i"setno" !( dp_ident_char ) ) / ( %i"setnp" !( dp_ident_char ) ) / ( %i"setns" !( dp_ident_char ) ) / ( %i"setnz" !( dp_ident_char ) ) / ( %i"seto" !( dp_ident_char ) ) / ( %i"setp" !( dp_ident_char ) ) / ( %i"setpe" !( dp_ident_char ) ) / ( %i"setpo" !( dp_ident_char ) ) / ( %i"sets" !( dp_ident_char ) ) / ( %i"setz" !( dp_ident_char ) ) / ( %i"sgdt" !( dp_ident_char ) ) / ( %i"shl" !( dp_ident_char ) ) / ( %i"shld" !( dp_ident_char ) ) / ( %i"shr" !( dp_ident_char ) ) / ( %i"shrd" !( dp_ident_char ) ) / ( %i"sidt" !( dp_ident_char ) ) / ( %i"sldt" !( dp_ident_char ) ) / ( %i"smi" !( dp_ident_char ) ) / ( %i"smint" !( dp_ident_char ) ) / ( %i"smintold" !( dp_ident_char ) ) / ( %i"smsw" !( dp_ident_char ) ) / ( %i"stc" !( dp_ident_char ) ) / ( %i"std" !( dp_ident_char ) ) / ( %i"sti" !( dp_ident_char ) ) / ( %i"stosb" !( dp_ident_char ) ) / ( %i"stosd" !( dp_ident_char ) ) / ( %i"stosw" !( dp_ident_char ) ) / ( %i"str" !( dp_ident_char ) ) / ( %i"sub" !( dp_ident_char ) ) / ( %i"svdc" !( dp_ident_char ) ) / ( %i"svldt" !( dp_ident_char ) ) / ( %i"svts" !( dp_ident_char ) ) / ( %i"syscall" !( dp_ident_char ) ) / ( %i"sysenter" !( dp_ident_char ) ) / ( %i"sysexit" !( dp_ident_char ) ) / ( %i"sysret" !( dp_ident_char ) ) / ( %i"test" !( dp_ident_char ) ) / ( %i"ud1" !( dp_ident_char ) ) / ( %i"ud2" !( dp_ident_char ) ) / ( %i"umov" !( dp_ident_char ) ) / ( %i"verr" !( dp_ident_char ) ) / ( %i"verw" !( dp_ident_char ) ) / ( %i"wait" !( dp_ident_char ) ) / ( %i"wbinvd" !( dp_ident_char ) ) / ( %i"wrmsr" !( dp_ident_char ) ) / ( %i"wrshr" !( dp_ident_char ) ) / ( %i"xadd" !( dp_ident_char ) ) / ( %i"xbts" !( dp_ident_char ) ) / ( %i"xchg" !( dp_ident_char ) ) / ( %i"xlat" !( dp_ident_char ) ) / ( %i"xlatb" !( dp_ident_char ) ) / ( %i"xor" !( dp_ident_char ) ) )
+
+  dp_word_asm_reg = ( ( %i"ah" !( dp_ident_char ) ) / ( %i"al" !( dp_ident_char ) ) / ( %i"ax" !( dp_ident_char ) ) / ( %i"bh" !( dp_ident_char ) ) / ( %i"bl" !( dp_ident_char ) ) / ( %i"bp" !( dp_ident_char ) ) / ( %i"bx" !( dp_ident_char ) ) / ( %i"ch" !( dp_ident_char ) ) / ( %i"cl" !( dp_ident_char ) ) / ( %i"cr0" !( dp_ident_char ) ) / ( %i"cr1" !( dp_ident_char ) ) / ( %i"cr2" !( dp_ident_char ) ) / ( %i"cr3" !( dp_ident_char ) ) / ( %i"cr4" !( dp_ident_char ) ) / ( %i"cs" !( dp_ident_char ) ) / ( %i"cx" !( dp_ident_char ) ) / ( %i"dh" !( dp_ident_char ) ) / ( %i"di" !( dp_ident_char ) ) / ( %i"dl" !( dp_ident_char ) ) / ( %i"dr0" !( dp_ident_char ) ) / ( %i"dr1" !( dp_ident_char ) ) / ( %i"dr2" !( dp_ident_char ) ) / ( %i"dr3" !( dp_ident_char ) ) / ( %i"dr4" !( dp_ident_char ) ) / ( %i"dr5" !( dp_ident_char ) ) / ( %i"dr6" !( dp_ident_char ) ) / ( %i"dr7" !( dp_ident_char ) ) / ( %i"ds" !( dp_ident_char ) ) / ( %i"dx" !( dp_ident_char ) ) / ( %i"eax" !( dp_ident_char ) ) / ( %i"ebp" !( dp_ident_char ) ) / ( %i"ebx" !( dp_ident_char ) ) / ( %i"ecx" !( dp_ident_char ) ) / ( %i"edi" !( dp_ident_char ) ) / ( %i"edx" !( dp_ident_char ) ) / ( %i"es" !( dp_ident_char ) ) / ( %i"esi" !( dp_ident_char ) ) / ( %i"esp" !( dp_ident_char ) ) / ( %i"fs" !( dp_ident_char ) ) / ( %i"gs" !( dp_ident_char ) ) / ( %i"mm0" !( dp_ident_char ) ) / ( %i"mm1" !( dp_ident_char ) ) / ( %i"mm2" !( dp_ident_char ) ) / ( %i"mm3" !( dp_ident_char ) ) / ( %i"mm4" !( dp_ident_char ) ) / ( %i"mm5" !( dp_ident_char ) ) / ( %i"mm6" !( dp_ident_char ) ) / ( %i"mm7" !( dp_ident_char ) ) / ( %i"si" !( dp_ident_char ) ) / ( %i"sp" !( dp_ident_char ) ) / ( %i"ss" !( dp_ident_char ) ) / ( %i"st0" !( dp_ident_char ) ) / ( %i"st1" !( dp_ident_char ) ) / ( %i"st2" !( dp_ident_char ) ) / ( %i"st3" !( dp_ident_char ) ) / ( %i"st4" !( dp_ident_char ) ) / ( %i"st5" !( dp_ident_char ) ) / ( %i"st6" !( dp_ident_char ) ) / ( %i"st7" !( dp_ident_char ) ) / ( %i"xmm0" !( dp_ident_char ) ) / ( %i"xmm1" !( dp_ident_char ) ) / ( %i"xmm2" !( dp_ident_char ) ) / ( %i"xmm3" !( dp_ident_char ) ) / ( %i"xmm4" !( dp_ident_char ) ) / ( %i"xmm5" !( dp_ident_char ) ) / ( %i"xmm6" !( dp_ident_char ) ) / ( %i"xmm7" !( dp_ident_char ) ) )
+
+
+  # ---- comments, strings, numbers ----
+  dp_block_comment_pat = ( ( "{" *( !( "}" ) ANY ) "}" ) / ( "(*" *( !( "*)" ) ANY ) "*)" ) )
+  dp_line_comment_pat = ( "//" *( !( %x0A / %x0D ) ANY ) )
+  dp_init_block_comment = ( ( dp_block_comment_pat ) as dp_iblock_comment_cap ) dp_set_was0
+  dp_init_line_comment = ( ( dp_line_comment_pat ) as dp_iline_comment_cap ) dp_set_was0
+  dp_asm_block_comment = ( ( dp_block_comment_pat ) as dp_ablock_comment_cap ) dp_set_was0
+  dp_asm_line_comment = ( ( dp_line_comment_pat ) as dp_aline_comment_cap ) dp_set_was0
+
+  dp_string_construct = ( ( ( "'" ) as dp_str_open_cap ) dp_set_was0 *( dp_string_escape / dp_string_content ) [ dp_string_close ] )
+  dp_string_escape = ( "''" ) as dp_str_escape_cap
+  dp_string_content = ( 1*( !( "'" ) ANY ) ) as dp_str_content_cap
+  dp_string_close = ( "'" ) as dp_str_close_cap
+
+  dp_string_char_item = ( ( "#" ( 1*( dp_digit ) / ( "$" 1*( dp_hex ) ) ) ) as dp_string_char_cap ) dp_set_was0
+  dp_hex_item = ( ( "$" 1*( dp_hex ) ) as dp_number_hex_cap ) dp_set_was0
+
+  dp_int_stop = ( "e" / "E" / ( "." !( "." ) ANY ) )
+  dp_int_elem = ( dp_digit ( !( dp_int_stop ) / &( dp_digit ) ) )
+  dp_int_item = ( ( 1*( dp_int_elem ) ) as dp_number_int_cap ) dp_set_was0
+
+  dp_exp_part = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( dp_digit ) )
+  dp_float_tail = ( ( "." 1*( dp_digit ) [ dp_exp_part ] ) / dp_exp_part )
+  dp_float_item = ( ( 1*( dp_digit ) dp_float_tail ) as dp_number_float_cap ) dp_set_was0
+
+  dp_error_item = ( ( ANY ) as dp_error_cap ) dp_set_was0
+  dp_asm_error_item = ( ( ANY ) as dp_asm_error_cap ) dp_set_mode_init dp_set_was0
+
+  # ---- initial-state operators and punctuation ----
+  dp_op_semicolon = ( ( ";" ) as dp_operator_cap ) ( set dp_collect = "0" ) dp_set_was0
+  dp_op_dot = ( ( "." ) as dp_operator_cap ) dp_set_was1
+  dp_op_other = ( ( "-" / "+" / "*" / "/" / "=" / "<" / ">" / ":" / "," / "@" / "^" ) as dp_operator_cap ) dp_set_was0
+  dp_operator_init = dp_op_semicolon / dp_op_dot / dp_op_other
+
+  dp_punct_common = ( set dp_next_fn = "0" ) dp_set_was0
+  dp_punct_multi = ( ( 2*( dp_punct_char ) ) as dp_punctuation_cap ) dp_punct_common
+  dp_punct_lparen = ( ( "(" ) as dp_punctuation_cap ) dp_bal0_inc_if_block dp_punct_common
+  dp_punct_rparen = ( ( ")" ) as dp_punctuation_cap ) dp_bal0_dec_if_block dp_punct_common
+  dp_punct_lbrack = ( ( "[" ) as dp_punctuation_cap ) dp_bal1_inc_if_block dp_punct_common
+  dp_punct_rbrack = ( ( "]" ) as dp_punctuation_cap ) dp_bal1_dec_if_block dp_punct_common
+  dp_punct_item = dp_punct_multi / dp_punct_lparen / dp_punct_rparen / dp_punct_lbrack / dp_punct_rbrack
+
+  # ---- identifier classification ----
+  dp_dot_la = ( *( dp_ws ) "." *( dp_ws ) )
+  dp_ident_result = ( ( dp_word_result ) as dp_name_pseudo_cap ) dp_set_was0
+  dp_ident_keyword_asm = ( ( ( dp_word_asm ) as dp_keyword_cap ) dp_set_was0 dp_set_mode_asm )
+  dp_ident_keyword_property = ( ( ( dp_word_property ) as dp_keyword_cap ) dp_block_reset_opt dp_set_prop1 dp_set_next_prop1 dp_set_was0 )
+  dp_ident_keyword_fnkind = ( ( ( dp_word_fnkind ) as dp_keyword_cap ) dp_block_reset_opt dp_set_fn1 dp_set_next_fn1 dp_set_was0 )
+  dp_ident_keyword_label = ( ( ( dp_word_label ) as dp_keyword_cap ) dp_block_reset_opt dp_set_collect1 dp_set_was0 )
+  dp_ident_keyword_goto = ( ( ( dp_word_goto ) as dp_keyword_cap ) dp_set_collect1 dp_set_was0 )
+  dp_ident_keyword_blockonly = ( ( ( dp_word_blockonly ) as dp_keyword_cap ) dp_block_reset_opt dp_set_was0 )
+  dp_ident_keyword_plain = ( ( ( dp_word_keywords ) as dp_keyword_cap ) dp_set_was0 )
+  dp_ident_keyword = dp_ident_keyword_asm / dp_ident_keyword_property / dp_ident_keyword_fnkind / dp_ident_keyword_label / dp_ident_keyword_goto / dp_ident_keyword_blockonly / dp_ident_keyword_plain
+  dp_ident_fnmod = ( dp_in_fn_ok ( ( dp_word_fnmod ) as dp_keyword_pseudo_cap ) dp_set_was0 )
+  dp_ident_prop_rw = ( dp_in_prop_ok ( ( dp_word_proprw ) as dp_keyword_pseudo_cap ) dp_set_next_fn1 dp_set_was0 )
+  dp_ident_next_fn = ( dp_next_fn_ok ( ( ( ( ( dp_ident_raw ) as dp_name_class_cap ) &( dp_dot_la ) ) / ( ( ( dp_ident_raw ) as dp_name_function_cap ) dp_set_next_fn0 ) ) ) dp_set_was0 )
+  dp_ident_next_prop = ( dp_next_prop_ok ( ( ( dp_ident_raw ) as dp_name_property_cap ) dp_set_next_prop0 ) dp_set_was0 )
+  dp_ident_collect = ( dp_collect_ok ( ( set dp_cur = ( dp_ident_raw ) ) as dp_name_label_cap ) dp_lbl_add dp_set_was0 )
+  dp_ident_blocklabel = ( dp_lbl_member ( ( dp_ident_raw ) as dp_name_label_cap ) dp_set_was0 )
+  dp_ident_btype = ( ( dp_word_btype ) as dp_keyword_type_cap ) dp_set_was0
+  dp_ident_directive = ( ( dp_word_directives ) as dp_keyword_pseudo_cap ) dp_set_was0
+  dp_ident_builtin = ( dp_was_dot_no ( ( dp_word_builtins ) as dp_name_builtin_cap ) dp_set_was0 )
+  dp_ident_plain = ( ( dp_ident_raw ) as dp_name_cap ) dp_set_was0
+  dp_ident_item = dp_ident_result / dp_ident_keyword / dp_ident_fnmod / dp_ident_prop_rw / dp_ident_next_fn / dp_ident_next_prop / dp_ident_collect / dp_ident_blocklabel / dp_ident_btype / dp_ident_directive / dp_ident_builtin / dp_ident_plain
+
+  # ---- initial-state item ----
+  dp_init_item = dp_ws_run / dp_init_block_comment / dp_init_line_comment / dp_operator_init / dp_punct_item / dp_ident_item / dp_string_construct / dp_string_char_item / dp_hex_item / dp_int_item / dp_float_item / dp_error_item
+
+  # ---- asm-state item ----
+  dp_asm_end = ( ( %i"end" ) as dp_keyword_cap ) dp_set_mode_init dp_set_was0
+  dp_asm_at_label = ( ( "@@" dp_ident_start *( dp_ident_char ) ) as dp_name_label_cap ) dp_set_was0
+  dp_asm_ident_instr = ( ( dp_word_asm_instr ) as dp_keyword_cap ) dp_set_was0
+  dp_asm_ident_reg = ( ( dp_word_asm_reg ) as dp_name_builtin_cap ) dp_set_was0
+  dp_asm_ident_name = ( ( dp_ident_raw ) as dp_name_cap ) dp_set_was0
+  dp_asm_ident = dp_asm_ident_instr / dp_asm_ident_reg / dp_asm_ident_name
+  dp_asm_op_dot = ( ( ( &( "." !( dp_op_char ) ) ( "." ) ) as dp_operator_cap ) dp_set_was1 )
+  dp_asm_op_run = ( ( ( 1*( dp_op_char ) ) as dp_operator_cap ) dp_set_was0 )
+  dp_asm_op_item = dp_asm_op_dot / dp_asm_op_run
+  dp_asm_punct = ( ( ( 1*( dp_punct_char ) ) as dp_punctuation_cap ) dp_set_was0 )
+  dp_asm_item = dp_ws_run / dp_asm_end / dp_asm_block_comment / dp_asm_line_comment / dp_string_construct / dp_asm_at_label / dp_asm_ident / dp_asm_op_item / dp_asm_punct / dp_hex_item / dp_int_item / dp_float_item / dp_asm_error_item
+
+  dp_step = switch dp_mode { "init" -> dp_init_item "asm" -> dp_asm_item _ -> dp_init_item }
+  dp_init = ( set dp_mode = "init" ) ( set dp_in_fn = "0" ) ( set dp_in_prop = "0" ) ( set dp_was_dot = "0" ) ( set dp_next_fn = "0" ) ( set dp_next_prop = "0" ) ( set dp_collect = "0" ) ( set dp_bal0 = "0" ) ( set dp_bal1 = "0" ) dp_labels_clear
+  document = dp_init *( dp_step )
+
+  entry main: document
+  test main {
+    accept "program Demo;\nvar x: Integer;\nbegin\n  x := 42;\nend.\n"
+    accept "function F: Integer; begin Result := 1; end;\n"
+    accept "asm mov eax, 1 end;\n"
+    accept "{ comment } (* other *) // line\n'it''s' #65 $1F 1.5\n"
+    accept ""
+  }
+}

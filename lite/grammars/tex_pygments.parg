@@ -1,0 +1,81 @@
+# TeX grammar for Semalume.
+# Port of Pygments 2.20.0 TexLexer (pygments/lexers/markup.py).
+# The RegexLexer states (root, general, math, inlinemath, displaymath,
+# command) are modelled as recursive regions. The root `\\$` (Keyword) rule
+# is shadowed by the preceding command rule in Pygments, whose optional \S
+# consumes the same lone backslash, and is reproduced in its original order.
+
+grammar TexPygments version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  nws = ( !( ws ) ANY )
+  cmdchar = ( %x41-5A / %x61-7A / "@" / "_" / ":" )
+  mcmdchar = ( %x41-5A / %x61-7A )
+
+  # ---- root state ----
+  tex_displaymath_bs_open = ( %x5C "[" ) as tex_string_backtick
+  tex_inlinemath_bs_open = ( %x5C "(" ) as tex_string
+  tex_displaymath_dd_open = ( "$$" ) as tex_string_backtick
+  tex_inlinemath_d_open = ( "$" ) as tex_string
+
+  # \\([a-zA-Z@_:]+|\S?) followed by the command state.
+  tex_command_head = ( %x5C ( 1*( cmdchar ) / [ nws ] ) ) as tex_keyword
+  tex_command_attr_pat = ( "[" *( !( "]" / %x0A ) ANY ) "]" )
+  tex_command_attr = ( tex_command_attr_pat ) as tex_name_attribute
+  tex_command_star = ( "*" ) as tex_keyword
+  tex_command_region = *( tex_command_attr / tex_command_star )
+  tex_command_item = tex_command_head tex_command_region
+
+  # general: %. *? \n , [{}] , [&_^]
+  tex_comment_pat = ( "%" *( !( %x0A ) ANY ) %x0A )
+  tex_comment = ( tex_comment_pat ) as tex_comment
+  tex_builtin_brace = ( "{" / "}" ) as tex_name_builtin
+  tex_builtin_amp = ( "&" / "_" / "^" ) as tex_name_builtin
+
+  tex_text = ( 1*( !( %x5C / "$" / "%" / "&" / "_" / "^" / "{" / "}" ) ANY ) ) as tex_text
+  tex_root_error = ( ANY ) as tex_error
+
+  # ---- math state ----
+  tex_math_command = ( %x5C ( 1*( mcmdchar ) / [ nws ] ) ) as tex_name_variable
+  tex_math_number = ( 1*( %x30-39 ) ) as tex_number
+  tex_math_operator = ( "-" / "=" / "!" / "+" / "*" / "/" / "(" / ")" / "[" / "]" ) as tex_operator
+  tex_math_builtin = ( 1*( !( "=" / "!" / "+" / "*" / "/" / "(" / ")" / "[" / "]" / %x5C / "$" / "%" / "&" / "_" / "^" / "{" / "}" / %x30-39 / "-" ) ANY ) ) as tex_name_builtin
+  tex_math_error = ( ANY ) as tex_error
+  tex_math_item = tex_math_command / tex_comment / tex_builtin_brace / tex_builtin_amp / tex_math_number / tex_math_operator / tex_math_builtin / tex_math_error
+
+  # ---- inlinemath state: \\) and \$ pop ----
+  tex_inlinemath_close_bs_pat = ( %x5C ")" )
+  tex_inlinemath_close_d_pat = ( "$" )
+  tex_inlinemath_close_pat = ( tex_inlinemath_close_bs_pat / tex_inlinemath_close_d_pat )
+  tex_inlinemath_close_bs = ( tex_inlinemath_close_bs_pat ) as tex_string
+  tex_inlinemath_close_d = ( tex_inlinemath_close_d_pat ) as tex_string
+  tex_inlinemath_close = ( tex_inlinemath_close_bs / tex_inlinemath_close_d )
+  tex_inlinemath_region = *( !( tex_inlinemath_close_pat ) tex_math_item ) [ tex_inlinemath_close ]
+
+  # ---- displaymath state: \\] and \$\$ pop; single \$ is Name.Builtin ----
+  tex_displaymath_close_bs_pat = ( %x5C "]" )
+  tex_displaymath_close_dd_pat = ( "$$" )
+  tex_displaymath_close_pat = ( tex_displaymath_close_bs_pat / tex_displaymath_close_dd_pat )
+  tex_displaymath_close_bs = ( tex_displaymath_close_bs_pat ) as tex_string
+  tex_displaymath_close_dd = ( tex_displaymath_close_dd_pat ) as tex_string
+  tex_displaymath_close = ( tex_displaymath_close_bs / tex_displaymath_close_dd )
+  tex_displaymath_dollar = ( "$" ) as tex_name_builtin
+  tex_displaymath_region = *( !( tex_displaymath_close_pat ) ( tex_displaymath_dollar / tex_math_item ) ) [ tex_displaymath_close ]
+
+  tex_displaymath_bs_item = tex_displaymath_bs_open tex_displaymath_region
+  tex_inlinemath_bs_item = tex_inlinemath_bs_open tex_inlinemath_region
+  tex_displaymath_dd_item = tex_displaymath_dd_open tex_displaymath_region
+  tex_inlinemath_d_item = tex_inlinemath_d_open tex_inlinemath_region
+
+  tex_root_item = tex_displaymath_bs_item / tex_inlinemath_bs_item / tex_displaymath_dd_item / tex_inlinemath_d_item / tex_command_item / tex_comment / tex_builtin_brace / tex_builtin_amp / tex_text / tex_root_error
+
+  tex_document = *( tex_root_item )
+
+  entry main: tex_document
+  test main {
+    accept ""
+    accept "\\documentclass{article}\n% a comment\n$x^2 + 1$ and \\(y\\)\n"
+    accept "\\[ a = b \\]\n$$\n\\alpha + 1\n$$\n"
+    accept "\\section*[short]{Title} & _ ^ {} []\n"
+    accept "50% off"
+  }
+}

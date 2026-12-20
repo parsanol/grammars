@@ -1,0 +1,82 @@
+# Icon ucode grammar for Semalume.
+# Port of Pygments 2.20.0 UcodeLexer (pygments/lexers/unicon.py).
+#
+# RegexLexer root state (flags = re.MULTILINE, case-sensitive):
+#   (#.*\n) -> Comment; \b functions \b -> Name.Function;
+#   \b comment words \b -> Comment; \b decl words \b -> Keyword.Declaration;
+#   \b constant words \b -> Name.Constant; \d+(\s*|\.$|$) -> Number.Integer
+#   (the first alternative \s* always succeeds, so this is \d+\s*);
+#   floats with optional upper-case E exponent -> Number.Float;
+#   punctuation symbols -> Punctuation; \s+\b -> Text; [\w-]+ -> Text;
+#   no-match fallback: LF -> Whitespace, otherwise one-char Error.
+#
+# Word boundaries use mode B (previous character is a non-word character or
+# start) and mode W (previous character is a Unicode word character), matching
+# Python's \b / \w (/[\p{L}\p{N}_]/) semantics exactly.
+
+grammar Ucode version "1.0.0" edition 2 {
+  state ucode_mode: string
+  ucode_word_char = ( %p{L} / %p{N} / "_" )
+  ucode_word_or_dash = ( %p{L} / %p{N} / "_" / "-" )
+  digit = ( %p{Nd} )
+  ucode_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  sign = ( "+" / "-" )
+
+  # (#.*\n) — comment includes the terminating LF
+  ucode_comment = ( "#" *( !( %x0A ) ANY ) %x0A ) as ucode_comment
+
+  # \b(con|declend|...)\b -> Name.Function
+  ucode_fn_word = ( ( "invocable" / "declend" / "version" / "global" / "record" / "unions" / "local" / "impl" / "link" / "con" / "end" / "lab" / "uid" ) !( ucode_word_char ) ) as ucode_fn_word
+
+  # \b(colm|filen|line|synt)\b -> Comment
+  ucode_comment_word = ( ( "filen" / "colm" / "line" / "synt" ) !( ucode_word_char ) ) as ucode_comment_word
+
+  # \b declaration keywords \b -> Keyword.Declaration
+  ucode_decl_word = ( ( "lconcat" / "nonnull" / "refresh" / "chfail" / "cofail" / "create" / "invoke" / "number" / "pushn1" / "random" / "tabmat" / "unmark" / "bscan" / "ccase" / "coact" / "compl" / "coret" / "efail" / "einit" / "error" / "escan" / "esusp" / "field" / "inter" / "keywd" / "lexeq" / "lexge" / "lexgt" / "lexle" / "lexlt" / "lexne" / "limit" / "llist" / "lsusp" / "mark0" / "minus" / "numeq" / "numge" / "numgt" / "numle" / "numlt" / "numne" / "pfail" / "pnull" / "power" / "psusp" / "push1" / "rasgn" / "rcvbk" / "rswap" / "sndbk" / "subsc" / "tally" / "trace" / "value" / "asgn" / "bang" / "cset" / "diff" / "eret" / "goto" / "init" / "mark" / "mult" / "neqv" / "noop" / "null" / "plus" / "pret" / "proc" / "real" / "sdup" / "sect" / "size" / "swap" / "toby" / "cat" / "div" / "dup" / "end" / "eqv" / "int" / "mod" / "neg" / "pop" / "rcv" / "snd" / "str" / "var" ) !( ucode_word_char ) ) as ucode_decl_word
+
+  # \b constant words \b -> Name.Constant
+  ucode_const_word = ( ( "endsuspend" / "endifelse" / "endrepeat" / "endevery" / "enduntil" / "endwhile" / "endcase" / "suspend" / "ifelse" / "repeat" / "endif" / "every" / "until" / "while" / "case" / "any" / "if" ) !( ucode_word_char ) ) as ucode_const_word
+
+  # \d+(\s*|\.$|$) — \s* is the first alternative and always succeeds, so
+  # the rule consumes a maximal Unicode digit run plus trailing whitespace.
+  ucode_int_ws = ( 1*( digit ) 1*( ucode_ws ) ) as ucode_number_int_ws
+  ucode_int_digits = ( 1*( digit ) ) as ucode_number_int_only
+
+  # [+-]?\d*\.\d+(E[-+]?\d+)? -> Number.Float
+  ucode_float6 = ( [ sign ] *( digit ) "." 1*( digit ) [ ( "E" [ sign ] 1*( digit ) ) ] ) as ucode_float6
+
+  # [+-]?\d+\.\d*(E[-+]?\d+)? -> Number.Float
+  ucode_float7_core = ( [ sign ] 1*( digit ) "." *( digit ) [ ( "E" [ sign ] 1*( digit ) ) ] )
+  ucode_float7_dot = ( ucode_float7_core ) as ucode_float7_dot &< "."
+  ucode_float7_word = ( ucode_float7_core ) as ucode_float7_word
+
+  # (<>|=>|[()|:;,.'`]|[{}]|[%^]|[&?]) -> Punctuation
+  ucode_punct = ( "<>" / "=>" / "(" / ")" / "|" / ":" / ";" / "," / "." / "'" / %x60 / "{" / "}" / "%" / "^" / "&" / "?" ) as ucode_punct
+
+  # \s+\b -> Text: maximal whitespace run immediately followed by a word char
+  ucode_ws_text = ( 1*( ucode_ws ) &( ucode_word_char ) ) as ucode_ws_text
+
+  # [\w-]+ -> Text
+  ucode_text_core = ( 1*( ucode_word_or_dash ) )
+  ucode_text_dash = ( ucode_text_core ) as ucode_text_dash &< "-"
+  ucode_text_word = ( ucode_text_core ) as ucode_text_word
+
+  # RegexLexer no-match fallbacks
+  ucode_nl = ( %x0A ) as ucode_nl
+  ucode_error = ( ANY ) as ucode_error
+
+  ucode_step_b = ucode_comment ( set ucode_mode = "B" ) / ucode_fn_word ( set ucode_mode = "W" ) / ucode_comment_word ( set ucode_mode = "W" ) / ucode_decl_word ( set ucode_mode = "W" ) / ucode_const_word ( set ucode_mode = "W" ) / ucode_int_ws ( set ucode_mode = "B" ) / ucode_int_digits ( set ucode_mode = "W" ) / ucode_float6 ( set ucode_mode = "W" ) / ucode_float7_dot ( set ucode_mode = "B" ) / ucode_float7_word ( set ucode_mode = "W" ) / ucode_punct ( set ucode_mode = "B" ) / ucode_ws_text ( set ucode_mode = "B" ) / ucode_text_dash ( set ucode_mode = "B" ) / ucode_text_word ( set ucode_mode = "W" ) / ucode_nl ( set ucode_mode = "B" ) / ucode_error ( set ucode_mode = "B" )
+
+  ucode_step_w = ucode_comment ( set ucode_mode = "B" ) / ucode_int_ws ( set ucode_mode = "B" ) / ucode_int_digits ( set ucode_mode = "W" ) / ucode_float6 ( set ucode_mode = "W" ) / ucode_float7_dot ( set ucode_mode = "B" ) / ucode_float7_word ( set ucode_mode = "W" ) / ucode_punct ( set ucode_mode = "B" ) / ucode_ws_text ( set ucode_mode = "B" ) / ucode_text_dash ( set ucode_mode = "B" ) / ucode_text_word ( set ucode_mode = "W" ) / ucode_nl ( set ucode_mode = "B" ) / ucode_error ( set ucode_mode = "B" )
+
+  ucode_dispatch = switch ucode_mode { "W" -> ucode_step_w _ -> ucode_step_b }
+  document = ( set ucode_mode = "B" ) *( ucode_dispatch )
+
+  entry main: document
+  test main {
+    accept "# comment\ncon procedure(x)\nif x then return x end\n"
+    accept "123 1.5 +2.0E-3 .5 foo-bar `x`\n"
+    accept "end endcase x := y;\n"
+    accept ""
+  }
+}

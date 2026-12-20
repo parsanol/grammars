@@ -1,0 +1,121 @@
+# OpenLDAP configuration grammar for Semalume.
+# Port of Pygments 2.20.0 LdaprcLexer (pygments/lexers/ldap.py).
+#
+# The Pygments lexer is a single-state root RegexLexer with
+# re.IGNORECASE | re.MULTILINE and a bygroups callback. Rule order is kept
+# exactly; re.IGNORECASE is expanded to explicit case variants (including
+# Python's IGNORECASE equivalence for i: U+0130 and U+0131, and the host
+# character class specials U+017F and U+212A).
+
+grammar Ldapconf version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = %p{Nd}
+  non_nl = ( !( %x0A / %x0D ) ANY )
+  non_ws = ( !( ws ) ANY )
+
+  # Python re.IGNORECASE: i/I also match U+0130 (İ) and U+0131 (ı).
+  ld_ci_i = ( "i" / "I" / %x0130 / %x0131 )
+  # Python re.IGNORECASE: [a-z0-9] additionally matches ſ, İ, ı, K.
+  ld_host_char = ( %x30-39 / %x41-5A / %x61-7A / %x017F / %x0130 / %x0131 / %x212A )
+
+  # ---- generic comment and whitespace rules ----
+  ld_comment = ( "#" *( non_nl ) ) as ld_comment
+  ld_ws = ( 1*( ws ) ) as ld_ws
+
+  # ---- boolean keywords ----
+  ld_bool_kw_alt = ( ( %i"GSSAP" ld_ci_i %i"_ALLOW_REMOTE_PR" ld_ci_i %i"NC" ld_ci_i %i"PAL" ) / ( %i"GSSAP" ld_ci_i %i"_ENCRYPT" ) / ( %i"GSSAP" ld_ci_i %i"_S" ld_ci_i %i"GN" ) / %i"REFERRALS" / %i"SASL_NOCANON" )
+  ld_bool_kw = ( ld_bool_kw_alt ) as ld_bool_kw
+  ld_bool_ws = ( 1*( ws ) ) as ld_bool_ws
+  ld_bool_val_alt = ( %i"on" / %i"true" / %i"yes" / %i"off" / %i"false" / %i"no" )
+  ld_bool_val = ( ld_bool_val_alt ) as ld_bool_val
+  ld_bool_rule = ld_bool_kw ld_bool_ws ld_bool_val ( &( %x0A ) / &( %x0D ) / !( ANY ) )
+
+  # ---- integer keywords ----
+  ld_int_kw_alt = ( ( %i"KEEPAL" ld_ci_i %i"VE_" ld_ci_i %i"DLE" ) / ( %i"KEEPAL" ld_ci_i %i"VE_PROBES" ) / ( %i"KEEPAL" ld_ci_i %i"VE_" ld_ci_i %i"NTERVAL" ) / ( %i"NETWORK_T" ld_ci_i %i"MEOUT" ) / %i"PORT" / ( %i"S" ld_ci_i %i"ZEL" ld_ci_i %i"M" ld_ci_i %i"T" ) / ( %i"T" ld_ci_i %i"MEL" ld_ci_i %i"M" ld_ci_i %i"T" ) / ( %i"T" ld_ci_i %i"MEOUT" ) )
+  ld_int_kw = ( ld_int_kw_alt ) as ld_int_kw
+  ld_int_ws = ( 1*( ws ) ) as ld_int_ws
+  ld_int_val = ( 1*( digit ) ) as ld_int_val
+  ld_int_rule = ld_int_kw ld_int_ws ld_int_val
+
+  # ---- VERSION ----
+  ld_ver_kw = ( ( %i"VERS" ld_ci_i %i"ON" ) ) as ld_ver_kw
+  ld_ver_ws = ( 1*( ws ) ) as ld_ver_ws
+  ld_ver_val = ( "2" / "3" ) as ld_ver_val
+  ld_ver_rule = ld_ver_kw ld_ver_ws ld_ver_val
+
+  # ---- DEREF ----
+  ld_deref_kw = ( %i"DEREF" ) as ld_deref_kw
+  ld_deref_ws = ( 1*( ws ) ) as ld_deref_ws
+  ld_deref_val_alt = ( %i"never" / ( %i"search" ld_ci_i %i"ng" ) / ( %i"f" ld_ci_i %i"nd" ld_ci_i %i"ng" ) / %i"always" )
+  ld_deref_val = ( ld_deref_val_alt ) as ld_deref_val
+  ld_deref_rule = ld_deref_kw ld_deref_ws ld_deref_val
+
+  # ---- SASL_SECPROPS ----
+  ld_secprop_plain_alt = ( %i"none" / %i"noanonymous" / ( %i"nopla" ld_ci_i %i"n" ) / ( %i"noact" ld_ci_i %i"ve" ) / ( %i"nod" ld_ci_i %i"ct" ) / %i"forwardsec" / %i"passcred" )
+  ld_secprop_kv_key = ( ( %i"m" ld_ci_i %i"nssf" ) / %i"maxssf" / ( %i"maxbufs" ld_ci_i %i"ze" ) )
+  ld_secprop_kv = ( ld_secprop_kv_key "=" 1*( digit ) )
+  ld_secprop_first = ( ld_secprop_plain_alt / ld_secprop_kv )
+  # Pygments interpolates _secprops without regrouping in (?:,{_secprops})*,
+  # so the comma binds only to the first alternative (none).
+  ld_secprop_rep = ( ",none" / %i"noanonymous" / ( %i"nopla" ld_ci_i %i"n" ) / ( %i"noact" ld_ci_i %i"ve" ) / ( %i"nod" ld_ci_i %i"ct" ) / %i"forwardsec" / %i"passcred" / ld_secprop_kv )
+  ld_secprops_kw = ( %i"SASL_SECPROPS" ) as ld_secprops_kw
+  ld_secprops_ws = ( 1*( ws ) ) as ld_secprops_ws
+  ld_secprops_val = ( ld_secprop_first *( ld_secprop_rep ) ) as ld_secprops_val
+  ld_secprops_rule = ld_secprops_kw ld_secprops_ws ld_secprops_val
+
+  # ---- SASL_CBINDING ----
+  ld_cbinding_kw = ( ( %i"SASL_CB" ld_ci_i %i"ND" ld_ci_i %i"NG" ) ) as ld_cbinding_kw
+  ld_cbinding_ws = ( 1*( ws ) ) as ld_cbinding_ws
+  ld_cbinding_val_alt = ( %i"none" / ( %i"tls-un" ld_ci_i %i"que" ) / ( %i"tls-endpo" ld_ci_i %i"nt" ) )
+  ld_cbinding_val = ( ld_cbinding_val_alt ) as ld_cbinding_val
+  ld_cbinding_rule = ld_cbinding_kw ld_cbinding_ws ld_cbinding_val
+
+  # ---- TLS_REQCERT / TLS_REQSAN ----
+  ld_tlsreq_kw_alt = ( %i"TLS_REQCERT" / %i"TLS_REQSAN" )
+  ld_tlsreq_kw = ( ld_tlsreq_kw_alt ) as ld_tlsreq_kw
+  ld_tlsreq_ws = ( 1*( ws ) ) as ld_tlsreq_ws
+  ld_tlsreq_val_alt = ( %i"allow" / %i"demand" / %i"hard" / %i"never" / %i"try" )
+  ld_tlsreq_val = ( ld_tlsreq_val_alt ) as ld_tlsreq_val
+  ld_tlsreq_rule = ld_tlsreq_kw ld_tlsreq_ws ld_tlsreq_val
+
+  # ---- TLS_CRLCHECK ----
+  ld_crlcheck_kw = ( %i"TLS_CRLCHECK" ) as ld_crlcheck_kw
+  ld_crlcheck_ws = ( 1*( ws ) ) as ld_crlcheck_ws
+  ld_crlcheck_val_alt = ( %i"none" / %i"peer" / %i"all" )
+  ld_crlcheck_val = ( ld_crlcheck_val_alt ) as ld_crlcheck_val
+  ld_crlcheck_rule = ld_crlcheck_kw ld_crlcheck_ws ld_crlcheck_val
+
+  # ---- BASE / BINDDN ----
+  ld_base_kw_alt = ( %i"BASE" / ( %i"B" ld_ci_i %i"NDDN" ) )
+  ld_base_kw = ( ld_base_kw_alt ) as ld_base_kw
+  ld_base_ws = ( 1*( ws ) ) as ld_base_ws
+  ld_base_val = ( 1*( non_ws ) ) as ld_base_val
+  ld_base_rule = ld_base_kw ld_base_ws ld_base_val ( &( %x0A ) / &( %x0D ) / !( ANY ) )
+
+  # ---- HOST ----
+  ld_host_kw = ( %i"HOST" ) as ld_host_kw
+  ld_host_ws = ( 1*( ws ) ) as ld_host_ws
+  ld_host_name = ( 1*( ld_host_char ) ) as ld_host_name
+  ld_host_port = ( ":" 1*( digit ) ) as ld_host_port
+  ld_host_rule = ld_host_kw ld_host_ws ld_host_name [ ld_host_port ]
+
+  # ---- literal keywords ----
+  ld_literal_kw_alt = ( ( %i"UR" ld_ci_i ) / ( %i"SOCKET_B" ld_ci_i %i"ND_ADDRESSES" ) / %i"SASL_MECH" / %i"SASL_REALM" / ( %i"SASL_AUTHC" ld_ci_i %i"D" ) / ( %i"SASL_AUTHZ" ld_ci_i %i"D" ) / ( %i"SASL_CB" ld_ci_i %i"ND" ld_ci_i %i"NG" ) / ( %i"TLS_CACERTD" ld_ci_i %i"R" ) / %i"TLS_CACERT" / %i"TLS_CERT" / %i"TLS_ECNAME" / %i"TLS_KEY" / ( %i"TLS_C" ld_ci_i %i"PHER_SU" ld_ci_i %i"TE" ) / ( %i"TLS_PROTOCOL_M" ld_ci_i %i"N" ) / ( %i"TLS_RANDF" ld_ci_i %i"LE" ) / ( %i"TLS_CRLF" ld_ci_i %i"LE" ) )
+  ld_literal_kw = ( ld_literal_kw_alt ) as ld_literal_kw
+  ld_literal_ws = ( 1*( ws ) ) as ld_literal_ws
+  ld_literal_val = ( 1*( non_ws ) ) as ld_literal_val
+  ld_literal_rule = ld_literal_kw ld_literal_ws ld_literal_val ( &( %x0A ) / &( %x0D ) / !( ANY ) )
+
+  ld_error = ( ANY ) as ld_error
+
+  root_item = ld_comment / ld_ws / ld_bool_rule / ld_int_rule / ld_ver_rule / ld_deref_rule / ld_secprops_rule / ld_cbinding_rule / ld_tlsreq_rule / ld_crlcheck_rule / ld_base_rule / ld_host_rule / ld_literal_rule / ld_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "# comment\nREFERRALS on\nPORT 389\nVERSION 3\n"
+    accept "DEREF never\nSASL_SECPROPS none,minssf=256\nTLS_REQCERT demand\n"
+    accept "HOST localhost:389\nBASE dc=example\nURI ldap://example\n"
+    accept ""
+  }
+}

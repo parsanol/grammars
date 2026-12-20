@@ -1,0 +1,141 @@
+# Fancy grammar for Semalume.
+# Port of Pygments 2.20.0 FancyLexer (pygments/lexers/ruby.py).
+#
+# The balanced-regex state is modelled with non-recursive lookahead loops.
+# The backslash-delimited state rule \\(\\\\|[^\\])*\\[egimosx]* has greedy
+# regex backtracking (the body may end before the final unit so the closing
+# backslash can match); it is modelled as a unit loop that only consumes a
+# unit while a further closing backslash still exists.
+
+grammar Fancy version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  ascii_letter = ( %x41-5A / %x61-7A )
+  ascii_upper = ( %x41-5A )
+
+  fancy_ws = ( 1*( ws ) ) as fancy_ws
+
+  # ------------------------------------------------------------------
+  # s{...}, s<...>, s[...], s(...) -> String.Regex, push balanced-regex
+  # ------------------------------------------------------------------
+  fancy_s_brace = ( "s{" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( "}" / %x5C ) ANY ) ) "}" *( ws ) ) as fancy_s_brace
+  fancy_s_angle = ( "s<" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( ">" / %x5C ) ANY ) ) ">" *( ws ) ) as fancy_s_angle
+  fancy_s_bracket = ( "s[" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( "]" / %x5C ) ANY ) ) "]" *( ws ) ) as fancy_s_bracket
+  fancy_s_paren = ( "s(" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( ")" / %x5C ) ANY ) ) ")" *( ws ) ) as fancy_s_paren
+
+  # ------------------------------------------------------------------
+  # m?/(...)*/[gcimosx]* and m(?=[/!\\{<\[(@%$])
+  # ------------------------------------------------------------------
+  fancy_m_slash = ( [ "m" ] "/" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( "/" / %x0A ) ANY ) ) "/" *( "g" / "c" / "i" / "m" / "o" / "s" / "x" ) ) as fancy_m_slash
+  fancy_m_look = ( "m" &( "/" / "!" / %x5C / "{" / "<" / "[" / "(" / "@" / "%" / "$" ) ) as fancy_m_look
+
+  # ------------------------------------------------------------------
+  # balanced-regex state (popped by the first matching delimited regex;
+  # unmatched newline -> Whitespace + root; other unmatched -> Error)
+  # ------------------------------------------------------------------
+  fancy_br_slash_expr = ( "/" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( "/" / %x5C ) ANY ) ) "/" *( "e" / "g" / "i" / "m" / "o" / "s" / "x" ) )
+  fancy_br_bang_expr = ( "!" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( "!" / %x5C ) ANY ) ) "!" *( "e" / "g" / "i" / "m" / "o" / "s" / "x" ) )
+
+  # Special backslash-delimited rule: open \ , body (\\\\|[^\\])*, close \ .
+  fancy_bs_unit = ( %x5C %x5C / !( %x5C ) ANY )
+  fancy_bs_close_later = ( *( !( %x5C ) ANY ) %x5C )
+  fancy_bs_step = ( &( fancy_bs_unit &( fancy_bs_close_later ) ) fancy_bs_unit )
+  fancy_br_bslash_expr = ( %x5C *( fancy_bs_step ) %x5C *( "e" / "g" / "i" / "m" / "o" / "s" / "x" ) )
+
+  fancy_br_brace_expr = ( "{" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( "}" / %x5C ) ANY ) ) "}" *( "e" / "g" / "i" / "m" / "o" / "s" / "x" ) )
+  fancy_br_angle_expr = ( "<" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( ">" / %x5C ) ANY ) ) ">" *( "e" / "g" / "i" / "m" / "o" / "s" / "x" ) )
+  fancy_br_bracket_expr = ( "[" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( "]" / %x5C ) ANY ) ) "]" *( "e" / "g" / "i" / "m" / "o" / "s" / "x" ) )
+  fancy_br_paren_expr = ( "(" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( ")" / %x5C ) ANY ) ) ")" *( "e" / "g" / "i" / "m" / "o" / "s" / "x" ) )
+  fancy_br_at_expr = ( "@" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( "@" / %x5C ) ANY ) ) "@" *( "e" / "g" / "i" / "m" / "o" / "s" / "x" ) )
+  fancy_br_percent_expr = ( "%" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( "%" / %x5C ) ANY ) ) "%" *( "e" / "g" / "i" / "m" / "o" / "s" / "x" ) )
+  fancy_br_dollar_expr = ( "$" *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( "$" / %x5C ) ANY ) ) "$" *( "e" / "g" / "i" / "m" / "o" / "s" / "x" ) )
+
+  fancy_br_slash = fancy_br_slash_expr as fancy_br_slash
+  fancy_br_bang = fancy_br_bang_expr as fancy_br_bang
+  fancy_br_bslash = fancy_br_bslash_expr as fancy_br_bslash
+  fancy_br_brace = fancy_br_brace_expr as fancy_br_brace
+  fancy_br_angle = fancy_br_angle_expr as fancy_br_angle
+  fancy_br_bracket = fancy_br_bracket_expr as fancy_br_bracket
+  fancy_br_paren = fancy_br_paren_expr as fancy_br_paren
+  fancy_br_at = fancy_br_at_expr as fancy_br_at
+  fancy_br_percent = fancy_br_percent_expr as fancy_br_percent
+  fancy_br_dollar = fancy_br_dollar_expr as fancy_br_dollar
+
+  fancy_br_any = fancy_br_slash_expr / fancy_br_bang_expr / fancy_br_bslash_expr / fancy_br_brace_expr / fancy_br_angle_expr / fancy_br_bracket_expr / fancy_br_paren_expr / fancy_br_at_expr / fancy_br_percent_expr / fancy_br_dollar_expr
+  fancy_br_move = fancy_br_slash / fancy_br_bang / fancy_br_bslash / fancy_br_brace / fancy_br_angle / fancy_br_bracket / fancy_br_paren / fancy_br_at / fancy_br_percent / fancy_br_dollar
+  fancy_br_error = ( !( fancy_br_any ) !( %x0A ) ANY ) as fancy_br_error
+  fancy_br_newline = ( %x0A ) as fancy_br_newline
+  fancy_balanced_state = *( fancy_br_error ) ( fancy_br_move / fancy_br_newline / !( ANY ) )
+
+  fancy_s_brace_item = fancy_s_brace fancy_balanced_state
+  fancy_s_angle_item = fancy_s_angle fancy_balanced_state
+  fancy_s_bracket_item = fancy_s_bracket fancy_balanced_state
+  fancy_s_paren_item = fancy_s_paren fancy_balanced_state
+  fancy_m_look_item = fancy_m_look fancy_balanced_state
+
+  # ------------------------------------------------------------------
+  # Comments, symbols, strings
+  # ------------------------------------------------------------------
+  fancy_comment = ( "#" *( !( %x0A ) ANY ) %x0A ) as fancy_comment
+  fancy_symbol = ( "'" ( 1*( !( "'" / ws / "[" / "]" / "(" / ")" / "{" / "}" ) ANY ) / "[]" ) ) as fancy_symbol
+  fancy_string_triple = ( %x22 %x22 %x22 *( !( %x22 %x22 %x22 ) ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( %x5C ) ANY ) ) %x22 %x22 %x22 ) as fancy_string_triple
+  fancy_string = ( %x22 *( ( %x5C %x5C / ( %x5C !( %x5C ) ANY ) / !( %x22 / %x5C ) ANY ) ) %x22 ) as fancy_string
+
+  # ------------------------------------------------------------------
+  # Keywords, constants, punctuation, builtins, functions, operators
+  # ------------------------------------------------------------------
+  fancy_keyword = ( ( "def" !( word ) ) / ( "class" !( word ) ) / ( "try" !( word ) ) / ( "catch" !( word ) ) / ( "finally" !( word ) ) / ( "retry" !( word ) ) / ( "return" !( word ) ) / ( "return_local" !( word ) ) / ( "match" !( word ) ) / ( "case" !( word ) ) / ( "->" &( word ) ) / ( "=>" &( word ) ) ) as fancy_keyword
+  fancy_constant = ( ( "self" !( word ) ) / ( "super" !( word ) ) / ( "nil" !( word ) ) / ( "false" !( word ) ) / ( "true" !( word ) ) ) as fancy_constant
+  fancy_punct = ( "(" / ")" / "{" / "}" / ";" / "," / "/" / "?" / "|" / ":" / %x5C ) as fancy_punct
+  fancy_builtin = ( ( "Object" !( word ) ) / ( "Array" !( word ) ) / ( "Hash" !( word ) ) / ( "Directory" !( word ) ) / ( "File" !( word ) ) / ( "Class" !( word ) ) / ( "String" !( word ) ) / ( "Number" !( word ) ) / ( "Enumerable" !( word ) ) / ( "FancyEnumerable" !( word ) ) / ( "Block" !( word ) ) / ( "TrueClass" !( word ) ) / ( "NilClass" !( word ) ) / ( "FalseClass" !( word ) ) / ( "Tuple" !( word ) ) / ( "Symbol" !( word ) ) / ( "Stack" !( word ) ) / ( "Set" !( word ) ) / ( "FancySpec" !( word ) ) / ( "Method" !( word ) ) / ( "Package" !( word ) ) / ( "Range" !( word ) ) ) as fancy_builtin
+  fancy_function = ( ascii_letter *( word / "-" / "+" / "?" / "!" / "=" / "*" / "/" / "^" / ">" / "<" / "%" ) ":" ) as fancy_function
+  fancy_operator = ( 1*( "-" / "+" / "*" / "/" / "~" / "," / "<" / ">" / "=" / "&" / "!" / "?" / "%" / "^" / "[" / "]" / "." / "$" ) ) as fancy_operator
+  fancy_upper = ( ascii_upper *( word ) ) as fancy_upper
+  fancy_ivar = ( "@" ( %x41-5A / %x5F / %x61-7A ) *( word ) ) as fancy_ivar
+  fancy_cvar = ( "@@" ( %x41-5A / %x5F / %x61-7A ) *( word ) ) as fancy_cvar
+  fancy_at = ( "@@" / "@" ) as fancy_at
+  fancy_name = ( ( %x41-5A / %x5F / %x61-7A ) *( word ) ) as fancy_name
+
+  # ------------------------------------------------------------------
+  # Numbers (bygroups: number, whitespace, optional / or ?)
+  # ------------------------------------------------------------------
+  fancy_oct_num = ( "0" [ "o" / "O" ] 1*( %x30-37 ) *( "_" 1*( %x30-37 ) ) ) as fancy_oct_num
+  fancy_oct_ws = ( *( ws ) ) as fancy_oct_ws
+  fancy_oct_op = ( "/" / "?" ) as fancy_oct_op
+  fancy_oct = fancy_oct_num fancy_oct_ws [ fancy_oct_op ]
+
+  fancy_hex_num = ( "0" ( "x" / "X" ) 1*( %x30-39 / %x41-46 / %x61-66 ) *( "_" 1*( %x30-39 / %x41-46 / %x61-66 ) ) ) as fancy_hex_num
+  fancy_hex_ws = ( *( ws ) ) as fancy_hex_ws
+  fancy_hex_op = ( "/" / "?" ) as fancy_hex_op
+  fancy_hex = fancy_hex_num fancy_hex_ws [ fancy_hex_op ]
+
+  fancy_bin_num = ( "0" ( "b" / "B" ) 1*( %x30 / %x31 ) *( "_" 1*( %x30 / %x31 ) ) ) as fancy_bin_num
+  fancy_bin_ws = ( *( ws ) ) as fancy_bin_ws
+  fancy_bin_op = ( "/" / "?" ) as fancy_bin_op
+  fancy_bin = fancy_bin_num fancy_bin_ws [ fancy_bin_op ]
+
+  fancy_int4_num = ( 1*( digit ) *( "_" 1*( digit ) ) ) as fancy_int4_num
+  fancy_int4_ws = ( *( ws ) ) as fancy_int4_ws
+  fancy_int4_op = ( "/" / "?" ) as fancy_int4_op
+  fancy_int4 = fancy_int4_num fancy_int4_ws [ fancy_int4_op ]
+
+  # The trailing regexes in the Pygments root state (\d+([eE]...)|\d+\.\d+... and
+  # \d+) are unreachable: the preceding ([\d]+(?:_\d+)*) rule always matches a
+  # leading digit run first, so they are not represented here.
+
+  # ------------------------------------------------------------------
+  # Root (ordered exactly as the Pygments token table)
+  # ------------------------------------------------------------------
+  fancy_error_char = ( ANY ) as fancy_error_char
+  fancy_root_item = fancy_ws / fancy_s_brace_item / fancy_s_angle_item / fancy_s_bracket_item / fancy_s_paren_item / fancy_m_slash / fancy_m_look_item / fancy_comment / fancy_symbol / fancy_string_triple / fancy_string / fancy_keyword / fancy_constant / fancy_punct / fancy_builtin / fancy_function / fancy_operator / fancy_upper / fancy_ivar / fancy_cvar / fancy_at / fancy_name / fancy_oct / fancy_hex / fancy_bin / fancy_int4 / fancy_error_char
+  document = *( fancy_root_item )
+
+  entry main: document
+  test main {
+    accept "def foo: 1 + 2\n"
+    accept "m/ab\\/c/ s{a}{b} s[xyz]g\n"
+    accept "\"str\" 'sym' # comment\n"
+    accept ""
+  }
+}

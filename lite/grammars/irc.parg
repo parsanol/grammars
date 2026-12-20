@@ -1,0 +1,128 @@
+# IRC logs grammar for Semalume.
+# Port of Pygments 2.20.0 IrcLogsLexer (pygments/lexers/textfmts.py).
+
+grammar Irc version "1.0.0" edition 2 {
+  glue irc_eof
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  non_nl_ws = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %p{Nd} )
+  word = ( %p{L} / %p{N} / "_" )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eol = ( &( %x0A ) / !( ANY ) )
+
+  irc_nonws_char = ( !( ws ) ANY )
+  irc_nonws_run = 1*( irc_nonws_char )
+  irc_to_newline = ( *( !( %x0A ) ANY ) %x0A )
+  irc_eof = !( ANY )
+
+  # Match a whitespace run prefix ending immediately before its last newline.
+  irc_ws_nl_ahead = ( *( non_nl_ws ) %x0A )
+  irc_ws_before_last_nl_nonempty = 1*( ( ws ) &( irc_ws_nl_ahead ) )
+
+  # \s*$ with regex backtracking: all whitespace to EOF, or the prefix of
+  # the maximal whitespace run ending just before its last newline.
+  irc_ws_to_eof = ( *( ws ) !( ANY ) )
+  irc_ws_eol_ahead = ( irc_ws_nl_ahead / irc_ws_to_eof )
+  irc_ws_star_eol = ( *( ( ws ) &( irc_ws_eol_ahead ) ) eol )
+
+  # --- timestamp -------------------------------------------------------
+  irc_dd = ( digit digit / digit )
+  irc_open = ( "[" / "(" )
+  irc_close = ( "]" / ")" )
+  irc_time = ( *( irc_dd ( ":" / "." ) ) irc_dd )
+  irc_date = ( *( 1*4( digit ) ( "-" / "/" ) ) 1*4( digit ) ( "T" / " " ) )
+
+  irc_ts_b1_date_raw = [ irc_open ] irc_date irc_time [ irc_close ] 1*( ws )
+  irc_ts_b1_nodate_raw = [ irc_open ] irc_time [ irc_close ] 1*( ws )
+  irc_ts_b2_raw = 4*4( digit ) ws 3*3( word ) ws digit digit ws digit digit ":" digit digit ":" digit digit 1*( ws )
+  irc_ts_b3_raw = 3*3( word ) ws digit digit ws digit digit ":" digit digit ":" digit digit 1*( ws )
+
+  irc_ts_b1_date = ( irc_ts_b1_date_raw ) as irc_timestamp
+  irc_ts_b1_nodate = ( irc_ts_b1_nodate_raw ) as irc_timestamp
+  irc_ts_b2 = ( irc_ts_b2_raw ) as irc_timestamp
+  irc_ts_b3 = ( irc_ts_b3_raw ) as irc_timestamp
+
+  # --- log start/end ---------------------------------------------------
+  # ^\*\*\*\*(.*)\*\*\*\*$
+  irc_log_close = ( "****" eol )
+  irc_log_middle = *( !irc_log_close !( %x0A ) ANY )
+  irc_log_comment = ( line_start "****" irc_log_middle "****" eol ) as irc_log_comment
+
+  # --- hack: ^TS(\s*<[^>]*>\s*)$ ---------------------------------------
+  irc_tag_hack = ( *( ws ) "<" *( !( ">" ) ANY ) ">" irc_ws_star_eol ) as irc_tag
+
+  irc_hack_b1_date = line_start irc_ts_b1_date irc_tag_hack
+  irc_hack_b1_nodate = line_start irc_ts_b1_nodate irc_tag_hack
+  irc_hack_b2 = line_start irc_ts_b2 irc_tag_hack
+  irc_hack_b3 = line_start irc_ts_b3 irc_tag_hack
+  irc_hack_none = line_start irc_tag_hack
+
+  # --- normal msg: ^TS(\s*<.*?>\s*) then msg state ---------------------
+  irc_tag_normal = ( *( ws ) "<" *( !( ">" / %x0A ) ANY ) ">" *( ws ) ) as irc_tag
+
+  # msg state prefix: \S+:(?!//) with regex backtracking to the last valid colon
+  irc_no_valid_colon_scan = ( *( ( ":" "//" ) / ( !( ":" ) !( ws ) ANY ) ) ( ws / !( ANY ) ) )
+  irc_prefix_stop = ( ":" !( "//" ) &( irc_no_valid_colon_scan ) )
+  irc_msg_prefix_raw = irc_nonws_char *( !irc_prefix_stop irc_nonws_char ) irc_prefix_stop
+  irc_msg_prefix = ( irc_msg_prefix_raw ) as irc_attr
+  irc_msg_error = ( ANY ) as irc_msg_error
+  irc_msg_text = ( irc_to_newline ) as irc_msg_text
+
+  # msg state loop: attribute prefixes, else line text (pops), else error
+  irc_msg_tail = *( irc_msg_prefix / ( !irc_to_newline irc_msg_error ) ) ( irc_msg_text / irc_eof )
+
+  irc_normal_b1_date = line_start irc_ts_b1_date irc_tag_normal irc_msg_tail
+  irc_normal_b1_nodate = line_start irc_ts_b1_nodate irc_tag_normal irc_msg_tail
+  irc_normal_b2 = line_start irc_ts_b2 irc_tag_normal irc_msg_tail
+  irc_normal_b3 = line_start irc_ts_b3 irc_tag_normal irc_msg_tail
+  irc_normal_none = line_start irc_tag_normal irc_msg_tail
+
+  # --- /me msgs: ^TS(\s*[*]\s+)(\S+\s+.*?\n) ---------------------------
+  irc_star_kw = ( *( ws ) "*" 1*( ws ) ) as irc_kw
+
+  irc_me_body_a_raw = irc_nonws_run 1*( ws ) irc_to_newline
+  irc_me_body_b_raw = irc_nonws_run irc_ws_before_last_nl_nonempty %x0A
+  irc_me_body_raw = irc_me_body_a_raw / irc_me_body_b_raw
+  irc_me_body = ( irc_me_body_raw ) as irc_inserted
+
+  irc_me_b1_date = line_start irc_ts_b1_date irc_star_kw irc_me_body
+  irc_me_b1_nodate = line_start irc_ts_b1_nodate irc_star_kw irc_me_body
+  irc_me_b2 = line_start irc_ts_b2 irc_star_kw irc_me_body
+  irc_me_b3 = line_start irc_ts_b3 irc_star_kw irc_me_body
+  irc_me_none = line_start irc_star_kw irc_me_body
+
+  # --- join/part msgs --------------------------------------------------
+  # ^TS(\s*(?:\*{3}|<?-[!@=P]?->?)\s*)(\S+\s+)(.*?\n)
+  irc_join_symbol = ( "***" / [ "<" ] "-" [ "!" / "@" / "=" / "P" ] "-" [ ">" ] )
+  irc_join_kw = ( *( ws ) irc_join_symbol *( ws ) ) as irc_kw
+
+  irc_join_nick_rest_a = ( irc_nonws_run 1*( ws ) ) as irc_nick_a ( irc_to_newline ) as irc_rest_a
+  irc_join_nick_rest_b = ( irc_nonws_run irc_ws_before_last_nl_nonempty ) as irc_nick_b ( %x0A ) as irc_rest_b
+  irc_join_nick_rest = irc_join_nick_rest_a / irc_join_nick_rest_b
+
+  irc_join_b1_date = line_start irc_ts_b1_date irc_join_kw irc_join_nick_rest
+  irc_join_b1_nodate = line_start irc_ts_b1_nodate irc_join_kw irc_join_nick_rest
+  irc_join_b2 = line_start irc_ts_b2 irc_join_kw irc_join_nick_rest
+  irc_join_b3 = line_start irc_ts_b3 irc_join_kw irc_join_nick_rest
+  irc_join_none = line_start irc_join_kw irc_join_nick_rest
+
+  # --- text line and fallbacks -----------------------------------------
+  irc_text_line = ( line_start irc_to_newline ) as irc_text
+  irc_ws_newline = ( %x0A ) as irc_ws_newline
+  irc_error = ( ANY ) as irc_error
+
+  root_item = irc_log_comment / irc_hack_b1_date / irc_hack_b1_nodate / irc_hack_b2 / irc_hack_b3 / irc_hack_none / irc_normal_b1_date / irc_normal_b1_nodate / irc_normal_b2 / irc_normal_b3 / irc_normal_none / irc_me_b1_date / irc_me_b1_nodate / irc_me_b2 / irc_me_b3 / irc_me_none / irc_join_b1_date / irc_join_b1_nodate / irc_join_b2 / irc_join_b3 / irc_join_none / irc_text_line / irc_ws_newline / irc_error
+
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "12:34 <alice> hello\n"
+    accept "*** alice joined #chan\n"
+    accept "12:34 * alice waves\n"
+    accept "12:34 -!- alice [~a@b] joined\n"
+    accept "**** begin log ****\n"
+    accept "12:34 <alice> alice: hi\n"
+    accept ""
+  }
+}

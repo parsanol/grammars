@@ -1,0 +1,80 @@
+# DASM16 (DCPU-16 assembly) grammar for Semalume.
+# Port of Pygments 2.20.0 Dasm16Lexer (pygments/lexers/asm.py).
+
+grammar Dasm16 version "1.0.0" edition 2 {
+  ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = %p{Nd}
+  id_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A / "$" / "@" / "." )
+  id_set = ( %x41-5A / %x5F / %x61-7A / "$" )
+  hexish = ( %x30-39 / %x41-5A / %x61-7A )
+
+  ident_raw = ( id_set *( id_char ) / "." 1*( id_char ) )
+
+  glue ws_char digit id_char id_set hexish ident_raw d16_pop_start d16_arg d16_ci_i
+
+  # ---- whitespace and comments ----
+  d16_newline = ( %x0A ) as d16_newline
+  d16_spacing = ( 1*( ws_char ) ) as d16_spacing
+  d16_ws_comment = ( ";" *( !( %x0A ) ANY ) %x0A ) as d16_comment
+  d16_newlines = ( 1*( %x0A / %x0D ) ) as d16_newlines
+  d16_comment_line = ( ";" *( !( %x0A ) ANY ) ) as d16_comment_line
+  d16_error = ( ANY ) as d16_error
+  d16_error_no_rbracket = ( !( "]" ) ANY ) as d16_error_no_rbracket
+  d16_pop_start = ( %x0A / %x0D / ";" )
+
+  # ---- identifiers (registers vs labels) ----
+  d16_register = ( ( %i"A" / %i"B" / %i"C" / %i"X" / %i"Y" / %i"Z" / %i"I" / %i"J" / %i"SP" / %i"PC" / %i"EX" / %i"POP" / %i"PEEK" / %i"PUSH" ) !( id_char ) ) as d16_name_variable
+  d16_label_ident = ( ident_raw ) as d16_name_label
+
+  # ---- numeric and character literals ----
+  d16_binary = ( "0b" 1*( "0" / "1" / "_" ) ) as d16_binary
+  d16_number = ( [ ( "+" / "-" ) ] ( "0" ( "x" / "X" ) 1*( hexish ) / 1*( digit ) ) ) as d16_number
+  d16_char_lit = ( "'" [ ( %x5C ) ] id_char "'" ) as d16_char_lit
+  d16_string = ( "\"" *( ( %x5C "\"" ) / !( "\"" ) ANY ) "\"" ) as d16_string
+
+  # ---- instructions ----
+  d16_ci_i = ( "i" / "I" / %x130 / %x131 )
+  d16_instruction = ( %i"SET" / %i"ADD" / %i"SUB" / %i"MUL" / ( %i"ML" d16_ci_i ) / ( %i"D" d16_ci_i %i"V" ) / ( %i"DV" d16_ci_i ) / %i"MOD" / ( %i"MD" d16_ci_i ) / %i"AND" / %i"BOR" / %i"XOR" / %i"SHR" / %i"ASR" / %i"SHL" / ( d16_ci_i %i"FB" ) / ( d16_ci_i %i"FC" ) / ( d16_ci_i %i"FE" ) / ( d16_ci_i %i"FN" ) / ( d16_ci_i %i"FG" ) / ( d16_ci_i %i"FA" ) / ( d16_ci_i %i"FL" ) / ( d16_ci_i %i"FU" ) / %i"ADX" / %i"SBX" / ( %i"ST" d16_ci_i ) / %i"STD" / %i"JSR" / ( d16_ci_i %i"NT" ) / ( d16_ci_i %i"AG" ) / ( d16_ci_i %i"AS" ) / ( %i"RF" d16_ci_i ) / ( d16_ci_i %i"AQ" ) / %i"HWN" / %i"HWQ" / ( %i"HW" d16_ci_i ) ) as d16_function
+
+  # ---- root-level composite tokens ----
+  d16_colon_label = ( ":" ident_raw ) as d16_label_colon_prefix
+  d16_label_colon = ( ident_raw ":" ) as d16_label_colon_suffix
+  d16_data_fn = ( "." ident_raw ) as d16_data_function
+  d16_comma = ( "," ) as d16_punctuation
+  d16_lbracket = ( "[" ) as d16_lbracket_tok
+  d16_rbracket = ( "]" ) as d16_rbracket_tok
+  d16_plus = ( "+" ) as d16_plus_tok
+
+  d16_arg = d16_register / d16_label_ident / d16_binary / d16_number / d16_char_lit
+
+  # instruction-line pop tokens (newline run and comment to end of line)
+  d16_instr_pop = d16_newlines / d16_comment_line
+
+  # ---- deref state (inside [ ... ]) ----
+  d16_deref_step = d16_plus / d16_arg / d16_newline / d16_spacing / d16_ws_comment / d16_error_no_rbracket
+
+  d16_deref_region = *( d16_deref_step ) [ d16_rbracket ]
+
+  # ---- instruction-args state ----
+  d16_instr_step = d16_comma / ( d16_lbracket d16_deref_region ) / d16_arg / d16_spacing / d16_error
+
+  d16_instr_args = *( !( d16_pop_start ) d16_instr_step ) [ d16_instr_pop ]
+
+  # ---- data-args state ----
+  d16_data_step = d16_comma / d16_binary / d16_number / d16_char_lit / d16_string / d16_spacing / d16_error
+
+  d16_data_args = *( !( d16_pop_start ) d16_data_step ) [ d16_instr_pop ]
+
+  # ---- root ----
+  d16_root_item = d16_newline / d16_spacing / d16_ws_comment / d16_colon_label / d16_label_colon / ( d16_instruction d16_instr_args ) / ( d16_data_fn d16_data_args ) / d16_error
+
+  document = *( d16_root_item )
+
+  entry main: document
+  test main {
+    accept "SET A, 0x1F\nADD B, [C]\n"
+    accept ":start SET [0x1000 + A], 'x'\nJSR start\n"
+    accept ".dat \"hello\", 0b101, 42\n"
+    accept ""
+  }
+}

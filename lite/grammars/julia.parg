@@ -1,0 +1,204 @@
+# Julia programming language grammar for Semalume.
+# Port of Rouge::Lexers::Julia (Rouge 5.1.0).
+# States (funcname, typename, blockcomment, string, stringescape) are
+# modeled as recursive regions. A one-token "after word" context models
+# Ruby's \b word boundary before keyword/type/builtin tables that follows
+# a number token (the only token class whose boundary can be immediately
+# followed by an ASCII word).
+grammar Julia version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_ruby = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_nonl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  digit = %x30-39
+  oct_digit = %x30-37
+  bin_digit = %x30-31
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  word_boundary = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+
+  # ---- simple tokens ----
+  root_newline = ( %x0A ) as text_newline
+  root_ws = ( 1*( ws_nonl ) ) as text_ws
+  comment_line = ( "#" *( !( %x0A ) ANY ) ) as comment_line_tok
+
+  # ---- nested block comment ----
+  block_open = ( "#=" ) as block_open_tok
+  block_close = ( "=#" ) as block_close_tok
+  block_text = ( 1*( !( "#=" / "=#" ) ANY ) ) as block_text_tok
+  block_nested = block_open block_body
+  block_body = *( block_text / block_nested ) [ block_close ]
+  block_comment = block_open block_body
+
+  # ---- operators (longest-first; mirrors Rouge's merged operator runs) ----
+  operator_token = ( ">>>=" / "!==" / "===" / ".\\." / ">>=" / "<<=" / ">>>" / "%=" / "^=" / "&=" / "|=" / "$=" / "==" / "!=" / "<=" / ">=" / "::" / "<:" / "->" / ".*" / ".^" / "./" / ">:" / "=>" / "÷=" / "\\=" / "/=" / "*=" / "-=" / "+=" / "||" / "&&" / "<<" / ">>" / "&" / "\\" / "/" / "<" / ">" / "÷" / "*" / ":" / "-" / "=" / "+" / "|" / "?" / "$" / "~" / "^" / "." / "≥" / "%" / "≤" / "!" / "≠" ) as operator_tok
+
+  # ---- function / macro names ----
+  name_re_start = ( %p{L} / %p{Nl} / %p{S} / "_" )
+  name_re_cont = ( word_boundary / %p{S} / %p{Po} / "!" )
+  name_re = ( name_re_start *( name_re_cont ) )
+  funcname_name = ( name_re ) as func_name
+  func_op_char = ( !( ws_ruby / ascii_word / %x7B ) ANY )
+  funcname_paren = ( "(" ( func_op_char func_op_char ")" / func_op_char ")" ) ) as func_paren_op
+  funcname_short = ( ( func_op_char func_op_char / func_op_char ) ) as func_short_op
+  funcname_term = ( funcname_name / funcname_paren / funcname_short )
+  funcname_error = ( !( funcname_term ) ANY ) as invalid
+  funcname_region = *( funcname_error ) [ funcname_term ]
+  function_keyword = ( "function" / "macro" ) as keyword_func
+  function_space = ( 1*( ws_ruby / ( %x5C ws_ruby ) ) ) as func_space
+  function_construct = function_keyword function_space funcname_region
+
+  # ---- struct / abstract type / primitive type constructs ----
+  type_keyword = ( "mutable struct" / "struct" / "abstract type" / "primitive type" ) as keyword_struct
+  type_space = ( 1*( ws_ruby / ( %x5C ws_ruby ) ) ) as class_space
+  typename_name = ( name_re ) as class_name
+  typename_error = ( !( name_re ) ANY ) as invalid
+  typename_region = *( typename_error ) [ typename_name ]
+  type_construct = type_keyword type_space typename_region
+
+  # ---- keyword, type, builtin tables ----
+  type_g_a = ( "RPACKException" !( word_boundary ) / "bstractArray" !( word_boundary ) / "bstractChannel" !( word_boundary ) / "bstractChar" !( word_boundary ) / "bstractDict" !( word_boundary ) / "bstractDisplay" !( word_boundary ) / "bstractFloat" !( word_boundary ) / "bstractIrrational" !( word_boundary ) / "bstractLogger" !( word_boundary ) / "bstractMatrix" !( word_boundary ) / "bstractREPL" !( word_boundary ) / "bstractRNG" !( word_boundary ) / "bstractRange" !( word_boundary ) / "bstractSerializer" !( word_boundary ) / "bstractSet" !( word_boundary ) / "bstractSparseArray" !( word_boundary ) / "bstractSparseMatrix" !( word_boundary ) / "bstractSparseVector" !( word_boundary ) / "bstractString" !( word_boundary ) / "bstractUnitRange" !( word_boundary ) / "bstractVecOrMat" !( word_boundary ) / "bstractVector" !( word_boundary ) / "bstractWorkerPool" !( word_boundary ) / "djoint" !( word_boundary ) / "ny" !( word_boundary ) / "rgumentError" !( word_boundary ) / "rray" !( word_boundary ) / "ssertionError" !( word_boundary ) )
+  type_g_b = ( "ase64DecodePipe" !( word_boundary ) / "ase64EncodePipe" !( word_boundary ) / "asicREPL" !( word_boundary ) / "idiagonal" !( word_boundary ) / "igFloat" !( word_boundary ) / "igInt" !( word_boundary ) / "itArray" !( word_boundary ) / "itMatrix" !( word_boundary ) / "itSet" !( word_boundary ) / "itVector" !( word_boundary ) / "ool" !( word_boundary ) / "oundsError" !( word_boundary ) / "unchKaufman" !( word_boundary ) )
+  type_g_c = ( "achingPool" !( word_boundary ) / "apturedException" !( word_boundary ) / "artesianIndex" !( word_boundary ) / "artesianIndices" !( word_boundary ) / "char" !( word_boundary ) / "double" !( word_boundary ) / "float" !( word_boundary ) / "hannel" !( word_boundary ) / "har" !( word_boundary ) / "holesky" !( word_boundary ) / "holeskyPivoted" !( word_boundary ) / "int" !( word_boundary ) / "intmax_t" !( word_boundary ) / "long" !( word_boundary ) / "longlong" !( word_boundary ) / "lusterManager" !( word_boundary ) / "md" !( word_boundary ) / "olon" !( word_boundary ) / "omplex" !( word_boundary ) / "omplexF16" !( word_boundary ) / "omplexF32" !( word_boundary ) / "omplexF64" !( word_boundary ) / "ompositeException" !( word_boundary ) / "ondition" !( word_boundary ) / "onsoleLogger" !( word_boundary ) / "ptrdiff_t" !( word_boundary ) / "short" !( word_boundary ) / "size_t" !( word_boundary ) / "ssize_t" !( word_boundary ) / "string" !( word_boundary ) / "uchar" !( word_boundary ) / "uint" !( word_boundary ) / "uintmax_t" !( word_boundary ) / "ulong" !( word_boundary ) / "ulonglong" !( word_boundary ) / "ushort" !( word_boundary ) / "void" !( word_boundary ) / "wchar_t" !( word_boundary ) / "wstring" !( word_boundary ) )
+  type_g_d = ( "ataType" !( word_boundary ) / "ate" !( word_boundary ) / "ateFormat" !( word_boundary ) / "atePeriod" !( word_boundary ) / "ateTime" !( word_boundary ) / "ay" !( word_boundary ) / "enseArray" !( word_boundary ) / "enseMatrix" !( word_boundary ) / "enseVecOrMat" !( word_boundary ) / "enseVector" !( word_boundary ) / "iagonal" !( word_boundary ) / "ict" !( word_boundary ) / "imensionMismatch" !( word_boundary ) / "ims" !( word_boundary ) / "ivideError" !( word_boundary ) / "omainError" !( word_boundary ) )
+  type_g_e = ( "OFError" !( word_boundary ) / "igen" !( word_boundary ) / "num" !( word_boundary ) / "rrorException" !( word_boundary ) / "xception" !( word_boundary ) / "xponentialBackOff" !( word_boundary ) / "xpr" !( word_boundary ) )
+  type_g_f = ( "DWatcher" !( word_boundary ) / "actorization" !( word_boundary ) / "ileMonitor" !( word_boundary ) / "loat16" !( word_boundary ) / "loat32" !( word_boundary ) / "loat64" !( word_boundary ) / "olderMonitor" !( word_boundary ) / "unction" !( word_boundary ) )
+  type_g_g = ( "eneralizedEigen" !( word_boundary ) / "eneralizedSVD" !( word_boundary ) / "eneralizedSchur" !( word_boundary ) / "enericArray" !( word_boundary ) / "enericDict" !( word_boundary ) / "enericSet" !( word_boundary ) / "enericString" !( word_boundary ) / "itConfig" !( word_boundary ) / "itRepo" !( word_boundary ) / "lobalRef" !( word_boundary ) )
+  type_g_h = ( "MAC_CTX" !( word_boundary ) / "TML" !( word_boundary ) / "ermitian" !( word_boundary ) / "essenberg" !( word_boundary ) / "our" !( word_boundary ) )
+  type_g_i = ( "O" !( word_boundary ) / "OBuffer" !( word_boundary ) / "OContext" !( word_boundary ) / "OStream" !( word_boundary ) / "PAddr" !( word_boundary ) / "Pv4" !( word_boundary ) / "Pv6" !( word_boundary ) / "dDict" !( word_boundary ) / "ndexCartesian" !( word_boundary ) / "ndexLinear" !( word_boundary ) / "ndexStyle" !( word_boundary ) / "nexactError" !( word_boundary ) / "nitError" !( word_boundary ) / "nt" !( word_boundary ) / "nt128" !( word_boundary ) / "nt16" !( word_boundary ) / "nt32" !( word_boundary ) / "nt64" !( word_boundary ) / "nt8" !( word_boundary ) / "nteger" !( word_boundary ) / "nterruptException" !( word_boundary ) / "nvalidStateException" !( word_boundary ) / "rrational" !( word_boundary ) )
+  type_g_k = ( "eyError" !( word_boundary ) )
+  type_g_l = ( "APACKException" !( word_boundary ) / "DLt" !( word_boundary ) / "Q" !( word_boundary ) / "U" !( word_boundary ) / "inRange" !( word_boundary ) / "ineEditREPL" !( word_boundary ) / "ineNumberNode" !( word_boundary ) / "inearIndices" !( word_boundary ) / "oadError" !( word_boundary ) / "ogLevel" !( word_boundary ) / "owerTriangular" !( word_boundary ) )
+  type_g_m = ( "IME" !( word_boundary ) / "atrix" !( word_boundary ) / "ersenneTwister" !( word_boundary ) / "ethod" !( word_boundary ) / "ethodError" !( word_boundary ) / "icrosecond" !( word_boundary ) / "illisecond" !( word_boundary ) / "inute" !( word_boundary ) / "issing" !( word_boundary ) / "issingException" !( word_boundary ) / "odule" !( word_boundary ) / "onth" !( word_boundary ) )
+  type_g_n = ( "Tuple" !( word_boundary ) / "amedTuple" !( word_boundary ) / "anosecond" !( word_boundary ) / "othing" !( word_boundary ) / "ullLogger" !( word_boundary ) / "umber" !( word_boundary ) )
+  type_g_o = ( "rdinalRange" !( word_boundary ) / "utOfMemoryError" !( word_boundary ) / "verflowError" !( word_boundary ) )
+  type_g_p = ( "ackageMode" !( word_boundary ) / "ackageSpec" !( word_boundary ) / "air" !( word_boundary ) / "artialQuickSort" !( word_boundary ) / "eriod" !( word_boundary ) / "ermutedDimsArray" !( word_boundary ) / "ipe" !( word_boundary ) / "ollingFileWatcher" !( word_boundary ) / "osDefException" !( word_boundary ) / "rocessExitedException" !( word_boundary ) / "tr" !( word_boundary ) )
+  type_g_q = ( "R" !( word_boundary ) / "RPivoted" !( word_boundary ) / "uoteNode" !( word_boundary ) )
+  type_g_r = ( "andomDevice" !( word_boundary ) / "ankDeficientException" !( word_boundary ) / "ational" !( word_boundary ) / "awFD" !( word_boundary ) / "eadOnlyMemoryError" !( word_boundary ) / "eal" !( word_boundary ) / "eentrantLock" !( word_boundary ) / "ef" !( word_boundary ) / "egex" !( word_boundary ) / "egexMatch" !( word_boundary ) / "emoteChannel" !( word_boundary ) / "emoteException" !( word_boundary ) / "oundingMode" !( word_boundary ) )
+  type_g_s = ( "HA1_CTX" !( word_boundary ) / "HA224_CTX" !( word_boundary ) / "HA256_CTX" !( word_boundary ) / "HA2_224_CTX" !( word_boundary ) / "HA2_256_CTX" !( word_boundary ) / "HA2_384_CTX" !( word_boundary ) / "HA2_512_CTX" !( word_boundary ) / "HA384_CTX" !( word_boundary ) / "HA3_224_CTX" !( word_boundary ) / "HA3_256_CTX" !( word_boundary ) / "HA3_384_CTX" !( word_boundary ) / "HA3_512_CTX" !( word_boundary ) / "HA512_CTX" !( word_boundary ) / "VD" !( word_boundary ) / "chur" !( word_boundary ) / "econd" !( word_boundary ) / "egmentationFault" !( word_boundary ) / "erializer" !( word_boundary ) / "et" !( word_boundary ) / "haredArray" !( word_boundary ) / "haredMatrix" !( word_boundary ) / "haredVector" !( word_boundary ) / "igned" !( word_boundary ) / "impleLogger" !( word_boundary ) / "ingularException" !( word_boundary ) / "ome" !( word_boundary ) / "parseMatrixCSC" !( word_boundary ) / "parseVector" !( word_boundary ) / "tackOverflowError" !( word_boundary ) / "tepRange" !( word_boundary ) / "tepRangeLen" !( word_boundary ) / "treamREPL" !( word_boundary ) / "tridedArray" !( word_boundary ) / "tridedMatrix" !( word_boundary ) / "tridedVecOrMat" !( word_boundary ) / "tridedVector" !( word_boundary ) / "tring" !( word_boundary ) / "tringIndexError" !( word_boundary ) / "ubArray" !( word_boundary ) / "ubString" !( word_boundary ) / "ubstitutionString" !( word_boundary ) / "ymTridiagonal" !( word_boundary ) / "ymbol" !( word_boundary ) / "ymmetric" !( word_boundary ) / "ystemError" !( word_boundary ) )
+  type_g_t = ( "CPSocket" !( word_boundary ) / "ask" !( word_boundary ) / "estSetException" !( word_boundary ) / "ext" !( word_boundary ) / "extDisplay" !( word_boundary ) / "ime" !( word_boundary ) / "imePeriod" !( word_boundary ) / "imeType" !( word_boundary ) / "imeZone" !( word_boundary ) / "imer" !( word_boundary ) / "ranspose" !( word_boundary ) / "ridiagonal" !( word_boundary ) / "uple" !( word_boundary ) / "ype" !( word_boundary ) / "ypeError" !( word_boundary ) / "ypeVar" !( word_boundary ) )
+  type_g_u = ( "DPSocket" !( word_boundary ) / "Int" !( word_boundary ) / "Int128" !( word_boundary ) / "Int16" !( word_boundary ) / "Int32" !( word_boundary ) / "Int64" !( word_boundary ) / "Int8" !( word_boundary ) / "TC" !( word_boundary ) / "UID" !( word_boundary ) / "ndefInitializer" !( word_boundary ) / "ndefKeywordError" !( word_boundary ) / "ndefRefError" !( word_boundary ) / "ndefVarError" !( word_boundary ) / "niformScaling" !( word_boundary ) / "nion" !( word_boundary ) / "nionAll" !( word_boundary ) / "nitLowerTriangular" !( word_boundary ) / "nitRange" !( word_boundary ) / "nitUpperTriangular" !( word_boundary ) / "nsigned" !( word_boundary ) / "pgradeLevel" !( word_boundary ) / "pperTriangular" !( word_boundary ) )
+  type_g_v = ( "al" !( word_boundary ) / "ararg" !( word_boundary ) / "ecElement" !( word_boundary ) / "ecOrMat" !( word_boundary ) / "ector" !( word_boundary ) / "ersionNumber" !( word_boundary ) )
+  type_g_w = ( "eakKeyDict" !( word_boundary ) / "eakRef" !( word_boundary ) / "eek" !( word_boundary ) / "orkerConfig" !( word_boundary ) / "orkerPool" !( word_boundary ) )
+  type_g_y = ( "ear" !( word_boundary ) )
+  builtin_g_0 = ( "RGS" !( word_boundary ) )
+  builtin_g_1 = ( "_NULL" !( word_boundary ) )
+  builtin_g_2 = ( "EPOT_PATH" !( word_boundary ) )
+  builtin_g_3 = ( "NV" !( word_boundary ) / "NDIAN_BOM" !( word_boundary ) )
+  builtin_g_4 = ( "nf" !( word_boundary ) / "nf16" !( word_boundary ) / "nf32" !( word_boundary ) / "nf64" !( word_boundary ) )
+  builtin_g_5 = ( "OAD_PATH" !( word_boundary ) )
+  builtin_g_6 = ( "aN" !( word_boundary ) / "aN16" !( word_boundary ) / "aN32" !( word_boundary ) / "aN64" !( word_boundary ) )
+  builtin_g_7 = ( "ERSION" !( word_boundary ) )
+  builtin_g_8 = ( "evnull" !( word_boundary ) )
+  builtin_g_9 = ( "alse" !( word_boundary ) )
+  builtin_g_10 = ( "m" !( word_boundary ) )
+  builtin_g_11 = ( "issing" !( word_boundary ) )
+  builtin_g_12 = ( "othing" !( word_boundary ) )
+  builtin_g_13 = ( "i" !( word_boundary ) )
+  builtin_g_14 = ( "tdout" !( word_boundary ) / "tderr" !( word_boundary ) / "tdin" !( word_boundary ) )
+  builtin_g_15 = ( "rue" !( word_boundary ) )
+  builtin_g_16 = ( "ndef" !( word_boundary ) )
+  builtin_g_17 = ( "π" !( word_boundary ) )
+  builtin_g_18 = ( "ℯ" !( word_boundary ) )
+  type_core = ( ( "A" type_g_a ) / ( "B" type_g_b ) / ( "C" type_g_c ) / ( "D" type_g_d ) / ( "E" type_g_e ) / ( "F" type_g_f ) / ( "G" type_g_g ) / ( "H" type_g_h ) / ( "I" type_g_i ) / ( "K" type_g_k ) / ( "L" type_g_l ) / ( "M" type_g_m ) / ( "N" type_g_n ) / ( "O" type_g_o ) / ( "P" type_g_p ) / ( "Q" type_g_q ) / ( "R" type_g_r ) / ( "S" type_g_s ) / ( "T" type_g_t ) / ( "U" type_g_u ) / ( "V" type_g_v ) / ( "W" type_g_w ) / ( "Y" type_g_y ) )
+  type_word = ( type_core ) as keyword_type
+  declaration_core = ( ( "local" !( word_boundary ) ) / ( "global" !( word_boundary ) ) / ( "const" !( word_boundary ) ) )
+  declaration_word = ( declaration_core ) as keyword_decl
+  keyword_core = ( "function" !( word_boundary ) / "return" !( word_boundary ) / "module" !( word_boundary ) / "import" !( word_boundary ) / "export" !( word_boundary ) / "if" !( word_boundary ) / "else" !( word_boundary ) / "elseif" !( word_boundary ) / "end" !( word_boundary ) / "for" !( word_boundary ) / "in" !( word_boundary ) / "isa" !( word_boundary ) / "while" !( word_boundary ) / "try" !( word_boundary ) / "catch" !( word_boundary ) / "const" !( word_boundary ) / "local" !( word_boundary ) / "global" !( word_boundary ) / "using" !( word_boundary ) / "struct" !( word_boundary ) / "mutablestruct" !( word_boundary ) / "abstracttype" !( word_boundary ) / "finally" !( word_boundary ) / "begin" !( word_boundary ) / "do" !( word_boundary ) / "quote" !( word_boundary ) / "macro" !( word_boundary ) / "forouter" !( word_boundary ) / "where" !( word_boundary ) )
+  keyword_word = ( keyword_core ) as keyword_word_tok
+  builtin_core = ( ( "A" builtin_g_0 ) / ( "C" builtin_g_1 ) / ( "D" builtin_g_2 ) / ( "E" builtin_g_3 ) / ( "I" builtin_g_4 ) / ( "L" builtin_g_5 ) / ( "N" builtin_g_6 ) / ( "V" builtin_g_7 ) / ( "d" builtin_g_8 ) / ( "f" builtin_g_9 ) / ( "i" builtin_g_10 ) / ( "m" builtin_g_11 ) / ( "n" builtin_g_12 ) / ( "p" builtin_g_13 ) / ( "s" builtin_g_14 ) / ( "t" builtin_g_15 ) / ( "u" builtin_g_16 ) / ( builtin_g_17 ) / ( builtin_g_18 ) )
+  builtin_word = ( builtin_core ) as builtin_tok
+
+  # ---- backtick string, char literal, transpose ----
+  backtick_token = ( %x60 *( !( %x60 / %x0A ) ANY ) %x60 ) as backtick_tok
+  char_plain = ( %x27 !( %x5C / %x27 / %x0A ) ANY %x27 ) as char_tok
+  char_esc_generic = ( %x27 %x5C !( %x0A ) ANY %x27 ) as char_tok
+  char_esc_oct = ( %x27 %x5C 1*3( oct_digit ) %x27 ) as char_tok
+  char_esc_x = ( %x27 %x5C "x" 1*3( hex_digit ) %x27 ) as char_tok
+  char_esc_u = ( %x27 %x5C "u" 1*4( hex_digit ) %x27 ) as char_tok
+  char_esc_U = ( %x27 %x5C "U" 1*6( hex_digit ) %x27 ) as char_tok
+  char_token = ( char_esc_oct / char_esc_x / char_esc_u / char_esc_U / char_esc_generic / char_plain )
+  transpose_guard = ( &< %x2E / &< %x29 / &< %x5D / &< %x30-39 / &< %x41-5A / &< %x5F / &< %x61-7A )
+  transpose_token = transpose_guard ( 1*( %x27 ) ) as operator_transpose
+
+  # ---- strings ----
+  str_open_il = ( ( "I" / "L" ) %x22 ) as string_open
+  str_open_e = ( [ "E" ] %x22 ) as string_open
+  str_close = ( %x22 ) as string_close
+  str_content = ( 1*( !( %x5C / %x22 / "$" ) ANY ) ) as string_content
+  str_backslash = ( %x5C ) as string_bs
+  esc_simple = ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 )
+  esc_nbody = ( *( !( "}" / %x0A ) ANY ) )
+  esc_n = ( "N{" esc_nbody "}" )
+  esc_u = ( "u" 4*( hex_digit ) )
+  esc_U = ( "U" 8*( hex_digit ) )
+  esc_x = ( "x" 2*( hex_digit ) )
+  esc_oct = ( 1*3( oct_digit ) )
+  str_escape = ( %x5C ( esc_simple / %x0A / esc_n / esc_u / esc_U / esc_x / esc_oct ) ) as string_escape
+  str_interp = ( "$" [ "(" 1*( ascii_word ) ")" ] *( %x2D / %x23 / %x30 / %x20 / "+" ) [ ( 1*( digit ) / "*" ) ] [ ( "." [ ( 1*( digit ) / "*" ) ] ) ] ) as string_interp
+  str_tail = *( str_escape / str_interp / str_content / str_backslash ) [ str_close ]
+  string_construct = str_open_il str_tail / str_open_e str_tail
+
+  # ---- decorator, identifier, punctuation ----
+  decorator_token = ( "@" 1*( ascii_word / "." ) ) as decorator_tok
+  name_start = ( %x41-5A / %x61-7A / %x5F / %x00A1-FFFF )
+  name_cont = ( %x30-39 / %x41-5A / %x61-7A / %x5F / %x00A1-FFFF )
+  name_token = ( name_start *( name_cont ) *( "!" ) ) as name_tok
+  other_punct = ( %x5B / %x5D / %x7B / %x7D / %x28 / %x29 / %x2C / %x3B ) as other_punct_tok
+
+  # ---- numbers ----
+  digits = ( 1*( digit ) )
+  exp_part = ( ( "e" / "E" / "f" ) [ ( "+" / "-" ) ] digits )
+  num_a1a = ( digits 1*( "_" digits ) "." digits [ exp_part ] ) as num_float_a
+  num_a1b = ( digits 1*( "_" digits ) "." exp_part ) as num_float_b
+  num_a1c = ( digits 1*( "_" digits ) "." ) as num_float_dot_a
+  num_a2 = ( *( digit ) "." digits 1*( "_" digits ) [ exp_part ] ) as num_float_c
+  num_b1a = ( digits "." digits [ exp_part ] ) as num_float_d
+  num_b1b = ( digits "." exp_part ) as num_float_e
+  num_b1c = ( digits "." ) as num_float_dot_b
+  num_b2 = ( *( digit ) "." digits [ exp_part ] ) as num_float_f
+  num_c = ( digits 1*( "_" digits ) exp_part ) as num_float_g
+  num_d = ( digits exp_part ) as num_float_h
+  num_e = ( "0b" 1*( bin_digit ) 1*( "_" 1*( bin_digit ) ) ) as num_bin_u
+  num_f = ( "0b" 1*( bin_digit ) ) as num_bin
+  num_g = ( "0o" 1*( oct_digit ) 1*( "_" 1*( oct_digit ) ) ) as num_oct_u
+  num_h = ( "0o" 1*( oct_digit ) ) as num_oct
+  num_i = ( "0x" 1*( hex_digit ) 1*( "_" 1*( hex_digit ) ) ) as num_hex_u
+  num_j = ( "0x" 1*( hex_digit ) ) as num_hex
+  num_k = ( digits 1*( "_" digits ) ) as num_int_u
+  num_l = ( digits ) as num_int
+
+  # ---- context handling after number tokens ----
+  num_a1a_ctx = num_a1a [ root_item_aw ]
+  num_a1b_ctx = num_a1b [ root_item_aw ]
+  num_a1c_ctx = num_a1c
+  num_a2_ctx = num_a2 [ root_item_aw ]
+  num_b1a_ctx = num_b1a [ root_item_aw ]
+  num_b1b_ctx = num_b1b [ root_item_aw ]
+  num_b1c_ctx = num_b1c
+  num_b2_ctx = num_b2 [ root_item_aw ]
+  num_c_ctx = num_c [ root_item_aw ]
+  num_d_ctx = num_d [ root_item_aw ]
+  num_e_ctx = num_e [ root_item_aw ]
+  num_f_ctx = num_f [ root_item_aw ]
+  num_g_ctx = num_g [ root_item_aw ]
+  num_h_ctx = num_h [ root_item_aw ]
+  num_i_ctx = num_i [ root_item_aw ]
+  num_j_ctx = num_j [ root_item_aw ]
+  num_k_ctx = num_k [ root_item_aw ]
+  num_l_ctx = num_l [ root_item_aw ]
+  number_root = ( num_a1a_ctx / num_a1b_ctx / num_a1c_ctx / num_a2_ctx / num_b1a_ctx / num_b1b_ctx / num_b1c_ctx / num_b2_ctx / num_c_ctx / num_d_ctx / num_e_ctx / num_f_ctx / num_g_ctx / num_h_ctx / num_i_ctx / num_j_ctx / num_k_ctx / num_l_ctx )
+
+  # ---- root token dispatch ----
+  root_error = ( ANY ) as root_error_tok
+  root_item = root_newline / root_ws / block_comment / comment_line / operator_token / function_construct / type_construct / type_word / declaration_word / keyword_word / builtin_word / backtick_token / char_token / transpose_token / string_construct / decorator_token / name_token / other_punct / number_root / root_error
+  root_item_aw = root_newline / root_ws / block_comment / comment_line / operator_token / function_construct / type_construct / declaration_word / backtick_token / char_token / transpose_token / string_construct / decorator_token / name_token / other_punct / number_root / root_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "function greet(name::String)\n    println(\"Hello, #{name}!\")\nend\n"
+    accept "mutable struct Point{T}\n    x::T\n    y::T\nend\n"
+    accept "const N = 0x1F + 0b101 + 0o17 + 1.5e3\n# comment\n#= nested #= inner =# block =#\n"
+    accept "x = [1, 2]' ; y = @time π + ℯ\n"
+    accept ""
+  }
+}

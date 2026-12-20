@@ -1,0 +1,109 @@
+# OCaml grammar for Semalume.
+# Port of Rouge::Lexers::OCaml (Rouge 5.1.0), including the shared
+# Rouge::Lexers::OCamlCommon states (:string, :escape_sequence, :dotted).
+# States are modelled as recursive regions: the dotted namespace chain,
+# nested (* ... *) comments, and double-quoted strings.
+
+grammar OCaml version "1.0.0" edition 2 {
+
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  num_ud = ( digit / "_" )
+  id_tail = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x27 )
+  id = ( ( %x41-5A / %x5F / %x61-7A ) *( id_tail ) )
+  upper_id = ( %x41-5A *( id_tail ) )
+
+  # ---- whitespace and pseudo literals ----
+  oc_spacing = ( 1*( ws_char ) ) as oc_space_tok
+  oc_pseudo = ( "false" / "true" / "()" / "[]" ) as oc_pseudo_tok
+
+  # ---- dotted namespace chain (the shared :dotted state) ----
+  # Stays (whitespace, dot, namespace-lookahead, error) loop in a repetition so
+  # each occurrence is a separate array item; the first pop candidate
+  # (upper_id, id, bracket) ends the dotted state.
+  oc_dotted_region = oc_namespace_enter *( oc_dotted_stay ) [ oc_dotted_pop ]
+  oc_namespace_enter = ( upper_id &( *( ws_char ) "." ) ) as oc_namespace_tok
+  oc_dotted_ws = ( 1*( ws_char ) ) as oc_space_tok
+  oc_dotted_dot = ( "." ) as oc_punct_tok
+  oc_dotted_namespace = ( upper_id &( *( ws_char ) "." ) ) as oc_namespace_tok
+  oc_dotted_error = ( !( id ) !( "(" / "{" / "[" ) ANY ) as oc_error_tok
+  oc_dotted_stay = oc_dotted_ws / oc_dotted_dot / oc_dotted_namespace / oc_dotted_error
+  oc_dotted_class = ( upper_id ) as oc_class_tok
+  oc_dotted_ident = ( id ) as oc_name_tok
+  oc_dotted_bracket = ( "(" / "{" / "[" ) as oc_punct_tok
+  oc_dotted_pop = oc_dotted_class / oc_dotted_ident / oc_dotted_bracket
+
+  # ---- tags and class names ----
+  oc_tag = ( "`" id ) as oc_tag_tok
+  oc_class = ( upper_id ) as oc_class_tok
+
+  # ---- nested (* ... *) comments ----
+  oc_comment_root_open = ( "(*" !( ")" ) ) as oc_comment_open_tok
+  oc_comment_nested_open = ( "(*" ) as oc_comment_nested_open_tok
+  oc_comment_close = ( "*)" ) as oc_comment_close_tok
+  oc_comment_text = ( 1*( !( "(" / "*" / ")" ) ANY ) ) as oc_comment_text_tok
+  oc_comment_single_paren = ( "(" ) as oc_comment_single_tok
+  oc_comment_single_star = ( "*" !( ")" ) ) as oc_comment_single_tok
+  oc_comment_single_rparen = ( ")" ) as oc_comment_single_tok
+  oc_comment_single = oc_comment_single_paren / oc_comment_single_star / oc_comment_single_rparen
+  oc_comment_item = oc_comment_text / oc_comment_nested / oc_comment_single
+  oc_comment_inner = *( oc_comment_item ) [ oc_comment_close ]
+  oc_comment_nested = oc_comment_nested_open oc_comment_inner
+  oc_comment_region = oc_comment_root_open oc_comment_inner
+
+  # ---- keywords / word operators / primitive types (Rouge's id callback) ----
+  keyword_core = ( ( "a" ( "ssert" / "s" ) ) / ( "b" ( "egin" ) ) / ( "c" ( "onstraint" / "lass" ) ) / ( "d" ( "ownto" / "one" / "o" ) ) / ( "e" ( "xception" / "xternal" / "lse" / "nd" ) ) / ( "f" ( "unction" / "unctor" / "alse" / "or" / "un" ) ) / ( "i" ( "nitializer" / "nclude" / "nherit" / "f" / "n" ) ) / ( "l" ( "azy" / "et" ) ) / ( "m" ( "utable" / "odule" / "atch" ) ) / ( "n" ( "onrec" / "ew" ) ) / ( "o" ( "bject" / "pen" / "f" ) ) / ( "r" ( "aise" / "ec" ) ) / ( "s" ( "truct" / "ig" ) ) / ( "t" ( "hen" / "rue" / "ype" / "ry" / "o" ) ) / ( "v" ( "irtual" / "al" ) ) / ( "w" ( "hile" / "hen" / "ith" ) ) )
+  word_operator_core = ( ( "a" ( "nd" / "sr" ) ) / ( "l" ( "and" / "xor" / "or" / "sl" ) ) / ( "m" ( "od" ) ) / ( "o" ( "r" ) ) )
+  primitive_core = ( ( "a" ( "rray" ) ) / ( "b" ( "ool" ) ) / ( "c" ( "har" ) ) / ( "f" ( "loat" ) ) / ( "i" ( "nt" ) ) / ( "l" ( "ist" ) ) / ( "s" ( "tring" ) ) / ( "u" ( "nit" ) ) )
+  oc_keyword_word = ( keyword_core !( id_tail ) ) as oc_keyword_tok
+  oc_word_operator = ( word_operator_core !( id_tail ) ) as oc_operator_word_tok
+  oc_keyword_type_word = ( primitive_core !( id_tail ) ) as oc_keyword_type_tok
+  oc_name = ( id ) as oc_name_tok
+
+  # ---- punctuation and operators ----
+  oc_punct = ( 1*( "(" / ")" / "{" / "}" / "[" / "]" / ";" ) ) as oc_punct_tok
+  oc_operator = ( 1*( ";" / "," / "_" / "!" / "$" / "%" / "&" / "*" / "+" / "." / "/" / ":" / "<" / "=" / ">" / "?" / "@" / "^" / "|" / "~" / "#" / "-" ) ) as oc_operator_tok
+
+  # ---- numeric literals (Rouge rule order: float, hex, oct, bin, int) ----
+  oc_float_exp = ( ( "e" / "E" ) [ ( "+" / "-" ) ] digit *( num_ud ) )
+  oc_float_group = ( ( !( %x0A ) ANY ) *( num_ud ) oc_float_exp )
+  oc_float = ( [ "-" ] digit *( num_ud ) ( oc_float_group / oc_float_exp ) ) as oc_float_tok
+  oc_hex = ( "0" ( "x" / "X" ) hex_digit *( hex_digit / "_" ) ) as oc_hex_tok
+  oc_oct = ( "0" ( "o" / "O" ) %x30-37 *( %x30-37 / "_" ) ) as oc_oct_tok
+  oc_bin = ( "0" ( "b" / "B" ) ( "0" / "1" ) *( "0" / "1" / "_" ) ) as oc_bin_tok
+  oc_int = ( digit *( num_ud ) ) as oc_int_tok
+
+  # ---- character literals and the bare quote ----
+  oc_char_esc_simple = ( "\\" ( "\\" / %x22 / %x27 / "n" / "t" / "b" / "r" / " " ) )
+  oc_char_esc_dec = ( "\\" digit digit digit )
+  oc_char_esc_hex = ( "\\" "x" hex_digit hex_digit )
+  oc_char_escape = ( "'" ( oc_char_esc_simple / oc_char_esc_dec / oc_char_esc_hex ) "'" ) as oc_char_escape_tok
+  oc_char_dot = ( "'" "." "'" ) as oc_char_dot_tok
+  oc_quote = ( "'" ) as oc_quote_tok
+
+  # ---- double-quoted strings (shared :string + :escape_sequence states) ----
+  oc_string_open = ( %x22 ) as oc_string_open_tok
+  oc_string_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as oc_string_text_tok
+  oc_string_esc_simple = ( "\\" ( "\\" / %x22 / %x27 / "n" / "t" / "b" / "r" ) ) as oc_string_esc_simple_tok
+  oc_string_esc_dec = ( "\\" digit digit digit ) as oc_string_esc_dec_tok
+  oc_string_esc_hex = ( "\\" "x" hex_digit hex_digit ) as oc_string_esc_hex_tok
+  oc_string_esc_nl = ( "\\" %x0A ) as oc_string_esc_nl_tok
+  oc_string_error = ( !( %x22 ) ANY ) as oc_string_error_tok
+  oc_string_close = ( %x22 ) as oc_string_close_tok
+  oc_string_region = oc_string_open *( oc_string_text / oc_string_esc_simple / oc_string_esc_dec / oc_string_esc_hex / oc_string_esc_nl / oc_string_error ) [ oc_string_close ]
+
+  # ---- root token stream ----
+  oc_error_char = ( ANY ) as oc_error_tok
+  oc_token = oc_spacing / oc_pseudo / oc_dotted_region / oc_tag / oc_class / oc_comment_region / oc_keyword_word / oc_word_operator / oc_keyword_type_word / oc_name / oc_punct / oc_operator / oc_float / oc_hex / oc_oct / oc_bin / oc_int / oc_char_escape / oc_char_dot / oc_quote / oc_string_region / oc_error_char
+  document = *( oc_token )
+
+  entry main: document
+  test main {
+    accept "let rec fact n = if n <= 1 then 1 else n * fact (n - 1)\n"
+    accept "let x = Foo.Bar.Baz.create ()\n(* nested (* comment *) here *)\nlet s = \"hi\\n\\x41\"\n"
+    accept "let c = 'a' and d = '\\n' and e = '\\123'\nlet f = 1.5e3 + 0x1F + 0o17 + 0b101\n"
+    accept ""
+  }
+}

@@ -1,0 +1,228 @@
+# PRQL grammar for Semalume.
+# Port of Pygments 2.20.0 PrqlLexer (pygments/lexers/prql.py).
+
+grammar Prql version "1.0.0" edition 2 {
+  pr_ws_ch = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  pr_wc_ch = ( %p{L} / %p{N} / "_" )
+  pr_digit = %x30-39
+  pr_hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  pr_oct = %x30-37
+  pr_bin = ( %x30 / %x31 )
+  pr_line_start = ( !< ANY / &< %x0A )
+  pr_wbound = !( pr_wc_ch )
+
+  # ---- whitespace / comments ----
+  pr_ws_tok = ( 1*( pr_ws_ch ) ) as pr_ws
+  pr_shebang = ( "#!" *( !( %x0A ) ANY ) ) as pr_shebang
+  pr_comment = ( "#" *( !( %x0A ) ANY ) ) as pr_comment
+
+  # ---- module and imports ----
+  pr_mod_ws_lead = ( 1*( pr_ws_ch ) ) as pr_mod_ws_lead
+  pr_kw_module = ( "module" ) as pr_kw_module
+  pr_mod_ws_trail = ( 1*( pr_ws_ch ) ) as pr_mod_ws_trail
+  pr_import_err = ( !( %x0A ) !( pr_wc_ch ) ANY ) as pr_import_err
+  pr_import_class = ( 1*( pr_wc_ch ) *( "." 1*( pr_wc_ch ) ) ) as pr_import_class
+  pr_import_nl = ( %x0A ) as pr_import_nl
+  pr_imports_region = *( pr_import_err ) [ ( pr_import_class / pr_import_nl ) ]
+  pr_w_imports = ( pr_imports_region ) as w_imports
+  pr_module_item = pr_line_start [ pr_mod_ws_lead ] pr_kw_module [ pr_mod_ws_trail ] pr_w_imports
+
+  # ---- root keywords ----
+  pr_builtin = ( ( "bool" pr_wbound ) / ( "int" pr_wbound ) / ( "int8" pr_wbound ) / ( "int16" pr_wbound ) / ( "int32" pr_wbound ) / ( "int64" pr_wbound ) / ( "int128" pr_wbound ) / ( "float" pr_wbound ) / ( "text" pr_wbound ) / ( "set" pr_wbound ) ) as pr_builtin
+  pr_prql_kw = ( pr_line_start "prql " ) as pr_prql_kw
+  pr_let_kw = ( "let" ) as pr_let_kw
+  pr_kw = ( ( ( "into" pr_wbound ) / ( "case" pr_wbound ) / ( "type" pr_wbound ) / ( "module" pr_wbound ) / ( "internal" pr_wbound ) ) ) as pr_kw
+  pr_const = ( ( ( "true" pr_wbound ) / ( "false" pr_wbound ) / ( "null" pr_wbound ) ) ) as pr_const
+
+  # ---- numbers ----
+  pr_dseq = ( pr_digit *( [ "_" ] pr_digit ) )
+  pr_float1 = ( ( ( pr_dseq "." [ pr_dseq ] ) / ( [ pr_dseq ] "." pr_dseq ) ) [ ( "e" / "E" ) [ ( "-" / "+" ) ] pr_dseq ] ) as pr_num_float_a
+  pr_float2 = ( pr_dseq ( "e" / "E" ) [ ( "-" / "+" ) ] pr_dseq [ "j" ] ) as pr_num_float_b
+  pr_num_oct = ( "0" ( "o" / "O" ) 1*( [ "_" ] pr_oct ) ) as pr_num_oct
+  pr_num_bin = ( "0" ( "b" / "B" ) 1*( [ "_" ] pr_bin ) ) as pr_num_bin
+  pr_num_hex = ( "0" ( "x" / "X" ) 1*( [ "_" ] pr_hexd ) ) as pr_num_hex
+  pr_num_int = ( pr_dseq ) as pr_num_int
+  pr_numbers = pr_float1 / pr_float2 / pr_num_oct / pr_num_bin / pr_num_hex / pr_num_int
+
+  # ---- dates ----
+  pr_date_sign = ( "+" / "-" )
+  pr_d12 = ( pr_digit [ pr_digit ] )
+  pr_d2 = 2( pr_digit )
+  pr_d4 = 4( pr_digit )
+  pr_date_tz = ( "Z" / ( pr_date_sign pr_d12 [ ":" pr_d12 ] ) )
+  pr_date_frac = ( "." pr_digit [ pr_digit [ pr_digit [ pr_digit [ pr_digit [ pr_digit ] ] ] ] ] )
+  pr_date_hms = ( [ ":" pr_d2 [ ":" pr_d2 ] ] )
+  pr_date_full = ( "@" pr_d4 "-" pr_d2 "-" pr_d2 "T" pr_d2 pr_date_hms [ pr_date_frac ] [ pr_date_tz ] ) as pr_date_full
+  pr_date_ymd = ( "@" pr_d4 "-" pr_d2 "-" pr_d2 ) as pr_date_ymd
+  pr_date_time = ( "@" pr_d2 pr_date_hms [ pr_date_frac ] [ pr_date_tz ] ) as pr_date_time
+  pr_dates = pr_date_full / pr_date_ymd / pr_date_time
+
+  # ---- operators / punctuation ----
+  pr_op_multi = ( "->" / "=>" / "==" / "!=" / ">=" / "<=" / "~=" / "&&" / "||" / "??" / "//" ) as pr_operator_multi
+  pr_op_single = ( %x2D / "~" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "|" / "." / "@" ) as pr_operator_single
+  pr_operators = pr_op_multi / pr_op_single
+  pr_punct = ( "[" / "]" / "{" / "}" / ":" / "(" / ")" / "," / ";" ) as pr_punctuation
+
+  # ---- functions / variables ----
+  pr_function = ( ( "min" pr_wbound ) / ( "max" pr_wbound ) / ( "sum" pr_wbound ) / ( "average" pr_wbound ) / ( "stddev" pr_wbound ) / ( "every" pr_wbound ) / ( "any" pr_wbound ) / ( "concat_array" pr_wbound ) / ( "count" pr_wbound ) / ( "lag" pr_wbound ) / ( "lead" pr_wbound ) / ( "first" pr_wbound ) / ( "last" pr_wbound ) / ( "rank" pr_wbound ) / ( "rank_dense" pr_wbound ) / ( "row_number" pr_wbound ) / ( "round" pr_wbound ) / ( "as" pr_wbound ) / ( "in" pr_wbound ) / ( "tuple_every" pr_wbound ) / ( "tuple_map" pr_wbound ) / ( "tuple_zip" pr_wbound ) / ( "_eq" pr_wbound ) / ( "_is_null" pr_wbound ) / ( "from_text" pr_wbound ) / ( "lower" pr_wbound ) / ( "upper" pr_wbound ) / ( "read_parquet" pr_wbound ) / ( "read_csv" pr_wbound ) ) as pr_function
+  pr_var = ( ( %x41-5A / %x61-7A / "_" ) *( %x41-5A / %x61-7A / %x30-39 / "_" ) ) as pr_var
+  pr_error_char = ( ANY ) as pr_error_char
+
+  # ---- escapes ----
+  pr_escape_nb = ( "\\" "N{" *( !( %x0A / "}" ) ANY ) "}" ) as pr_escape_nb
+  pr_escape_u = ( ( "\\u{" 6( pr_hexd ) "}" ) / ( "\\u{" 5( pr_hexd ) "}" ) / ( "\\u{" 4( pr_hexd ) "}" ) / ( "\\u{" 3( pr_hexd ) "}" ) / ( "\\u{" 2( pr_hexd ) "}" ) / ( "\\u{" 1( pr_hexd ) "}" ) ) as pr_escape_u
+  pr_escape_char = ( "\\" ( "\\" / "b" / "f" / "n" / "r" / "t" / %x22 / %x27 / %x0A ) ) as pr_escape_char
+  pr_escape_x = ( "\\x" 2( pr_hexd ) ) as pr_escape_x
+  pr_escape_oct3 = ( "\\" 3( pr_oct ) ) as pr_escape_oct3
+  pr_escape_oct2 = ( "\\" 2( pr_oct ) ) as pr_escape_oct2
+  pr_escape_oct1 = ( "\\" pr_oct ) as pr_escape_oct1
+  pr_escape_bytes = pr_escape_char / pr_escape_x / pr_escape_oct3 / pr_escape_oct2 / pr_escape_oct1
+  pr_esc_item = pr_escape_nb / pr_escape_u / pr_escape_bytes
+  pr_raw_esc_dq = ( ( "\\" "\\" ) / ( "\\" %x22 ) / ( "\\" %x0A ) ) as pr_raw_esc_dq
+  pr_raw_esc_sq = ( ( "\\" "\\" ) / ( "\\" %x27 ) / ( "\\" %x0A ) ) as pr_raw_esc_sq
+
+  # ---- string inner helpers ----
+  pr_fmt_align = ( ( !( %x0A ) ANY ( "<" / ">" / "=" / "^" ) ) / ( "<" / ">" / "=" / "^" ) )
+  pr_fmt_type = ( %x45-47 / "X" / %x62-67 / "n" / "o" / "s" / "x" / "%" )
+  pr_fmt_field_seg = ( ( "." 1*( pr_wc_ch ) ) / ( "[" 1*( !( "]" ) ANY ) "]" ) )
+  pr_fmt_field = ( 1*( pr_wc_ch ) *( pr_fmt_field_seg ) )
+  pr_fmt_spec = ( ":" [ pr_fmt_align ] [ ( "-" / "+" / %x20 ) ] [ "#" ] [ "0" ] [ 1*( pr_digit ) ] [ "," ] [ ( "." 1*( pr_digit ) ) ] [ pr_fmt_type ] )
+  pr_interp_inner = ( "{" [ pr_fmt_field ] [ pr_fmt_spec ] "}" ) as pr_interp_inner
+
+  pr_itxt_dq = ( 1*( !( "\\" / %x27 / %x22 / "%" / "{" / %x0A ) ANY ) ) as pr_itxt_dq
+  pr_itxt_sq = ( 1*( !( "\\" / %x27 / %x22 / "%" / "{" / %x0A ) ANY ) ) as pr_itxt_sq
+  pr_ftxt_dq = ( 1*( !( "\\" / %x27 / %x22 / "{" / "}" / %x0A ) ANY ) ) as pr_ftxt_dq
+  pr_ftxt_sq = ( 1*( !( "\\" / %x27 / %x22 / "{" / "}" / %x0A ) ANY ) ) as pr_ftxt_sq
+  pr_ibrace_dq = ( "%" / "{{" / "{" ) as pr_ibrace_dq
+  pr_ibrace_sq = ( "%" / "{{" / "{" ) as pr_ibrace_sq
+  pr_spec_dq1 = ( !( %x22 ) ( %x27 / %x22 / "\\" ) ) as pr_spec_dq1
+  pr_spec_dq3 = ( !( %x22 %x22 %x22 ) ( %x27 / %x22 / "\\" ) ) as pr_spec_dq3
+  pr_spec_sq1 = ( !( %x27 ) ( %x27 / %x22 / "\\" ) ) as pr_spec_sq1
+  pr_spec_sq3 = ( !( %x27 %x27 %x27 ) ( %x27 / %x22 / "\\" ) ) as pr_spec_sq3
+
+  pr_close_dq1 = ( %x22 ) as pr_close_dq1
+  pr_close_dq3 = ( %x22 %x22 %x22 ) as pr_close_dq3
+  pr_close_sq1 = ( %x27 ) as pr_close_sq1
+  pr_close_sq3 = ( %x27 %x27 %x27 ) as pr_close_sq3
+  pr_nl_ws1 = ( %x0A ) as pr_nl_ws1
+  pr_nl_dq3 = ( %x0A ) as pr_nl_dq3
+  pr_nl_sq3 = ( %x0A ) as pr_nl_sq3
+
+  # ---- f-string braces ----
+  pr_fstr_rbrace = ( "}" ) as pr_fstr_rbrace
+  pr_fstr_lbrace = ( "{" ) as pr_fstr_lbrace
+
+  # ---- string regions ----
+  pr_region_cdq1 = *( pr_esc_item / pr_interp_inner / pr_itxt_dq / pr_spec_dq1 / pr_ibrace_dq ) [ ( pr_close_dq1 / pr_nl_ws1 ) ]
+  pr_region_rdq1 = *( pr_raw_esc_dq / pr_interp_inner / pr_itxt_dq / pr_spec_dq1 / pr_ibrace_dq ) [ ( pr_close_dq1 / pr_nl_ws1 ) ]
+  pr_region_cdq3 = *( pr_esc_item / pr_interp_inner / pr_itxt_dq / pr_spec_dq3 / pr_ibrace_dq / pr_nl_dq3 ) [ pr_close_dq3 ]
+  pr_region_rdq3 = *( pr_interp_inner / pr_itxt_dq / pr_spec_dq3 / pr_ibrace_dq / pr_nl_dq3 ) [ pr_close_dq3 ]
+  pr_region_csq1 = *( pr_esc_item / pr_interp_inner / pr_itxt_sq / pr_spec_sq1 / pr_ibrace_sq ) [ ( pr_close_sq1 / pr_nl_ws1 ) ]
+  pr_region_rsq1 = *( pr_raw_esc_sq / pr_interp_inner / pr_itxt_sq / pr_spec_sq1 / pr_ibrace_sq ) [ ( pr_close_sq1 / pr_nl_ws1 ) ]
+  pr_region_csq3 = *( pr_esc_item / pr_interp_inner / pr_itxt_sq / pr_spec_sq3 / pr_ibrace_sq / pr_nl_sq3 ) [ pr_close_sq3 ]
+  pr_region_rsq3 = *( pr_interp_inner / pr_itxt_sq / pr_spec_sq3 / pr_ibrace_sq / pr_nl_sq3 ) [ pr_close_sq3 ]
+
+  pr_fstr_lbrace_item = pr_fstr_lbrace pr_w_eif
+  pr_region_fdq1 = *( pr_esc_item / pr_fstr_rbrace / pr_fstr_lbrace_item / pr_ftxt_dq / pr_spec_dq1 ) [ ( pr_close_dq1 / pr_nl_ws1 ) ]
+  pr_region_fdq3 = *( pr_esc_item / pr_fstr_rbrace / pr_fstr_lbrace_item / pr_ftxt_dq / pr_spec_dq3 / pr_nl_dq3 ) [ pr_close_dq3 ]
+  pr_region_fsq1 = *( pr_esc_item / pr_fstr_rbrace / pr_fstr_lbrace_item / pr_ftxt_sq / pr_spec_sq1 ) [ ( pr_close_sq1 / pr_nl_ws1 ) ]
+  pr_region_fsq3 = *( pr_esc_item / pr_fstr_rbrace / pr_fstr_lbrace_item / pr_ftxt_sq / pr_spec_sq3 / pr_nl_sq3 ) [ pr_close_sq3 ]
+
+  # ---- expression inside f-strings ----
+  pr_eif_close_brace = ( ( "=" *( pr_ws_ch ) "}" ) / "}" ) as pr_eif_close_brace
+  pr_eif_close_colon = ( ( "=" *( pr_ws_ch ) ":" ) / ":" ) as pr_eif_close_colon
+  pr_eif_close_trig = ( ( "=" *( pr_ws_ch ) ( "}" / ":" ) ) / ( "}" / ":" ) )
+  pr_eif_open = ( "{" / "(" / "[" ) as pr_eif_open
+  pr_eif_ws = ( 1*( pr_ws_ch ) ) as pr_eif_ws
+  pr_eif_region = *( pr_eif_body ) [ ( pr_eif_close_brace / pr_eif_close_colon ) ]
+  pr_eif_body = ( ( pr_eif_open pr_w_eii1 ) / ( !( pr_eif_close_trig ) pr_eif_ws ) / ( !( pr_eif_close_trig ) pr_expr_item ) / ( !( pr_eif_close_trig ) pr_error_char ) )
+
+  pr_eii_close_trig = ( "]" / ")" / "}" )
+  pr_eii_close = ( pr_eii_close_trig ) as pr_eii_close
+  pr_eii_open = ( "{" / "(" / "[" ) as pr_eii_open
+  pr_eii_ws = ( 1*( pr_ws_ch ) ) as pr_eii_ws
+  pr_eii_region = *( pr_eii_body ) [ pr_eii_close ]
+  pr_eii_body = ( ( pr_eii_open pr_w_eii2 ) / ( !( pr_eii_close_trig ) pr_eii_ws ) / ( !( pr_eii_close_trig ) pr_expr_item ) / ( !( pr_eii_close_trig ) pr_error_char ) )
+
+  pr_w_eif = ( pr_eif_region ) as w_eif
+  pr_w_eii1 = ( pr_eii_region ) as w_eii1
+  pr_w_eii2 = ( pr_eii_region ) as w_eii2
+
+  # ---- string openers ----
+  pr_aff_f_tdq = ( "f" ) as pr_aff_f_tdq
+  pr_aff_f_tsq = ( "f" ) as pr_aff_f_tsq
+  pr_aff_f_dq = ( "f" ) as pr_aff_f_dq
+  pr_aff_f_sq = ( "f" ) as pr_aff_f_sq
+  pr_aff_s_tdq = ( "s" ) as pr_aff_s_tdq
+  pr_aff_s_tsq = ( "s" ) as pr_aff_s_tsq
+  pr_aff_s_dq = ( "s" ) as pr_aff_s_dq
+  pr_aff_s_sq = ( "s" ) as pr_aff_s_sq
+  pr_aff_r_tdq = ( %i"r" ) as pr_aff_r_tdq
+  pr_aff_r_tsq = ( %i"r" ) as pr_aff_r_tsq
+  pr_aff_r_dq = ( %i"r" ) as pr_aff_r_dq
+  pr_aff_r_sq = ( %i"r" ) as pr_aff_r_sq
+
+  pr_q_f_tdq = ( %x22 %x22 %x22 ) as pr_q_f_tdq
+  pr_q_f_tsq = ( %x27 %x27 %x27 ) as pr_q_f_tsq
+  pr_q_f_dq = ( %x22 ) as pr_q_f_dq
+  pr_q_f_sq = ( %x27 ) as pr_q_f_sq
+  pr_q_s_tdq = ( %x22 %x22 %x22 ) as pr_q_s_tdq
+  pr_q_s_tsq = ( %x27 %x27 %x27 ) as pr_q_s_tsq
+  pr_q_s_dq = ( %x22 ) as pr_q_s_dq
+  pr_q_s_sq = ( %x27 ) as pr_q_s_sq
+  pr_q_r_tdq = ( %x22 %x22 %x22 ) as pr_q_r_tdq
+  pr_q_r_tsq = ( %x27 %x27 %x27 ) as pr_q_r_tsq
+  pr_q_r_dq = ( %x22 ) as pr_q_r_dq
+  pr_q_r_sq = ( %x27 ) as pr_q_r_sq
+  pr_q_p_tdq = ( %x22 %x22 %x22 ) as pr_q_p_tdq
+  pr_q_p_tsq = ( %x27 %x27 %x27 ) as pr_q_p_tsq
+  pr_q_p_dq = ( %x22 ) as pr_q_p_dq
+  pr_q_p_sq = ( %x27 ) as pr_q_p_sq
+
+  pr_w_reg_fdq3 = ( pr_region_fdq3 ) as w_reg_fdq3
+  pr_w_reg_fsq3 = ( pr_region_fsq3 ) as w_reg_fsq3
+  pr_w_reg_fdq1 = ( pr_region_fdq1 ) as w_reg_fdq1
+  pr_w_reg_fsq1 = ( pr_region_fsq1 ) as w_reg_fsq1
+  pr_w_reg_rdq3 = ( pr_region_rdq3 ) as w_reg_rdq3
+  pr_w_reg_rsq3 = ( pr_region_rsq3 ) as w_reg_rsq3
+  pr_w_reg_rdq1 = ( pr_region_rdq1 ) as w_reg_rdq1
+  pr_w_reg_rsq1 = ( pr_region_rsq1 ) as w_reg_rsq1
+  pr_w_reg_cdq3 = ( pr_region_cdq3 ) as w_reg_cdq3
+  pr_w_reg_csq3 = ( pr_region_csq3 ) as w_reg_csq3
+  pr_w_reg_cdq1 = ( pr_region_cdq1 ) as w_reg_cdq1
+  pr_w_reg_csq1 = ( pr_region_csq1 ) as w_reg_csq1
+
+  pr_open_f_tdq = pr_aff_f_tdq pr_q_f_tdq pr_w_reg_fdq3
+  pr_open_f_tsq = pr_aff_f_tsq pr_q_f_tsq pr_w_reg_fsq3
+  pr_open_f_dq = pr_aff_f_dq pr_q_f_dq pr_w_reg_fdq1
+  pr_open_f_sq = pr_aff_f_sq pr_q_f_sq pr_w_reg_fsq1
+  pr_open_s_tdq = pr_aff_s_tdq pr_q_s_tdq pr_w_reg_fdq3
+  pr_open_s_tsq = pr_aff_s_tsq pr_q_s_tsq pr_w_reg_fsq3
+  pr_open_s_dq = pr_aff_s_dq pr_q_s_dq pr_w_reg_fdq1
+  pr_open_s_sq = pr_aff_s_sq pr_q_s_sq pr_w_reg_fsq1
+  pr_open_r_tdq = pr_aff_r_tdq pr_q_r_tdq pr_w_reg_rdq3
+  pr_open_r_tsq = pr_aff_r_tsq pr_q_r_tsq pr_w_reg_rsq3
+  pr_open_r_dq = pr_aff_r_dq pr_q_r_dq pr_w_reg_rdq1
+  pr_open_r_sq = pr_aff_r_sq pr_q_r_sq pr_w_reg_rsq1
+  pr_open_p_tdq = pr_q_p_tdq pr_w_reg_cdq3
+  pr_open_p_tsq = pr_q_p_tsq pr_w_reg_csq3
+  pr_open_p_dq = pr_q_p_dq pr_w_reg_cdq1
+  pr_open_p_sq = pr_q_p_sq pr_w_reg_csq1
+
+  pr_strings = pr_open_f_tdq / pr_open_f_tsq / pr_open_f_dq / pr_open_f_sq / pr_open_s_tdq / pr_open_s_tsq / pr_open_s_dq / pr_open_s_sq / pr_open_r_tdq / pr_open_r_tsq / pr_open_r_dq / pr_open_r_sq / pr_open_p_tdq / pr_open_p_tsq / pr_open_p_dq / pr_open_p_sq
+
+  pr_expr_item = pr_strings / pr_dates / pr_numbers / pr_operators / pr_punct / pr_function / pr_var
+  pr_root_item = pr_shebang / pr_comment / pr_ws_tok / pr_module_item / pr_builtin / pr_prql_kw / pr_let_kw / pr_kw / pr_const / pr_expr_item / pr_error_char
+  document = *( pr_root_item )
+
+  entry main: document
+  test main {
+    accept "from employees\nfilter age > 30\nselect {name, age}\n"
+    accept "prql target:sql.duckdb\nlet x = 5\nfrom t\n"
+    accept "module foo.bar\nfrom t\n"
+    accept "f\"a{b}c\"\ns\"SELECT {x}\"\nr\"raw\\n\"\n"
+    accept "\"\"\"multi\nline\"\"\"\n"
+    accept "@2020-01-01 @2020-01-01T12:30:00Z @12:30\n"
+    accept ""
+  }
+}

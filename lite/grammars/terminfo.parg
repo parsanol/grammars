@@ -1,0 +1,62 @@
+# Terminfo database grammar for Semalume.
+# Port of Pygments 2.20.0 TerminfoLexer (pygments/lexers/configs.py).
+
+grammar Terminfo version "1.0.0" edition 2 {
+  space_tab = ( " " / %x09 )
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # root state
+  ti_comment = ( line_start "#" *( !( %x0A ) ANY ) ) as ti_comment
+  ti_name_tag = ( line_start 1*( !( ws / "#" / "," / "|" ) ANY ) ) as ti_name_tag
+  ti_ws_root = ( 1*( ws ) ) as ti_ws_root
+  ti_root_error = ( ANY ) as ti_root_error
+
+  # names state
+  ti_names_nl = ( %x0A ) as ti_names_nl
+  ti_names_comma = ( "," ) as ti_names_comma
+  ti_names_comma_ws = ( 1*( space_tab ) ) as ti_names_comma_ws
+  ti_names_pipe = ( "|" ) as ti_names_pipe
+  ti_names_attr = ( !( %x0A / "," / "|" ) ANY *( !( "," / "|" ) ANY ) ) as ti_names_attr
+
+  # defs state
+  ti_defs_nlws = ( %x0A 1*( space_tab ) ) as ti_defs_nlws
+  ti_defs_nlpop = ( %x0A ) as ti_defs_nlpop
+  ti_defs_hash = ( "#" ) as ti_defs_hash
+  ti_defs_num = ( 1*( %x30-39 ) ) as ti_defs_num
+  ti_defs_hashnum = ti_defs_hash ti_defs_num
+  ti_defs_eq = ( "=" ) as ti_defs_eq
+  ti_defs_comma = ( "," ) as ti_defs_comma
+  ti_defs_comma_ws = ( 1*( space_tab ) ) as ti_defs_comma_ws
+  ti_defs_class = ( 1*( !( ws / "," / "=" / "#" ) ANY ) ) as ti_defs_class
+  ti_defs_error = ( !( %x0A ) ANY ) as ti_defs_error
+
+  # data state
+  ti_data_esc = ( "\\" ( "," / "\\" ) ) as ti_data_esc
+  ti_data_comma = ( "," ) as ti_data_comma
+  ti_data_comma_ws = ( 1*( space_tab ) ) as ti_data_comma_ws
+  ti_data_lit = ( 1*( !( "\\" / "," ) ANY ) ) as ti_data_lit
+  ti_data_dot = ( !( "," ) ANY ) as ti_data_dot
+
+  ti_data_stay = ti_data_esc / ti_data_lit / ti_data_dot
+  ti_data_region = *( ti_data_stay ) [ ti_data_comma [ ti_data_comma_ws ] ]
+
+  ti_defs_stay = ti_defs_nlws / ti_defs_hashnum / ( ti_defs_eq ti_data_region ) / ( ti_defs_comma [ ti_defs_comma_ws ] ) / ti_defs_class / ti_defs_error
+  ti_defs_region = *( ti_defs_stay ) [ ti_defs_nlpop ]
+
+  ti_names_stay = ti_names_pipe / ti_names_attr
+  ti_names_exit = ti_names_nl / ( ti_names_comma [ ti_names_comma_ws ] ti_defs_region )
+  ti_names_region = *( ti_names_stay ) [ ti_names_exit ]
+
+  ti_tag = ti_name_tag ti_names_region
+
+  root_item = ti_comment / ti_tag / ti_ws_root / ti_root_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "xterm|xterm terminal emulator,\n\tam, cols#80, clear=\\E[H\\E[J,\n"
+    accept "# comment\nfoo|bar,\n\tkbs=^H,\n"
+    accept ""
+  }
+}

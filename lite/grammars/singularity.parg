@@ -1,0 +1,138 @@
+# Singularity definition file grammar for Semalume.
+# Port of Pygments 2.20.0 SingularityLexer (pygments/lexers/configs.py).
+# Section bodies delegate to Pygments' BashLexer; a declarative Bash
+# subset is inlined here (see manifest provenance.deviations).
+
+grammar Singularity version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  bdigit = ( %p{Nd} )
+  adigit = ( %x30-39 )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  prev_ascii_word = ( &< %x30-39 / &< %x41-5A / &< "_" / &< %x61-7A )
+  prev_not_ascii_word = ( !< %x30-39 !< %x41-5A !< "_" !< %x61-7A )
+
+  sg_script_boundary = ( line_start &( *( ws ) "%" ) )
+
+  # ---- Root rules -------------------------------------------------------
+  sg_heading = ( "%" ( %i"pre" / %i"post" / %i"setup" / %i"environment" / %i"help" / %i"labels" / %i"test" / %i"runscript" / %i"files" / %i"startscript" ) ) as sg_heading_a
+  sg_heading_app = ( "%" %i"app" ( %i"install" / %i"help" / %i"run" / %i"labels" / %i"env" / %i"test" / %i"files" ) ) as sg_heading_b
+  sg_heading_ws = ( 1*( ws ) ) as sg_heading_ws
+  sg_section = line_start ( sg_heading / sg_heading_app ) [ sg_heading_ws ] sg_script_region
+
+  sg_header_ws = ( 1*( ws ) ) as sg_header_ws
+  sg_header_keyword = ( %i"includecmd" / %i"bootstrap" / %i"from" / %i"osversion" / %i"mirrorurl" / %i"include" / %i"registry" / %i"namespace" ) as sg_header_keyword
+  sg_header_colon = ( ":" ) as sg_header_colon
+  sg_header = line_start [ sg_header_ws ] sg_header_keyword sg_header_colon
+
+  sg_comment = ( *( ws ) "#" *( !( %x0A ) ANY ) %x0A ) as sg_comment
+
+  sg_number_a = ( prev_not_ascii_word 1*( adigit ) "." 1*( adigit ) !( word ) ) as sg_number_a
+  sg_number_b = ( prev_not_ascii_word 1*( adigit ) "." &( word ) ) as sg_number_b
+  sg_number_c = ( prev_not_ascii_word 1*( adigit ) !( word ) ) as sg_number_c
+  sg_number_dot = ( prev_ascii_word "." 1*( adigit ) !( word ) ) as sg_number_dot
+  sg_number = sg_number_a / sg_number_b / sg_number_c / sg_number_dot
+
+  sg_ws = ( 1*( %x20 / %x09 ) ) as sg_ws
+  sg_text = ( !( sg_script_boundary ) ANY ) as sg_text
+  sg_fallback_nl = ( %x0A ) as sg_fallback_nl
+  sg_fallback_error = ( ANY ) as sg_fallback_error
+
+  sg_root = sg_section / sg_header / sg_comment / sg_number / sg_ws / sg_text / sg_fallback_nl / sg_fallback_error
+  document = *( sg_root )
+
+  # ---- Inlined Bash lexer (Pygments BashLexer) --------------------------
+  bsh_dq_whole = ( [ "$" ] %x22 *( ( %x5C ANY ) / !( %x22 / %x5C / "$" ) ANY ) %x22 ) as bsh_dq_whole
+  bsh_sq_ansi = ( "$" %x27 *( ( %x5C ANY ) / !( %x27 / %x5C ) ANY ) %x27 ) as bsh_sq_ansi
+  bsh_sq = ( %x27 *( !( %x27 ) ANY ) %x27 ) as bsh_sq
+
+  bsh_kw_alt = ( "function" / "continue" / "select" / "return" / "until" / "while" / "esac" / "elif" / "else" / "then" / "break" / "case" / "done" / "fi" / "if" / "in" / "do" / "for" )
+  bsh_keyword_a = ( prev_not_ascii_word ( bsh_kw_alt ) as bsh_keyword_a ( 1*( ws ) ) as bsh_keyword_ws_a &( word ) )
+  bsh_keyword_b = ( prev_not_ascii_word ( bsh_kw_alt ) as bsh_keyword_b !( word ) )
+  bsh_keyword = bsh_keyword_a / bsh_keyword_b
+
+  bsh_builtin_alt = ( "alias" / "bg" / "bind" / "builtin" / "caller" / "cd" / "command" / "compgen" / "complete" / "declare" / "dirs" / "disown" / "echo" / "enable" / "eval" / "exec" / "exit" / "export" / "false" / "fc" / "fg" / "getopts" / "hash" / "help" / "history" / "jobs" / "kill" / "let" / "local" / "logout" / "popd" / "printf" / "pushd" / "pwd" / "readonly" / "read" / "set" / "shift" / "shopt" / "source" / "suspend" / "test" / "times" / "time" / "trap" / "true" / "typeset" / "type" / "ulimit" / "umask" / "unalias" / "unset" / "wait" )
+  bsh_builtin = ( prev_not_ascii_word ( bsh_builtin_alt ) as bsh_builtin &( ws / ")" / %x60 ) )
+  bsh_hashbang = ( "#!" 1*( !( %x0A ) ANY ) %x0A ) as bsh_hashbang
+  bsh_comment = ( "#" *( !( %x0A ) ANY ) %x0A ) as bsh_comment
+
+  bsh_escape = ( %x5C ANY ) as bsh_escape
+
+  bsh_assign_name = ( 1*( word ) ) as bsh_assign_name
+  bsh_assign_ws = ( 1*( ws ) ) as bsh_assign_ws
+  bsh_assign_op = ( [ "+" ] "=" ) as bsh_assign_op
+  bsh_assign = prev_not_ascii_word bsh_assign_name [ bsh_assign_ws ] bsh_assign_op
+
+  bsh_operator_brackets = ( "[" / "]" / "{" / "}" / "(" / ")" / "=" ) as bsh_operator_brackets
+  bsh_here_string = ( "<<<" ) as bsh_here_string
+
+  bsh_heredoc = ( ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "EOF" 1*( !( "EOF" ) ANY ) "EOF" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "EOT" 1*( !( "EOT" ) ANY ) "EOT" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "END" 1*( !( "END" ) ANY ) "END" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "HEREDOC" 1*( !( "HEREDOC" ) ANY ) "HEREDOC" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "TEXT" 1*( !( "TEXT" ) ANY ) "TEXT" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "DATA" 1*( !( "DATA" ) ANY ) "DATA" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "INPUT" 1*( !( "INPUT" ) ANY ) "INPUT" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "OUTPUT" 1*( !( "OUTPUT" ) ANY ) "OUTPUT" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "SQL" 1*( !( "SQL" ) ANY ) "SQL" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "JSON" 1*( !( "JSON" ) ANY ) "JSON" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "YAML" 1*( !( "YAML" ) ANY ) "YAML" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "PYTHON" 1*( !( "PYTHON" ) ANY ) "PYTHON" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "RUBY" 1*( !( "RUBY" ) ANY ) "RUBY" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "SHELL" 1*( !( "SHELL" ) ANY ) "SHELL" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "SCRIPT" 1*( !( "SCRIPT" ) ANY ) "SCRIPT" ) / ( "<<" [ "-" ] *( ws ) [ %x27 ] [ %x5C ] "CONFIG" 1*( !( "CONFIG" ) ANY ) "CONFIG" ) ) as bsh_heredoc
+  bsh_andor = ( "&&" / "||" ) as bsh_andor
+
+  bsh_semi = ( ";" ) as bsh_semi
+  bsh_amp = ( "&" ) as bsh_amp
+  bsh_pipe = ( "|" ) as bsh_pipe
+  bsh_ws = ( 1*( ws ) ) as bsh_ws
+  bsh_number = ( 1*( bdigit ) !( word ) ) as bsh_number
+  bsh_text = ( 1*( !( "=" / ws / "[" / "]" / "{" / "}" / "(" / ")" / "$" / %x22 / %x27 / %x60 / %x5C / "<" / "&" / "|" / ";" ) ANY ) ) as bsh_text
+  bsh_lt = ( "<" ) as bsh_lt
+
+  bsh_fallback_nl = ( %x0A ) as bsh_fallback_nl
+  bsh_fallback_error = ( ANY ) as bsh_fallback_error
+
+  # Interpolation / variable rules (also included by string and other states).
+  bsh_var = ( "$" ( %x41-5A / %x5F / %x61-7A ) *( word ) ) as bsh_var
+  bsh_var_builtin = ( "$" ( 1*( bdigit ) / ( "#" / "$" / "?" / "!" / "_" / "*" / "@" / "-" ) ) ) as bsh_var_builtin
+  bsh_dollar = ( "$" ) as bsh_dollar
+
+  # Math state.
+  bsh_math_close = ( "))" ) as bsh_math_close
+  bsh_math_op = ( "**" / "||" / "<<" / ">>" / ( "-" / "+" / "*" / "/" / "%" / "^" / "|" / "&" / "<" / ">" ) ) as bsh_math_op
+  bsh_math_num_a = ( 1*( bdigit ) "#" 1*( bdigit / %x41-5A / %x61-7A ) ) as bsh_math_num_a
+  bsh_math_num_b = ( 1*( bdigit ) "#" !( " " ) ) as bsh_math_num_b
+  bsh_math_num_c = ( "0" ( "x" / "X" ) 1*( bdigit / %x61-66 / %x41-46 ) ) as bsh_math_num_c
+  bsh_math_num_d = ( 1*( bdigit ) ) as bsh_math_num_d
+  bsh_math_var = ( ( %x41-5A / %x61-7A / "_" ) *( word ) ) as bsh_math_var
+  bsh_math_open = ( "$((" ) as bsh_math_open
+  bsh_math_body = bsh_math_op / bsh_math_num_a / bsh_math_num_b / bsh_math_num_c / bsh_math_num_d / bsh_math_var / ( !( "))" ) bash_common )
+  bsh_math_region = bsh_math_open *( bsh_math_body ) [ bsh_math_close ]
+
+  # Paren state.
+  bsh_paren_close = ( ")" ) as bsh_paren_close
+  bsh_paren_open = ( "$(" ) as bsh_paren_open
+  bsh_paren_region = bsh_paren_open *( !( ")" ) bash_common ) [ bsh_paren_close ]
+
+  # Curly state.
+  bsh_curly_close = ( "}" ) as bsh_curly_close
+  bsh_curly_minus = ( ":-" ) as bsh_curly_minus
+  bsh_curly_word = ( 1*( word ) ) as bsh_curly_word
+  bsh_curly_punct = ( 1*( !( "}" / ":" / %x22 / %x27 / %x60 / "$" / %x5C ) ANY ) ) as bsh_curly_punct
+  bsh_curly_colon = ( ":" ) as bsh_curly_colon
+  bsh_curly_open = ( "$" "{" [ "#" ] ) as bsh_curly_open
+  bsh_curly_body = bsh_curly_minus / bsh_curly_word / bsh_curly_punct / bsh_curly_colon / ( !( "}" ) bash_common )
+  bsh_curly_region = bsh_curly_open *( bsh_curly_body ) [ bsh_curly_close ]
+
+  # Double-quoted string state.
+  bsh_dq_close = ( %x22 ) as bsh_dq_close
+  bsh_dq_content = ( ( %x5C ANY ) / !( %x22 / %x5C / "$" ) ANY ) as bsh_dq_content
+  bsh_dq_open = ( %x22 ) as bsh_dq_open
+  bsh_dq_body = bsh_dq_content / bsh_math_region / bsh_paren_region / bsh_curly_region / bsh_var / bsh_var_builtin / bsh_dollar / ( !( %x22 ) bsh_fallback_error )
+  bsh_dq_region = bsh_dq_open *( bsh_dq_body ) [ bsh_dq_close ]
+
+  # Backtick state.
+  bsh_backtick_token = ( %x60 ) as bsh_backtick_token
+  bsh_backtick_region = bsh_backtick_token *( !( %x60 ) bash_common ) [ bsh_backtick_token ]
+
+  bash_common = bsh_keyword / bsh_builtin / bsh_comment / bsh_escape / bsh_assign / bsh_operator_brackets / bsh_here_string / bsh_heredoc / bsh_andor / bsh_backtick_region / bsh_dq_whole / bsh_dq_region / bsh_sq_ansi / bsh_sq / bsh_semi / bsh_amp / bsh_pipe / bsh_ws / bsh_number / bsh_text / bsh_lt / bsh_math_region / bsh_paren_region / bsh_curly_region / bsh_var / bsh_var_builtin / bsh_dollar / bsh_fallback_nl / bsh_fallback_error
+  bash_first = bsh_keyword / bsh_builtin / bsh_hashbang / bsh_comment / bsh_escape / bsh_assign / bsh_operator_brackets / bsh_here_string / bsh_heredoc / bsh_andor / bsh_backtick_region / bsh_dq_whole / bsh_dq_region / bsh_sq_ansi / bsh_sq / bsh_semi / bsh_amp / bsh_pipe / bsh_ws / bsh_number / bsh_text / bsh_lt / bsh_math_region / bsh_paren_region / bsh_curly_region / bsh_var / bsh_var_builtin / bsh_dollar / bsh_fallback_nl / bsh_fallback_error
+
+  sg_script_region = [ bash_first ] *( !( sg_script_boundary ) bash_common )
+
+  entry main: document
+  test main {
+    accept "Bootstrap: shub\nFrom: ubuntu:20.04\n\n%post\necho hello\nX=1\n%files\n/etc/a /opt/a\n"
+    accept "%post\nfor i in 1 2 3; do echo $i; done\n"
+    accept "%environment\n  export PATH=/usr/bin:$PATH\n"
+    accept ""
+  }
+}

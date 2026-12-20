@@ -1,0 +1,52 @@
+# Bicep language grammar for Semalume.
+grammar Bicep version "1.0.0" edition 2 {
+  spacing = ( 1*( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 ) ) as spacing
+  comment_line = ( "//" 1*( !( %x0A / %x0D ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+
+  keyword_word = ( ( ( "a" ( "ssert" / "s" ) ) / ( "e" ( "xtension" / "xisting" / "xtends" ) ) / ( "f" ( "alse" / "rom" / "unc" / "or" ) ) / ( "i" ( "mport" / "f" / "n" ) ) / ( "m" ( "etadata" / "odule" ) ) / ( "n" ( "one" / "ull" ) ) / ( "o" ( "utput" ) ) / ( "p" ( "rovider" / "aram" ) ) / ( "r" ( "esource" ) ) / ( "t" ( "argetScope" / "est" / "rue" / "ype" ) ) / ( "u" ( "sing" ) ) / ( "v" ( "oid" / "ar" ) ) / ( "w" ( "ith" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword_word
+  datatype_word = ( ( ( "a" ( "rray" ) ) / ( "b" ( "ool" ) ) / ( "i" ( "nt" ) ) / ( "o" ( "bject" ) ) / ( "s" ( "tring" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as datatype_word
+  function_word = ( ( ( "a" ( "rray" ) ) / ( "b" ( "ase64ToString" / "ase64ToJson" / "ase64" / "ool" ) ) / ( "c" ( "idrSubnet" / "idrHost" / "ontains" / "oncat" ) ) / ( "d" ( "ateTimeFromEpoch" / "ataUriToString" / "ateTimeToEpoch" / "ateTimeAdd" / "eployment" / "eployer" / "ataUri" ) ) / ( "e" ( "xtensionResourceId" / "nvironment" / "ndsWith" / "mpty" ) ) / ( "f" ( "latten" / "ilter" / "ormat" / "irst" / "ail" ) ) / ( "g" ( "etSecret" / "roupBy" / "uid" ) ) / ( "i" ( "ntersection" / "ndexOf" / "tems" / "nt" ) ) / ( "j" ( "oin" / "son" ) ) / ( "l" ( "oadFileAsBase64" / "oadJsonContent" / "oadTextContent" / "oadYamlContent" / "istAccountSas" / "astIndexOf" / "istSecrets" / "istKeys" / "ength" / "ast" ) ) / ( "m" ( "anagementGroupResourceId" / "anagementGroup" / "apValue" / "ap" / "ax" / "in" ) ) / ( "n" ( "ewGuid" ) ) / ( "o" ( "bjectKeys" ) ) / ( "p" ( "arseCidr" / "ickZones" / "adLeft" ) ) / ( "r" ( "eadEnvironmentVariable" / "esourceGroup" / "esourceId" / "eference" / "eplace" / "educe" / "ange" ) ) / ( "s" ( "ubscriptionResourceId" / "hallowMerge" / "ubscription" / "tartsWith" / "ubstring" / "tring" / "plit" / "kip" / "ort" ) ) / ( "t" ( "enantResourceId" / "oPhysicalZone" / "oLogicalZone" / "oObject" / "oLower" / "oUpper" / "enant" / "ake" / "rim" ) ) / ( "u" ( "riComponentToString" / "niqueString" / "riComponent" / "tcNow" / "nion" / "ri" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as function_word
+  ident = ( ( %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as ident
+  name_word = ( 1*( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as name_word
+
+  number = ( 1*( %x30-39 ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as number
+
+  operator = ( "+" / "-" / "*" / "/" / "%" / "<" / "<=" / ">" / ">=" / "==" / "!=" / "=~" / "!~" / "&&" / "||" / "!" / "??" / "..." / ".?" ) as operator
+
+  block_open = ( "{" ) as block_open
+  block_close = ( "}" ) as block_close
+  punctuation = ( "(" / ")" / "}" / "[" / "]" / "," / ":" / ";" / "=" / "." ) as punctuation
+  punctuation_inner = ( "(" / ")" / "[" / "]" / "," / ":" / ";" / "=" / "." ) as punctuation_inner
+  decorator = ( "@" ( %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as decorator
+
+  property_word = ( ( ( %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) &( *( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 ) ":" ) ) as property_word
+
+  string_open = ( %x27 ) as string_open
+  string_close = ( %x27 ) as string_close
+  string_text = ( 1*( !( %x27 / "$" / "}" ) ANY ) ) as string_text
+  string_dollar = ( "$" !( "{" ) ) as string_dollar
+  string_invalid = ( "}" ) as string_invalid
+  interpolation_open = ( "$" "{" ) as interpolation_open
+  interpolation_close = ( "}" ) as interpolation_close
+
+  string = string_open *( string_text / string_dollar / interpolation / string_invalid ) string_close
+  interpolation = interpolation_open *( interpolation_item ) interpolation_close
+  block = block_open *( block_item ) block_close
+
+  root_error = ( ANY ) as root_error
+  block_error = ( !( "}" ) ANY ) as block_error
+  interpolation_error = ( !( "}" ) ANY ) as interpolation_error
+
+  interpolation_item = comment_line / comment_block / string / number / keyword_word / datatype_word / function_word / ident / name_word / operator / block / punctuation_inner / decorator / spacing / interpolation_error
+  block_item = property_word / comment_line / comment_block / string / number / keyword_word / datatype_word / function_word / ident / name_word / operator / block / punctuation_inner / decorator / spacing / block_error
+  root_item = comment_line / comment_block / string / number / keyword_word / datatype_word / function_word / ident / name_word / operator / block / punctuation / decorator / spacing / root_error
+
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "// comment\nparam location string = 'westus'\nresource stg 'Microsoft.Storage/storageAccounts@2023-01-01' = {\n  name: 'acct${suffix}'\n  properties: {\n    supportsHttpsTrafficOnly: true\n  }\n}\n"
+    accept ""
+  }
+}

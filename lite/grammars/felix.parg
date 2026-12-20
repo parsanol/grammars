@@ -1,0 +1,191 @@
+# Felix grammar for Semalume.
+# Port of Pygments 2.20.0 FelixLexer (pygments/lexers/felix.py).
+# Lexer states are modeled as recursive regions.
+
+grammar Felix version "1.0.0" edition 2 {
+  ty_ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  fx_wordch = ( %p{L} / %p{N} / "_" )
+  fx_dgt = ( %x30-39 )
+  fx_hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  fx_hexu = ( %x30-39 / %x41-46 / %x61-66 / "_" )
+  fx_ident_start = ( %x41-5A / %x61-7A / "_" )
+  fx_ident = ( fx_ident_start *( fx_wordch ) )
+  fx_line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # ---- whitespace and comments ----
+  fx_ws = ( 1*( ty_ws_char ) ) as fx_ws_cap
+  fx_comment_line = ( "//" *( !( %x0A ) ANY ) ) as fx_comment_line_cap
+  fx_comment_open = ( "/*" ) as fx_comment_open_cap
+  fx_cm_text = ( 1*( !( "/" / "*" ) ANY ) ) as fx_cm_text_cap
+  fx_cm_close = ( "*/" ) as fx_cm_close_cap
+  fx_cm_single = ( !( "*/" ) ( "/" / "*" ) ) as fx_cm_single_cap
+  fx_comment2_region = *( ( fx_comment_open fx_comment2_region ) / fx_cm_text / fx_cm_single ) [ fx_cm_close ]
+  fx_comment_open_item = fx_comment_open fx_comment2_region
+
+  # ---- if0 preprocessor regions ----
+  fx_if0_indent = ( *( ty_ws_char ) ) as fx_if0_indent_cap
+  fx_if0_nl = ( %x0A ) as fx_if0_nl_cap
+  fx_if0_if_text = ( "#if" *( !( %x0A ) ANY ) !< %x5C ) as fx_if0_if_cap
+  fx_if0_endif_text = ( "#endif" *( !( %x0A ) ANY ) !< %x5C ) as fx_if0_endif_cap
+  fx_if0_line_text = ( *( !( %x0A ) ANY ) ) as fx_if0_line_text_cap
+  fx_if0_line_nl = ( %x0A ) as fx_if0_line_nl_cap
+  fx_if0_endif_guard = ( fx_line_start *( ty_ws_char ) "#endif" *( !( %x0A ) ANY ) !< %x5C %x0A )
+  fx_if0_if_item = fx_line_start fx_if0_indent fx_if0_if_text fx_if0_nl fx_if0_region
+  fx_if0_line_item = !( fx_if0_endif_guard ) fx_if0_line_text fx_if0_line_nl
+  fx_if0_err = ( !( fx_if0_endif_guard ) ANY ) as fx_if0_err_cap
+  fx_if0_endif_item = fx_line_start fx_if0_indent fx_if0_endif_text fx_if0_nl
+  fx_if0_region = *( fx_if0_if_item / fx_if0_line_item / fx_if0_err ) [ fx_if0_endif_item ]
+
+  # ---- preprocessor open tokens ----
+  fx_pp_hash = ( "#" ) as fx_pp_hash_cap
+  fx_pp_ws0 = ( *( ty_ws_char ) ) as fx_pp_ws0_cap
+  fx_pp_if = ( "if" ) as fx_pp_if_cap
+  fx_pp_ws1 = ( 1*( ty_ws_char ) ) as fx_pp_ws1_cap
+  fx_pp_zero = ( "0" ) as fx_pp_zero_cap
+  fx_if0_open_item = fx_pp_hash fx_pp_ws0 fx_pp_if fx_pp_ws1 fx_pp_zero fx_if0_region
+  fx_hash = ( "#" ) as fx_hash_cap
+
+  # ---- macro state ----
+  fx_imp_kw_raw = ( "import" / "include" )
+  fx_imp_ws_raw = ( 1*( ty_ws_char ) )
+  fx_imp_angle_raw = ( "<" *( !( ">" ) ANY ) ">" )
+  fx_imp_dq_raw = ( %x22 *( !( %x22 ) ANY ) %x22 )
+  fx_imp_sq_raw = ( %x27 *( !( %x27 ) ANY ) %x27 )
+  fx_macro_kw = ( fx_imp_kw_raw ) as fx_macro_kw_cap
+  fx_macro_ws = ( fx_imp_ws_raw ) as fx_macro_ws_cap
+  fx_macro_angle = ( fx_imp_angle_raw ) as fx_macro_angle_cap
+  fx_macro_dq = ( fx_imp_dq_raw ) as fx_macro_dq_cap
+  fx_macro_sq = ( fx_imp_sq_raw ) as fx_macro_sq_cap
+  fx_macro_import_item = ( fx_macro_kw fx_macro_ws fx_macro_angle / fx_macro_kw fx_macro_ws fx_macro_dq / fx_macro_kw fx_macro_ws fx_macro_sq )
+  fx_macro_import_pat = ( fx_imp_kw_raw fx_imp_ws_raw ( fx_imp_angle_raw / fx_imp_dq_raw / fx_imp_sq_raw ) )
+  fx_macro_text = ( 1*( !( "/" / %x0A ) ANY ) ) as fx_macro_text_cap
+  fx_macro_slash = ( "/" ) as fx_macro_slash_cap
+  fx_macro_cont = ( &< %x5C %x0A ) as fx_macro_cont_cap
+  fx_macro_nl = ( %x0A ) as fx_macro_nl_cap
+  fx_macro_err = ( !( %x0A ) ANY ) as fx_macro_err_cap
+  fx_macro_region = *( !( fx_macro_import_pat ) ( fx_comment_line / fx_comment_open_item / fx_macro_cont / fx_macro_text / fx_macro_slash / fx_macro_err ) ) [ ( fx_macro_import_item / fx_macro_nl ) ]
+  fx_hash_macro_item = fx_hash fx_macro_region
+
+  # shared whitespace-state item sequence
+  fx_ws_item = ( fx_ws / fx_comment_line / fx_comment_open_item / fx_if0_open_item / fx_hash_macro_item )
+
+  # ---- keyword tables ----
+  fx_func_kw = ( ( "reduce" / "axiom" / "union" / "ctor" / "proc" / "fun" / "gen" ) !( fx_wordch ) ) as fx_func_kw_cap
+  fx_class_kw = ( ( "cstruct" / "cclass" / "struct" / "class" / "obj" ) !( fx_wordch ) ) as fx_class_kw_cap
+  fx_module_kw = ( ( "instance" / "typeclass" / "module" ) !( fx_wordch ) ) as fx_module_kw_cap
+  fx_kw_cap_rule = ( ( "endattempt" / "exceptions" / "incomplete" / "interface" / "namespace" / "typematch" / "callback" / "compound" / "endmatch" / "instance" / "noexpand" / "regmatch" / "typecase" / "attempt" / "endcase" / "finally" / "functor" / "inherit" / "nonterm" / "typedef" / "_deref" / "assert" / "caseno" / "cclass" / "ctypes" / "downto" / "except" / "expect" / "forall" / "forget" / "lambda" / "module" / "regexp" / "reglex" / "rename" / "return" / "typeof" / "whilst" / "endif" / "ident" / "match" / "parse" / "raise" / "yield" / "call" / "case" / "code" / "done" / "elif" / "else" / "enum" / "fork" / "goto" / "jump" / "loop" / "open" / "then" / "type" / "upto" / "when" / "with" / "all" / "for" / "new" / "obj" / "the" / "as" / "do" / "if" / "of" / "to" / "_" ) !( fx_wordch ) ) as fx_kw_cap
+  fx_dir_cap_rule = ( ( "_gc_pointer" / "_gc_type" / "noinline" / "noreturn" / "property" / "requires" / "comment" / "package" / "private" / "publish" / "virtual" / "export" / "header" / "inline" / "public" / "const" / "macro" / "body" / "lval" / "todo" / "pod" / "use" ) !( fx_wordch ) ) as fx_dir_cap
+  fx_decl_cap_rule = ( ( "def" / "let" / "ref" / "val" / "var" ) !( fx_wordch ) ) as fx_decl_cap
+  fx_type_kw_cap_rule = ( ( "dimaginary" / "limaginary" / "cvaddress" / "imaginary" / "caddress" / "dcomplex" / "lcomplex" / "vaddress" / "address" / "complex" / "ldouble" / "ucharcp" / "ustring" / "wstring" / "charcp" / "double" / "lvalue" / "offset" / "string" / "ucharp" / "uint16" / "uint32" / "uint64" / "ushort" / "uvlong" / "varray" / "vshort" / "array" / "charp" / "float" / "int16" / "int32" / "int64" / "short" / "slice" / "uchar" / "uint8" / "ulong" / "utiny" / "vlong" / "wchar" / "bool" / "byte" / "char" / "cont" / "int8" / "list" / "long" / "tiny" / "uint" / "unit" / "void" / "any" / "int" / "opt" ) !( fx_wordch ) ) as fx_type_kw_cap
+  fx_const_kw_rule = ( ( "false" / "true" ) !( fx_wordch ) ) as fx_const_kw_cap
+
+  # ---- operators ----
+  fx_opword = ( ( "isin" / "and" / "not" / "xor" / "in" / "is" / "or" ) !( fx_wordch ) ) as fx_opword_cap
+  fx_opsym = ( ( "!=" / "==" / "<<" / ">>" / "||" / "&&" / "-" / "~" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "|" / "." / "$" ) ) as fx_opsym_cap
+
+  # ---- numbers ----
+  fx_num_suffix = [ ( ( "t" / "T" / "s" / "S" / "i" / "I" / "l" / "L" / "v" / "V" ) / "ll" / "LL" / ( ( "i" / "I" / "u" / "U" ) ( "8" / "16" / "32" / "64" ) ) ) ]
+  fx_hex_float = ( "0" ( "x" / "X" ) ( ( *( fx_hexu ) "." 1*( fx_hexu ) ) / 1*( fx_hexu ) ) ( "p" / "P" ) [ "+" / "-" ] 1*( fx_dgt / "_" ) [ "l" / "L" / "f" / "F" / "d" / "D" ] ) as fx_hex_float_cap
+  fx_dec_float = ( 1*( fx_dgt / "_" ) ( ( "." 1*( fx_dgt / "_" ) ( "e" / "E" ) [ "+" / "-" ] 1*( fx_dgt / "_" ) ) / ( "." *( fx_dgt / "_" ) ) / ( ( "e" / "E" ) [ "+" / "-" ] 1*( fx_dgt / "_" ) ) ) [ "l" / "L" / "f" / "F" / "d" / "D" ] ) as fx_dec_float_cap
+  fx_dot_float = ( "." ( "0" / ( %x31-39 *( fx_dgt / "_" ) ) ) [ ( "e" / "E" ) [ "+" / "-" ] 1*( fx_dgt / "_" ) ] [ "l" / "L" / "f" / "F" / "d" / "D" ] ) as fx_dot_float_cap
+  fx_bin_num = ( "0" ( "b" / "B" ) 1*( "0" / "1" / "_" ) fx_num_suffix ) as fx_bin_cap
+  fx_oct_num = ( "0" 1*( %x30-37 / "_" ) fx_num_suffix ) as fx_oct_cap
+  fx_hex_num = ( "0" ( "x" / "X" ) 1*( fx_hexu ) fx_num_suffix ) as fx_hex_cap
+  fx_dec_num = ( ( "0" / ( %x31-39 *( fx_dgt / "_" ) ) ) fx_num_suffix ) as fx_dec_cap
+
+  # ---- string contents ----
+  fx_interp = ( "%" [ ( "(" 1*( %x41-5A / %x61-7A / %x30-39 ) ")" ) ] *( "-" / "#" / "0" / " " / "+" ) [ ( 1*( fx_dgt ) / "*" ) ] [ "." ( 1*( fx_dgt ) / "*" ) ] [ "h" / "l" / "L" ] ( %x45-47 / "X" / %x63-67 / "i" / "o" / "r" / "s" / "u" / "x" / "%" ) ) as fx_interp_cap
+  fx_str_text = ( 1*( !( %x5C / %x27 / %x22 / "%" / %x0A ) ANY ) ) as fx_str_text_cap
+  fx_str_quote = ( %x27 / %x22 / %x5C ) as fx_str_quote_cap
+  fx_str_percent = ( "%" ) as fx_str_percent_cap
+  fx_strings_item = ( fx_interp / fx_str_text / fx_str_quote / fx_str_percent )
+  fx_nl = ( %x0A ) as fx_nl_cap
+  fx_str_newline = ( %x0A ) as fx_str_newline_cap
+
+  fx_str_escape = ( %x5C ( ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / %x0A / ( "N{" *( !( "}" / %x0A ) ANY ) "}" ) / ( "u" 4*4( fx_hexd ) ) / ( "U" 8*8( fx_hexd ) ) / ( "x" 2*2( fx_hexd ) ) / 1*3( %x30-37 ) ) ) as fx_str_escape_cap
+  fx_dqs_escape = ( %x5C %x5C / %x5C %x22 / %x5C %x0A ) as fx_dqs_escape_cap
+  fx_sqs_escape = ( %x5C %x5C / %x5C %x27 / %x5C %x0A ) as fx_sqs_escape_cap
+  fx_close_tdq = ( %x22 %x22 %x22 ) as fx_close_tdq_cap
+  fx_close_tsq = ( %x27 %x27 %x27 ) as fx_close_tsq_cap
+  fx_close_dq = ( %x22 ) as fx_close_dq_cap
+  fx_close_sq = ( %x27 ) as fx_close_sq_cap
+
+  fx_raw_prefix = ( ( "r" / "R" ) ( "c" / "C" ) / ( "r" / "R" ) / ( "c" / "C" ) ( "r" / "R" ) )
+  fx_norm_prefix = [ ( "c" / "C" / "f" / "F" / "q" / "Q" / "w" / "W" / "u" / "U" ) ]
+
+  fx_open_raw_tdq = ( fx_raw_prefix %x22 %x22 %x22 ) as fx_open_raw_tdq_cap
+  fx_open_raw_tsq = ( fx_raw_prefix %x27 %x27 %x27 ) as fx_open_raw_tsq_cap
+  fx_open_raw_dq = ( fx_raw_prefix %x22 ) as fx_open_raw_dq_cap
+  fx_open_raw_sq = ( fx_raw_prefix %x27 ) as fx_open_raw_sq_cap
+  fx_open_norm_tdq = ( fx_norm_prefix %x22 %x22 %x22 ) as fx_open_norm_tdq_cap
+  fx_open_norm_tsq = ( fx_norm_prefix %x27 %x27 %x27 ) as fx_open_norm_tsq_cap
+  fx_open_norm_dq = ( fx_norm_prefix %x22 ) as fx_open_norm_dq_cap
+  fx_open_norm_sq = ( fx_norm_prefix %x27 ) as fx_open_norm_sq_cap
+
+  fx_raw_tdq_region = *( !( %x22 %x22 %x22 ) ( fx_strings_item / fx_nl ) ) [ fx_close_tdq ]
+  fx_raw_tsq_region = *( !( %x27 %x27 %x27 ) ( fx_strings_item / fx_nl ) ) [ fx_close_tsq ]
+  fx_raw_dq_region = *( !( %x22 ) ( fx_dqs_escape / fx_strings_item ) ) [ ( fx_close_dq / fx_str_newline ) ]
+  fx_raw_sq_region = *( !( %x27 ) ( fx_sqs_escape / fx_strings_item ) ) [ ( fx_close_sq / fx_str_newline ) ]
+  fx_norm_tdq_region = *( fx_str_escape / !( %x22 %x22 %x22 ) ( fx_strings_item / fx_nl ) ) [ fx_close_tdq ]
+  fx_norm_tsq_region = *( fx_str_escape / !( %x27 %x27 %x27 ) ( fx_strings_item / fx_nl ) ) [ fx_close_tsq ]
+  fx_norm_dq_region = *( fx_str_escape / !( %x22 ) ( fx_dqs_escape / fx_strings_item ) ) [ ( fx_close_dq / fx_str_newline ) ]
+  fx_norm_sq_region = *( fx_str_escape / !( %x27 ) ( fx_sqs_escape / fx_strings_item ) ) [ ( fx_close_sq / fx_str_newline ) ]
+
+  fx_str_raw_tdq_item = fx_open_raw_tdq fx_raw_tdq_region
+  fx_str_raw_tsq_item = fx_open_raw_tsq fx_raw_tsq_region
+  fx_str_raw_dq_item = fx_open_raw_dq fx_raw_dq_region
+  fx_str_raw_sq_item = fx_open_raw_sq fx_raw_sq_region
+  fx_str_norm_tdq_item = fx_open_norm_tdq fx_norm_tdq_region
+  fx_str_norm_tsq_item = fx_open_norm_tsq fx_norm_tsq_region
+  fx_str_norm_dq_item = fx_open_norm_dq fx_norm_dq_region
+  fx_str_norm_sq_item = fx_open_norm_sq fx_norm_sq_region
+
+  # ---- punctuation / labels / identifiers ----
+  fx_punct = ( ( "[" / "]" / "{" / "}" / ":" / "(" / ")" / "," / ";" / "?" ) ) as fx_punct_cap
+  fx_label = ( fx_ident_start *( fx_wordch ) ":>" ) as fx_label_cap
+  fx_builtin = ( ( "while" / "_svc" ) !( fx_wordch ) ) as fx_builtin_cap
+  fx_pseudo = ( ( "root" / "self" / "this" ) !( fx_wordch ) ) as fx_pseudo_cap
+  fx_name = ( fx_ident_start *( fx_wordch ) ) as fx_name_cap
+
+  # ---- function-name / class-name states ----
+  fx_fn_name = ( fx_ident_start *( fx_wordch ) ) as fx_fn_name_cap
+  fx_fn_err = ( !( fx_ident_start / "(" ) ANY ) as fx_fn_err_cap
+  fx_funcname_region = *( fx_ws_item / fx_fn_err ) [ fx_fn_name ]
+  fx_cls_name = ( fx_ident_start *( fx_wordch ) ) as fx_cls_name_cap
+  fx_cls_err = ( !( fx_ident_start / "{" ) ANY ) as fx_cls_err_cap
+  fx_classname_region = *( fx_ws_item / fx_cls_err ) [ fx_cls_name ]
+
+  # ---- modulename / tvarlist states ----
+  fx_mod_lbrack = ( "[" ) as fx_mod_lbrack_cap
+  fx_tvarg_open = ( "[" ) as fx_tvarg_open_cap
+  fx_tvarg_close = ( "]" ) as fx_tvarg_close_cap
+  fx_tvarg_comma = ( "," ) as fx_tvarg_comma_cap
+  fx_tvarg_kw = ( ( "where" / "with" ) !( fx_wordch ) ) as fx_tvarg_kw_cap
+  fx_tvarg_name = ( fx_ident_start *( fx_wordch ) ) as fx_tvarg_name_cap
+  fx_tvarg_err = ( !( "]" ) ANY ) as fx_tvarg_err_cap
+  fx_tvarg_bracket = fx_tvarg_open fx_tvarlist_region
+  fx_tvarlist_region = *( fx_ws_item / fx_opword / fx_opsym / fx_tvarg_bracket / fx_tvarg_comma / fx_tvarg_kw / fx_tvarg_name / fx_tvarg_err ) [ fx_tvarg_close ]
+  fx_mod2_name = ( fx_ident_start *( fx_wordch ) ) as fx_mod2_name_cap
+  fx_mod2_err = ( !( fx_ident_start ) ANY ) as fx_mod2_err_cap
+  fx_modulename2_region = *( fx_ws_item / fx_mod2_err ) [ fx_mod2_name ]
+  fx_modulename_region = *( fx_ws_item ) ( ( fx_mod_lbrack fx_tvarlist_region fx_modulename2_region ) / fx_modulename2_region )
+
+  # ---- keyword-triggered items ----
+  fx_func_kw_item = fx_func_kw fx_funcname_region
+  fx_class_kw_item = fx_class_kw fx_classname_region
+  fx_module_kw_item = fx_module_kw fx_modulename_region
+
+  # ---- root ----
+  fx_root_err = ( ANY ) as fx_root_err_cap
+  fx_root_item = ( fx_ws_item / fx_func_kw_item / fx_class_kw_item / fx_module_kw_item / fx_kw_cap_rule / fx_dir_cap_rule / fx_decl_cap_rule / fx_type_kw_cap_rule / fx_const_kw_rule / fx_opword / fx_opsym / fx_hex_float / fx_dec_float / fx_dot_float / fx_bin_num / fx_oct_num / fx_hex_num / fx_dec_num / fx_str_raw_tdq_item / fx_str_raw_tsq_item / fx_str_raw_dq_item / fx_str_raw_sq_item / fx_str_norm_tdq_item / fx_str_norm_tsq_item / fx_str_norm_dq_item / fx_str_norm_sq_item / fx_punct / fx_label / fx_builtin / fx_pseudo / fx_name / fx_root_err )
+  document = *( fx_root_item )
+
+  entry main: document
+  test main {
+    accept "// comment\n/* block */\ndef f(x: int):> int { return x; }\n"
+    accept "instance [a, b] Foo {}\nmodule [t] M {}\n"
+    accept "#if 0\nx\n#endif\ny\n#import <foo>\nbar\n"
+    accept "\"str\" \"\"\"multi\nline\"\"\" 0x1p2 1.5e3 42\n"
+    accept ""
+  }
+}

@@ -1,0 +1,202 @@
+# Elixir programming language grammar for Semalume.
+# Port of Rouge::Lexers::Elixir (Rouge 5.1.0).
+#
+# Rouge's Elixir lexer is a RegexLexer with root, strings, dqs, sqs,
+# interpoling, interpoling_string, escapes, interpoling_symbol,
+# sigil_strings, regex_flags and list_flags states. States are modeled
+# as recursive regions; the dynamic sigil delimiter state is expanded
+# per delimiter. Ruby's \b is Unicode-aware, so a two-state context
+# (ctx = B/N: previous character is a word-boundary character or not)
+# is carried through the document and interpolations via PARG state.
+# Every leaf capture has a unique name; classification maps each to its
+# canonical semantic role.
+grammar Elixir version "1.0.0" edition 2 {
+  state ctx: string
+
+  # Character classes. Ruby \w and \d are ASCII; \b uses Unicode word characters.
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = %x30-37
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+
+  # ---- whitespace, comments, keyword tables ----
+  spacing = ( 1*( ws_char ) ) as spacing set ctx = "N"
+  comment_line = ( "#" *( !( %x0A ) ANY ) ) as comment_line set ctx = "N"
+  keyword_core = ( "defexception" / "defdelegate" / "defprotocol" / "defguardp" / "defmacrop" / "defmodule" / "defrecord" / "defstruct" / "defguard" / "defmacro" / "defimpl" / "receive" / "rescue" / "unless" / "after" / "catch" / "raise" / "throw" / "case" / "cond" / "defp" / "else" / "exit" / "loop" / "def" / "end" / "try" / "bc" / "fn" / "if" / "lc" )
+  keyword_words = ( keyword_core !( boundary_char ) !( "?" / "!" ) ) as keyword_words set ctx = "B"
+  keyword_do = ( !< "." "do" !( boundary_char ) ) as keyword_do set ctx = "B"
+  keyword_arrow = ( "->" &( boundary_char ) ) as keyword_arrow set ctx = "N"
+  keyword_namespace_core = ( "require" / "unquote" / "import" / "quote" / "recur" / "refer" / "super" / "use" )
+  keyword_namespace = ( keyword_namespace_core !( boundary_char ) !( "?" / "!" ) ) as keyword_namespace set ctx = "B"
+  operator_word_core = ( "when" / "and" / "not" / "xor" / "in" / "or" )
+  operator_word = ( !< "." operator_word_core !( boundary_char ) ) as operator_word set ctx = "B"
+
+  # Operators transcribed in Rouge alternation order.
+  preceded_by_ws = ( &< %x20 / &< %x09 / &< %x0A / &< %x0B / &< %x0C / &< %x0D )
+  operator = ( "%=" / "*=" / "**=" / "+=" / "-=" / "^=" / "||=" / "<=>" / "<" !( "<" / "=" ) / ">" !( "<" / "=" / ">" ) / "<=" / ">=" / "===" / "==" / "=~" / "!=" / "!~" / &( ws_char ) "?" / preceded_by_ws 1*( "!" ) / "&" ( ( "&" [ "&" ] ) / !( digit ) ) / "||" / "^" / "*" / "+" / "-" / "/" / "|" / "++" / "--" / "**" / "//" / "<-" / "<>" / "<<" / ">>" / "=" / "." / "~~~" ) as operator set ctx = "N"
+
+  # ---- symbols ----
+  symbol_colon_n = ( !< ":" ":" ( ( ( %x41-5A / %x61-7A / %x5F ) *( word_char ) ( "?" / "!" / ( "=" !( ">" / "=" ) ) ) ) / "<>" / "=" "=" [ "=" ] / ">" [ "=" ] / "<" [ "=" ] / "\n             <=>" / "&" [ "&" ] / "%()" / "%[]" / "%{}" / "+" [ "+" ] / "-" [ "-" ] / "|" [ "|" ] / "!" / "//" / ( "%" / "&" / "`" / "/" / "|" ) / "\n             *" [ "*" ] / [ "=" ] "~" / "<-" ) ) as symbol_colon_n set ctx = "N"
+  symbol_colon_b = ( !< ":" ":" ( ( %x41-5A / %x61-7A / %x5F ) *( word_char ) ) ) as symbol_colon_b set ctx = "B"
+  symbol_ident_colon = ( ( %x41-5A / %x61-7A / %x5F ) *( word_char ) [ ( "?" / "!" ) ] ":" !( ":" ) ) as symbol_ident_colon set ctx = "N"
+
+  # ---- interpolation delimiters ----
+  string_interpolation_open = ( "#{" ) as string_interpolation_open set ctx = "N"
+  string_interpolation_close = ( "}" ) as string_interpolation_close set ctx = "N"
+
+  # ---- interpolating symbol (:"...") ----
+  symbol_dq_open = ( ":" %x22 ) as symbol_dq_open
+  symbol_dq_close = ( %x22 ) as symbol_dq_close
+  symbol_dq_text = ( 1*( !( %x23 / %x22 ) ANY ) ) as symbol_dq_text
+  symbol_dq_error = ( %x23 ) as symbol_dq_error
+  symbol_dq_region = symbol_dq_open *( interpol_region / symbol_dq_text / symbol_dq_error ) [ symbol_dq_close ] set ctx = "N"
+
+  # ---- constants, builtins, names ----
+  constant_token = ( ( ( "nil" / "true" / "false" ) !( boundary_char ) !( "?" / "!" ) ) / ( ( %x41-5A ) *( word_char ) !( boundary_char ) ) ) as constant_token set ctx = "B"
+  builtin_pseudo = ( ( "__FILE__" / "__LINE__" / "__MODULE__" / "__MAIN__" / "__FUNCTION__" ) !( boundary_char ) !( "?" / "!" ) ) as builtin_pseudo set ctx = "B"
+  name_nonboundary_suffix = ( ( %x41-5A / %x61-7A / %x5F / %x21 ) *( word_char ) ( "?" / "!" ) ) as name_nonboundary_suffix set ctx = "N"
+  name_nonboundary_bang = ( "!" !( word_char ) !( "?" / "!" ) ) as name_nonboundary_bang set ctx = "N"
+  name_boundary_letter = ( ( %x41-5A / %x61-7A / %x5F ) *( word_char ) !( "?" / "!" ) ) as name_boundary_letter set ctx = "B"
+  name_boundary_bang = ( "!" 1*( word_char ) !( "?" / "!" ) ) as name_boundary_bang set ctx = "B"
+
+  # ---- punctuation ----
+  punctuation = ( "::" / "%" / "(" / ")" / "{" / "}" / ";" / "," / "/" / "|" / ":" / %x5C / "[" / "]" ) as punctuation set ctx = "N"
+  punctuation_interp = ( "::" / "%" / "(" / ")" / "{" / ";" / "," / "/" / "|" / ":" / %x5C / "[" / "]" ) as punctuation_interp set ctx = "N"
+
+  # ---- variables, numbers ----
+  variable = ( ( "@" ( %x41-5A / %x5F / %x61-7A ) *( word_char ) ) / ( "&" digit ) ) as variable set ctx = "B"
+  number_float = ( digit *( [ "_" ] digit ) "." &( digit ) digit *( [ "_" ] digit ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] digit *( [ "_" ] digit ) ] !( boundary_char ) ) as number_float set ctx = "B"
+  number_hex = ( "0" "x" hex_digit *( [ "_" ] hex_digit ) !( boundary_char ) ) as number_hex set ctx = "B"
+  number_octal = ( "0" "o" oct_digit *( [ "_" ] oct_digit ) !( boundary_char ) ) as number_octal set ctx = "B"
+  number_binary = ( "0" "b" ( "0" / "1" ) *( [ "_" ] ( "0" / "1" ) ) !( boundary_char ) ) as number_binary set ctx = "B"
+  number_integer = ( digit *( [ "_" ] digit ) !( boundary_char ) ) as number_integer set ctx = "B"
+
+  # ---- documentation strings ----
+  doc_double_string = ( [ "%" ( %x41-42 / %x61-7A ) ] %x22.22.22 *( 1*( !( %x22.22.22 ) ANY ) ) %x22.22.22 ) as doc_double_string set ctx = "N"
+  doc_single_string = ( "'''" *( 1*( !( "'''" ) ANY ) ) "'''" ) as doc_single_string set ctx = "N"
+
+  # ---- escapes ----
+  escape_x = ( %x5C "x" hex_digit hex_digit ) as escape_x
+  escape_u = ( %x5C "u" [ "{" ] 1*( digit ) [ "}" ] ) as escape_u
+  escape_simple = ( %x5C ( %x5C / "a" / "b" / "d" / "e" / "f" / "n" / "r" / "s" / "t" / "v" / "0" / %x22 / %x27 ) ) as escape_simple
+  escape_item = ( escape_x / escape_u / escape_simple )
+
+  # ---- string states (dqs / sqs) ----
+  dqs_open = ( %x22 ) as dqs_open
+  dqs_close = ( %x22 ) as dqs_close
+  dqs_text = ( 1*( !( %x22 / %x23 / %x5C ) ANY ) ) as dqs_text
+  dqs_special = ( ( %x23 / %x5C ) ) as dqs_special
+  dqs_region = dqs_open *( escape_item / interpol_region / dqs_text / dqs_special ) [ dqs_close ] set ctx = "N"
+  sqs_open = ( %x27 ) as sqs_open
+  sqs_close = ( %x27 ) as sqs_close
+  sqs_text = ( 1*( !( %x27 / %x23 / %x5C ) ANY ) ) as sqs_text
+  sqs_special = ( ( %x23 / %x5C ) ) as sqs_special
+  sqs_region = sqs_open *( escape_item / interpol_region / sqs_text / sqs_special ) [ sqs_close ] set ctx = "N"
+
+  # ---- character literal (?x) ----
+  char_x_alt = ( "x" digit [ digit ] )
+  char_hex_alt = ( ( hex_digit hex_digit !( hex_digit ) / hex_digit !( hex_digit ) ) !( boundary_char ) )
+  char_not_x0mc = ( !( "x" / "0" / "M" / "C" ) ANY )
+  char_oct_c2 = ( oct_digit oct_digit !( oct_digit ) !( boundary_char ) char_not_x0mc )
+  char_oct_c1 = ( oct_digit !( oct_digit ) !( boundary_char ) char_not_x0mc )
+  char_oct_c0 = ( !( oct_digit ) !( boundary_char ) char_not_x0mc )
+  char_oct_alt = ( char_oct_c2 / char_oct_c1 / char_oct_c0 )
+  char_branch2 = ( 1*( %x5C ( "M" / "C" ) "-" ) word_char )
+  char_branch3_b = ( !( ws_char / %x5C ) boundary_char )
+  char_branch3_n = ( !( ws_char / %x5C / boundary_char ) ANY )
+  char_lit_boundary = ( !< WORD "?" ( ( %x5C ( char_x_alt / char_hex_alt ) ) / char_branch2 / char_branch3_b ) ) as char_lit_boundary set ctx = "B"
+  char_lit_nonboundary = ( !< WORD "?" ( ( %x5C "0" char_oct_alt ) / char_branch3_n ) ) as char_lit_nonboundary set ctx = "N"
+
+  sigil_body_rxi_brace = *( interpol_region / ( %x23 ) as sigil_body_rxi_brace_hash / ( 1*( !( %x23 / %x5C / "{" / "}" ) ANY ) ) as sigil_body_rxi_brace_text / ( %x5C ) as sigil_body_rxi_brace_bs_error / ( "{" ) as sigil_body_rxi_brace_open_error ) [ ( "}" ) as sigil_body_rxi_brace_close ]
+  sigil_body_rxp_brace = *( ( %x5C / %x23 ) as sigil_body_rxp_brace_special / ( 1*( !( %x23 / %x5C / "{" / "}" ) ANY ) ) as sigil_body_rxp_brace_text / ( "{" ) as sigil_body_rxp_brace_open_error ) [ ( "}" ) as sigil_body_rxp_brace_close ]
+  sigil_body_oti_brace = *( interpol_region / ( %x23 ) as sigil_body_oti_brace_hash / ( 1*( !( %x23 / %x5C / "{" / "}" ) ANY ) ) as sigil_body_oti_brace_text / ( %x5C ) as sigil_body_oti_brace_bs_error / ( "{" ) as sigil_body_oti_brace_open_error ) [ ( "}" ) as sigil_body_oti_brace_close ]
+  sigil_body_otp_brace = *( ( %x5C / %x23 ) as sigil_body_otp_brace_special / ( 1*( !( %x23 / %x5C / "{" / "}" ) ANY ) ) as sigil_body_otp_brace_text / ( "{" ) as sigil_body_otp_brace_open_error ) [ ( "}" ) as sigil_body_otp_brace_close ]
+  sigil_body_rxi_bracket = *( interpol_region / ( %x23 ) as sigil_body_rxi_bracket_hash / ( 1*( !( %x23 / %x5C / "[" / "]" ) ANY ) ) as sigil_body_rxi_bracket_text / ( %x5C ) as sigil_body_rxi_bracket_bs_error / ( "[" ) as sigil_body_rxi_bracket_open_error ) [ ( "]" ) as sigil_body_rxi_bracket_close ]
+  sigil_body_rxp_bracket = *( ( %x5C / %x23 ) as sigil_body_rxp_bracket_special / ( 1*( !( %x23 / %x5C / "[" / "]" ) ANY ) ) as sigil_body_rxp_bracket_text / ( "[" ) as sigil_body_rxp_bracket_open_error ) [ ( "]" ) as sigil_body_rxp_bracket_close ]
+  sigil_body_oti_bracket = *( interpol_region / ( %x23 ) as sigil_body_oti_bracket_hash / ( 1*( !( %x23 / %x5C / "[" / "]" ) ANY ) ) as sigil_body_oti_bracket_text / ( %x5C ) as sigil_body_oti_bracket_bs_error / ( "[" ) as sigil_body_oti_bracket_open_error ) [ ( "]" ) as sigil_body_oti_bracket_close ]
+  sigil_body_otp_bracket = *( ( %x5C / %x23 ) as sigil_body_otp_bracket_special / ( 1*( !( %x23 / %x5C / "[" / "]" ) ANY ) ) as sigil_body_otp_bracket_text / ( "[" ) as sigil_body_otp_bracket_open_error ) [ ( "]" ) as sigil_body_otp_bracket_close ]
+  sigil_body_rxi_paren = *( interpol_region / ( %x23 ) as sigil_body_rxi_paren_hash / ( 1*( !( %x23 / %x5C / "(" / ")" ) ANY ) ) as sigil_body_rxi_paren_text / ( %x5C ) as sigil_body_rxi_paren_bs_error / ( "(" ) as sigil_body_rxi_paren_open_error ) [ ( ")" ) as sigil_body_rxi_paren_close ]
+  sigil_body_rxp_paren = *( ( %x5C / %x23 ) as sigil_body_rxp_paren_special / ( 1*( !( %x23 / %x5C / "(" / ")" ) ANY ) ) as sigil_body_rxp_paren_text / ( "(" ) as sigil_body_rxp_paren_open_error ) [ ( ")" ) as sigil_body_rxp_paren_close ]
+  sigil_body_oti_paren = *( interpol_region / ( %x23 ) as sigil_body_oti_paren_hash / ( 1*( !( %x23 / %x5C / "(" / ")" ) ANY ) ) as sigil_body_oti_paren_text / ( %x5C ) as sigil_body_oti_paren_bs_error / ( "(" ) as sigil_body_oti_paren_open_error ) [ ( ")" ) as sigil_body_oti_paren_close ]
+  sigil_body_otp_paren = *( ( %x5C / %x23 ) as sigil_body_otp_paren_special / ( 1*( !( %x23 / %x5C / "(" / ")" ) ANY ) ) as sigil_body_otp_paren_text / ( "(" ) as sigil_body_otp_paren_open_error ) [ ( ")" ) as sigil_body_otp_paren_close ]
+  sigil_body_rxi_angle = *( interpol_region / ( %x23 ) as sigil_body_rxi_angle_hash / ( 1*( !( %x23 / %x5C / "<" / ">" ) ANY ) ) as sigil_body_rxi_angle_text / ( %x5C ) as sigil_body_rxi_angle_bs_error / ( "<" ) as sigil_body_rxi_angle_open_error ) [ ( ">" ) as sigil_body_rxi_angle_close ]
+  sigil_body_rxp_angle = *( ( %x5C / %x23 ) as sigil_body_rxp_angle_special / ( 1*( !( %x23 / %x5C / "<" / ">" ) ANY ) ) as sigil_body_rxp_angle_text / ( "<" ) as sigil_body_rxp_angle_open_error ) [ ( ">" ) as sigil_body_rxp_angle_close ]
+  sigil_body_oti_angle = *( interpol_region / ( %x23 ) as sigil_body_oti_angle_hash / ( 1*( !( %x23 / %x5C / "<" / ">" ) ANY ) ) as sigil_body_oti_angle_text / ( %x5C ) as sigil_body_oti_angle_bs_error / ( "<" ) as sigil_body_oti_angle_open_error ) [ ( ">" ) as sigil_body_oti_angle_close ]
+  sigil_body_otp_angle = *( ( %x5C / %x23 ) as sigil_body_otp_angle_special / ( 1*( !( %x23 / %x5C / "<" / ">" ) ANY ) ) as sigil_body_otp_angle_text / ( "<" ) as sigil_body_otp_angle_open_error ) [ ( ">" ) as sigil_body_otp_angle_close ]
+  sigil_body_rxi_pipe = *( interpol_region / ( %x23 ) as sigil_body_rxi_pipe_hash / ( 1*( !( %x23 / %x5C / "|" ) ANY ) ) as sigil_body_rxi_pipe_text / ( %x5C ) as sigil_body_rxi_pipe_bs_error ) [ ( "|" ) as sigil_body_rxi_pipe_close ]
+  sigil_body_rxp_pipe = *( ( %x5C / %x23 ) as sigil_body_rxp_pipe_special / ( 1*( !( %x23 / %x5C / "|" ) ANY ) ) as sigil_body_rxp_pipe_text ) [ ( "|" ) as sigil_body_rxp_pipe_close ]
+  sigil_body_oti_pipe = *( interpol_region / ( %x23 ) as sigil_body_oti_pipe_hash / ( 1*( !( %x23 / %x5C / "|" ) ANY ) ) as sigil_body_oti_pipe_text / ( %x5C ) as sigil_body_oti_pipe_bs_error ) [ ( "|" ) as sigil_body_oti_pipe_close ]
+  sigil_body_otp_pipe = *( ( %x5C / %x23 ) as sigil_body_otp_pipe_special / ( 1*( !( %x23 / %x5C / "|" ) ANY ) ) as sigil_body_otp_pipe_text ) [ ( "|" ) as sigil_body_otp_pipe_close ]
+  sigil_body_rxi_slash = *( interpol_region / ( %x23 ) as sigil_body_rxi_slash_hash / ( 1*( !( %x23 / %x5C / "/" ) ANY ) ) as sigil_body_rxi_slash_text / ( %x5C ) as sigil_body_rxi_slash_bs_error ) [ ( "/" ) as sigil_body_rxi_slash_close ]
+  sigil_body_rxp_slash = *( ( %x5C / %x23 ) as sigil_body_rxp_slash_special / ( 1*( !( %x23 / %x5C / "/" ) ANY ) ) as sigil_body_rxp_slash_text ) [ ( "/" ) as sigil_body_rxp_slash_close ]
+  sigil_body_oti_slash = *( interpol_region / ( %x23 ) as sigil_body_oti_slash_hash / ( 1*( !( %x23 / %x5C / "/" ) ANY ) ) as sigil_body_oti_slash_text / ( %x5C ) as sigil_body_oti_slash_bs_error ) [ ( "/" ) as sigil_body_oti_slash_close ]
+  sigil_body_otp_slash = *( ( %x5C / %x23 ) as sigil_body_otp_slash_special / ( 1*( !( %x23 / %x5C / "/" ) ANY ) ) as sigil_body_otp_slash_text ) [ ( "/" ) as sigil_body_otp_slash_close ]
+  sigil_body_rxi_squote = *( interpol_region / ( %x23 ) as sigil_body_rxi_squote_hash / ( 1*( !( %x23 / %x5C / %x27 ) ANY ) ) as sigil_body_rxi_squote_text / ( %x5C ) as sigil_body_rxi_squote_bs_error ) [ ( %x27 ) as sigil_body_rxi_squote_close ]
+  sigil_body_rxp_squote = *( ( %x5C / %x23 ) as sigil_body_rxp_squote_special / ( 1*( !( %x23 / %x5C / %x27 ) ANY ) ) as sigil_body_rxp_squote_text ) [ ( %x27 ) as sigil_body_rxp_squote_close ]
+  sigil_body_oti_squote = *( interpol_region / ( %x23 ) as sigil_body_oti_squote_hash / ( 1*( !( %x23 / %x5C / %x27 ) ANY ) ) as sigil_body_oti_squote_text / ( %x5C ) as sigil_body_oti_squote_bs_error ) [ ( %x27 ) as sigil_body_oti_squote_close ]
+  sigil_body_otp_squote = *( ( %x5C / %x23 ) as sigil_body_otp_squote_special / ( 1*( !( %x23 / %x5C / %x27 ) ANY ) ) as sigil_body_otp_squote_text ) [ ( %x27 ) as sigil_body_otp_squote_close ]
+  sigil_body_rxi_dquote = *( interpol_region / ( %x23 ) as sigil_body_rxi_dquote_hash / ( 1*( !( %x23 / %x5C / %x22 ) ANY ) ) as sigil_body_rxi_dquote_text / ( %x5C ) as sigil_body_rxi_dquote_bs_error ) [ ( %x22 ) as sigil_body_rxi_dquote_close ]
+  sigil_body_rxp_dquote = *( ( %x5C / %x23 ) as sigil_body_rxp_dquote_special / ( 1*( !( %x23 / %x5C / %x22 ) ANY ) ) as sigil_body_rxp_dquote_text ) [ ( %x22 ) as sigil_body_rxp_dquote_close ]
+  sigil_body_oti_dquote = *( interpol_region / ( %x23 ) as sigil_body_oti_dquote_hash / ( 1*( !( %x23 / %x5C / %x22 ) ANY ) ) as sigil_body_oti_dquote_text / ( %x5C ) as sigil_body_oti_dquote_bs_error ) [ ( %x22 ) as sigil_body_oti_dquote_close ]
+  sigil_body_otp_dquote = *( ( %x5C / %x23 ) as sigil_body_otp_dquote_special / ( 1*( !( %x23 / %x5C / %x22 ) ANY ) ) as sigil_body_otp_dquote_text ) [ ( %x22 ) as sigil_body_otp_dquote_close ]
+
+  # ---- documentation sigil body ----
+  sigil_doc_std_chunk = ( 1*( !( %x22.22.22 ) ANY ) ) as sigil_doc_std_chunk
+  sigil_doc_close = ( %x22.22.22 ) as sigil_doc_close
+  sigil_doc_body_std = *( sigil_doc_std_chunk ) sigil_doc_close
+  sigil_doc_tail_text = ( 1*( !( %x23 / %x22 / %x5C ) ANY ) ) as sigil_doc_tail_text
+  sigil_doc_tail_error = ( ( %x23 / %x22 / %x5C ) ) as sigil_doc_tail_error
+  sigil_doc_tail = *( sigil_doc_tail_text / sigil_doc_tail_error )
+  sigil_doc_body = ( sigil_doc_body_std / sigil_doc_tail )
+
+  # ---- sigil flags ----
+  sigil_regex_flags = ( 1*( "f" / "g" / "i" / "m" / "r" / "s" / "u" / "x" ) ) as sigil_regex_flags
+  sigil_list_flag = ( ( "c" / "s" / "a" ) ) as sigil_list_flag
+
+  # ---- sigil literals ----
+  sigil_r_lower_end_b = ( ( ( "~" "r" "{" ) as sigil_r_lower_brace_open sigil_body_rxi_brace sigil_regex_flags ) / ( ( "~" "r" "[" ) as sigil_r_lower_bracket_open sigil_body_rxi_bracket sigil_regex_flags ) / ( ( "~" "r" "(" ) as sigil_r_lower_paren_open sigil_body_rxi_paren sigil_regex_flags ) / ( ( "~" "r" "<" ) as sigil_r_lower_angle_open sigil_body_rxi_angle sigil_regex_flags ) / ( ( "~" "r" %x22.22.22 ) as sigil_r_lower_doc_open sigil_doc_body sigil_regex_flags ) / ( ( "~" "r" "|" ) as sigil_r_lower_pipe_open sigil_body_rxi_pipe sigil_regex_flags ) / ( ( "~" "r" "/" ) as sigil_r_lower_slash_open sigil_body_rxi_slash sigil_regex_flags ) / ( ( "~" "r" %x27 ) as sigil_r_lower_squote_open sigil_body_rxi_squote sigil_regex_flags ) / ( ( "~" "r" %x22 ) as sigil_r_lower_dquote_open sigil_body_rxi_dquote sigil_regex_flags ) ) set ctx = "B"
+  sigil_r_lower_end_n = ( ( ( "~" "r" "{" ) as sigil_r_lower_brace_open_n sigil_body_rxi_brace ) / ( ( "~" "r" "[" ) as sigil_r_lower_bracket_open_n sigil_body_rxi_bracket ) / ( ( "~" "r" "(" ) as sigil_r_lower_paren_open_n sigil_body_rxi_paren ) / ( ( "~" "r" "<" ) as sigil_r_lower_angle_open_n sigil_body_rxi_angle ) / ( ( "~" "r" %x22.22.22 ) as sigil_r_lower_doc_open_n sigil_doc_body ) / ( ( "~" "r" "|" ) as sigil_r_lower_pipe_open_n sigil_body_rxi_pipe ) / ( ( "~" "r" "/" ) as sigil_r_lower_slash_open_n sigil_body_rxi_slash ) / ( ( "~" "r" %x27 ) as sigil_r_lower_squote_open_n sigil_body_rxi_squote ) / ( ( "~" "r" %x22 ) as sigil_r_lower_dquote_open_n sigil_body_rxi_dquote ) ) set ctx = "N"
+  sigil_r_upper_end_b = ( ( ( "~" "R" "{" ) as sigil_r_upper_brace_open sigil_body_rxp_brace sigil_regex_flags ) / ( ( "~" "R" "[" ) as sigil_r_upper_bracket_open sigil_body_rxp_bracket sigil_regex_flags ) / ( ( "~" "R" "(" ) as sigil_r_upper_paren_open sigil_body_rxp_paren sigil_regex_flags ) / ( ( "~" "R" "<" ) as sigil_r_upper_angle_open sigil_body_rxp_angle sigil_regex_flags ) / ( ( "~" "R" %x22.22.22 ) as sigil_r_upper_doc_open sigil_doc_body sigil_regex_flags ) / ( ( "~" "R" "|" ) as sigil_r_upper_pipe_open sigil_body_rxp_pipe sigil_regex_flags ) / ( ( "~" "R" "/" ) as sigil_r_upper_slash_open sigil_body_rxp_slash sigil_regex_flags ) / ( ( "~" "R" %x27 ) as sigil_r_upper_squote_open sigil_body_rxp_squote sigil_regex_flags ) / ( ( "~" "R" %x22 ) as sigil_r_upper_dquote_open sigil_body_rxp_dquote sigil_regex_flags ) ) set ctx = "B"
+  sigil_r_upper_end_n = ( ( ( "~" "R" "{" ) as sigil_r_upper_brace_open_n sigil_body_rxp_brace ) / ( ( "~" "R" "[" ) as sigil_r_upper_bracket_open_n sigil_body_rxp_bracket ) / ( ( "~" "R" "(" ) as sigil_r_upper_paren_open_n sigil_body_rxp_paren ) / ( ( "~" "R" "<" ) as sigil_r_upper_angle_open_n sigil_body_rxp_angle ) / ( ( "~" "R" %x22.22.22 ) as sigil_r_upper_doc_open_n sigil_doc_body ) / ( ( "~" "R" "|" ) as sigil_r_upper_pipe_open_n sigil_body_rxp_pipe ) / ( ( "~" "R" "/" ) as sigil_r_upper_slash_open_n sigil_body_rxp_slash ) / ( ( "~" "R" %x27 ) as sigil_r_upper_squote_open_n sigil_body_rxp_squote ) / ( ( "~" "R" %x22 ) as sigil_r_upper_dquote_open_n sigil_body_rxp_dquote ) ) set ctx = "N"
+  sigil_w_lower_end_b = ( ( ( "~" "w" "{" ) as sigil_w_lower_brace_open sigil_body_oti_brace sigil_list_flag ) / ( ( "~" "w" "[" ) as sigil_w_lower_bracket_open sigil_body_oti_bracket sigil_list_flag ) / ( ( "~" "w" "(" ) as sigil_w_lower_paren_open sigil_body_oti_paren sigil_list_flag ) / ( ( "~" "w" "<" ) as sigil_w_lower_angle_open sigil_body_oti_angle sigil_list_flag ) / ( ( "~" "w" %x22.22.22 ) as sigil_w_lower_doc_open sigil_doc_body sigil_list_flag ) / ( ( "~" "w" "|" ) as sigil_w_lower_pipe_open sigil_body_oti_pipe sigil_list_flag ) / ( ( "~" "w" "/" ) as sigil_w_lower_slash_open sigil_body_oti_slash sigil_list_flag ) / ( ( "~" "w" %x27 ) as sigil_w_lower_squote_open sigil_body_oti_squote sigil_list_flag ) / ( ( "~" "w" %x22 ) as sigil_w_lower_dquote_open sigil_body_oti_dquote sigil_list_flag ) ) set ctx = "B"
+  sigil_w_lower_end_n = ( ( ( "~" "w" "{" ) as sigil_w_lower_brace_open_n sigil_body_oti_brace ) / ( ( "~" "w" "[" ) as sigil_w_lower_bracket_open_n sigil_body_oti_bracket ) / ( ( "~" "w" "(" ) as sigil_w_lower_paren_open_n sigil_body_oti_paren ) / ( ( "~" "w" "<" ) as sigil_w_lower_angle_open_n sigil_body_oti_angle ) / ( ( "~" "w" %x22.22.22 ) as sigil_w_lower_doc_open_n sigil_doc_body ) / ( ( "~" "w" "|" ) as sigil_w_lower_pipe_open_n sigil_body_oti_pipe ) / ( ( "~" "w" "/" ) as sigil_w_lower_slash_open_n sigil_body_oti_slash ) / ( ( "~" "w" %x27 ) as sigil_w_lower_squote_open_n sigil_body_oti_squote ) / ( ( "~" "w" %x22 ) as sigil_w_lower_dquote_open_n sigil_body_oti_dquote ) ) set ctx = "N"
+  sigil_w_upper_end_b = ( ( ( "~" "W" "{" ) as sigil_w_upper_brace_open sigil_body_otp_brace sigil_list_flag ) / ( ( "~" "W" "[" ) as sigil_w_upper_bracket_open sigil_body_otp_bracket sigil_list_flag ) / ( ( "~" "W" "(" ) as sigil_w_upper_paren_open sigil_body_otp_paren sigil_list_flag ) / ( ( "~" "W" "<" ) as sigil_w_upper_angle_open sigil_body_otp_angle sigil_list_flag ) / ( ( "~" "W" %x22.22.22 ) as sigil_w_upper_doc_open sigil_doc_body sigil_list_flag ) / ( ( "~" "W" "|" ) as sigil_w_upper_pipe_open sigil_body_otp_pipe sigil_list_flag ) / ( ( "~" "W" "/" ) as sigil_w_upper_slash_open sigil_body_otp_slash sigil_list_flag ) / ( ( "~" "W" %x27 ) as sigil_w_upper_squote_open sigil_body_otp_squote sigil_list_flag ) / ( ( "~" "W" %x22 ) as sigil_w_upper_dquote_open sigil_body_otp_dquote sigil_list_flag ) ) set ctx = "B"
+  sigil_w_upper_end_n = ( ( ( "~" "W" "{" ) as sigil_w_upper_brace_open_n sigil_body_otp_brace ) / ( ( "~" "W" "[" ) as sigil_w_upper_bracket_open_n sigil_body_otp_bracket ) / ( ( "~" "W" "(" ) as sigil_w_upper_paren_open_n sigil_body_otp_paren ) / ( ( "~" "W" "<" ) as sigil_w_upper_angle_open_n sigil_body_otp_angle ) / ( ( "~" "W" %x22.22.22 ) as sigil_w_upper_doc_open_n sigil_doc_body ) / ( ( "~" "W" "|" ) as sigil_w_upper_pipe_open_n sigil_body_otp_pipe ) / ( ( "~" "W" "/" ) as sigil_w_upper_slash_open_n sigil_body_otp_slash ) / ( ( "~" "W" %x27 ) as sigil_w_upper_squote_open_n sigil_body_otp_squote ) / ( ( "~" "W" %x22 ) as sigil_w_upper_dquote_open_n sigil_body_otp_dquote ) ) set ctx = "N"
+  sigil_interp_other = ( ( ( "~" ( "s" / "c" ) "{" ) as sigil_interp_other_brace_open sigil_body_oti_brace ) / ( ( "~" ( "s" / "c" ) "[" ) as sigil_interp_other_bracket_open sigil_body_oti_bracket ) / ( ( "~" ( "s" / "c" ) "(" ) as sigil_interp_other_paren_open sigil_body_oti_paren ) / ( ( "~" ( "s" / "c" ) "<" ) as sigil_interp_other_angle_open sigil_body_oti_angle ) / ( ( "~" ( "s" / "c" ) %x22.22.22 ) as sigil_interp_other_doc_open sigil_doc_body ) / ( ( "~" ( "s" / "c" ) "|" ) as sigil_interp_other_pipe_open sigil_body_oti_pipe ) / ( ( "~" ( "s" / "c" ) "/" ) as sigil_interp_other_slash_open sigil_body_oti_slash ) / ( ( "~" ( "s" / "c" ) %x27 ) as sigil_interp_other_squote_open sigil_body_oti_squote ) / ( ( "~" ( "s" / "c" ) %x22 ) as sigil_interp_other_dquote_open sigil_body_oti_dquote ) ) set ctx = "N"
+  sigil_other = ( ( ( "~" ( ( %x61-62 / %x64-71 / %x74-76 / %x78-7A ) / ( %x41-5A *( %x30-39 / %x41-5A ) ) ) "{" ) as sigil_other_brace_open sigil_body_otp_brace ) / ( ( "~" ( ( %x61-62 / %x64-71 / %x74-76 / %x78-7A ) / ( %x41-5A *( %x30-39 / %x41-5A ) ) ) "[" ) as sigil_other_bracket_open sigil_body_otp_bracket ) / ( ( "~" ( ( %x61-62 / %x64-71 / %x74-76 / %x78-7A ) / ( %x41-5A *( %x30-39 / %x41-5A ) ) ) "(" ) as sigil_other_paren_open sigil_body_otp_paren ) / ( ( "~" ( ( %x61-62 / %x64-71 / %x74-76 / %x78-7A ) / ( %x41-5A *( %x30-39 / %x41-5A ) ) ) "<" ) as sigil_other_angle_open sigil_body_otp_angle ) / ( ( "~" ( ( %x61-62 / %x64-71 / %x74-76 / %x78-7A ) / ( %x41-5A *( %x30-39 / %x41-5A ) ) ) %x22.22.22 ) as sigil_other_doc_open sigil_doc_body ) / ( ( "~" ( ( %x61-62 / %x64-71 / %x74-76 / %x78-7A ) / ( %x41-5A *( %x30-39 / %x41-5A ) ) ) "|" ) as sigil_other_pipe_open sigil_body_otp_pipe ) / ( ( "~" ( ( %x61-62 / %x64-71 / %x74-76 / %x78-7A ) / ( %x41-5A *( %x30-39 / %x41-5A ) ) ) "/" ) as sigil_other_slash_open sigil_body_otp_slash ) / ( ( "~" ( ( %x61-62 / %x64-71 / %x74-76 / %x78-7A ) / ( %x41-5A *( %x30-39 / %x41-5A ) ) ) %x27 ) as sigil_other_squote_open sigil_body_otp_squote ) / ( ( "~" ( ( %x61-62 / %x64-71 / %x74-76 / %x78-7A ) / ( %x41-5A *( %x30-39 / %x41-5A ) ) ) %x22 ) as sigil_other_dquote_open sigil_body_otp_dquote ) ) set ctx = "N"
+
+  # ---- error tokens and context-aware dispatch ----
+  root_error_boundary = ( boundary_char ) as root_error_boundary set ctx = "B"
+  root_error_nonboundary = ( !( boundary_char ) ANY ) as root_error_nonboundary set ctx = "N"
+  interpol_error_boundary = ( boundary_char ) as interpol_error_boundary set ctx = "B"
+  interpol_error_nonboundary = ( !( boundary_char / "}" ) ANY ) as interpol_error_nonboundary set ctx = "N"
+
+  token_normal_list = ( spacing / comment_line / keyword_words / keyword_do / keyword_namespace / operator_word / operator / symbol_colon_n / symbol_colon_b / symbol_ident_colon / symbol_dq_region / constant_token / builtin_pseudo / name_nonboundary_suffix / name_nonboundary_bang / name_boundary_letter / name_boundary_bang / punctuation / variable / number_float / number_hex / number_octal / number_binary / number_integer / doc_double_string / doc_single_string / dqs_region / sqs_region / char_lit_boundary / char_lit_nonboundary / sigil_r_lower_end_b / sigil_r_lower_end_n / sigil_r_upper_end_b / sigil_r_upper_end_n / sigil_w_lower_end_b / sigil_w_lower_end_n / sigil_w_upper_end_b / sigil_w_upper_end_n / sigil_interp_other / sigil_other / root_error_boundary / root_error_nonboundary )
+  token_after_list = ( spacing / comment_line / keyword_arrow / operator / symbol_colon_n / symbol_colon_b / symbol_ident_colon / symbol_dq_region / name_nonboundary_suffix / name_nonboundary_bang / name_boundary_letter / name_boundary_bang / punctuation / variable / doc_double_string / doc_single_string / dqs_region / sqs_region / char_lit_boundary / char_lit_nonboundary / sigil_r_lower_end_b / sigil_r_lower_end_n / sigil_r_upper_end_b / sigil_r_upper_end_n / sigil_w_lower_end_b / sigil_w_lower_end_n / sigil_w_upper_end_b / sigil_w_upper_end_n / sigil_interp_other / sigil_other / root_error_boundary / root_error_nonboundary )
+  interpol_normal_list = ( spacing / comment_line / keyword_words / keyword_do / keyword_namespace / operator_word / operator / symbol_colon_n / symbol_colon_b / symbol_ident_colon / symbol_dq_region / constant_token / builtin_pseudo / name_nonboundary_suffix / name_nonboundary_bang / name_boundary_letter / name_boundary_bang / punctuation_interp / variable / number_float / number_hex / number_octal / number_binary / number_integer / doc_double_string / doc_single_string / dqs_region / sqs_region / char_lit_boundary / char_lit_nonboundary / sigil_r_lower_end_b / sigil_r_lower_end_n / sigil_r_upper_end_b / sigil_r_upper_end_n / sigil_w_lower_end_b / sigil_w_lower_end_n / sigil_w_upper_end_b / sigil_w_upper_end_n / sigil_interp_other / sigil_other / interpol_error_boundary / interpol_error_nonboundary )
+  interpol_after_list = ( spacing / comment_line / keyword_arrow / operator / symbol_colon_n / symbol_colon_b / symbol_ident_colon / symbol_dq_region / name_nonboundary_suffix / name_nonboundary_bang / name_boundary_letter / name_boundary_bang / punctuation_interp / variable / doc_double_string / doc_single_string / dqs_region / sqs_region / char_lit_boundary / char_lit_nonboundary / sigil_r_lower_end_b / sigil_r_lower_end_n / sigil_r_upper_end_b / sigil_r_upper_end_n / sigil_w_lower_end_b / sigil_w_lower_end_n / sigil_w_upper_end_b / sigil_w_upper_end_n / sigil_interp_other / sigil_other / interpol_error_boundary / interpol_error_nonboundary )
+  token_normal_target = ( token_normal_list ) as token_normal_target
+  token_after_target = ( token_after_list ) as token_after_target
+  interpol_normal_target = ( interpol_normal_list ) as interpol_normal_target
+  interpol_after_target = ( interpol_after_list ) as interpol_after_target
+  token_dispatch = switch ctx {
+    "B" -> token_after_target
+    _ -> token_normal_target
+  }
+  interpol_dispatch = switch ctx {
+    "B" -> interpol_after_target
+    _ -> interpol_normal_target
+  }
+  interpol_region = string_interpolation_open *( interpol_dispatch ) [ string_interpolation_close ]
+  keep_alive = ( !( ANY ) token_after_target ) / ( !( ANY ) token_normal_target ) / ( !( ANY ) interpol_after_target ) / ( !( ANY ) interpol_normal_target )
+  document = ( set ctx = "N" ) *( token_dispatch ) [ keep_alive ]
+
+  entry main: document
+  test main {
+    accept "defmodule Foo do\n  @doc \"hi\"\n  def greet(name), do: \"Hello, #{name}!\"\nend\n"
+    accept "~r/[a-z]+/ims ~w(a b) ~s(x #{y}) ?a ?\n 0xFF 0b101 1.5e-3 :foo :bar? @x &1"
+    accept ""
+  }
+}

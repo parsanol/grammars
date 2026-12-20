@@ -1,0 +1,187 @@
+# Haxe programming language grammar for Semalume.
+# Port of Rouge::Lexers::Haxe (Rouge 5.1.0).
+#
+# Rouge's RegexLexer state machine (root, statement, expr_start, object,
+# ternary, metadata, namespace, regex, regex_end, regex_group, str_double,
+# str_single, str_escape, str_interpol, comments_and_whitespace) is modeled
+# as mutually recursive state-lifetime regions. The never-entered :bad_regex
+# state has no lexical effect and is omitted.
+grammar Haxe version "1.0.0" edition 2 {
+
+  # ---- character classes ----
+  h_ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  h_ws = ( 1*( h_ws_char ) )
+  h_digit = %x30-39
+  h_hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  h_id_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  h_id_start = ( "$" / %x41-5A / %x5F / %x61-7A )
+  h_id = ( h_id_start *( h_id_cont ) )
+  h_dotted_id = ( h_id_start *( h_id_cont / "." ) )
+
+  # ---- shared primitives ----
+  h_newline = ( %x0A ) as txt_root_nl
+  h_ws_token = ( h_ws ) as txt_ws
+  h_comment_line = ( "//" *( !( %x0A ) ANY ) ) as cl_line
+  h_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as cb_block
+  h_preproc = ( "#" ( "if" / "elseif" / "else" / "end" ) *( !( %x0A ) ANY ) ) as cp_preproc
+
+  h_op_multi = ( "++" / "--" / "~" / "&&" / "||" / ( %x5C &( %x0A ) ) / "<<" / ">>" / "==" / "!=" )
+  h_op_single = ( ( "-" / ":" / "<" / ">" / "+" / "*" / "%" / "&" / "|" / "^" / "/" / "!" / "=" ) [ "=" ] )
+
+  # ---- keyword tables (longest first so prefix words choose the full literal) ----
+  h_import_core = ( "package" / "import" / "using" )
+  h_keyword_core = ( "interface" / "continue" / "function" / "override" / "default" / "package" / "private" / "untyped" / "import" / "public" / "return" / "switch" / "break" / "catch" / "class" / "false" / "macro" / "throw" / "while" / "case" / "cast" / "else" / "enum" / "null" / "this" / "true" / "for" / "new" / "try" / "as" / "do" / "if" / "in" )
+  h_decl_core = ( "implements" / "abstract" / "dynamic" / "extends" / "typedef" / "extern" / "inline" / "static" / "from" / "var" / "to" )
+  h_reserved_core = ( "autoBuild" / "inline" / "build" / "super" / "trace" / "enum" )
+  h_const_core = ( "false" / "null" / "true" )
+  h_builtin_core = ( "StringTools" / "FileSystem" / "parseFloat" / "DateTools" / "parseInt" / "Dynamic" / "Reflect" / "Lambda" / "String" / "Array" / "Class" / "Float" / "isNaN" / "Bool" / "Date" / "EReg" / "File" / "Math" / "UInt" / "Void" / "this" / "Any" / "Int" / "Map" / "Std" / "Sys" )
+
+  # ---- regex states ----
+  regex_end_flags = [ ( 1*( "g" / "i" / "m" ) ) as sr_regex_flags ]
+  regex_exit_slash = "/" as sr_regex_slash regex_end_flags
+  regex_exit_err_pair = ( !( "/" ) ANY %x0A ) as er_regex_error_pair
+  regex_exit_nl = ( %x0A ) as er_regex_error_nl
+  regex_exit_item = regex_exit_slash / regex_exit_err_pair / regex_exit_nl
+
+  regex_group_exit_err = ( !( "/" ) ANY %x0A ) as er_regex_group_error_pair
+  regex_group_exit_close = "]" as se_regex_group_close
+  regex_group_exit_item = regex_group_exit_err / regex_group_exit_close
+
+  regex_group_stay_guard = !( ( !( "/" ) ANY %x0A ) / "]" )
+  regex_group_slash = ( "/" ) as se_regex_group_slash
+  regex_group_backslash = ( %x5C ANY ) as se_regex_group_backslash
+  regex_group_dot = ( !( %x0A ) ANY ) as sr_regex_group_dot
+  regex_group_error = ( ANY ) as er_regex_group_error
+  regex_group_stay_item = regex_group_stay_guard ( regex_group_slash / regex_group_backslash / regex_group_dot / regex_group_error )
+  regex_group_body = *( regex_group_stay_item ) [ regex_group_exit_item ]
+
+  regex_group_item = regex_group_open_caret_rule / regex_group_open_rule
+  regex_group_open_caret_rule = "[" "^" as sr_regex_group_open_caret regex_group_body
+  regex_group_open_rule = "[" as sr_regex_group_open regex_group_body
+
+  regex_stay_guard = !( "/" / ( ANY %x0A ) / %x0A )
+  regex_escape_backslash = ( %x5C ANY ) as se_regex_backslash
+  regex_escape_open = ( "(" "?" ( ":" / "=" / "<" / "!" ) ) as se_regex_open
+  regex_escape_brace = ( "{" 1*( h_digit / "," ) "}" ) as se_regex_brace
+  regex_escape_punct = ( "(" / ")" / "?" ) as se_regex_punct
+  regex_dot = ( !( %x0A ) ANY ) as sr_regex_dot
+  regex_stay_item = regex_stay_guard ( regex_group_item / regex_escape_backslash / regex_escape_open / regex_escape_brace / regex_escape_punct / regex_dot )
+  regex_region = *( regex_stay_item ) [ regex_exit_item ]
+
+  # ---- string states ----
+  se_esc_simple = ( %x5C ( %x5C / "t" / "n" / "r" / "'" / %x22 ) ) as se_simple
+  se_esc_octal = ( %x5C 3*( %x30-37 ) ) as se_octal
+  se_esc_hex = ( %x5C "x" 2*( h_hex_digit ) ) as se_hex
+  se_esc_u4 = ( %x5C "u" 4*( h_hex_digit ) ) as se_u4
+  se_esc_ubrace = ( %x5C "u" "{" 1*6( h_hex_digit ) "}" ) as se_ubrace
+  se_escape_item = se_esc_simple / se_esc_octal / se_esc_hex / se_esc_u4 / se_esc_ubrace
+
+  sd_close_item = %x22 as sd_close_quote
+  sd_text_item = ( 1*( !( %x5C ) !( %x22 ) ANY ) ) as sd_text
+  sd_error_item = ( !( %x22 ) ANY ) as er_sd_error
+  sd_pre_item = se_escape_item / sd_text_item / sd_error_item
+  str_double_region = *( sd_pre_item ) [ sd_close_item ]
+
+  ss_dollar_dollar = ( "$$" ) as ss_dollar_dollar
+  ss_dollar_id = ( "$" h_id ) as si_dollar_id
+  ss_interp_open = "${" as si_interp_open
+  ss_text_item = ( 1*( !( %x5C ) !( "$" ) !( %x27 ) ANY ) ) as ss_text
+  ss_error_item = ( !( %x27 ) ANY ) as er_ss_error
+  ss_close_item = %x27 as ss_close_quote
+  ss_pre_item = se_escape_item / ss_dollar_dollar / ss_dollar_id / ( ss_interp_open str_interpol_region ) / ss_text_item / ss_error_item
+  str_single_region = *( ss_pre_item ) [ ss_close_item ]
+
+  interpol_close_item = "}" as si_interp_close
+  str_interpol_region = *( root_item_no_rbrace ) [ interpol_close_item ]
+
+  # ---- state region helpers referenced from root ----
+  # expr_start state: whitespace/comments, #preproc, ~ regex (goto), { object, else pop
+  expr_lbrace_object_item = "{" as pu_expr_lbrace object_state_region
+  expr_stay_item = h_ws_token / h_comment_line / h_comment_block / h_preproc / expr_lbrace_object_item
+  expr_regex_item = "~" as sr_expr_regex_open regex_region
+  expr_regex_item_b = "~" as sr_expr_regex_open_b regex_region
+  expr_start_region = *( expr_stay_item ) [ expr_regex_item ]
+  expr_start_region_b = *( expr_stay_item ) [ expr_regex_item_b ]
+
+  # statement state: label rule then expr_start mixin
+  label_ws_token = ( h_ws ) as txt_label_ws
+  st_label = ( h_id ) as lbl_name [ label_ws_token ] ":" as pu_label_colon
+  statement_stay_item = st_label / expr_stay_item
+  statement_region = *( statement_stay_item ) [ expr_regex_item ]
+
+  # object state: own whitespace/comments, } -> goto statement, key rule, ':', then root mixin
+  obj_key_ws_token = ( h_ws ) as txt_obj_key_ws
+  obj_key_value = ( h_id ) as attr_key_name [ obj_key_ws_token ] ":" as pu_obj_key_colon expr_start_region
+  obj_colon = ":" as pu_obj_colon
+  object_item = h_ws_token / h_comment_line / h_comment_block / obj_key_value / obj_colon / root_item_no_rbrace
+  object_close_item = "}" as pu_obj_close statement_region
+  object_state_region = *( object_item ) [ object_close_item ]
+
+  # metadata state
+  meta_m1_paren = ( h_id ) as dec_meta_name_paren "(" as pu_meta_open_paren
+  meta_m1_plain = ( h_id ) as dec_meta_name
+  meta_m2 = ( ":" h_id *( "." h_id ) ) as dec_meta_directive
+  meta_m3 = ")" as dec_meta_close_paren
+  meta_root_guard = !( h_id_start / ")" / ( ":" h_id ) )
+  meta_root_item = meta_root_guard root_item
+  metadata_stay_item = meta_m1_paren / meta_root_item
+  metadata_exit_item = meta_m1_plain / meta_m2 / meta_m3
+  metadata_region = *( metadata_stay_item ) [ metadata_exit_item ]
+
+  # ternary state
+  ternary_guard = !( ":" )
+  ternary_stay_item = ternary_guard root_item
+  ternary_colon_item = ":" as pu_ternary_colon expr_start_region_b
+  ternary_region = *( ternary_stay_item ) [ ternary_colon_item ]
+
+  # namespace state
+  ns_group = ( h_dotted_id ) as nsn_group_name h_ws as txt_ns_group_ws1 ( "in" / "as" ) as kw_ns_group_kw h_ws as txt_ns_group_ws2 ( h_id ) as nm_ns_group_target
+  ns_dotted = ( h_dotted_id ) as nsn_dotted_name
+  namespace_item = h_ws_token / h_comment_line / h_comment_block / ns_group / ns_dotted
+  namespace_region = *( namespace_item )
+
+  # ---- root state items in Rouge rule order ----
+  root_newline_item = h_newline statement_region
+  root_lbrace_item = "{" as pu_root_lbrace expr_start_region
+  root_ws_item = h_ws_token
+  root_comment_line_item = h_comment_line
+  root_comment_block_item = h_comment_block
+  root_at_item = "@" as dec_at metadata_region
+  root_op_multi_item = ( h_op_multi ) as op_multi expr_start_region
+  root_op_single_item = ( h_op_single ) as op_single expr_start_region
+  root_punct_open_item = ( "(" / "[" / "," ) as pu_punct_open expr_start_region
+  root_semi_item = ";" as pu_semi statement_region
+  root_punct_close_item = ( ")" / "]" / "}" / "." ) as pu_punct_close
+  root_punct_close_nr_item = ( ")" / "]" / "." ) as pu_punct_close_nr
+  root_question_item = "?" as pu_question expr_start_region ternary_region
+
+  root_import_item = ( ( h_import_core ) !( h_id_cont ) ) as kwn_import_id namespace_region
+  root_keyword_item = ( ( h_keyword_core ) !( h_id_cont ) ) as kw_keyword_id expr_start_region
+  root_decl_item = ( ( h_decl_core ) !( h_id_cont ) ) as kwd_decl_id expr_start_region
+  root_reserved_item = ( ( h_reserved_core ) !( h_id_cont ) ) as kwr_reserved_id
+  root_const_item = ( ( h_const_core ) !( h_id_cont ) ) as kwc_const_id
+  root_builtin_item = ( ( h_builtin_core ) !( h_id_cont ) ) as bi_builtin_id
+  root_other_id_item = ( h_id ) as no_other_id
+
+  root_float_item = ( [ "-" ] 1*( h_digit ) "." 1*( h_digit ) [ ( "e" / "E" ) 1*( h_digit ) ] [ ( "f" / "d" ) ] ) as nf_float
+  root_hex_item = ( "0" "x" 1*( h_hex_digit ) ) as nh_hex
+  root_int_item = ( [ "-" ] 1*( h_digit ) ) as ni_int
+  root_dquote_item = %x22 as sd_open_quote str_double_region
+  root_squote_item = %x27 as ss_open_quote str_single_region
+  root_error_item = ( ANY ) as er_root_error
+
+  root_shared_item = root_newline_item / root_lbrace_item / root_ws_item / root_comment_line_item / root_comment_block_item / root_at_item / root_op_multi_item / root_op_single_item / root_punct_open_item / root_semi_item / root_question_item / root_import_item / root_keyword_item / root_decl_item / root_reserved_item / root_const_item / root_builtin_item / root_other_id_item / root_float_item / root_hex_item / root_int_item / root_dquote_item / root_squote_item
+  root_error_nr_item = ( !( "}" ) ANY ) as er_root_error_nr
+  root_item = root_shared_item / root_punct_close_item / root_error_item
+  root_item_no_rbrace = root_shared_item / root_punct_close_nr_item / root_error_nr_item
+
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "package foo;\nclass Main {\n  static function main() {\n    var x = 1;\n    trace(\"hi\");\n  }\n}\n"
+    accept "var r = ~/[a-z]+/gi;\nvar s = 'a ${x + 1} b';\nvar m = @:keep foo;\n"
+    accept "var f = x ? y : z;\n"
+    accept "var o = { key: [1, 2.5, 0x1F] };\n"
+  }
+}

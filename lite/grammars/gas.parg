@@ -1,0 +1,113 @@
+# GAS (AT&T assembly) grammar for Semalume.
+# Port of Pygments 2.20.0 GasLexer (pygments/lexers/asm.py).
+
+grammar Gas version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  hexdig = ( %x30-39 / %x41-46 / %x61-66 )
+  ascii_lower_or_digit = ( %x61-7A / %x30-39 )
+  ascii_alnum = ( %x41-5A / %x61-7A / %x30-39 )
+
+  # char = [\w$.@-]
+  charc = ( word / "$" / "." / "@" / "-" )
+  ident_start = ( %x41-5A / %x61-7A / "$" / "_" )
+
+  # identifier = (?:[a-zA-Z$_]char*|\ .char+)
+  identifier = ( ( ident_start *( charc ) ) / ( "." 1*( charc ) ) )
+
+  # string = "(\\"|[^"])*"
+  string_re = ( %x22 *( ( %x5C %x22 ) / !( %x22 ) ANY ) %x22 )
+
+  # number = (?:0[xX][a-fA-F0-9]+|#?-?\d+)
+  number_re = ( ( "0" ( "x" / "X" ) 1*( hexdig ) ) / ( [ "#" ] [ "-" ] 1*( digit ) ) )
+
+  punct_char = ( "-" / "*" / "," / "." / "(" / ")" / "[" / "]" / "!" / ":" / "{" / "}" )
+  # the fallback characters consumed by the line-comment rules
+  state_punct_run = ( 1*( punct_char ) ) as gas_state_punct
+
+  # ---- register = %identifier\b (Pygments backtracks the greedy
+  #      identifier to the last word-boundary position) ----
+  reg_remaining_word = ( word / ( charc reg_remaining_word ) )
+  reg_nonword = ( "$" / "." / "@" / "-" )
+  reg_consume = ( word reg_tail_word ) / ( reg_nonword reg_tail_nonword )
+  reg_tail_word = !( reg_remaining_word ) / reg_consume
+  reg_tail_nonword = &( reg_remaining_word ) reg_consume
+  reg_alt1 = ( ( %x41-5A / %x61-7A / "_" ) reg_tail_word ) / ( "$" reg_tail_nonword )
+  reg_alt2 = "." reg_consume
+  gas_register = ( "%" ( reg_alt1 / reg_alt2 ) ) as gas_register
+
+  # ---- comments / whitespace ----
+  gas_ws_run = ( 1*( ws ) ) as gas_ws_run
+  gas_comment_line = ( ( ";" / "#" / "//" ) *( !( %x0A ) ANY ) %x0A ) as gas_comment_line
+  # include('whitespace') block comment: /[*][\w\W]*?[*]/
+  block_root_re = ( "/*" *( !( "*/" ) ANY ) "*/" )
+  gas_comment_block_root = ( block_root_re ) as gas_comment_block_root
+  # directive/instruction-args single-line block comment: /[*].*?[*]/
+  block_single_re = ( "/*" *( !( %x0A / "*/" ) ANY ) "*/" )
+  gas_comment_block_single = ( block_single_re ) as gas_comment_block_single
+  # directive/instruction-args multi-line block comment: /[*].*?\n[\w\W]*?[*]/
+  block_multi_re = ( "/*" *( !( %x0A ) ANY ) %x0A *( !( "*/" ) ANY ) "*/" )
+  gas_comment_block_multi = ( block_multi_re ) as gas_comment_block_multi
+
+  # ---- root token rules ----
+  gas_label = ( identifier ":" ) as gas_label
+  gas_directive = ( "." identifier ) as gas_attribute
+  # lock|rep(n?z)?|data\d+
+  gas_lock = ( "lock" / "repnz" / "repz" / "rep" / ( "data" 1*( digit ) ) ) as gas_attribute_lock
+  gas_instruction = ( identifier ) as gas_function
+  gas_root_text_nl = ( 1*( %x0D / %x0A ) ) as gas_root_text_nl
+  gas_error = ( ANY ) as gas_error
+
+  # ---- state pop / fallback tokens ----
+  gas_state_newline = ( 1*( %x0D / %x0A ) ) as gas_state_newline
+  gas_state_error = ( ANY ) as gas_state_error
+
+  # ---- directive-args state ----
+  gas_dir_const = ( identifier ) as gas_dir_const
+  gas_dir_string = ( string_re ) as gas_dir_string
+  gas_dir_at = ( "@" identifier ) as gas_dir_at
+  gas_dir_number = ( number_re ) as gas_dir_number
+
+  gas_linecomment_exit = !( number_re ) gas_comment_line
+  gas_block_multi_exit = !( block_single_re ) gas_comment_block_multi
+  gas_state_exit = gas_state_newline / gas_linecomment_exit / gas_block_multi_exit
+  gas_dir_step = gas_dir_const / gas_dir_string / gas_dir_at / gas_dir_number / gas_register / gas_comment_block_single / state_punct_run / gas_ws_run / gas_state_error
+  gas_dir_region = *( !( gas_state_exit ) gas_dir_step ) [ gas_state_exit ]
+
+  # ---- instruction-args state ----
+  gas_dis1_hex = ( 1*( ascii_lower_or_digit ) ) as gas_dis1_hex
+  gas_dis1_space = ( " " ) as gas_dis1_space
+  gas_dis1_lt = ( "<" ) as gas_dis1_lt
+  gas_dis1_ident = ( identifier ) as gas_dis1_ident
+  gas_dis1_gt = ( ">" ) as gas_dis1_gt
+  gas_disasm1 = gas_dis1_hex gas_dis1_space gas_dis1_lt gas_dis1_ident gas_dis1_gt
+
+  gas_dis2_hex = ( 1*( ascii_lower_or_digit ) ) as gas_dis2_hex
+  gas_dis2_space = ( " " ) as gas_dis2_space
+  gas_dis2_lt = ( "<" ) as gas_dis2_lt
+  gas_dis2_ident = ( identifier ) as gas_dis2_ident
+  gas_dis2_sign = ( "-" / "+" ) as gas_dis2_sign
+  gas_dis2_num = ( number_re ) as gas_dis2_num
+  gas_dis2_gt = ( ">" ) as gas_dis2_gt
+  gas_disasm2 = gas_dis2_hex gas_dis2_space gas_dis2_lt gas_dis2_ident gas_dis2_sign gas_dis2_num gas_dis2_gt
+
+  gas_ins_const = ( identifier ) as gas_ins_const
+  gas_ins_number = ( number_re ) as gas_ins_number
+
+  gas_ins_step = gas_disasm1 / gas_disasm2 / gas_ins_const / gas_ins_number / gas_register / gas_comment_block_single / state_punct_run / gas_ws_run / gas_state_error
+  gas_ins_region = *( !( gas_state_exit ) gas_ins_step ) [ gas_state_exit ]
+
+  # ---- root ----
+  gas_root_item = gas_ws_run / gas_comment_line / gas_comment_block_root / gas_label / ( gas_directive gas_dir_region ) / gas_lock / ( gas_instruction gas_ins_region ) / gas_root_text_nl / gas_error
+  document = *( gas_root_item )
+
+  entry main: document
+  test main {
+    accept ".text\n.globl foo\nfoo:\n mov %rax, %rbx\n"
+    accept ".byte 1, 2\n"
+    accept "1234 <foo+1> 10 <foo-bar>\n"
+    accept "mov $0x1f, %rax\n"
+    accept ""
+  }
+}

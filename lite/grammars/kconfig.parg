@@ -1,0 +1,100 @@
+# Kconfig grammar for Semalume.
+# Port of Pygments 2.20.0 KconfigLexer (pygments/lexers/configs.py).
+#
+# The RegexLexer help/indent states are modelled as recursive line regions.
+# A help line must begin with N 8-column units (tab, 1..7 spaces + tab, or
+# 8 spaces) to be String.Doc; `\s*\n` blank text matches the whitespace run
+# up to and including its last newline (Python's greedy backtracking).
+
+grammar Kconfig version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_nonnl = ( %x09 / %x0B-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+
+  # ---- root rules ----
+  kc_ws = ( 1*( ws ) ) as kc_ws
+
+  # #.*?\n (dot excludes LF; requires a terminating newline)
+  kc_comment = ( "#" *( !( %x0A ) ANY ) %x0A ) as kc_comment
+
+  kc_kw_alt = ( "depends on" / "visible if" / "menuconfig" / "endchoice" / "mainmenu" / "comment" / "default" / "endmenu" / "prompt" / "option" / "source" / "select" / "config" / "choice" / "endif" / "range" / "menu" / "if" )
+  kc_keyword = ( kc_kw_alt !( word ) ) as kc_keyword
+
+  kc_help_header = ( ( "---help---" / "help" ) *( %x20 / %x09 ) %x0A ) as kc_help_header
+
+  kc_builtin = ( ( "defconfig_list" / "tristate" / "modules" / "string" / "bool" / "hex" / "int" / "env" ) !( word ) ) as kc_builtin
+
+  kc_operator = ( "!" / "=" / "&" / "|" ) as kc_operator
+  kc_punct = ( "(" / ")" ) as kc_punct
+  kc_number_int = ( 1*( digit ) ) as kc_number_int
+
+  # ---- quoted strings: '...' and "..." with doubled-quote escapes ----
+  # Regex: '(''|[^'])*'  -- greedy star with backtracking when the closing
+  # quote is missing (the closing quote becomes the first quote of the last
+  # pair, or the match fails entirely).
+  kc_sq_stop = &( "''" *( !( "'" ) ANY ) !( ANY ) )
+  kc_sq_scan = ( !( "'" ) ANY kc_sq_scan ) / ( "''" kc_sq_scan ) / kc_sq_stop
+  kc_sq_closed = ( "'" *( !( "'" ) ANY / "''" ) "'" )
+  kc_sq_unterm = ( "'" kc_sq_scan "'" )
+  kc_string_sq = ( kc_sq_closed / kc_sq_unterm ) as kc_string_sq
+
+  kc_dq_stop = &( %x22 %x22 *( !( %x22 ) ANY ) !( ANY ) )
+  kc_dq_scan = ( !( %x22 ) ANY kc_dq_scan ) / ( %x22 %x22 kc_dq_scan ) / kc_dq_stop
+  kc_dq_closed = ( %x22 *( !( %x22 ) ANY / %x22 %x22 ) %x22 )
+  kc_dq_unterm = ( %x22 kc_dq_scan %x22 )
+  kc_string_dq = ( kc_dq_closed / kc_dq_unterm ) as kc_string_dq
+
+  kc_text = ( 1*( !( ws ) ANY ) ) as kc_text
+
+  # ---- help / indent states ----
+  # `\s*\n`: whitespace run up to and including its last newline.
+  kc_blank_line = ( 1*( *( ws_nonnl ) %x0A ) )
+  kc_text_blank = ( kc_blank_line ) as kc_text_blank
+
+  # one 8-column indentation unit
+  kc_unit = ( %x09 / 1*7( %x20 ) %x09 / 8( %x20 ) )
+  # `.*\n`
+  kc_line_rest = ( *( !( %x0A ) ANY ) %x0A )
+  kc_line_1 = ( kc_unit kc_line_rest )
+  kc_line_2 = ( kc_unit kc_unit kc_line_rest )
+  kc_line_3 = ( kc_unit kc_unit kc_unit kc_line_rest )
+  kc_line_4 = ( kc_unit kc_unit kc_unit kc_unit kc_line_rest )
+  kc_line_5 = ( kc_unit kc_unit kc_unit kc_unit kc_unit kc_line_rest )
+  kc_line_6 = ( kc_unit kc_unit kc_unit kc_unit kc_unit kc_unit kc_line_rest )
+  kc_line_7 = ( kc_unit kc_unit kc_unit kc_unit kc_unit kc_unit kc_unit kc_line_rest )
+
+  kc_doc_line1 = ( kc_line_1 ) as kc_doc_line1
+  kc_doc_line2 = ( kc_line_2 ) as kc_doc_line2
+  kc_doc_line3 = ( kc_line_3 ) as kc_doc_line3
+  kc_doc_line4 = ( kc_line_4 ) as kc_doc_line4
+  kc_doc_line5 = ( kc_line_5 ) as kc_doc_line5
+  kc_doc_line6 = ( kc_line_6 ) as kc_doc_line6
+  kc_doc_line7 = ( kc_line_7 ) as kc_doc_line7
+
+  # indentN state: `_rx_indent(N)` then `\s*\n` then pop:2
+  kc_indent1 = *( kc_doc_line1 / kc_text_blank )
+  kc_indent2 = *( kc_doc_line2 / kc_text_blank )
+  kc_indent3 = *( kc_doc_line3 / kc_text_blank )
+  kc_indent4 = *( kc_doc_line4 / kc_text_blank )
+  kc_indent5 = *( kc_doc_line5 / kc_text_blank )
+  kc_indent6 = *( kc_doc_line6 / kc_text_blank )
+  kc_indent7 = *( kc_doc_line7 / kc_text_blank )
+
+  # help state: blank lines first, then call_indent(7) down to call_indent(1);
+  # the first matching line enters that indent state for good.
+  kc_help_enter = ( kc_doc_line7 kc_indent7 ) / ( kc_doc_line6 kc_indent6 ) / ( kc_doc_line5 kc_indent5 ) / ( kc_doc_line4 kc_indent4 ) / ( kc_doc_line3 kc_indent3 ) / ( kc_doc_line2 kc_indent2 ) / ( kc_doc_line1 kc_indent1 )
+  kc_help_after = *( kc_text_blank ) [ kc_help_enter ]
+  kc_help_item = kc_help_header kc_help_after
+
+  root_item = kc_ws / kc_comment / kc_keyword / kc_help_item / kc_builtin / kc_operator / kc_punct / kc_number_int / kc_string_sq / kc_string_dq / kc_text
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "config FOO\n\tbool \"Foo\"\n\thelp\n\t  text\n"
+    accept "menu \"M\"\nendmenu\n"
+    accept "help\n  two space\n"
+    accept ""
+  }
+}

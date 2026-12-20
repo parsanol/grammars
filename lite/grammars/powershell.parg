@@ -1,0 +1,212 @@
+# PowerShell grammar for Semalume.
+# Port of Rouge::Lexers::Powershell (Rouge 5.1.0).
+# Lexer states are modelled as recursive regions: :root, :expr, :dq, :sq,
+# :heredoc, :class, :hasht, :array, :brace, :bracket, :parameters, :interpol,
+# :multiline and :variable.
+grammar PowerShell version "1.0.0" edition 2 {
+  # Ruby \s and \w character classes (ASCII).
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_no_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ascii_alpha = ( %x41-5A / %x61-7A )
+  ascii_digit = ( %x30-39 )
+
+  ## Whitespace, comments and multiline comment state.
+  ws_run = ( 1*( ws_char ) ) as text_whitespace
+  ws_no_nl_run = ( 1*( ws_no_nl ) ) as text_whitespace
+  comment_line = ( "#" *( !( %x0A ) ANY ) ) as comment_line
+  ml_open = ( "<#" ) as ml_open
+  ml_close = ( "#>" ) as ml_close
+  ml_special = ( "." ( %i"synopsis" / %i"description" / %i"parameter" / %i"example" / %i"inputs" / %i"outputs" / %i"notes" / %i"link" / %i"component" / %i"role" / %i"functionality" / %i"forwardhelptargetname" / %i"forwardhelpcategory" / %i"remotehelprunspace" / %i"externalhelp" ) ) as ml_special
+  ml_text = ( 1*( !( "#" / "." ) ANY ) ) as ml_text
+  ml_hashdot = ( !( "#>" ) 1*( "#" / "." ) ) as ml_hashdot
+  multiline_construct = ml_open *( ml_special / ml_text / ml_hashdot ) [ ml_close ]
+  comments_item = ws_run / comment_line / multiline_construct
+
+  ## Root operators.
+  op_dotdot = ( ".." &( [ "." ] ascii_digit ) ) as op_dotdot
+  op_word_operator = ( ( %i"-cnotcontains" !( word_char ) ) / ( %i"-inotcontains" !( word_char ) ) / ( %i"-notcontains" !( word_char ) ) / ( %i"-ccontains" !( word_char ) ) / ( %i"-cnotmatch" !( word_char ) ) / ( %i"-icontains" !( word_char ) ) / ( %i"-inotmatch" !( word_char ) ) / ( %i"-cnotlike" !( word_char ) ) / ( %i"-contains" !( word_char ) ) / ( %i"-creplace" !( word_char ) ) / ( %i"-inotlike" !( word_char ) ) / ( %i"-ireplace" !( word_char ) ) / ( %i"-notmatch" !( word_char ) ) / ( %i"-notlike" !( word_char ) ) / ( %i"-replace" !( word_char ) ) / ( %i"-cmatch" !( word_char ) ) / ( %i"-csplit" !( word_char ) ) / ( %i"-imatch" !( word_char ) ) / ( %i"-isplit" !( word_char ) ) / ( %i"-clike" !( word_char ) ) / ( %i"-ilike" !( word_char ) ) / ( %i"-isnot" !( word_char ) ) / ( %i"-match" !( word_char ) ) / ( %i"-split" !( word_char ) ) / ( %i"-band" !( word_char ) ) / ( %i"-bxor" !( word_char ) ) / ( %i"-join" !( word_char ) ) / ( %i"-like" !( word_char ) ) / ( %i"-and" !( word_char ) ) / ( %i"-bor" !( word_char ) ) / ( %i"-ceq" !( word_char ) ) / ( %i"-cge" !( word_char ) ) / ( %i"-cgt" !( word_char ) ) / ( %i"-cle" !( word_char ) ) / ( %i"-clt" !( word_char ) ) / ( %i"-cne" !( word_char ) ) / ( %i"-ieq" !( word_char ) ) / ( %i"-ige" !( word_char ) ) / ( %i"-igt" !( word_char ) ) / ( %i"-ile" !( word_char ) ) / ( %i"-ilt" !( word_char ) ) / ( %i"-ine" !( word_char ) ) / ( %i"-not" !( word_char ) ) / ( %i"-shl" !( word_char ) ) / ( %i"-shr" !( word_char ) ) / ( %i"-xor" !( word_char ) ) / ( %i"-as" !( word_char ) ) / ( %i"-eq" !( word_char ) ) / ( %i"-ge" !( word_char ) ) / ( %i"-gt" !( word_char ) ) / ( %i"-is" !( word_char ) ) / ( %i"-le" !( word_char ) ) / ( %i"-lt" !( word_char ) ) / ( %i"-ne" !( word_char ) ) / ( %i"-or" !( word_char ) ) / ( "%=" &( word_char ) ) / ( "*=" &( word_char ) ) / ( "+=" &( word_char ) ) / ( "-=" &( word_char ) ) / ( "/=" &( word_char ) ) ) as op_word_operator
+  keyword_reserved = ( ( %i"configuration" !( word_char / "-" / "." ) ) / ( %i"dynamicparam" !( word_char / "-" / "." ) ) / ( %i"inlinescript" !( word_char / "-" / "." ) ) / ( %i"interface" !( word_char / "-" / "." ) ) / ( %i"namespace" !( word_char / "-" / "." ) ) / ( %i"assembly" !( word_char / "-" / "." ) ) / ( %i"continue" !( word_char / "-" / "." ) ) / ( %i"function" !( word_char / "-" / "." ) ) / ( %i"parallel" !( word_char / "-" / "." ) ) / ( %i"sequence" !( word_char / "-" / "." ) ) / ( %i"workflow" !( word_char / "-" / "." ) ) / ( %i"command" !( word_char / "-" / "." ) ) / ( %i"finally" !( word_char / "-" / "." ) ) / ( %i"foreach" !( word_char / "-" / "." ) ) / ( %i"private" !( word_char / "-" / "." ) ) / ( %i"process" !( word_char / "-" / "." ) ) / ( %i"define" !( word_char / "-" / "." ) ) / ( %i"elseif" !( word_char / "-" / "." ) ) / ( %i"filter" !( word_char / "-" / "." ) ) / ( %i"hidden" !( word_char / "-" / "." ) ) / ( %i"module" !( word_char / "-" / "." ) ) / ( %i"public" !( word_char / "-" / "." ) ) / ( %i"return" !( word_char / "-" / "." ) ) / ( %i"static" !( word_char / "-" / "." ) ) / ( %i"switch" !( word_char / "-" / "." ) ) / ( %i"begin" !( word_char / "-" / "." ) ) / ( %i"break" !( word_char / "-" / "." ) ) / ( %i"catch" !( word_char / "-" / "." ) ) / ( %i"class" !( word_char / "-" / "." ) ) / ( %i"param" !( word_char / "-" / "." ) ) / ( %i"throw" !( word_char / "-" / "." ) ) / ( %i"until" !( word_char / "-" / "." ) ) / ( %i"using" !( word_char / "-" / "." ) ) / ( %i"while" !( word_char / "-" / "." ) ) / ( %i"base" !( word_char / "-" / "." ) ) / ( %i"data" !( word_char / "-" / "." ) ) / ( %i"else" !( word_char / "-" / "." ) ) / ( %i"enum" !( word_char / "-" / "." ) ) / ( %i"exit" !( word_char / "-" / "." ) ) / ( %i"from" !( word_char / "-" / "." ) ) / ( %i"trap" !( word_char / "-" / "." ) ) / ( %i"type" !( word_char / "-" / "." ) ) / ( %i"end" !( word_char / "-" / "." ) ) / ( %i"for" !( word_char / "-" / "." ) ) / ( %i"try" !( word_char / "-" / "." ) ) / ( %i"var" !( word_char / "-" / "." ) ) / ( %i"do" !( word_char / "-" / "." ) ) / ( %i"if" !( word_char / "-" / "." ) ) / ( %i"in" !( word_char / "-" / "." ) ) ) as keyword_reserved
+  tag_name = ( "-" [ "-" ] 1*( word_char ) ) as name_tag
+
+  ## class Name : Base { ... } (:class state).
+  class_kw = ( %i"class" ) as kw_class
+  class_ws = ( 1*( ws_char ) ) as text_whitespace
+  class_name = ( 1*( word_char ) ) as name_class
+  class_tail_ws = ( 1*( ws_char ) ) as text_whitespace
+  class_tail_word = ( 1*( word_char ) ) as name_class
+  class_tail_punct = ( ":" / "," ) as punct_class_tail
+  class_tail_err = ( !( "{" ) ANY ) as error_char
+  class_close = ( "{" ) as punct_class_close
+  class_tail = *( class_tail_ws / class_tail_word / class_tail_punct / class_tail_err ) [ class_close ]
+  class_construct = class_kw class_ws class_name class_tail
+
+  ## function [ns:]name (:funcname).
+  func_kw = ( %i"function" ) as kw_function
+  func_ws = ( 1*( ws_char ) ) as text_whitespace
+  func_ns = ( 1*( word_char ) ) as name_namespace
+  func_colon = ( ":" ) as punct_func_colon
+  func_name = ( word_char 1*( "-" / word_char ) ) as name_function
+  function_construct = func_kw func_ws [ func_ns func_colon ] func_name
+
+  ## :bracket state (attribute lists and bracketed names).
+  br_dot = ( "." ) as br_dot_op
+  br_name = ( 1*( "-" / word_char ) ) as br_open_name
+  br_open = ( "[" ) as br_open_punct
+  br_inner_name_dot = ( ascii_alpha 1*( word_char ) "." ) as br_inner_name_dot
+  br_attr_word = ( ( "ConfirmImpact" / "DefaultParameterSetName" / "HelpURI" / "PositionalBinding" / "SupportsPaging" / "SupportsShouldProcess" ) !( word_char ) ) as br_attr_pseudo
+  br_other_word = ( ascii_alpha 1*( word_char ) ) as br_other_name
+  br_close = ( "]" ) as br_close_punct
+  br_item = br_inner_name_dot / br_attr_word / br_other_word / ( !( "]" ) root_item )
+  bracket_state = *( br_item ) [ br_close ]
+  bracket_pre_construct = [ br_dot ] br_name br_open bracket_state
+  expr_bracket_open = ( "[" ) as punct_bracket_open
+  expr_bracket_construct = expr_bracket_open bracket_state
+
+  ## :parameters state starters.
+  p1_first = ( "/" / "\\" / "~" / ascii_alpha )
+  p1_rest_char = ( "-" / "." / ":" / "/" / "\\" / "~" / word_char )
+  params1_name = ( p1_first *( p1_rest_char ) ) as name_root
+  params1_nl = ( %x0A ) as text_whitespace
+  params1_prefix = params1_name [ params1_nl ]
+  params1_construct = params1_prefix parameters_region
+
+  p2_dot = ( "." ) as p2_dot_op
+  p2_name = ( 1*( "-" / word_char ) ) as name_function_p2
+  p2_paren = ( "(" ) as p2_paren_punct
+  p2_nl = ( %x0A ) as text_whitespace
+  params2_prefix_paren = p2_dot p2_name p2_paren
+  params2_prefix_nl = p2_dot p2_name p2_nl
+  params2_prefix_plain = p2_dot p2_name
+  params2_construct = ( params2_prefix_paren parameters_region ) / params2_prefix_nl / params2_prefix_plain
+
+  q_mark = ( "?" ) as name_function_q
+  question_construct = q_mark parameters_region
+
+  ## :parameters region rules (pops consume the popping token).
+  param_escape_bt = ( "`" ANY ) as string_escape
+  param_name6 = ( ( "/" / "\\" / "~" / word_char ) *( "-" / "." / ":" / "/" / "\\" / "~" / word_char ) ) as name_other_param
+  param_name7 = ( word_char 1*( "-" / word_char ) ) as name_other_param2
+  param_pop_start = ( ";" / "(" / "{" / "}" / "]" / "|" / "=" / %x0A )
+  param_guarded_root = !( param_pop_start ) root_item
+  param_nonpop = param_escape_bt / param_name6 / param_name7 / ws_no_nl_run / param_guarded_root
+  param_pop_start_i = ( ")" / ";" / "(" / "{" / "}" / "]" / "|" / "=" / %x0A )
+  param_nonpop_i = param_escape_bt / param_name6 / param_name7 / ws_no_nl_run / ( !( param_pop_start_i ) root_item )
+  param_content_loop = *( param_nonpop_i )
+  param_newline_pop = ( *( ws_no_nl ) %x0A ) as text_whitespace
+  param_punct_pop = ( ";" / "(" / "{" / "}" / "]" ) as punct_param_pop
+  param_op_pop = ( "|" / "=" ) as op_param_pop
+  param_pop = param_newline_pop / param_punct_pop / param_op_pop
+  parameters_region = *( param_nonpop ) [ param_pop ]
+
+  ## :dq state.
+  dq_close_pat = ( [ "$" [ "#" ] ] %x22 )
+  dq_close = dq_close_pat as string_dq_close
+  dq_open = ( %x22 ) as string_dq_open
+  dq_bt_eol = ( "`" &( %x0A / !( ANY ) ) ) as string_escape
+  dq_bt_any = ( "`" !( %x0A ) ANY ) as string_escape
+  dq_text = ( 1*( !( %x22 / "`" / "$" ) ANY ) ) as string_dq_text
+  dq_err = ( !( dq_close_pat ) ANY ) as error_char
+  dq_body = *( dq_interp_construct / dq_bt_eol / dq_bt_any / dq_text / variable_item / dq_err ) [ dq_close ]
+  dq_construct = dq_open dq_body
+
+  ## :sq state.
+  sq_construct = ( %x27 *( !( %x27 ) ANY ) [ %x27 ] ) as string_single
+
+  ## :heredoc state (@" ... "@).
+  hd_close_pat = ( [ "$" [ "#" ] ] %x22 "@" )
+  hd_close = hd_close_pat as string_heredoc_close
+  hd_open = ( "@" %x22 ) as string_heredoc_open
+  hd_bt_eol = ( "`" &( %x0A / !( ANY ) ) ) as string_escape
+  hd_bt_any = ( "`" !( %x0A ) ANY ) as string_escape
+  hd_text = ( 1*( !( %x22 / "`" / "$" ) ANY ) ) as string_heredoc_text
+  hd_quotes = ( !( hd_close_pat ) 1*( %x22 ) ) as string_heredoc_quotes
+  hd_err = ( !( hd_close_pat ) ANY ) as error_char
+  hd_body = *( hd_interp_construct / hd_bt_eol / hd_bt_any / hd_text / hd_quotes / variable_item / hd_err ) [ hd_close ]
+  heredoc_dq_construct = hd_open hd_body
+
+  ## @'...'@ heredoc.
+  heredoc_sq_construct = ( "@" %x27 *( !( %x27 "@" ) ANY ) %x27 "@" ) as string_heredoc_sq
+
+  ## Numbers.
+  number_float = ( *( ascii_digit ) "." 1*( ascii_digit ) ) as number_float
+  number_integer = ( 1*( ascii_digit ) ) as number_integer
+
+  ## :hasht state.
+  hasht_open = ( "@{" ) as punct_hasht_open
+  hasht_equals = ( "=" ) as op_hasht_equals
+  hasht_comma = ( "," / ";" ) as punct_hasht_comma
+  hasht_word = ( 1*( word_char ) ) as name_other_hasht
+  hasht_err = ( !( "}" ) ANY ) as error_char
+  hasht_close = ( "}" ) as punct_hasht_close
+  hasht_item = hasht_equals / hasht_comma / expr_item / hasht_word / variable_item / hasht_err
+  hasht_body = *( hasht_item ) [ hasht_close ]
+  hasht_construct = hasht_open hasht_body
+
+  ## :array state.
+  array_open = ( "@(" ) as punct_array_open
+  array_comma = ( "," / ";" ) as punct_array_comma
+  array_err = ( !( ")" ) ANY ) as error_char
+  array_close = ( ")" ) as punct_array_close
+  array_item = ws_run / array_comma / expr_item / variable_item / array_err
+  array_body = *( array_item ) [ array_close ]
+  array_construct = array_open array_body
+
+  ## :brace state.
+  brace_open = ( "{" ) as punct_brace_open
+  brace_close = ( "}" ) as punct_brace_close
+  brace_body = *( !( "}" ) root_item ) [ brace_close ]
+  brace_construct = brace_open brace_body
+
+  ## :expr state items.
+  expr_item = comments_item / expr_core
+  expr_core = dq_construct / sq_construct / heredoc_dq_construct / heredoc_sq_construct / number_float / number_integer / hasht_construct / array_construct / brace_construct / expr_bracket_construct
+
+  ## :variable mixin rules.
+  auto_var = ( "$$" / "$?" / "$^" / "$_" / "$args" / "$ConsoleFileName" / "$Error" / "$Event" / "$EventArgs" / "$EventSubscriber" / "$ExecutionContext" / "$false" / "$foreach" / "$HOME" / "$Host" / "$input" / "$IsCoreCLR" / "$IsLinux" / "$IsMacOS" / "$IsWindows" / "$LastExitCode" / "$Matches" / "$MyInvocation" / "$NestedPromptLevel" / "$null" / "$PID" / "$PROFILE" / "$PSBoundParameters" / "$PSCmdlet" / "$PSCommandPath" / "$PSCulture" / "$PSDebugContext" / "$PSHOME" / "$PSItem" / "$PSScriptRoot" / "$PSSenderInfo" / "$PSUICulture" / "$PSVersionTable" / "$PWD" / "$REPORTERRORSHOWEXCEPTIONCLASS" / "$REPORTERRORSHOWINNEREXCEPTION" / "$REPORTERRORSHOWSOURCE" / "$REPORTERRORSHOWSTACKTRACE" / "$SENDER" / "$ShellId" / "$StackTrace" / "$switch" / "$this" / "$true" ) as builtin_pseudo
+  var_dollar = ( "$" ) as var_dollar
+  var_ns = ( 1*( word_char ) ) as var_ns
+  var_colon = ( ":" ) as var_colon
+  var_brace_item = ( !( "}" / "`" ) ANY ) / ( "`" !( %x0A ) ANY )
+  var_brace_form = ( "{" 1*( var_brace_item ) "}" ) as var_value_brace
+  var_value_word = ( 1*( word_char ) ) as var_value_word
+  var_complex_first = var_ns var_colon ( var_value_word / var_brace_form )
+  var_complex_second = ( var_value_word / var_brace_form )
+  var_complex = var_dollar ( var_complex_first / var_complex_second )
+  var_simple = ( "$" 1*( word_char ) ) as var_simple
+  var_brace_plain = ( "$" var_brace_form ) as var_brace_simple
+  variable_item = auto_var / var_complex / var_simple / var_brace_plain
+
+  ## :interpol state.
+  interp_open = ( "$(" ) as string_interpol_open
+  interp_direct_close = ( ")" ) as string_interpol_close
+  interp_paren_tok = ( ")" ) as punct_interp_params_close
+  interp_stop_params1 = params1_prefix param_content_loop interp_paren_tok
+  interp_stop_params2 = params2_prefix_paren param_content_loop interp_paren_tok
+  interp_stop_question = q_mark param_content_loop interp_paren_tok
+  interp_stop_to_paren = interp_stop_params1 / interp_stop_params2 / interp_stop_question
+  interp_item = !( ")" ) root_item
+  interpol_state = [ ( interp_direct_close / interp_stop_to_paren / ( interp_item interpol_state ) ) ]
+  interpol_construct = interp_open interpol_state
+  dq_interp_construct = interpol_construct
+  hd_interp_construct = interpol_construct
+
+  ## Root single operators, punctuation, backtick line continuation, error.
+  root_ops_op = ( "-" / "+" / "*" / "/" / "%" / "=" / "!" / "." / "&" / "|" ) as operator_root_single
+  root_punct = ( "{" / "}" / "(" / ")" / "," / ":" / ";" ) as punctuation_root
+  root_bt_eol = ( "`" &( %x0A / !( ANY ) ) ) as string_escape
+  root_error = ( ANY ) as error_char
+
+  ## Root rule order mirrors Rouge's state :root.
+  root_specific = op_dotdot / op_word_operator / class_construct / function_construct / keyword_reserved / tag_name / bracket_pre_construct / params1_construct / params2_construct / question_construct
+  root_item = comments_item / root_specific / expr_core / variable_item / root_ops_op / root_punct / root_bt_eol / root_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "$x = Write-Output -Name 'hi'\n"
+    accept "function Get-Thing ($x) { return \"$(Get-Item -Path .)\" }\n"
+    accept "@{ Name = 'x'; Count = 1 } @(1, 2)\n"
+    accept ""
+  }
+}

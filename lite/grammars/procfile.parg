@@ -1,0 +1,37 @@
+# Procfile grammar for Semalume.
+# Port of Pygments 2.20.0 ProcfileLexer (pygments/lexers/procfile.py).
+
+grammar Procfile version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  pf_entry_label = ( 1*( %x61-7A ) ) as pf_label
+  pf_entry_colon = ( ":" ) as pf_colon
+  pf_entry = line_start pf_entry_label pf_entry_colon
+
+  pf_ws = ( 1*( ws ) ) as pf_ws
+  pf_dq = ( %x22 *( !( %x22 ) ANY ) %x22 ) as pf_dq
+  pf_sq = ( %x27 *( !( %x27 ) ANY ) %x27 ) as pf_sq
+  pf_number = ( 1*( %x30-39 ) ) as pf_number
+  pf_var = ( "$" ( %x41-5A / %x61-7A / "_" ) *( word ) ) as pf_var
+
+  pf_assign_name = ( 1*( word ) ) as pf_assign_name
+  pf_assign_eq = ( "=" ) as pf_assign_eq
+  pf_assign_val = ( 1*( word ) ) as pf_assign_val
+  pf_assign = pf_assign_name pf_assign_eq pf_assign_val
+
+  pf_text = ( 1*( word / "-" / "." / "/" ) ) as pf_text
+  pf_error = ( ANY ) as pf_error
+
+  root_item = pf_entry / pf_ws / pf_dq / pf_sq / pf_number / pf_var / pf_assign / pf_text / pf_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "web: bundle exec rails s\nworker: celery worker -l info\n"
+    accept "foo=bar $PORT \"quoted\" 'single' 123\n"
+    accept "  indented\n"
+    accept ""
+  }
+}

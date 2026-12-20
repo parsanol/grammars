@@ -1,0 +1,188 @@
+# C programming language grammar for Semalume.
+# Port of Rouge::Lexers::C (Rouge 5.1.0).
+grammar C version "1.0.0" edition 2 {
+  ws_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  nl = %x0A
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_start = ( %x41-5A / %x5F / %x61-7A )
+  id_raw = ( id_start *( ascii_word ) )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  bol_guard = ( !< ANY / &< %x0A )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = ( %x30-37 )
+
+  ## Whitespace, line breaks, comments.
+  spacing = ( 1*( %x20 / %x09 / %x0D ) ) as spacing
+  line_continuation = ( "\\" nl ) as line_continuation
+  newline = ( 1*( nl ) ) as newline
+  line_comment = ( "//" *( !( nl ) ANY ) ) as line_comment
+  block_comment_raw = ( "/" [ ( "\\" nl ) ] "*" *( !( "*" [ ( "\\" nl ) ] "/" ) ANY ) "*" [ ( "\\" nl ) ] "/" )
+  block_comment = ( block_comment_raw ) as block_comment
+  error_fv = ( %x0B / %x0C ) as error_fv
+  error_char = ( ANY ) as error_char
+  inline_ws_item = spacing / line_continuation / block_comment
+
+  ## Preprocessor macro state.
+  macro_hash = ( "#" ) as macro_hash
+  macro_include_kw = ( "include" ) as macro_include_kw
+  macro_include_ws = ( 1*( ws_all ) ) as macro_include_ws
+  macro_angle_file = ( "<" 1*( !( ">" ) ANY ) ">" ) as macro_preproc_file_angle
+  macro_quote_file = ( %x22 1*( !( %x22 ) ANY ) %x22 ) as macro_preproc_file_quote
+  macro_include_rest = ( 1*( !( nl ) ANY ) ) as macro_include_rest
+  macro_include_angle = macro_include_kw [ macro_include_ws ] macro_angle_file [ macro_include_rest ]
+  macro_include_quote = macro_include_kw [ macro_include_ws ] macro_quote_file [ macro_include_rest ]
+  macro_include = macro_include_angle / macro_include_quote
+  macro_preproc_run = ( 1*( !( "/" / nl / "\\" ) ANY ) ) as macro_preproc_run
+  macro_escape = ( "\\" ANY ) as macro_escape
+  macro_slash = ( "/" ) as macro_slash
+  macro_newline = ( nl ) as macro_newline
+  macro_error = ( !( nl ) ANY ) as macro_error
+  macro_item = macro_include / macro_preproc_run / macro_escape / block_comment / macro_slash / macro_error
+  macro_body = *( macro_item ) [ macro_newline ]
+  macro_push = macro_hash macro_body
+
+  ## #if 0 skipped-block state.
+  if0_nested_raw = ( bol_guard *( ws_all ) "#if" )
+  if0_else_raw = ( bol_guard *( ws_all ) "#" *( ws_all ) "el" ( "se" / "if" ) )
+  unescaped_nl = ( !< %x5C nl )
+  if0_endif_tail = ( *( !( unescaped_nl ) ANY ) unescaped_nl )
+  if0_endif_raw = ( bol_guard *( ws_all ) "#" *( ws_all ) "endif" !( boundary_char ) if0_endif_tail )
+  if0_line_raw = ( *( !( nl ) ANY ) nl )
+  if0_pop_raw = ( if0_else_raw / if0_endif_raw )
+  comment_if0_start = ( "#if" ws_all "0" ) as comment_if0_start
+  comment_if0_nested = ( if0_nested_raw ) as comment_if0_nested
+  comment_if0_else = ( if0_else_raw ) as comment_if0_else
+  comment_if0_endif = ( if0_endif_raw ) as comment_if0_endif
+  comment_if0_line = ( !( if0_pop_raw ) if0_line_raw ) as comment_if0_line
+  if0_error = ( !( if0_pop_raw ) ANY ) as if0_error
+  if0_pop = comment_if0_else / comment_if0_endif
+  if0_body = *( if0_nested_push / comment_if0_line / if0_error ) [ if0_pop ]
+  if0_nested_push = comment_if0_nested if0_body
+  if0_start_push = comment_if0_start if0_body
+
+  ## Labels.
+  label = ( id_raw ":" !( ":" ) ) as label
+
+  ## Functions, variables and lexical values.
+  char_prefix = [ ( %i"u8" / %i"u" / %i"l" ) ]
+  char_any_closed = ( "\\" !( nl ) ANY %x27 )
+  char_oct3_closed = ( "\\" oct_digit oct_digit oct_digit %x27 )
+  char_oct2_closed = ( "\\" oct_digit oct_digit %x27 )
+  char_oct1_closed = ( "\\" oct_digit %x27 )
+  char_hex2_closed = ( "\\" ( "x" / "X" ) hex_digit hex_digit %x27 )
+  char_hex1_closed = ( "\\" ( "x" / "X" ) hex_digit %x27 )
+  char_plain_closed = ( !( "\\" / %x27 / nl ) ANY %x27 )
+  char_lit = ( char_prefix %x27 ( char_any_closed / char_oct3_closed / char_oct2_closed / char_oct1_closed / char_hex2_closed / char_hex1_closed / char_plain_closed ) ) as char_lit
+
+  string_open = ( [ ( "u8" / "u" / "U" / "L" ) ] %x22 ) as string_open
+  string_escape = ( "\\" ( ( %x5C / %x61 / %x62 / %x66 / %x6E / %x72 / %x74 / %x76 / %x22 / %x27 ) / ( "x" hex_digit hex_digit [ hex_digit [ hex_digit ] ] ) / ( oct_digit [ oct_digit [ oct_digit ] ] ) ) ) as string_escape
+  string_text = ( 1*( !( "\\" / %x22 / nl ) ANY ) ) as string_text
+  string_cont = ( "\\" nl ) as string_cont
+  string_backslash = ( "\\" ) as string_backslash
+  string_newline = ( nl ) as string_newline
+  string_close = ( %x22 ) as string_close
+  string_inner = string_escape / string_text / string_cont / string_backslash / string_newline
+  string_state = *( string_inner ) [ string_close ]
+  string_open_with_state = string_open string_state
+
+  float_num = ( ( ( 1*( digit ) "." *( digit ) ) / ( [ "." ] 1*( digit ) ) ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as float_num
+  hex_num = ( "0" ( "x" / "X" ) 1*( hex_digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as hex_num
+  oct_num = ( "0" 1*( oct_digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as oct_num
+  int_num = ( 1*( digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as int_num
+  error_comment_close = ( "*" "/" ) as error_comment_close
+
+  operator = ( ( %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x2B / %x3D / %x7C / %x3A / %x3F / %x3C / %x3E / %x2F / %x2D ) ) as operator
+  punctuation = ( ( %x28 / %x29 / %x5B / %x5D / %x2C / %x2E / %x3B ) ) as punctuation
+  sig_punctuation = ( ( %x28 / %x29 / %x5B / %x5D / %x2C / %x2E ) ) as sig_punctuation
+  case_operator = ( ( %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x2B / %x3D / %x7C / %x3F / %x3C / %x3E / %x2F / %x2D ) ) as case_operator
+
+  case_keyword = ( !< WORD "case" !( boundary_char ) ) as case_keyword
+  builtin_word = ( ( "true" / "false" / "NULL" / "nullptr" ) !( boundary_char ) ) as builtin_word
+
+  keyword_core = ( "_Static_assert" / "_Thread_local" / "static_assert" / "typeof_unqual" / "_Imaginary" / "_Noreturn" / "constexpr" / "_Alignas" / "_Alignof" / "_Generic" / "continue" / "register" / "volatile" / "_Atomic" / "alignas" / "alignof" / "default" / "typedef" / "extern" / "return" / "sizeof" / "static" / "struct" / "switch" / "typeof" / "break" / "const" / "union" / "while" / "auto" / "case" / "else" / "enum" / "goto" / "for" / "do" / "if" )
+  keyword_word = ( keyword_core !( ascii_word ) ) as keyword_word
+  keyword_type_core = ( "uint_least16_t" / "uint_least32_t" / "uint_least64_t" / "int_least16_t" / "int_least32_t" / "int_least64_t" / "uint_fast16_t" / "uint_fast32_t" / "uint_fast64_t" / "uint_least8_t" / "int_fast16_t" / "int_fast32_t" / "int_fast64_t" / "int_least8_t" / "sig_atomic_t" / "uint_fast8_t" / "_Decimal128" / "int_fast8_t" / "_Decimal32" / "_Decimal64" / "mbstate_t" / "nullptr_t" / "ptrdiff_t" / "uintmax_t" / "uintptr_t" / "wctrans_t" / "_Complex" / "char16_t" / "char32_t" / "intmax_t" / "intptr_t" / "uint16_t" / "uint32_t" / "uint64_t" / "unsigned" / "wctype_t" / "_BitInt" / "clock_t" / "int16_t" / "int32_t" / "int64_t" / "jmp_buf" / "ssize_t" / "uint8_t" / "va_list" / "wchar_t" / "double" / "fpos_t" / "int8_t" / "ldiv_t" / "signed" / "size_t" / "time_t" / "wint_t" / "_Bool" / "div_t" / "float" / "off_t" / "short" / "FILE" / "bool" / "char" / "long" / "void" / "DIR" / "int" )
+  keyword_type_word = ( keyword_type_core !( ascii_word ) ) as keyword_type_word
+  reserved_core = ( "thread_local" / "__declspec" / "__fastcall" / "__restrict" / "__typename" / "__finally" / "__stdcall" / "_restrict" / "_typename" / "__except" / "__inline" / "__thread" / "restrict" / "typename" / "__based" / "__cdecl" / "__int16" / "__int32" / "__int61" / "__leave" / "__naked" / "_inline" / "_thread" / "__int8" / "_naked" / "inline" / "thread" / "__asm" / "__try" / "naked" )
+  reserved_word = ( reserved_core !( ascii_word ) ) as reserved_word
+  ident = ( id_raw ) as ident
+
+  ## Braces, function bodies and case statements.
+  brace_open_token = ( "{" ) as punctuation_open
+  brace_close_token = ( "}" ) as punctuation_close
+  func_error = ( !( "}" ) ANY ) as func_error
+  function_pre_item = newline_bol / line_comment_bol / inline_ws_item / statements_core / brace_open_block / func_error
+  function_state = *( function_pre_item ) [ brace_close_token ]
+  brace_open_block = brace_open_token function_state
+
+  case_colon_close = ( ":" ) as case_colon
+  case_error = ( !( ":" ) ANY ) as case_error
+  case_push = case_keyword case_state
+  case_statements_core = string_open_with_state / char_lit / float_num / hex_num / oct_num / int_num / error_comment_close / case_operator / punctuation / case_push / builtin_word / keyword_word / keyword_type_word / reserved_word / ident
+  case_pre_item = newline_bol / line_comment_bol / inline_ws_item / case_statements_core / case_error
+  case_state = *( case_pre_item ) [ case_colon_close ]
+
+  statements_core = string_open_with_state / char_lit / float_num / hex_num / oct_num / int_num / error_comment_close / operator / punctuation / case_push / builtin_word / keyword_word / keyword_type_word / reserved_word / ident
+
+  ## Bol / expression-bol states.
+  bol_item = label / spacing / line_continuation / block_comment / if0_start_push / macro_push
+  bol_prefix = *( bol_item )
+  expr_bol_item = spacing / line_continuation / block_comment / if0_start_push / macro_push
+  expr_bol_prefix = *( expr_bol_item )
+  newline_expr = newline expr_bol_prefix
+  newline_bol = newline bol_prefix
+  line_comment_bol = line_comment bol_prefix
+
+  ## Function-header rule (root state). Its leading capture is re-lexed
+  ## by Rouge; tokenize that segment with head_* rules restricted to the
+  ## regex's [\w*\s] character set.
+  head_star = ( "*" ) as head_star
+  head_float = ( 1*( digit ) ( "e" / "E" ) 1*( digit ) *( ( "l" / "L" / "u" / "U" ) ) ) as head_float
+  head_nonfinal_token = head_float / hex_num / oct_num / int_num / case_keyword / builtin_word / keyword_word / keyword_type_word / reserved_word / ident
+  spacing_raw = ( 1*( %x20 / %x09 / %x0D ) )
+  newline_raw = ( 1*( nl ) )
+  head_final_raw = spacing_raw / newline_raw / "*" / ( %x0B / %x0C )
+  head_final_token = spacing / newline / head_star / error_fv
+  func_rest_raw = ( id_raw raw_func_sig )
+  raw_close_paren = ( ")" *( func_ws_unit_raw ) ( "{" / ";" ) )
+  raw_sig_after_open = ( raw_close_paren / ( !( ";" ) ANY raw_sig_after_open ) )
+  raw_func_sig = ( *( ws_all ) "(" raw_sig_after_open )
+  head_other = !( head_final_raw func_rest_raw ) ( head_final_token / head_nonfinal_token )
+  func_head = 1*( head_other ) head_final_token
+
+  func_ws_unit_raw = ( ws_all / ( "//" *( !( nl ) ANY ) nl ) / ( "/" "*" *( !( nl ) !( "*" "/" ) ANY ) "*" "/" ) )
+  func_ws_then_open_raw = ( *( func_ws_unit_raw ) ( "{" / ";" ) )
+
+  func_id = ( id_raw ) as func_name
+  sig_leading = *( spacing / newline / error_fv )
+  sig_lparen = ( "(" ) as sig_lparen
+  sig_close_peek_raw = ( ")" func_ws_then_open_raw )
+  sig_close_candidate = ( ")" ) as sig_rparen
+  sig_inner_guarded = !( sig_close_peek_raw ) sig_inner_token
+  sig_error = ( !( ";" ) ANY ) as sig_error
+  sig_statements_core = string_open_with_state / char_lit / float_num / hex_num / oct_num / int_num / error_comment_close / operator / sig_punctuation / case_push / builtin_word / keyword_word / keyword_type_word / reserved_word / ident
+  sig_inner_token = expr_ws_item / sig_statements_core / sig_error
+  sig_after_open = *( sig_inner_guarded ) sig_close_candidate
+  func_sig = sig_leading sig_lparen sig_after_open
+  func_ws_item = line_comment / block_comment / spacing / newline / error_fv
+  func_ws_region = *( func_ws_item )
+  func_open_semi_token = ( ";" ) as func_open_semi
+  func_open = brace_open_block / func_open_semi_token
+  func_header = func_head func_id func_sig func_ws_region func_open
+
+  ## Root and document.
+  expr_ws_item = newline_expr / line_comment_bol / inline_ws_item
+  root_error = ( ANY ) as root_error
+  root_item = newline_expr / line_comment_bol / inline_ws_item / func_header / brace_open_block / statements_core / root_error
+  root_body = *( root_item )
+  document = bol_prefix root_body
+
+  entry main: document
+  test main {
+    accept "int main(int argc, char **argv) {\n  // hello\n  printf(\"hi\\n\");\n  return 0;\n}\n"
+    accept "#include <stdio.h>\n#define X 1\n#if 0\ndead\n#endif\nint x = 0x1FUL;\n"
+    accept "static inline int *foo(int a) { switch (a) { case 1: break; default: return 0; } }\n"
+    accept ""
+  }
+}

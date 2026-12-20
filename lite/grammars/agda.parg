@@ -1,0 +1,149 @@
+# Agda grammar for Semalume.
+# Port of Pygments 2.20.0 AgdaLexer (pygments/lexers/haskell.py).
+#
+# RegexLexer states comment/hole/module/character/string/escape are modelled
+# as recursive regions.  Python's `\b` is a Unicode word boundary, so the
+# leading boundary guards of the reserved-word and Set/Prop rules are tracked
+# with a previous-character mode slot ("W" = previous char is a Unicode word
+# character, "B" otherwise), as in abnf.parg.
+
+grammar Agda version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  dnd = %p{Nd}
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+
+  state agda_mode: string
+
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  agda_idc = ( !( ws / "(" / ")" / "{" / "}" ) ANY )
+  agda_idc_nc = ( !( ws / "(" / ")" / "{" / "}" / ":" ) ANY )
+  agda_ws_run = ( 1*( ws ) )
+  agda_id_run = ( 1*( agda_idc ) )
+
+  # ---- declaration: ^(\s*)([^\s(){}]+)(\s*)(:)(\s*) ----
+  agda_decl_ws1 = ( agda_ws_run ) as agda_decl_ws1
+  agda_decl_ws2 = ( agda_ws_run ) as agda_decl_ws2
+  agda_decl_ws3 = ( agda_ws_run ) as agda_decl_ws3
+  agda_decl_colon = ( ":" ) as agda_decl_colon
+  agda_decl_fn_full = ( agda_id_run ) as agda_decl_fn_full
+  # Backtracking split: the last ':' inside the maximal identifier run
+  # (with at least one identifier character before it) becomes the separator.
+  agda_split_stop = &( ":" *( agda_idc_nc ) !( agda_idc ) )
+  agda_split_tail = agda_split_stop / ( agda_idc agda_split_tail )
+  agda_split_prefix = ( agda_idc agda_split_tail )
+  agda_decl_fn_split = ( agda_split_prefix ) as agda_decl_fn_split
+  # The alternatives each include the colon so that a failed colon retries the
+  # split branch (PEG ordered choice commits across a rule reference).
+  agda_declaration = line_start [ agda_decl_ws1 ] ( ( agda_decl_fn_full [ agda_decl_ws2 ] agda_decl_colon ) / ( agda_decl_fn_split agda_decl_colon ) ) [ agda_decl_ws3 ]
+
+  # ---- comments ----
+  agda_line_forb = ( "!" / "#" / "$" / "%" / "&" / "*" / "+" / "." / "/" / "<" / "=" / ">" / "?" / "@" / "^" / "|" / "_" / "~" / ":" / "\\" )
+  agda_comment_line = ( "--" !( agda_line_forb ) *( !( %x0A ) ANY ) ) as agda_comment_line
+
+  agda_cm_text = ( 1*( !( "-" / "{" / "}" ) ANY ) )
+  agda_cm_nested = ( "{-" agda_cm_body )
+  agda_cm_char = ( !( "-}" ) ( "-" / "{" / "}" ) )
+  agda_cm_body = *( agda_cm_nested / agda_cm_text / agda_cm_char ) [ "-}" ]
+  agda_comment_block = ( "{-" agda_cm_body ) as agda_comment_block
+
+  # ---- holes ----
+  agda_hole_text = ( 1*( !( "!" / "{" / "}" ) ANY ) )
+  agda_hole_nested = ( "{!" agda_hole_body )
+  agda_hole_char = ( !( "!}" ) ( "!" / "{" / "}" ) )
+  agda_hole_body = *( agda_hole_nested / agda_hole_text / agda_hole_char ) [ "!}" ]
+  agda_hole = ( "{!" agda_hole_body ) as agda_hole
+
+  # ---- reserved words ----
+  agda_reserved_alt = ( "no-eta-equality" / "eta-equality" / "coinductive" / "constructor" / "interleaved" / "unquoteDecl" / "unquoteDef" / "inductive" / "postulate" / "primitive" / "quoteTerm" / "unfolding" / "abstract" / "instance" / "renaming" / "variable" / "overlap" / "pattern" / "private" / "rewrite" / "unquote" / "codata" / "forall" / "hiding" / "infixl" / "infixr" / "mutual" / "opaque" / "record" / "syntax" / "tactic" / "field" / "infix" / "macro" / "quote" / "using" / "where" / "data" / "open" / "with" / "let" / "do" / "in" )
+  agda_reserved_kw = ( agda_reserved_alt !( word / "'" ) ) as agda_reserved_kw
+
+  # ---- import / module state ----
+  agda_module_kw = ( "import" / "module" ) as agda_module_kw
+  agda_module_ws = ( agda_ws_run ) as agda_module_ws
+  agda_mod_text_char = ( !( word ) ANY / "_" / %x30-39 )
+  agda_module_text = ( 1*( agda_mod_text_char ) ) as agda_module_text
+  agda_module_err = ( !( %x41-5A / %x61-7A ) ANY ) as agda_module_err
+  agda_module_name = ( ( %x41-5A / %x61-7A ) *( word / "." / "'" ) ) as agda_module_name
+  agda_module_items = *( agda_comment_block / agda_module_text / agda_module_err )
+  agda_module_region = agda_module_kw agda_module_ws agda_module_items [ agda_module_name ]
+
+  # ---- Set / Prop types ----
+  agda_typeset = ( ( "Set" / "Prop" ) *( %x2080-2089 ) !( word ) ) as agda_typeset
+
+  # ---- operators ----
+  agda_op_paren = ( "(" / ")" / "{" / "}" ) as agda_op_paren
+  agda_op_lambda = ( %x3BB ) as agda_op_lambda
+  agda_opword = ( "..." / ".." / "." / "|" / %x2200 / %x2192 / ":" / "=" / "->" ) as agda_opword
+
+  # ---- numbers ----
+  agda_float_e = ( 1*( dnd ) ( "e" / "E" ) [ "+" / "-" ] 1*( dnd ) ) as agda_float_e
+  agda_float_dot = ( 1*( dnd ) "." 1*( dnd ) [ ( "e" / "E" ) [ "+" / "-" ] 1*( dnd ) ] ) as agda_float_dot
+  agda_hex = ( "0" ( "x" / "X" ) 1*( dnd / hexd ) ) as agda_hex
+  agda_int = ( 1*( dnd ) ) as agda_int
+
+  # ---- shared escape state (HaskellLexer tokens['escape']) ----
+  agda_lit_bs = ( "\\" ) as agda_lit_bs
+  agda_esc_single_raw = ( %x61 / %x62 / %x66 / %x6E / %x72 / %x74 / %x76 / %x22 / %x27 / %x26 / %x5C )
+  agda_esc_caret_raw = ( "^" ( %p{Lu} / "[" / "]" / "@" / "^" / "_" ) )
+  agda_esc_names_raw = ( "NUL" / "SOH" / "STX" / "ETX" / "EOT" / "ENQ" / "ACK" / "BEL" / "BS" / "HT" / "LF" / "VT" / "FF" / "CR" / "SO" / "SI" / "DLE" / "DC1" / "DC2" / "DC3" / "DC4" / "NAK" / "SYN" / "ETB" / "CAN" / "EM" / "SUB" / "ESC" / "FS" / "GS" / "RS" / "US" / "SP" / "DEL" )
+  agda_esc_oct_raw = ( "o" 1*( %x30-37 ) )
+  agda_esc_hexx = ( dnd / hexd )
+  agda_esc_hex_raw = ( "x" 1*( agda_esc_hexx ) )
+  agda_esc_dec_raw = ( 1*( dnd ) )
+  agda_esc_valid_raw = ( agda_esc_single_raw / agda_esc_caret_raw / agda_esc_names_raw / agda_esc_oct_raw / agda_esc_hex_raw / agda_esc_dec_raw )
+  agda_esc_wsbs_raw = ( 1*( ws ) "\\" )
+  agda_esc_valid_tok = ( agda_esc_valid_raw ) as agda_esc_seq
+  agda_esc_ws = ( 1*( ws ) ) as agda_esc_ws
+  agda_esc_bs = ( "\\" ) as agda_esc_bs
+  agda_esc_wsbs_tok = agda_esc_ws agda_esc_bs
+  agda_esc_err_item = ( !( agda_esc_valid_raw ) !( agda_esc_wsbs_raw ) !( %x0A ) ANY ) as agda_esc_err
+  agda_esc_normal = *( agda_esc_err_item ) ( agda_esc_valid_tok / agda_esc_wsbs_tok )
+  agda_esc_reset = *( agda_esc_err_item ) ( %x0A ) as agda_esc_nl
+  agda_esc_eof = *( agda_esc_err_item ) &( !( ANY ) )
+
+  # ---- string state ----
+  agda_string_open = ( %x22 ) as agda_string_open
+  agda_string_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as agda_string_text
+  agda_string_close = ( %x22 ) as agda_string_close
+  agda_string_esc_normal = agda_lit_bs agda_esc_normal
+  agda_string_esc_reset = agda_lit_bs agda_esc_reset
+  agda_string_esc_eof = agda_lit_bs agda_esc_eof
+  agda_string_items = *( agda_string_text / agda_string_esc_normal )
+  agda_string_ending = [ agda_string_close / agda_string_esc_reset / agda_string_esc_eof ]
+  agda_string_region = agda_string_open agda_string_items agda_string_ending
+
+  # ---- character state ----
+  agda_char_open = ( "'" ) as agda_char_open
+  agda_char_pair = ( !( "\\" / "'" ) ANY "'" ) as agda_char_pair
+  agda_char_quote = ( "'" ) as agda_char_quote
+  agda_char_nl = ( %x0A ) as agda_char_nl
+  agda_char_error = ( !( "\\" / "'" / %x0A ) ANY !( "'" ) ) as agda_char_error
+  agda_char_esc_normal = agda_lit_bs agda_esc_normal
+  agda_char_esc_reset = agda_lit_bs agda_esc_reset
+  agda_char_esc_eof = agda_lit_bs agda_esc_eof
+  agda_char_items = *( agda_char_error / agda_char_esc_normal )
+  agda_char_ending = [ agda_char_pair / agda_char_quote / agda_char_nl / agda_char_esc_reset / agda_char_esc_eof ]
+  agda_char_region = agda_char_open agda_char_items agda_char_ending
+
+  # ---- plain text / whitespace ----
+  agda_text = ( 1*( !( ws / "(" / ")" / "{" / "}" ) ANY ) ) as agda_text
+  agda_ws = ( ws ) as agda_ws
+
+  # ---- root state machine (previous-character mode) ----
+  agda_step_b = agda_declaration ( set agda_mode = "B" ) / agda_comment_line ( set agda_mode = "B" ) / agda_comment_block ( set agda_mode = "B" ) / agda_hole ( set agda_mode = "B" ) / agda_reserved_kw ( set agda_mode = "W" ) / agda_module_region ( set agda_mode = "B" ) / agda_typeset ( set agda_mode = "W" ) / agda_op_paren ( set agda_mode = "B" ) / agda_opword ( set agda_mode = "B" ) / agda_op_lambda ( set agda_mode = "W" ) / agda_float_e ( set agda_mode = "W" ) / agda_float_dot ( set agda_mode = "W" ) / agda_hex ( set agda_mode = "W" ) / agda_int ( set agda_mode = "W" ) / agda_char_region ( set agda_mode = "B" ) / agda_string_region ( set agda_mode = "B" ) / agda_text ( set agda_mode = "B" ) / agda_ws ( set agda_mode = "B" )
+
+  agda_step_w = agda_declaration ( set agda_mode = "B" ) / agda_comment_line ( set agda_mode = "B" ) / agda_comment_block ( set agda_mode = "B" ) / agda_hole ( set agda_mode = "B" ) / agda_module_region ( set agda_mode = "B" ) / agda_op_paren ( set agda_mode = "B" ) / agda_opword ( set agda_mode = "B" ) / agda_op_lambda ( set agda_mode = "W" ) / agda_float_e ( set agda_mode = "W" ) / agda_float_dot ( set agda_mode = "W" ) / agda_hex ( set agda_mode = "W" ) / agda_int ( set agda_mode = "W" ) / agda_char_region ( set agda_mode = "B" ) / agda_string_region ( set agda_mode = "B" ) / agda_text ( set agda_mode = "B" ) / agda_ws ( set agda_mode = "B" )
+
+  agda_dispatch = switch agda_mode { "B" -> agda_step_b _ -> agda_step_w }
+  document = ( set agda_mode = "B" ) *( agda_dispatch )
+
+  entry main: document
+  test main {
+    accept "module Foo where\nx : Set\nx = Set₀\n"
+    accept "{- a {- b -} c -} {! hole !} 'a' \"str\"\n"
+    accept "import Data.List\nf : Nat -> Nat\n"
+    accept ""
+  }
+}

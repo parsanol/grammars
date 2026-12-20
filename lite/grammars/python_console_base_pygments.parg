@@ -1,0 +1,51 @@
+# Python console session base grammar for Semalume.
+# Port of Pygments 2.20.0 _PythonConsoleLexerBase (pygments/lexers/python.py).
+# The root, continuations and traceback RegexLexer states are modelled as
+# recursive regions; unmatched characters fall back to Error one byte at a
+# time and the traceback lookahead pops back to the root state without
+# consuming input.
+
+grammar PythonConsoleBase version "1.0.0" edition 2 {
+  pc_nl = %x0A
+  pc_digit = %p{Nd}
+  pc_traceback_prefix = ( [ "^C" ] "Traceback (most recent call last):" pc_nl )
+  pc_file_head = ( "  File " %x22 1*( !( %x22 ) ANY ) %x22 ", line " 1*( pc_digit ) )
+  pc_other_code_line = ( *( !( pc_nl ) ANY ) pc_nl )
+
+  # root: (>>> )(.*\n) -> prompt + code, push continuations
+  pc_prompt_code = ( ">>> " ) as pc_prompt ( pc_other_code_line ) as pc_other_code pc_continuations
+
+  # root: (>>>)(\n) -> prompt + whitespace
+  pc_prompt_empty = ( ">>>" ) as pc_prompt ( pc_nl ) as pc_whitespace
+
+  # continuations: (\.\.\. )(.*\n) / (\.\.\.)(\n), default '#pop'
+  pc_cont_line_code = ( "..." " " ) as pc_prompt ( pc_other_code_line ) as pc_other_code
+  pc_cont_line_empty = ( "..." ) as pc_prompt ( pc_nl ) as pc_whitespace
+  pc_continuations = *( pc_cont_line_code / pc_cont_line_empty )
+
+  # traceback state: pop at a >>> prompt lookahead, KeyboardInterrupt line,
+  # then any line as Other.Traceback, then single-character fallback.
+  pc_tb_prompt_at = ( ">>>" ( " " / &( pc_nl ) / !( ANY ) ) )
+  pc_tb_kb = ( "KeyboardInterrupt" ) as pc_kb_class ( pc_nl ) as pc_whitespace
+  pc_tb_line = ( pc_other_code_line ) as pc_tb_other
+  pc_tb_error = ( !( pc_nl ) ANY ) as pc_error
+  pc_tb_body = *( !( pc_tb_prompt_at ) ( pc_tb_kb / pc_tb_line / pc_tb_error ) )
+
+  # root: Traceback header / File line (Other.Traceback, push traceback)
+  pc_tb_head_a = ( pc_traceback_prefix ) as pc_tb_other pc_tb_body
+  pc_tb_head_b = ( pc_file_head ) as pc_tb_other pc_tb_body
+
+  # root: .*\n -> Generic.Output; fallback single non-newline Error.
+  pc_output = ( pc_other_code_line ) as pc_output
+  pc_fallback = ( !( pc_nl ) ANY ) as pc_error
+
+  pc_root_item = pc_prompt_code / pc_prompt_empty / pc_tb_head_a / pc_tb_head_b / pc_output / pc_fallback
+  document = *( pc_root_item )
+
+  entry main: document
+  test main {
+    accept ">>> x = 1\n... y\nresult\n"
+    accept "Traceback (most recent call last):\n  File \"demo.py\", line 12\nKeyboardInterrupt\n>>> ok\n"
+    accept ""
+  }
+}

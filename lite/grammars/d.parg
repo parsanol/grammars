@@ -1,0 +1,128 @@
+# D programming language grammar for Semalume.
+# Port of Rouge::Lexers::D (Rouge 5.1.0).
+#
+# Rouge's D lexer is an ordered regex state machine with root, whitespace,
+# nested_comment, token_string / token_string_nest and the four delimited-
+# string state pairs. Root rules are reproduced in exact Rouge order;
+# nested comments, token strings and balanced delimited strings are modeled
+# as recursive regions. The q"IDENT\n...\nIDENT" and q"CHAR...CHAR" rules
+# use PARG state slots for the backreference comparison.
+
+grammar D version "1.0.0" edition 2 {
+  state q_char: string
+  state q_ident: string
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ident_start = ( %x41-5A / %x5F / %x61-7A )
+  ws_ascii = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+
+  # Whitespace, comments.
+  spacing = ( 1*( ws_ascii ) ) as spacing
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  comment_close_pat = ( "*" [ "\\" %x0A ] "/" )
+  comment_block = ( "/" [ "\\" %x0A ] "*" *( !( comment_close_pat ) ANY ) comment_close_pat ) as comment_block
+
+  nested_comment_char = ( !( "/+" / "+/" ) ANY )
+  nested_comment_closed = ( "/+" nested_comment_seq "+/" )
+  nested_comment_seq = *( nested_comment_closed / nested_comment_char )
+  nested_comment_unclosed = ( "/+" *( ANY ) )
+  comment_nested_block = ( nested_comment_closed / nested_comment_unclosed ) as comment_nested_block
+
+  # Keyword tables generated from Rouge's D lists (longer prefixes first).
+  keyword_core = ( ( "__parameters" / "__gshared" / "__traits" / "__vector" ) / ( "abstract" / "assert" / "alias" / "align" / "auto" / "asm" ) / ( "break" / "body" ) / ( "continue" / "catch" / "class" / "const" / "case" / "cast" ) / ( "deprecated" / "delegate" / "default" / "delete" / "debug" / "do" ) / ( "export" / "extern" / "else" / "enum" ) / ( "foreach_reverse" / "function" / "finally" / "foreach" / "final" / "for" ) / "goto" / ( "immutable" / "interface" / "invariant" / "import" / "inout" / "if" / "in" / "is" ) / "lazy" / ( "module" / "mixin" ) / ( "nothrow" / "new" ) / ( "override" / "out" ) / ( "protected" / "package" / "private" / "pragma" / "public" / "pure" ) / ( "return" / "ref" ) / ( "synchronized" / "shared" / "static" / "struct" / "switch" / "scope" / "super" ) / ( "template" / "typedef" / "typeid" / "typeof" / "throw" / "this" / "try" ) / ( "unittest" / "union" ) / ( "volatile" / "version" ) / ( "while" / "with" ) )
+  keyword_word = ( keyword_core !( boundary_char ) ) as keyword_word
+  type_core = ( ( "bool" / "byte" ) / ( "cdouble" / "cfloat" / "creal" / "cent" / "char" ) / ( "double" / "dchar" ) / "float" / ( "idouble" / "ifloat" / "ireal" / "int" ) / "long" / "real" / "short" / ( "ushort" / "ubyte" / "ucent" / "ulong" / "uint" ) / "void" / "wchar" )
+  type_word = ( type_core !( boundary_char ) ) as type_word
+  constant_word = ( ( "false" / "true" / "null" ) !( boundary_char ) ) as constant_word
+  pseudo_core = ( ( "__PRETTY_FUNCTION__" / "__FILE_FULL_PATH__" / "__TIMESTAMP__" / "__FUNCTION__" / "__VERSION__" / "__MODULE__" / "__VENDOR__" / "__DATE__" / "__FILE__" / "__LINE__" / "__TIME__" / "__EOF__" ) )
+  pseudo_word = ( pseudo_core !( boundary_char ) ) as pseudo_word
+  macro_word = ( "macro" !( boundary_char ) ) as macro_word
+  builtin_word = ( ( "string" / "wstring" / "dstring" / "size_t" / "ptrdiff_t" ) !( boundary_char ) ) as builtin_word
+
+  # Numeric literals.
+  hexu = ( hex_digit / "_" )
+  hex_float = ( "0" ( "x" / "X" ) ( ( *( hexu ) "." 1*( hexu ) ) / ( 1*( hexu ) ) ) ( "p" / "P" ) [ ( "+" / "-" ) ] 1*( digit / "_" ) [ ( "f" / "F" / "L" ) ] [ "i" ] ) as hex_float
+  du = ( digit / "_" )
+  decimal_float_alt = ( ( 1*( du ) "." 1*( du ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( du ) ) / ( 1*( du ) "." *( du ) ) / ( 1*( du ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( du ) ) )
+  decimal_float = ( decimal_float_alt [ ( "f" / "F" / "L" ) ] [ "i" ] ) as decimal_float
+  dot_float = ( "." ( "0" / ( %x31-39 *( digit / "_" ) ) ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit / "_" ) ] [ ( "f" / "F" / "L" ) ] [ "i" ] ) as dot_float
+  bin_num = ( "0" ( "B" / "b" ) 1*( "0" / "1" / "_" ) ) as bin_num
+  oct_num = ( "0" 1*( %x30-37 / "_" ) ) as oct_num
+  hex_num = ( "0" ( "x" / "X" ) 1*( hexu ) ) as hex_num
+  dec_int = ( ( "0" / ( %x31-39 *( digit / "_" ) ) ) [ ( "L" / "U" / "u" / "Lu" / "LU" / "uL" / "UL" ) ] ) as dec_int
+
+  # Character literal: each branch includes its closing quote so ordered
+  # choice retries the remaining branches exactly like Ruby backtracking.
+  char_esc_basic = ( "\\" ( %x27 / %x22 / "?" / "\\" / "a" / "b" / "f" / "n" / "r" / "t" / "v" ) )
+  char_esc_x = ( "\\" "x" 2*( hex_digit ) )
+  char_esc_oct = ( "\\" 1*3( %x30-37 ) )
+  char_esc_u = ( "\\" "u" 4*( hex_digit ) )
+  char_esc_U = ( "\\" "U" 8*( hex_digit ) )
+  char_esc_entity = ( "\\" "&" 1*( word_char ) ";" )
+  char_esc_any = ( !( %x0A ) ANY )
+  char_lit = ( ( ( %x27 char_esc_basic %x27 ) / ( %x27 char_esc_x %x27 ) / ( %x27 char_esc_oct %x27 ) / ( %x27 char_esc_u %x27 ) / ( %x27 char_esc_U %x27 ) / ( %x27 char_esc_entity %x27 ) / ( %x27 char_esc_any %x27 ) ) ) as char_lit
+
+  # Strings.
+  raw_string = ( "r" %x22 *( !( %x22 ) ANY ) %x22 [ ( "c" / "w" / "d" ) ] ) as raw_string
+  backtick_string = ( %x60 *( !( %x60 ) ANY ) %x60 [ ( "c" / "w" / "d" ) ] ) as backtick_string
+  string_double = ( %x22 *( ( "\\" ANY ) / ( !( %x22 ) ANY ) ) %x22 [ ( "c" / "w" / "d" ) ] ) as string_double
+  escape_seq = ( "\\" ( ( %x27 / %x22 / "?" / "\\" / "a" / "b" / "f" / "n" / "r" / "t" / "v" ) / ( "x" 2*( hex_digit ) ) / ( 1*3( %x30-37 ) ) / ( "u" 4*( hex_digit ) ) / ( "U" 8*( hex_digit ) ) / ( "&" 1*( word_char ) ";" ) ) ) as escape_seq
+  hex_string = ( "x" %x22 *( hexu / ws_ascii ) %x22 [ ( "c" / "w" / "d" ) ] ) as hex_string
+
+  # Balanced delimited strings q"..." with bracket/paren/angle/curly pairs.
+  db_content = *( db_nested / ( !( "[" / "]" ) ANY ) )
+  db_nested = ( "[" db_content "]" )
+  delimited_bracket_pattern = ( "q" %x22 "[" db_content "]" %x22 )
+  dp_content = *( dp_nested / ( !( "(" / ")" ) ANY ) )
+  dp_nested = ( "(" dp_content ")" )
+  delimited_paren_pattern = ( "q" %x22 "(" dp_content ")" %x22 )
+  da_content = *( da_nested / ( !( "<" / ">" ) ANY ) )
+  da_nested = ( "<" da_content ">" )
+  delimited_angle_pattern = ( "q" %x22 "<" da_content ">" %x22 )
+  dc_content = *( dc_nested / ( !( "{" / "}" ) ANY ) )
+  dc_nested = ( "{" dc_content "}" )
+  delimited_curly_pattern = ( "q" %x22 "{" dc_content "}" %x22 )
+  delimited_string = ( ( delimited_bracket_pattern / delimited_paren_pattern / delimited_angle_pattern / delimited_curly_pattern ) ) as delimited_string
+
+  # q"IDENT\n...\nIDENT" identifier-delimited string.
+  ident_pattern = ( ident_start *( word_char ) )
+  delimited_ident_string = ( "q" %x22 set q_ident = ( ident_pattern ) %x0A *( !( %x0A ) ANY ) %x0A &( state q_ident %x22 ) ident_pattern %x22 ) as delimited_ident_string
+
+  # q"CHAR...CHAR" single-character-delimited string.
+  q_char_delim = ( !( %x0A ) ANY )
+  delimited_char_string = ( "q" %x22 set q_char = ( q_char_delim ) *( !( &( state q_char %x22 ) ) !( %x0A ) ANY ) &( state q_char ) ANY %x22 ) as delimited_char_string
+
+  # Token string q{ ... } with nested braces; contents re-lex with root rules.
+  token_string_open = ( "q" "{" ) as token_string_open
+  ts_lbrace = ( "{" ) as ts_lbrace
+  ts_rbrace = ( "}" ) as ts_rbrace
+  nest_rbrace = ( "}" ) as nest_rbrace
+  ts_region = ( *( !( "}" ) ts_region_item ) [ ts_rbrace ] ) as ts_stack
+  ts_region_item = ( ( ts_lbrace nest_region ) / root_token_plain )
+  nest_region = ( *( !( "}" ) nest_region_item ) [ nest_rbrace ] ) as nest_stack
+  nest_region_item = ( ( ts_lbrace nest_region ) / root_token_plain )
+  token_string_construct = token_string_open ts_region
+
+  # Attributes, punctuation, identifiers.
+  decorator = ( "@" [ ident_pattern ] ) as decorator
+  punct_multi = ( "~=" / "^=" / "%=" / "*=" / "==" / "!>=" / "!<=" / "!<>=" / "!<>" / "!<" / "!>" / "!=" / ">>>=" / ">>>" / ">>=" / ">>" / ">=" / "<>=" / "<>" / "<<=" / "<<" / "<=" / "++" / "+=" / "--" / "-=" / "||" / "|=" / "&&" / "&=" / "..." / ".." / "/=" )
+  punct_single = ( %x2F / "." / "&" / "|" / "-" / "+" / "<" / ">" / "!" / "(" / ")" / "[" / "]" / "{" / "}" / "?" / "," / ";" / ":" / "$" / "=" / "*" / "%" / "^" / "~" )
+  punctuation = ( ( punct_multi / punct_single ) ) as punctuation
+  ident_name = ( ident_pattern ) as ident_name
+
+  line_special = ( "#line" ( ws_ascii ) *( !( %x0A ) ANY ) %x0A ) as line_special
+  error_char = ( ANY ) as error_char
+
+  root_token_plain = spacing / comment_line / comment_block / comment_nested_block / keyword_word / type_word / constant_word / pseudo_word / macro_word / builtin_word / hex_float / decimal_float / dot_float / bin_num / oct_num / hex_num / dec_int / char_lit / raw_string / backtick_string / string_double / escape_seq / hex_string / delimited_string / delimited_ident_string / delimited_char_string / token_string_construct / decorator / punctuation / ident_name / line_special / error_char
+  document = *( root_token_plain )
+
+  entry main: document
+  test main {
+    accept "module demo;\nimport std.stdio;\nvoid main() {\n  auto x = 0x1p3 + 0b1010 + 077 + 42UL;\n  writeln(\"hi\\n\");\n  /* block /+ nested +/ comment */\n  auto s = q\"[a[b]c]\";\n}\n"
+    accept "alias T = int;\nimmutable string name = r\"raw\"c;\nchar c = '\\x41';\nauto h = x\"0f a\";\n"
+    accept "auto t = q{ nested { braces } and /* comment */ };\n"
+    accept ""
+  }
+}

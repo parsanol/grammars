@@ -1,0 +1,157 @@
+# Lean 4 grammar for Semalume.
+# Port of Pygments 2.20.0 Lean4Lexer (pygments/lexers/lean.py).
+#
+# State handling (comment / docstring / string / attribute) is modelled as
+# recursive regions. Python's \b is a Unicode word boundary; the leading
+# boundary of the keyword rules (including the inverted one before the
+# `#check`-style keywords) and the `\b[ULS]`-style operator preconditions are
+# carried through the document with a two-value PARG state (lean_prev = B
+# after a word character), as in the clay port. The `_name_segment` class is
+# split by its last character's wordness so the context after a name is exact.
+
+grammar Lean4 version "1.0.0" edition 2 {
+  state lean_prev: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+
+  # ---- _name_segment character classes (λ, Π, Σ excluded by lookahead) ---
+  lean_start = ( %x41-5A / %x5F / %x61-7A / %x391-39F / %x3A1 / %x3A4-3A9 / %x3B1-3BA / %x3BC-3F5 / %x3F7-3FB / %x1F00-1F15 / %x1F18-1F1D / %x1F20-1F45 / %x1F48-1F4D / %x1F50-1F57 / %x1F59 / %x1F5B / %x1F5D / %x1F5F-1F7D / %x1F80-1FB4 / %x1FB6-1FBC / %x1FBE / %x1FC2-1FC4 / %x1FC6-1FCC / %x1FD0-1FD3 / %x1FD6-1FDB / %x1FE0-1FEC / %x1FF2-1FF4 / %x1FF6-1FFC / %x2102 / %x2107 / %x210A-2113 / %x2115 / %x2119-211D / %x2124 / %x2126 / %x2128 / %x212A-212D / %x212F-2139 / %x213C-213F / %x2145-2149 / %x214E / %x1D49C / %x1D49E-1D49F / %x1D4A2 / %x1D4A5-1D4A6 / %x1D4A9-1D4AC / %x1D4AE-1D4B9 / %x1D4BB / %x1D4BD-1D4C3 / %x1D4C5-1D505 / %x1D507-1D50A / %x1D50D-1D514 / %x1D516-1D51C / %x1D51E-1D539 / %x1D53B-1D53E / %x1D540-1D544 / %x1D546 / %x1D54A-1D550 / %x1D552-1D59F / %x3A2 / %x3F6 / %x1F16-1F17 / %x1F1E-1F1F / %x1F46-1F47 / %x1F4E-1F4F / %x1F58 / %x1F5A / %x1F5C / %x1F5E / %x1F7E-1F7F / %x1FB5 / %x1FBD / %x1FBF-1FC1 / %x1FC5 / %x1FCD-1FCF / %x1FD4-1FD5 / %x1FDC-1FDF / %x1FED-1FF1 / %x1FF5 / %x1FFD-1FFE / %x2100-2101 / %x2103-2106 / %x2108-2109 / %x2114 / %x2116-2118 / %x211E-2123 / %x2125 / %x2127 / %x2129 / %x212E / %x213A-213B / %x2140-2144 / %x214A-214D / %x214F / %x1D49D / %x1D4A0-1D4A1 / %x1D4A3-1D4A4 / %x1D4A7-1D4A8 / %x1D4AD / %x1D4BA / %x1D4BC / %x1D4C4 / %x1D506 / %x1D50B-1D50C / %x1D515 / %x1D51D / %x1D53A / %x1D53F / %x1D545 / %x1D547-1D549 / %x1D551 )
+  lean_start_w = ( %x41-5A / %x5F / %x61-7A / %x391-39F / %x3A1 / %x3A4-3A9 / %x3B1-3BA / %x3BC-3F5 / %x3F7-3FB / %x1F00-1F15 / %x1F18-1F1D / %x1F20-1F45 / %x1F48-1F4D / %x1F50-1F57 / %x1F59 / %x1F5B / %x1F5D / %x1F5F-1F7D / %x1F80-1FB4 / %x1FB6-1FBC / %x1FBE / %x1FC2-1FC4 / %x1FC6-1FCC / %x1FD0-1FD3 / %x1FD6-1FDB / %x1FE0-1FEC / %x1FF2-1FF4 / %x1FF6-1FFC / %x2102 / %x2107 / %x210A-2113 / %x2115 / %x2119-211D / %x2124 / %x2126 / %x2128 / %x212A-212D / %x212F-2139 / %x213C-213F / %x2145-2149 / %x214E / %x1D49C / %x1D49E-1D49F / %x1D4A2 / %x1D4A5-1D4A6 / %x1D4A9-1D4AC / %x1D4AE-1D4B9 / %x1D4BB / %x1D4BD-1D4C3 / %x1D4C5-1D505 / %x1D507-1D50A / %x1D50D-1D514 / %x1D516-1D51C / %x1D51E-1D539 / %x1D53B-1D53E / %x1D540-1D544 / %x1D546 / %x1D54A-1D550 / %x1D552-1D59F )
+  lean_start_n = ( %x3A2 / %x3F6 / %x1F16-1F17 / %x1F1E-1F1F / %x1F46-1F47 / %x1F4E-1F4F / %x1F58 / %x1F5A / %x1F5C / %x1F5E / %x1F7E-1F7F / %x1FB5 / %x1FBD / %x1FBF-1FC1 / %x1FC5 / %x1FCD-1FCF / %x1FD4-1FD5 / %x1FDC-1FDF / %x1FED-1FF1 / %x1FF5 / %x1FFD-1FFE / %x2100-2101 / %x2103-2106 / %x2108-2109 / %x2114 / %x2116-2118 / %x211E-2123 / %x2125 / %x2127 / %x2129 / %x212E / %x213A-213B / %x2140-2144 / %x214A-214D / %x214F / %x1D49D / %x1D4A0-1D4A1 / %x1D4A3-1D4A4 / %x1D4A7-1D4A8 / %x1D4AD / %x1D4BA / %x1D4BC / %x1D4C4 / %x1D506 / %x1D50B-1D50C / %x1D515 / %x1D51D / %x1D53A / %x1D53F / %x1D545 / %x1D547-1D549 / %x1D551 )
+  lean_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x391-39F / %x3A1 / %x3A4-3A9 / %x3B1-3BA / %x3BC-3F5 / %x3F7-3FB / %x1D62-1D6A / %x1F00-1F15 / %x1F18-1F1D / %x1F20-1F45 / %x1F48-1F4D / %x1F50-1F57 / %x1F59 / %x1F5B / %x1F5D / %x1F5F-1F7D / %x1F80-1FB4 / %x1FB6-1FBC / %x1FBE / %x1FC2-1FC4 / %x1FC6-1FCC / %x1FD0-1FD3 / %x1FD6-1FDB / %x1FE0-1FEC / %x1FF2-1FF4 / %x1FF6-1FFC / %x207F-2089 / %x2090-209C / %x2102 / %x2107 / %x210A-2113 / %x2115 / %x2119-211D / %x2124 / %x2126 / %x2128 / %x212A-212D / %x212F-2139 / %x213C-213F / %x2145-2149 / %x214E / %x1D49C / %x1D49E-1D49F / %x1D4A2 / %x1D4A5-1D4A6 / %x1D4A9-1D4AC / %x1D4AE-1D4B9 / %x1D4BB / %x1D4BD-1D4C3 / %x1D4C5-1D505 / %x1D507-1D50A / %x1D50D-1D514 / %x1D516-1D51C / %x1D51E-1D539 / %x1D53B-1D53E / %x1D540-1D544 / %x1D546 / %x1D54A-1D550 / %x1D552-1D59F / %x21 / %x27 / %x3F / %x3A2 / %x3F6 / %x1F16-1F17 / %x1F1E-1F1F / %x1F46-1F47 / %x1F4E-1F4F / %x1F58 / %x1F5A / %x1F5C / %x1F5E / %x1F7E-1F7F / %x1FB5 / %x1FBD / %x1FBF-1FC1 / %x1FC5 / %x1FCD-1FCF / %x1FD4-1FD5 / %x1FDC-1FDF / %x1FED-1FF1 / %x1FF5 / %x1FFD-1FFE / %x2100-2101 / %x2103-2106 / %x2108-2109 / %x2114 / %x2116-2118 / %x211E-2123 / %x2125 / %x2127 / %x2129 / %x212E / %x213A-213B / %x2140-2144 / %x214A-214D / %x214F / %x1D49D / %x1D4A0-1D4A1 / %x1D4A3-1D4A4 / %x1D4A7-1D4A8 / %x1D4AD / %x1D4BA / %x1D4BC / %x1D4C4 / %x1D506 / %x1D50B-1D50C / %x1D515 / %x1D51D / %x1D53A / %x1D53F / %x1D545 / %x1D547-1D549 / %x1D551 )
+  lean_cont_w = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x391-39F / %x3A1 / %x3A4-3A9 / %x3B1-3BA / %x3BC-3F5 / %x3F7-3FB / %x1D62-1D6A / %x1F00-1F15 / %x1F18-1F1D / %x1F20-1F45 / %x1F48-1F4D / %x1F50-1F57 / %x1F59 / %x1F5B / %x1F5D / %x1F5F-1F7D / %x1F80-1FB4 / %x1FB6-1FBC / %x1FBE / %x1FC2-1FC4 / %x1FC6-1FCC / %x1FD0-1FD3 / %x1FD6-1FDB / %x1FE0-1FEC / %x1FF2-1FF4 / %x1FF6-1FFC / %x207F-2089 / %x2090-209C / %x2102 / %x2107 / %x210A-2113 / %x2115 / %x2119-211D / %x2124 / %x2126 / %x2128 / %x212A-212D / %x212F-2139 / %x213C-213F / %x2145-2149 / %x214E / %x1D49C / %x1D49E-1D49F / %x1D4A2 / %x1D4A5-1D4A6 / %x1D4A9-1D4AC / %x1D4AE-1D4B9 / %x1D4BB / %x1D4BD-1D4C3 / %x1D4C5-1D505 / %x1D507-1D50A / %x1D50D-1D514 / %x1D516-1D51C / %x1D51E-1D539 / %x1D53B-1D53E / %x1D540-1D544 / %x1D546 / %x1D54A-1D550 / %x1D552-1D59F )
+  lean_cont_n = ( %x21 / %x27 / %x3F / %x3A2 / %x3F6 / %x1F16-1F17 / %x1F1E-1F1F / %x1F46-1F47 / %x1F4E-1F4F / %x1F58 / %x1F5A / %x1F5C / %x1F5E / %x1F7E-1F7F / %x1FB5 / %x1FBD / %x1FBF-1FC1 / %x1FC5 / %x1FCD-1FCF / %x1FD4-1FD5 / %x1FDC-1FDF / %x1FED-1FF1 / %x1FF5 / %x1FFD-1FFE / %x2100-2101 / %x2103-2106 / %x2108-2109 / %x2114 / %x2116-2118 / %x211E-2123 / %x2125 / %x2127 / %x2129 / %x212E / %x213A-213B / %x2140-2144 / %x214A-214D / %x214F / %x1D49D / %x1D4A0-1D4A1 / %x1D4A3-1D4A4 / %x1D4A7-1D4A8 / %x1D4AD / %x1D4BA / %x1D4BC / %x1D4C4 / %x1D506 / %x1D50B-1D50C / %x1D515 / %x1D51D / %x1D53A / %x1D53F / %x1D545 / %x1D547-1D549 / %x1D551 )
+
+  lean_seg_multi_w = ( lean_start *( ( lean_cont ) &( lean_cont ) ) lean_cont_w )
+  lean_seg_multi_n = ( lean_start *( ( lean_cont ) &( lean_cont ) ) lean_cont_n )
+  lean_seg_single_w = ( lean_start_w !( lean_cont ) )
+  lean_seg_single_n = ( lean_start_n !( lean_cont ) )
+  lean_seg_w = ( lean_seg_multi_w / lean_seg_single_w )
+  lean_seg_n = ( lean_seg_multi_n / lean_seg_single_n )
+  lean_name_seg = ( lean_seg_w / lean_seg_n )
+
+  # ---- docstring region (/-- ... -/) -------------------------------------
+  lean_doc_open = ( "/--" ) as lean_doc_open
+  lean_doc_text = ( 1*( !( "/" / "-" ) ANY ) ) as lean_doc_text
+  lean_doc_single = ( !( "-/" ) ( "/" / "-" ) ) as lean_doc_single
+  lean_doc_close = ( "-/" ) as lean_doc_close
+  lean_docstring = lean_doc_open *( lean_doc_text / lean_doc_single ) [ lean_doc_close ]
+
+  # ---- nested comment region (/- ... -/) ---------------------------------
+  lean_comment_open = ( "/-" ) as lean_comment_open
+  lean_comment_inner_open = ( "/-" ) as lean_comment_inner_open
+  lean_comment_close = ( "-/" ) as lean_comment_close
+  lean_comment_text = ( 1*( !( "/" / "-" ) ANY ) ) as lean_comment_text
+  lean_comment_single = ( !( "/-" / "-/" ) ( "/" / "-" ) ) as lean_comment_single
+  lean_comment_nested = lean_comment_inner_open *( lean_comment_nested / lean_comment_text / lean_comment_single ) [ lean_comment_close ]
+  lean_comment_region = lean_comment_open *( lean_comment_nested / lean_comment_text / lean_comment_single ) [ lean_comment_close ]
+
+  # ---- string region ------------------------------------------------------
+  lean_str_open = ( %x22 ) as lean_str_open
+  lean_str_close = ( %x22 ) as lean_str_close
+  lean_str_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as lean_str_text
+  lean_str_escape = ( "\\" ( "n" / %x22 / "\\" / %x0A ) ) as lean_str_escape
+  lean_str_err = ( "\\" ) as lean_str_err
+  lean_string = lean_str_open *( lean_str_text / lean_str_escape / lean_str_err ) [ lean_str_close ]
+
+  # ---- line comment / numbers / var / symbols ----------------------------
+  lean_comment_line = ( "--" *( !( %x0A ) ANY ) ) as lean_comment_line
+
+  lean_dotnum = ( &< "." 1*( digit ) ) as lean_dotnum
+  lean_float_a = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) [ "+" / "-" ] 1*( digit ) ] ) as lean_float
+  lean_float_b = ( 1*( digit ) "." ( "e" / "E" ) [ "+" / "-" ] 1*( digit ) ) as lean_float
+  lean_float_c = ( 1*( digit ) "." ) as lean_float
+  lean_integer = ( 1*( digit ) ) as lean_integer
+
+  lean_var = ( "?" ( %x61-7A ) *( word / "'" ) ":" ) as lean_var
+
+  lean_backticks = ( "``" / "`" )
+  lean_name_prefix = *( lean_name_seg "." &( lean_name_seg ) )
+  lean_name_w = ( lean_name_prefix lean_seg_w )
+  lean_name_n = ( lean_name_prefix lean_seg_n )
+  lean_symbol_w = ( lean_backticks lean_name_w ) as lean_symbol
+  lean_symbol_n = ( lean_backticks lean_name_n ) as lean_symbol
+
+  # ---- operators / punctuation -------------------------------------------
+  lean_op_wordend = ( "_" / "Π" / "λ" / "⁻¹" ) as lean_operator
+  lean_op_nonword = ( "!=" / "&&" / "-." / "->" / "..." / ".." / "/\\" / "::" / ":>" / ";;" / "<-" / "<=" / "==" / "=>" / ">=" / "\\/" / "||" / "!" / "#" / "&" / "*" / "+" / "-" / "." / "/" / ";" / "<" / "=" / ">" / "@" / "|" / "~" / "¬" / "×" / "→" / "↔" / "↦" / "∀" / "∃" / "∧" / "∨" / "≈" / "≠" / "≡" / "≤" / "≥" / "⌞" / "⌟" / "▸" / "⟨" / "⟩" / "⬝" ) as lean_operator
+  lean_punct = ( ":=" / "]'" / "]?" / "]!" / "(" / ")" / "," / ":" / "[" / "]" / "{" / "}" / "⦃" / "⦄" ) as lean_punct
+  lean_punct_attr = ( ":=" / "(" / ")" / "," / ":" / "[" / "{" / "}" / "⦃" / "⦄" ) as lean_punct
+
+  # ---- keyword rules ------------------------------------------------------
+  lean_kw1_letter = ( ( "noncomputable" !( word ) ) / ( "macro_rules" !( word ) ) / ( "precedence" !( word ) ) / ( "set_option" !( word ) ) / ( "attribute" !( word ) ) / ( "inductive" !( word ) ) / ( "namespace" !( word ) ) / ( "protected" !( word ) ) / ( "structure" !( word ) ) / ( "unif_hint" !( word ) ) / ( "instance" !( word ) ) / ( "notation" !( word ) ) / ( "renaming" !( word ) ) / ( "universe" !( word ) ) / ( "variable" !( word ) ) / ( "example" !( word ) ) / ( "extends" !( word ) ) / ( "postfix" !( word ) ) / ( "private" !( word ) ) / ( "section" !( word ) ) / ( "theorem" !( word ) ) / ( "abbrev" !( word ) ) / ( "export" !( word ) ) / ( "hiding" !( word ) ) / ( "import" !( word ) ) / ( "infixl" !( word ) ) / ( "infixr" !( word ) ) / ( "inline" !( word ) ) / ( "mutual" !( word ) ) / ( "opaque" !( word ) ) / ( "prefix" !( word ) ) / ( "scoped" !( word ) ) / ( "syntax" !( word ) ) / ( "alias" !( word ) ) / ( "axiom" !( word ) ) / ( "class" !( word ) ) / ( "infix" !( word ) ) / ( "lemma" !( word ) ) / ( "local" !( word ) ) / ( "macro" !( word ) ) / ( "using" !( word ) ) / ( "where" !( word ) ) / ( "elab" !( word ) ) / ( "open" !( word ) ) / ( "def" !( word ) ) / ( "end" !( word ) ) ) as lean_kw1
+  lean_kw1_hash = ( ( "#reduce" !( word ) ) / ( "#check" !( word ) ) / ( "#print" !( word ) ) / ( "#synth" !( word ) ) / ( "#eval" !( word ) ) / ( "#exit" !( word ) ) / ( "#help" !( word ) ) ) as lean_kw1
+  lean_kw2 = ( ( "nomatch" !( word ) ) / ( "assume" !( word ) ) / ( "forall" !( word ) ) / ( "obtain" !( word ) ) / ( "match" !( word ) ) / ( "calc" !( word ) ) / ( "else" !( word ) ) / ( "from" !( word ) ) / ( "have" !( word ) ) / ( "show" !( word ) ) / ( "then" !( word ) ) / ( "with" !( word ) ) / ( "fun" !( word ) ) / ( "let" !( word ) ) / ( "at" !( word ) ) / ( "by" !( word ) ) / ( "do" !( word ) ) / ( "if" !( word ) ) / ( "in" !( word ) ) ) as lean_kw2
+  lean_kw3 = ( ( "Prop" !( word ) ) / ( "Sort" !( word ) ) / ( "Type" !( word ) ) ) as lean_kw3
+  lean_sorry = ( ( "admit" !( word ) ) / ( "sorry" !( word ) ) ) as lean_sorry
+
+  # ---- non-whitespace fallback (\S) --------------------------------------
+  lean_nonws_word = ( word ) as lean_nonws
+  lean_nonws_other = ( !( word ) !( ws ) ANY ) as lean_nonws
+  lean_nonws_other_attr = ( !( word ) !( ws ) !( "]" ) ANY ) as lean_nonws
+
+  # ---- ctx-annotated expression items ------------------------------------
+  le_i_ws = ( 1*( ws ) ) as lean_ws set lean_prev = "N"
+  le_i_doc = lean_docstring set lean_prev = "N"
+  le_i_comment = lean_comment_region set lean_prev = "N"
+  le_i_linecomment = lean_comment_line set lean_prev = "N"
+  le_i_kw3 = lean_kw3 set lean_prev = "B"
+  le_i_sorry = lean_sorry set lean_prev = "B"
+  le_i_op_wordend = lean_op_wordend set lean_prev = "B"
+  le_i_op_nonword = lean_op_nonword set lean_prev = "N"
+  le_i_punct = lean_punct set lean_prev = "N"
+  le_i_punct_attr = lean_punct_attr set lean_prev = "N"
+  le_i_seg_w = ( lean_seg_w ) as lean_name set lean_prev = "B"
+  le_i_seg_n = ( lean_seg_n ) as lean_name set lean_prev = "N"
+  le_i_symbol_w = lean_symbol_w set lean_prev = "B"
+  le_i_symbol_n = lean_symbol_n set lean_prev = "N"
+  le_i_dotnum = lean_dotnum set lean_prev = "B"
+  le_i_float_a = lean_float_a set lean_prev = "B"
+  le_i_float_b = lean_float_b set lean_prev = "B"
+  le_i_float_c = lean_float_c set lean_prev = "N"
+  le_i_integer = lean_integer set lean_prev = "B"
+  le_i_string = lean_string set lean_prev = "N"
+  le_i_var = lean_var set lean_prev = "N"
+  le_i_nonws_w = lean_nonws_word set lean_prev = "B"
+  le_i_nonws_other = lean_nonws_other set lean_prev = "N"
+  le_i_nonws_other_attr = lean_nonws_other_attr set lean_prev = "N"
+
+  lean_expr_normal = le_i_ws / le_i_doc / le_i_comment / le_i_linecomment / le_i_kw3 / le_i_sorry / le_i_op_wordend / le_i_op_nonword / le_i_punct / le_i_seg_w / le_i_seg_n / le_i_symbol_w / le_i_symbol_n / le_i_dotnum / le_i_float_a / le_i_float_b / le_i_float_c / le_i_integer / le_i_string / le_i_var / le_i_nonws_w / le_i_nonws_other
+  lean_expr_after = le_i_ws / le_i_doc / le_i_comment / le_i_linecomment / le_i_op_wordend / le_i_op_nonword / le_i_punct / le_i_seg_w / le_i_seg_n / le_i_symbol_w / le_i_symbol_n / le_i_dotnum / le_i_float_a / le_i_float_b / le_i_float_c / le_i_integer / le_i_string / le_i_var / le_i_nonws_w / le_i_nonws_other
+  lean_expr_attr_normal = le_i_ws / le_i_doc / le_i_comment / le_i_linecomment / le_i_kw3 / le_i_sorry / le_i_op_wordend / le_i_op_nonword / le_i_punct_attr / le_i_seg_w / le_i_seg_n / le_i_symbol_w / le_i_symbol_n / le_i_dotnum / le_i_float_a / le_i_float_b / le_i_float_c / le_i_integer / le_i_string / le_i_var / le_i_nonws_w / le_i_nonws_other_attr
+  lean_expr_attr_after = le_i_ws / le_i_doc / le_i_comment / le_i_linecomment / le_i_op_wordend / le_i_op_nonword / le_i_punct_attr / le_i_seg_w / le_i_seg_n / le_i_symbol_w / le_i_symbol_n / le_i_dotnum / le_i_float_a / le_i_float_b / le_i_float_c / le_i_integer / le_i_string / le_i_var / le_i_nonws_w / le_i_nonws_other_attr
+
+  # ---- attribute region ---------------------------------------------------
+  lean_attr_open = ( "@[" ) as lean_attr_open set lean_prev = "N"
+  lean_attr_close = ( "]" ) as lean_attr_close set lean_prev = "N"
+  lean_attr_item_normal = lean_expr_attr_normal
+  lean_attr_item_after = lean_expr_attr_after
+  lean_attr_dispatch = switch lean_prev {
+    "B" -> lean_attr_item_after
+    _ -> lean_attr_item_normal
+  }
+  lean_attr_region = lean_attr_open *( lean_attr_dispatch ) [ lean_attr_close ]
+
+  # ---- root dispatch ------------------------------------------------------
+  le_r_kw1_letter = lean_kw1_letter set lean_prev = "B"
+  le_r_kw1_hash = lean_kw1_hash set lean_prev = "B"
+  le_r_kw2 = lean_kw2 set lean_prev = "B"
+  le_r_attr = lean_attr_region
+
+  lean_item_normal = le_r_kw1_letter / le_r_kw2 / le_r_attr / lean_expr_normal
+  lean_item_after = le_r_kw1_hash / le_r_attr / lean_expr_after
+  lean_dispatch = switch lean_prev {
+    "B" -> lean_item_after
+    _ -> lean_item_normal
+  }
+  document = ( set lean_prev = "N" ) *( lean_dispatch )
+
+  entry main: document
+  test main {
+    accept "theorem add_comm (a b : Nat) : a + b = b + a := by\n  omega\n"
+    accept "-- doc\n#check x\n@[simp] def f (x : Type) := x\n"
+    accept "/- outer /- inner -/ still -/\n\"str\\n\" λ x => x\n"
+    accept ""
+  }
+}

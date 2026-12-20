@@ -1,0 +1,38 @@
+# VGL grammar for Semalume.
+# Port of Pygments 2.20.0 VGLLexer (pygments/lexers/dsls.py).
+
+grammar Vgl version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  vgl_comment = ( "{" *( !( "}" ) ANY ) "}" ) as vgl_comment
+  vgl_declare = ( %i"declare" ) as vgl_declare
+
+  vgl_kw_alt = ( %i"if" / %i"then" / %i"else" / %i"endif" / %i"while" / %i"do" / %i"endwhile" / %i"and" / %i"or" / %i"prompt" / %i"object" / %i"create" / %i"on" / %i"line" / %i"with" / %i"global" / %i"routine" / %i"value" / %i"endroutine" / %i"constant" / %i"set" / %i"join" / %i"library" / %i"compile_option" / %i"file" / %i"exists" / %i"copy" / %i"delete" / %i"enable" / %i"windows" / %i"name" / %i"notprotected" )
+  vgl_kw_look = ( *( " " ) ( "=" / "<" / ">" / "." / "," / "(" / ")" ) )
+  vgl_keyword = ( ( vgl_kw_alt ) !( vgl_kw_look ) ) as vgl_keyword
+
+  vgl_const_alt = ( %i"true" / %i"false" / %i"null" / %i"empty" / %i"error" / %i"locked" )
+  vgl_const = ( vgl_const_alt ) as vgl_const
+
+  vgl_operator = ( "~" / "^" / "*" / "#" / "!" / "%" / "&" / "[" / "]" / "(" / ")" / "<" / ">" / "|" / "+" / "=" / ":" / ";" / "," / "." / "/" / "?" / "-" ) as vgl_operator
+  vgl_string = ( %x22 *( !( %x22 ) ANY ) %x22 ) as vgl_string
+
+
+  vgl_number = ( %x30-39 *( %x30-39 ) [ "." 1*( %x30-39 ) [ ( %i"e" [ ( "+" / "-" ) ] 1*( %x30-39 ) ) ] ] ) as vgl_number
+  vgl_name = ( ( %x41-5A / %x61-7A / "_" / "$" ) *( word / "$" ) ) as vgl_name
+
+  vgl_newlines = ( 1*( %x0D / %x0A ) ) as vgl_newlines
+  vgl_ws = ( 1*( ws ) ) as vgl_ws
+  vgl_error = ( ANY ) as vgl_error
+
+  root_item = vgl_comment / vgl_declare / vgl_keyword / vgl_const / vgl_operator / vgl_string / vgl_number / vgl_name / vgl_newlines / vgl_ws / vgl_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "{ comment }\ndeclare x;\nif value then name := \"str\"; endif\n"
+    accept "routine foo { set x = 1.5; endroutine\n"
+    accept ""
+  }
+}

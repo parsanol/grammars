@@ -1,0 +1,120 @@
+# QVTo (QVT Operational Mapping language) grammar for Semalume.
+# Port of Pygments 2.20.0 QVToLexer (pygments/lexers/qvt.py).
+# States: root, fromimport, operation, assert, combined dqs/sqs strings.
+
+grammar Qvto version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws = ( %x09-0D / %x1C-20 / %x85 / %xA0 / %x1680 / %x2000-200A / %x2028-2029 / %x202F / %x205F / %x3000 )
+  ws_nonl = ( %x09 / %x0B-0D / %x1C-20 / %x85 / %xA0 / %x1680 / %x2000-200A / %x2028-2029 / %x202F / %x205F / %x3000 )
+  eol = ( &( %x0A ) / !( ANY ) )
+  qv_word = ( %p{L} / %p{N} / "_" )
+  qv_digit = %p{Nd}
+  qv_ascii_digit = ( %x30-39 )
+  qv_ascii_start = ( %x41-5A / %x61-7A / "_" )
+
+  # ---- root: whitespace and newlines ----
+  qv_nl = ( %x0A ) as qv_text
+  qv_ws = ( 1*( ws_nonl ) ) as qv_text
+
+  # ---- comments ----
+  qv_comment_mark = ( "--" / "//" ) as qv_comment
+  qv_comment_ws_opt = [ ( 1*( ws ) ) as qv_comment_ws ]
+  qv_comment_directive = [ ( "directive:" ) as qv_comment_directive ]
+  qv_comment_body = [ ( 1*( !( %x0A ) ANY ) ) as qv_comment_body ]
+  qv_comment_line = qv_comment_mark qv_comment_ws_opt qv_comment_directive qv_comment_body eol
+  qv_comment_ml = ( "/*" *( !( "*/" ) ANY ) "*/" ) as qv_comment_ml
+  qv_line_cont = ( %x5C %x0A ) as qv_text
+
+  # ---- word operators and stereotypes (with \b boundary) ----
+  qv_word_op_alpha = ( "and" / "not" / "or" / "xor" ) !( qv_word )
+  qv_word_op_hash = ( "#" [ "#" ] ) &( qv_word )
+  qv_word_op = ( qv_word_op_alpha / qv_word_op_hash ) as qv_word_op
+  qv_colon_eq = ( ( ":" [ ":" ] "=" / ( "-" / "+" ) "=" ) &( qv_word ) ) as qv_word_op
+  qv_stereotype = ( ( "@" / "<<" / ">>" ) &( qv_word ) ) as qv_keyword
+
+  # ---- operators and punctuation ----
+  qv_operator = ( "!=" / "<>" / "==" / "=" / "!->" / "->" / ">=" / "<=" / "..." / ( "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "|" / "." / "~" ) ) as qv_operator
+  qv_punct = ( "]" / "{" / "}" / ":" / "(" / ")" / "," / ";" / "[" ) as qv_punct
+
+  # ---- constants, builtins, declarations ----
+  qv_const = ( ( "true" / "false" / "unlimited" / "null" ) !( qv_word ) ) as qv_keyword_constant
+  qv_pseudo = ( ( "this" / "self" / "result" ) !( qv_word ) ) as qv_builtin_pseudo
+  qv_declaration = ( "var" !( qv_word ) ) as qv_declaration
+
+  # ---- from / import with fromimport state ----
+  qv_namespace_kw = ( ( "from" / "import" ) !( qv_word ) ) as qv_namespace_kw
+  qv_fi_ws = ( 1*( ( " " / %x09 ) / ( %x5C %x0A ) ) ) as qv_text
+  qv_fi_ident = ( qv_ascii_start *( qv_word / "." ) ) as qv_namespace
+  qv_fromimport_tail = *( qv_fi_ws / qv_fi_ident )
+  qv_from_import = qv_namespace_kw qv_fromimport_tail
+
+  # ---- metamodel-like declarations ----
+  qv_decl_kw = ( "metamodel" / "class" / "exception" / "primitive" / "enum" / "transformation" / "library" ) as qv_decl_kw
+  qv_decl_rule = qv_decl_kw ( 1*( ws ) ) as qv_text ( 1*( qv_word ) ) as qv_decl_class
+
+  # ---- main ----
+  qv_main = ( "main" !( qv_word ) ) as qv_function_name
+
+  # ---- mapping / helper / query + operation state ----
+  qv_op_kw = ( "mapping" / "helper" / "query" ) as qv_declaration
+  qv_op_ws = ( 1*( ws ) ) as qv_text
+  qv_op_ident = ( qv_ascii_start *( qv_word ) )
+  qv_op_probe = ( "::" qv_ascii_start *( qv_word ) *( " " / %x09 ) "(" )
+  qv_op_scan_probe = ( ( ( !( %x0A ) ANY ) qv_op_scan_probe ) / qv_op_probe )
+  qv_op_probe_later = ( ( !( %x0A ) ANY ) &( qv_op_scan_probe ) )
+  qv_op_at_last = ( &( qv_op_probe ) !( qv_op_probe_later ) )
+  qv_op_prefix_run = *( !( qv_op_at_last ) !( %x0A ) ANY )
+  qv_op_match = ( "::" ) as qv_op_prefix ( qv_op_ident ) as qv_function_name [ ( 1*( " " / %x09 ) ) as qv_op_trailws ] ( "(" ) as qv_punct
+  qv_op_scan = [ ( qv_op_prefix_run ) as qv_op_prefix_text ] qv_op_match
+  qv_op_colons = ( "::" ) as qv_op_colons_text
+  qv_op_plain_err = ( !( qv_op_scan_probe ) !( %x0A ) ANY ) as qv_invalid
+  qv_op_reset_nl = ( %x0A ) as qv_ws_reset
+  qv_operation_tail = *( qv_op_colons / qv_op_plain_err ) [ qv_op_scan / qv_op_reset_nl ]
+  qv_operation_rule = qv_op_kw qv_op_ws qv_operation_tail
+
+  # ---- assert + assert state ----
+  qv_assert_kw = ( "assert" ) as qv_assert_kw
+  qv_assert_ws = ( 1*( ws ) ) as qv_assert_ws
+  qv_assert_tail = [ ( ( "warning" / "error" / "fatal" ) !( qv_word ) ) as qv_assert_word ]
+  qv_assert_rule = qv_assert_kw qv_assert_ws &( qv_word ) qv_assert_tail
+
+  # ---- builtin type names ----
+  qv_type_kw = ( ( "Bag" / "Collection" / "Dict" / "OrderedSet" / "Sequence" / "Set" / "Tuple" / "List" ) !( qv_word ) ) as qv_keyword_type
+
+  # ---- keyword list ----
+  qv_keyword_lit = ( "collectselectOne" !( qv_word ) / "invresolveoneIn" !( qv_word ) / "collectNested" !( qv_word ) / "collectselect" !( qv_word ) / "configuration" !( qv_word ) / "invresolveone" !( qv_word ) / "intermediate" !( qv_word ) / "invresolveIn" !( qv_word ) / "resolveoneIn" !( qv_word ) / "constructor" !( qv_word ) / "collectOne" !( qv_word ) / "invresolve" !( qv_word ) / "population" !( qv_word ) / "references" !( qv_word ) / "resolveone" !( qv_word ) / "disjuncts" !( qv_word ) / "modeltype" !( qv_word ) / "resolveIn" !( qv_word ) / "selectOne" !( qv_word ) / "unlimited" !( qv_word ) / "abstract" !( qv_word ) / "blackbox" !( qv_word ) / "composes" !( qv_word ) / "continue" !( qv_word ) / "datatype" !( qv_word ) / "inherits" !( qv_word ) / "isUnique" !( qv_word ) / "property" !( qv_word ) / "readonly" !( qv_word ) / "sortedBy" !( qv_word ) / "xcollect" !( qv_word ) / "collect" !( qv_word ) / "compute" !( qv_word ) / "default" !( qv_word ) / "derived" !( qv_word ) / "extends" !( qv_word ) / "forEach" !( qv_word ) / "implies" !( qv_word ) / "iterate" !( qv_word ) / "literal" !( qv_word ) / "ordered" !( qv_word ) / "package" !( qv_word ) / "refines" !( qv_word ) / "resolve" !( qv_word ) / "typedef" !( qv_word ) / "xselect" !( qv_word ) / "access" !( qv_word ) / "assert" !( qv_word ) / "except" !( qv_word ) / "exists" !( qv_word ) / "forAll" !( qv_word ) / "forOne" !( qv_word ) / "merges" !( qv_word ) / "object" !( qv_word ) / "reject" !( qv_word ) / "return" !( qv_word ) / "select" !( qv_word ) / "static" !( qv_word ) / "switch" !( qv_word ) / "break" !( qv_word ) / "endif" !( qv_word ) / "inout" !( qv_word ) / "raise" !( qv_word ) / "where" !( qv_word ) / "while" !( qv_word ) / "case" !( qv_word ) / "elif" !( qv_word ) / "else" !( qv_word ) / "from" !( qv_word ) / "init" !( qv_word ) / "late" !( qv_word ) / "then" !( qv_word ) / "uses" !( qv_word ) / "when" !( qv_word ) / "with" !( qv_word ) / "xmap" !( qv_word ) / "any" !( qv_word ) / "end" !( qv_word ) / "let" !( qv_word ) / "log" !( qv_word ) / "map" !( qv_word ) / "new" !( qv_word ) / "one" !( qv_word ) / "out" !( qv_word ) / "tag" !( qv_word ) / "try" !( qv_word ) / "do" !( qv_word ) / "if" !( qv_word ) / "in" !( qv_word ) ) as qv_keyword
+
+  # ---- strings (combined stringescape + dqs/sqs) ----
+  qv_string_escape = ( %x5C ( ( %x5C / "b" / "t" / "n" / "f" / "r" / %x22 / %x27 ) / ( "u" %x30-33 2*2( %x30-37 ) ) / ( "u" 1*2( %x30-37 ) ) ) ) as qv_string_escape
+  qv_string_content = ( 1*( !( %x5C / %x27 / %x22 / %x0A ) ANY ) ) as qv_string
+  qv_ws_reset = ( %x0A ) as qv_ws_reset
+  qv_dq_open = ( %x22 ) as qv_string_open
+  qv_dq_close = ( %x22 ) as qv_string_close
+  qv_dq_stray = ( %x27 / %x5C ) as qv_string
+  qv_dq_tail = *( qv_string_escape / qv_string_content / qv_dq_stray ) [ qv_dq_close / qv_ws_reset ]
+  qv_dq_string = qv_dq_open qv_dq_tail
+  qv_sq_open = ( %x27 ) as qv_string_open
+  qv_sq_close = ( %x27 ) as qv_string_close
+  qv_sq_stray = ( %x22 / %x5C ) as qv_string
+  qv_sq_tail = *( qv_string_escape / qv_string_content / qv_sq_stray ) [ qv_sq_close / qv_ws_reset ]
+  qv_sq_string = qv_sq_open qv_sq_tail
+
+  # ---- names and numbers ----
+  qv_name = ( qv_ascii_start *( qv_word ) ) as qv_name
+  qv_float_a = ( ( ( 1*( qv_digit ) "." *( qv_digit ) ) / ( *( qv_digit ) "." 1*( qv_digit ) ) ) [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( qv_ascii_digit ) ) ] ) as qv_number_float
+  qv_float_b = ( 1*( qv_digit ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( qv_ascii_digit ) ) as qv_number_float
+  qv_integer = ( 1*( qv_digit ) ) as qv_number_integer
+
+  # ---- root fallback ----
+  qv_root_error = ( ANY ) as qv_invalid
+
+  root_item = qv_nl / qv_ws / qv_comment_line / qv_comment_ml / qv_line_cont / qv_word_op / qv_colon_eq / qv_stereotype / qv_operator / qv_punct / qv_const / qv_pseudo / qv_declaration / qv_from_import / qv_decl_rule / qv_main / qv_operation_rule / qv_assert_rule / qv_type_kw / qv_keyword_lit / qv_dq_string / qv_sq_string / qv_name / qv_float_a / qv_float_b / qv_integer / qv_root_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "transformation T(in x : Foo) : Bar {\n  mapping Foo::bar(y : Integer) : String { return \"x\"; }\n}\n"
+    accept "from Foo::Bar;\nimport \"x\";\n"
+    accept ""
+  }
+}

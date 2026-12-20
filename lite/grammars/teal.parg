@@ -1,0 +1,80 @@
+# TEAL grammar for Semalume.
+# Port of Pygments 2.20.0 TealLexer (pygments/lexers/teal.py).
+
+grammar Teal version "1.0.0" edition 2 {
+  word = ( %p{L} / %p{N} / "_" )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # ---- shared helpers ----
+  teal_nonws = ( !( " " / %x09 / %x0A ) ANY )
+
+  # Emulate regex backtracking for `[^ \t\n]+(?=\/\/)`: find the last "//"
+  # occurring inside the whitespace-delimited chunk.
+  teal_no_dslash = ( *( !( "//" ) !( " " / %x09 / %x0A ) ANY ) &( " " / %x09 / %x0A / !( ANY ) ) )
+  teal_stop = ( &( "/" &( "/" ) teal_no_dslash ) )
+  teal_ident_look = ( 1*( !( teal_stop ) teal_nonws ) &( "//" ) )
+  teal_ident_full = ( 1*( teal_nonws ) )
+  teal_ident_core = ( teal_ident_look / teal_ident_full )
+
+  # ---- root tokens ----
+  teal_root_ws_tok = ( 1*( " " / %x09 ) ) as teal_ws
+  teal_root_comment_tok = ( "//" 1*( !( %x0A ) ANY ) ) as teal_comment
+  teal_pragma_tok = ( line_start "#pragma " *( !( %x0A ) ANY ) %x0A ) as teal_pragma
+
+  teal_label_prefix = ( 1*( !( ":" ( " " / %x09 ) ) !( " " / %x09 / %x0A ) ANY ) )
+  teal_label_id_rule = ( teal_label_prefix ":" ) as teal_label_id
+  teal_label_comment = ( ( " " / %x09 ) *( !( %x0A ) ANY ) ) as teal_label_comment
+  teal_label = teal_label_id_rule teal_label_comment
+
+  teal_root_nl = ( %x0A ) as teal_root_nl
+
+  # ---- string state ----
+  teal_str_open_c = ( %x22 ) as teal_string_open_c
+  teal_str_open_r = ( %x22 ) as teal_string_open_r
+  teal_str_open_e = ( %x22 ) as teal_string_open_e
+  teal_str_close = ( %x22 ) as teal_string_close
+  teal_str_nl = ( %x0A ) as teal_string_nl
+  teal_str_escape = ( "\\" ( ( %x22 / "n" / "r" / "t" / "\\" ) / ( "x" %p{Nd} %p{Nd} ) ) ) as teal_string_escape
+  teal_str_chunk = ( 1*( !( "\\" / %x22 / %x0A ) ANY ) ) as teal_string_chunk
+  teal_str_bad = ( "\\" ) as teal_string_bad
+  teal_string_body = *( teal_str_escape / teal_str_chunk / teal_str_bad )
+
+  teal_fu_string_closed = teal_str_open_c teal_string_body teal_str_close
+  teal_fu_string_reset = teal_str_open_r teal_string_body teal_str_nl
+  teal_fu_string_eof = teal_str_open_e teal_string_body &( !( ANY ) )
+
+  # ---- function-args state ----
+  teal_fu_ws_tok = ( 1*( " " / %x09 ) ) as teal_fu_ws
+  teal_fu_comment_tok = ( "//" 1*( !( %x0A ) ANY ) ) as teal_fu_comment
+
+  teal_fu_b64_affix = ( ( "base32" / "base64" / "b32" / "b64" ) [ " " ] ) as teal_string_affix
+  teal_fu_b64_data = ( [ "(" ] 1*( %x41-5A / %x61-7A / %x30-39 / "+" / "/" / "=" ) [ ")" ] ) as teal_string_other
+  teal_fu_b64 = teal_fu_b64_affix teal_fu_b64_data
+
+  teal_fu_addr = ( 58*58( %x41-5A / %x32-37 ) ) as teal_number_address
+  teal_fu_hex = ( "0x" 1*( %p{Nd} / %x61-66 / %x41-46 ) ) as teal_number_hex
+  teal_fu_int = ( 1*( %p{Nd} ) ) as teal_number_int
+
+  teal_kw_alt = ( ( "ConfigAssetDefaultFrozen" !( word ) ) / ( "ConfigAssetMetadataHash" !( word ) ) / ( "CurrentApplicationID" !( word ) ) / ( "ConfigAssetClawback" !( word ) ) / ( "ConfigAssetDecimals" !( word ) ) / ( "ConfigAssetUnitName" !( word ) ) / ( "AssetDefaultFrozen" !( word ) ) / ( "ConfigAssetManager" !( word ) ) / ( "ConfigAssetReserve" !( word ) ) / ( "FreezeAssetAccount" !( word ) ) / ( "AssetMetadataHash" !( word ) ) / ( "ClearStateProgram" !( word ) ) / ( "ConfigAssetFreeze" !( word ) ) / ( "DeleteApplication" !( word ) ) / ( "FreezeAssetFrozen" !( word ) ) / ( "UpdateApplication" !( word ) ) / ( "CloseRemainderTo" !( word ) ) / ( "ConfigAssetTotal" !( word ) ) / ( "ApplicationArgs" !( word ) ) / ( "ApprovalProgram" !( word ) ) / ( "ConfigAssetName" !( word ) ) / ( "LatestTimestamp" !( word ) ) / ( "LogicSigVersion" !( word ) ) / ( "VoteKeyDilution" !( word ) ) / ( "ConfigAssetURL" !( word ) ) / ( "FirstValidTime" !( word ) ) / ( "ApplicationID" !( word ) ) / ( "AssetClawback" !( word ) ) / ( "AssetDecimals" !( word ) ) / ( "AssetReceiver" !( word ) ) / ( "AssetUnitName" !( word ) ) / ( "AssetBalance" !( word ) ) / ( "AssetCloseTo" !( word ) ) / ( "AssetManager" !( word ) ) / ( "AssetReserve" !( word ) ) / ( "OnCompletion" !( word ) ) / ( "AssetAmount" !( word ) ) / ( "AssetFreeze" !( word ) ) / ( "AssetFrozen" !( word ) ) / ( "AssetSender" !( word ) ) / ( "ConfigAsset" !( word ) ) / ( "FreezeAsset" !( word ) ) / ( "NumAccounts" !( word ) ) / ( "SelectionPK" !( word ) ) / ( "ZeroAddress" !( word ) ) / ( "AssetTotal" !( word ) ) / ( "ClearState" !( word ) ) / ( "FirstValid" !( word ) ) / ( "GroupIndex" !( word ) ) / ( "MaxTxnLife" !( word ) ) / ( "MinBalance" !( word ) ) / ( "NumAppArgs" !( word ) ) / ( "AssetName" !( word ) ) / ( "GroupSize" !( word ) ) / ( "LastValid" !( word ) ) / ( "MinTxnFee" !( word ) ) / ( "VoteFirst" !( word ) ) / ( "XferAsset" !( word ) ) / ( "Accounts" !( word ) ) / ( "AssetURL" !( word ) ) / ( "CloseOut" !( word ) ) / ( "Receiver" !( word ) ) / ( "TypeEnum" !( word ) ) / ( "VoteLast" !( word ) ) / ( "RekeyTo" !( word ) ) / ( "Amount" !( word ) ) / ( "Sender" !( word ) ) / ( "VotePK" !( word ) ) / ( "Lease" !( word ) ) / ( "OptIn" !( word ) ) / ( "Round" !( word ) ) / ( "NoOp" !( word ) ) / ( "Note" !( word ) ) / ( "TxID" !( word ) ) / ( "Type" !( word ) ) / ( "Fee" !( word ) ) )
+  teal_fu_kw = ( teal_kw_alt ) as teal_keyword
+
+  teal_fu_attr = ( !( %x22 ) teal_ident_core ) as teal_attribute_name
+  teal_fu_nl = ( %x0A ) as teal_fu_nl
+
+  teal_fu_cont_item = teal_fu_ws_tok / teal_fu_comment_tok / teal_fu_string_closed / teal_fu_b64 / teal_fu_addr / teal_fu_hex / teal_fu_int / teal_fu_kw / teal_fu_attr
+  teal_fu_term = teal_fu_nl / teal_fu_string_reset / teal_fu_string_eof
+  teal_fu = *( teal_fu_cont_item ) [ teal_fu_term ]
+
+  teal_root_ident = ( ( teal_ident_core ) as teal_function_name ) teal_fu
+
+  root_item = teal_root_ws_tok / teal_root_comment_tok / teal_pragma_tok / teal_label / teal_root_ident / teal_root_nl
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "// hi\n#pragma version 8\nmain:\n  arg_0\n  int 1\n  b64 AAAA\n  addr ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ2345\n  byte 0x1f\n  callsub sub\n  \"str\\n\"\n  branch_label:\n"
+    accept "foo: comment\n  Sender\n  Fee\n  b32 (abc+)\n  round 12\n"
+    accept "  \"unterminated\nnext\n"
+    accept ""
+  }
+}

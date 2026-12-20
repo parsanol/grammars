@@ -1,0 +1,73 @@
+# Augeas configuration language grammar for Semalume.
+grammar Augeas version "1.0.0" edition 2 {
+  ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ident_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ident_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x27 )
+  word_boundary = ( !( ident_cont ) )
+
+  # Whitespace and nested comments.
+  spacing = ( 1*( ws ) ) as spacing
+  comment_open_p = ( "(*" )
+  comment_close_p = ( "*)" )
+  comment_text_p = ( 1*( !( "*" / ")" ) ANY ) )
+  comment_marker_p = ( "*" / ")" )
+  comment_body = [ comment_close_p / ( comment_open_p comment_body comment_body ) / ( comment_text_p comment_body ) / ( comment_marker_p comment_body ) ]
+  comment_block = ( comment_open_p comment_body ) as comment_block
+
+  # Colon-prefixed type words.
+  colon_punct = ( ":" ) as colon_punct
+  type_word = ( 1*( ident_char ) ) as type_word
+  colon_type = colon_punct type_word
+
+  # module keyword and its pending namespace state.
+  module_keyword = ( "module" word_boundary ) as module_keyword
+  module_space = ( 1*( ws ) ) as module_space
+  module_invalid = ( !( ws / %x41-5A ) ANY ) as module_invalid
+  module_namespace = ( ( %x41-5A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A / %x2E ) ) as module_namespace
+  module_pending = *( module_space / module_invalid ) [ module_namespace ]
+  module_expr = module_keyword module_pending
+
+  # Reserved words, uppercase namespace names, and other identifiers.
+  reserved_word = ( ( "print_string" / "print_regexp" / "print_endline" / "print_tree" / "lens_format_atype" / "lens_ctype" / "lens_atype" / "lens_ktype" / "lens_vtype" / "regexp_match" / "autoload" / "transform" / "counter" / "store" / "value" / "label" / "excl" / "incl" / "clear" / "insa" / "insb" / "after" / "test" / "seq" / "key" / "get" / "put" / "del" / "let" / "set" / "in" / "_" ) word_boundary ) as reserved_word
+  upper_name = ( ( %x41-5A ) *( ident_cont ) ) as upper_name
+  other_name = ( ( %x30-39 / %x5F / %x61-7A ) *( ident_cont ) ) as other_name
+
+  # Double-quoted strings with escapes.
+  string_quote_open = ( %x22 ) as string_quote_open
+  string_quote_close = ( %x22 ) as string_quote_close
+  string_text_run = ( 1*( !( "\\" / %x22 ) ANY ) ) as string_text_run
+  string_backslash = ( "\\" ) as string_backslash
+  escape_simple = ( "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 / "&" / "\\" ) as escape_simple
+  escape_caret = ( "^" ( "]" / "[" / %x41-5A / "@" / "^" / "_" ) ) as escape_caret
+  escape_octal = ( ( "o" / "O" ) 1*( %x30-37 ) ) as escape_octal
+  escape_hex = ( ( "x" / "X" ) 1*( %x30-39 / %x41-46 / %x61-66 ) ) as escape_hex
+  escape_decimal = ( 1*( %x30-39 ) ) as escape_decimal
+  escape_whitespace = ( 1*( ws ) ) as escape_whitespace
+  escape_other = ( !( %x0A ) ANY ) as escape_other
+  escape_payload = escape_simple / escape_caret / escape_octal / escape_hex / escape_decimal / escape_whitespace / escape_other
+  string_escape_region = string_backslash [ escape_payload ]
+  string_expr = string_quote_open *( string_escape_region / string_text_run ) [ string_quote_close ]
+
+  # Slash-delimited regular expressions.
+  regexp_open = ( "/" ) as regexp_open
+  regexp_close = ( "/" ) as regexp_close
+  regexp_text_run = ( 1*( !( "\\" / "/" ) ANY ) ) as regexp_text_run
+  regexp_escape_pair = ( "\\" ( "\\" / "/" ) ) as regexp_escape_pair
+  regexp_backslash = ( "\\" ) as regexp_backslash
+  regexp_expr = regexp_open *( regexp_text_run / regexp_escape_pair / regexp_backslash ) [ regexp_close ]
+
+  # Operators, punctuation, and recovery.
+  operator_run = ( 1*( "-" / "*" / "+" / "." / "=" / "?" / "|" ) ) as operator_run
+  punctuation_char = ( "[" / "]" / "(" / ")" / "{" / "}" / ":" / ";" ) as punctuation_char
+  root_invalid = ( ANY ) as root_invalid
+
+  root_token = spacing / comment_block / colon_type / module_expr / reserved_word / upper_name / other_name / string_expr / regexp_expr / operator_run / punctuation_char / root_invalid
+  document = *( root_token )
+
+  entry main: document
+  test main {
+    accept "let x = \"value\"\n(* comment *)\nmodule Foo::Bar\n"
+    accept "test /a\\/b/ = :string # not-comment\n"
+    accept ""
+  }
+}

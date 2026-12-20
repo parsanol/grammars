@@ -1,0 +1,276 @@
+# Fantom grammar for Semalume.
+# Port of Pygments 2.20.0 FantomLexer (pygments/lexers/fantom.py).
+
+grammar Fan version "1.0.0" edition 2 {
+  # ---- character classes ----
+  f_ws_ch = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  f_wc_ch = ( %p{L} / %p{N} / "_" )
+  f_digit = %p{Nd}
+  f_hex_any = ( %x30-39 / %x41-46 / %x61-66 )
+  f_hex_lower = ( %x30-39 / %x61-66 )
+  f_cur_w = ( %p{L} / %p{N} / "_" )
+  f_prev_word = ( &< %x30-39 / &< %x41-5A / &< %x5F / &< %x61-7A / &< %xC0-D6 / &< %xD8-F6 / &< %xF8-2C1 / &< %x370-3FF / &< %x400-52F / &< %x590-5FF / &< %x600-6FF / &< %x900-97F / &< %xE00-E7F / &< %x3040-30FF / &< %x3400-4DBF / &< %x4E00-9FFF / &< %xAC00-D7A3 / &< %xFF10-FF19 / &< %xFF21-FF3A / &< %xFF41-FF5A )
+  f_prev_not_word = ( !< ANY / !( f_prev_word ) )
+  f_boundary = ( ( f_prev_word !( f_cur_w ) ) / ( f_prev_not_word &( f_cur_w ) ) )
+  f_id = ( %x41-5A / %x61-7A / "_" ) *( f_wc_ch )
+
+  # ---- shared token rules ----
+  f_ws_run = ( 1*( f_ws_ch ) ) as f_ws
+  f_ws_h_tok = ( 1*( %x20 / %x09 ) ) as f_ws_h
+  f_ws_p_tok = ( 1*( f_ws_ch ) ) as f_ws_p
+  f_ws_s_tok = ( 1*( f_ws_ch ) ) as f_ws_s
+  f_r19_ws_a = ( 1*( f_ws_ch ) ) as f_r19_ws_a
+  f_r19_ws_b = ( 1*( f_ws_ch ) ) as f_r19_ws_b
+  f_text_char = ( !( %x0A ) ANY ) as f_text_char
+  f_operator = ( "++" / "--" / "+" / "-" / "*" / "/" / "||" / "&&" / "<=>" / "<=" / "<" / ">=" / ">" / "=" / "!" / "[" / "]" ) as f_operator
+  f_var_tok = ( f_id ) as f_var
+  f_func_tok = ( f_id ) as f_func
+  f_scope_op = ( "." / "->" ) as f_scope_op
+  f_assign_op = ( ":=" ) as f_assign_op
+  f_lparen_tok = ( "(" ) as f_lparen
+  f_rparen_tok = ( ")" ) as f_rparen
+  f_comma_tok = ( "," ) as f_comma
+  f_pipe_tok = ( "|" ) as f_pipe
+  f_arrow_punct = ( "->" ) as f_arrow_punct
+  f_lbrace_punct = ( "{" ) as f_lbrace_punct
+  f_rbrace_punct = ( "}" ) as f_rbrace_punct
+  f_region_eof = !( ANY )
+
+  # ---- comments ----
+  f_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as f_comment_block
+  f_comment_line = ( "//" *( !( %x0A ) ANY ) ) as f_comment_line
+  f_comment_fandoc = ( "**" *( !( %x0A ) ANY ) ) as f_comment_fandoc
+  f_comment_hash = ( "#" *( !( %x0A ) ANY ) ) as f_comment_hash
+
+  # ---- keywords ----
+  f_keyword = ( f_boundary ( ( "public" !( f_cur_w ) ) / ( "protected" !( f_cur_w ) ) / ( "private" !( f_cur_w ) ) / ( "internal" !( f_cur_w ) ) / ( "abstract" !( f_cur_w ) ) / ( "final" !( f_cur_w ) ) / ( "const" !( f_cur_w ) ) / ( "native" !( f_cur_w ) ) / ( "facet" !( f_cur_w ) ) / ( "enum" !( f_cur_w ) ) / ( "once" !( f_cur_w ) ) / ( "override" !( f_cur_w ) ) / ( "static" !( f_cur_w ) ) / ( "virtual" !( f_cur_w ) ) / ( "readonly" !( f_cur_w ) ) ) ) as f_keyword
+  f_keyword_other = ( f_boundary ( ( "try" !( f_cur_w ) ) / ( "catch" !( f_cur_w ) ) / ( "throw" !( f_cur_w ) ) / ( "finally" !( f_cur_w ) ) / ( "for" !( f_cur_w ) ) / ( "if" !( f_cur_w ) ) / ( "else" !( f_cur_w ) ) / ( "while" !( f_cur_w ) ) / ( "as" !( f_cur_w ) ) / ( "is" !( f_cur_w ) ) / ( "isnot" !( f_cur_w ) ) / ( "switch" !( f_cur_w ) ) / ( "case" !( f_cur_w ) ) / ( "default" !( f_cur_w ) ) / ( "continue" !( f_cur_w ) ) / ( "break" !( f_cur_w ) ) / ( "do" !( f_cur_w ) ) / ( "return" !( f_cur_w ) ) / ( "get" !( f_cur_w ) ) / ( "set" !( f_cur_w ) ) ) ) as f_keyword_other
+  f_pseudo = ( f_boundary ( ( "it" !( f_cur_w ) ) / ( "this" !( f_cur_w ) ) / ( "super" !( f_cur_w ) ) ) ) as f_pseudo
+  f_bool_const = ( f_boundary ( ( "true" !( f_cur_w ) ) / ( "false" !( f_cur_w ) ) / ( "null" !( f_cur_w ) ) ) ) as f_bool
+
+  # ---- numbers ----
+  f_num_dur1 = ( f_boundary [ "-" ] 1*( f_digit / "_" ) ( "ns" / "ms" / "sec" / "min" / "hr" / "day" ) ) as f_num_duration
+  f_num_dur2 = ( f_boundary [ "-" ] *( f_digit / "_" ) "." 1*( f_digit / "_" ) ( "ns" / "ms" / "sec" / "min" / "hr" / "day" ) ) as f_num_duration2
+  f_num_float = ( f_boundary [ "-" ] [ 1*( f_digit ) ] "." 1*( f_digit ) [ ( "f" / "F" / "d" / "D" ) ] ) as f_num_float
+  f_num_hex = ( f_boundary [ "-" ] "0x" 1*( f_hex_any / "_" ) ) as f_num_hex
+  f_num_int = ( f_boundary [ "-" ] 1*( f_digit / "_" ) ) as f_num_int
+
+  # ---- chars ----
+  f_char_a = ( "\\" !( %x0A ) ANY )
+  f_char_b = ( !( "\\" ) ANY )
+  f_char_c = ( "\\" "u" 4( f_hex_lower ) )
+  f_char = ( %x27 ( f_char_c / f_char_a / f_char_b ) %x27 ) as f_char
+
+  # ---- strings / uris ----
+  f_str_open_tok = ( %x22 ) as f_str_open
+  f_str_close_tok = ( %x22 ) as f_str_close
+  f_uri_open_tok = ( "`" ) as f_uri_open
+  f_uri_close_tok = ( "`" ) as f_uri_close
+  f_esc_bs = ( "\\" "\\" ) as f_esc_bs
+  f_esc_dq = ( "\\" %x22 ) as f_esc_dq
+  f_esc_bt = ( "\\" "`" ) as f_esc_bt
+  f_interp_word = ( "$" 1*( f_wc_ch ) ) as f_interp_word
+  f_interp_brace = ( "${" *( !( %x0A / "}" ) ANY ) "}" ) as f_interp_brace
+  f_str_text = ( 1*( !( %x0A / "\\" / "$" / %x22 ) ANY ) ) as f_str_text
+  f_str_bs_fb = ( "\\" ) as f_str_bs_fb
+  f_str_dollar_fb = ( "$" ) as f_str_dollar_fb
+  f_uri_text = ( 1*( !( %x0A / "\\" / "$" / "`" ) ANY ) ) as f_uri_text
+  f_uri_bs_fb = ( "\\" ) as f_uri_bs_fb
+  f_uri_dollar_fb = ( "$" ) as f_uri_dollar_fb
+  f_str_nl = ( %x0A ) as f_str_nl
+  f_string_item = f_str_open_tok f_w_str
+  f_uri_item = f_uri_open_tok f_w_uri
+  f_inside_str_region = *( f_esc_bs / f_esc_dq / f_esc_bt / f_interp_word / f_interp_brace / f_str_text / f_str_bs_fb / f_str_dollar_fb ) [ ( f_str_close_tok / ( f_str_nl f_w_root_tail ) ) ]
+  f_inside_uri_region = *( f_esc_bs / f_esc_dq / f_esc_bt / f_interp_word / f_interp_brace / f_uri_text / f_uri_bs_fb / f_uri_dollar_fb ) [ ( f_uri_close_tok / ( f_str_nl f_w_root_tail ) ) ]
+
+  # ---- DSL / type-slot literals ----
+  f_dsl_ns = ( 1*( f_wc_ch ) ) as f_dsl_ns
+  f_dsl_nssep = ( "::" ) as f_dsl_nssep
+  f_dsl_class = ( 1*( f_wc_ch ) ) as f_dsl_class
+  f_dsl_ltpipe = ( "<|" ) as f_dsl_ltpipe
+  f_dsl_content = ( 1*( !( %x0A / "|>" ) ANY ) ) as f_dsl_content
+  f_dsl_rpipe = ( "|>" ) as f_dsl_rpipe
+  f_dsl_item = [ ( f_dsl_ns f_dsl_nssep ) ] f_dsl_class f_dsl_ltpipe [ f_dsl_content ] f_dsl_rpipe
+
+  f_ts_ns = ( 1*( f_wc_ch ) ) as f_ts_ns
+  f_ts_nssep = ( "::" ) as f_ts_nssep
+  f_ts_class = ( 1*( f_wc_ch ) ) as f_ts_class
+  f_ts_hash = ( "#" ) as f_ts_hash
+  f_ts_func = ( 1*( f_wc_ch ) ) as f_ts_func
+  f_ts_item = [ ( f_ts_ns f_ts_nssep ) ] [ f_ts_class ] f_ts_hash [ f_ts_func ]
+
+  # ---- type literal tokens ----
+  f_lit_comma_tok = ( "[" "," "]" ) as f_literal_comma
+  f_lit_colon_tok = ( "[" ":" "]" ) as f_literal_colon
+
+  # ---- lazy type spans ----
+  f_type_start = ( "[" / ( %x41-5A / %x61-7A / "_" ) / "|" )
+  f_type_char = ( ":" / f_wc_ch / "[" / "]" / "|" / "-" / ">" / "?" )
+  f_in_step = f_intype_punct_tok / f_intype_class_tok
+  f_fb_char = ( !( "[" / "]" / "|" / "-" / ">" / ":" / "?" ) !( %x41-5A / %x61-7A / "_" ) f_type_char )
+  f_intype_punct_tok = ( "[" / "]" / "|" / "-" / ">" / ":" / "?" ) as f_intype_punct
+  f_intype_class_tok = ( f_id ) as f_intype_class
+
+  f_S13 = ( "[" "," "]" )
+  f_S15 = ( "[" ":" "]" )
+  f_S12 = f_ws_h_tok_s f_id_s f_ws_star_s ":="
+  f_S17 = f_ws_h_tok_s f_id_s f_ws_star_s "("
+  f_S18 = f_ws_p_tok_s f_id_s f_ws_star_s ","
+  f_S19a = f_ws_p_tok_s f_id_s f_ws_star_s "->" f_ws_star_s f_type_lazy_bar_s "|"
+  f_S19b = "|"
+  f_S20 = f_ws_p_tok_s f_id_s f_ws_star_s "|"
+  f_S21 = f_ws_h_tok_s f_id_s
+  f_Simda = f_ws_p_tok_s f_id_s f_ws_star_s ")"
+  f_id_s = ( %x41-5A / %x61-7A / "_" ) *( f_wc_ch )
+  f_ws_h_tok_s = 1*( %x20 / %x09 )
+  f_ws_p_tok_s = 1*( f_ws_ch )
+  f_ws_star_s = *( f_ws_ch )
+  f_type_lazy_bar_s = f_type_start *( !( "|" ) f_type_char )
+
+  f_tp_operator = ( "--" / "-" / "||" / ">" / "[" / "]" ) as f_tp_operator
+  f_tp_text = ( f_type_char ) as f_tp_text
+  f_tp_token = f_keyword / f_num_dur1 / f_num_hex / f_num_int / f_bool_const / f_keyword_other / f_pseudo / f_tp_operator / f_tp_text
+  f_root_phase_L13 = &( f_fb_char ) 1*( !( f_S13 ) f_tp_token )
+  f_root_phase_L15 = &( f_fb_char ) 1*( !( f_S15 ) f_tp_token )
+  f_root_phase_r12 = &( f_fb_char ) 1*( !( f_S12 ) f_tp_token )
+  f_root_phase_r17 = &( f_fb_char ) 1*( !( f_S17 ) f_tp_token )
+  f_root_phase_r18 = &( f_fb_char ) 1*( !( f_S18 ) f_tp_token )
+  f_root_phase_r19a = &( f_fb_char ) 1*( !( f_S19a ) f_tp_token )
+  f_root_phase_r19b = &( f_fb_char ) 1*( !( f_S19b ) f_tp_token )
+  f_root_phase_r20 = &( f_fb_char ) 1*( !( f_S20 ) f_tp_token )
+  f_root_phase_r21 = &( f_fb_char ) 1*( !( f_S21 ) f_tp_token )
+  f_root_phase_imda = &( f_fb_char ) 1*( !( f_Simda ) f_tp_token )
+  f_ltype_L13 = &( f_type_start ) f_in_step *( !( f_S13 ) f_in_step ) [ f_root_phase_L13 ]
+  f_ltype_L15 = &( f_type_start ) f_in_step *( !( f_S15 ) f_in_step ) [ f_root_phase_L15 ]
+  f_ltype_r12 = &( f_type_start ) f_in_step *( !( f_S12 ) f_in_step ) [ f_root_phase_r12 ]
+  f_ltype_r17 = &( f_type_start ) f_in_step *( !( f_S17 ) f_in_step ) [ f_root_phase_r17 ]
+  f_ltype_r18 = &( f_type_start ) f_in_step *( !( f_S18 ) f_in_step ) [ f_root_phase_r18 ]
+  f_ltype_r19a = &( f_type_start ) f_in_step *( !( f_S19a ) f_in_step ) [ f_root_phase_r19a ]
+  f_ltype_r19b = &( f_type_start ) f_in_step *( !( f_S19b ) f_in_step ) [ f_root_phase_r19b ]
+  f_ltype_r20 = &( f_type_start ) f_in_step *( !( f_S20 ) f_in_step ) [ f_root_phase_r20 ]
+  f_ltype_r21 = &( f_type_start ) f_in_step *( !( f_S21 ) f_in_step ) [ f_root_phase_r21 ]
+  f_ltype_imda = &( f_type_start ) f_in_step *( !( f_Simda ) f_in_step ) [ f_root_phase_imda ]
+
+  # ---- literals ----
+  f_literals_item = f_num_dur1 / f_num_dur2 / f_num_float / f_num_hex / f_num_int / f_char / f_string_item / f_uri_item / f_bool_const / f_dsl_item / f_ts_item / f_lit_comma_tok / ( f_w_ltype_L13 f_lit_comma_tok ) / f_lit_colon_tok / ( f_w_ltype_L15 f_lit_colon_tok )
+
+  # ---- inheritance ----
+  f_inherit_ws = ( 1*( f_ws_ch ) ) as f_inherit_ws
+  f_inherit_punct = ( ":" / "," ) as f_inherit_punct
+  f_inherit_ns = ( 1*( f_wc_ch ) ) as f_inherit_ns
+  f_inherit_sep = ( "::" ) as f_inherit_sep
+  f_inherit_class_tok = ( 1*( f_wc_ch ) ) as f_inherit_class
+  f_inherit_named = f_inherit_ns f_inherit_sep f_inherit_class_tok
+  f_inherit_item = f_inherit_named / f_inherit_class_tok
+  f_inherit_err = ( !( "{" ) ANY ) as f_inherit_err
+  f_inheritance_region = *( f_inherit_ws / f_inherit_punct / f_inherit_item / f_inherit_err ) [ f_lbrace_punct ]
+
+  # ---- using ----
+  f_using_ws = ( 1*( %x20 / %x09 ) ) as f_using_ws
+  f_using_fl = ( "[" ) as f_using_fl
+  f_using_fw = ( 1*( f_wc_ch ) ) as f_using_fw
+  f_using_fr = ( "]" ) as f_using_fr
+  f_using_ffi_item = f_using_fl f_using_fw f_using_fr
+  f_using_pq1 = ( %x22 ) as f_using_pq1
+  f_using_pns = ( 1*( f_wc_ch / "." ) ) as f_using_pns
+  f_using_pq2 = ( %x22 ) as f_using_pq2
+  f_using_pod_item = [ f_using_pq1 ] f_using_pns [ f_using_pq2 ]
+  f_using_sep = ( "::" ) as f_using_sep
+  f_uclass_ws = ( 1*( %x20 / %x09 ) ) as f_uclass_ws
+  f_uclass_word = ( 1*( f_wc_ch / "$" ) ) as f_uclass_word
+  f_uclass_as = ( "as" ) as f_uclass_as
+  f_uclass_asws = ( 1*( f_ws_ch ) ) as f_uclass_asws
+  f_uclass_asc = ( 1*( f_wc_ch ) ) as f_uclass_asc
+  f_uclass_as_trig = ( "as" 1*( f_ws_ch ) 1*( f_wc_ch ) )
+  f_uclass_as_branch = f_uclass_as f_uclass_asws f_uclass_asc
+  f_uclass_word_item = !( f_uclass_as_trig ) f_uclass_word
+  f_using_class_region = *( f_uclass_ws / f_uclass_word_item ) [ f_uclass_as_branch ]
+  f_using_region = *( f_using_ws / f_using_ffi_item / f_using_pod_item ) [ ( f_using_sep f_w_using_class ) ]
+
+  # ---- facet ----
+  f_facet_ws = ( 1*( f_ws_ch ) ) as f_facet_ws
+  f_facet_lbrace = ( "{" ) as f_facet_lbrace
+  f_ff_ws = ( 1*( f_ws_ch ) ) as f_ff_ws
+  f_ff_aw1 = ( 1*( f_ws_ch ) ) as f_ff_aw1
+  f_ff_aname = ( 1*( f_wc_ch ) ) as f_ff_aname
+  f_ff_aw2 = ( 1*( f_ws_ch ) ) as f_ff_aw2
+  f_ff_aeq = ( "=" ) as f_ff_aeq
+  f_ff_attr_item = [ f_ff_aw1 ] f_ff_aname [ f_ff_aw2 ] f_ff_aeq
+  f_ff_rbrace = ( "}" ) as f_ff_rbrace
+  f_ff_text = ( !( "}" ) !( %x0A ) ANY ) as f_ff_text
+  f_facet_fields_region = *( f_comment_block / f_comment_line / f_comment_fandoc / f_comment_hash / f_literals_item / f_operator / f_ff_ws / f_ff_attr_item / f_ff_text ) [ f_ff_rbrace ]
+  f_facet_region = *( f_facet_ws / ( f_facet_lbrace f_w_facet_fields ) )
+
+  # ---- root items ----
+  f_using_kw = ( "using" !( f_cur_w ) ) as f_using_kw
+  f_decorator = ( "@" 1*( f_wc_ch ) ) as f_decorator
+  f_cls_kw = ( "class" / "mixin" ) as f_cls_kw
+  f_cls_ws = ( 1*( f_ws_ch ) ) as f_cls_ws
+  f_cls_name = ( 1*( f_wc_ch ) ) as f_cls_name
+  f_using_item = f_using_kw f_w_using
+  f_decorator_item = f_decorator f_w_facet
+  f_class_item = f_cls_kw f_cls_ws f_cls_name f_w_inherit
+  f_new_kw = ( "new" ) as f_new_kw
+  f_make_func = ( "make" *( f_wc_ch ) ) as f_make_func
+  f_r12 = f_w_ltype_r12 f_ws_h_tok f_var_tok [ f_ws_s_tok ] f_assign_op
+  f_r13 = f_var_tok [ f_ws_s_tok ] f_assign_op
+  f_r14 = f_scope_op f_func_tok [ f_ws_s_tok ] f_lparen_tok f_w_r14_paren
+  f_r15 = f_scope_op f_func_tok
+  f_r16 = f_new_kw f_ws_p_tok f_make_func [ f_ws_s_tok ] f_lparen_tok f_w_r16_imda
+  f_r17 = f_w_ltype_r17 f_ws_h_tok f_func_tok [ f_ws_s_tok ] f_lparen_tok f_w_r17_imda
+  f_r18 = f_w_ltype_r18 f_ws_p_tok f_var_tok [ f_ws_s_tok ] f_comma_tok
+  f_r19 = f_w_ltype_r19a f_ws_p_tok f_var_tok [ f_r19_ws_a ] f_arrow_punct [ f_r19_ws_b ] f_w_ltype_r19b f_pipe_tok
+  f_r20 = f_w_ltype_r20 f_ws_p_tok f_var_tok [ f_ws_s_tok ] f_pipe_tok
+  f_r21 = f_w_ltype_r21 f_ws_h_tok f_var_tok
+  f_r22 = f_lparen_tok f_w_r22_paren
+  f_r23 = f_lbrace_punct f_w_r23_brace
+  f_imda_typed_close = f_w_ltype_imda f_ws_p_tok f_var_tok [ f_ws_s_tok ] f_rparen_tok
+  f_root_item = f_comment_block / f_comment_line / f_comment_fandoc / f_comment_hash / f_keyword / f_literals_item / f_keyword_other / f_pseudo / f_operator / f_using_item / f_decorator_item / f_class_item / f_r12 / f_r13 / f_r14 / f_r15 / f_r16 / f_r17 / f_r18 / f_r19 / f_r20 / f_r21 / f_r22 / f_r23 / f_ws_run / f_text_char
+
+  f_root_tail = *( f_root_item )
+
+  f_inside_paren_region = f_rparen_tok / f_region_eof / ( f_root_item f_w_iparen_rest )
+  f_inside_brace_region = f_rbrace_punct / f_region_eof / ( f_root_item f_w_ibrace_rest )
+  f_imda_region = f_rparen_tok / f_imda_typed_close / f_region_eof / ( f_root_item f_w_imda_rest )
+
+  # ---- wrappers ----
+  f_w_root_tail = ( f_root_tail ) as w_root_tail
+  f_w_str = ( f_inside_str_region ) as w_str
+  f_w_uri = ( f_inside_uri_region ) as w_uri
+  f_w_ltype_L13 = ( f_ltype_L13 ) as w_ltype_L13
+  f_w_ltype_L15 = ( f_ltype_L15 ) as w_ltype_L15
+  f_w_ltype_r12 = ( f_ltype_r12 ) as w_ltype_r12
+  f_w_ltype_r17 = ( f_ltype_r17 ) as w_ltype_r17
+  f_w_ltype_r18 = ( f_ltype_r18 ) as w_ltype_r18
+  f_w_ltype_r19a = ( f_ltype_r19a ) as w_ltype_r19a
+  f_w_ltype_r19b = ( f_ltype_r19b ) as w_ltype_r19b
+  f_w_ltype_r20 = ( f_ltype_r20 ) as w_ltype_r20
+  f_w_ltype_r21 = ( f_ltype_r21 ) as w_ltype_r21
+  f_w_ltype_imda = ( f_ltype_imda ) as w_ltype_imda
+  f_w_using = ( f_using_region ) as w_using
+  f_w_using_class = ( f_using_class_region ) as w_using_class
+  f_w_facet = ( f_facet_region ) as w_facet
+  f_w_facet_fields = ( f_facet_fields_region ) as w_facet_fields
+  f_w_inherit = ( f_inheritance_region ) as w_inherit
+  f_w_r14_paren = ( f_inside_paren_region ) as w_r14_paren
+  f_w_r16_imda = ( f_imda_region ) as w_r16_imda
+  f_w_r17_imda = ( f_imda_region ) as w_r17_imda
+  f_w_r22_paren = ( f_inside_paren_region ) as w_r22_paren
+  f_w_r23_brace = ( f_inside_brace_region ) as w_r23_brace
+  f_w_iparen_rest = ( f_inside_paren_region ) as w_iparen_rest
+  f_w_ibrace_rest = ( f_inside_brace_region ) as w_ibrace_rest
+  f_w_imda_rest = ( f_imda_region ) as w_imda_rest
+
+  document = *( f_root_item )
+
+  entry main: document
+  test main {
+    accept "x := 5\n"
+    accept "class Foo : Bar, Baz::Qux { x := 1 }\n"
+    accept "x : Int foo := 1\n"
+    accept "f(a, b) { c }\n"
+    accept "x := \"hi $a ${b}\"\n"
+    accept "using Pod::Class as C\n"
+    accept ""
+  }
+}

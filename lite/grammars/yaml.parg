@@ -1,0 +1,318 @@
+# YAML data-serialization grammar for Semalume.
+# Port of Rouge::Lexers::YAML (Rouge 5.1.0).
+# The lexer's states are modeled as recursive regions with explicit `as`
+# captures for every leaf token: root/basic, indentation indicators,
+# block_line, descriptors (tags/anchors/aliases), block_nodes (plain and
+# quoted keys, literal/folded block scalars with header and content), flow
+# collections with plain flow scalars, single/double quoted scalars with
+# their whitespace mixin, block-context plain scalars with continuation and
+# dedent handling, and the %YAML/%TAG directives with ignored tail lines.
+# Indentation thresholds are tracked with PARG state slots (li + mid + ia
+# decomposition for line/key indentation, bs_first for implicit block-scalar
+# content indentation, bs_extra for explicit indentation indicators).
+
+grammar YAML version "1.0.0" edition 2 {
+  state blmode: string
+  state bs_extra: string
+  state bs_first: string
+  state bs_mode: string
+  state haskey: string
+  state ia: string
+  state li: string
+  state mid: string
+  # ---- helpers (glue: never become captures) ----
+  ws_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  word_ascii = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  anchor_char = ( %p{L} / %p{Nl} / %p{Nd} / %x5F / "-" )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  bol = ( !< ANY / &< %x0A )
+  plain_scalar_start_char = ( !( ws_all / "?" / ":" / "," / "[" / "]" / "{" / "}" / "#" / "&" / "*" / "!" / "|" / ">" / %x27 / %x22 / "%" / "@" / %x60 ) ANY )
+  dash_word_guard = &( ( "?" / ":" / "-" ) !( ws_all ) ANY )
+  ind_follow = ( %x20 / %x0A / !( ANY ) )
+  ind_char_rule_look = ( ( "?" / ":" / "-" ) &( ind_follow ) )
+  key_forbidden = ( "#" / "," / "?" / "[" / "]" / "{" / "}" / %x22 / %x27 / %x0A )
+  key_any = ( !( key_forbidden ) ANY )
+  key_colon_look = &( ws_all / !( ANY ) )
+  key_target_colon = ( ":" key_colon_look )
+  exists_key_target = ( key_target_colon / ( key_any exists_key_target ) )
+  final_key_target = ( ":" key_colon_look !( exists_key_target ) )
+  key_step = ( !( &( final_key_target ) ) key_any )
+  key_body = ( 1*( key_step ) )
+  tag_suffix_char = ( word_ascii / ";" / "/" / "?" / ":" / "@" / "&" / "=" / "+" / "$" / "," / "." / "!" / "~" / "*" / %x27 / "(" / ")" / "[" / "]" / "%" / "-" )
+  tag_full_char = ( %x30-39 / %x41-5A / %x61-7A / ";" / "/" / "?" / ":" / "@" / "&" / "=" / "+" / "$" / "," / "_" / "." / "!" / "~" / "*" / %x27 / "(" / ")" / "[" / "]" / "%" / "-" )
+  dq_key_unit = ( %x5C %x22 / !( %x22 / %x0A ) ANY )
+  sq_key_unit = ( %x5C %x27 / !( %x27 / %x0A ) ANY )
+  dq_escape_simple_char = ( "0" / "a" / "b" / "t" / %x09 / "n" / %x0A / "v" / "f" / "r" / "e" / %x20 / %x22 / %x5C / "N" / "_" / "L" / "P" )
+  dq_content_char = ( !( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D / %x22 / %x5C ) ANY )
+  sq_content_char = ( !( ws_all / %x27 ) ANY )
+  sq_error_char = ( !( %x0A / %x27 ) ANY )
+  dq_error_char = ( !( %x0A / %x22 ) ANY )
+  content_text_char = ( !( %x0A / %x0D / %x0C / %x0B ) ANY )
+  content_error_char = ( !( %x0A ) ANY )
+  flow_punct_char = ( "," / ":" / "?" / "[" / "]" / "{" / "}" )
+  flow_plain_char = ( !( ws_all / "," / ":" / "?" / "[" / "]" / "{" / "}" ) ANY )
+  plain_flow_pop_look = &( ( [ ( 1*( %x20 ) ) ] &( flow_punct_char ) ) / ( ( 1*( %x20 ) ) &( "#" ) ) )
+  bs_header_after = &( %x20 / %x0A / !( ANY ) )
+  bs_header_look_digit = ( %x31-39 [ ( "+" / "-" ) ] bs_header_after )
+  bs_header_look_sdigit = ( ( "+" / "-" ) %x31-39 bs_header_after )
+  bs_header_look_sign = ( ( "+" / "-" ) bs_header_after )
+  bs_header_look_empty = &( %x20 / %x0A / !( ANY ) )
+  bs_header_look = ( bs_header_look_digit / bs_header_look_sdigit / bs_header_look_sign / bs_header_look_empty )
+  doc_marker_after = &( %x20 / %x0A / !( ANY ) )
+  flow_map_close_guard = &( "}" )
+  flow_seq_close_guard = &( "]" )
+  ind_ws_before_guard = &( ( 1*( %x20 ) ) ind_char_rule_look )
+
+  glue ws_all word_ascii anchor_char hex_digit bol plain_scalar_start_char
+  glue dash_word_guard ind_follow ind_char_rule_look key_forbidden key_any
+  glue key_colon_look key_target_colon exists_key_target final_key_target
+  glue key_step key_body tag_suffix_char tag_full_char dq_key_unit sq_key_unit
+  glue dq_escape_simple_char dq_content_char sq_content_char sq_error_char
+  glue dq_error_char content_text_char content_error_char flow_punct_char
+  glue flow_plain_char plain_flow_pop_look bs_header_after bs_header_look_digit
+  glue bs_header_look_sdigit bs_header_look_sign bs_header_look_empty
+  glue bs_header_look doc_marker_after flow_map_close_guard
+  glue flow_seq_close_guard ind_ws_before_guard
+
+  sq_eof = !( ANY )
+
+  # ---- leaf tokens (each carries a unique capture name) ----
+  text_newline = ( 1*( %x0A ) ) as text_newline
+  text_spaces = ( 1*( %x20 ) ) as text_spaces
+  text_indent = ( 1*( %x20 ) ) as text_indent
+  text_trail = ( 1*( %x20 ) ) as text_trail
+  error_char = ( ANY ) as error_char
+  error_non_nl = ( !( %x0A ) ANY ) as error_non_nl
+  comment_line = ( "#" *( !( %x0A ) ANY ) ) as comment_line
+  full_tag_tok = ( "!<" 1*( tag_full_char ) ">" ) as tag_full_token
+  handle_tag_tok = ( ( "!" 1*( word_ascii / "-" ) "!" *( tag_suffix_char ) ) / ( "!" *( tag_suffix_char ) ) ) as tag_token
+  anchor_tok = ( "&" 1*( anchor_char ) ) as anchor_token
+  alias_tok = ( "*" 1*( anchor_char ) ) as alias_token
+  punct_colon = ( ":" ) as punct_colon
+  bs_indicator_tok = ( ( "|" / ">" ) [ ( "+" / "-" ) ] ) as bs_indicator_tok
+  q_line_spaces = ( bol ( 1*( %x20 ) ) ) as q_line_spaces
+  q_trail_spaces = ( ( 1*( %x20 ) ) &( %x0A / !( ANY ) ) ) as q_trail_spaces
+  q_space_var = ( 1*( %x20 ) ) as q_space_var
+  sq_open_tok = ( %x27 ) as sq_open_tok
+  sq_close_tok = ( %x27 ) as sq_close_tok
+  sq_escape_tok = ( %x5C %x27 ) as sq_escape_tok
+  sq_content_tok = ( 1*( sq_content_char ) ) as sq_content_tok
+  sq_error_tok = ( sq_error_char ) as sq_error_tok
+  dq_open_tok = ( %x22 ) as dq_open_tok
+  dq_close_tok = ( %x22 ) as dq_close_tok
+  dq_escape_simple_tok = ( %x5C ( dq_escape_simple_char ) ) as dq_escape_simple_tok
+  dq_escape_x_tok = ( %x5C "x" 2*( hex_digit ) ) as dq_escape_x_tok
+  dq_escape_u_tok = ( %x5C "u" 4*( hex_digit ) ) as dq_escape_u_tok
+  dq_escape_U_tok = ( %x5C "U" 8*( hex_digit ) ) as dq_escape_U_tok
+  dq_content_tok = ( 1*( dq_content_char ) ) as dq_content_tok
+  dq_error_tok = ( dq_error_char ) as dq_error_tok
+  bs_content_string = ( 1*( content_text_char ) ) as bs_content_string
+  bs_content_error = ( content_error_char ) as bs_content_error
+  bs_ws_line_tok = ( bol 1*( %x20 ) &( %x0A / !( ANY ) ) ) as bs_ws_line_tok
+  bs_ws_only_spaces = ( bol 1*( %x20 ) &( %x0A / !( ANY ) ) ) as bs_ws_only_spaces
+  key_plain_tok = ( key_body ) as key_plain_tok
+  key_dq_tok = ( %x22 *( dq_key_unit ) %x22 ) as key_dq_tok
+  key_sq_tok = ( %x27 *( sq_key_unit ) %x27 ) as key_sq_tok
+  key_ws_tok = ( 1*( ws_all ) ) as key_ws_tok
+  plain_number_tok = ( 1*( %x30-39 ) [ "." 1*( %x30-39 ) ] ) as plain_number_tok
+  plain_keyword_tok = ( ( "true" / "false" / "null" ) !( word_ascii ) ) as plain_keyword_tok
+  plain_spaces_str = ( 1*( %x20 ) ) as plain_spaces_str
+  plain_word_str = ( 1*( !( ws_all / ":" ) ANY ) ) as plain_word_str
+  plain_colon_mixed = ( *( %x20 ) ":" 1*( !( ws_all ) ANY ) ) as plain_colon_mixed
+  plain_end_colon_look = &( ":" &( %x20 / %x0A / !( ANY ) ) )
+  plain_end_spaced = ( ( 1*( %x20 ) ) as plain_end_spaces ) plain_end_colon_look
+  plain_comment_end = ( ( 1*( %x20 ) ) &( "#" ) ) as plain_comment_end
+  plain_trail_spaces_tok = ( ( 1*( %x20 ) ) &( %x0A / !( ANY ) ) ) as plain_trail_spaces_tok
+  num_after_look = &( ( [ %x0D ] %x0A ) / ( 1*( %x20 ) "#" ) )
+  plain_number_end = plain_number_tok num_after_look
+  plain_flow_line_spaces = ( bol ( 1*( %x20 ) ) ) as plain_flow_line_spaces
+  plain_flow_trail_spaces = ( ( 1*( %x20 ) ) &( %x0A / !( ANY ) ) ) as plain_flow_trail_spaces
+  plain_flow_newlines = ( 1*( %x0A ) ) as plain_flow_newlines
+  plain_flow_space_word = ( 1*( %x20 ) ) as plain_flow_space_word
+  plain_flow_word = ( 1*( flow_plain_char ) ) as plain_flow_word
+  plain_flow_pop_spaces = ( [ ( 1*( %x20 ) ) as plain_flow_pop_spaces_tok ] )
+  plain_flow_pop_punct = plain_flow_pop_spaces &( flow_punct_char )
+  plain_flow_pop_comment = ( ( 1*( %x20 ) ) &( "#" ) ) as plain_flow_pop_comment
+  flow_ws_tok = ( 1*( ws_all ) ) as flow_ws_tok
+  flow_comment_tok = ( "#" *( !( %x0A ) ANY ) ) as flow_comment_tok
+  flow_punct_tok = ( ( "?" / ":" / "," ) ) as flow_punct_tok
+  flow_seq_open_tok = ( "[" ) as flow_seq_open_tok
+  flow_seq_close_tok = ( "]" ) as flow_seq_close_tok
+  flow_map_open_tok = ( "{" ) as flow_map_open_tok
+  flow_map_close_tok = ( "}" ) as flow_map_close_tok
+  directive_number_tok = ( 1*( %x30-39 ) "." 1*( %x30-39 ) ) as directive_number_tok
+  doc_marker_tok = ( ( "---" / "..." ) doc_marker_after ) as doc_marker_tok
+  indent_spaces_before = ( ( 1*( %x20 ) ) &( ind_char_rule_look ) ) as indent_spaces_before
+  indent_indicator = ( ( ( "?" / ":" / "-" ) &( ind_follow ) ) as indent_indicator ) set mid = " "
+  indent_trailing = ( set ia = ( ( 1*( %x20 ) ) as indent_trailing ) )
+
+  # ---- quoted scalars ----
+  single_scalar = sq_open_tok *( sq_body_item ) [ sq_close_tok ]
+  sq_body_item = q_line_spaces / q_trail_spaces / text_newline / q_space_var / sq_escape_tok / sq_content_tok / sq_error_tok
+  double_scalar = dq_open_tok *( dq_body_item ) [ dq_close_tok ]
+  dq_body_item = q_line_spaces / q_trail_spaces / text_newline / q_space_var / dq_escape_simple_tok / dq_escape_x_tok / dq_escape_u_tok / dq_escape_U_tok / dq_content_tok / dq_error_tok
+
+  # ---- plain scalar in flow context ----
+  plain_flow_region = plain_flow_word *( !( plain_flow_pop_look ) plain_flow_item ) [ plain_flow_pop ]
+  plain_flow_pop = plain_flow_pop_punct / plain_flow_pop_comment
+  plain_flow_item = plain_flow_line_spaces / plain_flow_trail_spaces / plain_flow_newlines / plain_flow_space_word / plain_flow_word / error_non_nl
+
+  # ---- flow collections ----
+  flow_seq_construct = flow_seq_open_tok *( !( flow_seq_close_guard ) flow_collection_item ) [ flow_seq_close_tok ]
+  flow_map_construct = flow_map_open_tok *( !( flow_map_close_guard ) flow_collection_item ) [ flow_map_close_tok ]
+  flow_collection_item = flow_ws_tok / flow_comment_tok / flow_punct_tok / full_tag_tok / handle_tag_tok / anchor_tok / alias_tok / flow_seq_construct / flow_map_construct / single_scalar / double_scalar / ( &( plain_scalar_start_char ) plain_flow_region ) / error_char
+
+  # ---- block scalar header / ignored line ----
+  bs_header_region = *( !( bs_header_look ) error_char ) bs_header_match
+  bs_header_match = bs_header_digit / bs_header_sdigit / bs_header_neg_digit / bs_header_sign / bs_header_neg_sign / bs_header_empty
+  bs_header_digit = ( bs_header_d1 / bs_header_d2 / bs_header_d3 / bs_header_d4 / bs_header_d5 / bs_header_d6 / bs_header_d7 / bs_header_d8 / bs_header_d9 )
+  bs_header_d1 = ( ( "1" [ ( "+" / "-" ) ] ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = " " set bs_mode = "explicit"
+  bs_header_d2 = ( ( "2" [ ( "+" / "-" ) ] ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "  " set bs_mode = "explicit"
+  bs_header_d3 = ( ( "3" [ ( "+" / "-" ) ] ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "   " set bs_mode = "explicit"
+  bs_header_d4 = ( ( "4" [ ( "+" / "-" ) ] ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "    " set bs_mode = "explicit"
+  bs_header_d5 = ( ( "5" [ ( "+" / "-" ) ] ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "     " set bs_mode = "explicit"
+  bs_header_d6 = ( ( "6" [ ( "+" / "-" ) ] ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "      " set bs_mode = "explicit"
+  bs_header_d7 = ( ( "7" [ ( "+" / "-" ) ] ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "       " set bs_mode = "explicit"
+  bs_header_d8 = ( ( "8" [ ( "+" / "-" ) ] ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "        " set bs_mode = "explicit"
+  bs_header_d9 = ( ( "9" [ ( "+" / "-" ) ] ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "         " set bs_mode = "explicit"
+  bs_header_sdigit = ( bs_header_sd1 / bs_header_sd2 / bs_header_sd3 / bs_header_sd4 / bs_header_sd5 / bs_header_sd6 / bs_header_sd7 / bs_header_sd8 / bs_header_sd9 )
+  bs_header_sd1 = ( ( "+" "1" ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = " " set bs_mode = "explicit"
+  bs_header_sd2 = ( ( "+" "2" ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "  " set bs_mode = "explicit"
+  bs_header_sd3 = ( ( "+" "3" ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "   " set bs_mode = "explicit"
+  bs_header_sd4 = ( ( "+" "4" ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "    " set bs_mode = "explicit"
+  bs_header_sd5 = ( ( "+" "5" ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "     " set bs_mode = "explicit"
+  bs_header_sd6 = ( ( "+" "6" ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "      " set bs_mode = "explicit"
+  bs_header_sd7 = ( ( "+" "7" ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "       " set bs_mode = "explicit"
+  bs_header_sd8 = ( ( "+" "8" ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "        " set bs_mode = "explicit"
+  bs_header_sd9 = ( ( "+" "9" ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "         " set bs_mode = "explicit"
+  bs_header_neg_digit = ( ( "-" %x31-39 ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "" set bs_mode = "never"
+  bs_header_sign = ( ( "+" ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "" set bs_mode = "explicit"
+  bs_header_neg_sign = ( ( "-" ) &( %x20 / %x0A / !( ANY ) ) ) as bs_header_token set bs_extra = "" set bs_mode = "explicit"
+  bs_header_empty = ( &( %x20 / %x0A / !( ANY ) ) ) set bs_mode = "implicit"
+
+  ignored_line_tail = *( ignored_comment / ignored_spaces / error_non_nl ) [ text_newline ]
+  ignored_comment = ( "#" *( !( %x0A ) ANY ) ) as ignored_comment
+  ignored_spaces = ( 1*( %x20 ) ) as ignored_spaces
+
+  # ---- block scalar content ----
+  bc_rest = *( bs_content_string / bs_content_error )
+  bs_dedent_tail = ( set li = ( [ ( 1*( %x20 ) ) as bs_dedent_indent ] ) ) reset_after_dedent indentation_prefix
+  bs_content_dispatch = switch bs_mode { "implicit" -> bs_implicit_target "explicit" -> bs_explicit_target "never" -> bs_zero_target _ -> bs_implicit_target }
+  bs_implicit_target = ( bs_content_implicit ) as bs_implicit_target
+  bs_explicit_target = ( bs_content_explicit ) as bs_explicit_target
+  bs_zero_target = ( bs_zero_loop ) as bs_zero_target
+
+  bs_impl_pre = *( text_newline / bs_ws_line_tok )
+  bs_content_implicit = bs_impl_pre ( bs_impl_first / bs_impl_zero )
+  bs_impl_first = ( set bs_first = ( ( 1*( %x20 ) ) as bs_first_indent ) ) bc_rest bs_impl_loop
+  bs_impl_loop = bs_impl_newlines_step / bs_impl_ws_step / bs_impl_inside_step / bs_impl_dedent_step / sq_eof
+  bs_impl_newlines_step = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop ) as bs_impl_newlines_step
+  bs_impl_ws_step = ( bs_ws_line_tok bs_impl_loop ) as bs_impl_ws_step
+  bs_impl_inside_step = ( &( state bs_first ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop ) as bs_impl_inside_step
+  bs_impl_dedent_step = bs_dedent_tail
+  bs_impl_zero = bs_zero_loop
+
+  bs_content_explicit = switch haskey { "1" -> bs_hk_target "0" -> bs_nk_target _ -> bs_nk_target }
+  bs_hk_target = ( bs_explicit_hk ) as bs_hk_target
+  bs_nk_target = ( bs_explicit_nk ) as bs_nk_target
+  bs_explicit_hk = bs_exp_hk_loop
+  bs_exp_hk_loop = bs_exp_hk_newlines / bs_exp_hk_ws / bs_exp_hk_inside / bs_exp_hk_dedent / sq_eof
+  bs_exp_hk_newlines = ( ( ( 1*( %x0A ) ) as text_newline ) bs_exp_hk_loop ) as bs_exp_hk_newlines
+  bs_exp_hk_ws = ( bs_ws_line_tok bs_exp_hk_loop ) as bs_exp_hk_ws
+  bs_exp_hk_inside_guard = &( state li state mid state ia state bs_extra )
+  bs_exp_hk_inside = ( bs_exp_hk_inside_guard ( 1*( %x20 ) ) as text_indent bc_rest bs_exp_hk_loop ) as bs_exp_hk_inside
+  bs_exp_hk_dedent = bs_dedent_tail
+  bs_explicit_nk = bs_exp_nk_loop
+  bs_exp_nk_loop = bs_exp_nk_newlines / bs_exp_nk_ws / bs_exp_nk_inside / bs_exp_nk_dedent / sq_eof
+  bs_exp_nk_newlines = ( ( ( 1*( %x0A ) ) as text_newline ) bs_exp_nk_loop ) as bs_exp_nk_newlines
+  bs_exp_nk_ws = ( bs_ws_line_tok bs_exp_nk_loop ) as bs_exp_nk_ws
+  bs_exp_nk_inside_guard = &( state li state bs_extra )
+  bs_exp_nk_inside = ( bs_exp_nk_inside_guard ( 1*( %x20 ) ) as text_indent bc_rest bs_exp_nk_loop ) as bs_exp_nk_inside
+  bs_exp_nk_dedent = bs_dedent_tail
+
+  bs_zero_loop = bs_zero_newlines / bs_zero_ws / bs_zero_space_line / bs_zero_nospace_line / sq_eof
+  bs_zero_newlines = ( ( ( 1*( %x0A ) ) as text_newline ) bs_zero_loop ) as bs_zero_newlines
+  bs_zero_ws = ( bs_ws_only_spaces bs_zero_loop ) as bs_zero_ws
+  bs_zero_space_line = ( ( bol ( 1*( %x20 ) ) ) as text_indent bc_rest bs_zero_loop ) as bs_zero_space_line
+  bs_zero_nospace_line = ( ( bol ( ( !( %x0A ) ANY ) as error_char ) ) bc_rest bs_zero_loop ) as bs_zero_nospace_line
+
+  # ---- block line ----
+  block_line_region = switch blmode { "go" -> block_line_go_target "stop" -> block_line_stop_target _ -> block_line_go_target }
+  block_line_go_target = ( block_line_step ) as block_line_go_target
+  block_line_stop_target = ( bl_stop ) as block_line_stop_target
+  bl_stop = ( set blmode = "go" )
+  block_line_step = ( !( "#" / %x0A / !( ANY ) ) block_line_item block_line_region ) / block_line_line_end
+  block_line_line_end = &( "#" / %x0A / !( ANY ) )
+  block_line_spaces = ( 1*( %x20 ) ) as block_line_spaces
+  block_line_item = block_line_spaces / full_tag_tok / handle_tag_tok / anchor_tok / alias_tok / block_key_plain / block_key_dq / block_key_sq / block_scalar_construct / flow_seq_construct / flow_map_construct / single_scalar / double_scalar / block_plain_start / error_char
+
+  block_key_plain = key_plain_tok punct_colon &( ws_all / !( ANY ) ) set haskey = "1"
+  block_key_dq = key_dq_tok [ key_ws_tok ] punct_colon &( ws_all / !( ANY ) ) set haskey = "1"
+  block_key_sq = key_sq_tok [ key_ws_tok ] punct_colon &( ws_all / !( ANY ) ) set haskey = "1"
+
+  block_scalar_construct = bs_indicator_tok bs_header_region ignored_line_tail bs_content_dispatch
+  block_plain_start = ( &( plain_scalar_start_char ) / dash_word_guard ) switch haskey { "1" -> plain_key_target "0" -> plain_line_target _ -> plain_line_target }
+  plain_key_target = ( plain_block_key_region ) as plain_key_target
+  plain_line_target = ( plain_block_line_region ) as plain_line_target
+
+  # ---- indentation state ----
+  indentation_prefix = *( [ indent_spaces_before ] indent_indicator ) [ indent_trailing ]
+
+  # ---- plain scalar in block context ----
+  plain_block_key_region = plain_key_step
+  plain_block_line_region = plain_line_step
+  plain_key_step = plain_end_spaced / plain_comment_end / plain_number_end / plain_end_colon_look / plain_key_newline / plain_key_cons / sq_eof
+  plain_line_step = plain_end_spaced / plain_comment_end / plain_number_end / plain_end_colon_look / plain_line_newline / plain_line_cons / sq_eof
+  plain_key_cons = ( plain_key_item plain_key_step ) as plain_key_cons
+  plain_line_cons = ( plain_line_item plain_line_step ) as plain_line_cons
+  plain_key_item = plain_colon_mixed / plain_trail_spaces_tok / plain_spaces_str / plain_keyword_tok / plain_word_str / error_char
+  plain_line_item = plain_colon_mixed / plain_trail_spaces_tok / plain_spaces_str / plain_keyword_tok / plain_word_str / error_char
+  plain_key_newline = ( ( ( 1*( %x0A ) ) as text_newline ) plain_nl_key_step ) as plain_key_newline
+  plain_line_newline = ( ( ( 1*( %x0A ) ) as text_newline ) plain_nl_line_step ) as plain_line_newline
+  plain_nl_key_step = plain_nl_blank_step_k / plain_nl_ws_step_k / plain_nl_docstop_step / plain_nl_cont_or_dedent_key
+  plain_nl_line_step = plain_nl_blank_step_l / plain_nl_ws_step_l / plain_nl_docstop_step / plain_nl_cont_or_dedent_line
+  plain_nl_blank_step_k = ( ( ( 1*( %x0A ) ) as text_newline ) plain_nl_key_step ) as plain_nl_blank_step_k
+  plain_nl_blank_step_l = ( ( ( 1*( %x0A ) ) as text_newline ) plain_nl_line_step ) as plain_nl_blank_step_l
+  plain_nl_ws_step_k = ( ( bol 1*( %x20 ) %x0A ) as text_spaces plain_nl_key_step ) as plain_nl_ws_step_k
+  plain_nl_ws_step_l = ( ( bol 1*( %x20 ) %x0A ) as text_spaces plain_nl_line_step ) as plain_nl_ws_step_l
+  plain_nl_docstop_step = bol &( ( "---" / "..." ) ) set blmode = "stop"
+  plain_nl_cont_or_dedent_key = plain_nl_cont_key / plain_nl_dedent_common
+  plain_nl_cont_or_dedent_line = plain_nl_cont_line / plain_nl_dedent_common
+  plain_nl_cont_key = ( &( state li state mid state ia %x20 ) ( 1*( %x20 ) ) as text_indent plain_block_key_region )
+  plain_nl_cont_line = ( &( state li %x20 ) ( 1*( %x20 ) ) as text_indent plain_block_line_region )
+  plain_nl_dedent_common = bs_dedent_tail
+
+  # ---- directives ----
+  root_yaml_directive = ( bol ( ( "%YAML" !( word_ascii ) ) as directive_yaml_tok ) yaml_directive_region )
+  root_tag_directive = ( bol ( ( "%TAG" !( word_ascii ) ) as directive_tag_tok ) tag_directive_region )
+  yaml_dir_match = ( ( 1*( %x20 ) ) as directive_yaml_spaces ( 1*( %x30-39 ) "." 1*( %x30-39 ) ) as directive_number_tok )
+  yaml_directive_region = *( !( yaml_dir_match ) error_char ) [ yaml_dir_match ignored_line_tail ]
+  tag_dir_prefix_pat = ( ( "!" *( word_ascii / "-" ) "!" ) / "!" )
+  tag_dir_handle_pat = ( ( "!" ) / ( [ "!" ] 1*( tag_suffix_char ) ) )
+  tag_dir_match = ( ( 1*( %x20 ) ) as directive_tag_spaces1 ( tag_dir_prefix_pat ) as directive_prefix_tok ( 1*( %x20 ) ) as directive_tag_spaces2 ( tag_dir_handle_pat ) as directive_handle_tok )
+  tag_directive_region = *( !( tag_dir_match ) error_char ) [ tag_dir_match ignored_line_tail ]
+
+  # ---- root ----
+  root_comment = ( "#" *( !( %x0A ) ANY ) ) as root_comment
+  root_newlines = ( 1*( %x0A ) ) as root_newlines
+  root_trailing_spaces = ( 1*( %x20 ) ) as root_trailing_spaces
+  root_doc_marker = ( bol doc_marker_tok ) reset_line_for_doc block_line_region
+  root_line = ( set li = ( [ ( 1*( %x20 ) ) as root_lead_indent ] ) ) reset_line_slots &( !( ws_all ) ANY ) indentation_prefix block_line_region
+  reset_line_slots = ( set mid = "" set ia = "" set haskey = "0" set blmode = "go" )
+  reset_line_for_doc = ( set li = "" set mid = "" set ia = "" set haskey = "0" set blmode = "go" )
+  reset_after_dedent = ( set mid = "" set ia = "" set haskey = "0" set blmode = "go" )
+  root_token = root_comment / root_newlines / ( root_trailing_spaces &( "#" / %x0A / !( ANY ) ) ) / root_yaml_directive / root_tag_directive / root_doc_marker / root_line / error_char
+  keep_alive = ( %x01 block_line_go_target ) / ( %x02 block_line_stop_target ) / ( %x03 bs_implicit_target ) / ( %x04 bs_explicit_target ) / ( %x05 bs_zero_target ) / ( %x06 bs_hk_target ) / ( %x07 bs_nk_target ) / ( %x08 plain_key_target ) / ( %x09 plain_line_target )
+  document = *( root_token ) [ keep_alive ]
+
+  entry main: document
+  test main {
+    accept ""
+    accept "a: 1\n"
+    accept "key: value\nlist:\n  - one\n  - two\n"
+    accept "---\na: \"x\\n\"\nb: 'y'\n...\n"
+    accept "flow: [1, 2, {a: b}]\n"
+    accept "a: |\n  hello\n  world\nb: x\n"
+    accept "%YAML 1.2\n%TAG !e! tag:example.com,2000:\n---\na: 1\n"
+  }
+}

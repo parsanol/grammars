@@ -1,0 +1,38 @@
+# Vala grammar for Semalume.
+grammar Vala version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( "//" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+
+  punctuation = ( %x7E / %x21 / %x25 / %x5E / %x26 / %x2A / %x28 / %x29 / %x2B / %x3D / %x7C / %x5B / %x5D / %x7B / %x7D / %x3A / %x3B / %x2C / %x2E / %x3C / %x3E / %x2F / %x3F / %x2D ) as punctuation
+
+  string_verbatim = ( "@" %x22 *( ( "\\" ANY ) / !( %x22 / "\\" ) ANY ) %x22 ) as string_verbatim
+  string_double = ( %x22 *( ( "\\" ANY ) / !( %x22 / "\\" / %x0A ) ANY ) ( %x22 / %x0A ) ) as string_double
+  char_lit = ( %x27 ( ( "\\" ANY ) / !%x27 ANY ) %x27 ) as char_lit
+
+  hex_num = ( "0" ( "x" / "X" ) 1*( %x30-39 / %x41-46 / %x61-66 ) [ ( "l" / "u" / "L" / "U" ) ] ) as hex_num
+  float_num = ( 1*( %x30-39 ) [ "." *( %x30-39 ) ] [ ( "e" / "E" ) ( "+" / "-" ) 1*( %x30-39 ) ] [ ( "f" / "l" / "d" / "u" / "F" / "L" / "D" / "U" ) ] ) as float_num
+
+  class_kw = ( "class" / "struct" ) as class_kw
+  namespace_kw = ( "namespace" / "using" ) as namespace_kw
+  spacing_token = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing_token
+  class_name = ( ( %x41-5A / %x61-7A / "_" / "@" ) 1*( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as class_name
+  namespace_name = ( 1*( %x2E / %x30-39 / %x41-5A / %x5F / %x61-7A / "@" ) ) as namespace_name
+  class_expr = class_kw [ spacing_token ] class_name
+  namespace_expr = namespace_kw [ spacing_token ] namespace_name
+
+  keyword = ( ( ( "a" ( "bstract" / "sync" / "s" ) ) / ( "b" ( "reak" / "ase" ) ) / ( "c" ( "onstruct" / "ontinue" / "atch" / "onst" / "ase" ) ) / ( "d" ( "elegate" / "efault" / "ynamic" / "elete" / "o" ) ) / ( "e" ( "rrordomain" / "nsures" / "xtern" / "lse" / "num" ) ) / ( "f" ( "inally" / "oreach" / "alse" / "or" ) ) / ( "g" ( "lobal" / "et" ) ) / ( "i" ( "nterface" / "nternal" / "nline" / "f" / "n" / "s" ) ) / ( "l" ( "ock" ) ) / ( "n" ( "ull" / "ew" ) ) / ( "o" ( "verride" / "wned" / "ut" ) ) / ( "p" ( "rotected" / "rivate" / "ublic" ) ) / ( "r" ( "equires" / "eturn" / "ef" ) ) / ( "s" ( "ignal" / "izeof" / "tatic" / "witch" / "et" ) ) / ( "t" ( "hrows" / "ypeof" / "hrow" / "his" / "rue" / "ry" ) ) / ( "u" ( "nowned" ) ) / ( "v" ( "irtual" / "alue" / "oid" / "ar" ) ) / ( "w" ( "hile" / "eak" ) ) / ( "y" ( "ield" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword
+  keyword_type = ( ( ( "b" ( "ool" ) ) / ( "c" ( "har" ) ) / ( "d" ( "ouble" ) ) / ( "f" ( "loat" ) ) / ( "i" ( "nt16" / "nt32" / "nt64" / "nt8" / "nt" ) ) / ( "l" ( "ong" ) ) / ( "s" ( "size_t" / "ize_t" / "tring" / "hort" ) ) / ( "u" ( "nichar" / "int16" / "int32" / "int64" / "short" / "int8" / "long" / "int" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword_type
+  function_call = ( [ "@" ] ( %x41-5A / "_" / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) &( *( %x20 / %x09 / %x0A / %x0D ) "(" ) ) as function_call
+  ident = ( [ "@" ] ( %x41-5A / "_" / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as ident
+  preproc_line = ( "#" *( !( %x0A / %x0D ) ANY ) ) as preproc_line
+
+  token = spacing / comment_line / comment_block / punctuation / string_verbatim / string_double / char_lit / hex_num / float_num / class_expr / namespace_expr / keyword / keyword_type / function_call / ident / preproc_line
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "using Gtk;\nnamespace Demo {\n  public class Hello : Object {\n    public static int main(string[] args) {\n      var x = 0x1F + 42;\n      stdout.printf(\"hi\\n\");\n      return 0;\n    }\n  }\n}\n"
+    accept ""
+  }
+}

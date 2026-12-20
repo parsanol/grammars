@@ -1,0 +1,97 @@
+# Gleam grammar for Semalume.
+# Port of Pygments 2.20.0 GleamLexer (pygments/lexers/gleam.py).
+
+grammar Gleam version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  ascii_digit = ( %x30-39 )
+  hexdigit = ( %x30-39 / %x41-46 / %x61-66 )
+
+  # (///.*?)(\n) -> String.Doc, Whitespace
+  gl_doc_text = ( "///" *( !( %x0A ) ANY ) ) as gl_doc_text
+  gl_comment_text = ( "//" *( !( %x0A ) ANY ) ) as gl_comment_text
+  gl_nl = ( %x0A ) as gl_nl
+  gl_doc_comment = gl_doc_text gl_nl
+  gl_line_comment = gl_comment_text gl_nl
+
+  # words(keywords, suffix=r'\b'): each alternative carries its own boundary guard
+  gl_keyword = ( ( "as" !( word ) ) / ( "assert" !( word ) ) / ( "auto" !( word ) ) / ( "case" !( word ) ) / ( "const" !( word ) ) / ( "delegate" !( word ) ) / ( "derive" !( word ) ) / ( "echo" !( word ) ) / ( "else" !( word ) ) / ( "fn" !( word ) ) / ( "if" !( word ) ) / ( "implement" !( word ) ) / ( "import" !( word ) ) / ( "let" !( word ) ) / ( "macro" !( word ) ) / ( "opaque" !( word ) ) / ( "panic" !( word ) ) / ( "pub" !( word ) ) / ( "test" !( word ) ) / ( "todo" !( word ) ) / ( "type" !( word ) ) / ( "use" !( word ) ) ) as gl_keyword
+
+  # ([a-zA-Z_]+)(\.) -> Keyword, Punctuation
+  gl_kw_dot_head = ( 1*( %x41-5A / %x5F / %x61-7A ) ) as gl_kw_dot_head
+  gl_kw_dot_period = ( "." ) as gl_kw_dot_period
+  gl_kw_dot = gl_kw_dot_head gl_kw_dot_period
+
+  # [()\[\]{}:;,@]+ -> Punctuation
+  gl_punct_run = ( 1*( "(" / ")" / "[" / "]" / "{" / "}" / ":" / ";" / "," / "@" ) ) as gl_punct_run
+
+  # (#|!=|!|==|\|>|\|\||\||\->|<-|&&|<<|>>|\.\.|\.|=) -> Punctuation
+  gl_punct_alt = ( "#" / "!=" / "!" / "==" / "|>" / "||" / "|" / "->" / "<-" / "&&" / "<<" / ">>" / ".." / "." / "=" )
+  gl_punct = ( gl_punct_alt ) as gl_punct
+
+  # (<>|\+\.?|\-\.?|\*\.?|/\.?|%\.?|<=\.?|>=\.?|<\.?|>\.?|=) -> Operator
+  gl_operator_alt = ( "<>" / ( "+" [ "." ] ) / ( "-" [ "." ] ) / ( "*" [ "." ] ) / ( "/" [ "." ] ) / ( "%" [ "." ] ) / ( "<=" [ "." ] ) / ( ">=" [ "." ] ) / ( "<" [ "." ] ) / ( ">" [ "." ] ) / "=" )
+  gl_operator = ( gl_operator_alt ) as gl_operator
+
+  # "(\\"|[^"])*" -> String
+  # The regex's greedy star prefers the \" escape; if no unescaped quote
+  # remains before end of input it backtracks to the last \" and lets its
+  # quote close the string. Modeled as two ordered branches:
+  #   a: content units then the first unescaped closing quote;
+  #   b: content units, then the last \" pair whose tail has no quote.
+  gl_string_pair = ( %x5C %x22 )
+  gl_string_plain = ( !( %x22 ) ANY )
+  gl_string_unit = ( gl_string_pair / gl_string_plain )
+  gl_tail_noquote = ( *( !( %x22 ) ANY ) !( ANY ) )
+  gl_string_pair_not_last = ( gl_string_pair !( gl_tail_noquote ) )
+  gl_string_pair_last = ( gl_string_pair &( gl_tail_noquote ) )
+  gl_string_plain_safe = ( !( gl_string_pair ) gl_string_plain )
+  gl_string_b_unit = ( gl_string_pair_not_last / gl_string_plain_safe )
+  gl_string_a = ( %x22 *( gl_string_unit ) %x22 )
+  gl_string_b = ( %x22 *( gl_string_b_unit ) gl_string_pair_last )
+  gl_string = ( gl_string_a / gl_string_b ) as gl_string
+
+  # [a-zA-Z_/]\w* -> Name
+  gl_name = ( ( %x41-5A / %x5F / %x61-7A / "/" ) *( word ) ) as gl_name
+
+  # Shared regex fragments
+  # \d+(_\d+)*
+  gl_digits_u = ( 1*( digit ) *( "_" 1*( digit ) ) )
+  # [a-fA-F0-9]+(_[a-fA-F0-9]+)*
+  gl_hex_u = ( 1*( hexdigit ) *( "_" 1*( hexdigit ) ) )
+  # ([eEf][+-]?[0-9]+)
+  gl_exponent = ( ( "e" / "E" / "f" ) [ "+" / "-" ] 1*( ascii_digit ) )
+
+  # (\d+(_\d+)*\.(?!\.)(\d+(_\d+)*)?|\.\d+(_\d+)*)([eEf][+-]?[0-9]+)? -> Number.Float
+  gl_float_1 = ( ( ( gl_digits_u "." !( "." ) [ gl_digits_u ] ) / ( "." gl_digits_u ) ) [ gl_exponent ] ) as gl_float_1
+  # \d+(_\d+)*[eEf][+-]?[0-9]+ -> Number.Float
+  gl_float_2 = ( gl_digits_u ( "e" / "E" / "f" ) [ "+" / "-" ] 1*( ascii_digit ) ) as gl_float_2
+  # 0[xX][a-fA-F0-9]+(_[a-fA-F0-9]+)*(\.([a-fA-F0-9]+(_[a-fA-F0-9]+)*)?)?p[+-]?\d+ -> Number.Float
+  gl_float_hex = ( "0" ( "x" / "X" ) gl_hex_u [ "." [ gl_hex_u ] ] "p" [ "+" / "-" ] 1*( digit ) ) as gl_float_hex
+  # 0[bB][01]+(_[01]+)* -> Number.Bin
+  gl_bin = ( "0" ( "b" / "B" ) 1*( %x30-31 ) *( "_" 1*( %x30-31 ) ) ) as gl_bin
+  # 0[oO][0-7]+(_[0-7]+)* -> Number.Oct
+  gl_oct = ( "0" ( "o" / "O" ) 1*( %x30-37 ) *( "_" 1*( %x30-37 ) ) ) as gl_oct
+  # 0[xX][a-fA-F0-9]+(_[a-fA-F0-9]+)* -> Number.Hex
+  gl_hex = ( "0" ( "x" / "X" ) gl_hex_u ) as gl_hex
+  # \d+(_\d+)* -> Number.Integer
+  gl_int = ( gl_digits_u ) as gl_int
+
+  # \s+ -> Whitespace
+  gl_ws = ( 1*( ws ) ) as gl_ws
+
+  # RegexLexer fallbacks: newline -> Whitespace, any other -> Error.
+  gl_nl_fallback = ( %x0A ) as gl_nl_fallback
+  gl_error = ( ANY ) as gl_error
+
+  root_item = gl_doc_comment / gl_line_comment / gl_keyword / gl_kw_dot / gl_punct_run / gl_punct / gl_operator / gl_string / gl_name / gl_float_1 / gl_float_2 / gl_float_hex / gl_bin / gl_oct / gl_hex / gl_int / gl_ws / gl_nl_fallback / gl_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "pub fn main() {\n  let x = 1\n}\n"
+    accept "// comment\n/// doc\n"
+    accept ""
+  }
+}

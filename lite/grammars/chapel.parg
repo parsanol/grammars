@@ -1,0 +1,119 @@
+# Chapel grammar for Semalume.
+# Port of Pygments 2.20.0 ChapelLexer (pygments/lexers/chapel.py).
+#
+# Single root RegexLexer state with four pushed states: attributename,
+# classname, procname and receivertype. Each pushed state is a region; the
+# procname/receivertype pair is mutually recursive. words() lists are
+# emitted as ordered literal alternatives in Pygments' regex_opt priority
+# order with a per-alternative Unicode word-boundary guard.
+
+grammar Chapel version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %p{Nd} )
+  ascii_digit = ( %x30-39 )
+  word = ( %p{L} / %p{N} / "_" )
+  chap_name_start = ( %x41-5A / %x61-7A / "_" )
+  chap_name_cont = ( %p{L} / %p{N} / "_" / "$" )
+  chap_dot_cont = ( chap_name_cont / "." )
+
+  # ---- whitespace and comments ----
+  chap_nl = ( %x0A ) as chap_ws_nl
+  chap_ws_run = ( 1*( ws ) ) as chap_ws_run
+  chap_line_cont = ( %x5C %x0A ) as chap_line_cont
+  chap_comment_line = ( "//" *( !( %x0A ) ANY ) %x0A ) as chap_comment_line
+  chap_bs_nl = ( %x5C %x0A )
+  chap_ml_open = ( "/" [ chap_bs_nl ] "*" )
+  chap_ml_close = ( "*" [ chap_bs_nl ] "/" )
+  chap_comment_block = ( chap_ml_open *( !( chap_ml_close ) ANY ) chap_ml_close ) as chap_comment_block
+
+  # ---- keyword lists (regex_opt priority order + \b guard) ----
+  chap_declaration = ( ( "config" !( word ) ) / ( "const" !( word ) ) / ( "inout" !( word ) ) / ( "in" !( word ) ) / ( "out" !( word ) ) / ( "param" !( word ) ) / ( "ref" !( word ) ) / ( "type" !( word ) ) / ( "var" !( word ) ) ) as chap_declaration
+  chap_constant = ( ( "false" !( word ) ) / ( "nil" !( word ) ) / ( "none" !( word ) ) / ( "true" !( word ) ) ) as chap_constant
+  chap_type = ( ( "bool" !( word ) ) / ( "bytes" !( word ) ) / ( "complex" !( word ) ) / ( "imag" !( word ) ) / ( "int" !( word ) ) / ( "locale" !( word ) ) / ( "nothing" !( word ) ) / ( "opaque" !( word ) ) / ( "range" !( word ) ) / ( "real" !( word ) ) / ( "string" !( word ) ) / ( "uint" !( word ) ) / ( "void" !( word ) ) ) as chap_type
+  chap_keyword = ( ( "align" !( word ) ) / ( "as" !( word ) ) / ( "atomic" !( word ) ) / ( "begin" !( word ) ) / ( "borrowed" !( word ) ) / ( "break" !( word ) ) / ( "by" !( word ) ) / ( "catch" !( word ) ) / ( "cobegin" !( word ) ) / ( "coforall" !( word ) ) / ( "continue" !( word ) ) / ( "defer" !( word ) ) / ( "delete" !( word ) ) / ( "dmapped" !( word ) ) / ( "domain" !( word ) ) / ( "do" !( word ) ) / ( "else" !( word ) ) / ( "enum" !( word ) ) / ( "except" !( word ) ) / ( "export" !( word ) ) / ( "extern" !( word ) ) / ( "forall" !( word ) ) / ( "foreach" !( word ) ) / ( "forwarding" !( word ) ) / ( "for" !( word ) ) / ( "if" !( word ) ) / ( "implements" !( word ) ) / ( "import" !( word ) ) / ( "index" !( word ) ) / ( "init" !( word ) ) / ( "inline" !( word ) ) / ( "label" !( word ) ) / ( "lambda" !( word ) ) / ( "let" !( word ) ) / ( "lifetime" !( word ) ) / ( "local" !( word ) ) / ( "new" !( word ) ) / ( "noinit" !( word ) ) / ( "only" !( word ) ) / ( "on" !( word ) ) / ( "otherwise" !( word ) ) / ( "override" !( word ) ) / ( "owned" !( word ) ) / ( "pragma" !( word ) ) / ( "primitive" !( word ) ) / ( "private" !( word ) ) / ( "prototype" !( word ) ) / ( "public" !( word ) ) / ( "reduce" !( word ) ) / ( "require" !( word ) ) / ( "return" !( word ) ) / ( "scan" !( word ) ) / ( "select" !( word ) ) / ( "serial" !( word ) ) / ( "shared" !( word ) ) / ( "single" !( word ) ) / ( "sparse" !( word ) ) / ( "subdomain" !( word ) ) / ( "sync" !( word ) ) / ( "then" !( word ) ) / ( "this" !( word ) ) / ( "throws" !( word ) ) / ( "throw" !( word ) ) / ( "try" !( word ) ) / ( "unmanaged" !( word ) ) / ( "use" !( word ) ) / ( "when" !( word ) ) / ( "where" !( word ) ) / ( "while" !( word ) ) / ( "with" !( word ) ) / ( "yield" !( word ) ) / ( "zip" !( word ) ) ) as chap_keyword
+
+  # ---- @ attribute-name state ----
+  chap_at_keyword = ( "@" ) as chap_at_keyword
+  chap_attrib_error = ( !( %x0A ) !( chap_name_start ) ANY ) as chap_attrib_error
+  chap_attrib_name = ( chap_name_start *( chap_dot_cont ) ) as chap_attrib_name
+  chap_attrib_region = *( chap_attrib_error ) [ chap_attrib_name ]
+  chap_attrib_item = chap_at_keyword chap_attrib_region
+
+  # ---- procname / receivertype states ----
+  chap_proc_keyword = ( "iter" / "proc" / "operator" ) as chap_proc_keyword
+  chap_proc_ws = ( 1*( ws ) ) as chap_proc_ws
+
+  chap_proc_op_char = ( "+" / "*" / "/" / "!" / "~" / "%" / "<" / ">" / "=" / "&" / "^" / "|" / "-" / ":" )
+  chap_proc_func_ident = ( chap_name_start *( chap_dot_cont ) ) as chap_proc_func_ident
+  chap_proc_func_tilde = ( "~" chap_name_start *( chap_dot_cont ) ) as chap_proc_func_tilde
+  chap_proc_func_op = ( 1*2( chap_proc_op_char ) ) as chap_proc_func_op
+  chap_proc_func = chap_proc_func_ident / chap_proc_func_tilde / chap_proc_func_op
+  chap_proc_func_start = ( chap_name_start / "~" / chap_proc_op_char )
+
+  chap_rtype_kw = ( ( "atomic" !( word ) ) / ( "borrowed" !( word ) ) / ( "owned" !( word ) ) / ( "shared" !( word ) ) / ( "single" !( word ) ) / ( "sync" !( word ) ) / ( "unmanaged" !( word ) ) ) as chap_rtype_kw
+  chap_rtype_type = ( ( "bool" !( word ) ) / ( "bytes" !( word ) ) / ( "complex" !( word ) ) / ( "imag" !( word ) ) / ( "int" !( word ) ) / ( "locale" !( word ) ) / ( "nothing" !( word ) ) / ( "opaque" !( word ) ) / ( "range" !( word ) ) / ( "real" !( word ) ) / ( "string" !( word ) ) / ( "uint" !( word ) ) / ( "void" !( word ) ) ) as chap_rtype_type
+  chap_rtype_other = ( 1*( !( "(" / ")" ) ANY ) ) as chap_rtype_other
+  chap_rtype_region = *( chap_rtype_kw / chap_rtype_type ) [ chap_rtype_other ]
+
+  chap_proc_lparen = ( "(" ) as chap_proc_lparen
+  chap_proc_receiver = chap_proc_lparen chap_rtype_region
+  chap_proc_rparen_dot = ( 1*( ")" ) "." ) as chap_proc_rparen_dot
+  chap_proc_error = ( !( %x0A ) !( chap_proc_func_start ) !( "(" ) ANY ) as chap_proc_error
+  chap_proc_mid_item = chap_proc_receiver / chap_proc_rparen_dot / chap_proc_error
+  chap_procname_region = *( chap_proc_mid_item ) [ chap_proc_func ]
+  chap_proc_item = chap_proc_keyword chap_proc_ws chap_procname_region
+
+  # ---- classname state ----
+  chap_class_keyword = ( "class" / "interface" / "module" / "record" / "union" ) as chap_class_keyword
+  chap_class_ws = ( 1*( ws ) ) as chap_class_ws
+  chap_class_error = ( !( %x0A ) !( chap_name_start ) ANY ) as chap_class_error
+  chap_class_name = ( chap_name_start *( chap_name_cont ) ) as chap_class_name
+  chap_classname_region = *( chap_class_error ) [ chap_class_name ]
+  chap_class_item = chap_class_keyword chap_class_ws chap_classname_region
+
+  # ---- numbers ----
+  chap_imag_1 = ( 1*( digit ) "i" ) as chap_imag_1
+  chap_imag_2 = ( 1*( digit ) "." *( digit ) [ ( "E" / "e" ) ( "-" / "+" ) 1*( digit ) ] "i" ) as chap_imag_2
+  chap_imag_3 = ( "." 1*( digit ) [ ( "E" / "e" ) ( "-" / "+" ) 1*( digit ) ] "i" ) as chap_imag_3
+  chap_imag_4 = ( 1*( digit ) ( "E" / "e" ) ( "-" / "+" ) 1*( digit ) "i" ) as chap_imag_4
+  chap_float_1 = ( *( digit ) "." 1*( digit ) [ ( "e" / "E" ) [ "+" / "-" ] 1*( ascii_digit ) ] [ "i" ] ) as chap_float_1
+  chap_float_2 = ( 1*( digit ) ( "e" / "E" ) [ "+" / "-" ] 1*( ascii_digit ) [ "i" ] ) as chap_float_2
+  chap_bin = ( "0" ( "b" / "B" ) 1*( "0" / "1" ) ) as chap_bin
+  chap_hex = ( "0" ( "x" / "X" ) 1*( %x30-39 / %x41-46 / %x61-66 ) ) as chap_hex
+  chap_oct = ( "0" ( "o" / "O" ) 1*( %x30-37 ) ) as chap_oct
+  chap_int = ( 1*( ascii_digit ) ) as chap_int
+
+  # ---- strings ----
+  # "(\\\\|\\"|[^"])*" : greedy scan consumes \\ pairs, \" pairs and
+  # non-quote chars; at an unescaped quote it closes. When EOF is reached
+  # with no unescaped quote the regex backtracks to the last \" pair, so the
+  # escaped-quote alternative falls back to closing at that quote.
+  chap_dq_bsbs = ( %x5C %x5C )
+  chap_dq_bsq = ( %x5C %x22 )
+  chap_dq_notq = ( !( %x22 ) ANY )
+  chap_dq_scan = ( ( chap_dq_bsbs chap_dq_scan ) / ( chap_dq_bsq chap_dq_scan ) / ( %x5C %x22 ) / ( chap_dq_notq chap_dq_scan ) / %x22 )
+  chap_string_dq = ( %x22 chap_dq_scan ) as chap_string_dq
+  chap_sq_bsbs = ( %x5C %x5C )
+  chap_sq_bsq = ( %x5C %x27 )
+  chap_sq_notq = ( !( %x27 ) ANY )
+  chap_sq_scan = ( ( chap_sq_bsbs chap_sq_scan ) / ( chap_sq_bsq chap_sq_scan ) / ( %x5C %x27 ) / ( chap_sq_notq chap_sq_scan ) / %x27 )
+  chap_string_sq = ( %x27 chap_sq_scan ) as chap_string_sq
+
+  # ---- operators (Pygments alternation order, including its short-match quirks) ----
+  chap_operator = ( "=" / "+=" / "-=" / "*=" / "/=" / "**=" / "%=" / "&=" / "|=" / "^=" / "&&=" / "||=" / "<<=" / ">>=" / "<=>" / "<~>" / ".." / "by" / "#" / "..." / "&&" / "||" / "!" / "&" / "|" / "^" / "~" / "<<" / ">>" / "==" / "!=" / "<=" / ">=" / "<" / ">" / "+" / "-" / "*" / "/" / "%" / "**" ) as chap_operator
+
+  # ---- punctuation and identifiers ----
+  chap_punct = ( ":" / ";" / "," / "." / "?" / "(" / ")" / "[" / "]" / "{" / "}" ) as chap_punct
+  chap_ident_other = ( chap_name_start *( chap_name_cont ) ) as chap_ident_other
+  chap_error = ( ANY ) as chap_error
+
+  chap_root_item = chap_nl / chap_ws_run / chap_line_cont / chap_comment_line / chap_comment_block / chap_declaration / chap_constant / chap_type / chap_keyword / chap_attrib_item / chap_proc_item / chap_class_item / chap_imag_1 / chap_imag_2 / chap_imag_3 / chap_imag_4 / chap_float_1 / chap_float_2 / chap_bin / chap_hex / chap_oct / chap_int / chap_string_dq / chap_string_sq / chap_operator / chap_punct / chap_ident_other / chap_error
+  document = *( chap_root_item )
+
+  entry main: document
+  test main {
+    accept "proc main() { writeln(\"hi\"); }\n"
+    accept "var x: int = 1 + 2;\n"
+    accept ""
+  }
+}

@@ -1,0 +1,75 @@
+# Windows Registry grammar for Semalume.
+# Port of Pygments 2.20.0 RegeditLexer (pygments/lexers/configs.py).
+
+grammar Registry version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  sp_tab = ( " " / %x09 )
+  non_nl = ( !( %x0A ) ANY )
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+  eol = ( &( %x0A ) / !( ANY ) )
+
+  # Windows Registry Editor.*
+  reg_editor_text = ( "Windows Registry Editor" *( non_nl ) ) as reg_editor_text
+
+  # \s+
+  reg_ws_rule = ( 1*( ws ) ) as reg_ws
+
+  # [;#].*
+  reg_comment = ( ( "#" / ";" ) *( non_nl ) ) as reg_comment
+
+  # (\[)(-?)(HKEY_[A-Z_]+)(.*?\])$
+  reg_hkey_tail_raw = ( ( "]" &( eol ) ) / ( non_nl reg_hkey_tail_raw ) )
+  reg_bracket_open = ( "[" ) as reg_bracket_open
+  reg_bracket_dash = ( "-" ) as reg_bracket_dash
+  reg_bracket_builtin = ( "HKEY_" 1*( %x41-5A / "_" ) ) as reg_bracket_builtin
+  reg_bracket_tail = ( reg_hkey_tail_raw ) as reg_bracket_tail
+  reg_hkey_rule = reg_bracket_open [ reg_bracket_dash ] reg_bracket_builtin reg_bracket_tail
+
+  # quoted key: ("(?:\"|\\|[^"])+") followed by ([ \t]*)(=)([ \t]*)
+  reg_q_escape_quote = ( "\\" %x22 )
+  reg_q_escape_slash = ( "\\" "\\" )
+  reg_q_other = ( !( %x22 ) ANY )
+  reg_q_close = ( %x22 )
+  reg_q_scan = ( reg_q_escape_quote reg_q_scan ) / ( reg_q_escape_slash reg_q_scan ) / ( reg_q_other reg_q_scan ) / reg_q_close
+  reg_q_start = ( reg_q_escape_quote reg_q_scan ) / ( reg_q_escape_slash reg_q_scan ) / ( reg_q_other reg_q_scan )
+  reg_q_quoted_raw = ( %x22 reg_q_start )
+  reg_quoted_attr = ( reg_q_quoted_raw ) as reg_quoted_attr
+
+  # bare key helpers
+  attr_nonspace = ( !( %x0A / "=" / " " / %x09 ) ANY )
+  reg_attr_core = ( 1*( attr_nonspace ) *( 1*( sp_tab ) 1*( attr_nonspace ) ) )
+  reg_attr_nonempty = ( *( sp_tab ) reg_attr_core )
+  reg_bare_attr = ( reg_attr_nonempty ) as reg_bare_attr
+
+  # ([ \t]*)(=)([ \t]*)
+  reg_ws_before_eq = ( 1*( sp_tab ) ) as reg_ws_before_eq
+  reg_eq = ( "=" ) as reg_eq
+  reg_ws_after_eq = ( 1*( sp_tab ) ) as reg_ws_after_eq
+
+  # value state rules
+  reg_value_dash = ( "-" ) as reg_value_dash
+  reg_val_dword = ( "dword" ) as reg_val_dword_tok
+  reg_val_hex = ( "hex" [ "(" hex ")" ] ) as reg_val_hex_tok
+  reg_val_colon = ( ":" ) as reg_val_colon
+  reg_val_num = ( 1*( hex / "," ) ) as reg_val_num
+  reg_value_word = ( reg_val_dword / reg_val_hex ) reg_val_colon reg_val_num
+  reg_value_line = ( 1*( non_nl ) ) as reg_value_string
+  reg_value = ( reg_value_dash / reg_value_word / reg_value_line )
+
+  reg_quoted_key_rule = reg_quoted_attr [ reg_ws_before_eq ] reg_eq [ reg_ws_after_eq ] [ reg_value ]
+  reg_bare_key_rule = [ reg_bare_attr ] [ reg_ws_before_eq ] reg_eq [ reg_ws_after_eq ] [ reg_value ]
+
+  # RegexLexer Error fallback
+  reg_error = ( ANY ) as reg_error
+
+  root_item = reg_editor_text / reg_ws_rule / reg_comment / reg_hkey_rule / reg_quoted_key_rule / reg_bare_key_rule / reg_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "Windows Registry Editor Version 5.00\n\n[HKEY_LOCAL_MACHINE\\Software\\Test]\n\"Name\"=\"Value\"\n\"DWORD\"=dword:00000001\n"
+    accept "[HKEY_CURRENT_USER\\X]\n@=hex(2):41,00\n-Backup\n\"Quoted\"=\"a\\\"b\"\n"
+    accept "Key=hello world\n; comment\n# comment\n"
+    accept ""
+  }
+}

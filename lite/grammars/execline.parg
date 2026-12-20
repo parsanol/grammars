@@ -1,0 +1,66 @@
+# execline grammar for Semalume.
+# Port of Pygments 2.20.0 ExeclineLexer (pygments/lexers/shell.py).
+
+grammar Execline version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  word_behind = ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" )
+
+  # \b(background|...|withstdinas)\b -> Name.Builtin
+  ex_builtin_alt = ( ( "background" !( word ) ) / ( "backtick" !( word ) ) / ( "cd" !( word ) ) / ( "define" !( word ) ) / ( "dollarat" !( word ) ) / ( "elgetopt" !( word ) ) / ( "elgetpositionals" !( word ) ) / ( "elglob" !( word ) ) / ( "emptyenv" !( word ) ) / ( "envfile" !( word ) ) / ( "exec" !( word ) ) / ( "execlineb" !( word ) ) / ( "exit" !( word ) ) / ( "export" !( word ) ) / ( "fdblock" !( word ) ) / ( "fdclose" !( word ) ) / ( "fdmove" !( word ) ) / ( "fdreserve" !( word ) ) / ( "fdswap" !( word ) ) / ( "forbacktickx" !( word ) ) / ( "foreground" !( word ) ) / ( "forstdin" !( word ) ) / ( "forx" !( word ) ) / ( "getcwd" !( word ) ) / ( "getpid" !( word ) ) / ( "heredoc" !( word ) ) / ( "homeof" !( word ) ) / ( "if" !( word ) ) / ( "ifelse" !( word ) ) / ( "ifte" !( word ) ) / ( "ifthenelse" !( word ) ) / ( "importas" !( word ) ) / ( "loopwhilex" !( word ) ) / ( "multidefine" !( word ) ) / ( "multisubstitute" !( word ) ) / ( "pipeline" !( word ) ) / ( "piperw" !( word ) ) / ( "posix-cd" !( word ) ) / ( "redirfd" !( word ) ) / ( "runblock" !( word ) ) / ( "shift" !( word ) ) / ( "trap" !( word ) ) / ( "tryexec" !( word ) ) / ( "umask" !( word ) ) / ( "unexport" !( word ) ) / ( "wait" !( word ) ) / ( "withstdinas" !( word ) ) )
+  ex_builtin = ( word_behind ex_builtin_alt ) as ex_builtin
+
+  # \A#!.+\n -> Comment.Hashbang
+  ex_hashbang = ( !< ANY "#!" 1*( !( %x0A ) ANY ) %x0A ) as ex_hashbang
+  # #.*\n -> Comment.Single
+  ex_comment = ( "#" *( !( %x0A ) ANY ) %x0A ) as ex_comment
+  # [{}] -> Operator
+  ex_operator = ( "{" / "}" ) as ex_operator
+
+  # ---- strings and interpolation ----
+  ex_string_escape = ( "\\" ANY )
+  ex_string_char = ( !( %x22 / "\\" / "$" ) ANY )
+  ex_string_plain = ( ex_string_escape / ex_string_char )
+
+  # (?s)"(\\.|[^"\\$])*" -> String.Double (complete quoted string)
+  ex_string_complete = ( %x22 *( ex_string_plain ) %x22 ) as ex_string_complete
+
+  # state 'string': '"' -> String.Double, pop
+  ex_string_open = ( %x22 ) as ex_string_open
+  ex_string_close = ( %x22 ) as ex_string_close
+  # (?s)(\\\\|\\.|[^"\\$])+ -> String.Double
+  ex_string_piece = ( 1*( ex_string_plain ) ) as ex_string_piece
+  ex_string_error = ( ANY ) as ex_string_error
+
+  # interp state: \$\{ -> String.Interpol push curly; \$[\w@#]+ -> Name.Variable; \$ -> Text
+  ex_interp_open = ( "$" "{" ) as ex_interp_open
+  ex_curly_close = ( "}" ) as ex_curly_close
+  ex_curly_word = ( 1*( word / "#" / "@" ) ) as ex_curly_word
+  ex_var = ( "$" 1*( word / "@" / "#" ) ) as ex_var
+  ex_dollar = ( "$" ) as ex_dollar
+
+  # state 'curly': '}' pop; [\w#@]+ -> Name.Variable; include root
+  ex_curly_body = *( !( "}" ) ( ex_curly_word / ex_root_token ) ) [ ex_curly_close ]
+  ex_curly_region = ex_interp_open ex_curly_body
+
+  # state 'string': '"' pop; piece; include interp
+  ex_string_body = *( !( %x22 ) ( ex_string_piece / ex_curly_region / ex_var / ex_dollar / ex_string_error ) ) [ ex_string_close ]
+  ex_string_region = ex_string_open ex_string_body
+
+  # data: \s+ -> Text; [^\s{}$"\\]+ -> Text
+  ex_ws = ( 1*( ws ) ) as ex_ws
+  ex_text = ( 1*( !( ws / "{" / "}" / "$" / %x22 / "\\" ) ANY ) ) as ex_text
+
+  # RegexLexer fallback: unmatched character -> Error
+  ex_error = ( ANY ) as ex_error
+
+  ex_root_token = ex_builtin / ex_hashbang / ex_comment / ex_operator / ex_string_complete / ex_string_region / ex_ws / ex_text / ex_curly_region / ex_var / ex_dollar / ex_error
+  document = *( ex_root_token )
+
+  entry main: document
+  test main {
+    accept "#!/usr/bin/execlineb -P\nforeground { if { test -f x } }\n"
+    accept "define name \"value $var ${exec} end\"\n"
+    accept ""
+  }
+}

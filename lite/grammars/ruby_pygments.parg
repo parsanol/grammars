@@ -1,0 +1,427 @@
+# Ruby (Pygments) grammar for Semalume.
+# Port of Pygments 2.20.0 RubyLexer (pygments/lexers/ruby.py), alias "ruby".
+# RegexLexer states are modelled as recursive PARG regions; heredoc queuing
+# uses runtime state slots. Rule order mirrors the compiled Pygments state
+# tables, including the alternate-order quirks of the upstream regexes.
+
+grammar RubyPygments version "1.0.0" edition 2 {
+  state rb_pool: stack
+  state rb_hd_name1: string
+  state rb_hd_name2: string
+  state rb_hd_name3: string
+  state rb_hd_name4: string
+  state rb_hd_tol1: string
+  state rb_hd_tol2: string
+  state rb_hd_tol3: string
+  state rb_hd_tol4: string
+  state rb_hd_count: string
+
+  # ---- Python regex character classes ----
+  rb_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  rb_ws_nonl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  rb_word_c = ( %p{L} / %p{N} / "_" )
+  rb_digit = %p{Nd}
+  rb_ascii_letter = ( %x41-5A / %x61-7A )
+  rb_ascii_start = ( %x41-5A / %x5F / %x61-7A )
+  rb_upper_or_us = ( %x41-5A / %x5F )
+  rb_ident_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  rb_oct_digit = %x30-37
+  rb_bin_digit = ( %x30 / %x31 )
+  rb_hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  rb_nonword_char = ( !( %p{L} / %p{N} ) ANY )
+  rb_pct_delim_class = ( !( rb_ws / %x30-39 / %x41-5A / %x61-7A ) ANY )
+  rb_any_cat = ( %p{L} / %p{M} / %p{N} / %p{P} / %p{S} / %p{Z} / %p{C} )
+  rb_flag_char = ( "m" / "i" / "x" / "o" / "u" / "n" / "s" / "e" )
+  zero_ok = &( ANY / !( ANY ) )
+  rb_bol = ( !< ANY / &< %x0A )
+  rb_not_word_behind = !< ( %p{L} / %p{N} / "_" )
+  rb_ns_part = rb_ascii_start *( rb_word_c )
+
+  rb_interp_brace = ( "#{" ) as rb_interpol rb_in_intp_region
+  rb_interp_ivar = ( "#" "@" [ "@" ] rb_ascii_start *( rb_word_c ) ) as rb_interpol
+  rb_interp_gvar = ( "#" "$" rb_ascii_start *( rb_word_c ) ) as rb_interpol
+  rb_escape_tok = ( %x5C ( ( %x5C / "a" / "b" / "e" / "f" / "n" / "r" / "s" / "t" / "v" / "#" / %x22 / %x27 ) / ( "x" rb_hex_digit [ rb_hex_digit ] ) / ( rb_oct_digit [ rb_oct_digit [ rb_oct_digit ] ] ) ) ) as rb_escape
+  rb_dq_content = ( 1*( !( %x5C / %x22 / "#" ) ANY ) ) as rb_string_double_content
+  rb_dq_bare = ( ( %x5C / "#" ) ) as rb_string_double_content
+  rb_dq_close = ( %x22 ) as rb_string_double_close
+  rb_simple_double_region = *( rb_interp_brace / rb_interp_ivar / rb_interp_gvar / rb_escape_tok / rb_dq_content / rb_dq_bare ) [ rb_dq_close ]
+  rb_sq_content = ( 1*( !( %x5C / %x27 / "#" ) ANY ) ) as rb_string_single_content
+  rb_sq_bare = ( ( %x5C / "#" ) ) as rb_string_single_content
+  rb_sq_close = ( %x27 ) as rb_string_single_close
+  rb_simple_single_region = *( rb_interp_brace / rb_interp_ivar / rb_interp_gvar / rb_escape_tok / rb_sq_content / rb_sq_bare ) [ rb_sq_close ]
+  rb_sym_content = ( 1*( !( %x5C / %x22 / "#" ) ANY ) ) as rb_symbol_content
+  rb_sym_bare = ( ( %x5C / "#" ) ) as rb_symbol_content
+  rb_sym_close = ( %x22 ) as rb_symbol_close
+  rb_simple_sym_region = *( rb_interp_brace / rb_interp_ivar / rb_interp_gvar / rb_escape_tok / rb_sym_content / rb_sym_bare ) [ rb_sym_close ]
+  rb_bt_content = ( 1*( !( %x5C / %x60 / "#" ) ANY ) ) as rb_string_backtick_content
+  rb_bt_bare = ( ( %x5C / "#" ) ) as rb_string_backtick_content
+  rb_bt_close = ( %x60 ) as rb_string_backtick_close
+  rb_simple_backtick_region = *( rb_interp_brace / rb_interp_ivar / rb_interp_gvar / rb_escape_tok / rb_bt_content / rb_bt_bare ) [ rb_bt_close ]
+  rb_cb_esc_other = ( %x5C ( %x5C / %x7B / %x7D ) ) as rb_string_other
+  rb_cb_esc_regex = ( %x5C ( %x5C / %x7B / %x7D ) ) as rb_regex
+  rb_cb_bare_other = ( ( %x5C / "#" ) ) as rb_string_other
+  rb_cb_bare_regex = ( ( %x5C / "#" ) ) as rb_regex
+  rb_cb_run_other = ( 1*( !( %x5C / "#" / %x7B / %x7D ) ANY ) ) as rb_string_other
+  rb_cb_run_regex = ( 1*( !( %x5C / "#" / %x7B / %x7D ) ANY ) ) as rb_regex
+  rb_cb_close_other = ( %x7D ) as rb_other_close
+  rb_cb_close_string = ( %x7D ) as rb_other_close
+  rb_cb_close_regex = ( %x7D *( rb_flag_char ) ) as rb_regex_close
+  rb_cb_open_other_intp = ( %x7B ) as rb_other_open
+  rb_cb_open_other_string = ( %x7B ) as rb_other_open
+  rb_cb_open_regex = ( %x7B ) as rb_regex_open
+  rb_cb_intp_open_sub = rb_cb_open_other_intp rb_cb_intp_region
+  rb_cb_intp_item = ( rb_cb_esc_other / rb_cb_intp_open_sub / rb_interp_brace / rb_interp_ivar / rb_interp_gvar / rb_escape_tok / rb_cb_bare_other / rb_cb_run_other )
+  rb_cb_intp_region = *( rb_cb_intp_item ) [ rb_cb_close_other ]
+  rb_cb_string_open_sub = rb_cb_open_other_string rb_cb_string_region
+  rb_cb_string_item = ( rb_cb_esc_other / rb_cb_string_open_sub / rb_cb_bare_other / rb_cb_run_other )
+  rb_cb_string_region = *( rb_cb_string_item ) [ rb_cb_close_string ]
+  rb_cb_regex_open_sub = rb_cb_open_regex rb_cb_regex_region
+  rb_cb_regex_item = ( rb_cb_esc_regex / rb_cb_regex_open_sub / rb_interp_brace / rb_interp_ivar / rb_interp_gvar / rb_cb_bare_regex / rb_cb_run_regex )
+  rb_cb_regex_region = *( rb_cb_regex_item ) [ rb_cb_close_regex ]
+  rb_sb_esc_other = ( %x5C ( %x5C / %x5B / %x5D ) ) as rb_string_other
+  rb_sb_esc_regex = ( %x5C ( %x5C / %x5B / %x5D ) ) as rb_regex
+  rb_sb_bare_other = ( ( %x5C / "#" ) ) as rb_string_other
+  rb_sb_bare_regex = ( ( %x5C / "#" ) ) as rb_regex
+  rb_sb_run_other = ( 1*( !( %x5C / "#" / %x5B / %x5D ) ANY ) ) as rb_string_other
+  rb_sb_run_regex = ( 1*( !( %x5C / "#" / %x5B / %x5D ) ANY ) ) as rb_regex
+  rb_sb_close_other = ( %x5D ) as rb_other_close
+  rb_sb_close_string = ( %x5D ) as rb_other_close
+  rb_sb_close_regex = ( %x5D *( rb_flag_char ) ) as rb_regex_close
+  rb_sb_open_other_intp = ( %x5B ) as rb_other_open
+  rb_sb_open_other_string = ( %x5B ) as rb_other_open
+  rb_sb_open_regex = ( %x5B ) as rb_regex_open
+  rb_sb_intp_open_sub = rb_sb_open_other_intp rb_sb_intp_region
+  rb_sb_intp_item = ( rb_sb_esc_other / rb_sb_intp_open_sub / rb_interp_brace / rb_interp_ivar / rb_interp_gvar / rb_escape_tok / rb_sb_bare_other / rb_sb_run_other )
+  rb_sb_intp_region = *( rb_sb_intp_item ) [ rb_sb_close_other ]
+  rb_sb_string_open_sub = rb_sb_open_other_string rb_sb_string_region
+  rb_sb_string_item = ( rb_sb_esc_other / rb_sb_string_open_sub / rb_sb_bare_other / rb_sb_run_other )
+  rb_sb_string_region = *( rb_sb_string_item ) [ rb_sb_close_string ]
+  rb_sb_regex_open_sub = rb_sb_open_regex rb_sb_regex_region
+  rb_sb_regex_item = ( rb_sb_esc_regex / rb_sb_regex_open_sub / rb_interp_brace / rb_interp_ivar / rb_interp_gvar / rb_sb_bare_regex / rb_sb_run_regex )
+  rb_sb_regex_region = *( rb_sb_regex_item ) [ rb_sb_close_regex ]
+  rb_pa_esc_other = ( %x5C ( %x5C / %x28 / %x29 ) ) as rb_string_other
+  rb_pa_esc_regex = ( %x5C ( %x5C / %x28 / %x29 ) ) as rb_regex
+  rb_pa_bare_other = ( ( %x5C / "#" ) ) as rb_string_other
+  rb_pa_bare_regex = ( ( %x5C / "#" ) ) as rb_regex
+  rb_pa_run_other = ( 1*( !( %x5C / "#" / %x28 / %x29 ) ANY ) ) as rb_string_other
+  rb_pa_run_regex = ( 1*( !( %x5C / "#" / %x28 / %x29 ) ANY ) ) as rb_regex
+  rb_pa_close_other = ( %x29 ) as rb_other_close
+  rb_pa_close_string = ( %x29 ) as rb_other_close
+  rb_pa_close_regex = ( %x29 *( rb_flag_char ) ) as rb_regex_close
+  rb_pa_open_other_intp = ( %x28 ) as rb_other_open
+  rb_pa_open_other_string = ( %x28 ) as rb_other_open
+  rb_pa_open_regex = ( %x28 ) as rb_regex_open
+  rb_pa_intp_open_sub = rb_pa_open_other_intp rb_pa_intp_region
+  rb_pa_intp_item = ( rb_pa_esc_other / rb_pa_intp_open_sub / rb_interp_brace / rb_interp_ivar / rb_interp_gvar / rb_escape_tok / rb_pa_bare_other / rb_pa_run_other )
+  rb_pa_intp_region = *( rb_pa_intp_item ) [ rb_pa_close_other ]
+  rb_pa_string_open_sub = rb_pa_open_other_string rb_pa_string_region
+  rb_pa_string_item = ( rb_pa_esc_other / rb_pa_string_open_sub / rb_pa_bare_other / rb_pa_run_other )
+  rb_pa_string_region = *( rb_pa_string_item ) [ rb_pa_close_string ]
+  rb_pa_regex_open_sub = rb_pa_open_regex rb_pa_regex_region
+  rb_pa_regex_item = ( rb_pa_esc_regex / rb_pa_regex_open_sub / rb_interp_brace / rb_interp_ivar / rb_interp_gvar / rb_pa_bare_regex / rb_pa_run_regex )
+  rb_pa_regex_region = *( rb_pa_regex_item ) [ rb_pa_close_regex ]
+  rb_ab_esc_other = ( %x5C ( %x5C / %x3C / %x3E ) ) as rb_string_other
+  rb_ab_esc_regex = ( %x5C ( %x5C / %x3C / %x3E ) ) as rb_regex
+  rb_ab_bare_other = ( ( %x5C / "#" ) ) as rb_string_other
+  rb_ab_bare_regex = ( ( %x5C / "#" ) ) as rb_regex
+  rb_ab_run_other = ( 1*( !( %x5C / "#" / %x3C / %x3E ) ANY ) ) as rb_string_other
+  rb_ab_run_regex = ( 1*( !( %x5C / "#" / %x3C / %x3E ) ANY ) ) as rb_regex
+  rb_ab_close_other = ( %x3E ) as rb_other_close
+  rb_ab_close_string = ( %x3E ) as rb_other_close
+  rb_ab_close_regex = ( %x3E *( rb_flag_char ) ) as rb_regex_close
+  rb_ab_open_other_intp = ( %x3C ) as rb_other_open
+  rb_ab_open_other_string = ( %x3C ) as rb_other_open
+  rb_ab_open_regex = ( %x3C ) as rb_regex_open
+  rb_ab_intp_open_sub = rb_ab_open_other_intp rb_ab_intp_region
+  rb_ab_intp_item = ( rb_ab_esc_other / rb_ab_intp_open_sub / rb_interp_brace / rb_interp_ivar / rb_interp_gvar / rb_escape_tok / rb_ab_bare_other / rb_ab_run_other )
+  rb_ab_intp_region = *( rb_ab_intp_item ) [ rb_ab_close_other ]
+  rb_ab_string_open_sub = rb_ab_open_other_string rb_ab_string_region
+  rb_ab_string_item = ( rb_ab_esc_other / rb_ab_string_open_sub / rb_ab_bare_other / rb_ab_run_other )
+  rb_ab_string_region = *( rb_ab_string_item ) [ rb_ab_close_string ]
+  rb_ab_regex_open_sub = rb_ab_open_regex rb_ab_regex_region
+  rb_ab_regex_item = ( rb_ab_esc_regex / rb_ab_regex_open_sub / rb_interp_brace / rb_interp_ivar / rb_interp_gvar / rb_ab_bare_regex / rb_ab_run_regex )
+  rb_ab_regex_region = *( rb_ab_regex_item ) [ rb_ab_close_regex ]
+  rb_in_intp_open_sub = ( ( "{" ) as rb_interpol rb_in_intp_region )
+  rb_in_intp_item = ( rb_in_intp_open_sub / rb_root_item )
+  rb_in_intp_region = *( !( "}" ) rb_in_intp_item ) [ ( ( "}" ) as rb_interpol ) ]
+  rb_defexpr_open_sub = ( ( "(" ) as rb_operator rb_defexpr_region )
+  rb_defexpr_item = ( rb_defexpr_open_sub / rb_root_item )
+  rb_defexpr_close = ( ( ")" ) as rb_punct [ ( ( "." / "::" ) ) as rb_operator ] )
+  rb_defexpr_region = *( !( ")" ) rb_defexpr_item ) [ rb_defexpr_close ]
+  rb_funcname_scope = ( rb_ascii_start *( rb_word_c ) ) as rb_class_name
+  rb_funcname_dot = ( "." ) as rb_operator
+  rb_funcname_name = ( ( ( rb_ascii_letter / %x80-FFFF ) *( rb_ascii_letter / rb_ident_cont / %x80-FFFF ) [ "!" / "?" / "=" ] / "!=" / "!~" / "=~" / "**" / "*" / ( ( "-" / "+" / "!" / "~" ) [ "@" ] ) / ( "/" / "%" / "&" / "|" / "^" ) / "<=>" / ( "<" [ ( "<" / "=" ) ] ) / ( ">" [ ( ">" / "=" ) ] ) / "===" / "==" / ( "[]" [ "=" ] ) / "`" ) ) as rb_function_name
+  rb_funcname_open_sub = ( ( "(" ) as rb_punct rb_defexpr_region )
+  rb_funcname_name_item = [ rb_funcname_scope rb_funcname_dot ] rb_funcname_name
+  rb_funcname_region = *( rb_funcname_open_sub ) [ rb_funcname_name_item ]
+  rb_classname_open_sub = ( ( "(" ) as rb_punct rb_defexpr_region )
+  rb_classname_op = ( "<<" ) as rb_operator
+  rb_classname_name = ( rb_upper_or_us *( rb_word_c ) ) as rb_class_name
+  rb_classname_region = *( rb_classname_open_sub ) ( rb_classname_op / rb_classname_name / zero_ok )
+  rb_hashbang = !< ANY ( ( "#!" ANY *( !( %x0A ) ANY ) &( %x0A / !( ANY ) ) ) as rb_hashbang )
+  rb_comment_line = ( "#" *( !( %x0A ) ANY ) ) as rb_comment_line
+  rb_comment_block = ( "=begin" rb_ws *( !( %x0A "=end" ) ANY ) %x0A "=end" *( !( %x0A ) ANY ) ) as rb_comment_block
+  rb_keyword_alt = ( ( "defined?" &( rb_word_c ) ) / ( "ensure" !( rb_word_c ) ) / ( "rescue" !( rb_word_c ) ) / ( "return" !( rb_word_c ) ) / ( "unless" !( rb_word_c ) ) / ( "BEGIN" !( rb_word_c ) ) / ( "alias" !( rb_word_c ) ) / ( "begin" !( rb_word_c ) ) / ( "break" !( rb_word_c ) ) / ( "elsif" !( rb_word_c ) ) / ( "raise" !( rb_word_c ) ) / ( "retry" !( rb_word_c ) ) / ( "super" !( rb_word_c ) ) / ( "undef" !( rb_word_c ) ) / ( "until" !( rb_word_c ) ) / ( "while" !( rb_word_c ) ) / ( "yield" !( rb_word_c ) ) / ( "case" !( rb_word_c ) ) / ( "else" !( rb_word_c ) ) / ( "next" !( rb_word_c ) ) / ( "redo" !( rb_word_c ) ) / ( "then" !( rb_word_c ) ) / ( "when" !( rb_word_c ) ) / ( "END" !( rb_word_c ) ) / ( "end" !( rb_word_c ) ) / ( "for" !( rb_word_c ) ) / ( "do" !( rb_word_c ) ) / ( "if" !( rb_word_c ) ) / ( "in" !( rb_word_c ) ) ) as rb_keyword
+  rb_module_kw = ( "module" ) as rb_keyword
+  rb_ns_construct = ( rb_ns_part *( "::" rb_ns_part ) ) as rb_namespace
+  rb_ws_plus_cap = ( 1*( rb_ws ) ) as rb_whitespace
+  rb_module_construct = rb_module_kw rb_ws_plus_cap rb_ns_construct
+  rb_def_kw = ( "def" ) as rb_keyword
+  rb_def_ws_construct = rb_def_kw rb_ws_plus_cap rb_funcname_region
+  rb_def_op_guard = &( ( "*" / "%" / "&" / "^" / "`" / "~" / "+" / "-" / "/" / "[" / "<" / ">" / "=" ) )
+  rb_def_op_construct = ( ( "def" rb_def_op_guard ) as rb_keyword ) rb_funcname_region
+  rb_class_kw = ( "class" ) as rb_keyword
+  rb_class_construct = rb_class_kw rb_ws_plus_cap rb_classname_region
+  rb_pseudo_alt = ( ( "module_function" !( rb_word_c ) ) / ( "attr_accessor" !( rb_word_c ) ) / ( "attr_reader" !( rb_word_c ) ) / ( "attr_writer" !( rb_word_c ) ) / ( "initialize" !( rb_word_c ) ) / ( "protected" !( rb_word_c ) ) / ( "include" !( rb_word_c ) ) / ( "private" !( rb_word_c ) ) / ( "extend" !( rb_word_c ) ) / ( "public" !( rb_word_c ) ) / ( "catch" !( rb_word_c ) ) / ( "false" !( rb_word_c ) ) / ( "raise" !( rb_word_c ) ) / ( "throw" !( rb_word_c ) ) / ( "attr" !( rb_word_c ) ) / ( "loop" !( rb_word_c ) ) / ( "true" !( rb_word_c ) ) / ( "new" !( rb_word_c ) ) / ( "nil" !( rb_word_c ) ) ) as rb_keyword_pseudo
+  rb_opword_alt = ( ( ( "not" / "and" / "or" ) !( rb_word_c ) ) ) as rb_operator_word
+  rb_builtin_q_alt = ( ( "protected_method_defined" "?" ) / ( "private_method_defined" "?" ) / ( "public_method_defined" "?" ) / ( "method_defined" "?" ) / ( "const_defined" "?" ) / ( "block_given" "?" ) / ( "instance_of" "?" ) / ( "respond_to" "?" ) / ( "autoload" "?" ) / ( "iterator" "?" ) / ( "include" "?" ) / ( "kind_of" "?" ) / ( "tainted" "?" ) / ( "frozen" "?" ) / ( "equal" "?" ) / ( "is_a" "?" ) / ( "eql" "?" ) / ( "nil" "?" ) ) as rb_builtin
+  rb_builtin_bang_alt = ( ( "chomp" "!" ) / ( "chop" "!" ) / ( "exit" "!" ) / ( "gsub" "!" ) / ( "sub" "!" ) ) as rb_builtin
+  rb_builtin_long_alt = ( !< "." ( ( "protected_instance_methods" !( rb_word_c ) ) / ( "private_instance_methods" !( rb_word_c ) ) / ( "public_instance_methods" !( rb_word_c ) ) / ( "instance_variable_get" !( rb_word_c ) ) / ( "instance_variable_set" !( rb_word_c ) ) / ( "private_class_method" !( rb_word_c ) ) / ( "public_class_method" !( rb_word_c ) ) / ( "instance_variables" !( rb_word_c ) ) / ( "protected_methods" !( rb_word_c ) ) / ( "singleton_methods" !( rb_word_c ) ) / ( "global_variables" !( rb_word_c ) ) / ( "included_modules" !( rb_word_c ) ) / ( "instance_methods" !( rb_word_c ) ) / ( "class_variables" !( rb_word_c ) ) / ( "instance_method" !( rb_word_c ) ) / ( "local_variables" !( rb_word_c ) ) / ( "private_methods" !( rb_word_c ) ) / ( "const_defined?" &( rb_word_c ) ) / ( "method_missing" !( rb_word_c ) ) / ( "public_methods" !( rb_word_c ) ) / ( "set_trace_func" !( rb_word_c ) ) / ( "const_missing" !( rb_word_c ) ) / ( "instance_eval" !( rb_word_c ) ) / ( "module_eval" !( rb_word_c ) ) / ( "untrace_var" !( rb_word_c ) ) / ( "class_eval" !( rb_word_c ) ) / ( "ancestors" !( rb_word_c ) ) / ( "const_get" !( rb_word_c ) ) / ( "const_set" !( rb_word_c ) ) / ( "constants" !( rb_word_c ) ) / ( "object_id" !( rb_word_c ) ) / ( "readlines" !( rb_word_c ) ) / ( "trace_var" !( rb_word_c ) ) / ( "__send__" !( rb_word_c ) ) / ( "autoload" !( rb_word_c ) ) / ( "readline" !( rb_word_c ) ) / ( "Integer" !( rb_word_c ) ) / ( "at_exit" !( rb_word_c ) ) / ( "binding" !( rb_word_c ) ) / ( "display" !( rb_word_c ) ) / ( "inspect" !( rb_word_c ) ) / ( "methods" !( rb_word_c ) ) / ( "require" !( rb_word_c ) ) / ( "sprintf" !( rb_word_c ) ) / ( "syscall" !( rb_word_c ) ) / ( "untaint" !( rb_word_c ) ) / ( "String" !( rb_word_c ) ) / ( "__id__" !( rb_word_c ) ) / ( "callcc" !( rb_word_c ) ) / ( "caller" !( rb_word_c ) ) / ( "extend" !( rb_word_c ) ) / ( "format" !( rb_word_c ) ) / ( "freeze" !( rb_word_c ) ) / ( "lambda" !( rb_word_c ) ) / ( "method" !( rb_word_c ) ) / ( "printf" !( rb_word_c ) ) / ( "select" !( rb_word_c ) ) / ( "system" !( rb_word_c ) ) / ( "Array" !( rb_word_c ) ) / ( "Float" !( rb_word_c ) ) / ( "abort" !( rb_word_c ) ) / ( "catch" !( rb_word_c ) ) / ( "chomp" !( rb_word_c ) ) / ( "clone" !( rb_word_c ) ) / ( "print" !( rb_word_c ) ) / ( "raise" !( rb_word_c ) ) / ( "sleep" !( rb_word_c ) ) / ( "split" !( rb_word_c ) ) / ( "srand" !( rb_word_c ) ) / ( "taint" !( rb_word_c ) ) / ( "throw" !( rb_word_c ) ) / ( "chop" !( rb_word_c ) ) / ( "eval" !( rb_word_c ) ) / ( "exec" !( rb_word_c ) ) / ( "exit" !( rb_word_c ) ) / ( "fail" !( rb_word_c ) ) / ( "fork" !( rb_word_c ) ) / ( "getc" !( rb_word_c ) ) / ( "gets" !( rb_word_c ) ) / ( "gsub" !( rb_word_c ) ) / ( "hash" !( rb_word_c ) ) / ( "load" !( rb_word_c ) ) / ( "loop" !( rb_word_c ) ) / ( "name" !( rb_word_c ) ) / ( "open" !( rb_word_c ) ) / ( "proc" !( rb_word_c ) ) / ( "putc" !( rb_word_c ) ) / ( "puts" !( rb_word_c ) ) / ( "rand" !( rb_word_c ) ) / ( "scan" !( rb_word_c ) ) / ( "self" !( rb_word_c ) ) / ( "send" !( rb_word_c ) ) / ( "test" !( rb_word_c ) ) / ( "to_a" !( rb_word_c ) ) / ( "to_s" !( rb_word_c ) ) / ( "trap" !( rb_word_c ) ) / ( "warn" !( rb_word_c ) ) / ( "dup" !( rb_word_c ) ) / ( "sub" !( rb_word_c ) ) / ( "id" !( rb_word_c ) ) / ( "p" !( rb_word_c ) ) ) ) as rb_builtin
+  rb_file_line_alt = ( ( "__" ( "FILE" / "LINE" ) "__" !( rb_word_c ) ) ) as rb_builtin
+  rb_end_marker = ( "__END__" ) as rb_comment_preproc
+  rb_end_part_region = [ ( 1*( ANY ) ) as rb_end_data ]
+  rb_end_construct = rb_end_marker rb_end_part_region
+  rb_ml_context = rb_bol / &< ( "=" / "<" / ">" / "~" / "!" / ":" ) / &< ( ( ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) / ";" ) "when" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( ( ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) / ";" ) "or" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( ( ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) / ";" ) "and" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "." "index" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "." "scan" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "." "sub" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "." "sub!" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "." "gsub" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "." "gsub!" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "." "match" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( ( ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) / ";" ) "if" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( ( ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) / ";" ) "elsif" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / ( &< ( %x0A "when" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "when" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) !< ( ( %p{L} / %p{M} / %p{N} / %p{P} / %p{S} / %p{Z} / %p{C} ) "when" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) ) / ( &< ( %x0A "index" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "index" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) !< ( ( %p{L} / %p{M} / %p{N} / %p{P} / %p{S} / %p{Z} / %p{C} ) "index" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) ) / ( &< ( %x0A "scan" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "scan" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) !< ( ( %p{L} / %p{M} / %p{N} / %p{P} / %p{S} / %p{Z} / %p{C} ) "scan" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) ) / ( &< ( %x0A "sub" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "sub" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) !< ( ( %p{L} / %p{M} / %p{N} / %p{P} / %p{S} / %p{Z} / %p{C} ) "sub" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) ) / ( &< ( %x0A "gsub" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "gsub" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) !< ( ( %p{L} / %p{M} / %p{N} / %p{P} / %p{S} / %p{Z} / %p{C} ) "gsub" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) ) / ( &< ( %x0A "sub!" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "sub!" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) !< ( ( %p{L} / %p{M} / %p{N} / %p{P} / %p{S} / %p{Z} / %p{C} ) "sub!" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) ) / ( &< ( %x0A "gsub!" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "gsub!" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) !< ( ( %p{L} / %p{M} / %p{N} / %p{P} / %p{S} / %p{Z} / %p{C} ) "gsub!" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) ) / ( &< ( %x0A "match" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "match" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) !< ( ( %p{L} / %p{M} / %p{N} / %p{P} / %p{S} / %p{Z} / %p{C} ) "match" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) ) / ( &< ( %x0A "if" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "if" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) !< ( ( %p{L} / %p{M} / %p{N} / %p{P} / %p{S} / %p{Z} / %p{C} ) "if" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) ) / ( &< ( %x0A "elsif" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) / &< ( "elsif" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) !< ( ( %p{L} / %p{M} / %p{N} / %p{P} / %p{S} / %p{Z} / %p{C} ) "elsif" ( %x09-0D / %x1C-1F / %x85 / %p{Z} ) ) )
+  rb_ml_ws_cap = ( *( rb_ws ) ) as rb_text
+  rb_ml_slash_tok = ( "/" ) as rb_regex
+  rb_ml_rule17 = rb_ml_context rb_ml_ws_cap rb_ml_slash_tok rb_mlregex_region
+  rb_ml_after_open = &< ( "(" / "," / "[" )
+  rb_ml_rule18 = ( rb_ml_after_open ( "/" ) as rb_regex rb_mlregex_region )
+  rb_ml_rule19 = ( 1*( rb_ws ) ) as rb_whitespace ( "/" !( rb_ws / "=" ) ) as rb_regex rb_mlregex_region
+  rb_num_ws = ( *( rb_ws ) ) as rb_whitespace
+  rb_num_op = ( ( "/" / "?" ) ) as rb_operator
+  rb_num_oct_pat = ( "0" [ "_" ] 1*( rb_oct_digit ) *( "_" 1*( rb_oct_digit ) ) ) as rb_num_oct
+  rb_num_oct_item = rb_num_oct_pat rb_num_ws [ rb_num_op ]
+  rb_num_hex_pat = ( "0x" 1*( rb_hex_digit ) *( "_" 1*( rb_hex_digit ) ) ) as rb_num_hex
+  rb_num_hex_item = rb_num_hex_pat rb_num_ws [ rb_num_op ]
+  rb_num_bin_pat = ( "0b" 1*( rb_bin_digit ) *( "_" 1*( rb_bin_digit ) ) ) as rb_num_bin
+  rb_num_bin_item = rb_num_bin_pat rb_num_ws [ rb_num_op ]
+  rb_num_int_pat = ( 1*( rb_digit ) *( "_" 1*( rb_digit ) ) ) as rb_num_int
+  rb_num_int_item = rb_num_int_pat rb_num_ws [ rb_num_op ]
+  rb_var_class_tok = ( "@@" rb_ascii_start *( rb_word_c ) ) as rb_var_class
+  rb_var_instance_tok = ( "@" rb_ascii_start *( rb_word_c ) ) as rb_var_instance
+  rb_var_global_word_tok = ( "$" 1*( rb_word_c ) ) as rb_var_global
+  rb_var_global_special_tok = ( "$" ( "!" / "@" / "&" / "`" / "'" / "+" / "~" / "=" / "/" / "\\" / "," / ";" / "." / "<" / ">" / "_" / "*" / "$" / "?" / ":" / %x22 / "^" / "-" ) ) as rb_var_global
+  rb_var_global_dash_tok = ( "$-" ( "0" / "a" / "d" / "F" / "i" / "I" / "l" / "p" / "v" / "w" ) ) as rb_var_global
+  rb_coloncolon_tok = ( "::" ) as rb_operator
+  rb_sym_plain = ( ":" [ "@" [ "@" ] ] rb_ascii_start *( rb_word_c ) [ "!" / "?" ] ) as rb_symbol
+  rb_sym_operator = ( ( ":" [ "@" [ "@" ] ] ( "**" / "+@" / "-@" / ( "<" ( "=>" / "<" / ">" ) ) / ( "==" [ "=" ] ) / ( ">" ( "=" / ">" ) ) / ( "[]" [ "=" ] ) / ( "%" / "&" / "*" / "+" / "-" / "/" / "<" / ">" / "^" / "`" / "|" / "~" ) ) ) ) as rb_symbol
+  rb_sym_single_quoted = ( ( ":" %x27 *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x27 / %x5C ) ANY ) ) %x27 ) ) as rb_symbol
+  rb_sym_dq_open = ( ( ":" %x22 ) as rb_symbol rb_simple_sym_region )
+  rb_label = ( ( rb_ns_part ) as rb_symbol ( ":" ) as rb_punct !( ":" ) )
+  rb_dq_open = ( ( %x22 ) as rb_string_double rb_simple_double_region )
+  rb_sq_open = ( ( %x27 ) as rb_string_single rb_simple_single_region )
+  rb_bt_open = !< "." ( ( %x60 ) as rb_string_backtick rb_simple_backtick_region )
+  rb_pct_cb_intp_open = ( ( "%" [ "Q" / "W" / "x" ] "{" ) ) as rb_other_open
+  rb_pct_cb_intp = rb_pct_cb_intp_open rb_cb_intp_region
+  rb_pct_cb_string_open = ( ( "%" ( "q" / "s" / "w" ) "{" ) ) as rb_other_open
+  rb_pct_cb_string = rb_pct_cb_string_open rb_cb_string_region
+  rb_pct_cb_regex_open = ( ( "%r" "{" ) ) as rb_regex_open
+  rb_pct_cb_regex = rb_pct_cb_regex_open rb_cb_regex_region
+  rb_pct_sb_intp_open = ( ( "%" [ "Q" / "W" / "x" ] "[" ) ) as rb_other_open
+  rb_pct_sb_intp = rb_pct_sb_intp_open rb_sb_intp_region
+  rb_pct_sb_string_open = ( ( "%" ( "q" / "s" / "w" ) "[" ) ) as rb_other_open
+  rb_pct_sb_string = rb_pct_sb_string_open rb_sb_string_region
+  rb_pct_sb_regex_open = ( ( "%r" "[" ) ) as rb_regex_open
+  rb_pct_sb_regex = rb_pct_sb_regex_open rb_sb_regex_region
+  rb_pct_pa_intp_open = ( ( "%" [ "Q" / "W" / "x" ] "(" ) ) as rb_other_open
+  rb_pct_pa_intp = rb_pct_pa_intp_open rb_pa_intp_region
+  rb_pct_pa_string_open = ( ( "%" ( "q" / "s" / "w" ) "(" ) ) as rb_other_open
+  rb_pct_pa_string = rb_pct_pa_string_open rb_pa_string_region
+  rb_pct_pa_regex_open = ( ( "%r" "(" ) ) as rb_regex_open
+  rb_pct_pa_regex = rb_pct_pa_regex_open rb_pa_regex_region
+  rb_pct_ab_intp_open = ( ( "%" [ "Q" / "W" / "x" ] "<" ) ) as rb_other_open
+  rb_pct_ab_intp = rb_pct_ab_intp_open rb_ab_intp_region
+  rb_pct_ab_string_open = ( ( "%" ( "q" / "s" / "w" ) "<" ) ) as rb_other_open
+  rb_pct_ab_string = rb_pct_ab_string_open rb_ab_string_region
+  rb_pct_ab_regex_open = ( ( "%r" "<" ) ) as rb_regex_open
+  rb_pct_ab_regex = rb_pct_ab_regex_open rb_ab_regex_region
+  rb_pool_interp_brace_regex = ( "#" !( peek rb_pool ) "{" ) as rb_interpol rb_in_intp_region
+  rb_pool_interp_ivar_regex = ( "#" !( peek rb_pool ) "@" [ !( peek rb_pool ) "@" ] !( peek rb_pool ) rb_ascii_start *( !( peek rb_pool ) rb_word_c ) ) as rb_interpol
+  rb_pool_interp_gvar_regex = ( "#" !( peek rb_pool ) "$" !( peek rb_pool ) rb_ascii_start *( !( peek rb_pool ) rb_word_c ) ) as rb_interpol
+  rb_pool_hash_after_escape_regex = ( rb_pool_interp_brace_regex / rb_pool_interp_ivar_regex / rb_pool_interp_gvar_regex / ( ( peek rb_pool ) ) as rb_regex_esc )
+  rb_pool_esc_pair_regex = ( ( %x5C ) as rb_regex rb_pool_hash_after_escape_regex )
+  rb_pool_regex_item = ( rb_pool_esc_pair_regex / ( !( peek rb_pool ) rb_pool_interp_brace_regex ) / ( !( peek rb_pool ) rb_pool_interp_ivar_regex ) / ( !( peek rb_pool ) rb_pool_interp_gvar_regex ) / ( ( !( peek rb_pool ) ( %x5C / "#" ) ) as rb_regex ) / ( ( 1*( !( peek rb_pool ) !( %x5C / "#" ) ANY ) ) as rb_regex ) )
+  rb_pool_regex_body = *( rb_pool_regex_item )
+  rb_pool_interp_brace_other = ( "#" !( peek rb_pool ) "{" ) as rb_interpol rb_in_intp_region
+  rb_pool_interp_ivar_other = ( "#" !( peek rb_pool ) "@" [ !( peek rb_pool ) "@" ] !( peek rb_pool ) rb_ascii_start *( !( peek rb_pool ) rb_word_c ) ) as rb_interpol
+  rb_pool_interp_gvar_other = ( "#" !( peek rb_pool ) "$" !( peek rb_pool ) rb_ascii_start *( !( peek rb_pool ) rb_word_c ) ) as rb_interpol
+  rb_pool_hash_after_escape_other = ( ( "#" !( peek rb_pool ) "{" ) as rb_interpol rb_in_intp_region / ( "#" !( peek rb_pool ) "@" [ !( peek rb_pool ) "@" ] !( peek rb_pool ) rb_ascii_start *( !( peek rb_pool ) rb_word_c ) ) as rb_interpol / ( "#" !( peek rb_pool ) "$" !( peek rb_pool ) rb_ascii_start *( !( peek rb_pool ) rb_word_c ) ) as rb_interpol / ( ( peek rb_pool ) ) as rb_other_esc )
+  rb_pool_esc_pair_other = ( ( %x5C ) as rb_string_other rb_pool_hash_after_escape_other )
+  rb_pool_other_item = ( rb_pool_esc_pair_other / ( !( peek rb_pool ) rb_pool_interp_brace_other ) / ( !( peek rb_pool ) rb_pool_interp_ivar_other ) / ( !( peek rb_pool ) rb_pool_interp_gvar_other ) / ( ( !( peek rb_pool ) ( %x5C / "#" ) ) as rb_string_other ) / ( ( 1*( !( peek rb_pool ) !( %x5C / "#" ) ANY ) ) as rb_string_other ) )
+  rb_pool_other_body = *( rb_pool_other_item )
+  rb_pct_r_generic_open = ( "%r" ( push rb_pool = ( rb_nonword_char ) ) ) as rb_regex_open
+  rb_pct_r_generic_close = ( ( pop rb_pool ) *( rb_flag_char ) ) as rb_regex_close
+  rb_pct_r_generic = rb_pct_r_generic_open rb_pool_regex_body rb_pct_r_generic_close
+  rb_pct_qsw_generic = ( "%" ( "q" / "s" / "w" ) ( push rb_pool = ( rb_nonword_char ) ) *( ( %x5C ( peek rb_pool ) ) / ( !( peek rb_pool ) ANY ) ) ( pop rb_pool ) ) as rb_string_other
+  rb_pct_qwx_generic_open = ( "%" ( "Q" / "W" / "x" ) ( push rb_pool = ( rb_nonword_char ) ) ) as rb_other_open
+  rb_pct_qwx_generic_close = ( pop rb_pool ) as rb_other_close
+  rb_pct_qwx_generic = rb_pct_qwx_generic_open rb_pool_other_body rb_pct_qwx_generic_close
+  rb_pct_space_after_op = &< ( "-" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "!" / "^" / "|" / "~" / "," / "(" ) rb_num_ws ( "%" ( push rb_pool = ( %x09 / %x20 ) ) *( ( %x5C ( peek rb_pool ) ) / ( !( peek rb_pool ) ANY ) ) ( pop rb_pool ) ) as rb_string_other
+  rb_pct_space_bol = rb_bol rb_num_ws ( "%" ( push rb_pool = ( %x09 / %x20 ) ) *( ( %x5C ( peek rb_pool ) ) / ( !( peek rb_pool ) ANY ) ) ( pop rb_pool ) ) as rb_string_other
+  rb_pct_generic_open = ( "%" ( push rb_pool = ( rb_pct_delim_class ) ) ) as rb_other_open
+  rb_pct_generic_close = ( pop rb_pool ) as rb_other_close
+  rb_pct_generic = rb_pct_generic_open rb_pool_other_body rb_pct_generic_close
+  rb_strings_item = rb_sym_plain / rb_sym_operator / rb_sym_single_quoted / rb_sym_dq_open / rb_label / rb_dq_open / rb_sq_open / rb_bt_open / rb_pct_cb_intp / rb_pct_cb_string / rb_pct_cb_regex / rb_pct_sb_intp / rb_pct_sb_string / rb_pct_sb_regex / rb_pct_pa_intp / rb_pct_pa_string / rb_pct_pa_regex / rb_pct_ab_intp / rb_pct_ab_string / rb_pct_ab_regex / rb_pct_r_generic / rb_pct_qsw_generic / rb_pct_qwx_generic / rb_pct_space_after_op / rb_pct_space_bol / rb_pct_generic
+  rb_char_mods = *( %x5C ( "M" / "C" ) "-" )
+  rb_char_simple_esc = ( %x5C ( %x5C / "a" / "b" / "e" / "f" / "n" / "r" / "s" / "t" / "v" / "#" / %x22 / %x27 ) )
+  rb_char_alt = ( ( rb_char_simple_esc !( rb_word_c ) ) / ( %x5C "x" rb_hex_digit rb_hex_digit !( rb_word_c ) ) / ( %x5C "x" rb_hex_digit !( rb_word_c ) ) / ( %x5C rb_oct_digit rb_oct_digit rb_oct_digit !( rb_word_c ) ) / ( %x5C rb_oct_digit rb_oct_digit !( rb_word_c ) ) / ( %x5C rb_oct_digit !( rb_word_c ) ) / ( ( !( rb_ws ) ANY ) !( rb_word_c ) ) )
+  rb_char = ( "?" rb_char_mods rb_char_alt ) as rb_char
+  rb_constant_tok = ( ( %x41-5A ) 1*( rb_word_c ) ) as rb_constant
+  rb_dot_tok = ( "." / "::" ) as rb_operator
+  rb_dot_op_name = ( "**" / "+@" / "-@" / ( "<" ( "=>" / "<" / ">" ) ) / ( "==" [ "=" ] ) / ( ">" ( "=" / ">" ) ) / ( "[]" [ "=" ] ) / ( "%" / "&" / "*" / "+" / "-" / "/" / "<" / ">" / "^" / "`" / "|" / "~" ) ) as rb_name
+  rb_dot_opmethod_item = rb_dot_tok rb_dot_op_name
+  rb_method_ident = rb_ascii_start *( rb_word_c ) [ "!" / "?" ]
+  rb_method_opchar = ( "*" / "%" / "&" / "^" / "`" / "~" / "+" / "-" / "/" / "[" / "<" / ">" / "=" )
+  rb_dot_method_name = ( rb_method_ident / rb_method_opchar ) as rb_name
+  rb_dot_method_item = rb_dot_tok rb_dot_method_name
+  rb_name_tok = ( rb_ascii_start *( rb_word_c ) [ "!" / "?" ] ) as rb_name
+  rb_op_multi = ( ( "[" / "]" / "**" / ( "<" [ "<" ] ) / ( ">" [ ">" ] ) / ">=" / "<=" / "<=>" / "=~" / "===" / "!~" / ( "&" [ "&" ] ) / "||" / ( "." [ "." [ "." ] ] ) ) ) as rb_operator
+  rb_op_single = ( ( "-" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "!" / "^" / "|" / "~" ) [ "=" ] ) as rb_operator
+  rb_punct_tok = ( ( "(" / ")" / "{" / "}" / ";" / "," / "/" / "?" / ":" / "\\" ) ) as rb_punct
+  rb_ws_tok = ( 1*( rb_ws ) ) as rb_whitespace
+  rb_error_tok = ( ANY ) as rb_error
+  rb_hd_guard = rb_not_word_behind
+  rb_hd_name_set_1 = ( ( set rb_hd_name1 = ( rb_ns_part ) ) as rb_heredoc_delim )
+  rb_hd_name_empty_1 = ( set rb_hd_name1 = "" )
+  rb_hd_op_tol_1 = ( ( "<<" ( "-" / "~" ) ) as rb_operator ( set rb_hd_tol1 = "T" ) )
+  rb_hd_op_plain_1 = ( ( "<<" ) as rb_operator ( set rb_hd_tol1 = "P" ) )
+  rb_hd_1_tol_none = rb_hd_guard rb_hd_op_tol_1 rb_hd_name_set_1 
+  rb_hd_1_plain_none = rb_hd_guard rb_hd_op_plain_1 rb_hd_name_set_1 
+  rb_hd_1_tol_dq = rb_hd_guard rb_hd_op_tol_1 ( %x22 ) as rb_heredoc_open rb_hd_name_set_1 ( %x22 ) as rb_heredoc_close
+  rb_hd_1_plain_dq = rb_hd_guard rb_hd_op_plain_1 ( %x22 ) as rb_heredoc_open rb_hd_name_set_1 ( %x22 ) as rb_heredoc_close
+  rb_hd_1_tol_sq = rb_hd_guard rb_hd_op_tol_1 ( %x27 ) as rb_heredoc_open rb_hd_name_set_1 ( %x27 ) as rb_heredoc_close
+  rb_hd_1_plain_sq = rb_hd_guard rb_hd_op_plain_1 ( %x27 ) as rb_heredoc_open rb_hd_name_set_1 ( %x27 ) as rb_heredoc_close
+  rb_hd_1_tol_bt = rb_hd_guard rb_hd_op_tol_1 ( %x60 ) as rb_heredoc_open rb_hd_name_set_1 ( %x60 ) as rb_heredoc_close
+  rb_hd_1_plain_bt = rb_hd_guard rb_hd_op_plain_1 ( %x60 ) as rb_heredoc_open rb_hd_name_set_1 ( %x60 ) as rb_heredoc_close
+  rb_hd_1_tol_edq = rb_hd_guard rb_hd_op_tol_1 ( %x22 ) as rb_heredoc_open rb_hd_name_empty_1 ( %x22 ) as rb_heredoc_close
+  rb_hd_1_plain_edq = rb_hd_guard rb_hd_op_plain_1 ( %x22 ) as rb_heredoc_open rb_hd_name_empty_1 ( %x22 ) as rb_heredoc_close
+  rb_hd_1_tol_esq = rb_hd_guard rb_hd_op_tol_1 ( %x27 ) as rb_heredoc_open rb_hd_name_empty_1 ( %x27 ) as rb_heredoc_close
+  rb_hd_1_plain_esq = rb_hd_guard rb_hd_op_plain_1 ( %x27 ) as rb_heredoc_open rb_hd_name_empty_1 ( %x27 ) as rb_heredoc_close
+  rb_hd_forms_1 = rb_hd_1_tol_none / rb_hd_1_plain_none / rb_hd_1_tol_dq / rb_hd_1_plain_dq / rb_hd_1_tol_sq / rb_hd_1_plain_sq / rb_hd_1_tol_bt / rb_hd_1_plain_bt / rb_hd_1_tol_edq / rb_hd_1_plain_edq / rb_hd_1_tol_esq / rb_hd_1_plain_esq
+  rb_hd_name_set_2 = ( ( set rb_hd_name2 = ( rb_ns_part ) ) as rb_heredoc_delim )
+  rb_hd_name_empty_2 = ( set rb_hd_name2 = "" )
+  rb_hd_op_tol_2 = ( ( "<<" ( "-" / "~" ) ) as rb_operator ( set rb_hd_tol2 = "T" ) )
+  rb_hd_op_plain_2 = ( ( "<<" ) as rb_operator ( set rb_hd_tol2 = "P" ) )
+  rb_hd_2_tol_none = rb_hd_guard rb_hd_op_tol_2 rb_hd_name_set_2 
+  rb_hd_2_plain_none = rb_hd_guard rb_hd_op_plain_2 rb_hd_name_set_2 
+  rb_hd_2_tol_dq = rb_hd_guard rb_hd_op_tol_2 ( %x22 ) as rb_heredoc_open rb_hd_name_set_2 ( %x22 ) as rb_heredoc_close
+  rb_hd_2_plain_dq = rb_hd_guard rb_hd_op_plain_2 ( %x22 ) as rb_heredoc_open rb_hd_name_set_2 ( %x22 ) as rb_heredoc_close
+  rb_hd_2_tol_sq = rb_hd_guard rb_hd_op_tol_2 ( %x27 ) as rb_heredoc_open rb_hd_name_set_2 ( %x27 ) as rb_heredoc_close
+  rb_hd_2_plain_sq = rb_hd_guard rb_hd_op_plain_2 ( %x27 ) as rb_heredoc_open rb_hd_name_set_2 ( %x27 ) as rb_heredoc_close
+  rb_hd_2_tol_bt = rb_hd_guard rb_hd_op_tol_2 ( %x60 ) as rb_heredoc_open rb_hd_name_set_2 ( %x60 ) as rb_heredoc_close
+  rb_hd_2_plain_bt = rb_hd_guard rb_hd_op_plain_2 ( %x60 ) as rb_heredoc_open rb_hd_name_set_2 ( %x60 ) as rb_heredoc_close
+  rb_hd_2_tol_edq = rb_hd_guard rb_hd_op_tol_2 ( %x22 ) as rb_heredoc_open rb_hd_name_empty_2 ( %x22 ) as rb_heredoc_close
+  rb_hd_2_plain_edq = rb_hd_guard rb_hd_op_plain_2 ( %x22 ) as rb_heredoc_open rb_hd_name_empty_2 ( %x22 ) as rb_heredoc_close
+  rb_hd_2_tol_esq = rb_hd_guard rb_hd_op_tol_2 ( %x27 ) as rb_heredoc_open rb_hd_name_empty_2 ( %x27 ) as rb_heredoc_close
+  rb_hd_2_plain_esq = rb_hd_guard rb_hd_op_plain_2 ( %x27 ) as rb_heredoc_open rb_hd_name_empty_2 ( %x27 ) as rb_heredoc_close
+  rb_hd_forms_2 = rb_hd_2_tol_none / rb_hd_2_plain_none / rb_hd_2_tol_dq / rb_hd_2_plain_dq / rb_hd_2_tol_sq / rb_hd_2_plain_sq / rb_hd_2_tol_bt / rb_hd_2_plain_bt / rb_hd_2_tol_edq / rb_hd_2_plain_edq / rb_hd_2_tol_esq / rb_hd_2_plain_esq
+  rb_hd_name_set_3 = ( ( set rb_hd_name3 = ( rb_ns_part ) ) as rb_heredoc_delim )
+  rb_hd_name_empty_3 = ( set rb_hd_name3 = "" )
+  rb_hd_op_tol_3 = ( ( "<<" ( "-" / "~" ) ) as rb_operator ( set rb_hd_tol3 = "T" ) )
+  rb_hd_op_plain_3 = ( ( "<<" ) as rb_operator ( set rb_hd_tol3 = "P" ) )
+  rb_hd_3_tol_none = rb_hd_guard rb_hd_op_tol_3 rb_hd_name_set_3 
+  rb_hd_3_plain_none = rb_hd_guard rb_hd_op_plain_3 rb_hd_name_set_3 
+  rb_hd_3_tol_dq = rb_hd_guard rb_hd_op_tol_3 ( %x22 ) as rb_heredoc_open rb_hd_name_set_3 ( %x22 ) as rb_heredoc_close
+  rb_hd_3_plain_dq = rb_hd_guard rb_hd_op_plain_3 ( %x22 ) as rb_heredoc_open rb_hd_name_set_3 ( %x22 ) as rb_heredoc_close
+  rb_hd_3_tol_sq = rb_hd_guard rb_hd_op_tol_3 ( %x27 ) as rb_heredoc_open rb_hd_name_set_3 ( %x27 ) as rb_heredoc_close
+  rb_hd_3_plain_sq = rb_hd_guard rb_hd_op_plain_3 ( %x27 ) as rb_heredoc_open rb_hd_name_set_3 ( %x27 ) as rb_heredoc_close
+  rb_hd_3_tol_bt = rb_hd_guard rb_hd_op_tol_3 ( %x60 ) as rb_heredoc_open rb_hd_name_set_3 ( %x60 ) as rb_heredoc_close
+  rb_hd_3_plain_bt = rb_hd_guard rb_hd_op_plain_3 ( %x60 ) as rb_heredoc_open rb_hd_name_set_3 ( %x60 ) as rb_heredoc_close
+  rb_hd_3_tol_edq = rb_hd_guard rb_hd_op_tol_3 ( %x22 ) as rb_heredoc_open rb_hd_name_empty_3 ( %x22 ) as rb_heredoc_close
+  rb_hd_3_plain_edq = rb_hd_guard rb_hd_op_plain_3 ( %x22 ) as rb_heredoc_open rb_hd_name_empty_3 ( %x22 ) as rb_heredoc_close
+  rb_hd_3_tol_esq = rb_hd_guard rb_hd_op_tol_3 ( %x27 ) as rb_heredoc_open rb_hd_name_empty_3 ( %x27 ) as rb_heredoc_close
+  rb_hd_3_plain_esq = rb_hd_guard rb_hd_op_plain_3 ( %x27 ) as rb_heredoc_open rb_hd_name_empty_3 ( %x27 ) as rb_heredoc_close
+  rb_hd_forms_3 = rb_hd_3_tol_none / rb_hd_3_plain_none / rb_hd_3_tol_dq / rb_hd_3_plain_dq / rb_hd_3_tol_sq / rb_hd_3_plain_sq / rb_hd_3_tol_bt / rb_hd_3_plain_bt / rb_hd_3_tol_edq / rb_hd_3_plain_edq / rb_hd_3_tol_esq / rb_hd_3_plain_esq
+  rb_hd_name_set_4 = ( ( set rb_hd_name4 = ( rb_ns_part ) ) as rb_heredoc_delim )
+  rb_hd_name_empty_4 = ( set rb_hd_name4 = "" )
+  rb_hd_op_tol_4 = ( ( "<<" ( "-" / "~" ) ) as rb_operator ( set rb_hd_tol4 = "T" ) )
+  rb_hd_op_plain_4 = ( ( "<<" ) as rb_operator ( set rb_hd_tol4 = "P" ) )
+  rb_hd_4_tol_none = rb_hd_guard rb_hd_op_tol_4 rb_hd_name_set_4 
+  rb_hd_4_plain_none = rb_hd_guard rb_hd_op_plain_4 rb_hd_name_set_4 
+  rb_hd_4_tol_dq = rb_hd_guard rb_hd_op_tol_4 ( %x22 ) as rb_heredoc_open rb_hd_name_set_4 ( %x22 ) as rb_heredoc_close
+  rb_hd_4_plain_dq = rb_hd_guard rb_hd_op_plain_4 ( %x22 ) as rb_heredoc_open rb_hd_name_set_4 ( %x22 ) as rb_heredoc_close
+  rb_hd_4_tol_sq = rb_hd_guard rb_hd_op_tol_4 ( %x27 ) as rb_heredoc_open rb_hd_name_set_4 ( %x27 ) as rb_heredoc_close
+  rb_hd_4_plain_sq = rb_hd_guard rb_hd_op_plain_4 ( %x27 ) as rb_heredoc_open rb_hd_name_set_4 ( %x27 ) as rb_heredoc_close
+  rb_hd_4_tol_bt = rb_hd_guard rb_hd_op_tol_4 ( %x60 ) as rb_heredoc_open rb_hd_name_set_4 ( %x60 ) as rb_heredoc_close
+  rb_hd_4_plain_bt = rb_hd_guard rb_hd_op_plain_4 ( %x60 ) as rb_heredoc_open rb_hd_name_set_4 ( %x60 ) as rb_heredoc_close
+  rb_hd_4_tol_edq = rb_hd_guard rb_hd_op_tol_4 ( %x22 ) as rb_heredoc_open rb_hd_name_empty_4 ( %x22 ) as rb_heredoc_close
+  rb_hd_4_plain_edq = rb_hd_guard rb_hd_op_plain_4 ( %x22 ) as rb_heredoc_open rb_hd_name_empty_4 ( %x22 ) as rb_heredoc_close
+  rb_hd_4_tol_esq = rb_hd_guard rb_hd_op_tol_4 ( %x27 ) as rb_heredoc_open rb_hd_name_empty_4 ( %x27 ) as rb_heredoc_close
+  rb_hd_4_plain_esq = rb_hd_guard rb_hd_op_plain_4 ( %x27 ) as rb_heredoc_open rb_hd_name_empty_4 ( %x27 ) as rb_heredoc_close
+  rb_hd_forms_4 = rb_hd_4_tol_none / rb_hd_4_plain_none / rb_hd_4_tol_dq / rb_hd_4_plain_dq / rb_hd_4_tol_sq / rb_hd_4_plain_sq / rb_hd_4_tol_bt / rb_hd_4_plain_bt / rb_hd_4_tol_edq / rb_hd_4_plain_edq / rb_hd_4_tol_esq / rb_hd_4_plain_esq
+  rb_hd_open_root = rb_hd_forms_1 ( set rb_hd_count = "1" )
+  rb_hd_open_nested_2 = rb_hd_forms_2 ( set rb_hd_count = "2" )
+  rb_hd_open_nested_3 = rb_hd_forms_3 ( set rb_hd_count = "3" )
+  rb_hd_open_nested_4 = rb_hd_forms_4 ( set rb_hd_count = "4" )
+  rb_hq_nested_opener = switch rb_hd_count { "1" -> rb_hd_open_nested_2 "2" -> rb_hd_open_nested_3 _ -> rb_hd_open_nested_4 }
+  rb_hd_tc_tol_1 = ( *( rb_ws_nonl ) ( state rb_hd_name1 ) *( rb_ws_nonl ) %x0A )
+  rb_hd_tc_plain_1 = ( ( state rb_hd_name1 ) *( rb_ws_nonl ) %x0A )
+  rb_hd_tc_1 = switch rb_hd_tol1 { "T" -> rb_hd_tc_tol_1 _ -> rb_hd_tc_plain_1 }
+  rb_hd_tl_tol_1 = ( *( rb_ws_nonl ) ( state rb_hd_name1 ) *( rb_ws_nonl ) %x0A ) as rb_heredoc_delim
+  rb_hd_tl_plain_1 = ( ( state rb_hd_name1 ) *( rb_ws_nonl ) %x0A ) as rb_heredoc_delim
+  rb_hd_term_1 = switch rb_hd_tol1 { "T" -> rb_hd_tl_tol_1 _ -> rb_hd_tl_plain_1 }
+  rb_hd_body_1 = ( !( rb_hd_tc_1 ) ( *( !( %x0A ) ANY ) %x0A ) ) as rb_heredoc
+  rb_hd_section_1 = *( rb_hd_body_1 ) [ rb_hd_term_1 ]
+  rb_hd_tc_tol_2 = ( *( rb_ws_nonl ) ( state rb_hd_name2 ) *( rb_ws_nonl ) %x0A )
+  rb_hd_tc_plain_2 = ( ( state rb_hd_name2 ) *( rb_ws_nonl ) %x0A )
+  rb_hd_tc_2 = switch rb_hd_tol2 { "T" -> rb_hd_tc_tol_2 _ -> rb_hd_tc_plain_2 }
+  rb_hd_tl_tol_2 = ( *( rb_ws_nonl ) ( state rb_hd_name2 ) *( rb_ws_nonl ) %x0A ) as rb_heredoc_delim
+  rb_hd_tl_plain_2 = ( ( state rb_hd_name2 ) *( rb_ws_nonl ) %x0A ) as rb_heredoc_delim
+  rb_hd_term_2 = switch rb_hd_tol2 { "T" -> rb_hd_tl_tol_2 _ -> rb_hd_tl_plain_2 }
+  rb_hd_body_2 = ( !( rb_hd_tc_2 ) ( *( !( %x0A ) ANY ) %x0A ) ) as rb_heredoc
+  rb_hd_section_2 = *( rb_hd_body_2 ) [ rb_hd_term_2 ]
+  rb_hd_tc_tol_3 = ( *( rb_ws_nonl ) ( state rb_hd_name3 ) *( rb_ws_nonl ) %x0A )
+  rb_hd_tc_plain_3 = ( ( state rb_hd_name3 ) *( rb_ws_nonl ) %x0A )
+  rb_hd_tc_3 = switch rb_hd_tol3 { "T" -> rb_hd_tc_tol_3 _ -> rb_hd_tc_plain_3 }
+  rb_hd_tl_tol_3 = ( *( rb_ws_nonl ) ( state rb_hd_name3 ) *( rb_ws_nonl ) %x0A ) as rb_heredoc_delim
+  rb_hd_tl_plain_3 = ( ( state rb_hd_name3 ) *( rb_ws_nonl ) %x0A ) as rb_heredoc_delim
+  rb_hd_term_3 = switch rb_hd_tol3 { "T" -> rb_hd_tl_tol_3 _ -> rb_hd_tl_plain_3 }
+  rb_hd_body_3 = ( !( rb_hd_tc_3 ) ( *( !( %x0A ) ANY ) %x0A ) ) as rb_heredoc
+  rb_hd_section_3 = *( rb_hd_body_3 ) [ rb_hd_term_3 ]
+  rb_hd_tc_tol_4 = ( *( rb_ws_nonl ) ( state rb_hd_name4 ) *( rb_ws_nonl ) %x0A )
+  rb_hd_tc_plain_4 = ( ( state rb_hd_name4 ) *( rb_ws_nonl ) %x0A )
+  rb_hd_tc_4 = switch rb_hd_tol4 { "T" -> rb_hd_tc_tol_4 _ -> rb_hd_tc_plain_4 }
+  rb_hd_tl_tol_4 = ( *( rb_ws_nonl ) ( state rb_hd_name4 ) *( rb_ws_nonl ) %x0A ) as rb_heredoc_delim
+  rb_hd_tl_plain_4 = ( ( state rb_hd_name4 ) *( rb_ws_nonl ) %x0A ) as rb_heredoc_delim
+  rb_hd_term_4 = switch rb_hd_tol4 { "T" -> rb_hd_tl_tol_4 _ -> rb_hd_tl_plain_4 }
+  rb_hd_body_4 = ( !( rb_hd_tc_4 ) ( *( !( %x0A ) ANY ) %x0A ) ) as rb_heredoc
+  rb_hd_section_4 = *( rb_hd_body_4 ) [ rb_hd_term_4 ]
+  rb_hd_resolve_1 = rb_hd_section_1
+  rb_hd_resolve_2 = rb_hd_section_1 rb_hd_section_2
+  rb_hd_resolve_3 = rb_hd_section_1 rb_hd_section_2 rb_hd_section_3
+  rb_hd_resolve_4 = rb_hd_section_1 rb_hd_section_2 rb_hd_section_3 rb_hd_section_4
+  rb_hd_resolve = switch rb_hd_count { "1" -> rb_hd_resolve_1 "2" -> rb_hd_resolve_2 "3" -> rb_hd_resolve_3 _ -> rb_hd_resolve_4 }
+  rb_hq_ws_inline = ( 1*( rb_ws_nonl ) ) as rb_whitespace
+  rb_hq_error = ( !( %x0A ) ANY ) as rb_error
+  rb_hq_nl = ( %x0A ) as rb_whitespace
+  rb_hq_num_ws = ( *( rb_ws_nonl ) ) as rb_whitespace
+  rb_hq_num_oct_item = rb_num_oct_pat rb_hq_num_ws [ rb_num_op ]
+  rb_hq_num_hex_item = rb_num_hex_pat rb_hq_num_ws [ rb_num_op ]
+  rb_hq_num_bin_item = rb_num_bin_pat rb_hq_num_ws [ rb_num_op ]
+  rb_hq_num_int_item = rb_num_int_pat rb_hq_num_ws [ rb_num_op ]
+  rb_hq_ml_ws_cap = ( *( rb_ws_nonl ) ) as rb_text
+  rb_hq_ml_rule17 = rb_ml_context rb_hq_ml_ws_cap rb_ml_slash_tok rb_mlregex_region
+  rb_hq_ml_rule19 = ( 1*( rb_ws_nonl ) ) as rb_whitespace ( "/" !( rb_ws / "=" ) ) as rb_regex rb_mlregex_region
+  rb_root_item = rb_hashbang / rb_comment_line / rb_comment_block / rb_keyword_alt / rb_module_construct / rb_def_ws_construct / rb_def_op_construct / rb_class_construct / rb_pseudo_alt / rb_opword_alt / rb_builtin_q_alt / rb_builtin_bang_alt / rb_builtin_long_alt / rb_file_line_alt / rb_heredoc_construct / rb_end_construct / rb_ml_rule17 / rb_ml_rule18 / rb_ml_rule19 / rb_num_oct_item / rb_num_hex_item / rb_num_bin_item / rb_num_int_item / rb_var_class_tok / rb_var_instance_tok / rb_var_global_word_tok / rb_var_global_special_tok / rb_var_global_dash_tok / rb_coloncolon_tok / rb_strings_item / rb_char / rb_constant_tok / rb_dot_opmethod_item / rb_dot_method_item / rb_name_tok / rb_op_multi / rb_op_single / rb_punct_tok / rb_ws_tok / rb_error_tok
+  rb_hq_root_item = rb_hashbang / rb_comment_line / rb_comment_block / rb_keyword_alt / rb_module_construct / rb_def_ws_construct / rb_def_op_construct / rb_class_construct / rb_pseudo_alt / rb_opword_alt / rb_builtin_q_alt / rb_builtin_bang_alt / rb_builtin_long_alt / rb_file_line_alt / rb_hq_nested_opener / rb_end_construct / rb_hq_ml_rule17 / rb_ml_rule18 / rb_hq_ml_rule19 / rb_hq_num_oct_item / rb_hq_num_hex_item / rb_hq_num_bin_item / rb_hq_num_int_item / rb_var_class_tok / rb_var_instance_tok / rb_var_global_word_tok / rb_var_global_special_tok / rb_var_global_dash_tok / rb_coloncolon_tok / rb_strings_item / rb_char / rb_constant_tok / rb_dot_opmethod_item / rb_dot_method_item / rb_name_tok / rb_op_multi / rb_op_single / rb_punct_tok / rb_hq_ws_inline / rb_hq_error
+  rb_hq_item = !( %x0A ) rb_hq_root_item
+  rb_hq_region = *( rb_hq_item ) rb_hq_nl
+  rb_heredoc_construct = rb_hd_open_root rb_hq_region rb_hd_resolve
+  rb_mlregex_esc_bs = ( ( %x5C %x5C ) ) as rb_regex
+  rb_mlregex_esc_slash = ( ( %x5C "/" ) ) as rb_regex
+  rb_mlregex_bare = ( ( %x5C / "#" ) ) as rb_regex
+  rb_mlregex_run = ( 1*( !( %x5C / "#" / "/" ) ANY ) ) as rb_regex
+  rb_mlregex_close = ( ( "/" *( rb_flag_char ) ) ) as rb_regex_close
+  rb_mlregex_item = ( rb_interp_brace / rb_interp_ivar / rb_interp_gvar / rb_mlregex_esc_bs / rb_mlregex_esc_slash / rb_mlregex_bare / rb_mlregex_run )
+  rb_mlregex_region = *( rb_mlregex_item ) [ rb_mlregex_close ]
+  document = *( rb_root_item )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "class Greeter < Base\n  def greet(name)\n    puts \"Hello, #{name}!\"\n    @count = 0x1F + 42\n    return :sym\n  end\nend\n"
+    accept "x = <<~EOS\n  hi #{name}\n  EOS\nafter\n"
+    accept "x = /abc/i\ny = %w[a b]\n"
+  }
+}

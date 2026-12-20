@@ -1,0 +1,100 @@
+# Futhark grammar for Semalume.
+# Port of Pygments 2.20.0 FutharkLexer (pygments/lexers/futhark.py).
+
+grammar Futhark version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  hexdig = ( %p{Nd} / %x41-46 / %x61-66 )
+
+  # ---- line comment: --.*?$ ----
+  fut_comment = ( "--" *( !( %x0A ) ANY ) ) as fut_comment
+
+  # ---- whitespace: \s+ ----
+  fut_ws = ( 1*( ws ) ) as fut_ws
+
+  # ---- keyword boundary: \b(alt)(?!')\b ----
+  fut_kw_prefix = ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A !< %x660-669 !< %x6F0-6F9 !< %x7C0-7C9 !< %x966-96F !< %x9E6-9EF !< %xA66-A6F !< %xAE6-AEF !< %xB66-B6F !< %xBE6-BEF !< %xC66-C6F !< %xCE6-CEF !< %xD66-D6F !< %xDE6-DEF !< %xE50-E59 !< %xED0-ED9 !< %xF20-F29 !< %x1040-1049 !< %x1090-1099 !< %x17E0-17E9 !< %x1810-1819 !< %x1946-194F !< %x19D0-19D9 !< %x1A80-1A89 !< %x1A90-1A99 !< %x1B50-1B59 !< %x1BB0-1BB9 !< %x1C40-1C49 !< %x1C50-1C59 !< %xA620-A629 !< %xA8D0-A8D9 !< %xA900-A909 !< %xA9D0-A9D9 !< %xA9F0-A9F9 !< %xAA50-AA59 !< %xABF0-ABF9 !< %xFF10-FF19 !< %x104A0-104A9 !< %x10D30-10D39 !< %x11066-1106F !< %x110F0-110F9 !< %x11136-1113F !< %x111D0-111D9 !< %x112F0-112F9 !< %x11450-11459 !< %x114D0-114D9 !< %x11650-11659 !< %x116C0-116C9 !< %x11730-11739 !< %x118E0-118E9 !< %x11950-11959 !< %x11C50-11C59 !< %x11D50-11D59 !< %x11DA0-11DA9 !< %x16A60-16A69 !< %x16B50-16B59 !< %x1D7CE-1D7FF !< %x1E140-1E149 !< %x1E2F0-1E2F9 !< %x1E950-1E959 !< %x1FBF0-1FBF9 )
+  fut_kw_end = !( word / "'" )
+  fut_keyword = ( fut_kw_prefix ( ( "if" fut_kw_end ) / ( "then" fut_kw_end ) / ( "else" fut_kw_end ) / ( "def" fut_kw_end ) / ( "let" fut_kw_end ) / ( "loop" fut_kw_end ) / ( "in" fut_kw_end ) / ( "with" fut_kw_end ) / ( "type" fut_kw_end ) / ( "val" fut_kw_end ) / ( "entry" fut_kw_end ) / ( "for" fut_kw_end ) / ( "while" fut_kw_end ) / ( "do" fut_kw_end ) / ( "case" fut_kw_end ) / ( "match" fut_kw_end ) / ( "include" fut_kw_end ) / ( "import" fut_kw_end ) / ( "module" fut_kw_end ) / ( "open" fut_kw_end ) / ( "local" fut_kw_end ) / ( "assert" fut_kw_end ) / ( "_" fut_kw_end ) ) ) as fut_keyword
+
+  fut_type_keyword = ( fut_kw_prefix ( ( "i8" fut_kw_end ) / ( "i16" fut_kw_end ) / ( "i32" fut_kw_end ) / ( "i64" fut_kw_end ) / ( "u8" fut_kw_end ) / ( "u16" fut_kw_end ) / ( "u32" fut_kw_end ) / ( "u64" fut_kw_end ) / ( "f32" fut_kw_end ) / ( "f64" fut_kw_end ) / ( "bool" fut_kw_end ) ) ) as fut_type_keyword
+
+  # ---- preprocessor comment: #\[([a-zA-Z_\(\) ]*)\] ----
+  fut_preproc = ( "#[" *( %x41-5A / %x61-7A / "_" / "(" / ")" / " " ) "]" ) as fut_preproc
+
+  # ---- identifier: [#!]?([a-zA-Z_][a-zA-Z_0-9']*\.)*[a-zA-Z_][a-zA-Z_0-9']* ----
+  fut_ident_start = ( %x41-5A / %x61-7A / "_" )
+  fut_ident_rest = ( %x41-5A / %x61-7A / %x30-39 / "_" / "'" )
+  fut_ident_seg = ( fut_ident_start *( fut_ident_rest ) )
+  fut_name = ( [ "#" / "!" ] fut_ident_seg *( "." fut_ident_seg ) ) as fut_name
+
+  # ---- operators ----
+  fut_operator_bs = ( %x5C ) as fut_operator_bs
+  fut_op_start = ( "+" / "-" / "/" / "%" / "=" / "!" / ">" / "<" / "|" / "&" / "*" / "^" )
+  fut_operator = ( fut_op_start *( fut_op_start / "." ) ) as fut_operator
+
+  # ---- punctuation: [][(),:;`{}?.'~^] (single quote always punctuation) ----
+  fut_punct = ( "]" / "[" / "(" / ")" / "," / ":" / ";" / "`" / "{" / "}" / "?" / "." / "'" / "~" / "^" ) as fut_punctuation
+
+  # ---- numbers ----
+  fut_dig_run = ( digit *( *( "_" ) digit ) )
+  fut_num_postfix = ( "i8" / "i16" / "i32" / "i64" / "u8" / "u16" / "u32" / "u64" / "f32" / "f64" )
+
+  fut_num_hex_p = ( "0" ( "x" / "X" ) *( "_" ) hexdig *( *( "_" ) hexdig ) *( "_" ) ( "p" / "P" ) [ "+" / "-" ] fut_dig_run [ fut_num_postfix ] ) as fut_num_hex_p
+  fut_num_hex_dot = ( "0" ( "x" / "X" ) *( "_" ) hexdig *( *( "_" ) hexdig ) "." hexdig *( *( "_" ) hexdig ) [ *( "_" ) ( "p" / "P" ) [ "+" / "-" ] fut_dig_run ] [ fut_num_postfix ] ) as fut_num_hex_dot
+  fut_num_dec_e = ( fut_dig_run *( "_" ) ( "e" / "E" ) [ "+" / "-" ] fut_dig_run [ fut_num_postfix ] ) as fut_num_dec_e
+  fut_num_dec_dot = ( fut_dig_run "." fut_dig_run [ *( "_" ) ( "e" / "E" ) [ "+" / "-" ] fut_dig_run ] [ fut_num_postfix ] ) as fut_num_dec_dot
+  fut_num_bin = ( "0" ( "b" / "B" ) *( "_" ) ( "0" / "1" ) *( *( "_" ) ( "0" / "1" ) ) [ fut_num_postfix ] ) as fut_num_bin
+  fut_num_hex = ( "0" ( "x" / "X" ) *( "_" ) hexdig *( *( "_" ) hexdig ) [ fut_num_postfix ] ) as fut_num_hex
+  fut_num_dec = ( fut_dig_run [ fut_num_postfix ] ) as fut_num_dec
+
+  # ---- string literal region ----
+  fut_string_open = ( %x22 ) as fut_string_open
+  fut_string_close = ( %x22 ) as fut_string_close
+  fut_str_chunk = ( 1*( !( %x5C / %x22 ) ANY ) ) as fut_string
+  fut_escape_bs = ( %x5C ) as fut_string_escape
+  fut_escape_bs_cont = ( %x5C ) as fut_string_escape_cont
+  fut_ws_cont = ( 1*( ws ) ) as fut_ws_cont
+  fut_bail_nl = ( %x0A ) as fut_ws_bail
+
+  fut_esc_simple = ( "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / "'" / "&" / %x5C )
+  fut_esc_caret = ( "^" ( "]" / "[" / %p{Lu} / "@" / "^" / "_" ) )
+  fut_esc_ascii = ( "NUL" / "SOH" / "STX" / "ETX" / "EOT" / "ENQ" / "ACK" / "BEL" / "BS" / "HT" / "LF" / "VT" / "FF" / "CR" / "SI" / "SO" / "DLE" / "DC1" / "DC2" / "DC3" / "DC4" / "NAK" / "SYN" / "ETB" / "CAN" / "EM" / "SUB" / "ESC" / "FS" / "GS" / "RS" / "US" / "SP" / "DEL" )
+  fut_esc_oct = ( "o" 1*( %x30-37 ) )
+  fut_esc_hex = ( "x" 1*( hexdig ) )
+  fut_esc_dec = ( 1*( digit ) )
+  fut_esc_item = ( fut_esc_simple / fut_esc_caret / fut_esc_ascii / fut_esc_oct / fut_esc_hex / fut_esc_dec ) as fut_string_escape_rest
+  fut_esc_ws_bs = ( fut_ws_cont fut_escape_bs_cont )
+  fut_esc_valid = ( fut_esc_item / fut_esc_ws_bs )
+  fut_stray = ( !( fut_esc_valid ) !( %x0A ) ANY ) as fut_invalid
+
+  fut_escape_ok = ( fut_escape_bs *( fut_stray ) fut_esc_valid )
+  fut_escape_bail = ( fut_escape_bs *( fut_stray ) fut_bail_nl )
+  fut_escape_eof = ( fut_escape_bs *( fut_stray ) !( ANY ) )
+
+  fut_string_end = fut_string_close / fut_escape_bail / fut_escape_eof / !( ANY )
+  fut_string_region = fut_string_open *( fut_str_chunk / fut_escape_ok ) fut_string_end
+
+  # ---- [type] brackets: \[[a-zA-Z_\d]*\] ----
+  fut_bracket_type = ( "[" *( %x41-5A / %x61-7A / "_" / digit ) "]" ) as fut_bracket_type
+
+  # ---- non-ASCII word prefix: Python \b rejects keywords after unicode word chars ----
+  fut_uni_word = ( !( %x00-7F ) ( %p{L} / %p{Nl} / %p{No} ) )
+  fut_uni_word_run = ( 1*( fut_uni_word ) ) as fut_invalid_uni
+  fut_uni_prefix_name = ( fut_uni_word_run fut_name )
+
+  # ---- fallback ----
+  fut_error = ( ANY ) as fut_invalid_char
+
+  root_item = fut_comment / fut_ws / fut_keyword / fut_type_keyword / fut_preproc / fut_name / fut_operator_bs / fut_operator / fut_punct / fut_num_hex_p / fut_num_hex_dot / fut_num_dec_e / fut_num_dec_dot / fut_num_bin / fut_num_hex / fut_num_dec / fut_string_region / fut_bracket_type / fut_uni_prefix_name / fut_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "def main (xs: []i32) : i32 = reduce (+) 0 xs -- sum\n"
+    accept "let x = 1.5e3 + 0xffp2i8\n"
+    accept "#[no_inline]\n"
+    accept ""
+  }
+}

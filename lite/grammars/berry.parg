@@ -1,0 +1,82 @@
+# Berry grammar for Semalume.
+# Port of Pygments 2.20.0 BerryLexer (pygments/lexers/berry.py).
+# The lexer is a single RegexLexer state with Unicode \b boundaries on some
+# name rules; previous-character wordness is carried in the PARG state slot
+# berry_ctx ("W" = previous char is a Python \w char, "N" otherwise).
+
+grammar Berry version "1.0.0" edition 2 {
+  state berry_ctx: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  bword = ( %p{L} / %p{N} / "_" )
+  bdigit = %p{Nd}
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  name_start = ( %p{L} / %p{Nl} / %p{No} / "_" )
+  name_core = ( name_start *( bword ) )
+
+  # ---- whitespace and comments ----
+  berry_ws_tok = ( 1*( ws ) ) as berry_whitespace set berry_ctx = "N"
+  berry_comment_block_tok = ( "#-" *( !( "-#" ) ANY ) "-#" ) as berry_comment_block set berry_ctx = "N"
+  berry_comment_line_tok = ( "#" *( !( %x0A ) ANY ) ) as berry_comment_line set berry_ctx = "N"
+
+  # ---- numbers ----
+  berry_number_hex_tok = ( "0" ( "x" / "X" ) 1*( hexd ) ) as berry_number_hex set berry_ctx = "W"
+  berry_number_int_tok = ( [ "-" ] 1*( bdigit ) ) as berry_number_int set berry_ctx = "W"
+  berry_number_float_tok = ( "." 1*( bdigit ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( bdigit ) ] ) as berry_number_float set berry_ctx = "W"
+
+  # ---- keywords ----
+  berry_kw_reserved_alt = ( "as" / "break" / "continue" / "import" / "static" / "self" / "super" )
+  berry_kw_reserved_tok = ( berry_kw_reserved_alt !( bword ) ) as berry_keyword_reserved set berry_ctx = "W"
+  berry_kw_constant_alt = ( "true" / "false" / "nil" )
+  berry_kw_constant_tok = ( berry_kw_constant_alt !( bword ) ) as berry_keyword_constant set berry_ctx = "W"
+  berry_kw_declaration_alt = ( "var" / "def" )
+  berry_kw_declaration_tok = ( berry_kw_declaration_alt !( bword ) ) as berry_keyword_declaration set berry_ctx = "W"
+
+  # ---- class declaration (leading \b enforced by context dispatch) ----
+  berry_class_kw_tok = ( "class" ) as berry_keyword_decl_class
+  berry_class_ws_tok = ( 1*( ws ) ) as berry_class_ws
+  berry_class_name_tok = ( name_core ) as berry_name_class
+  berry_class_construct = ( berry_class_kw_tok berry_class_ws_tok berry_class_name_tok set berry_ctx = "W" )
+
+  # ---- operators and punctuation ----
+  berry_operator_tok = ( ( ".." / ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) ) ) as berry_operator set berry_ctx = "N"
+  berry_punct_tok = ( "(" / ")" / "{" / "}" / "[" / "]" / "," / "." / ";" ) as berry_punctuation set berry_ctx = "N"
+
+  # ---- control keywords, builtins ----
+  berry_control_alt = ( "break" / "continue" / "do" / "elif" / "else" / "end" / "except" / "for" / "if" / "raise" / "return" / "try" / "while" )
+  berry_control_tok = ( berry_control_alt !( bword ) ) as berry_keyword_control set berry_ctx = "W"
+  berry_builtin_alt = ( "assert" / "bool" / "bytes" / "call" / "classname" / "classof" / "compile" / "file" / "input" / "int" / "isinstance" / "issubclass" / "list" / "map" / "module" / "number" / "open" / "print" / "range" / "real" / "size" / "str" / "super" / "type" )
+  berry_builtin_tok = ( berry_builtin_alt !( bword ) ) as berry_builtin set berry_ctx = "W"
+
+  # ---- function calls, attributes, names ----
+  berry_funccall_tok = ( name_core &( *( ws ) "(" ) ) as berry_name_function set berry_ctx = "W"
+  berry_member_tok = ( &< "." name_core !( bword ) !( "(" ) ) as berry_name_attribute set berry_ctx = "W"
+  berry_name_tok = ( name_core ) as berry_name set berry_ctx = "W"
+
+  # ---- strings ----
+  berry_dq_esc = ( %x5C !( %x0A ) ANY )
+  berry_dq_plain = ( !( %x5C / %x22 ) ANY )
+  berry_string_double_tok = ( %x22 *( berry_dq_esc / berry_dq_plain ) %x22 ) as berry_string_double set berry_ctx = "N"
+  berry_sq_esc = ( %x5C !( %x0A ) ANY )
+  berry_sq_plain = ( !( %x5C / %x27 ) ANY )
+  berry_string_single_tok = ( %x27 *( berry_sq_esc / berry_sq_plain ) %x27 ) as berry_string_single set berry_ctx = "N"
+
+  # ---- fallback ----
+  berry_error_word_tok = ( bword ) as berry_error_word set berry_ctx = "W"
+  berry_error_other_tok = ( !( bword ) ANY ) as berry_error_other set berry_ctx = "N"
+
+  # ---- context-aware root dispatch ----
+  berry_normal_token = ( berry_ws_tok / berry_comment_block_tok / berry_comment_line_tok / berry_number_hex_tok / berry_number_int_tok / berry_number_float_tok / berry_kw_reserved_tok / berry_kw_constant_tok / berry_kw_declaration_tok / berry_class_construct / berry_operator_tok / berry_punct_tok / berry_control_tok / berry_builtin_tok / berry_funccall_tok / berry_member_tok / berry_name_tok / berry_string_double_tok / berry_string_single_tok / berry_error_word_tok / berry_error_other_tok )
+  berry_after_token = ( berry_ws_tok / berry_comment_block_tok / berry_comment_line_tok / berry_number_hex_tok / berry_number_int_tok / berry_number_float_tok / berry_kw_reserved_tok / berry_kw_constant_tok / berry_kw_declaration_tok / berry_operator_tok / berry_punct_tok / berry_control_tok / berry_builtin_tok / berry_string_double_tok / berry_string_single_tok / berry_error_word_tok / berry_error_other_tok )
+  berry_normal_target = ( berry_normal_token ) as berry_normal_target
+  berry_after_target = ( berry_after_token ) as berry_after_target
+  berry_dispatch = switch berry_ctx { "W" -> berry_after_target _ -> berry_normal_target }
+  document = ( set berry_ctx = "N" ) *( berry_dispatch )
+
+  entry main: document
+  test main {
+    accept "def foo(x)\n  return x + 1\nend\n"
+    accept "class Bar\n  var a = 1.5\nend\n"
+    accept "#- block -#\n# line\nprint(\"hi\")\n"
+    accept ""
+  }
+}

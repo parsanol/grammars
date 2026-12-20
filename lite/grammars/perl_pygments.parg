@@ -1,0 +1,401 @@
+# Perl (Pygments) grammar for Semalume.
+# Port of Pygments 2.20.0 PerlLexer (pygments/lexers/perl.py).
+# RegexLexer states (root, balanced-regex, format, varname, name, funcname,
+# cb-string, rb-string, sb-string, lt-string, end-part) are modelled as
+# recursive regions; regex backtracking for greedy stars with ambiguous
+# escaped delimiters is encoded with right-recursive rules in regex choice
+# order. The root/heredoc backreferences are encoded with state slots.
+
+grammar PerlPygments version "1.0.0" edition 2 {
+  state hd_name: string
+  state qd: string
+
+  # ---- shared character classes ----
+  ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_no_nl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word_c = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  octd = %x30-37
+  bit = ( %x30 / %x31 )
+  ascii_init = ( %x41-5A / %x5F / %x61-7A )
+  ident_pat = ( ascii_init *( word_c ) )
+  ns_pat = ( ident_pat *( "::" ident_pat ) )
+  line_start = ( !< ANY / &< %x0A )
+  prev_nl = ( &< %x0A )
+  flags_eg = *( ( "e" / "g" / "i" / "m" / "o" / "s" / "x" ) )
+  flags_gc = *( ( "g" / "c" / "i" / "m" / "o" / "s" / "x" ) )
+  ws_last_nl = 1*( *( ws_no_nl ) %x0A )
+
+  # ---- regex body segments ----
+  seg_slash = *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x5C / "/" ) ANY ) )
+  seg_bang = *( ( %x5C %x5C ) / ( %x5C "!" ) / ( !( "!" ) ANY ) )
+  seg_bang_bal = *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x5C / "!" ) ANY ) )
+  seg_brace = *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x5C / "}" ) ANY ) )
+  seg_angle = *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x5C / ">" ) ANY ) )
+  seg_square = *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x5C / "]" ) ANY ) )
+  seg_paren = *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x5C / ")" ) ANY ) )
+  seg_at = *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x5C / "@" ) ANY ) )
+  seg_pct = *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x5C / "%" ) ANY ) )
+  seg_dollar = *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x5C / "$" ) ANY ) )
+  seg_m = *( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x5C / "/" / %x0A ) ANY ) )
+
+  # ---- balanced-regex state ----
+  br2_body = ( %x5C br2_g )
+  br2_g = ( ( %x5C %x5C ) br2_g ) / ( ( !( %x5C ) ANY ) br2_g ) / ( %x5C flags_eg )
+  br0_body = ( "/" seg_slash "/" flags_eg )
+  br1_body = ( "!" seg_bang_bal "!" flags_eg )
+  br3_body = ( "{" seg_brace "}" flags_eg )
+  br4_body = ( "<" seg_angle ">" flags_eg )
+  br5_body = ( "[" seg_square "]" flags_eg )
+  br6_body = ( "(" seg_paren ")" flags_eg )
+  br7_body = ( "@" seg_at "@" flags_eg )
+  br8_body = ( "%" seg_pct "%" flags_eg )
+  br9_body = ( "$" seg_dollar "$" flags_eg )
+  br0_tok = ( br0_body ) as perl_regex_slash
+  br1_tok = ( br1_body ) as perl_regex_bang
+  br2_tok = ( br2_body ) as perl_regex_bs
+  br3_tok = ( br3_body ) as perl_regex_brace
+  br4_tok = ( br4_body ) as perl_regex_angle
+  br5_tok = ( br5_body ) as perl_regex_square
+  br6_tok = ( br6_body ) as perl_regex_paren
+  br7_tok = ( br7_body ) as perl_regex_at
+  br8_tok = ( br8_body ) as perl_regex_percent
+  br9_tok = ( br9_body ) as perl_regex_dollar
+  br_newline = ( %x0A ) as perl_balanced_newline
+  br_rule_pat = ( br0_body / br1_body / br2_body / br3_body / br4_body / br5_body / br6_body / br7_body / br8_body / br9_body )
+  br_err = ( !( br_rule_pat ) !( %x0A ) ANY ) as perl_balanced_error
+  balanced_region = *( br_err ) [ ( br0_tok / br1_tok / br2_tok / br3_tok / br4_tok / br5_tok / br6_tok / br7_tok / br8_tok / br9_tok / br_newline ) ]
+
+  # ---- root state: s and m regexes ----
+  s_slash_body = ( "s/" seg_slash "/" seg_slash "/" flags_eg )
+  s_bang_g1 = ( ( %x5C %x5C ) s_bang_g1 ) / ( ( %x5C "!" ) s_bang_g1 ) / ( ( !( "!" ) ANY ) s_bang_g1 ) / ( "!" s_bang_g2 )
+  s_bang_g2 = ( ( %x5C %x5C ) s_bang_g2 ) / ( ( %x5C "!" ) s_bang_g2 ) / ( ( !( "!" ) ANY ) s_bang_g2 ) / ( "!" flags_eg )
+  s_bs_g1 = ( ( %x5C %x5C ) s_bs_g1 ) / ( ( !( %x5C ) ANY ) s_bs_g1 ) / ( %x5C s_bs_g2 )
+  s_bs_g2 = ( ( %x5C %x5C ) s_bs_g2 ) / ( ( !( %x5C ) ANY ) s_bs_g2 ) / ( %x5C flags_eg )
+  s_bs_tok = ( "s" %x5C s_bs_g1 ) as perl_s_regex_bs
+  s_at_body = ( "s@" seg_at "@" seg_at "@" flags_eg )
+  s_pct_body = ( "s%" seg_pct "%" seg_pct "%" flags_eg )
+  s_slash_tok = ( s_slash_body ) as perl_s_regex_slash
+  s_bang_tok = ( "s!" s_bang_g1 ) as perl_s_regex_bang
+  s_at_tok = ( s_at_body ) as perl_s_regex_at
+  s_pct_tok = ( s_pct_body ) as perl_s_regex_pct
+  s_brace_open = ( "s{" seg_brace "}" *( ws_char ) ) as perl_s_regex_brace
+  s_angle_open = ( "s<" seg_angle ">" *( ws_char ) ) as perl_s_regex_angle
+  s_square_open = ( "s[" seg_square "]" *( ws_char ) ) as perl_s_regex_square
+  s_paren_open = ( "s(" seg_paren ")" *( ws_char ) ) as perl_s_regex_paren
+  s_brace_item = s_brace_open balanced_region
+  s_angle_item = s_angle_open balanced_region
+  s_square_item = s_square_open balanced_region
+  s_paren_item = s_paren_open balanced_region
+  m_slash_tok = ( [ "m" ] "/" seg_m "/" flags_gc ) as perl_m_regex_slash
+  m_bal_tok = ( "m" &( ( "/" / "!" / %x5C / "{" / "<" / "[" / "(" / "@" / "%" / "$" ) ) ) as perl_m_regex_bal
+  m_bal_item = m_bal_tok balanced_region
+  lookbehind_regex_tok = ( ( &< "=~" / &< "(" ) *( ws_char ) "/" seg_slash "/" flags_gc ) as perl_lookbehind_regex
+  ws_tok = ( 1*( ws_char ) ) as perl_ws
+
+  # ---- keyword / builtin / pseudo tables ----
+  kw_pat = {
+    "continue" / "foreach" / "return" / "unless" / "BEGIN" / "CHECK" / "elsif" / "print" /
+    "reset" / "until" / "while" / "INIT" / "case" / "else" / "last" / "next" / "redo" / "then" /
+    "END" / "for" / "new" / "our" / "do" / "if" / "my"
+  }
+  keyword_tok = ( kw_pat !( word_c ) ) as perl_keyword
+  bi_pat = {
+    "getprotobynumber" / "getprotobyname" / "gethostbyaddr" / "gethostbyname" / "getservbyname" /
+    "getservbyport" / "getnetbyaddr" / "getnetbyname" / "endprotoent" / "getpeername" /
+    "getpriority" / "getprotoent" / "getsockname" / "setpriority" / "setprotoent" / "endhostent" /
+    "endservent" / "gethostent" / "getservent" / "getsockopt" / "sethostent" / "setservent" /
+    "setsockopt" / "socketpair" / "endnetent" / "getnetent" / "localtime" / "prototype" /
+    "quotemeta" / "rewinddir" / "setnetent" / "wantarray" / "closedir" / "continue" / "dbmclose" /
+    "endgrent" / "endpwent" / "formline" / "getgrent" / "getgrgid" / "getgrnam" / "getlogin" /
+    "getpwent" / "getpwnam" / "getpwuid" / "readline" / "readlink" / "readpipe" / "setgrent" /
+    "setpwent" / "shmwrite" / "shutdown" / "syswrite" / "truncate" / "binmode" / "connect" /
+    "dbmopen" / "defined" / "getpgrp" / "getppid" / "lcfirst" / "opendir" / "readdir" / "reverse" /
+    "seekdir" / "setpgrp" / "shmread" / "sprintf" / "symlink" / "syscall" / "sysopen" / "sysread" /
+    "sysseek" / "telldir" / "ucfirst" / "unshift" / "waitpid" / "accept" / "caller" / "chroot" /
+    "delete" / "exists" / "fileno" / "format" / "gmtime" / "import" / "length" / "listen" /
+    "msgctl" / "msgget" / "msgrcv" / "msgsnd" / "printf" / "rename" / "rindex" / "scalar" /
+    "select" / "semctl" / "semget" / "shmctl" / "shmget" / "socket" / "splice" / "substr" /
+    "system" / "unlink" / "unpack" / "values" / "alarm" / "atan2" / "bless" / "chdir" / "chmod" /
+    "chomp" / "chown" / "close" / "crypt" / "fcntl" / "flock" / "index" / "ioctl" / "local" /
+    "lstat" / "mkdir" / "rmdir" / "semop" / "shift" / "sleep" / "split" / "srand" / "study" /
+    "times" / "umask" / "undef" / "untie" / "utime" / "write" / "bind" / "chop" / "dump" / "each" /
+    "eval" / "exec" / "exit" / "fork" / "getc" / "glob" / "goto" / "grep" / "join" / "keys" /
+    "kill" / "last" / "link" / "next" / "open" / "pack" / "pipe" / "push" / "rand" / "read" /
+    "recv" / "redo" / "seek" / "send" / "sort" / "sqrt" / "stat" / "tell" / "tied" / "time" /
+    "wait" / "warn" / "abs" / "chr" / "cos" / "die" / "eof" / "exp" / "hex" / "int" / "log" /
+    "map" / "oct" / "ord" / "our" / "pop" / "pos" / "ref" / "sin" / "tie" / "vec" / "lc" / "my" /
+    "tr" / "uc"
+  }
+  builtin_tok = ( bi_pat !( word_c ) ) as perl_builtin
+  pseudo_pat = ( "__DATA__" / "__DIE__" / "__WARN__" / "STDIN" / "STDOUT" / "STDERR" )
+  pseudo_tok = ( pseudo_pat !( word_c ) ) as perl_pseudo
+
+  # ---- heredoc bygroups ----
+  hd_term_look = ( %x0A state hd_name %x0A )
+  hd_scan = *( !( hd_term_look ) ANY )
+  hd_lt = ( "<<" ) as perl_hd_lt
+  hd_quote_sq = ( %x27 ) as perl_hd_quote_sq
+  hd_quote_dq = ( %x22 ) as perl_hd_quote_dq
+  hd_delim_open = ( set hd_name = ( ident_pat ) ) as perl_hd_delim_open
+  hd_delim_close = ( state hd_name ) as perl_hd_delim_close
+  hd_str_plain = ( [ ";" ] %x0A hd_scan %x0A ) as perl_hd_str_plain
+  hd_str_sq = ( %x27 [ ";" ] %x0A hd_scan %x0A ) as perl_hd_str_sq
+  hd_str_dq = ( %x22 [ ";" ] %x0A hd_scan %x0A ) as perl_hd_str_dq
+  hd_last_nl = ( %x0A ) as perl_hd_last_nl
+  hd_sq_item = hd_lt hd_quote_sq hd_delim_open hd_str_sq hd_delim_close hd_last_nl
+  hd_dq_item = hd_lt hd_quote_dq hd_delim_open hd_str_dq hd_delim_close hd_last_nl
+  hd_plain_item = hd_lt hd_delim_open hd_str_plain hd_delim_close hd_last_nl
+  heredoc_item = ( hd_sq_item / hd_dq_item / hd_plain_item )
+
+  # ---- __END__ / end-part ----
+  end_kw = ( "__END__" ) as perl_end_kw
+  end_rest = ( 1*( ANY ) ) as perl_end_rest
+  end_item = end_kw [ end_rest ]
+
+  # ---- global variables ----
+  global_caret = ( "$^" ( "A" / "D" / "E" / "F" / "H" / "I" / "L" / "M" / "O" / "P" / "S" / "T" / "W" / "X" ) ) as perl_global_caret
+  global_punct = ( "$" ( %x5C / %x22 / %x5B / %x5D / %x27 / %x26 / %x60 / %x2B / %x2A / %x2E / %x2C / %x3B / %x3D / %x25 / %x7E / %x3F / %x40 / %x24 / %x21 / %x3C / %x3E / %x28 / %x5E / %x7C / %x2F / %x2D ) !( word_c ) ) as perl_global_punct
+
+  # ---- variables and varname state ----
+  var_sigils = ( 1*( "$" / "@" / "%" / "#" ) ) as perl_var_sigils
+  var_ws_body = ( 1*( ws_char ) )
+  var_open_body = ( "{" )
+  var_close_body = ( ")" / "," )
+  var_ns_body = ( 1*( word_c ) "::" )
+  var_name_body = ( 1*( word_c / ":" ) )
+  var_rule_pat = ( var_ws_body / var_open_body / var_close_body / var_ns_body / var_name_body )
+  var_ws_tok = ( var_ws_body ) as perl_var_ws
+  var_open_tok = ( var_open_body ) as perl_var_open
+  var_close_tok = ( var_close_body ) as perl_var_close
+  var_ns_tok = ( var_ns_body ) as perl_var_ns
+  var_name_tok = ( var_name_body ) as perl_var_name
+  var_err = ( !( var_rule_pat ) ANY ) as perl_var_error
+  varname_region = *( var_ws_tok / var_ns_tok / var_err ) [ ( var_open_tok / var_close_tok / var_name_tok ) ]
+  variable_item = var_sigils varname_region
+
+  # ---- name state (regex backtracking encoded recursively) ----
+  name_r0_look = ( &( *( ws_char ) "->" ) )
+  name_r0_tail = ( ( "::" ident_pat name_r0_tail ) / ( "::" name_r0_look ) / name_r0_look )
+  name_r0_tok = ( ident_pat name_r0_tail ) as perl_name_ns_arrow
+  name_r1_tail = ( ( "::" ident_pat name_r1_tail ) / "::" )
+  name_r1_tok = ( ident_pat name_r1_tail ) as perl_name_ns_colon
+  name_r2_tok = ( 1*( word_c / ":" ) ) as perl_name_plain
+  name_item = &( word_c ) ( name_r0_tok / name_r1_tok / name_r2_tok )
+
+  # ---- funcname state ----
+  fn_ident_body = ( ascii_init *( word_c ) [ ( "!" / "?" ) ] )
+  fn_ws_body = ( 1*( ws_char ) )
+  fn_args_punct_body = ( "(" *( "$" / "@" / "%" ) ")" )
+  fn_args_ws_body = ( *( ws_char ) )
+  fn_semi_body = ( ";" )
+  fn_brace_body = ( *( !( "{" ) ANY ) "{" )
+  fn_rule_pat = ( fn_ident_body / fn_ws_body / ( fn_args_punct_body fn_args_ws_body ) / fn_semi_body / fn_brace_body )
+  fn_ident_tok = ( fn_ident_body ) as perl_fn_ident
+  fn_ws_tok = ( fn_ws_body ) as perl_fn_ws
+  fn_args_tok = {
+    ( fn_args_punct_body ) as perl_fn_args_punct
+    ( fn_args_ws_body ) as perl_fn_args_ws
+  }
+  fn_semi_tok = ( fn_semi_body ) as perl_fn_semi
+  fn_brace_tok = ( fn_brace_body ) as perl_fn_brace
+  fn_err = ( !( fn_rule_pat ) ANY ) as perl_fn_error
+  funcname_region = *( fn_ident_tok / fn_ws_tok / fn_args_tok / fn_err ) [ ( fn_semi_tok / fn_brace_tok ) ]
+  sub_kw = ( "sub" ) as perl_sub_kw
+  sub_ws = ( 1*( ws_char ) ) as perl_sub_ws
+  sub_item = sub_kw sub_ws funcname_region
+
+  # ---- numbers ----
+  num_oct = ( "0" [ "_" ] 1*( octd ) *( ( "_" 1*( octd ) ) ) ) as perl_num_oct
+  num_hex = ( "0x" 1*( hexd ) *( ( "_" 1*( hexd ) ) ) ) as perl_num_hex
+  num_bin = ( "0b" 1*( bit ) *( ( "_" 1*( bit ) ) ) ) as perl_num_bin
+  num_float1 = ( *( digit ) *( ( "_" *( digit ) ) ) "." 1*( digit ) *( ( "_" *( digit ) ) ) [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) ] ) as perl_num_float1
+  num_float2 = ( 1*( digit ) *( ( "_" *( digit ) ) ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) *( ( "_" *( digit ) ) ) ) as perl_num_float2
+  num_int = ( 1*( digit ) *( ( "_" 1*( digit ) ) ) ) as perl_num_int
+
+  # ---- quoted strings, backticks, angle regex ----
+  sq_item = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x27 / %x5C ) ANY ) )
+  dq_item = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) )
+  bt_item = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x60 / %x5C ) ANY ) )
+  sq_string = ( %x27 *( sq_item ) %x27 ) as perl_string_single
+  dq_string = ( %x22 *( dq_item ) %x22 ) as perl_string_double
+  bt_string = ( %x60 *( bt_item ) %x60 ) as perl_string_backtick
+  angle_ws_gt = ( ws_char / ">" )
+  angle_regex = ( "<" 1*( !( angle_ws_gt ) ANY ) ">" ) as perl_angle_regex
+
+  # ---- quote-like string states ----
+  q_prefix = ( "qq" / "qw" / "qr" / "qx" / "q" )
+  q_brace_open = ( q_prefix "{" ) as perl_q_brace_open
+  q_paren_open = ( q_prefix "(" ) as perl_q_paren_open
+  q_square_open = ( q_prefix "[" ) as perl_q_square_open
+  q_angle_open = ( q_prefix "<" ) as perl_q_angle_open
+
+  cb_esc_brace_body = ( %x5C ( "{" / "}" / %x5C ) )
+  cb_esc_body = ( %x5C )
+  cb_lbrace_body = ( "{" )
+  cb_rbrace_body = ( "}" )
+  cb_chunk_body = ( 1*( !( "{" / "}" / %x5C ) ANY ) )
+  cb_esc_brace_tok = ( cb_esc_brace_body ) as perl_cb_esc_brace
+  cb_esc_tok = ( cb_esc_body ) as perl_cb_esc
+  cb_lbrace_tok = ( cb_lbrace_body ) as perl_cb_lbrace
+  cb_rbrace_tok = ( cb_rbrace_body ) as perl_cb_rbrace
+  cb_chunk_tok = ( cb_chunk_body ) as perl_cb_chunk
+  cb_region = *( cb_esc_brace_tok / cb_esc_tok / ( cb_lbrace_tok cb_region ) / cb_chunk_tok ) [ cb_rbrace_tok ]
+  q_brace_item = q_brace_open cb_region
+
+  rb_esc_brace_body = ( %x5C ( "(" / ")" / %x5C ) )
+  rb_esc_body = ( %x5C )
+  rb_l_body = ( "(" )
+  rb_r_body = ( ")" )
+  rb_chunk_body = ( 1*( !( "(" / ")" ) ANY ) )
+  rb_esc_brace_tok = ( rb_esc_brace_body ) as perl_rb_esc_brace
+  rb_esc_tok = ( rb_esc_body ) as perl_rb_esc
+  rb_l_tok = ( rb_l_body ) as perl_rb_l
+  rb_r_tok = ( rb_r_body ) as perl_rb_r
+  rb_chunk_tok = ( rb_chunk_body ) as perl_rb_chunk
+  rb_region = *( rb_esc_brace_tok / rb_esc_tok / ( rb_l_tok rb_region ) / rb_chunk_tok ) [ rb_r_tok ]
+  q_paren_item = q_paren_open rb_region
+
+  sb_esc_brace_body = ( %x5C ( "[" / "]" / %x5C ) )
+  sb_esc_body = ( %x5C )
+  sb_l_body = ( "[" )
+  sb_r_body = ( "]" )
+  sb_chunk_body = ( 1*( !( "[" / "]" ) ANY ) )
+  sb_esc_brace_tok = ( sb_esc_brace_body ) as perl_sb_esc_brace
+  sb_esc_tok = ( sb_esc_body ) as perl_sb_esc
+  sb_l_tok = ( sb_l_body ) as perl_sb_l
+  sb_r_tok = ( sb_r_body ) as perl_sb_r
+  sb_chunk_tok = ( sb_chunk_body ) as perl_sb_chunk
+  sb_region = *( sb_esc_brace_tok / sb_esc_tok / ( sb_l_tok sb_region ) / sb_chunk_tok ) [ sb_r_tok ]
+  q_square_item = q_square_open sb_region
+
+  lt_esc_brace_body = ( %x5C ( "<" / ">" / %x5C ) )
+  lt_esc_body = ( %x5C )
+  lt_l_body = ( "<" )
+  lt_r_body = ( ">" )
+  lt_chunk_body = ( 1*( !( "<" / ">" ) ANY ) )
+  lt_esc_brace_tok = ( lt_esc_brace_body ) as perl_lt_esc_brace
+  lt_esc_tok = ( lt_esc_body ) as perl_lt_esc
+  lt_l_tok = ( lt_l_body ) as perl_lt_l
+  lt_r_tok = ( lt_r_body ) as perl_lt_r
+  lt_chunk_tok = ( lt_chunk_body ) as perl_lt_chunk
+  lt_region = *( lt_esc_brace_tok / lt_esc_tok / ( lt_l_tok lt_region ) / lt_chunk_tok ) [ lt_r_tok ]
+  q_angle_item = q_angle_open lt_region
+
+  q_arb_delim_pat = ( !( word_c ) ANY / "_" )
+  q_arb_scan = *( !( state qd ) ANY ) state qd
+  q_arb_tok = ( q_prefix ( set qd = ( q_arb_delim_pat ) ) q_arb_scan ) as perl_q_arb
+
+  # ---- package / use / sub headers ----
+  package_kw = ( "package" ) as perl_package_kw
+  package_ws = ( 1*( ws_char ) ) as perl_package_ws
+  package_ns = ( ns_pat ) as perl_package_ns
+  package_item = package_kw package_ws package_ns
+  use_kw = ( "use" / "require" / "no" ) as perl_use_kw
+  use_ws = ( 1*( ws_char ) ) as perl_use_ws
+  use_ns = ( ns_pat ) as perl_use_ns
+  use_item = use_kw use_ws use_ns
+  use_no_pat = ( "package" / "require" / "use" / "no" )
+  use_no_tok = ( use_no_pat !( word_c ) ) as perl_kw_use_no
+
+  # ---- operators and punctuation ----
+  opword_pat = ( "eq" / "lt" / "gt" / "le" / "ge" / "ne" / "not" / "and" / "or" / "cmp" )
+  opword_tok = ( opword_pat !( word_c ) ) as perl_opword
+  op_multi = ( "[]" / "**" / "::" / "<<" / ">>" / ">=" / "<=>" / "<=" / "===" / "!=" / "=~" / "!~" / "&&" / "&" / "||" / "..." / ".." / "." ) as perl_op_multi
+  op_single = ( ( "-" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "|" / "!" / %x5C / "~" ) [ "=" ] ) as perl_op_single
+  punct_tok = ( "(" / ")" / "[" / "]" / ":" / ";" / "," / "<" / ">" / "/" / "?" / "{" / "}" ) as perl_punct
+
+  # ---- comments ----
+  comment_hashbang = ( !< ANY "#!" ( 1*( !( %x0A ) ANY ) / ( %x0A *( !( %x0A ) ANY ) ) ) ) as perl_comment_hashbang
+  comment_single = ( "#" *( !( %x0A ) ANY ) ) as perl_comment_single
+  cm_alnum = ( 1*( %x30-39 / %x41-5A / %x61-7A ) )
+  cm_ws = ( 1*( ws_char ) )
+  cm_endpat = ( %x0A "=cut" )
+  cm_scan = ( *( !( cm_endpat ) ANY ) )
+  cm_tail_a = ( cm_ws cm_scan cm_endpat )
+  cm_tail_b = ( ws_char ws_char *( ws_char ) prev_nl "=cut" )
+  comment_multi = ( line_start "=" cm_alnum ( cm_tail_a / cm_tail_b ) ) as perl_comment_multi
+
+  # ---- format state ----
+  fmt_pop_body = ( "." %x0A )
+  fmt_line_body = ( *( !( %x0A ) ANY ) %x0A )
+  fmt_head = {
+    ( "format" ) as perl_format_kw
+    ( 1*( ws_char ) ) as perl_format_ws1
+    ( 1*( word_c ) ) as perl_format_name
+    ( *( ws_char ) ) as perl_format_ws2
+    ( "=" ) as perl_format_eq
+    ( ws_last_nl ) as perl_format_ws3
+  }
+  fmt_pop_tok = ( fmt_pop_body ) as perl_format_pop
+  fmt_line_tok = ( fmt_line_body ) as perl_format_line
+  fmt_err = ( !( fmt_pop_body ) !( fmt_line_body ) ANY ) as perl_format_error
+  format_region = *( ( !( fmt_pop_body ) fmt_line_tok ) / fmt_err ) [ fmt_pop_tok ]
+  format_item = fmt_head format_region
+
+  # ---- root item ----
+  root_error = ( ANY ) as perl_root_error
+  root_item = {
+    comment_hashbang
+    / comment_single
+    / comment_multi
+    / keyword_tok
+    / format_item
+    / opword_tok
+    / s_slash_tok
+    / s_bang_tok
+    / s_bs_tok
+    / s_at_tok
+    / s_pct_tok
+    / s_brace_item
+    / s_angle_item
+    / s_square_item
+    / s_paren_item
+    / m_slash_tok
+    / m_bal_item
+    / lookbehind_regex_tok
+    / ws_tok
+    / builtin_tok
+    / pseudo_tok
+    / heredoc_item
+    / end_item
+    / global_caret
+    / global_punct
+    / variable_item
+    / num_oct
+    / num_hex
+    / num_bin
+    / num_float1
+    / num_float2
+    / num_int
+    / sq_string
+    / dq_string
+    / bt_string
+    / angle_regex
+    / q_brace_item
+    / q_paren_item
+    / q_square_item
+    / q_angle_item
+    / q_arb_tok
+    / package_item
+    / use_item
+    / sub_item
+    / use_no_tok
+    / op_multi
+    / op_single
+    / punct_tok
+    / name_item
+    / root_error
+  }
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "my $x = 1;\n"
+    accept "#!/usr/bin/perl\nprint \"hi\";\n"
+    accept "s{a}{b}g; m/foo/i; q{r}; qq(x);\n"
+    accept "sub foo { return 1; }\n"
+    accept ""
+  }
+}

@@ -1,0 +1,228 @@
+# Red grammar for Semalume.
+# Port of Pygments 2.20.0 RedLexer (pygments/lexers/rebol.py).
+# RegexLexer states are modeled as recursive regions.
+
+grammar Red version "1.0.0" edition 2 {
+  rd_ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  rd_digit = ( %p{Nd} )
+  rd_hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  rd_alpha = ( %x41-5A / %x61-7A )
+
+  rd_ws = ( 1*( rd_ws_char ) ) as rd_ws_cap
+
+  # ---- escape_re = (?:\^\([0-9a-f]{1,4}\)*) ----
+  rd_escape = ( "^" "(" 1*4( rd_hexd ) *( ")" ) )
+
+  # ---- number / literal helpers ----
+  rd_signed = [ "+" / "-" ]
+  rd_num_suffix = [ %x27 1*( rd_digit ) ]
+  rd_bin2_open = ( "2" "#" "{" ) as rd_bin2_open_cap
+  rd_hex_brace = ( "#" "{" *( rd_hexd / rd_ws_char ) "}" ) as rd_hex_brace_cap
+  rd_hex64 = ( "64#" "{" *( %x30-39 / rd_alpha / "+" / "/" / "=" / rd_ws_char ) "}" ) as rd_hex64_cap
+  rd_hexh_digits = ( 1*( rd_hexd ) ) as rd_hexh_digits_cap
+  rd_hexh_h = ( "h" / "H" ) as rd_hexh_h_cap
+  rd_hexh_ws = ( rd_ws_char ) as rd_hexh_ws_cap
+  rd_hexh_look = ( "[" / "]" / "{" / "}" / %x22 / "(" / ")" )
+  rd_hexh_item = rd_hexh_digits rd_hexh_h ( rd_hexh_ws / &( rd_hexh_look ) )
+  rd_money = ( rd_signed [ 1*3( rd_alpha ) ] "$" 1*( rd_digit ) [ "." 1*( rd_digit ) ] ) as rd_money_cap
+  rd_time = ( rd_signed 1*( rd_digit ) ":" 1*( rd_digit ) [ ":" 1*( rd_digit ) ] [ "." 1*( rd_digit ) ] ) as rd_time_cap
+  rd_date = ( 1*( rd_digit ) ( "-" / "/" ) 1*( %x30-39 / rd_alpha ) ( "-" / "/" ) 1*( rd_digit ) [ "/" 1*( rd_digit ) ":" 1*( rd_digit ) [ [ ":" 1*( rd_digit ) ] [ [ "." / rd_digit / "+" ] [ rd_signed 1*( rd_digit ) ":" 1*( rd_digit ) ] ] ] ] ) as rd_date_cap
+  rd_tuple = ( 1*( rd_digit ) 2*( "." 1*( rd_digit ) ) ) as rd_tuple_cap
+  rd_pair = ( 1*( rd_digit ) ( "x" / "X" ) 1*( rd_digit ) ) as rd_pair_cap
+  rd_float_e = ( rd_signed 1*( rd_digit ) rd_num_suffix [ ( "." / "," ) *( rd_digit ) ] ( "e" / "E" ) rd_signed 1*( rd_digit ) ) as rd_float_e_cap
+  rd_float = ( rd_signed 1*( rd_digit ) rd_num_suffix ( "." / "," ) *( rd_digit ) ) as rd_float_cap
+  rd_int = ( rd_signed 1*( rd_digit ) rd_num_suffix ) as rd_int_cap
+
+  # ---- root punctuation / tags / text ----
+  rd_strong_cap_rule = ( "[" / "]" / "(" / ")" ) as rd_strong_cap
+  rd_percent = ( "%" 1*( !( "(" / "^" / "{" / %x22 / ")" / "[" / "]" ) !( rd_ws_char ) ANY ) ) as rd_percent_cap
+  rd_url = ( 1*( rd_alpha ) *( !( "(" / "^" / "{" / %x22 / ":" / ")" ) !( rd_ws_char ) ANY ) "://" *( !( "(" / "^" / "{" / %x22 / ")" ) !( rd_ws_char ) ANY ) ) as rd_url_cap
+  rd_mailto = ( %i"mailto:" 1*( !( "(" / "^" / "{" / %x22 / "@" / ")" ) !( rd_ws_char ) ANY ) "@" 1*( !( "(" / "^" / "{" / %x22 / "@" / ")" ) !( rd_ws_char ) ANY ) ) as rd_mailto_cap
+  rd_email = ( 1*( !( "(" / "^" / "{" / %x22 / "@" / ")" ) !( rd_ws_char ) ANY ) "@" 1*( !( "(" / "^" / "{" / %x22 / "@" / ")" ) !( rd_ws_char ) ANY ) ) as rd_email_cap
+  rd_attribute = ( "/" *( !( "(" / "^" / "{" / %x22 / ")" / "/" / "[" / "]" ) !( rd_ws_char ) ANY ) ) as rd_attribute_cap
+  rd_tag_angle = ( "<" *( ( %p{L} / %p{N} / "_" ) / ":" / "." / "-" ) ">" ) as rd_tag_angle_cap
+  rd_tag_open = ( "<" 1*( !( "(" / "<" / ">" / %x22 / ")" ) !( rd_ws_char ) ANY ) ) as rd_tag_open_cap
+  rd_text = ( 1*( !( "(" / "^" / "{" / %x22 / ")" ) !( rd_ws_char ) ANY ) ) as rd_text_cap
+  rd_root_err = ( ANY ) as rd_root_err_cap
+
+  # ---- comments (semicolon forms) ----
+  rd_comment_special = ( ";" 1*( "#" ) *( !( %x0A ) ANY ) %x0A ) as rd_comment_special_cap
+  rd_comment_preproc = ( ";" 1*( "*" ) *( !( %x0A ) ANY ) %x0A ) as rd_comment_preproc_cap
+  rd_comment = ( ";" *( !( %x0A ) ANY ) %x0A ) as rd_comment_cap
+
+  # ---- word callback support ----
+  rd_w_ch = ( !( "(" / "^" / "{" / %x22 / ")" / "/" / "[" / "]" ) !( rd_ws_char ) ANY )
+  rd_w_nc_ch = ( !( ":" ) rd_w_ch )
+  rd_L_nc = ( "(" / "{" / %x22 / "/" / "[" / "]" / rd_ws_char )
+  rd_L = ( ":" / rd_L_nc )
+  rd_stop_pat = ( ":" *( rd_w_nc_ch ) !( rd_w_ch ) !( rd_L ) )
+
+  rd_list_builtin = ( "greater-or-equal?" / "lesser-or-equal?" / "strict-equal?" / "not-equal?" / "function" / "greater?" / "charset" / "compose" / "foreach" / "lesser?" / "replace" / "routine" / "either" / "equal?" / "forall" / "reduce" / "repeat" / "switch" / "unless" / "print" / "same?" / "stats" / "type?" / "union" / "until" / "while" / "bind" / "case" / "does" / "func" / "loop" / "prin" / "all" / "any" / "get" / "has" / "not" / "set" / "if" )
+  rd_list_function = ( "complement" / "remainder" / "absolute" / "multiply" / "subtract" / "length?" / "reflect" / "reverse" / "append" / "change" / "create" / "delete" / "divide" / "index?" / "insert" / "modify" / "negate" / "random" / "remove" / "rename" / "select" / "update" / "clear" / "close" / "even?" / "head?" / "open?" / "power" / "query" / "round" / "tail?" / "write" / "and~" / "back" / "copy" / "find" / "form" / "head" / "make" / "mold" / "next" / "odd?" / "open" / "pick" / "poke" / "read" / "skip" / "sort" / "swap" / "tail" / "take" / "trim" / "xor~" / "add" / "or~" / "at" / "to" )
+  rd_list_pseudo = ( "null-byte" / "newline" / "escape" / "false" / "slash" / "space" / "crlf" / "none" / "null" / "true" / "dot" / "off" / "tab" / "yes" / "cr" / "lf" / "no" / "on" / "sp" )
+  rd_list_namespace = ( "#get-definition" / "#system-global" / "#default" / "#include" / "#define" / "#either" / "#export" / "#import" / "#switch" / "#enum" / "#if" )
+  rd_list_exception = ( "quit-return" / "raise-error" / "body-of" / "forever" / "recycle" / "spec-of" / "return" / "system" / "alias" / "break" / "parse" / "probe" / "quote" / "call" / "exit" / "halt" / "load" / "push" / "quit" / "ask" / "pop" / "run" / "??" / "do" / "q" )
+  rd_list_keyword = ( "any-series?" / "any-struct?" / "refinement?" / "datatype?" / "function?" / "get-path?" / "get-word?" / "lit-path?" / "lit-word?" / "set-path?" / "set-word?" / "integer?" / "action?" / "native?" / "string?" / "block?" / "issue?" / "logic?" / "paren?" / "unset?" / "char?" / "file?" / "none?" / "path?" / "word?" / "zero?" / "op?" )
+  rd_list_jni = ( "JNICALL" / "stdcall" / "cdecl" / "infix" )
+  rd_list_operator = ( "-**" / "<<<" / "===" / ">>>" / "and" / "xor" / "**" / "//" / "<<" / "<=" / "<>" / "==" / "=?" / ">%" / ">=" / ">>" / "or" / "*" / "+" / "-" / "/" / "<" / "=" )
+
+  # Case A: maximal word run followed by non-word delimiter L_nc
+  rd_wa_colon = ( 1*( rd_w_ch ) &< ":" &( rd_L_nc ) ) as rd_wa_colon_cap
+  rd_wa_builtin = ( rd_list_builtin &( rd_L_nc ) ) as rd_wa_builtin_cap
+  rd_wa_function = ( rd_list_function &( rd_L_nc ) ) as rd_wa_function_cap
+  rd_wa_pseudo = ( rd_list_pseudo &( rd_L_nc ) ) as rd_wa_pseudo_cap
+  rd_wa_namespace = ( rd_list_namespace &( rd_L_nc ) ) as rd_wa_namespace_cap
+  rd_wa_exception = ( rd_list_exception &( rd_L_nc ) ) as rd_wa_exception_cap
+  rd_wa_keyword = ( rd_list_keyword &( rd_L_nc ) ) as rd_wa_keyword_cap
+  rd_wa_jni = ( rd_list_jni &( rd_L_nc ) ) as rd_wa_jni_cap
+  rd_wa_to = ( "to-" *( rd_w_ch ) &( rd_L_nc ) ) as rd_wa_to_cap
+  rd_wa_operator = ( rd_list_operator &( rd_L_nc ) ) as rd_wa_operator_cap
+  rd_wa_bang = ( 1*( rd_w_ch ) &< "!" &( rd_L_nc ) ) as rd_wa_bang_cap
+  rd_wa_squo = ( %x27 *( rd_w_ch ) &( rd_L_nc ) ) as rd_wa_squo_cap
+  rd_wa_hash = ( "#" *( rd_w_ch ) &( rd_L_nc ) ) as rd_wa_hash_cap
+  rd_wa_pct = ( "%" *( rd_w_ch ) &( rd_L_nc ) ) as rd_wa_pct_cap
+  rd_wa_colon_start = ( ":" *( rd_w_ch ) &( rd_L_nc ) ) as rd_wa_colon_start_cap
+  rd_wa_generic = ( 1*( rd_w_ch ) &( rd_L_nc ) ) as rd_wa_generic_cap
+
+  # Case B: prefix before the last colon of a word run
+  rd_wb_colon = ( 1*( !( rd_stop_pat ) rd_w_ch ) &( rd_stop_pat ) &< ":" ) as rd_wb_colon_cap
+  rd_wb_builtin = ( rd_list_builtin &( rd_stop_pat ) ) as rd_wb_builtin_cap
+  rd_wb_function = ( rd_list_function &( rd_stop_pat ) ) as rd_wb_function_cap
+  rd_wb_pseudo = ( rd_list_pseudo &( rd_stop_pat ) ) as rd_wb_pseudo_cap
+  rd_wb_namespace = ( rd_list_namespace &( rd_stop_pat ) ) as rd_wb_namespace_cap
+  rd_wb_exception = ( rd_list_exception &( rd_stop_pat ) ) as rd_wb_exception_cap
+  rd_wb_keyword = ( rd_list_keyword &( rd_stop_pat ) ) as rd_wb_keyword_cap
+  rd_wb_jni = ( rd_list_jni &( rd_stop_pat ) ) as rd_wb_jni_cap
+  rd_wb_to = ( "to-" *( !( rd_stop_pat ) rd_w_ch ) &( rd_stop_pat ) ) as rd_wb_to_cap
+  rd_wb_operator = ( rd_list_operator &( rd_stop_pat ) ) as rd_wb_operator_cap
+  rd_wb_bang = ( 1*( !( rd_stop_pat ) rd_w_ch ) &( rd_stop_pat ) &< "!" ) as rd_wb_bang_cap
+  rd_wb_squo = ( %x27 *( !( rd_stop_pat ) rd_w_ch ) &( rd_stop_pat ) ) as rd_wb_squo_cap
+  rd_wb_hash = ( "#" *( !( rd_stop_pat ) rd_w_ch ) &( rd_stop_pat ) ) as rd_wb_hash_cap
+  rd_wb_pct = ( "%" *( !( rd_stop_pat ) rd_w_ch ) &( rd_stop_pat ) ) as rd_wb_pct_cap
+  rd_wb_colon_start = ( ":" *( !( rd_stop_pat ) rd_w_ch ) &( rd_stop_pat ) ) as rd_wb_colon_start_cap
+  rd_wb_generic = ( 1*( !( rd_stop_pat ) rd_w_ch ) &( rd_stop_pat ) ) as rd_wb_generic_cap
+
+  rd_word_caseA = ( rd_wa_colon / rd_wa_builtin / rd_wa_function / rd_wa_pseudo / rd_wa_namespace / rd_wa_exception / rd_wa_keyword / rd_wa_jni / rd_wa_to / rd_wa_operator / rd_wa_bang / rd_wa_squo / rd_wa_hash / rd_wa_pct / rd_wa_colon_start / rd_wa_generic )
+  rd_word_caseB = ( rd_wb_colon / rd_wb_builtin / rd_wb_function / rd_wb_pseudo / rd_wb_namespace / rd_wb_exception / rd_wb_keyword / rd_wb_jni / rd_wb_to / rd_wb_operator / rd_wb_bang / rd_wb_squo / rd_wb_hash / rd_wb_pct / rd_wb_colon_start / rd_wb_generic )
+  rd_word_item = ( rd_word_caseA / rd_word_caseB )
+
+  # ---- char state ----
+  rd_char_open = ( "#" %x22 ) as rd_char_open_cap
+  rd_char_escq = ( rd_escape %x22 ) as rd_char_escq_cap
+  rd_char_caretq = ( "^" !( %x0A ) ANY %x22 ) as rd_char_caretq_cap
+  rd_char_anyq = ( !( %x0A ) ANY %x22 ) as rd_char_anyq_cap
+  rd_char_err = ( !( rd_char_escq ) !( rd_char_caretq ) !( rd_char_anyq ) !( %x0A ) ANY ) as rd_char_err_cap
+  rd_char_nl = ( %x0A ) as rd_char_nl_cap
+  rd_char_region = *( rd_char_err ) [ ( rd_char_escq / rd_char_caretq / rd_char_anyq / rd_char_nl ) ]
+  rd_char_item = rd_char_open rd_char_region
+
+  # ---- string state ----
+  rd_str_open = ( %x22 ) as rd_str_open_cap
+  rd_str_text = ( 1*( !( "(" / "^" / %x22 / ")" ) ANY ) ) as rd_str_text_cap
+  rd_str_escape = ( rd_escape ) as rd_str_escape_cap
+  rd_str_paren = ( 1*( "(" / "|" / ")" ) ) as rd_str_paren_cap
+  rd_str_caret = ( "^" !( %x0A ) ANY ) as rd_str_caret_cap
+  rd_str_close = ( %x22 ) as rd_str_close_cap
+  rd_str_err = ( !( %x22 ) ANY ) as rd_str_err_cap
+  rd_string_region = *( rd_str_text / rd_str_escape / rd_str_paren / rd_str_caret / rd_str_err ) [ rd_str_close ]
+  rd_string_item = rd_str_open rd_string_region
+
+  # ---- string2 state ----
+  rd_str2_open = ( "{" ) as rd_str2_open_cap
+  rd_s2_text = ( 1*( !( "(" / "^" / "{" / "}" / ")" ) ANY ) ) as rd_s2_text_cap
+  rd_s2_escape = ( rd_escape ) as rd_s2_escape_cap
+  rd_s2_paren = ( 1*( "(" / "|" / ")" ) ) as rd_s2_paren_cap
+  rd_s2_caret = ( "^" !( %x0A ) ANY ) as rd_s2_caret_cap
+  rd_s2_open = ( "{" ) as rd_s2_open_cap
+  rd_s2_close = ( "}" ) as rd_s2_close_cap
+  rd_s2_err = ( !( "}" ) ANY ) as rd_s2_err_cap
+  rd_s2_brace_item = rd_s2_open rd_string2_region
+  rd_string2_region = *( rd_s2_text / rd_s2_escape / rd_s2_paren / rd_s2_caret / rd_s2_brace_item / rd_s2_err ) [ rd_s2_close ]
+  rd_string2_item = rd_str2_open rd_string2_region
+
+  # ---- stringFile state ----
+  rd_strfile_open = ( "%" %x22 ) as rd_strfile_open_cap
+  rd_sf_text = ( 1*( !( "(" / "^" / %x22 / ")" ) ANY ) ) as rd_sf_text_cap
+  rd_sf_escape = ( rd_escape ) as rd_sf_escape_cap
+  rd_sf_caret = ( "^" !( %x0A ) ANY ) as rd_sf_caret_cap
+  rd_sf_close = ( %x22 ) as rd_sf_close_cap
+  rd_sf_err = ( !( %x22 ) ANY ) as rd_sf_err_cap
+  rd_stringfile_region = *( rd_sf_text / rd_sf_escape / rd_sf_caret / rd_sf_err ) [ rd_sf_close ]
+  rd_stringfile_item = rd_strfile_open rd_stringfile_region
+
+  # ---- tag / tagString states ----
+  rd_tag_escape = ( rd_escape ) as rd_tag_escape_cap
+  rd_tag_quote = ( %x22 ) as rd_tag_quote_cap
+  rd_tag_text = ( 1*( !( "(" / "<" / ">" / %x22 / ")" ) !( %x0A ) !( %x0D ) ANY ) ) as rd_tag_text_cap
+  rd_tag_close = ( ">" ) as rd_tag_close_cap
+  rd_tag_nl = ( %x0A ) as rd_tag_nl_cap
+  rd_tag_err = ( !( ">" / %x0A ) ANY ) as rd_tag_err_cap
+  rd_ts_text = ( 1*( !( "(" / "^" / %x22 / ")" ) ANY ) ) as rd_ts_text_cap
+  rd_ts_escape = ( rd_escape ) as rd_ts_escape_cap
+  rd_ts_paren = ( 1*( "(" / "|" / ")" ) ) as rd_ts_paren_cap
+  rd_ts_caret = ( "^" !( %x0A ) ANY ) as rd_ts_caret_cap
+  rd_ts_close = ( %x22 ) as rd_ts_close_cap
+  rd_ts_err = ( !( %x22 ) ANY ) as rd_ts_err_cap
+  rd_tagstring_region = *( rd_ts_text / rd_ts_escape / rd_ts_paren / rd_ts_caret / rd_ts_err ) [ rd_ts_close ]
+  rd_tag_quote_item = rd_tag_quote rd_tagstring_region
+  rd_tag_region = *( rd_tag_escape / rd_tag_quote_item / rd_tag_text / rd_tag_err ) [ ( rd_tag_close / rd_tag_nl ) ]
+  rd_tag_item = rd_tag_open rd_tag_region
+
+  # ---- bin2 state ----
+  rd_bin2_ws = ( 1*( rd_ws_char ) ) as rd_bin2_ws_cap
+  rd_bin2_byte = ( 8*8( ( "0" / "1" ) *( rd_ws_char ) ) ) as rd_bin2_byte_cap
+  rd_bin2_close = ( "}" ) as rd_bin2_close_cap
+  rd_bin2_err = ( !( "}" ) ANY ) as rd_bin2_err_cap
+  rd_bin2_region = *( rd_bin2_ws / rd_bin2_byte / rd_bin2_err ) [ rd_bin2_close ]
+  rd_bin2_item = rd_bin2_open rd_bin2_region
+
+  # ---- comment strings / blocks ----
+  rd_cmt_str_open = ( %i"comment" rd_ws_char %x22 ) as rd_cmt_str_open_cap
+  rd_cs1_text = ( 1*( !( "(" / "^" / %x22 / ")" ) ANY ) ) as rd_cs1_text_cap
+  rd_cs1_escape = ( rd_escape ) as rd_cs1_escape_cap
+  rd_cs1_paren = ( 1*( "(" / "|" / ")" ) ) as rd_cs1_paren_cap
+  rd_cs1_caret = ( "^" !( %x0A ) ANY ) as rd_cs1_caret_cap
+  rd_cs1_close = ( %x22 ) as rd_cs1_close_cap
+  rd_cs1_err = ( !( %x22 ) ANY ) as rd_cs1_err_cap
+  rd_comment_str1_region = *( rd_cs1_text / rd_cs1_escape / rd_cs1_paren / rd_cs1_caret / rd_cs1_err ) [ rd_cs1_close ]
+  rd_cmt_str_item = rd_cmt_str_open rd_comment_str1_region
+
+  rd_cmt_str2_open = ( %i"comment" rd_ws_char "{" ) as rd_cmt_str2_open_cap
+  rd_cs2_text = ( 1*( !( "(" / "^" / "{" / "}" / ")" ) ANY ) ) as rd_cs2_text_cap
+  rd_cs2_escape = ( rd_escape ) as rd_cs2_escape_cap
+  rd_cs2_paren = ( 1*( "(" / "|" / ")" ) ) as rd_cs2_paren_cap
+  rd_cs2_caret = ( "^" !( %x0A ) ANY ) as rd_cs2_caret_cap
+  rd_cs2_open = ( "{" ) as rd_cs2_open_cap
+  rd_cs2_close = ( "}" ) as rd_cs2_close_cap
+  rd_cs2_err = ( !( "}" ) ANY ) as rd_cs2_err_cap
+  rd_cs2_brace_item = rd_cs2_open rd_comment_str2_region
+  rd_comment_str2_region = *( rd_cs2_text / rd_cs2_escape / rd_cs2_paren / rd_cs2_caret / rd_cs2_brace_item / rd_cs2_err ) [ rd_cs2_close ]
+  rd_cmt_str2_item = rd_cmt_str2_open rd_comment_str2_region
+
+  rd_cmt_block_open = ( %i"comment" rd_ws_char "[" ) as rd_cmt_block_open_cap
+  rd_cb_open = ( "[" ) as rd_cb_open_cap
+  rd_cb_close = ( "]" ) as rd_cb_close_cap
+  rd_cb_quote = ( %x22 ) as rd_cb_quote_cap
+  rd_cb_brace = ( "{" ) as rd_cb_brace_cap
+  rd_cb_text = ( 1*( !( "(" / "[" / "]" / %x22 / "{" / ")" ) ANY ) ) as rd_cb_text_cap
+  rd_cb_err = ( !( "]" ) ANY ) as rd_cb_err_cap
+  rd_cb_bracket_item = rd_cb_open rd_commentblock_region
+  rd_cb_quote_item = rd_cb_quote rd_comment_str1_region
+  rd_cb_brace_item = rd_cb_brace rd_comment_str2_region
+  rd_commentblock_region = *( rd_cb_bracket_item / rd_cb_quote_item / rd_cb_brace_item / rd_cb_text / rd_cb_err ) [ rd_cb_close ]
+  rd_cmt_block_item = rd_cmt_block_open rd_commentblock_region
+
+  rd_cmt_word = ( %i"comment" rd_ws_char 1*( !( "(" / "{" / %x22 / "[" ) !( rd_ws_char ) ANY ) ) as rd_cmt_word_cap
+
+  # ---- root sequence ----
+  rd_root_item = ( rd_ws / rd_char_item / rd_hex_brace / rd_bin2_item / rd_hex64 / rd_hexh_item / rd_string_item / rd_string2_item / rd_comment_special / rd_comment_preproc / rd_comment / rd_stringfile_item / rd_percent / rd_money / rd_time / rd_date / rd_tuple / rd_pair / rd_float_e / rd_float / rd_int / rd_strong_cap_rule / rd_url / rd_mailto / rd_email / rd_cmt_str_item / rd_cmt_str2_item / rd_cmt_block_item / rd_cmt_word / rd_attribute / rd_word_item / rd_tag_angle / rd_tag_item / rd_text / rd_root_err )
+  document = *( rd_root_item )
+
+  entry main: document
+  test main {
+    accept "if x: { a #(1) b } ; comment\n"
+    accept "#\"a\" { a ^(41) b } 1h \"str\"\n"
+    accept "2#{01010101} 64#{abc+/=} 12% 1:2:3\n"
+    accept ""
+  }
+}

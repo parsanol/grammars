@@ -1,0 +1,89 @@
+# SNBT grammar for Semalume.
+# Port of Pygments 2.20.0 SNBTLexer (pygments/lexers/minecraft.py).
+#
+# State machine note: Pygments' RegexLexer resets the state stack to root on
+# an unmatched newline. Inside the string states that fallback is modelled by
+# sn_reset_tail: the newline is emitted as Whitespace and the whole remaining
+# input is parsed by sn_document (root). Unmatched non-newline characters are
+# emitted as Error without leaving the current state.
+grammar Snbt version "1.0.0" edition 2 {
+  # Python Unicode \s (str patterns).
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  # Python Unicode \d.
+  digit = %p{Nd}
+  # [A-Z_a-z]
+  attr_char = ( %x41-5A / "_" / %x61-7A )
+  bs = %x5C
+  dq = %x22
+  sq = %x27
+  nl = %x0A
+
+  # ---- root state ----
+  # (r"[^\{]+", Text)
+  sn_text = ( 1*( !( "{" ) ANY ) ) as snbt_text
+
+  # ---- shared tokens ----
+  sn_attr = ( 1*( attr_char ) ) as snbt_attribute
+  sn_operator = ( "," / ":" / ";" ) as snbt_operator
+  sn_ws = ( 1*( ws ) ) as snbt_ws
+
+  # ---- literals ----
+  # (r"(true|false)", Keyword.Constant) is unreachable in Pygments: the
+  # Name.Attribute rule ([A-Z_a-z]+) precedes literals in both compound and
+  # list states and matches those words first, so it is omitted here.
+  # (r"-?\d+[eE]-?\d+", Number.Float)
+  sn_float_exp = ( [ "-" ] 1*( digit ) ( "e" / "E" ) [ "-" ] 1*( digit ) ) as snbt_float_exp
+  # (r"-?\d*\.\d+[fFdD]?", Number.Float)
+  sn_float_dot = ( [ "-" ] *( digit ) "." 1*( digit ) [ "f" / "F" / "d" / "D" ] ) as snbt_float_dot
+  # (r"-?\d+[bBsSlLfFdD]?", Number.Integer)
+  sn_int = ( [ "-" ] 1*( digit ) [ "b" / "B" / "s" / "S" / "l" / "L" / "f" / "F" / "d" / "D" ] ) as snbt_int
+
+  # ---- string double state ----
+  sn_sd_open = ( dq ) as snbt_sd_open
+  sn_sd_close = ( dq ) as snbt_sd_close
+  sn_sd_escape = ( bs !( nl ) ANY ) as snbt_sd_escape
+  sn_sd_text = ( 1*( !( bs / dq / nl ) ANY ) ) as snbt_sd_text
+  sn_sd_err = ( !( dq / nl ) ANY ) as snbt_sd_err
+  sn_string_double = sn_sd_open *( sn_sd_escape / sn_sd_text / sn_reset_tail / sn_sd_err ) [ sn_sd_close ]
+
+  # ---- string single state ----
+  sn_ss_open = ( sq ) as snbt_ss_open
+  sn_ss_close = ( sq ) as snbt_ss_close
+  sn_ss_escape = ( bs !( nl ) ANY ) as snbt_ss_escape
+  sn_ss_text = ( 1*( !( bs / sq / nl ) ANY ) ) as snbt_ss_text
+  sn_ss_err = ( !( sq / nl ) ANY ) as snbt_ss_err
+  sn_string_single = sn_ss_open *( sn_ss_escape / sn_ss_text / sn_reset_tail / sn_ss_err ) [ sn_ss_close ]
+
+  # RegexLexer newline fallback: Whitspace newline, then reset to root.
+  sn_reset_nl = ( nl ) as snbt_reset_ws
+  sn_reset_tail = sn_reset_nl sn_document
+
+  # ---- punctuation ----
+  sn_brace_open = ( "{" ) as snbt_brace_open
+  sn_bracket_open = ( "[" ) as snbt_bracket_open
+  sn_brace_close = ( "}" ) as snbt_brace_close
+  sn_bracket_close = ( "]" ) as snbt_bracket_close
+
+  # ---- compound state ----
+  # Pygments compound order: attr, operators, whitespace, literals,
+  # "{", "[", "}", fallback.
+  sn_compound_err = ( !( "}" ) ANY ) as snbt_compound_err
+  sn_compound = sn_brace_open *( sn_attr / sn_operator / sn_ws / sn_float_exp / sn_float_dot / sn_int / sn_string_double / sn_string_single / sn_compound / sn_list / sn_compound_err ) [ sn_brace_close ]
+
+  # ---- list state ----
+  # Pygments list order: attr, literals, operators, whitespace, "[", "{",
+  # "]", fallback.
+  sn_list_err = ( !( "]" ) ANY ) as snbt_list_err
+  sn_list = sn_bracket_open *( sn_attr / sn_float_exp / sn_float_dot / sn_int / sn_string_double / sn_string_single / sn_operator / sn_ws / sn_list / sn_compound / sn_list_err ) [ sn_bracket_close ]
+
+  # ---- root document ----
+  # root: "{", [^\{]+
+  sn_document = *( sn_text / sn_compound )
+
+  entry main: sn_document
+  test main {
+    accept "{a: 1, b: -1.5f, c: [1, \"x\"]}\n"
+    accept "text {name: 'v\\n'} tail"
+    accept ""
+  }
+}

@@ -1,0 +1,98 @@
+# PARG/PG grammar language for Semalume.
+#
+# Highlight-oriented tokenizer for PARG grammar sources (.parg), following the
+# concrete lexical surface defined by parsanol-ruby's Parsanol::PARG lexer and
+# parser (parsanol-ruby 1.8.17.1), the PARG language guide, and the PG
+# self-description grammar (pubid/data/parg/parg.parg).
+#
+# Every lexical form is a captured token rule; whitespace, line breaks, and
+# the spaces inside contextual composites are left to the runtime gap policy.
+# The grammar is deliberately total: a single-character fallback token covers
+# text outside the PARG lexical surface so malformed sources still tokenize
+# without diagnostics.
+
+grammar Parg version "1.0.0" edition 2 {
+  # ---- helpers (glue: never become captures) ----
+  ws_nl = ( 1*( %x20 / %x09 / %x0D / %x0A ) )
+  ident_start = ( %x41-5A / %x61-7A / %x5F )
+  ident_char = ( ident_start / %x30-39 )
+  ident = ( ident_start *( ident_char ) )
+  digit = ( %x30-39 )
+  letter = ( %x41-5A / %x61-7A )
+  hexdig = ( %x30-39 / %x41-46 / %x61-66 )
+  dq_escape = ( %x5C !( %x0A / %x0D ) ANY )
+  dq_char = ( !( %x22 / %x5C / %x0A / %x0D ) ANY )
+  hex_body = ( 2*6( hexdig ) )
+  hex_tail = ( "-" hex_body / 1*( "." hex_body ) )
+  kw_decl_core = ( "grammar" / "version" / "edition" / "mode" / "entry" / "bindings" / "preprocess" / "test" / "render" / "derive" / "use" / "import" / "glue" / "atomic" / "resync" / "skip" / "state" / "custom" )
+  kw_core = ( "as" / "alt" / "from_table" / "column" / "set" / "switch" / "until" / "capture" / "accept" / "reject" / "example" / "shape" / "field" / "literal" / "cond" / "table_lookup" / "const_map" / "default_when_absent" / "rename" )
+  kw_const_core = ( "true" / "false" / "null" )
+
+  glue ws_nl ident_start ident_char ident digit letter hexdig dq_escape dq_char
+  glue hex_body hex_tail kw_decl_core kw_core kw_const_core
+
+  # ---- comments ----
+  ## Documentation comment: ## to end of line.
+  parg_doc_comment = ( "##" *( !( %x0A / %x0D ) ANY ) ) as parg_doc_comment
+  ## Line comment: # to end of line (not the ## doc form).
+  parg_comment = ( "#" !( "#" ) *( !( %x0A / %x0D ) ANY ) ) as parg_comment
+
+  # ---- string literals ----
+  ## Double-quoted string literal; escape sequences stay inside the token.
+  parg_string = ( %x22 *( dq_escape / dq_char ) [ %x22 ] ) as parg_string
+  ## Case-insensitive (%i) and literal-spelling (%s) string prefixes.
+  parg_string_prefix = ( ( "%i" / "%s" ) &( %x22 ) ) as parg_string_prefix
+
+  # ---- character-set atoms ----
+  ## Hex byte/range/sequence atom: %x41, %x30-39, %x0D.0A.
+  parg_hex = ( "%x" hex_body [ hex_tail ] ) as parg_hex
+  ## Unicode general-category atom: %p{L}, %p{Nl}, %p{Nd}.
+  parg_category = ( "%p{" 1*2( letter ) "}" ) as parg_category
+
+  # ---- keywords ----
+  parg_kw_decl = ( kw_decl_core !( ident_char ) ) as parg_kw_decl
+  parg_kw = ( kw_core !( ident_char ) ) as parg_kw
+  parg_kw_const = ( kw_const_core !( ident_char ) ) as parg_kw_const
+
+  # ---- contextual composites ----
+  ## grammar NAME: the keyword and the grammar's class name.
+  parg_grammar_kw = ( "grammar" !( ident_char ) ) as parg_kw_decl
+  parg_grammar_name = ( ident ) as parg_grammar_name
+  grammar_header = parg_grammar_kw ws_nl parg_grammar_name
+
+  ## Capture suffix `as NAME`: the keyword and the capture label.
+  parg_as_kw = ( "as" !( ident_char ) ) as parg_kw
+  parg_capture_name = ( ident ) as parg_capture_name
+  capture_expr = parg_as_kw ws_nl parg_capture_name
+
+  # ---- identifiers ----
+  ## Dotted cross-grammar reference or binding path (a.b, a.b[], x[]).
+  parg_path = ( ident 1*( "." ident / "[]" ) ) as parg_path
+  ## Plain rule name or identifier.
+  parg_ident = ( ident ) as parg_ident
+
+  # ---- numbers ----
+  parg_float = ( 1*( digit ) "." 1*( digit ) ) as parg_float
+  parg_number = ( 1*( digit ) ) as parg_number
+
+  # ---- operators and punctuation ----
+  parg_operator = ( "->" / "=" / "/" / "*" / "!" / "&" / "<" / "-" ) as parg_operator
+  parg_punct = ( "(" / ")" / "[" / "]" / "{" / "}" / "," / ":" / "." ) as parg_punct
+
+  # ---- fallback ----
+  parg_other = ( ANY ) as parg_other
+
+  # ---- token stream ----
+  token = ws_nl / parg_doc_comment / parg_comment / grammar_header / capture_expr / parg_string_prefix / parg_string / parg_hex / parg_category / parg_kw_const / parg_kw / parg_kw_decl / parg_path / parg_ident / parg_float / parg_number / parg_operator / parg_punct / parg_other
+
+  document = *( token )
+
+  entry main: document
+
+  test main {
+    accept ""
+    accept "grammar Demo version \"1.0.0\" edition 2 { digit = %x30-39 number = 1*digit }"
+    accept "## doc comment\n# line comment\ngrammar T version \"1\" edition 2 {\n  x = %i\"iso\" / %s\"exact\" !(y) 2*z\n}\n"
+    accept "entry main: document\nbindings main {\n  a -> a.b[] (string, 0..1)\n}\n"
+  }
+}

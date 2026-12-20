@@ -1,0 +1,194 @@
+# Modelica grammar for Semalume.
+# Port of Pygments 2.20.0 ModelicaLexer (pygments/lexers/modeling.py).
+
+grammar Modelica version "1.0.0" edition 2 {
+  py_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  mo_ws = ( py_ws / %xFEFF )
+  ht_ws_non_nl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  mo_word = ( %p{L} / %p{N} / "_" )
+  mo_digit = %p{Nd}
+  ht_name_char = ( mo_word / ":" / "." / "-" )
+  ht_attr_name_char = ( mo_word / ":" / "-" )
+  mo_id_raw = ( "'" 1*( !( %x5C / "'" ) ANY / ( %x5C ANY ) ) "'" / ( %x41-5A / %x5F / %x61-7A ) *( mo_word ) )
+  mo_exp = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( mo_digit ) )
+  mo_ci_i = ( "i" / "I" / %x130 / %x131 )
+  mo_html_script = ( %i"scr" mo_ci_i %i"pt" )
+  mh_tag_end_raw = ( [ "/" ] *( py_ws ) ">" )
+  mh_attr_look = ( 1*( ht_attr_name_char ) *( py_ws ) "=" )
+  mh_close_html_raw = ( "<" *( py_ws ) "/" *( py_ws ) %i"html" *( py_ws ) ">" )
+  mh_script_close_raw = ( "<" *( py_ws ) "/" *( py_ws ) mo_html_script *( py_ws ) ">" )
+  mh_style_close_raw = ( "<" *( py_ws ) "/" *( py_ws ) %i"style" *( py_ws ) ">" )
+  mo_html_open_raw = ( "<" *( py_ws ) %i"html" *( py_ws ) ">" )
+
+  glue mo_ci_i mo_html_script py_ws mo_ws ht_ws_non_nl mo_word mo_digit ht_name_char ht_attr_name_char mo_id_raw mo_exp mh_tag_end_raw mh_attr_look mh_close_html_raw mh_script_close_raw mh_style_close_raw mo_html_open_raw 
+
+  # ---- whitespace and comments ----
+  mo_text_ws = ( 1*( mo_ws ) ) as mo_text
+  mo_comment_line = ( "//" *( !( %x0A ) ANY ) [ %x0A ] ) as mo_comment_line
+  mo_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as mo_comment_block
+
+  # ---- strings ----
+  mo_string_open = ( "\"" ) as mo_string_open
+  mo_string_close = ( "\"" ) as mo_string_close
+  mo_string_escape = ( %x5C ( "'" / "\"" / "?" / %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" ) ) as mo_string_escape
+  mo_string_text = ( "<" / [ ( %x5C ) ] 1*( !( %x22 / %x5C / "<" ) ANY ) ) as mo_string_text
+  mo_string_error = ( !( %x22 ) ANY ) as mo_string_error
+
+  # ---- Modelica regex HTML boundary (validates the using(HtmlLexer) match) ----
+  mh_open_lt = ( "<" ) as mh_open_lt
+  mh_open_ws1 = ( 1*( py_ws ) ) as mh_open_ws1
+  mh_open_name = ( 1*( ht_name_char ) ) as mh_open_name
+  mh_open_ws2 = ( 1*( py_ws ) ) as mh_open_ws2
+
+  mh_close_lt = ( "<" ) as mh_close_lt
+  mh_close_ws1 = ( 1*( py_ws ) ) as mh_close_ws1
+  mh_close_slash = ( "/" ) as mh_close_slash
+  mh_close_ws2 = ( 1*( py_ws ) ) as mh_close_ws2
+  mh_close_name = ( 1*( ht_name_char ) ) as mh_close_name
+  mh_close_ws3 = ( 1*( py_ws ) ) as mh_close_ws3
+  mh_close_gt = ( ">" ) as mh_close_gt
+
+  mh_close_tag_seq = mh_close_lt [ mh_close_ws1 ] mh_close_slash [ mh_close_ws2 ] mh_close_name [ mh_close_ws3 ] mh_close_gt
+
+  mo_html_open_lt = ( "<" ) as mo_html_open_lt
+  mo_html_open_ws1 = ( 1*( py_ws ) ) as mo_html_open_ws1
+  mo_html_open_name = ( %i"html" ) as mo_html_open_name
+  mo_html_open_ws2 = ( 1*( py_ws ) ) as mo_html_open_ws2
+  mo_html_open_gt = ( ">" ) as mo_html_open_gt
+  mo_html_open_tokens = mo_html_open_lt [ mo_html_open_ws1 ] mo_html_open_name [ mo_html_open_ws2 ] mo_html_open_gt
+  mo_html_open_extra = mh_open_lt [ mh_open_ws1 ] mh_open_name
+
+  mh_stop_lt = ( "<" ) as mh_stop_lt
+  mh_stop_ws1 = ( 1*( py_ws ) ) as mh_stop_ws1
+  mh_stop_slash = ( "/" ) as mh_stop_slash
+  mh_stop_ws2 = ( 1*( py_ws ) ) as mh_stop_ws2
+  mh_stop_html_name = ( %i"html" ) as mh_stop_html_name
+  mh_stop_ws3 = ( 1*( py_ws ) ) as mh_stop_ws3
+  mh_stop_gt = ( ">" ) as mh_stop_gt
+  mh_stop_close_seq = mh_stop_lt [ mh_stop_ws1 ] mh_stop_slash [ mh_stop_ws2 ] mh_stop_html_name [ mh_stop_ws3 ] mh_stop_gt
+
+  # ---- HTML root-level tokens ----
+  mh_text = ( 1*( ( %x5C ANY ) / !( "<" / "&" / %x22 ) ANY ) ) as mh_text
+  mh_entity = ( "&" *( !( py_ws / ";" ) ANY ) ";" ) as mh_entity
+  mh_cdata = ( %i"<![CDATA[" *( !( "]]>" ) ANY ) "]]>" ) as mh_cdata
+  mh_comment = ( "<!--" *( !( "-->" ) ANY ) "-->" ) as mh_comment
+  mh_pi = ( "<?" *( !( "?>" ) ANY ) "?>" ) as mh_pi
+  mh_doctype = ( "<!" *( !( ">" ) ANY ) ">" ) as mh_doctype
+  mh_html_error = ( !( %x22 ) ANY ) as mh_html_error
+
+  # ---- HTML tag state ----
+  mh_tag_ws = ( 1*( py_ws ) ) as mh_tag_ws
+  mh_attr_eq_name = ( 1*( ht_attr_name_char ) *( py_ws ) ) as mh_attr_name
+  mh_attr_eq_sign = ( "=" ) as mh_attr_eq
+  mh_attr_eq_ws = ( 1*( py_ws ) ) as mh_attr_eq_ws
+  mh_attr_string_sq = ( "'" *( !( "'" ) ANY ) "'" ) as mh_attr_string_sq
+  mh_attr_string_uq = ( 1*( !( py_ws / ">" ) ANY ) ) as mh_attr_string_uq
+  mh_attr_error = ( ">" / ht_ws_non_nl ) as mh_attr_error
+  mh_attr_reset_nl = ( %x0A ) as mh_attr_reset_nl
+  mh_attr_pop_token = mh_attr_string_sq / mh_attr_string_uq
+  mh_attr_prefix = mh_attr_eq_name mh_attr_eq_sign [ mh_attr_eq_ws ]
+  mh_attr_pop_item = mh_attr_prefix *( mh_attr_error ) mh_attr_pop_token
+  mh_attr_reset_item = mh_attr_prefix *( mh_attr_error ) mh_attr_reset_nl
+  mh_attr_eof_item = mh_attr_prefix *( mh_attr_error )
+  mh_tag_bare = ( 1*( ht_attr_name_char ) ) as mh_tag_attr_name
+  mh_tag_bare_item = !( mh_attr_look ) mh_tag_bare
+  mh_tag_error = ( !( ht_attr_name_char ) !( py_ws ) !( mh_tag_end_raw ) ANY ) as mh_tag_error
+  mh_tag_end_slash = ( "/" ) as mh_tag_end_slash
+  mh_tag_end_ws = ( 1*( py_ws ) ) as mh_tag_end_ws
+  mh_tag_end_gt = ( ">" ) as mh_tag_end_gt
+  mh_tag_end_seq = [ mh_tag_end_slash ] [ mh_tag_end_ws ] mh_tag_end_gt
+  mh_tag_nonterm = mh_tag_ws / mh_attr_pop_item / mh_tag_bare_item / mh_tag_error
+  mh_tag_term = mh_tag_end_seq / mh_attr_reset_item / mh_attr_eof_item
+  mh_tag_body_any = *( mh_tag_nonterm ) [ mh_tag_term ]
+  mh_script_tag_pop = *( mh_tag_nonterm ) mh_tag_end_seq
+  mh_script_tag_reset = *( mh_tag_nonterm ) mh_attr_reset_item
+  mh_script_tag_eof = *( mh_tag_nonterm ) [ mh_attr_eof_item ]
+
+  # ---- HTML script-content state ----
+  mh_script_close_name = ( mo_html_script ) as mh_script_close_name
+  mh_script_close_seq = mh_close_lt [ mh_close_ws1 ] mh_close_slash [ mh_close_ws2 ] mh_script_close_name [ mh_close_ws3 ] mh_close_gt
+  mh_script_body_tail = ( 1*( !( mh_script_close_raw ) ANY ) ) as mh_script_body_tail
+  mh_script_body_line = ( ANY *( !( %x0A ) ANY ) %x0A ) as mh_script_body_line
+  mh_script_body_rest = ( 1*( ANY ) ) as mh_script_body_rest
+  mh_script_js_close = mh_script_body_tail mh_script_close_seq
+  mh_script_content_region = mh_script_close_seq / mh_script_js_close / mh_script_body_line / mh_script_body_rest / !( ANY )
+
+  mh_script_open_prefix = mh_open_lt [ mh_open_ws1 ] mh_script_open_name [ mh_open_ws2 ]
+  mh_script_open_name = ( mo_html_script ) as mh_script_open_name
+  mh_script_open_normal = mh_script_open_prefix mh_script_tag_pop mh_script_content_region
+  mh_script_open_reset = mh_script_open_prefix mh_script_tag_reset
+  mh_script_open_eof = mh_script_open_prefix mh_script_tag_eof
+  mh_script_open_clause = mh_script_open_normal / mh_script_open_reset / mh_script_open_eof
+
+  # ---- HTML style-content state ----
+  mh_style_close_name = ( %i"style" ) as mh_style_close_name
+  mh_style_close_seq = mh_close_lt [ mh_close_ws1 ] mh_close_slash [ mh_close_ws2 ] mh_style_close_name [ mh_close_ws3 ] mh_close_gt
+  mh_style_body_tail = ( 1*( !( mh_style_close_raw ) ANY ) ) as mh_style_body_tail
+  mh_style_body_line = ( ANY *( !( %x0A ) ANY ) %x0A ) as mh_style_body_line
+  mh_style_body_rest = ( 1*( ANY ) ) as mh_style_body_rest
+  mh_style_css_close = mh_style_body_tail mh_style_close_seq
+  mh_style_content_region = mh_style_close_seq / mh_style_css_close / mh_style_body_line / mh_style_body_rest / !( ANY )
+
+  mh_style_open_prefix = mh_open_lt [ mh_open_ws1 ] mh_style_open_name [ mh_open_ws2 ]
+  mh_style_open_name = ( %i"style" ) as mh_style_open_name
+  mh_style_open_normal = mh_style_open_prefix mh_script_tag_pop mh_style_content_region
+  mh_style_open_reset = mh_style_open_prefix mh_script_tag_reset
+  mh_style_open_eof = mh_style_open_prefix mh_script_tag_eof
+  mh_style_open_clause = mh_style_open_normal / mh_style_open_reset / mh_style_open_eof
+
+  # ---- HTML open/close tag clauses ----
+  mh_open_tag_clause = mo_html_open_extra mh_tag_body_any
+  mh_close_tag_clause = mh_close_tag_seq
+
+  mh_html_root_item = mh_text / mh_entity / mh_cdata / mh_comment / mh_pi / mh_doctype / mh_script_open_clause / mh_style_open_clause / mh_open_tag_clause / mh_close_tag_clause / mh_html_error
+  mh_html_body_guarded = !( mh_close_html_raw ) !( %x22 ) mh_html_root_item
+  mh_html_body_first = mh_stop_close_seq / ( !( %x22 ) mh_html_root_item )
+  mo_html_stop = mh_stop_close_seq / &( %x22 )
+  mo_html_region = mo_html_open_tokens mh_html_body_first *( mh_html_body_guarded ) mo_html_stop
+
+  # ---- Modelica string region ----
+  mo_string_item = mo_string_escape / mo_html_region / mo_string_text / mo_string_error
+  mo_string_region = *( mo_string_item ) [ mo_string_close ]
+
+  # ---- punctuation, operators, numbers ----
+  mo_punct = ( 1*( "(" / ")" / "[" / "]" / "{" / "}" / "," / ";" ) ) as mo_punct
+  mo_operator = ( [ "." ] ( "*" / "^" / "/" / "+" / "-" ) / "." / "<>" / ( ( "<" / ">" / ":" / "=" ) [ "=" ] ) ) as mo_operator
+  mo_float = ( 1*( mo_digit ) ( ( "." *( mo_digit ) mo_exp ) / ( "." *( mo_digit ) ) / mo_exp ) ) as mo_float
+  mo_int = ( 1*( mo_digit ) ) as mo_int
+
+  # ---- keywords and names ----
+  mo_builtin = ( "abs" !( mo_word ) / "acos" !( mo_word ) / "actualStream" !( mo_word ) / "array" !( mo_word ) / "asin" !( mo_word ) / "assert" !( mo_word ) / "AssertionLevel" !( mo_word ) / "atan" !( mo_word ) / "atan2" !( mo_word ) / "backSample" !( mo_word ) / "Boolean" !( mo_word ) / "cardinality" !( mo_word ) / "cat" !( mo_word ) / "ceil" !( mo_word ) / "change" !( mo_word ) / "Clock" !( mo_word ) / "Connections" !( mo_word ) / "cos" !( mo_word ) / "cosh" !( mo_word ) / "cross" !( mo_word ) / "delay" !( mo_word ) / "diagonal" !( mo_word ) / "div" !( mo_word ) / "edge" !( mo_word ) / "exp" !( mo_word ) / "ExternalObject" !( mo_word ) / "fill" !( mo_word ) / "floor" !( mo_word ) / "getInstanceName" !( mo_word ) / "hold" !( mo_word ) / "homotopy" !( mo_word ) / "identity" !( mo_word ) / "inStream" !( mo_word ) / "integer" !( mo_word ) / "Integer" !( mo_word ) / "interval" !( mo_word ) / "inverse" !( mo_word ) / "isPresent" !( mo_word ) / "linspace" !( mo_word ) / "log" !( mo_word ) / "log10" !( mo_word ) / "matrix" !( mo_word ) / "max" !( mo_word ) / "min" !( mo_word ) / "mod" !( mo_word ) / "ndims" !( mo_word ) / "noClock" !( mo_word ) / "noEvent" !( mo_word ) / "ones" !( mo_word ) / "outerProduct" !( mo_word ) / "pre" !( mo_word ) / "previous" !( mo_word ) / "product" !( mo_word ) / "Real" !( mo_word ) / "reinit" !( mo_word ) / "rem" !( mo_word ) / "rooted" !( mo_word ) / "sample" !( mo_word ) / "scalar" !( mo_word ) / "semiLinear" !( mo_word ) / "shiftSample" !( mo_word ) / "sign" !( mo_word ) / "sin" !( mo_word ) / "sinh" !( mo_word ) / "size" !( mo_word ) / "skew" !( mo_word ) / "smooth" !( mo_word ) / "spatialDistribution" !( mo_word ) / "sqrt" !( mo_word ) / "StateSelect" !( mo_word ) / "String" !( mo_word ) / "subSample" !( mo_word ) / "sum" !( mo_word ) / "superSample" !( mo_word ) / "symmetric" !( mo_word ) / "tan" !( mo_word ) / "tanh" !( mo_word ) / "terminal" !( mo_word ) / "terminate" !( mo_word ) / "time" !( mo_word ) / "transpose" !( mo_word ) / "vector" !( mo_word ) / "zeros" !( mo_word ) ) as mo_builtin
+  mo_reserved = ( "algorithm" !( mo_word ) / "annotation" !( mo_word ) / "break" !( mo_word ) / "connect" !( mo_word ) / "constant" !( mo_word ) / "constrainedby" !( mo_word ) / "der" !( mo_word ) / "discrete" !( mo_word ) / "each" !( mo_word ) / "else" !( mo_word ) / "elseif" !( mo_word ) / "elsewhen" !( mo_word ) / "encapsulated" !( mo_word ) / "enumeration" !( mo_word ) / "equation" !( mo_word ) / "exit" !( mo_word ) / "expandable" !( mo_word ) / "extends" !( mo_word ) / "external" !( mo_word ) / "firstTick" !( mo_word ) / "final" !( mo_word ) / "flow" !( mo_word ) / "for" !( mo_word ) / "if" !( mo_word ) / "import" !( mo_word ) / "impure" !( mo_word ) / "in" !( mo_word ) / "initial" !( mo_word ) / "inner" !( mo_word ) / "input" !( mo_word ) / "interval" !( mo_word ) / "loop" !( mo_word ) / "nondiscrete" !( mo_word ) / "outer" !( mo_word ) / "output" !( mo_word ) / "parameter" !( mo_word ) / "partial" !( mo_word ) / "protected" !( mo_word ) / "public" !( mo_word ) / "pure" !( mo_word ) / "redeclare" !( mo_word ) / "replaceable" !( mo_word ) / "return" !( mo_word ) / "stream" !( mo_word ) / "then" !( mo_word ) / "when" !( mo_word ) / "while" !( mo_word ) ) as mo_reserved
+  mo_opword = ( "and" !( mo_word ) / "not" !( mo_word ) / "or" !( mo_word ) ) as mo_opword
+  mo_class_kw = ( "block" !( mo_word ) / "class" !( mo_word ) / "connector" !( mo_word ) / "end" !( mo_word ) / "function" !( mo_word ) / "model" !( mo_word ) / "operator" !( mo_word ) / "package" !( mo_word ) / "record" !( mo_word ) / "type" !( mo_word ) ) as mo_class_kw
+  mo_constant = ( "false" !( mo_word ) / "true" !( mo_word ) ) as mo_constant
+  mo_within = ( "within" !( mo_word ) ) as mo_within
+  mo_name = ( mo_id_raw ) as mo_name
+
+  # ---- class and package-prefix states ----
+  mo_class_func_kw = ( "function" !( mo_word ) / "record" !( mo_word ) ) as mo_class_func_kw
+  mo_class_if_kw = ( "if" !( mo_word ) / "for" !( mo_word ) / "when" !( mo_word ) / "while" !( mo_word ) ) as mo_class_if_kw
+  mo_class_name = ( mo_id_raw ) as mo_class_name
+  mo_class_step = mo_text_ws / mo_comment_line / mo_comment_block / mo_class_func_kw
+  mo_class_region = *( mo_class_step ) [ mo_class_if_kw / mo_class_name ]
+
+  mo_pkg_name = ( mo_id_raw ) as mo_pkg_name
+  mo_pkg_step = mo_text_ws / mo_comment_line / mo_comment_block
+  mo_pkg_region = *( mo_pkg_step ) [ mo_pkg_name ]
+
+  mo_error = ( ANY ) as mo_error
+
+  glue mo_string_item mh_script_close_seq mh_script_js_close mh_script_open_prefix mh_script_open_normal mh_script_open_reset mh_script_open_eof mh_script_open_clause mh_style_close_seq mh_style_css_close mh_style_open_prefix mh_style_open_normal mh_style_open_reset mh_style_open_eof mh_style_open_clause mh_open_tag_clause mh_close_tag_clause mh_html_root_item mh_html_body_guarded mh_html_body_first mh_stop_close_seq mo_html_region mo_string_region mo_class_step mo_class_region mo_pkg_step mo_pkg_region mo_html_open_tokens mo_html_open_extra mh_attr_pop_token mh_attr_prefix mh_attr_pop_item mh_attr_reset_item mh_attr_eof_item mh_tag_bare_item mh_tag_nonterm mh_tag_term mh_tag_body_any mh_script_tag_pop mh_script_tag_reset mh_script_tag_eof mo_html_stop
+
+  mo_root_item = mo_text_ws / mo_comment_line / mo_comment_block / ( mo_string_open mo_string_region ) / mo_punct / mo_operator / mo_float / mo_int / mo_builtin / mo_reserved / mo_opword / ( mo_class_kw mo_class_region ) / mo_constant / ( mo_within mo_pkg_region ) / mo_name / mo_error
+
+  document = *( mo_root_item )
+
+  entry main: document
+  test main {
+    accept "class Foo\n  Real x;\nequation\n  x = 1;\nend Foo;\n"
+    accept "within A.B;\nmodel M\n  parameter Real k = 1.5e-2;\nend M;\n"
+    accept "String s = \"<html>hi</html>\";\n"
+    accept ""
+  }
+}

@@ -1,0 +1,82 @@
+# Soong (Android.bp) grammar for Semalume.
+# Port of Pygments 2.20.0 SoongLexer (pygments/lexers/soong.py).
+#
+# The lexer is a small state machine (root, assign-rhs, in-list, in-map,
+# in-rule); the recursive states are modelled as mutually recursive regions.
+grammar Androidbp version "1.0.0" edition 2 {
+  # Python regex classes: \s (Unicode whitespace), \w (Unicode word chars),
+  # \d (Unicode decimal digits).
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  ndigit = ( %p{Nd} )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  nl = %x0A
+
+  ws_tok = ( 1*( ws ) ) as bp_ws
+  err_tok = ( ANY ) as bp_error
+
+  lbrace_tok = ( "{" ) as bp_lbrace
+  rbrace_tok = ( "}" ) as bp_rbrace
+  lbracket_tok = ( "[" ) as bp_lbracket
+  rbracket_tok = ( "]" ) as bp_rbracket
+  comma_tok = ( "," ) as bp_comma
+  colon_tok = ( ":" ) as bp_colon
+
+  # comments state: //.* and /(\\\n)?[*](.|\n)*?[*](\\\n)?/
+  comment_line = ( "//" *( !( nl ) ANY ) ) as bp_comment_line
+  bc_open_raw = ( "/" [ "\\" nl ] "*" )
+  bc_close_raw = ( "*" [ "\\" nl ] "/" )
+  bc_body_raw = *( !( bc_close_raw ) ANY )
+  comment_block = ( bc_open_raw bc_body_raw bc_close_raw ) as bp_comment_block
+  comment_item = comment_block / comment_line
+
+  # expr state
+  expr_builtin = ( ( "true" / "false" ) !( word ) ) as bp_builtin
+  expr_hex = ( "0x" 1*( hex_digit ) ) as bp_hex
+  expr_int = ( 1*( ndigit ) ) as bp_int
+  expr_string = ( %x22 *( !( %x22 / nl ) ANY ) %x22 ) as bp_string
+  expr_name = ( 1*( word ) ) as bp_name
+
+  # in-map / in-rule states (in-rule includes in-map rules verbatim)
+  map_key_name = ( 1*( word ) ) as bp_key
+  map_key = map_key_name colon_tok [ ws_tok ]
+  map_err = ( !( "}" ) ANY ) as bp_error
+  list_err = ( !( "]" ) ANY ) as bp_error
+
+  expr_item = expr_builtin / expr_hex / expr_int / expr_string / map_region / list_region / expr_name
+
+  map_item = map_key / expr_item / comment_item / ws_tok / comma_tok / map_err
+  map_tail = *( map_item ) [ rbrace_tok ]
+  map_region = lbrace_tok map_tail
+
+  list_item = expr_item / comment_item / ws_tok / comma_tok / list_err
+  list_tail = *( list_item ) [ rbracket_tok ]
+  list_region = lbracket_tok list_tail
+
+  # root state: variable assignment
+  assign_var = ( 1*( word ) ) as bp_variable
+  assign_op = ( [ "+" ] "=" ) as bp_operator
+  assign_ws1 = ( 1*( ws ) ) as bp_ws_assign1
+  assign_ws2 = ( 1*( ws ) ) as bp_ws_assign2
+  # assign-rhs state: include('expr'), '\n' Whitespace #pop
+  assign_rhs_err = ( !( nl ) ANY ) as bp_error
+  assign_rhs_item = expr_item / assign_rhs_err
+  assign_rhs_nl = ( nl ) as bp_ws
+  assign_rhs = *( assign_rhs_item ) [ assign_rhs_nl ]
+  assign_item = [ assign_var ] [ assign_ws1 ] assign_op [ assign_ws2 ] assign_rhs
+
+  # root state: top-level module ("(\w*)(\s*)(\{)" then in-rule = in-map)
+  module_name = ( 1*( word ) ) as bp_function
+  module_item = [ module_name ] [ ws_tok ] lbrace_tok map_tail
+
+  root_item = assign_item / module_item / comment_block / comment_line / ws_tok / err_tok
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "name = \"foo\"\ncc_library {\n    name: \"bar\",\n    srcs: [\"a.c\", \"b.c\"],\n}\n"
+    accept "x = {true, 0x1F, \"a\"}\n"
+    accept "a = [1, 2]\n"
+    accept ""
+  }
+}

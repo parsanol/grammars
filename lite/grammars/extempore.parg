@@ -1,0 +1,95 @@
+# Extempore (xtlang) grammar for Semalume.
+# Port of Pygments 2.20.0 XtlangLexer (pygments/lexers/lisp.py).
+#
+# Two Pygments states beyond 'common': 'scheme' (included by root) and
+# 'xtlang' (entered after a bind keyword preceded by '('). The bind keyword
+# lookbehind rules (?<=bind-func\s) etc. are modelled at the whitespace run
+# start: a literal lookbehind on the keyword, one whitespace character, then
+# the valid_xtlang_name function name. Keyword/function tables are the
+# regex_opt priority order with the (?<=\() prefix as a literal lookbehind.
+
+grammar Extempore version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %p{Nd} )
+  word = ( %p{L} / %p{N} / "_" )
+  ascii_alnum = ( %x30-39 / %x41-5A / %x61-7A )
+  sch_name_char = ( word / "!" / "$" / "%" / "&" / "*" / "+" / "," / "/" / ":" / "<" / "=" / ">" / "?" / "@" / "^" / "~" / "|" / "-" )
+  xt_name_char = ( word / "." / "!" / "-" )
+  xt_type_char = ( word / "]" / "{" / "}" / "[" / "<" / ">" / "," / "*" / "/" / "|" / "!" / "-" )
+
+  # ---- scheme state ----
+  sch_symbol = ( %x27 1*( sch_name_char ) ) as sch_symbol
+  sch_char_one = ( "(" / ")" / "/" / %x27 / %x22 / "." / "_" / "!" / "§" / "$" / "%" / "&" / " " / "?" / "=" / "+" / "-" )
+  sch_char = ( "#" %x5C ( sch_char_one / 1*( ascii_alnum ) ) ) as sch_char
+  sch_operator = ( %x27 / "#" / %x60 / ",@" / "," / "." ) as sch_operator
+
+  sch_kw_alt = ( "case" / "delay" / "do" / "eval" / "let*" / "letrec" / "quasiquote" / "quote" / "unquote-splicing" / "unquote" )
+  sch_keyword = ( &< "(" sch_kw_alt ) as sch_keyword
+  sch_fn_alt = ( "call-with-current-continuation" / "call-with-input-file" / "call-with-output-file" / "call-with-values" / "call/cc" / "char->integer" / "char-alphabetic?" / "char-ci<=?" / "char-ci<?" / "char-ci=?" / "char-ci>=?" / "char-ci>?" / "char-downcase" / "char-lower-case?" / "char-numeric?" / "char-ready?" / "char-upcase" / "char-upper-case?" / "char-whitespace?" / "char<=?" / "char<?" / "char=?" / "char>=?" / "char>?" / "char?" / "close-input-port" / "close-output-port" / "complex?" / "current-input-port" / "current-output-port" / "denominator" / "display" / "dynamic-wind" / "eof-object?" / "eq?" / "equal?" / "eqv?" / "even?" / "exact->inexact" / "exact?" / "expt" / "exp" / "force" / "gcd" / "imag-part" / "inexact->exact" / "inexact?" / "input-port?" / "integer->char" / "integer?" / "interaction-environment" / "lcm" / "list->string" / "list->vector" / "list-ref" / "list-tail" / "list?" / "load" / "magnitude" / "make-polar" / "make-rectangular" / "make-string" / "make-vector" / "memq" / "memv" / "negative?" / "newline" / "null-environment" / "number->string" / "number?" / "numerator" / "odd?" / "open-input-file" / "open-output-file" / "output-port?" / "pair?" / "peek-char" / "port?" / "positive?" / "procedure?" / "quotient" / "rational?" / "rationalize" / "read-char" / "read" / "real-part" / "real?" / "remainder" / "scheme-report-environment" / "set-car!" / "set-cdr!" / "string->list" / "string->number" / "string->symbol" / "string-append" / "string-ci<=?" / "string-ci<?" / "string-ci=?" / "string-ci>=?" / "string-ci>?" / "string-copy" / "string-fill!" / "string-length" / "string-ref" / "string-set!" / "string<=?" / "string<?" / "string=?" / "string>=?" / "string>?" / "string?" / "string" / "symbol->string" / "symbol?" / "transcript-off" / "transcript-on" / "truncate" / "values" / "vector->list" / "vector-fill!" / "vector-length" / "vector?" / "vector" / "with-input-from-file" / "with-output-to-file" / "write-char" / "write" / "zero?" )
+  sch_fn = ( &< "(" sch_fn_alt ) as sch_fn
+  sch_var = ( 1*( sch_name_char ) ) as sch_var
+  sch_error = ( ANY ) as sch_error
+
+  # ---- common rules (shared by scheme and xtlang states) ----
+  cm_comment = ( ";" *( !( %x0A ) ANY ) ) as cm_comment
+  cm_ws = ( 1*( ws ) ) as cm_ws
+  cm_float = ( [ "-" ] 1*( digit ) "." 1*( digit ) ) as cm_float
+  cm_int = ( [ "-" ] 1*( digit ) ) as cm_int
+  cm_hashnum = ( ( "#b" / "#o" / "#x" ) 1*( digit / "." ) ) as cm_hashnum
+  cm_str_bsbs = ( %x5C %x5C )
+  cm_str_bsx = ( %x5C !( %x5C ) ANY )
+  cm_str_plain = ( !( %x22 / %x5C ) ANY )
+  cm_str_item = cm_str_bsbs / cm_str_bsx / cm_str_plain
+  cm_string = ( %x22 *( cm_str_item ) %x22 ) as cm_string
+  cm_const = ( "#t" / "#f" ) as cm_const
+  cm_kw_alt = ( "and" / "begin" / "cond" / "define" / "else" / "for-each" / "if" / "lambda" / "let" / "map" / "or" / "set!" )
+  cm_keyword = ( &< "(" cm_kw_alt ) as cm_keyword
+  cm_fn_alt = ( "%" / "*" / "+" / "-" / "/" / "<=" / "<" / "=" / ">=" / ">" / "abs" / "acos" / "angle" / "append" / "apply" / "asin" / "assoc" / "assq" / "assv" / "atan" / "boolean?" / "caaaar" / "caaadr" / "caaar" / "caadar" / "caaddr" / "caadr" / "caar" / "cadaar" / "cadadr" / "cadar" / "caddar" / "cadddr" / "caddr" / "cadr" / "callback" / "car" / "cdaaar" / "cdaadr" / "cdaar" / "cdadar" / "cdaddr" / "cdadr" / "cdar" / "cddaar" / "cddadr" / "cddar" / "cdddar" / "cddddr" / "cdddr" / "cddr" / "cdr" / "ceiling" / "cons" / "cos" / "floor" / "length" / "list" / "log" / "max" / "member" / "min" / "modulo" / "not" / "now" / "null?" / "println" / "random" / "reverse" / "round" / "sin" / "sqrt" / "substring" / "tan" )
+  cm_fn = ( &< "(" cm_fn_alt ) as cm_fn
+  cm_paren = ( "(" / ")" ) as cm_paren
+
+  # ---- xtlang state ----
+  xt_bind_kw_alt = ( ( "bind-alias" !( word ) ) / ( "bind-dylib" !( word ) ) / ( "bind-func" !( word ) ) / ( "bind-lib-func" !( word ) ) / ( "bind-lib-val" !( word ) ) / ( "bind-lib" !( word ) ) / ( "bind-poly" !( word ) ) / ( "bind-type" !( word ) ) / ( "bind-val" !( word ) ) )
+  xt_bind_keyword = ( &< "(" xt_bind_kw_alt ) as xt_bind_keyword
+
+  xt_armed_guard = ( &< "bind-func" / &< "bind-val" / &< "bind-type" / &< "bind-alias" / &< "bind-poly" / &< "bind-lib" / &< "bind-dylib" / &< "bind-lib-func" / &< "bind-lib-val" )
+  xt_armed_ws = ( ws ) as xt_armed_ws
+  xt_armed_func = ( 1*( xt_name_char ) ) as xt_armed_func
+  xt_armed_item = xt_armed_guard xt_armed_ws xt_armed_func
+
+  xt_type_annotation = ( ":" 1*( xt_type_char ) ) as xt_type_annotation
+  xt_type_tail_gt = ( xt_type_char xt_type_tail_gt / ">" )
+  xt_type_tail_pipe = ( xt_type_char xt_type_tail_pipe / "|" )
+  xt_type_tail_slash = ( xt_type_char xt_type_tail_slash / "/" )
+  xt_type_tail_star = ( xt_type_char xt_type_tail_star / "*" )
+  xt_type_alt = ( ( "<" xt_type_char xt_type_tail_gt ) / ( "|" xt_type_char xt_type_tail_pipe ) / ( "/" xt_type_char xt_type_tail_slash ) / ( xt_type_char xt_type_tail_star ) )
+  xt_type_syntax = ( xt_type_alt *( "*" ) ) as xt_type_syntax
+
+  xt_kw_alt = ( "cast" / "convert" / "doloop" / "dotimes" / "letz" / "memzone" )
+  xt_keyword = ( &< "(" xt_kw_alt ) as xt_keyword
+  xt_fn_alt = ( "&" / "<<" / "<>" / ">>" / "acos" / "afill!" / "alloc" / "ang-names" / "aref-ptr" / "aref" / "array-fill!" / "array-ref-ptr" / "array-ref" / "array-set!" / "array" / "aset!" / "asin" / "atan" / "bitcast" / "bor" / "callback" / "ceiling" / "closure-ref" / "closure-set!" / "clrun->" / "cos" / "cref" / "cset!" / "dtof" / "expt" / "exp" / "floor" / "free" / "ftod" / "halloc" / "heap-alloc" / "i1tod" / "i1tof" / "i1toi32" / "i1toi64" / "i1toi8" / "i32tod" / "i32tof" / "i32toi1" / "i32toi64" / "i32toi8" / "i64tod" / "i64tof" / "i64toi1" / "i64toi32" / "i64toi8" / "i8tod" / "i8tof" / "i8toi1" / "i8toi32" / "i8toi64" / "ifret" / "impc_null" / "list" / "llvm_printf" / "llvm_sprintf" / "log" / "make-array" / "make-env-zone" / "make-env" / "make-tuple" / "memzone" / "nil" / "now" / "null" / "pdref" / "pfill!" / "pointer-fill!" / "pointer-ref-ptr" / "pointer-ref" / "pointer-set!" / "pop_zone" / "pref-ptr" / "pref" / "printf" / "pset!" / "push_zone" / "ret->" / "round" / "salloc" / "schedule" / "sin" / "sprintf" / "sqrt" / "stack-alloc" / "tan" / "tbind" / "tfill!" / "toString" / "tref-ptr" / "tref" / "truncate" / "tset!" / "tuple-fill!" / "tuple-ref-ptr" / "tuple-ref" / "tuple-set!" / "tuple" / "vector-fill!" / "vfill!" / "void" / "vref" / "vset!" / "zalloc" / "zone-alloc" / "~" )
+  xt_fn = ( &< "(" xt_fn_alt ) as xt_fn
+
+  xt_name = ( 1*( xt_name_char ) ) as xt_name
+  xt_error = ( !( ")" ) ANY ) as xt_error
+
+  xt_punct_open = ( "(" ) as xt_punct_open
+  xt_punct_close = ( ")" ) as xt_punct_close
+  xt_nested = xt_punct_open xt_region [ xt_punct_close ]
+
+  xt_item = xt_nested / xt_armed_item / xt_type_annotation / xt_type_syntax / xt_keyword / xt_fn / cm_comment / cm_ws / cm_float / cm_int / cm_hashnum / cm_string / cm_const / cm_keyword / cm_fn / xt_name / xt_error
+  xt_region = *( xt_item )
+  xt_bind_region = xt_bind_keyword xt_region
+
+  # ---- root / scheme item order ----
+  sch_item = sch_symbol / sch_char / sch_operator / sch_keyword / sch_fn / cm_comment / cm_ws / cm_float / cm_int / cm_hashnum / cm_string / cm_const / cm_keyword / cm_fn / cm_paren / sch_var / sch_error
+  root_item = xt_bind_region / sch_item
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "(define (factorial n)\n  (if (= n 0) 1 (* n (factorial (- n 1)))))\n"
+    accept "(bind-func f (x:i64) : i64 (lambda (x) (+ x 1)))\n"
+    accept ""
+  }
+}

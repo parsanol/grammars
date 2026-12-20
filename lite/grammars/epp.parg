@@ -1,0 +1,39 @@
+# EPP template language grammar for Semalume.
+# Port of Rouge::Lexers::EPP (Rouge 5.1.0).
+# Template states (root, comment, puppet) are modeled declaratively: template
+# delimiters are captured as comment/comment.preprocessor tokens and the
+# embedded Puppet expression region is delegated to the embedded Puppet
+# language (see epp.semalume). Text outside delimiters is delegated to Rouge's
+# default PlainText parent lexer (all text).
+grammar Epp version "1.0.0" edition 2 {
+  # Ruby \s is ASCII-only; \w is ASCII [A-Za-z0-9_]; \b is Unicode-aware.
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  digit = %x30-39
+
+  # ---- template delimiters (EPP) ----
+  epp_close = ( "%%>" / ( "|" *( ws_char ) "-%>" ) / ( "|" *( ws_char ) "%>" ) / "-%>" / "%>" )
+  tpl_comment = ( "<%#" *( !( epp_close ) ANY ) [ epp_close ] ) as tpl_comment
+  tpl_open = ( "<%%" / "<%=" / ( "<%-" [ *( ws_char ) "|" ] ) / ( "<%" !( "#" ) [ *( ws_char ) "|" ] ) ) as tpl_preproc_open
+  tpl_close = ( epp_close ) as tpl_preproc_close
+
+  # ---- template parent text (PlainText) ----
+  epp_text_run = ( 1*( !( "<%" ) ANY ) ) as epp_text_run
+  epp_text_any = ( ANY ) as epp_text_any
+
+  # ---- Puppet expression region (delegated to embedded Puppet) ----
+  puppet_code = ( *( !( epp_close ) ANY ) ) as puppet_code
+
+  pp_region = tpl_open puppet_code [ tpl_close ]
+
+  tpl_construct = ( tpl_comment / pp_region )
+  document = *( tpl_construct / epp_text_run / epp_text_any )
+
+  entry main: document
+  test main {
+    accept "<p>Hello <%= $user %></p>\n<%# note %>\n<% if $x { %>yes<% } %>\n"
+    accept "<%| $x = 1 |%>\n<%  | notice('hi') |  %>\n"
+    accept ""
+  }
+}

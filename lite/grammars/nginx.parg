@@ -1,0 +1,56 @@
+# nginx configuration grammar for Semalume.
+grammar Nginx version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( "#" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+
+  include_kw = ( "include" ) as include_kw
+  include_ws = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as include_ws
+  include_target = ( 1*( !( %x20 / %x09 / %x0A / %x0D / ";" ) ANY ) ) as include_target
+  include_expr = include_kw include_ws include_target
+
+  on_off = ( ( "on" / "off" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as on_off
+  variable = ( "$" 1*( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as variable
+  host_name = ( 1*( %x2D / %x2E / %x30-39 / %x41-5A / %x61-7A ) ) as host_name
+  port_colon = ( ":" ) as port_colon
+  port_num = ( 1*( %x30-39 ) ) as port_num
+  host_port_expr = host_name port_colon port_num
+  mimetype = ( 1*( %x2D / %x41-5A / %x61-7A ) "/" 1*( %x2D / %x41-5A / %x61-7A ) ) as mimetype
+  float_num = ( 1*( %x30-39 ) "." 1*( %x30-39 ) ) as float_num
+  integer_num = ( 1*( %x30-39 ) [ ( "k" / "K" / "m" / "M" / "g" / "G" ) ] ) as integer_num
+
+  regex_op = ( "~" ) as regex_op
+  regex_ws = ( 1*( %x20 / %x09 ) ) as regex_ws
+  regex_content = ( 1*( !( %x20 / %x09 / %x0A / %x0D / "{" ) ANY ) ) as regex_content
+  regex_expr = regex_op [ regex_ws ] regex_content
+
+  punctuation_single = ( ":" / "=" / "~" ) as punctuation_single
+  path = ( "/" *( !( %x20 / %x09 / %x0A / %x0D / "$" / ";" / "{" / "}" / "(" / ")" / "#" ) ANY ) ) as path
+  catchall_str = ( 1*( !( "#" / %x20 / %x09 / %x0A / %x0D / ";" / "{" / "}" / "$" / "\\\\" ) ANY ) ) as catchall_str
+  dollar_only = ( "$" ) as dollar_only
+
+  block_open = ( "{" ) as block_open
+  block_close = ( "}" ) as block_close
+  semicolon = ( ";" ) as semicolon
+  text_symbol = ( "$" / ";" ) as text_symbol
+
+  root_kw = ( 1*( !( %x20 / %x09 / %x0A / %x0D / "$" / ";" / "{" / "}" / "(" / ")" / "#" ) ANY ) ) as root_kw
+  block_kw = ( 1*( !( %x20 / %x09 / %x0A / %x0D / "$" / ";" / "{" / "}" / "(" / ")" / "#" ) ANY ) ) as block_kw
+
+  body_token = spacing / comment_line / on_off / variable / host_port_expr / mimetype / float_num / integer_num / regex_expr / punctuation_single / path / catchall_str / dollar_only
+
+  root_simple = root_kw *( body_token ) semicolon
+  block_simple = block_kw *( body_token ) semicolon
+
+  root_item = spacing / comment_line / text_symbol / include_expr / root_simple / root_block
+  block_item = spacing / comment_line / text_symbol / block_simple / block_block
+
+  root_block = root_kw *( body_token ) block_open *( block_item ) block_close
+  block_block = block_kw *( body_token ) block_open *( block_item ) block_close
+
+  document = *( root_item )
+  entry main: document
+  test main {
+    accept "include /etc/nginx/mime.types;\nuser nginx;\nevents { worker_connections 1024; }\nhttp { server { listen 80; location /api { proxy_pass http://127.0.0.1:8080; } } # c\n}\n"
+    accept ""
+  }
+}

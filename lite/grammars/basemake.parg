@@ -1,0 +1,191 @@
+# Base Makefile grammar for Semalume.
+# Port of Pygments 2.20.0 BaseMakefileLexer (pygments/lexers/make.py).
+# Recipe blocks and assignment values are delegated to Pygments' BashLexer;
+# the embedded BashLexer rules are inlined below with in-block character
+# guards reproducing the sub-lexer's input substring boundary.
+
+grammar Basemake version "1.0.0" edition 2 {
+  state bm_heredoc_delim: string
+  state bm_mode: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_no_nl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  line_start = ( !< ANY / &< %x0A )
+
+  # ---- recipe / assignment bash-block extent guards ----
+  bm_recipe_line_ahead = &( %x0A / ( ( " " / %x09 ) *( !( %x0A ) ANY ) %x0A ) )
+  bm_cont_line_ahead = &( *( !( %x5C %x0A ) !( %x0A ) ANY ) %x5C %x0A )
+  bm_line_never = ( !( ANY ) ANY )
+  bm_line_ok = switch bm_mode { "R" -> bm_recipe_line_ahead "C" -> bm_cont_line_ahead _ -> bm_line_never }
+  bm_block_ok = ( !< %x0A / ( &< %x0A bm_line_ok ) )
+
+  # ---- BashLexer shared character helpers ----
+  bm_left_boundary = ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" )
+  bm_ws_inblock = ( bm_block_ok ( ws ) )
+  bm_ws_run = ( 1*( bm_ws_inblock ) ) as bm_ws
+
+  # ---- BashLexer basic rules ----
+  bm_keyword = ( bm_left_boundary ( ( "if" !( word ) ) / ( "fi" !( word ) ) / ( "else" !( word ) ) / ( "while" !( word ) ) / ( "in" !( word ) ) / ( "do" !( word ) ) / ( "done" !( word ) ) / ( "for" !( word ) ) / ( "then" !( word ) ) / ( "return" !( word ) ) / ( "function" !( word ) ) / ( "case" !( word ) ) / ( "select" !( word ) ) / ( "break" !( word ) ) / ( "continue" !( word ) ) / ( "until" !( word ) ) / ( "esac" !( word ) ) / ( "elif" !( word ) ) ) ) as bm_keyword
+
+  bm_builtin_ahead = &( ws / ")" / %x60 )
+  bm_builtin = ( bm_left_boundary ( ( "alias" bm_builtin_ahead ) / ( "bg" bm_builtin_ahead ) / ( "bind" bm_builtin_ahead ) / ( "builtin" bm_builtin_ahead ) / ( "caller" bm_builtin_ahead ) / ( "cd" bm_builtin_ahead ) / ( "command" bm_builtin_ahead ) / ( "compgen" bm_builtin_ahead ) / ( "complete" bm_builtin_ahead ) / ( "declare" bm_builtin_ahead ) / ( "dirs" bm_builtin_ahead ) / ( "disown" bm_builtin_ahead ) / ( "echo" bm_builtin_ahead ) / ( "enable" bm_builtin_ahead ) / ( "eval" bm_builtin_ahead ) / ( "exec" bm_builtin_ahead ) / ( "exit" bm_builtin_ahead ) / ( "export" bm_builtin_ahead ) / ( "false" bm_builtin_ahead ) / ( "fc" bm_builtin_ahead ) / ( "fg" bm_builtin_ahead ) / ( "getopts" bm_builtin_ahead ) / ( "hash" bm_builtin_ahead ) / ( "help" bm_builtin_ahead ) / ( "history" bm_builtin_ahead ) / ( "jobs" bm_builtin_ahead ) / ( "kill" bm_builtin_ahead ) / ( "let" bm_builtin_ahead ) / ( "local" bm_builtin_ahead ) / ( "logout" bm_builtin_ahead ) / ( "popd" bm_builtin_ahead ) / ( "printf" bm_builtin_ahead ) / ( "pushd" bm_builtin_ahead ) / ( "pwd" bm_builtin_ahead ) / ( "read" bm_builtin_ahead ) / ( "readonly" bm_builtin_ahead ) / ( "set" bm_builtin_ahead ) / ( "shift" bm_builtin_ahead ) / ( "shopt" bm_builtin_ahead ) / ( "source" bm_builtin_ahead ) / ( "suspend" bm_builtin_ahead ) / ( "test" bm_builtin_ahead ) / ( "time" bm_builtin_ahead ) / ( "times" bm_builtin_ahead ) / ( "trap" bm_builtin_ahead ) / ( "true" bm_builtin_ahead ) / ( "type" bm_builtin_ahead ) / ( "typeset" bm_builtin_ahead ) / ( "ulimit" bm_builtin_ahead ) / ( "umask" bm_builtin_ahead ) / ( "unalias" bm_builtin_ahead ) / ( "unset" bm_builtin_ahead ) / ( "wait" bm_builtin_ahead ) ) ) as bm_builtin
+
+  bm_hashbang = ( "#!" 1*( !( %x0A ) ANY ) %x0A ) as bm_hashbang
+  bm_comment_line = ( "#" *( !( %x0A ) ANY ) %x0A ) as bm_comment_line
+  bm_escape = ( %x5C bm_block_ok ANY ) as bm_escape
+
+  bm_var_name = ( 1*( word ) ) as bm_var_name
+  bm_var_assign_op = ( [ "+" ] "=" ) as bm_var_assign_op
+  bm_root_var_assign = bm_left_boundary bm_var_name [ bm_var_ws ] bm_block_ok bm_var_assign_op
+  bm_var_ws = ( 1*( bm_ws_inblock ) ) as bm_var_ws
+
+  bm_op_single = ( "[" / "]" / "{" / "}" / "(" / ")" / "=" ) as bm_op_single
+  bm_op_herestring = ( "<<<" ) as bm_op_herestring
+  bm_op_andor = ( "&&" / "||" ) as bm_op_andor
+
+  # ---- here-document-like String rule ----
+  bm_heredoc = ( "<<" [ "-" ] *( bm_ws_inblock ) bm_block_ok [ %x27 ] bm_block_ok [ %x5C ] bm_block_ok ( set bm_heredoc_delim = ( 1*( word ) ) ) bm_block_ok ANY *( !( state bm_heredoc_delim ) bm_block_ok ANY ) bm_block_ok ( state bm_heredoc_delim ) ) as bm_heredoc
+
+  # ---- BashLexer data rules ----
+  bm_dq_closed_char = bm_block_ok ( ( %x5C ANY ) / ( !( %x22 / %x5C / "$" ) ANY ) )
+  bm_string_dq_closed = ( [ "$" ] %x22 *( bm_dq_closed_char ) bm_block_ok %x22 ) as bm_string_dq_closed
+  bm_dq_open = ( %x22 ) as bm_dq_open
+  bm_dq_rule = bm_dq_open bm_string_region
+  bm_str_close = ( bm_block_ok %x22 ) as bm_str_close
+  bm_str_text_item = bm_block_ok ( ( %x5C %x5C ) / ( %x5C 1*( %x30-37 ) ) / ( %x5C ANY ) / ( !( %x22 / %x5C / "$" ) ANY ) )
+  bm_str_text = ( 1*( bm_str_text_item ) ) as bm_str_text
+  bm_str_error = ( bm_block_ok !( %x22 ) ANY ) as bm_str_error
+  bm_string_region = *( bm_block_ok ( bm_str_text / bm_interp_math_rule / bm_interp_paren_rule / bm_interp_curly_rule / bm_interp_var_name / bm_interp_var_special / bm_interp_dollar / bm_str_error ) ) [ bm_block_ok bm_str_close ]
+
+  bm_ansi_char = bm_block_ok ( ( %x5C %x5C ) / ( %x5C 1*( %x30-37 ) ) / ( %x5C ANY ) / ( !( %x27 / %x5C ) ANY ) )
+  bm_string_ansi_single = ( "$" %x27 *( bm_ansi_char ) bm_block_ok %x27 ) as bm_string_ansi_single
+  bm_sq_char = bm_block_ok !( %x27 ) ANY
+  bm_string_sq_single = ( %x27 *( bm_sq_char ) bm_block_ok %x27 ) as bm_string_sq_single
+
+  bm_punct = ( ";" / "&" / "|" ) as bm_punct
+  bm_number = ( 1*( digit ) !( word ) ) as bm_number
+  bm_text = ( 1*( !( "=" / ws / "[" / "]" / "{" / "}" / "(" / ")" / "$" / %x22 / %x27 / %x60 / %x5C / "<" / "&" / "|" / ";" ) ANY ) ) as bm_text
+  bm_text_lt = ( "<" ) as bm_text_lt
+
+  # ---- backticks ----
+  bm_backtick_open = ( %x60 ) as bm_backtick_open
+  bm_backtick_close = ( %x60 ) as bm_backtick_close
+  bm_backtick_rule = bm_backtick_open bm_backtick_region
+  bm_backtick_region = *( bm_block_ok !( %x60 ) bm_root_item ) [ bm_block_ok bm_backtick_close ]
+
+  # ---- interpolation rules (root and string state) ----
+  bm_interp_math_open = ( "$((" ) as bm_interp_math_open
+  bm_interp_math_rule = bm_interp_math_open bm_math_region
+  bm_interp_paren_open = ( "$(" ) as bm_interp_paren_open
+  bm_interp_paren_rule = bm_interp_paren_open bm_paren_region
+  bm_interp_curly_open = ( "$" "{" [ "#" ] ) as bm_interp_curly_open
+  bm_interp_curly_rule = bm_interp_curly_open bm_curly_region
+  bm_interp_var_name = ( "$" ( %x41-5A / %x61-7A / "_" ) *( word ) ) as bm_variable_name
+  bm_interp_var_special = ( "$" ( 1*( digit ) / ( "#" / "$" / "?" / "!" / "_" / "*" / "@" / "-" ) ) ) as bm_variable_special
+  bm_interp_dollar = ( "$" ) as bm_dollar_text
+
+  # ---- paren state ----
+  bm_paren_close = ( ")" ) as bm_paren_close
+  bm_paren_region = *( bm_block_ok !( ")" ) bm_root_item ) [ bm_block_ok bm_paren_close ]
+
+  # ---- curly state ----
+  bm_curly_close = ( "}" ) as bm_curly_close
+  bm_curly_dash = ( ":" "-" ) as bm_curly_dash
+  bm_curly_var = ( 1*( word ) ) as bm_curly_var
+  bm_curly_punct = ( 1*( bm_block_ok !( "}" / ":" / %x22 / %x27 / %x60 / "$" / %x5C ) ANY ) ) as bm_curly_punct
+  bm_curly_colon = ( ":" ) as bm_curly_colon
+  bm_curly_region = *( bm_block_ok !( "}" ) ( bm_curly_dash / bm_curly_var / bm_curly_punct / bm_curly_colon / bm_root_item ) ) [ bm_block_ok bm_curly_close ]
+
+  # ---- math state ----
+  bm_math_close = ( ")" ")" ) as bm_math_close
+  bm_math_op = ( "**" / "||" / "<<" / ">>" / ( "-" / "+" / "*" / "/" / "%" / "^" / "|" / "&" / "<" / ">" ) ) as bm_math_op
+  bm_math_num_base = ( 1*( digit ) "#" 1*( digit / %x41-5A / %x61-7A ) ) as bm_math_num_base
+  bm_math_num_hash = ( 1*( digit ) "#" !( " " ) ) as bm_math_num_hash
+  bm_math_hex = ( "0" ( "x" / "X" ) 1*( digit / %x41-46 / %x61-66 ) ) as bm_math_hex
+  bm_math_int = ( 1*( digit ) ) as bm_math_int
+  bm_math_var = ( ( %x41-5A / %x61-7A / "_" ) *( word ) ) as bm_math_var
+  bm_math_region = *( bm_block_ok !( "))" ) ( bm_math_op / bm_math_num_base / bm_math_num_hash / bm_math_hex / bm_math_int / bm_math_var / bm_root_item ) ) [ bm_block_ok bm_math_close ]
+
+  bm_error = ( bm_block_ok ANY ) as bm_error
+
+  bm_root_item = bm_keyword / bm_builtin / bm_comment_line / bm_escape / bm_root_var_assign / bm_op_single / bm_op_herestring / bm_heredoc / bm_op_andor / bm_backtick_rule / bm_string_dq_closed / bm_dq_rule / bm_string_ansi_single / bm_string_sq_single / bm_punct / bm_ws_run / bm_number / bm_text / bm_text_lt / bm_interp_math_rule / bm_interp_paren_rule / bm_interp_curly_rule / bm_interp_var_name / bm_interp_var_special / bm_interp_dollar / bm_error
+  bm_root_start_item = bm_hashbang / bm_root_item
+  bm_block_document = bm_block_ok bm_root_start_item *( bm_block_ok bm_root_item )
+
+  # ---- Make root rules ----
+  make_recipe_rule = line_start bm_recipe_line_ahead ( set bm_mode = "R" ) bm_block_document
+
+  make_special_var = ( "$" ( "<" / "@" / "$" / "+" / "%" / "?" / "|" / "*" ) ) as make_special_var
+  make_ws = ( 1*( ws ) ) as make_ws
+  make_comment = ( "#" *( !( %x0A ) ANY ) %x0A ) as make_comment
+
+  make_ws_char = ( ws )
+  make_export_allowed = ( word / "$" / "{" / "}" / %x09 / " " / "-" )
+  make_export_lookahead = &( 1*( make_export_allowed ) %x0A )
+  make_export_ws_cont = ( ( make_ws_char make_export_ws_cont ) / make_export_lookahead )
+  make_export_kw = ( "unexport" / "export" ) as make_export_kw
+  make_export_ws = ( make_ws_char make_export_ws_cont ) as make_export_ws
+  make_export_var = ( 1*( word / "$" / "{" / "}" / "-" ) ) as make_export_var
+  make_export_ws2 = ( ws_no_nl *( ws ) ) as make_export_ws2
+  make_export_err = ( !( %x0A ) ANY ) as make_export_err
+  make_export_nl = ( %x0A ) as make_export_nl
+  make_export_region = *( make_export_var / make_export_ws2 / make_export_err ) [ make_export_nl ]
+  make_export_rule = make_export_kw make_export_ws make_export_region
+  make_export_kw_plain = ( ( "unexport" / "export" ) 1*( ws ) ) as make_export_kw_plain
+
+  make_assign_name = ( 1*( word / "$" / "{" / "}" / "(" / ")" / "." / "-" ) ) as make_assign_name
+  make_assign_ws1_tok = ( 1*( ws ) ) as make_assign_ws1
+  make_assign_op = ( [ ( "!" / "?" / ":" / "+" ) ] "=" ) as make_assign_op
+  make_assign_ws2_tok = ( 1*( " " / %x09 ) ) as make_assign_ws2
+  make_val_cont_ahead = &( *( !( %x5C %x0A ) !( %x0A ) ANY ) %x5C %x0A )
+  make_val_line_ahead = &( *( !( %x0A ) ANY ) %x0A )
+  make_assign_val_cont = make_val_cont_ahead ( set bm_mode = "C" ) bm_block_document
+  make_assign_val_single = make_val_line_ahead ( set bm_mode = "S" ) bm_block_document
+  make_assign_val = make_assign_val_cont / make_assign_val_single
+  make_assign_rule = make_assign_name [ make_assign_ws1_tok ] make_assign_op [ make_assign_ws2_tok ] make_assign_val
+
+  make_dq_str_item = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) )
+  make_dq_string = ( %x22 *( make_dq_str_item ) %x22 ) as make_dq_string
+  make_sq_str_item = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x27 / %x5C ) ANY ) )
+  make_sq_string = ( %x27 *( make_sq_str_item ) %x27 ) as make_sq_string
+
+  make_target_name = ( 1*( !( %x0A / ":" ) ANY ) ) as make_target_name
+  make_target_op = ( 1*( ":" ) ) as make_target_op
+  make_target_ws = ( 1*( " " / %x09 ) ) as make_target_ws
+  make_target_rule = make_target_name make_target_op [ make_target_ws ] make_bh_region
+
+  make_bh_punct = ( "," / "|" ) as make_bh_punct
+  make_bh_comment = ( "#" *( !( %x0A ) ANY ) %x0A ) as make_bh_comment
+  make_bh_bsnl = ( %x5C %x0A ) as make_bh_bsnl
+  make_bh_exp_open = ( "$(" ) as make_bh_exp_open
+  make_bh_name = ( 1*( %x41-5A / %x61-7A / "_" ) ) as make_bh_name
+  make_bh_newline = ( %x0A ) as make_bh_newline
+  make_bh_dot = ( !( "#" *( !( %x0A ) ANY ) %x0A ) !( %x0A ) ANY ) as make_bh_dot
+  make_bh_item = make_bh_punct / make_bh_bsnl / ( make_bh_exp_open make_exp_region ) / make_bh_name / make_bh_dot
+  make_bh_region = *( make_bh_item ) [ make_bh_comment / make_bh_newline ]
+
+  make_exp_text = ( 1*( !( word / "$" / "(" / ")" / "." / "-" ) ANY ) ) as make_exp_text
+  make_exp_var = ( 1*( word / "." / "-" ) ) as make_exp_var
+  make_exp_dollar = ( "$" ) as make_exp_dollar
+  make_exp_lparen = ( "(" ) as make_exp_lparen
+  make_exp_rparen = ( ")" ) as make_exp_rparen
+  make_exp_nested = make_exp_lparen make_exp_region
+  make_exp_item = make_exp_text / make_exp_var / make_exp_dollar / make_exp_nested
+  make_exp_region = *( make_exp_item ) [ make_exp_rparen ]
+  make_exp_open = ( "$(" ) as make_exp_open
+  make_expansion_rule = make_exp_open make_exp_region
+
+  make_error = ( ANY ) as make_error
+
+  make_root_item = make_recipe_rule / make_special_var / make_ws / make_comment / make_export_rule / make_export_kw_plain / make_assign_rule / make_dq_string / make_sq_string / make_target_rule / make_expansion_rule / make_error
+  document = *( make_root_item )
+
+  entry main: document
+  test main {
+    accept "VAR = value\nall: dep\n\tcc -o app main.o\n"
+    accept "export FOO BAR\nX := $(shell echo hi)\n"
+    accept "a: b \\\n  c\n"
+    accept ""
+  }
+}

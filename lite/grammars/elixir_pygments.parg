@@ -1,0 +1,280 @@
+# Elixir (Pygments) grammar for Semalume.
+# Port of Pygments 2.20.0 ElixirLexer (pygments/lexers/erlang.py).
+# RegexLexer rules/states are modelled as ordered PEG alternatives and
+# recursive regions; the Name post-processing callback is encoded as
+# guarded keyword table alternatives.
+grammar ElixirPygments version "1.0.0" edition 2 {
+  # ---- shared character classes ----
+  el_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  el_ws_nonl = ( %x09 / %x0B / %x0C / %x0D / %x1C-1F / %x85 / %p{Z} )
+  el_word = ( %p{L} / %p{N} / %x5F )
+  el_digit = %p{Nd}
+  el_hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  el_ascii_lower = %x61-7A
+  el_ascii_upper = %x41-5A
+  el_ascii_alpha = ( %x41-5A / %x61-7A )
+  el_line_start = ( !< ANY / &< %x0A )
+  el_error = ( ANY ) as e_error
+
+  # ---- whitespace, comments ----
+  el_ws_tok = ( 1*( el_ws ) ) as e_ws
+  el_comment_tok = ( "#" *( !( %x0A ) ANY ) ) as e_comment
+
+  # ---- character literals ----
+  el_char_q = ( "?" ) as e_char_q
+  el_esc_long_open = ( %x5C "x{" ) as e_esc_long_open
+  el_esc_long_hex = ( 1*( el_hexd ) ) as e_hex_long
+  el_esc_long_close = ( "}" ) as e_esc_long_close
+  el_esc_long_seq = el_esc_long_open el_esc_long_hex el_esc_long_close
+  el_esc_hex = ( %x5C "x" 1*2( el_hexd ) ) as e_esc_hexshort
+  el_esc_short = ( %x5C ( "a" / "b" / "d" / "e" / "f" / "n" / "r" / "s" / "t" / "v" ) ) as e_esc_letter
+  el_char_long = el_char_q el_esc_long_open el_esc_long_hex el_esc_long_close
+  el_char_hex = el_char_q el_esc_hex
+  el_char_short = el_char_q el_esc_short
+  el_char_plain = ( "?" ( ( %x5C !( %x0A ) ANY ) / ( !( %x0A ) ANY ) ) ) as e_char_plain
+
+  # ---- colons, atoms, keyword-list keys, attributes ----
+  el_colon_triple = ( ":::" ) as e_colon_triple
+  el_colon_pair = ( "::" ) as e_colon_pair
+  el_special_atom = ( "..." / "<<>>" / "%{}" / "%" / "{}" )
+  el_name = ( "..." / ( ( el_ascii_lower / %x5F ) *( el_word ) [ ( "!" / "?" ) ] ) )
+  el_modname = ( el_ascii_upper *( el_word ) *( "." el_ascii_upper *( el_word ) ) )
+  el_ops_any = ( ( "<<<" / ">>>" / "|||" / "&&&" / "^^^" / "~~~" / "===" / "!==" / "~>>" / "<~>" / "|~>" / "<|>" ) / ( "==" / "!=" / "<=" / ">=" / "&&" / "||" / "<>" / "++" / "--" / "|>" / "=~" / "->" / "<-" / "|" / "." / "=" / "~>" / "<~" ) / ( "<" / ">" / "+" / "-" / "*" / "/" / "!" / "^" / "&" ) )
+  el_complex_name = ( el_name / el_modname / el_ops_any )
+  el_atom_special = ( ":" el_special_atom ) as e_atom_special
+  el_atom_complex = ( ":" el_complex_name ) as e_atom_complex
+  el_atom_dq_open_tok = ( ":" %x22 ) as e_atom_dq_open
+  el_atom_sq_open_tok = ( ":" %x27 ) as e_atom_sq_open
+  el_kwlist_tok = ( ( el_special_atom / el_complex_name ) ) as e_kwlist_sym
+  el_kwlist_rule = el_kwlist_tok ( ":" ) as e_kwlist_colon &( el_ws )
+  el_attr_tok = ( "@" el_name ) as e_attr
+
+  # ---- identifiers with the Pygments Name callback remapping ----
+  el_kw_tail = ( !( el_word ) !( "!" ) !( "?" ) )
+  el_e_kw_tok = ( ( "unquote_splicing" el_kw_tail ) / ( "receive" el_kw_tail ) / ( "unquote" el_kw_tail ) / ( "rescue" el_kw_tail ) / ( "unless" el_kw_tail ) / ( "after" el_kw_tail ) / ( "catch" el_kw_tail ) / ( "quote" el_kw_tail ) / ( "raise" el_kw_tail ) / ( "super" el_kw_tail ) / ( "throw" el_kw_tail ) / ( "case" el_kw_tail ) / ( "cond" el_kw_tail ) / ( "else" el_kw_tail ) / ( "end" el_kw_tail ) / ( "for" el_kw_tail ) / ( "try" el_kw_tail ) / ( "do" el_kw_tail ) / ( "fn" el_kw_tail ) / ( "if" el_kw_tail ) ) as e_kw
+  el_e_kwop_tok = ( ( "when" el_kw_tail ) / ( "and" el_kw_tail ) / ( "not" el_kw_tail ) / ( "in" el_kw_tail ) / ( "or" el_kw_tail ) ) as e_kwop
+  el_e_kwdecl_tok = ( ( "defexception" el_kw_tail ) / ( "defcallback" el_kw_tail ) / ( "defdelegate" el_kw_tail ) / ( "defprotocol" el_kw_tail ) / ( "defmacrop" el_kw_tail ) / ( "defmodule" el_kw_tail ) / ( "defstruct" el_kw_tail ) / ( "defmacro" el_kw_tail ) / ( "defimpl" el_kw_tail ) / ( "defp" el_kw_tail ) / ( "def" el_kw_tail ) ) as e_kwdecl
+  el_e_kwnamespace_tok = ( ( "require" el_kw_tail ) / ( "import" el_kw_tail ) / ( "alias" el_kw_tail ) / ( "use" el_kw_tail ) ) as e_kwnamespace
+  el_e_const_tok = ( ( "false" el_kw_tail ) / ( "true" el_kw_tail ) / ( "nil" el_kw_tail ) ) as e_const
+  el_e_pseudo_tok = ( ( "__CALLER__" el_kw_tail ) / ( "__MODULE__" el_kw_tail ) / ( "__DIR__" el_kw_tail ) / ( "__ENV__" el_kw_tail ) / ( "_" el_kw_tail ) ) as e_pseudo
+  el_name_plain = ( el_name ) as e_name
+  el_modclass_rule = ( ( el_modname ) as e_class ) / ( ( "%" ) as e_mod_pct ( el_modname ) as e_class_pct )
+
+  # ---- operators, punctuation, entity ----
+  el_op3_tok = ( "<<<" / ">>>" / "|||" / "&&&" / "^^^" / "~~~" / "===" / "!==" / "~>>" / "<~>" / "|~>" / "<|>" ) as e_operator
+  el_op2_tok = ( "==" / "!=" / "<=" / ">=" / "&&" / "||" / "<>" / "++" / "--" / "|>" / "=~" / "->" / "<-" / "|" / "." / "=" / "~>" / "<~" ) as e_operator
+  el_punct_tok = ( ( %x5C %x5C ) / "<<" / ">>" / "=>" / "(" / ")" / ":" / ";" / "," / "[" / "]" ) as e_punct
+  el_entity_tok = ( "&" el_digit ) as e_entity
+  el_op1_tok = ( "<" / ">" / "+" / "-" / "*" / "/" / "!" / "^" / "&" ) as e_operator
+
+  # ---- numbers ----
+  el_dseq = ( el_digit *( [ %x5F ] el_digit ) )
+  el_num_bin = ( "0b" 1*( "0" / "1" ) ) as e_num_bin
+  el_num_oct = ( "0o" 1*( %x30-37 ) ) as e_num_oct
+  el_num_hex = ( "0x" 1*( el_hexd ) ) as e_num_hex
+  el_num_float = ( el_dseq "." el_dseq [ ( ( "e" / "E" ) [ ( "+" / "-" ) ] el_dseq ) ] ) as e_num_float
+  el_num_int = ( el_dseq ) as e_num_int
+
+  # ---- interpolation and string regions ----
+  el_interp_open = ( "#{" ) as e_interp_open
+  el_interp_close = ( "}" ) as e_interp_close
+  el_dq_close = ( %x22 ) as e_dq_close
+  el_dq_content = ( 1*( !( "#" / %x22 / %x5C ) ANY ) ) as e_dq_content
+  el_dq_bs = ( %x5C !( %x0A ) ANY ) as e_dq_bs
+  el_sq_close = ( %x27 ) as e_sq_close
+  el_sq_content = ( 1*( !( "#" / %x27 / %x5C ) ANY ) ) as e_sq_content
+  el_sq_bs = ( %x5C !( %x0A ) ANY ) as e_sq_bs
+  el_adq_close = ( %x22 ) as e_adq_close
+  el_adq_content = ( 1*( !( "#" / %x22 / %x5C ) ANY ) ) as e_adq_content
+  el_adq_bs = ( %x5C !( %x0A ) ANY ) as e_adq_bs
+  el_asq_close = ( %x27 ) as e_asq_close
+  el_asq_content = ( 1*( !( "#" / %x27 / %x5C ) ANY ) ) as e_asq_content
+  el_asq_bs = ( %x5C !( %x0A ) ANY ) as e_asq_bs
+  el_dq_item = el_dq_content / el_esc_long_seq / el_esc_hex / el_esc_short / el_dq_bs / el_interp_item / el_error
+  el_dq_region = *( !( %x22 ) el_dq_item ) [ el_dq_close ]
+  el_sq_item = el_sq_content / el_esc_long_seq / el_esc_hex / el_esc_short / el_sq_bs / el_interp_item / el_error
+  el_sq_region = *( !( %x27 ) el_sq_item ) [ el_sq_close ]
+  el_adq_item = el_adq_content / el_esc_long_seq / el_esc_hex / el_esc_short / el_adq_bs / el_interp_item / el_error
+  el_adq_region = *( !( %x22 ) el_adq_item ) [ el_adq_close ]
+  el_asq_item = el_asq_content / el_esc_long_seq / el_esc_hex / el_esc_short / el_asq_bs / el_interp_item / el_error
+  el_asq_region = *( !( %x27 ) el_asq_item ) [ el_asq_close ]
+  el_interp_item = el_interp_open el_interp_region
+  el_interp_region = *( !( "}" ) ( el_root_core_item / el_error ) ) [ el_interp_close ]
+
+  # ---- heredocs ----
+  el_hd_content = ( 1*( !( "#" / %x5C / %x0A ) ANY ) ) as e_hd_content
+  el_hd_bs = ( %x5C !( %x0A ) ANY ) as e_hd_bs
+  el_hd_nl = ( 1*( %x0A ) ) as e_hd_nl
+  el_hd_item = el_hd_content / el_esc_long_seq / el_esc_hex / el_esc_short / el_hd_bs / el_hd_nl / el_interp_item / el_error
+  el_hd_no_content = ( 1*( !( %x5C / %x0A ) ANY ) ) as e_hd_no_content
+  el_hd_no_nl = ( 1*( %x0A ) ) as e_hd_no_nl
+  el_hd_no_item = el_hd_no_content / el_hd_bs / el_hd_no_nl / el_error
+  el_hd_dq_open_tok = ( %x22 %x22 %x22 ) as e_hd_dq_open
+  el_hd_dq_close_pat = ( el_line_start *( el_ws ) %x22 %x22 %x22 )
+  el_hd_dq_close = el_line_start [ ( 1*( el_ws ) ) as e_hd_dq_close_ws ] ( %x22 %x22 %x22 ) as e_hd_dq_close
+  el_hd_dq_region = *( !( el_hd_dq_close_pat ) el_hd_item ) [ el_hd_dq_close ]
+  el_hd_dq_no_region = *( !( el_hd_dq_close_pat ) el_hd_no_item ) [ el_hd_dq_close ]
+  el_hd_dq_item = el_hd_dq_open_tok [ ( 1*( el_ws ) ) as e_hd_dq_open_ws ] el_hd_dq_region
+  el_hd_sq_open_tok = ( %x27 %x27 %x27 ) as e_hd_sq_open
+  el_hd_sq_seg = *( el_ws_nonl )
+  el_hd_sq_nl_keep = ( %x0A &( *( el_ws_nonl ) %x0A ) )
+  el_hd_sq_seg1 = ( 1*( el_ws_nonl ) )
+  el_hd_sq_ws2_nonempty = ( ( el_hd_sq_seg1 *( el_hd_sq_nl_keep el_hd_sq_seg ) ) / ( el_hd_sq_nl_keep el_hd_sq_seg *( el_hd_sq_nl_keep el_hd_sq_seg ) ) )
+  el_hd_sq_open_tail = ( ( ( ( 1*( el_ws ) ) as e_hd_sq_open_ws_eof ) &( !( ANY ) ) ) / ( ( el_hd_sq_ws2_nonempty ) as e_hd_sq_open_ws_nl ) &( %x0A ) / &( %x0A / !( ANY ) ) )
+  el_hd_sq_close_pat = ( el_line_start *( el_ws ) %x27 %x27 %x27 )
+  el_hd_sq_close = ( el_line_start *( el_ws ) %x27 %x27 %x27 ) as e_hd_sq_close
+  el_hd_sq_sig_close = el_line_start [ ( 1*( el_ws ) ) as e_hd_sq_sig_close_ws ] ( %x27 %x27 %x27 ) as e_hd_sq_sig_close
+  el_hd_sq_region = *( !( el_hd_sq_close_pat ) el_hd_item ) [ el_hd_sq_close ]
+  el_hd_sq_sig_intp_region = *( !( el_hd_sq_close_pat ) el_hd_item ) [ el_hd_sq_sig_close ]
+  el_hd_sq_sig_no_region = *( !( el_hd_sq_close_pat ) el_hd_no_item ) [ el_hd_sq_sig_close ]
+  el_hd_sq_item = el_hd_sq_open_tok el_hd_sq_open_tail el_hd_sq_region
+
+  # ---- sigils ----
+  el_sig_end_mods = ( 1*( el_ascii_alpha ) ) as e_sig_end_mods
+  el_sig_triquot_lower_open = ( "~" el_ascii_lower ) as e_sig_triquot_lower_open
+  el_sig_triquot_upper_open = ( "~" el_ascii_upper ) as e_sig_triquot_upper_open
+  el_sig_triquot_heredoc = ( %x22 %x22 %x22 ) as e_sig_triquot_heredoc
+  el_sig_triapos_heredoc = ( %x27 %x27 %x27 ) as e_sig_triapos_heredoc
+  el_sig_triquot_intp_item = el_sig_triquot_lower_open el_sig_triquot_heredoc el_hd_dq_region [ el_sig_end_mods ]
+  el_sig_triquot_no_item = el_sig_triquot_upper_open el_sig_triquot_heredoc el_hd_dq_no_region [ el_sig_end_mods ]
+  el_sig_triapos_intp_item = el_sig_triquot_lower_open el_sig_triapos_heredoc el_hd_sq_sig_intp_region [ el_sig_end_mods ]
+  el_sig_triapos_no_item = el_sig_triquot_upper_open el_sig_triapos_heredoc el_hd_sq_sig_no_region [ el_sig_end_mods ]
+  el_sig_cb_intp_open = ( "~" el_ascii_lower %x7B ) as e_sig_cb_intp_open
+  el_sig_cb_no_open = ( "~" el_ascii_upper %x7B ) as e_sig_cb_no_open
+  el_sig_cb_close_pat = ( %x7D *( el_ascii_alpha ) )
+  el_sig_cb_close = ( %x7D *( el_ascii_alpha ) ) as e_sig_cb_close
+  el_sig_cb_intp_content = ( 1*( !( "#" / %x7D / %x5C ) ANY ) ) as e_sig_cb_intp_content
+  el_sig_cb_intp_bs = ( %x5C !( %x0A ) ANY ) as e_sig_cb_intp_bs
+  el_sig_cb_no_content = ( 1*( !( %x7D / %x5C ) ANY ) ) as e_sig_cb_no_content
+  el_sig_cb_no_bs = ( %x5C !( %x0A ) ANY ) as e_sig_cb_no_bs
+  el_sig_cb_intp_item = el_sig_cb_intp_content / el_esc_long_seq / el_esc_hex / el_esc_short / el_sig_cb_intp_bs / el_interp_item / el_error
+  el_sig_cb_intp_region = *( !( el_sig_cb_close_pat ) el_sig_cb_intp_item ) [ el_sig_cb_close ]
+  el_sig_cb_no_item = el_sig_cb_no_content / el_sig_cb_no_bs / el_error
+  el_sig_cb_no_region = *( !( el_sig_cb_close_pat ) el_sig_cb_no_item ) [ el_sig_cb_close ]
+  el_sig_cb_intp_full = el_sig_cb_intp_open el_sig_cb_intp_region
+  el_sig_cb_no_full = el_sig_cb_no_open el_sig_cb_no_region
+  el_sig_sb_intp_open = ( "~" el_ascii_lower %x5B ) as e_sig_sb_intp_open
+  el_sig_sb_no_open = ( "~" el_ascii_upper %x5B ) as e_sig_sb_no_open
+  el_sig_sb_close_pat = ( %x5D *( el_ascii_alpha ) )
+  el_sig_sb_close = ( %x5D *( el_ascii_alpha ) ) as e_sig_sb_close
+  el_sig_sb_intp_content = ( 1*( !( "#" / %x5D / %x5C ) ANY ) ) as e_sig_sb_intp_content
+  el_sig_sb_intp_bs = ( %x5C !( %x0A ) ANY ) as e_sig_sb_intp_bs
+  el_sig_sb_no_content = ( 1*( !( %x5D / %x5C ) ANY ) ) as e_sig_sb_no_content
+  el_sig_sb_no_bs = ( %x5C !( %x0A ) ANY ) as e_sig_sb_no_bs
+  el_sig_sb_intp_item = el_sig_sb_intp_content / el_esc_long_seq / el_esc_hex / el_esc_short / el_sig_sb_intp_bs / el_interp_item / el_error
+  el_sig_sb_intp_region = *( !( el_sig_sb_close_pat ) el_sig_sb_intp_item ) [ el_sig_sb_close ]
+  el_sig_sb_no_item = el_sig_sb_no_content / el_sig_sb_no_bs / el_error
+  el_sig_sb_no_region = *( !( el_sig_sb_close_pat ) el_sig_sb_no_item ) [ el_sig_sb_close ]
+  el_sig_sb_intp_full = el_sig_sb_intp_open el_sig_sb_intp_region
+  el_sig_sb_no_full = el_sig_sb_no_open el_sig_sb_no_region
+  el_sig_pa_intp_open = ( "~" el_ascii_lower %x28 ) as e_sig_pa_intp_open
+  el_sig_pa_no_open = ( "~" el_ascii_upper %x28 ) as e_sig_pa_no_open
+  el_sig_pa_close_pat = ( %x29 *( el_ascii_alpha ) )
+  el_sig_pa_close = ( %x29 *( el_ascii_alpha ) ) as e_sig_pa_close
+  el_sig_pa_intp_content = ( 1*( !( "#" / %x29 / %x5C ) ANY ) ) as e_sig_pa_intp_content
+  el_sig_pa_intp_bs = ( %x5C !( %x0A ) ANY ) as e_sig_pa_intp_bs
+  el_sig_pa_no_content = ( 1*( !( %x29 / %x5C ) ANY ) ) as e_sig_pa_no_content
+  el_sig_pa_no_bs = ( %x5C !( %x0A ) ANY ) as e_sig_pa_no_bs
+  el_sig_pa_intp_item = el_sig_pa_intp_content / el_esc_long_seq / el_esc_hex / el_esc_short / el_sig_pa_intp_bs / el_interp_item / el_error
+  el_sig_pa_intp_region = *( !( el_sig_pa_close_pat ) el_sig_pa_intp_item ) [ el_sig_pa_close ]
+  el_sig_pa_no_item = el_sig_pa_no_content / el_sig_pa_no_bs / el_error
+  el_sig_pa_no_region = *( !( el_sig_pa_close_pat ) el_sig_pa_no_item ) [ el_sig_pa_close ]
+  el_sig_pa_intp_full = el_sig_pa_intp_open el_sig_pa_intp_region
+  el_sig_pa_no_full = el_sig_pa_no_open el_sig_pa_no_region
+  el_sig_ab_intp_open = ( "~" el_ascii_lower %x3C ) as e_sig_ab_intp_open
+  el_sig_ab_no_open = ( "~" el_ascii_upper %x3C ) as e_sig_ab_no_open
+  el_sig_ab_close_pat = ( %x3E *( el_ascii_alpha ) )
+  el_sig_ab_close = ( %x3E *( el_ascii_alpha ) ) as e_sig_ab_close
+  el_sig_ab_intp_content = ( 1*( !( "#" / %x3E / %x5C ) ANY ) ) as e_sig_ab_intp_content
+  el_sig_ab_intp_bs = ( %x5C !( %x0A ) ANY ) as e_sig_ab_intp_bs
+  el_sig_ab_no_content = ( 1*( !( %x3E / %x5C ) ANY ) ) as e_sig_ab_no_content
+  el_sig_ab_no_bs = ( %x5C !( %x0A ) ANY ) as e_sig_ab_no_bs
+  el_sig_ab_intp_item = el_sig_ab_intp_content / el_esc_long_seq / el_esc_hex / el_esc_short / el_sig_ab_intp_bs / el_interp_item / el_error
+  el_sig_ab_intp_region = *( !( el_sig_ab_close_pat ) el_sig_ab_intp_item ) [ el_sig_ab_close ]
+  el_sig_ab_no_item = el_sig_ab_no_content / el_sig_ab_no_bs / el_error
+  el_sig_ab_no_region = *( !( el_sig_ab_close_pat ) el_sig_ab_no_item ) [ el_sig_ab_close ]
+  el_sig_ab_intp_full = el_sig_ab_intp_open el_sig_ab_intp_region
+  el_sig_ab_no_full = el_sig_ab_no_open el_sig_ab_no_region
+  el_sig_slas_intp_open = ( "~" el_ascii_lower %x2F ) as e_sig_slas_intp_open
+  el_sig_slas_no_open = ( "~" el_ascii_upper %x2F ) as e_sig_slas_no_open
+  el_sig_slas_close_pat = ( %x2F *( el_ascii_alpha ) )
+  el_sig_slas_close = ( %x2F *( el_ascii_alpha ) ) as e_sig_slas_close
+  el_sig_slas_intp_content = ( 1*( !( "#" / %x2F / %x5C ) ANY ) ) as e_sig_slas_intp_content
+  el_sig_slas_intp_bs = ( %x5C !( %x0A ) ANY ) as e_sig_slas_intp_bs
+  el_sig_slas_no_content = ( 1*( !( %x2F / %x5C ) ANY ) ) as e_sig_slas_no_content
+  el_sig_slas_no_bs = ( %x5C !( %x0A ) ANY ) as e_sig_slas_no_bs
+  el_sig_slas_intp_item = el_sig_slas_intp_content / el_esc_long_seq / el_esc_hex / el_esc_short / el_sig_slas_intp_bs / el_interp_item / el_error
+  el_sig_slas_intp_region = *( !( el_sig_slas_close_pat ) el_sig_slas_intp_item ) [ el_sig_slas_close ]
+  el_sig_slas_no_item = el_sig_slas_no_content / el_sig_slas_no_bs / el_error
+  el_sig_slas_no_region = *( !( el_sig_slas_close_pat ) el_sig_slas_no_item ) [ el_sig_slas_close ]
+  el_sig_slas_intp_full = el_sig_slas_intp_open el_sig_slas_intp_region
+  el_sig_slas_no_full = el_sig_slas_no_open el_sig_slas_no_region
+  el_sig_pipe_intp_open = ( "~" el_ascii_lower %x7C ) as e_sig_pipe_intp_open
+  el_sig_pipe_no_open = ( "~" el_ascii_upper %x7C ) as e_sig_pipe_no_open
+  el_sig_pipe_close_pat = ( %x7C *( el_ascii_alpha ) )
+  el_sig_pipe_close = ( %x7C *( el_ascii_alpha ) ) as e_sig_pipe_close
+  el_sig_pipe_intp_content = ( 1*( !( "#" / %x7C / %x5C ) ANY ) ) as e_sig_pipe_intp_content
+  el_sig_pipe_intp_bs = ( %x5C !( %x0A ) ANY ) as e_sig_pipe_intp_bs
+  el_sig_pipe_no_content = ( 1*( !( %x7C / %x5C ) ANY ) ) as e_sig_pipe_no_content
+  el_sig_pipe_no_bs = ( %x5C !( %x0A ) ANY ) as e_sig_pipe_no_bs
+  el_sig_pipe_intp_item = el_sig_pipe_intp_content / el_esc_long_seq / el_esc_hex / el_esc_short / el_sig_pipe_intp_bs / el_interp_item / el_error
+  el_sig_pipe_intp_region = *( !( el_sig_pipe_close_pat ) el_sig_pipe_intp_item ) [ el_sig_pipe_close ]
+  el_sig_pipe_no_item = el_sig_pipe_no_content / el_sig_pipe_no_bs / el_error
+  el_sig_pipe_no_region = *( !( el_sig_pipe_close_pat ) el_sig_pipe_no_item ) [ el_sig_pipe_close ]
+  el_sig_pipe_intp_full = el_sig_pipe_intp_open el_sig_pipe_intp_region
+  el_sig_pipe_no_full = el_sig_pipe_no_open el_sig_pipe_no_region
+  el_sig_quot_intp_open = ( "~" el_ascii_lower %x22 ) as e_sig_quot_intp_open
+  el_sig_quot_no_open = ( "~" el_ascii_upper %x22 ) as e_sig_quot_no_open
+  el_sig_quot_close_pat = ( %x22 *( el_ascii_alpha ) )
+  el_sig_quot_close = ( %x22 *( el_ascii_alpha ) ) as e_sig_quot_close
+  el_sig_quot_intp_content = ( 1*( !( "#" / %x22 / %x5C ) ANY ) ) as e_sig_quot_intp_content
+  el_sig_quot_intp_bs = ( %x5C !( %x0A ) ANY ) as e_sig_quot_intp_bs
+  el_sig_quot_no_content = ( 1*( !( %x22 / %x5C ) ANY ) ) as e_sig_quot_no_content
+  el_sig_quot_no_bs = ( %x5C !( %x0A ) ANY ) as e_sig_quot_no_bs
+  el_sig_quot_intp_item = el_sig_quot_intp_content / el_esc_long_seq / el_esc_hex / el_esc_short / el_sig_quot_intp_bs / el_interp_item / el_error
+  el_sig_quot_intp_region = *( !( el_sig_quot_close_pat ) el_sig_quot_intp_item ) [ el_sig_quot_close ]
+  el_sig_quot_no_item = el_sig_quot_no_content / el_sig_quot_no_bs / el_error
+  el_sig_quot_no_region = *( !( el_sig_quot_close_pat ) el_sig_quot_no_item ) [ el_sig_quot_close ]
+  el_sig_quot_intp_full = el_sig_quot_intp_open el_sig_quot_intp_region
+  el_sig_quot_no_full = el_sig_quot_no_open el_sig_quot_no_region
+  el_sig_apos_intp_open = ( "~" el_ascii_lower %x27 ) as e_sig_apos_intp_open
+  el_sig_apos_no_open = ( "~" el_ascii_upper %x27 ) as e_sig_apos_no_open
+  el_sig_apos_close_pat = ( %x27 *( el_ascii_alpha ) )
+  el_sig_apos_close = ( %x27 *( el_ascii_alpha ) ) as e_sig_apos_close
+  el_sig_apos_intp_content = ( 1*( !( "#" / %x27 / %x5C ) ANY ) ) as e_sig_apos_intp_content
+  el_sig_apos_intp_bs = ( %x5C !( %x0A ) ANY ) as e_sig_apos_intp_bs
+  el_sig_apos_no_content = ( 1*( !( %x27 / %x5C ) ANY ) ) as e_sig_apos_no_content
+  el_sig_apos_no_bs = ( %x5C !( %x0A ) ANY ) as e_sig_apos_no_bs
+  el_sig_apos_intp_item = el_sig_apos_intp_content / el_esc_long_seq / el_esc_hex / el_esc_short / el_sig_apos_intp_bs / el_interp_item / el_error
+  el_sig_apos_intp_region = *( !( el_sig_apos_close_pat ) el_sig_apos_intp_item ) [ el_sig_apos_close ]
+  el_sig_apos_no_item = el_sig_apos_no_content / el_sig_apos_no_bs / el_error
+  el_sig_apos_no_region = *( !( el_sig_apos_close_pat ) el_sig_apos_no_item ) [ el_sig_apos_close ]
+  el_sig_apos_intp_full = el_sig_apos_intp_open el_sig_apos_intp_region
+  el_sig_apos_no_full = el_sig_apos_no_open el_sig_apos_no_region
+
+  # ---- maps and tuples ----
+  el_map_open = ( "%{" ) as e_map_open
+  el_tuple_open = ( "{" ) as e_tuple_open
+  el_brace_close = ( "}" ) as e_brace_close
+  el_brace_region = *( !( "}" ) ( el_root_core_item / el_error ) ) [ el_brace_close ]
+  el_map_item = el_map_open el_brace_region
+  el_tuple_item = el_tuple_open el_brace_region
+
+  # ---- root document ----
+  el_dq_string_item = ( %x22 ) as e_dq_open el_dq_region
+  el_sq_string_item = ( %x27 ) as e_sq_open el_sq_region
+  el_atom_dq_item = el_atom_dq_open_tok el_adq_region
+  el_atom_sq_item = el_atom_sq_open_tok el_asq_region
+  el_root_core_item = ( (el_ws_tok) / (el_comment_tok) / (el_char_long) / (el_char_hex) / (el_char_short) / (el_char_plain) / (el_colon_triple) / (el_colon_pair) / (el_atom_special) / (el_atom_complex) / (el_atom_dq_item) / (el_atom_sq_item) / (el_kwlist_rule) / (el_attr_tok) / (el_e_kw_tok) / (el_e_kwop_tok) / (el_e_kwdecl_tok) / (el_e_kwnamespace_tok) / (el_e_const_tok) / (el_e_pseudo_tok) / (el_name_plain) / (el_modclass_rule) / (el_op3_tok) / (el_op2_tok) / (el_punct_tok) / (el_entity_tok) / (el_op1_tok) / (el_num_bin) / (el_num_oct) / (el_num_hex) / (el_num_float) / (el_num_int) / (el_hd_dq_item) / (el_hd_sq_item) / (el_dq_string_item) / (el_sq_string_item) / (el_sig_triquot_intp_item) / (el_sig_triquot_no_item) / (el_sig_triapos_intp_item) / (el_sig_triapos_no_item) / (el_sig_cb_intp_full) / (el_sig_cb_no_full) / (el_sig_sb_intp_full) / (el_sig_sb_no_full) / (el_sig_pa_intp_full) / (el_sig_pa_no_full) / (el_sig_ab_intp_full) / (el_sig_ab_no_full) / (el_sig_slas_intp_full) / (el_sig_slas_no_full) / (el_sig_pipe_intp_full) / (el_sig_pipe_no_full) / (el_sig_quot_intp_full) / (el_sig_quot_no_full) / (el_sig_apos_intp_full) / (el_sig_apos_no_full) / (el_map_item) / (el_tuple_item) )
+  el_root_item = el_root_core_item / el_error
+  el_document = *( el_root_item )
+
+  entry main: el_document
+
+  test main {
+    accept ""
+    accept "defmodule Foo do\n  def bar(x), do: x + 1\nend\n"
+    accept "x = 1 + 2 # comment\n"
+    accept "~s{ok} \"hello\" :atom @attr %{a: 1}\n"
+  }
+}

@@ -1,0 +1,59 @@
+# GoodData-CL grammar for Semalume.
+# Port of Pygments 2.20.0 GoodDataCLLexer (pygments/lexers/business.py).
+
+grammar GooddataCl version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  # [a-z] under re.IGNORECASE (Unicode): A-Z a-z plus the four Unicode
+  # case-folding matches U+0130, U+0131, U+017F, U+212A.
+  letter_ci = ( %x41-5A / %x61-7A / %x130 / %x131 / %x17F / %x212A )
+
+  # Root state rules in order:
+  # #.* -> Comment.Single
+  gd_comment = ( "#" *( !( %x0A ) ANY ) ) as gd_comment
+  # [a-z]\w* -> Name.Function
+  gd_function = ( letter_ci *( word ) ) as gd_function
+
+  # '(' -> Punctuation then args-list state
+  gd_lparen = ( "(" ) as gd_lparen
+
+  # args-list: ')' pops, ',' punctuation, [a-z]\w* variable, '=' operator,
+  # '"' string-literal, number, single \s whitespace.
+  gd_rparen = ( ")" ) as gd_rparen
+  gd_comma = ( "," ) as gd_comma
+  gd_variable = ( letter_ci *( word ) ) as gd_variable
+  gd_equals = ( "=" ) as gd_equals
+  gd_number = ( 1*( digit ) [ "." 1*( digit ) ] [ ( "e" / "E" ) [ "+" / "-" ] 1*3( digit ) ] ) as gd_number
+  gd_args_ws = ( ws ) as gd_args_ws
+  gd_args_error = ( !( ")" ) ANY ) as gd_args_error
+
+  # string-literal state: \\[tnrfbae"\\] (case-insensitive), '"' pops,
+  # [^\\"]+ string; unmatched backslash is Error.
+  gd_string_open = ( %x22 ) as gd_string_open
+  gd_string_escape = ( %x5C ( %x74 / %x54 / %x6E / %x4E / %x72 / %x52 / %x66 / %x46 / %x62 / %x42 / %x61 / %x41 / %x65 / %x45 / %x22 / %x5C ) ) as gd_string_escape
+  gd_string = ( 1*( !( %x5C / %x22 ) ANY ) ) as gd_string
+  gd_str_error = ( !( %x22 ) ANY ) as gd_str_error
+  gd_string_close = ( %x22 ) as gd_string_close
+  gd_string_pre = gd_string_escape / gd_string / gd_str_error
+  gd_string_region = gd_string_open *( gd_string_pre ) [ gd_string_close ]
+
+  gd_args_nonclose = gd_comma / gd_variable / gd_equals / gd_string_region / gd_number / gd_args_ws / gd_args_error
+  gd_args_region = *( gd_args_nonclose ) [ gd_rparen ]
+  gd_call = gd_lparen gd_args_region
+
+  gd_semicolon = ( ";" ) as gd_semicolon
+  gd_root_ws = ( 1*( ws ) ) as gd_root_ws
+  gd_error = ( ANY ) as gd_error
+
+  root_item = gd_comment / gd_function / gd_call / gd_semicolon / gd_root_ws / gd_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "Foo(1, 2.5e3, \"hi\\t\", x = Y);\n# comment\n"
+    accept "BAR()\n"
+    accept "FOO(1.5E+3, \"a\\\"b\")\n"
+    accept ""
+  }
+}

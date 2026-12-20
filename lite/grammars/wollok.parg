@@ -1,0 +1,63 @@
+# Wollok language grammar for Semalume.
+grammar Wollok version "1.0.0" edition 2 {
+  whitespace = ( 1*( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 ) ) as whitespace
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+
+  import_kw = ( "import" ) as import_kw
+  import_rest = ( 1*( !( %x0A ) ANY ) ) as import_rest
+  import_expr = import_kw import_rest
+
+  class_kw = ( "class" / "object" / "mixin" ) as class_kw
+  foo_keyword = ( "inherits" / "mixed" / "with" / "and" ) as foo_keyword
+  foo_class = ( ( %x41-5A / %x61-7A ) *( %x30-39 / %x41-5A / %x61-7A ) !( *( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 ) "{" ) ) as foo_class
+  foo_pop_class = ( ( %x41-5A / %x61-7A ) *( %x30-39 / %x41-5A / %x61-7A ) &( *( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 ) "{" ) ) as foo_pop_class
+  foo_error = ( !( ( %x41-5A / %x61-7A ) *( %x30-39 / %x41-5A / %x61-7A ) *( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 ) "{" ) ANY ) as foo_error
+  foo_item = whitespace / comment_line / comment_block / foo_keyword / foo_class / foo_error
+  class_expr = class_kw *( foo_item ) [ foo_pop_class ]
+
+  test_program = ( "test" / "program" ) as test_program
+
+  package_kw = ( "package" ) as package_kw
+  package_ws = ( 1*( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 ) ) as package_ws
+  package_name = ( ( %x41-5A / %x61-7A ) *( %x30-39 / %x41-5A / %x61-7A ) ) as package_name
+  package_expr = package_kw package_ws package_name
+
+  brace_text = ( "{" / "}" ) as brace_text
+
+  self_word = ( "self" !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as self_word
+  keyword_word = ( ( ( "c" ( "onstructor" / "onst" ) ) / ( "e" ( "lse" ) ) / ( "i" ( "f" ) ) / ( "n" ( "ew" ) ) / ( "o" ( "verride" ) ) / ( "r" ( "eturn" ) ) / ( "s" ( "uper" ) ) / ( "v" ( "ar" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword_word
+  method_kw = ( "method" ) as method_kw
+  method_ws = ( 1*( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 ) ) as method_ws
+  method_name = ( [ "_" ] ( %x41-5A / %x61-7A ) *( %x30-39 / %x41-5A / %x61-7A ) ) as method_name
+  method_expr = method_kw method_ws method_name
+
+  operator = ( "++" / "--" / "+=" / "-=" / "**" / "!" / "+" / "-" / "*" / "/" / "%" / "<=" / "=>" / "===" / "==" / "<" / ">" / ( ( "and" / "not" / "or" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as operator
+  paren_eq = ( "(" / ")" / "=" ) as paren_eq
+  comma_punct = ( "," ) as comma_punct
+
+  variable_upper = ( ( %x41-5A ) *( %x30-39 / %x41-5A / %x61-7A ) ) as variable_upper
+  variable_lower = ( ( ( "_" ( %x41-5A / %x61-7A ) ) / ( %x61-7A ) ) *( %x30-39 / %x41-5A / %x61-7A ) ) as variable_lower
+  dot_ident = ( "." ( %x41-5A / %x61-7A ) *( %x30-39 / %x41-5A / %x61-7A ) ) as dot_ident
+
+  number = ( 1*( %x30-39 ) [ "." *( %x30-39 ) ] ) as number
+  string_literal = ( %x22 *( !( %x22 ) ANY ) %x22 ) as string_literal
+
+  list_open = ( "[" / "#{" ) as list_open
+  list_close = ( "]" / "}" ) as list_close
+  list_error = ( !( "]" / "}" ) ANY ) as list_error
+  list_item = comma_punct / variable_upper / variable_lower / dot_ident / whitespace / comment_line / comment_block / number / string_literal / list_expr / list_error
+  list_expr = list_open *( list_item ) list_close
+
+  root_error = ( ANY ) as root_error
+
+  root_item = whitespace / comment_line / comment_block / import_expr / class_expr / test_program / package_expr / brace_text / self_word / keyword_word / method_expr / operator / paren_eq / comma_punct / variable_upper / variable_lower / dot_ident / number / string_literal / list_expr / root_error
+
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "package demo\nimport demo.util.*\nclass Bird inherits Animal mixed with Flyer {\n  var energy = 100\n  method fly() {\n    energy -= 10\n  }\n}\nobject eagle inherits Bird {\n  override method fly() {\n    self.energy += 5\n  }\n}\nprogram test {\n  const items = [1, 2, 3]\n  if (items.isEmpty()) return\n}\n"
+    accept ""
+  }
+}

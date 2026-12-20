@@ -1,0 +1,30 @@
+# Prolog grammar for Semalume.
+grammar Prolog version "1.0.0" edition 2 {
+  shebang = ( "#" *( !( %x0A / %x0D ) ANY ) ) as shebang
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( "%" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+
+  comment_block_open = ( "/*" ) as comment_block_open
+  comment_block_close = ( "*/" ) as comment_block_close
+  comment_block_text = ( 1*( !( "/*" / "*/" ) ANY ) ) as comment_block_text
+  comment_block = comment_block_open *( comment_block / comment_block_text ) comment_block_close
+
+  punctuation_single = ( "[" / "]" / "(" / ")" / "{" / "}" / "|" / "." / "," / ";" / "!" ) as punctuation_single
+  punctuation_pair = ( ":-" / "-->" ) as punctuation_pair
+  string_double = ( %x22 *( !%x22 ANY ) %x22 ) as string_double
+  float_num = ( 1*( %x30-39 ) "." 1*( %x30-39 ) ) as float_num
+  integer_num = ( 1*( %x30-39 ) ) as integer_num
+  atom_word = ( ( %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as atom_word
+  atom_quoted = ( %x27 *( !%x27 ANY ) %x27 ) as atom_quoted
+  variable_upper = ( 1*( %x41-5A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as variable_upper
+  variable_underscore = ( "_" *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as variable_underscore
+  operator = ( 1*( "#" / "&" / "*" / "+" / "-" / "." / "/" / ":" / "<" / "=" / ">" / "?" / "@" / "^" / "~" ) ) as operator
+
+  token = spacing / comment_line / comment_block / punctuation_pair / punctuation_single / string_double / float_num / integer_num / atom_word / atom_quoted / variable_upper / variable_underscore / operator
+  document = [ shebang ] *( token )
+
+  entry main: document
+  test main {
+    accept "% comment\nparent(alice, bob).\nX is 1 + 2.\n/* c /* nested */ d */\n[atom, 'quoted atom', \"s\", 2.5].\n"
+  }
+}

@@ -1,0 +1,88 @@
+# M68k (Motorola 68k assembler) grammar for Semalume.
+# Port of Rouge::Lexers::M68k (Rouge 5.1.0).
+# The Rouge state machine (:expr_bol, :root, :statements, :whitespace,
+# :string) is flattened into one statement loop; the :string state is a
+# recursive region that returns to statements after its closing quote.
+grammar M68k version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ascii_digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = ( %x30-37 )
+  id_start = ( %x41-5A / %x5F / %x61-7A )
+  id_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_tok = ( id_start *( id_cont ) )
+  alnum_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  bol = ( !< ANY / &< %x0A )
+
+  # ---- whitespace and comments ----
+  newline_run = ( 1*( %x0A ) ) as text_newline
+  bol_star_comment = ( bol "*" *( !( %x0A ) ANY ) ) as comment_line
+  semicolon_comment = ( ";" *( !( %x0A ) ANY ) ) as comment_line
+  spacing = ( 1*( ws_char ) ) as text_spacing
+
+  # ---- double-quoted string region (:string state) ----
+  str_quote = ( %x22 ) as string_tok
+  str_text = ( 1*( !( %x5C / %x22 / %x0A ) ANY ) ) as string_tok
+  str_esc_simple = ( %x5C ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) ) as string_escape
+  str_esc_hex = ( %x5C "x" hex_digit hex_digit [ hex_digit [ hex_digit ] ] ) as string_escape
+  str_esc_oct = ( %x5C oct_digit [ oct_digit [ oct_digit ] ] ) as string_escape
+  str_esc = ( str_esc_simple / str_esc_hex / str_esc_oct )
+  str_bs_nl = ( %x5C %x0A ) as string_tok
+  str_bs = ( %x5C ) as string_tok
+  str_nl = ( %x0A ) as invalid_tok
+  string_body = ( str_esc / str_bs_nl / str_bs / str_text / str_nl )
+  string_region = str_quote *( string_body ) [ str_quote ]
+
+  # ---- single-quoted character literal ----
+  char_quote = ( %x27 )
+  char_lit_simple = ( char_quote %x5C !( %x0A ) ANY char_quote ) as char_tok
+  char_lit_oct3 = ( char_quote %x5C oct_digit oct_digit oct_digit char_quote ) as char_tok
+  char_lit_oct2 = ( char_quote %x5C oct_digit oct_digit char_quote ) as char_tok
+  char_lit_oct1 = ( char_quote %x5C oct_digit char_quote ) as char_tok
+  char_lit_hex2 = ( char_quote %x5C ( "x" / "X" ) hex_digit hex_digit char_quote ) as char_tok
+  char_lit_hex1 = ( char_quote %x5C ( "x" / "X" ) hex_digit char_quote ) as char_tok
+  char_lit_other = ( char_quote !( %x5C / %x27 / %x0A ) ANY char_quote ) as char_tok
+  char_literal = ( char_lit_simple / char_lit_oct3 / char_lit_oct2 / char_lit_oct1 / char_lit_hex2 / char_lit_hex1 / char_lit_other )
+
+  # ---- operators, punctuation, decorators ----
+  decorator_hash = ( "#" ) as decorator_tok
+  size_decorator = ( "." ( %i"b" / %i"s" / %i"w" / %i"l" ) ws_char ) as decorator_tok
+  number_hex = ( "$" 1*( hex_digit ) ) as number_hex
+  number_octal = ( "@" 1*( %x30-38 ) ) as number_octal
+  number_binary = ( "%" 1*( "0" / "1" ) ) as number_binary
+  number_integer = ( 1*( ascii_digit ) ) as number_integer
+  operator_tok = ( ( %x2A / %x7E / %x26 / %x2B / %x3D / %x7C / %x3F / %x3A / %x3C / %x3E / %x2F / %x2D ) ) as operator_tok
+  comment_preproc = ( %x5C !( %x0A ) ANY ) as comment_preproc
+  punctuation_basic = ( "(" / ")" / "," / "." ) as punctuation_tok
+  punctuation_bracket = ( "[" *( alnum_word ) "]" ) as punctuation_tok
+  bol_label = ( bol [ "." ] 1*( alnum_word ) [ ":" ] ) as label_tok
+
+  # ---- keyword, type, reserved, and builtin tables (case-insensitive) ----
+  keyword_core = ( ( %i"a" ( %i"bcd" / %i"dda" / %i"ddi" / %i"ddq" / %i"ddx" / %i"ndi" / %i"dd" / %i"nd" / %i"sl" / %i"sr" ) ) / ( %i"b" ( %i"fests" / %i"fextu" / %i"fchg" / %i"fclr" / %i"fffo" / %i"fins" / %i"fset" / %i"ftst" / %i"chg" / %i"clr" / %i"kpt" / %i"tst" / %i"cc" / %i"cs" / %i"eq" / %i"ge" / %i"gt" / %i"hi" / %i"hs" / %i"le" / %i"lo" / %i"ls" / %i"lt" / %i"mi" / %i"ne" / %i"pl" / %i"ra" / %i"se" / %i"sr" / %i"vc" / %i"vs" ) ) / ( %i"c" ( %i"allm" / %i"as2" / %i"hk2" / %i"mp2" / %i"mpa" / %i"mpi" / %i"mpm" / %i"as" / %i"hk" / %i"lr" / %i"mp" ) ) / ( %i"d" ( %i"ivsl" / %i"ivul" / %i"bcc" / %i"bcs" / %i"beq" / %i"bge" / %i"bgt" / %i"bhi" / %i"bhs" / %i"ble" / %i"blo" / %i"bls" / %i"blt" / %i"bmi" / %i"bne" / %i"bpl" / %i"bra" / %i"bvc" / %i"bvs" / %i"ivs" / %i"ivu" / %i"bf" / %i"bt" ) ) / ( %i"e" ( %i"ori" / %i"xtb" / %i"or" / %i"xg" / %i"xt" ) ) / %i"illegal" / ( %i"j" ( %i"mp" / %i"sr" ) ) / ( %i"l" ( %i"ink" / %i"ea" / %i"sl" / %i"sr" ) ) / ( %i"m" ( %i"ove16" / %i"ovea" / %i"ovem" / %i"ovep" / %i"oveq" / %i"ove" / %i"uls" / %i"ulu" ) ) / ( %i"n" ( %i"bcd" / %i"egx" / %i"eg" / %i"op" / %i"ot" ) ) / ( %i"o" ( %i"ri" / %i"r" ) ) / ( %i"p" ( %i"ack" / %i"ea" ) ) / ( %i"r" ( %i"oxl" / %i"oxr" / %i"ol" / %i"or" / %i"td" / %i"tm" / %i"tr" / %i"ts" ) ) / ( %i"s" ( %i"bcd" / %i"uba" / %i"ubi" / %i"ubq" / %i"ubx" / %i"wap" / %i"cc" / %i"cs" / %i"eq" / %i"ge" / %i"gt" / %i"hi" / %i"hs" / %i"le" / %i"lo" / %i"ls" / %i"lt" / %i"mi" / %i"ne" / %i"pl" / %i"ub" / %i"vc" / %i"vs" / %i"f" / %i"t" ) ) / ( %i"t" ( %i"rapcc" / %i"rapv" / %i"odo" / %i"rap" / %i"as" / %i"st" ) ) / ( %i"u" ( %i"nlk" / %i"npk" ) ) )
+  keyword_type_core = ( ( %i"d" ( %i"cb" / %i"c" / %i"s" ) ) )
+  reserved_core = ( ( %i"_" ( %i"_g2" / %i"_lk" ) ) / ( %i"c" ( %i"args" / %i"nop" ) ) / ( %i"e" ( %i"ndfunc" / %i"ndmain" / %i"ndproc" / %i"lseif" / %i"quenv" / %i"lse" / %i"ndc" / %i"ndf" / %i"ndm" / %i"ndr" / %i"qur" / %i"ven" / %i"nd" / %i"qu" ) ) / ( %i"f" ( %i"ormat" / %i"ail" / %i"opt" / %i"unc" / %i"pu" ) ) / ( %i"i" ( %i"nclude" / %i"ncbin" / %i"ncdir" / %i"feq" / %i"fge" / %i"fgt" / %i"fle" / %i"flt" / %i"fnc" / %i"fnd" / %i"fne" / %i"fc" / %i"fd" / %i"if" ) ) / ( %i"l" ( %i"istchar" / %i"ist" / %i"len" ) ) / ( %i"m" ( %i"achine" / %i"acro" / %i"exit" / %i"ain" / %i"mu" ) ) / ( %i"n" ( %i"olist" / %i"arg" ) ) / ( %i"o" ( %i"ffset" / %i"pword" / %i"utput" / %i"pt" ) ) / ( %i"p" ( %i"age" / %i"len" / %i"roc" ) ) / ( %i"r" ( %i"sreset" / %i"adix" / %i"sset" / %i"ept" / %i"eg" ) ) / ( %i"s" ( %i"ection" / %i"ubttl" / %i"et" / %i"pc" ) ) / %i"ttl" )
+  builtin_core = ( ( %i"a" ( %i"0" / %i"1" / %i"2" / %i"3" / %i"4" / %i"5" / %i"6" / %i"7" ) ) / %i"ccr" / ( %i"d" ( %i"0" / %i"1" / %i"2" / %i"3" / %i"4" / %i"5" / %i"6" / %i"7" ) ) / %i"pc" / %i"ssp" / %i"usp" )
+
+  keyword_word = ( keyword_core !( id_cont ) ) as keyword_tok
+  keyword_type_word = ( keyword_type_core !( id_cont ) ) as keyword_type_tok
+  reserved_word = ( reserved_core !( id_cont ) ) as keyword_reserved_tok
+  builtin_word = ( builtin_core !( id_cont ) ) as builtin_tok
+  variable_word = ( id_tok ) as variable_tok
+
+  error_tok = ( ANY ) as error_tok
+
+  # ---- statement stream (mirrors Rouge's rule priority) ----
+  statement_item = newline_run / bol_star_comment / semicolon_comment / spacing / string_region / decorator_hash / bol_label / size_decorator / char_literal / number_hex / number_octal / number_binary / number_integer / operator_tok / comment_preproc / punctuation_basic / punctuation_bracket / keyword_word / keyword_type_word / reserved_word / builtin_word / variable_word / error_tok
+
+  document = *( statement_item )
+
+  entry main: document
+  test main {
+    accept "  move.l d0,d1\n"
+    accept "* comment\n; line\nx: bra.s loop\n"
+    accept "\"hello\\n\" dc.b 1,2\n"
+    accept "  or.w #$ff,%1010,d0\n@5 $ab 'a' \\macro\n"
+    accept ""
+  }
+}

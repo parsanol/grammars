@@ -1,0 +1,33 @@
+# OpenStep-style property list grammar for Semalume.
+grammar Plist version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( "//" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+
+  dict_open = ( "{" ) as dict_open
+  dict_close = ( "}" ) as dict_close
+  array_open = ( "(" ) as array_open
+  array_close = ( ")" ) as array_close
+  data_open = ( "<" ) as data_open
+  data_close = ( ">" ) as data_close
+  dict_sep = ( "=" / ";" ) as dict_sep
+  array_sep = ( "," ) as array_sep
+
+  string_double = ( %x22 *( ( "\\" ANY ) / !( %x22 / "\\" ) ANY ) %x22 ) as string_double
+  string_single = ( %x27 *( ( "\\" ANY ) / !( %x27 / "\\" ) ANY ) %x27 ) as string_single
+  ident_literal = ( 1*( %x24 / %x2D / %x2E / %x2F / %x30-39 / %x3A / %x41-5A / %x5F / %x61-7A ) ) as ident_literal
+  hex_data = ( 1*( %x30-39 / %x41-46 / %x61-66 / %x20 / %x09 / %x0A / %x0D ) ) as hex_data
+
+  data_block = data_open [ hex_data ] data_close
+  common = spacing / comment_line / comment_block / data_block / string_double / string_single / ident_literal
+  dict = dict_open *( common / dict_sep / dict / array ) dict_close
+  array = array_open *( common / array_sep / dict / array ) array_close
+  root_value = dict / array / data_block / string_double / string_single / ident_literal
+
+  document = *( spacing / comment_line / comment_block / root_value )
+  entry main: document
+  test main {
+    accept "// comment\n{\n  name = \"value\";\n  count = 42;\n  items = ( one, two );\n  data = <0102 ff>;\n}\n"
+    accept ""
+  }
+}

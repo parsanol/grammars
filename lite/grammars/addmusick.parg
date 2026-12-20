@@ -1,0 +1,170 @@
+# AddmusicK / Ramekin MML grammar for Semalume.
+# Port of Rouge::Lexers::AddmusicK (Rouge 5.1.0).
+# The lexer's states (root, whitespace, ties, post_note, string_arg, spc_pre,
+# spc, macro, arp, remote) are modelled as recursive regions. The @last
+# note-context variable is tracked in a PARG state slot (`last`). The dynamic
+# macro substitution table is not modelled; see manifest deviations.
+grammar AddmusicK version "1.0.0" edition 2 {
+  state last: string
+  ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  wordc = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ruby_word = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+  non_ws = !( ws ) ANY
+  non_nl = !( %x0A ) ANY
+
+  glue ws digit hexd wordc ruby_word non_ws non_nl
+
+  # ---- common leaf tokens ----
+  ws_tok = ( 1*( ws ) ) as text_tok
+  comment_tok = ( ";" *( non_nl ) ) as comment_tok
+  error_tok = ( ANY ) as error_tok
+  error_non_close_spc = ( !( "}" ) ANY ) as error_tok
+  error_non_close_arp = ( !( "]" ) ANY ) as error_tok
+  error_non_close_paren = ( !( ")" ) ANY ) as error_tok
+  dq_string_tok = ( %x22 *( !( %x22 ) ANY ) %x22 ) as string_double_tok
+  punct_tok = ( "{" / "}" / "," / "/" / "<" / ">" / "~" / "&" / "'" / "`" ) as punctuation_tok
+  punct_colon_slash_tok = ( ( ":" / "/" ) ) as punctuation_tok
+
+  # ---- post_note states (shared by root, ties, arp, fade, rest, notes) ----
+  post_note_pat = ( ( "=" 1*( digit ) ) / ( 1*( digit ) *( "." ) ) )
+  post_note_str_tok = ( post_note_pat ) as post_note_str_tok
+  post_note_fn_tok = ( post_note_pat ) as post_note_fn_tok
+  post_note_sym_tok = ( post_note_pat ) as post_note_sym_tok
+  post_note_value = switch last {
+    "rest" -> post_note_str_tok
+    "fade" -> post_note_fn_tok
+    "arp" -> post_note_fn_tok
+    _ -> post_note_sym_tok
+  }
+
+  # ---- ties (^) ----
+  tie_sym_tok = ( "^" ) as tie_sym_tok
+  tie_fn_tok = ( "^" ) as tie_fn_tok
+  tie_rest_tok = ( "^" ) as tie_rest_tok
+  tie_tok = switch last {
+    "rest" -> tie_rest_tok
+    "fade" -> tie_fn_tok
+    "arp" -> tie_fn_tok
+    _ -> tie_sym_tok
+  }
+  tie_rule = tie_tok [ post_note_value ]
+
+  # ---- root simple rules ----
+  spc_kw_tok = ( %i"#spc" ) as keyword_tok
+  spc_open_tok = ( "{" ) as punctuation_tok
+  spc_close_tok = ( "}" ) as punctuation_tok
+  spc_attr_tok = ( "#" ( "title" / "author" / "game" / "comment" ) ) as attribute_tok
+  spc_body_item = ws_tok / comment_tok / spc_attr_tok / dq_string_tok / error_non_close_spc
+  spc_body = *( spc_body_item ) [ spc_close_tok ]
+  spc_pre_region = *( ws_tok / comment_tok ) [ spc_open_tok spc_body ]
+  spc_rule = spc_kw_tok spc_pre_region
+
+  amk_kw_tok = ( "#amk" ) as keyword_tok
+  amk_ws_tok = ( 1*( ws ) ) as text_tok
+  amk_num_tok = ( 1*( digit ) ) as number_tok
+  amk_rule = amk_kw_tok amk_ws_tok amk_num_tok
+
+  option_kw_tok = ( "#option" ) as keyword_tok
+  option_ws_tok = ( 1*( ws ) ) as text_tok
+  option_tag_tok = ( 1*( wordc ) ) as tag_tok
+  option_rule = option_kw_tok option_ws_tok option_tag_tok
+
+  path_kw_tok = ( "#path" !( ruby_word ) ) as keyword_tok
+  string_arg_region = *( ws_tok / comment_tok ) [ dq_string_tok ]
+  path_rule = path_kw_tok string_arg_region
+
+  tune_tok = ( "#tune:" 1*( non_ws ) ) as operator_word_tok
+  legato_tok = ( "#legato/toggle" ) as operator_word_tok
+  sustain_tok = ( "#sustain/global-toggle" ) as operator_word_tok
+  echo_toggle_tok = ( "#echo/toggle" ) as operator_word_tok
+  amplify_tok = ( "#amplify:" 1*( digit ) ) as operator_word_tok
+  echo_name_tok = ( "#echo/" 1*( wordc ) ":" 1*( non_ws ) ) as preproc_tok
+  tuning_tok = ( "#tuning:" hexd hexd hexd hexd ) as operator_word_tok
+  adsr_arg = ( ( 1*( digit ) ) / ( "max" [ "-" 1*( digit ) ] ) )
+  adsr_args_tok = ( "#adsr:" adsr_arg "," adsr_arg "," adsr_arg "," adsr_arg ) as operator_word_tok
+  adsr_flat_tok = ( "#adsr:" ( "flat" / "reset" ) ) as operator_word_tok
+  incompatible_tok = ( "#incompatible:" 1*( wordc ) ) as preproc_tok
+  bpm_tok = ( "#bpm:" 1*( digit ) ) as operator_word_tok
+  arp_off_tok = ( "#arp/off" ) as operator_word_tok
+  arp_start_tok = ( ( "#arp[" / "#gliss[" ) ) as operator_word_tok set last = "arp"
+  ifdef_tok = ( "#if" [ "n" ] "def" *( ws ) 1*( wordc ) ) as preproc_tok
+
+  dollar_hex_tok = ( "$" hexd hexd ) as tag_tok
+  at_digits_tok = ( "@" 1*( digit ) ) as tag_tok
+  at_word_tok = ( "@" 1*( wordc ) ) as tag_tok
+
+  tw_cmd_tok = ( ( "t" / "w" ) 1*( digit ) ) as function_tok
+  v_cmd_tok = ( ( "v" / "_" ) [ ( "+" / "-" ) ] 1*( digit ) ) as function_tok
+  y_lr_tok = ( "y" [ ( "L" / "R" ) ] 1*( digit ) ) as function_tok
+  y_c_tok = ( "yC" ) as function_tok
+
+  il_tok = ( ( "i" / "l" ) 1*( digit ) ) as builtin_tok
+  uh_tok = ( ( "u" / "h" ) [ ( "+" / "-" ) ] 1*( digit ) ) as builtin_tok
+  o_tok = ( "o" digit ) as builtin_tok
+  q_tok = ( "q" digit hexd ) as builtin_tok
+
+  note_tok = ( ( %x61-67 ) [ ( "+" / "-" ) ] ) as note_tok set last = "note"
+  note_rule = note_tok [ post_note_value ]
+
+  label_tok = ( "#." *( wordc / "-" ) ) as label_tok
+  arrow_tok = ( "\\" ) as function_tok set last = "fade"
+  arrow_rule = arrow_tok [ post_note_value ]
+  rest_tok = ( "r" ) as string_tok set last = "rest"
+  rest_rule = rest_tok [ post_note_value ]
+
+  pitch_tok = ( "p" 1*( digit ) "," 1*( digit ) [ ( "," 1*( digit ) ) ] ) as function_tok
+
+  hash_digit_tok = ( "#" digit ) as namespace_tok set last = "nil"
+  hash_class_tok = ( "#" 1*( wordc ) ) as class_tok set last = "nil"
+  hash_keyword_core = ( "samples" / "instruments" / "instrument" / "path" / "default" / "optimized" / "pack" )
+  hash_kw_tok = ( "#" hash_keyword_core !( wordc ) ) as keyword_tok set last = "nil"
+
+  # ---- macro definition and :macro state ----
+  macro_open_tok = ( %x22 ) as macro_quote_open_tok
+  macro_name_tok = ( 1*( !( %x22 / "=" ) ANY ) ) as class_tok
+  macro_eq_tok = ( "=" ) as macro_eq_tok
+  macro_close_tok = ( %x22 ) as macro_quote_close_tok
+
+  # ---- remote (! ... ) state ----
+  remote_start_tok = ( "(!" ) as namespace_tok
+  remote_comma_tok = ( "," ) as punctuation_tok
+  remote_digits_tok = ( 1*( digit ) ) as namespace_tok
+  remote_hash_word_tok = ( "#" 1*( wordc ) ) as keyword_tok
+  remote_word_tok = ( 1*( wordc ) ) as namespace_tok
+  remote_close_tok = ( ")" ) as namespace_tok
+  remote_region = *( ws_tok / comment_tok / remote_comma_tok / remote_digits_tok / remote_hash_word_tok / remote_word_tok / error_non_close_paren ) [ remote_close_tok ]
+  remote_rule = remote_start_tok remote_region
+
+  paren_word_tok = ( "(" *( ws ) 1*( wordc / "-" ) *( ws ) ")" *( digit ) ) as namespace_tok set last = "nil"
+  star_ns_tok = ( "*" *( digit ) ) as namespace_tok set last = "nil"
+  bracket_open_tok = ( "[[" / "[" ) as namespace_tok
+  bracket_close_tok = ( "]]" *( digit ) / "]" *( digit ) ) as namespace_tok set last = "nil"
+
+  # ---- arp / gliss state ----
+  arp_punct_tok = ( ":" / "/" ) as punctuation_tok
+  arp_num_tok = ( [ ( "+" / "-" ) ] 1*( digit ) ) as number_tok
+  arp_close_tok = ( "]" ) as operator_word_tok
+  arp_region = *( ws_tok / comment_tok / tie_rule / arp_punct_tok / arp_num_tok / error_non_close_arp ) [ arp_close_tok ]
+  arp_rule = arp_start_tok [ post_note_value ] arp_region
+
+  # ---- root state ----
+  macro_rule = macro_open_tok macro_name_tok macro_eq_tok macro_region
+  root_item = ws_tok / comment_tok / spc_rule / amk_rule / option_rule / path_rule / tune_tok / legato_tok / sustain_tok / echo_toggle_tok / amplify_tok / echo_name_tok / tuning_tok / adsr_args_tok / adsr_flat_tok / incompatible_tok / bpm_tok / arp_off_tok / arp_rule / ifdef_tok / dollar_hex_tok / at_digits_tok / at_word_tok / tw_cmd_tok / v_cmd_tok / y_lr_tok / y_c_tok / il_tok / uh_tok / o_tok / q_tok / note_rule / tie_rule / label_tok / arrow_rule / rest_rule / pitch_tok / hash_digit_tok / hash_kw_tok / hash_class_tok / macro_rule / dq_string_tok / punct_tok / pipe_or_null / remote_rule / paren_word_tok / star_ns_tok / bracket_open_tok / bracket_close_tok / error_tok
+
+  pipe_or_null = ( ( "|" ) as punctuation_tok set last = "nil" )
+  macro_region = *( macro_close_tok / root_item )
+
+  reset_last = ( set last = "nil" )
+  keep_alive = ( %x01 post_note_str_tok ) / ( %x02 post_note_fn_tok ) / ( %x03 post_note_sym_tok ) / ( %x04 tie_rest_tok ) / ( %x05 tie_fn_tok ) / ( %x06 tie_sym_tok )
+  document = reset_last *( root_item ) [ keep_alive ]
+  entry main: document
+  test main {
+    accept ""
+    accept "#spc\n{\n#title \"Hi\"\n}\n"
+    accept "#amk 5\n#option smwvtable\n#path \"samples\"\n"
+    accept "c4 d4 e4 r4 \\4 ^8 a+4"
+    accept "(1!abc) #0 #main #samples\n"
+  }
+}

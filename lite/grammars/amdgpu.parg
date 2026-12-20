@@ -1,0 +1,46 @@
+# AMDGPU grammar for Semalume.
+# Port of Pygments 2.20.0 AMDGPULexer (pygments/lexers/amdgpu.py).
+#
+# Pygments flags: re.IGNORECASE.  The [\r\n]+ Text rule sits behind \s+
+# and is unreachable, but is kept for fidelity.  The words() builtin
+# alternation is emitted longest-first with the Python \b boundary test.
+
+grammar AMDGPU version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  amd_bound_word = ( %p{L} / %p{N} / "_" )
+  amd_digit = ( %x30-39 )
+  # Python [a-z] with re.IGNORECASE also matches U+0130, U+0131, U+017F, U+212A.
+  amd_alpha = ( %x41-5A / %x61-7A / %x0130 / %x0131 / %x017F / %x212A )
+  amd_alnum = ( amd_alpha / %x30-39 )
+  amd_wordc = ( amd_alpha / %x30-39 / "_" )
+  # Python re.IGNORECASE folds U+0130/U+0131 to i; Rust regex does not.
+  amd_ci_i = ( "i" / "I" / %x0130 / %x0131 )
+
+  amd_ws = ( 1*( ws ) ) as amd_ws
+  amd_attr = ( *( amd_wordc ) ":" *( amd_wordc ) ) as amd_attr
+  amd_text_punct = ( "[" / "]" / "(" / ")" / "," / ":" / "&" ) as amd_text_punct
+  amd_comment = ( ( ";" / "#" / "//" ) *( !( %x0A ) ANY ) %x0A ) as amd_comment
+  amd_kw_reserved = ( [ %i"s_" ] ( %i"scratch" / %i"ds" / %i"buffer" / %i"flat" / ( amd_ci_i %i"mage" ) ) "_" 1*( amd_wordc ) ) as amd_kw_reserved
+  amd_var_lohi = ( %i"_lo" / ( %i"_h" amd_ci_i ) ) as amd_var_lohi
+  amd_attr_vmcnt = ( %i"vmcnt" / %i"lgkmcnt" / %i"expcnt" ) as amd_attr_vmcnt
+  amd_attr_dot = ( %i"attr" amd_digit !( %x0A ) ANY amd_alpha ) as amd_attr_dot
+  amd_builtin = ( ( %i"soffset" !( amd_bound_word ) ) / ( %i"format" !( amd_bound_word ) ) / ( %i"offset" !( amd_bound_word ) ) / ( amd_ci_i %i"dxen" !( amd_bound_word ) ) / ( %i"offen" !( amd_bound_word ) ) / ( %i"srsrc" !( amd_bound_word ) ) / ( %i"unorm" !( amd_bound_word ) ) / ( %i"vaddr" !( amd_bound_word ) ) / ( %i"vdata" !( amd_bound_word ) ) / ( %i"dlc" !( amd_bound_word ) ) / ( %i"glc" !( amd_bound_word ) ) / ( %i"lds" !( amd_bound_word ) ) / ( %i"l" amd_ci_i %i"t" !( amd_bound_word ) ) / ( %i"off" !( amd_bound_word ) ) / ( %i"slc" !( amd_bound_word ) ) / ( %i"tfe" !( amd_bound_word ) ) / ( %i"op" !( amd_bound_word ) ) ) as amd_builtin
+  amd_keyword_label = ( %i"label_" 1*( amd_alnum ) ) as amd_keyword_label
+  amd_var_L = ( %i"_l" *( amd_digit ) ) as amd_var_L
+  amd_kw_sv = ( ( %i"s" / %i"v" ) "_" 1*( amd_wordc ) ) as amd_kw_sv
+  amd_var_v = ( ( %i"v" 1*( amd_digit / "." ) ) / %i"vcc" / %i"exec" / %i"v" ) as amd_var_v
+  amd_var_s = ( ( %i"s" 1*( amd_digit / "." ) ) / %i"s" ) as amd_var_s
+  amd_float = ( 1*( amd_digit ) "." 1*( !( amd_digit ) ANY ) ) as amd_float
+  amd_integer = ( ( "0" %i"x" 1*( amd_alnum ) ) / ( 1*( amd_digit ) ) ) as amd_integer
+  amd_error = ( ANY ) as amd_error
+
+  root_item = amd_ws / amd_attr / amd_text_punct / amd_comment / amd_kw_reserved / amd_var_lohi / amd_attr_vmcnt / amd_attr_dot / amd_builtin / amd_keyword_label / amd_var_L / amd_kw_sv / amd_var_v / amd_var_s / amd_float / amd_integer / amd_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "v_add_f32 v0, s[0:1], v1\n"
+    accept "buffer_load_dword a1, v[2:3] offset:4 # c\n"
+    accept ""
+  }
+}

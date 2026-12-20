@@ -1,0 +1,103 @@
+# Apex programming language grammar for Semalume.
+# Port of Rouge::Lexers::Apex (Rouge 5.1.0).
+grammar Apex version "1.0.0" edition 2 {
+  ws_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  ascii_letter = ( %x41-5A / %x61-7A )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = ( %x30-37 )
+  apex_id_raw = ( ( %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+
+  # Whitespace and comments.
+  spacing = ( 1*( ws_all ) ) as spacing
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as comment_block
+
+  # :class and :import state continuations.
+  class_keyword = ( ( "class" / "interface" ) !( boundary_char ) ) as class_keyword
+  class_spacing = ( 1*( ws_all ) ) as class_spacing
+  class_error_char = ( 1*( !( ws_all / ascii_letter / "_" ) ANY ) ) as class_error_char
+  class_name = ( apex_id_raw ) as class_name
+  class_tail = *( class_spacing / class_error_char ) [ class_name ]
+  class_decl = class_keyword class_tail
+
+  import_keyword = ( "import" !( boundary_char ) ) as import_keyword
+  import_spacing = ( 1*( ws_all ) ) as import_spacing
+  import_error_char = ( 1*( !( ws_all / ascii_word / "." ) ANY ) ) as import_error_char
+  import_name = ( 1*( ascii_word / "." ) [ "*" ] ) as import_name
+  import_tail = *( import_spacing / import_error_char ) [ import_name ]
+  import_decl = import_keyword import_tail
+
+  # Keyword tables generated from Rouge's Apex lists (case-insensitive).
+  # Keywords and SOQL words share the Keyword role and are checked first.
+  apex_word_end = !( %x30-39 / %x41-5A / %x5F / %x61-7A / ":" / "(" )
+  keyword_core = ( ( %i"a" ( %i"ssert" / %i"nd" / %i"sc" ) ) / ( %i"b" ( %i"reak" / %i"y" ) ) / ( %i"c" ( %i"ategory" / %i"ontinue" / %i"atch" / %i"ase" / %i"ube" ) ) / ( %i"d" ( %i"efault" / %i"elete" / %i"ata" / %i"esc" / %i"o" ) ) / ( %i"e" ( %i"lse" / %i"nd" ) ) / ( %i"f" ( %i"inally" / %i"irst" / %i"rom" / %i"or" ) ) / ( %i"g" ( %i"roup" / %i"oto" ) ) / ( %i"h" %i"aving" ) / ( %i"i" ( %i"nstanceof" / %i"nsert" / %i"f" ) ) / ( %i"l" ( %i"imit" / %i"ast" / %i"ike" ) ) / ( %i"n" ( %i"ulls" / %i"ew" ) ) / ( %i"o" ( %i"ffset" / %i"rder" / %i"r" ) ) / ( %i"r" ( %i"eference" / %i"eturn" / %i"ollup" ) ) / ( %i"s" ( %i"elect" / %i"witch" / %i"cope" ) ) / ( %i"t" ( %i"racking" / %i"ypeof" / %i"hrow" / %i"his" / %i"ry" ) ) / ( %i"u" ( %i"pdate" / %i"sing" ) ) / ( %i"v" ( %i"iewstat" / %i"iew" ) ) / ( %i"w" ( %i"here" / %i"hile" / %i"ith" ) ) )
+  keyword_word = ( keyword_core apex_word_end ) as keyword_word
+  declaration_core = ( ( %i"a" %i"bstract" ) / ( %i"c" %i"onst" ) / ( %i"e" ( %i"xtends" / %i"num" ) ) / ( %i"f" %i"inal" ) / ( %i"g" %i"lobal" ) / ( %i"i" ( %i"mplements" / %i"nherited" ) ) / ( %i"n" %i"ative" ) / ( %i"p" ( %i"rotected" / %i"rivate" / %i"ublic" ) ) / ( %i"s" ( %i"ynchronized" / %i"haring" / %i"tatic" / %i"uper" ) ) / ( %i"t" ( %i"estmethod" / %i"ransient" / %i"hrows" ) ) / ( %i"v" ( %i"olatile" / %i"irtual" ) ) / ( %i"w" ( %i"ithout" / %i"ith" ) ) )
+  declaration_word = ( declaration_core apex_word_end ) as declaration_word
+  # Rouge compares types against the lowercased match while its set contains
+  # "String", so String never matches as a type keyword; keep that behavior.
+  type_core = ( ( %i"b" ( %i"oolean" / %i"yte" ) ) / ( %i"c" %i"har" ) / ( %i"d" %i"ouble" ) / ( %i"f" %i"loat" ) / ( %i"i" %i"nt" ) / ( %i"l" %i"ong" ) / ( %i"s" %i"hort" ) / ( %i"v" ( %i"oid" / %i"ar" ) ) )
+  type_word = ( type_core apex_word_end ) as type_word
+  constant_core = ( ( %i"f" %i"alse" ) / ( %i"n" %i"ull" ) / ( %i"t" %i"rue" ) )
+  constant_word = ( constant_core apex_word_end ) as constant_word
+  package_keyword = ( %i"package" apex_word_end ) as package_keyword
+
+  # Identifier-based single match rule branches in Rouge callback order.
+  prefix_op = ( "." / "$" ) as prefix_op
+  label_name = ( apex_id_raw ) as label_name
+  label_colon = ( ":" ) as label_colon
+  apex_label = [ prefix_op ] label_name label_colon
+  function_name = ( apex_id_raw ) as function_name
+  function_paren = ( "(" ) as function_paren
+  apex_function = [ prefix_op ] function_name function_paren
+  property_dot = ( "." ) as property_dot
+  property_name = ( apex_id_raw ) as property_name
+  apex_property = property_dot property_name
+  dollar_name = ( "$" apex_id_raw ) as dollar_name
+  plain_name = ( apex_id_raw ) as plain_name
+  decorator = ( "@" apex_id_raw [ ( ":" / "(" ) ] ) as decorator
+
+  # Strings: double-quoted states and single-quoted states.
+  string_escape = ( %x5C ( "b" / "t" / "n" / "f" / "r" / %x5C / %x22 / %x27 ) ) as string_escape
+  string_dq_open = ( %x22 ) as string_dq_open
+  string_dq_close = ( %x22 ) as string_dq_close
+  string_dq_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as string_dq_text
+  string_dq_error = ( %x5C ) as string_dq_error
+  string_double = string_dq_open *( string_escape / string_dq_text / string_dq_error ) [ string_dq_close ]
+  string_sq_open = ( %x27 ) as string_sq_open
+  string_sq_close = ( %x27 ) as string_sq_close
+  string_sq_text = ( 1*( !( %x5C / %x27 ) ANY ) ) as string_sq_text
+  string_sq_error = ( %x5C ) as string_sq_error
+  string_single = string_sq_open *( string_escape / string_sq_text / string_sq_error ) [ string_sq_close ]
+
+  # Numeric literals (digit groups with underscore separators).
+  digit_unit = ( ( digit 1*( "_" ) digit ) / digit )
+  digit_seq = 1*( digit_unit )
+  bin_unit = ( ( ( "0" / "1" ) 1*( "_" ) ( "0" / "1" ) ) / ( "0" / "1" ) )
+  hex_unit = ( ( hex_digit 1*( "_" ) hex_digit ) / hex_digit )
+  oct_unit = ( ( oct_digit 1*( "_" ) oct_digit ) / oct_digit )
+  float_num = ( digit_seq "." digit_seq [ ( "e" / "E" ) digit_seq ] [ ( "f" / "d" ) ] ) as float_num
+  bin_num = ( "0" ( "b" / "B" ) 1*( bin_unit ) ) as bin_num
+  hex_num = ( "0" ( "x" / "X" ) 1*( hex_unit ) ) as hex_num
+  oct_num = ( "0" 1*( oct_unit ) ) as oct_num
+  int_num = ( digit_seq [ "L" ] ) as int_num
+
+  operator = ( "-" / "+" / "/" / "*" / "~" / "^" / "!" / "%" / "&" / "<" / ">" / "|" / "=" / "." / "?" ) as operator
+  punctuation = ( "[" / "]" / "(" / ")" / "{" / "}" / "," / ":" / ";" ) as punctuation
+
+  error_char = ( ANY ) as error_char
+
+  token = spacing / comment_line / comment_block / class_decl / import_decl / keyword_word / declaration_word / type_word / constant_word / package_keyword / decorator / apex_label / apex_function / apex_property / dollar_name / plain_name / string_double / string_single / float_num / bin_num / hex_num / oct_num / int_num / operator / punctuation / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "public class Hello {\n  public static void main(String[] args) {\n    Integer x = 42;\n    String s = 'hi';\n  }\n}\n"
+    accept "SELECT Id FROM Account WHERE Name = 'x'\n"
+    accept "if (x) { return true; }\n"
+    accept ""
+  }
+}

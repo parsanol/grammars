@@ -1,0 +1,186 @@
+# Hspec grammar for Semalume.
+# Port of Pygments 2.20.0 HspecLexer (pygments/lexers/haskell.py),
+# which extends HaskellLexer with three Hspec-specific root rules.
+
+grammar Hspec version "1.0.0" edition 2 {
+  state hs_abort: string
+  state hs_ctx: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  nd = %p{Nd}
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eof_guard = &( !( ANY ) )
+  quote = %x27
+  op_char = ( ":" / "!" / "#" / "$" / "%" / "&" / "*" / "+" / "." / "\\" / "/" / "<" / "=" / ">" / "?" / "@" / "^" / "|" / "~" / "-" )
+  word_quote = ( word / quote )
+
+  # Escape-reset propagation: a RegexLexer fallback on an unmatched newline
+  # yields Whitespace and resets the state stack to root.  Inner state loops
+  # check hs_abort and stop; the root loop clears the flag.
+  hs_stop_marker = ( "" ) as hs_stop_marker
+  hs_abort_clear = ( "" ) as hs_abort_clear set hs_abort = "N"
+
+  ## ---- Hspec-specific root rules ----
+  hs_doc_string = ( %x22 *( !( %x22 ) ANY ) %x22 )
+  hs_hspec_it = ( ( "it" ) as hs_hspec_text ( *( ws ) ) as hs_hspec_ws ( hs_doc_string ) as hs_hspec_doc ) set hs_ctx = "N"
+  hs_hspec_describe = ( ( "describe" ) as hs_hspec_text ( *( ws ) ) as hs_hspec_ws ( hs_doc_string ) as hs_hspec_doc ) set hs_ctx = "N"
+  hs_hspec_context = ( ( "context" ) as hs_hspec_text ( *( ws ) ) as hs_hspec_ws ( hs_doc_string ) as hs_hspec_doc ) set hs_ctx = "N"
+
+  ## ---- Whitespace and comments ----
+  hs_ws = ( 1*( ws ) ) as hs_ws set hs_ctx = "N"
+  hs_line_bad = ( "!" / "#" / "$" / "%" / "&" / "*" / "+" / "." / "/" / "<" / "=" / ">" / "?" / "@" / "^" / "|" / "_" / "~" / ":" / "\\" )
+  hs_line_comment_raw = ( "--" !( hs_line_bad ) *( !( %x0A ) ANY ) ) as hs_line_comment
+  hs_line_comment_root = hs_line_comment_raw set hs_ctx = "N"
+
+  hs_comment_chunk = ( 1*( !( "{" / "-" ) ANY ) / ( "{" !( "-" ) ) / ( "-" !( "}" ) ) )
+  hs_comment_inner = *( hs_comment_chunk / ( "{-" hs_comment_inner ) ) [ "-}" ]
+  hs_comment_region = ( "{-" hs_comment_inner ) as hs_comment
+  hs_comment_root = hs_comment_region set hs_ctx = "N"
+
+  ## ---- Import state ----
+  hs_import_kw = ( "import" !( word ) ) as hs_kw_import
+  hs_ns_piece = ( %p{Lu} *( word / "." ) )
+  hs_import_ws = ( 1*( ws ) ) as hs_import_ws
+  hs_import_rparen = ( ")" ) as hs_import_punct
+  hs_import_qualified_kw = ( "qualified" !( word ) ) as hs_import_qualified_kw
+  hs_import_as_kw_tok = ( "as" ) as hs_import_kw_as
+  hs_import_hiding_kw_tok = ( "hiding" ) as hs_import_kw_hiding
+  hs_import_lparen = ( "(" ) as hs_import_punct_lparen
+  hs_import_ns_tok = ( 1*( word / "." ) ) as hs_import_ns_tok
+  hs_import_error_word = ( !( %x0A ) ANY ) as hs_import_error
+
+  hs_import_as = ( ( hs_ns_piece ) as hs_import_as_ns ( 1*( ws ) ) as hs_import_as_ws1 hs_import_as_kw_tok ( 1*( ws ) ) as hs_import_as_ws2 ( hs_ns_piece ) as hs_import_as_name )
+  hs_import_hiding = ( ( hs_ns_piece ) as hs_import_hiding_ns ( 1*( ws ) ) as hs_import_hiding_ws1 hs_import_hiding_kw_tok ( 1*( ws ) ) as hs_import_hiding_ws2 hs_import_lparen hs_funclist_level )
+  hs_import_paren = ( ( hs_ns_piece ) as hs_import_paren_ns ( 1*( ws ) ) as hs_import_paren_ws hs_import_lparen hs_funclist_level )
+
+  hs_import_step = switch hs_abort { "R" -> hs_stop_marker _ -> hs_import_body }
+  hs_import_body = ( hs_import_ws ( hs_import_step ) as hs_zz_import_tail ) / ( hs_string_construct ( hs_import_step ) as hs_zz_import_tail ) / hs_import_rparen / ( hs_import_qualified_kw ( hs_import_step ) as hs_zz_import_tail ) / hs_import_as / hs_import_hiding / hs_import_paren / hs_import_ns_tok / ( hs_import_error_word ( hs_import_step ) as hs_zz_import_tail ) / eof_guard
+  hs_import_token = ( hs_import_kw hs_import_step ) set hs_ctx = "N"
+
+  ## ---- Module state ----
+  hs_module_kw = ( "module" !( word ) ) as hs_kw_module
+  hs_module_ws = ( 1*( ws ) ) as hs_module_ws
+  hs_module_lparen = ( "(" ) as hs_module_punct_lparen
+  hs_module_ns_tok = ( %p{Lu} *( word / "." ) ) as hs_module_ns_tok
+  hs_module_funclist = ( ( hs_ns_piece ) as hs_module_ns ( 1*( ws ) ) as hs_module_ns_ws hs_module_lparen hs_funclist_level )
+  hs_module_error = ( !( %x0A ) ANY ) as hs_module_error
+  hs_module_step = switch hs_abort { "R" -> hs_stop_marker _ -> hs_module_body }
+  hs_module_body = ( hs_module_ws ( hs_module_step ) as hs_zz_module_tail ) / hs_module_funclist / hs_module_ns_tok / ( hs_module_error ( hs_module_step ) as hs_zz_module_tail ) / eof_guard
+  hs_module_token = ( hs_module_kw hs_module_step ) set hs_ctx = "N"
+
+  ## ---- Function list state ----
+  hs_funclist_ws = ( 1*( ws ) ) as hs_funclist_ws
+  hs_funclist_type = ( %p{Lu} *( word ) ) as hs_funclist_type
+  hs_funclist_name = ( ( "_" 1*( word_quote ) ) / ( %p{Ll} *( word_quote ) ) ) as hs_funclist_name
+  hs_funclist_comma = ( "," ) as hs_funclist_comma
+  hs_funclist_operator = ( 1*( op_char ) ) as hs_funclist_operator
+  hs_funclist_lparen = ( "(" ) as hs_funclist_lparen
+  hs_funclist_rparen = ( ")" ) as hs_funclist_rparen
+  hs_funclist_error = ( !( "(" / ")" / %x0A ) ANY ) as hs_funclist_error
+  hs_funclist_stay = hs_funclist_ws / hs_funclist_type / hs_funclist_name / hs_line_comment_raw / hs_comment_region / hs_funclist_comma / hs_funclist_operator / hs_funclist_error
+  hs_funclist_item = hs_funclist_stay / ( hs_funclist_lparen ( hs_funclist_level ) as hs_zz_fl_sub )
+  hs_funclist_level = ( hs_funclist_item ( hs_funclist_level ) as hs_zz_fl_tail ) / hs_funclist_rparen / eof_guard
+
+  ## ---- Keyword tokens ----
+  hs_error_kw = ( "error" !( word ) ) as hs_kw_error set hs_ctx = "W"
+  hs_reserved_guard = !( word / quote )
+  hs_reserved_word = ( ( "infixl" hs_reserved_guard ) / ( "infixr" hs_reserved_guard ) / ( "instance" hs_reserved_guard ) / ( "deriving" hs_reserved_guard ) / ( "default" hs_reserved_guard ) / ( "newtype" hs_reserved_guard ) / ( "infix" hs_reserved_guard ) / ( "family" hs_reserved_guard ) / ( "where" hs_reserved_guard ) / ( "class" hs_reserved_guard ) / ( "case" hs_reserved_guard ) / ( "data" hs_reserved_guard ) / ( "else" hs_reserved_guard ) / ( "then" hs_reserved_guard ) / ( "type" hs_reserved_guard ) / ( "let" hs_reserved_guard ) / ( "do" hs_reserved_guard ) / ( "if" hs_reserved_guard ) / ( "in" hs_reserved_guard ) / ( "of" hs_reserved_guard ) / ( "_" hs_reserved_guard ) ) as hs_kw_reserved
+  hs_reserved_token = hs_reserved_word set hs_ctx = "W"
+
+  ## ---- Character literals ----
+  hs_char_lit_simple = ( quote !( "\\" ) ANY quote ) as hs_string_char set hs_ctx = "N"
+  hs_char_lit_escape = ( quote "\\" !( %x0A ) ANY quote ) as hs_string_char set hs_ctx = "N"
+
+  ## ---- Identifiers, types, operators ----
+  hs_name_function_line = ( line_start ( ( "_" / %p{Ll} ) *( word_quote ) ) as hs_name_function ) set hs_ctx = "N"
+  hs_name = ( [ quote ] ( "_" / %p{Ll} ) *( word_quote ) ) as hs_name set hs_ctx = "N"
+  hs_type_dq = ( [ ( quote quote ) ] %p{Lu} *( word_quote ) ) as hs_type_kw set hs_ctx = "N"
+  hs_type_q = ( quote %p{Lu} *( word_quote ) ) as hs_type_kw set hs_ctx = "N"
+  hs_type_list = ( quote "[" *( !( "]" ) ANY ) "]" ) as hs_type_kw set hs_ctx = "N"
+  hs_type_tuple = ( quote "(" *( !( ")" ) ANY ) ")" ) as hs_type_kw set hs_ctx = "N"
+  hs_type_promoted_op = ( quote 1*( op_char ) ) as hs_type_kw set hs_ctx = "N"
+  hs_lambda = ( "\\" !( op_char ) ) as hs_name_function set hs_ctx = "N"
+  hs_special_op = ( ( "<-" !( op_char ) ) / ( "::" !( op_char ) ) / ( "->" !( op_char ) ) / ( "=>" !( op_char ) ) / ( "=" !( op_char ) ) ) as hs_operator_word set hs_ctx = "N"
+  hs_ctor_op = ( ":" *( op_char ) ) as hs_type_kw set hs_ctx = "N"
+  hs_operator_run = ( 1*( op_char ) ) as hs_operator set hs_ctx = "N"
+
+  ## ---- Numbers ----
+  hx_d = ( nd / %x61-66 / %x41-46 )
+  hx_unit = ( *( "_" ) hx_d )
+  hx_run = ( *( "_" ) hx_d *( hx_unit ) )
+  hx_run_nolead = ( hx_d *( hx_unit ) )
+  bin_d = ( %x30 / %x31 )
+  bin_unit = ( *( "_" ) bin_d )
+  bin_run = ( *( "_" ) bin_d *( bin_unit ) )
+  oct_d = ( %x30-37 )
+  oct_unit = ( *( "_" ) oct_d )
+  oct_run = ( *( "_" ) oct_d *( oct_unit ) )
+  dec_run = ( nd *( *( "_" ) nd ) )
+
+  hs_num_hex_float_p = ( "0" ( "x" / "X" ) hx_run *( "_" ) ( "p" / "P" ) [ ( "+" / "-" ) ] dec_run ) as hs_number_float set hs_ctx = "W"
+  hs_num_hex_float_dot = ( "0" ( "x" / "X" ) hx_run "." hx_run_nolead [ ( *( "_" ) ( "p" / "P" ) [ ( "+" / "-" ) ] dec_run ) ] ) as hs_number_float set hs_ctx = "W"
+  hs_num_dec_float_exp = ( dec_run *( "_" ) ( "e" / "E" ) [ ( "+" / "-" ) ] dec_run ) as hs_number_float set hs_ctx = "W"
+  hs_num_dec_float_dot = ( dec_run "." dec_run [ ( *( "_" ) ( "e" / "E" ) [ ( "+" / "-" ) ] dec_run ) ] ) as hs_number_float set hs_ctx = "W"
+  hs_num_bin = ( "0" ( "b" / "B" ) bin_run ) as hs_number_binary set hs_ctx = "W"
+  hs_num_oct = ( "0" ( "o" / "O" ) oct_run ) as hs_number_octal set hs_ctx = "W"
+  hs_num_hex = ( "0" ( "x" / "X" ) hx_run ) as hs_number_hex set hs_ctx = "W"
+  hs_num_int = ( dec_run ) as hs_number_integer set hs_ctx = "W"
+
+  ## ---- Escape state ----
+  hs_esc_c1 = ( ( "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / quote / "&" / "\\" ) ) as hs_escape_seq
+  hs_esc_c2 = ( "^" ( "]" / "[" / %p{Lu} / "@" / "^" / "_" ) ) as hs_escape_seq
+  hs_esc_ascii = ( ( "NUL" / "SOH" / "STX" / "ETX" / "EOT" / "ENQ" / "ACK" / "BEL" / "BS" / "HT" / "LF" / "VT" / "FF" / "CR" / "SO" / "SI" / "DLE" / "DC1" / "DC2" / "DC3" / "DC4" / "NAK" / "SYN" / "ETB" / "CAN" / "EM" / "SUB" / "ESC" / "FS" / "GS" / "RS" / "US" / "SP" / "DEL" ) ) as hs_escape_seq
+  hs_esc_oct = ( "o" 1*( %x30-37 ) ) as hs_escape_seq
+  hs_esc_hex = ( "x" 1*( nd / %x61-66 / %x41-46 ) ) as hs_escape_seq
+  hs_esc_dec = ( 1*( nd ) ) as hs_escape_seq
+  hs_esc_gap = ( ( 1*( ws ) ) as hs_escape_ws ( "\\" ) as hs_escape_gap_bs )
+  hs_esc_reset = ( ( %x0A ) as hs_escape_reset_ws set hs_abort = "R" set hs_ctx = "N" )
+  hs_esc_error = ( ANY ) as hs_escape_error
+  hs_escape_state = hs_esc_c1 / hs_esc_c2 / hs_esc_ascii / hs_esc_oct / hs_esc_hex / hs_esc_dec / hs_esc_gap / hs_esc_reset / ( hs_esc_error ( hs_escape_state ) as hs_zz_escape_tail ) / eof_guard
+
+  ## ---- Character state ----
+  hs_char_open_tok = ( quote ) as hs_char_open
+  hs_char_pair = ( !( "\\" / quote ) ANY quote ) as hs_char_pair
+  hs_char_bs = ( "\\" ) as hs_char_escape_open
+  hs_char_quote_tok = ( quote ) as hs_char_quote
+  hs_char_reset = ( ( %x0A ) as hs_char_reset_ws set hs_abort = "R" set hs_ctx = "N" )
+  hs_char_error = ( ANY ) as hs_char_error
+  hs_char_step = switch hs_abort { "R" -> hs_stop_marker _ -> hs_char_body }
+  hs_char_body = hs_char_pair / ( hs_char_bs hs_escape_state ( hs_char_step ) as hs_zz_char_tail ) / hs_char_quote_tok / hs_char_reset / ( hs_char_error ( hs_char_step ) as hs_zz_char_tail ) / eof_guard
+  hs_char_construct = ( hs_char_open_tok hs_char_step ) set hs_ctx = "N"
+
+  ## ---- String state ----
+  hs_string_open_tok = ( %x22 ) as hs_string_open
+  hs_string_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as hs_string_text
+  hs_string_bs = ( "\\" ) as hs_string_escape_open
+  hs_string_close_tok = ( %x22 ) as hs_string_close
+  hs_string_step = switch hs_abort { "R" -> hs_stop_marker _ -> hs_string_body }
+  hs_string_body = ( hs_string_text ( hs_string_step ) as hs_zz_string_tail ) / ( hs_string_bs hs_escape_state ( hs_string_step ) as hs_zz_string_tail ) / hs_string_close_tok / eof_guard
+  hs_string_construct = ( hs_string_open_tok hs_string_step ) set hs_ctx = "N"
+
+  ## ---- Special root tokens ----
+  hs_empty_list = ( "[" "]" ) as hs_type_kw set hs_ctx = "N"
+  hs_unit_paren = ( "(" ")" ) as hs_name_builtin set hs_ctx = "N"
+  hs_punctuation_tok = ( "[" / "]" / "(" / ")" / "," / ";" / "`" / "{" / "}" ) as hs_punctuation set hs_ctx = "N"
+  hs_error_word = ( word ) as hs_error_invalid_word set hs_ctx = "W"
+  hs_error_other = ( !( %x0A ) ANY ) as hs_error_invalid_other set hs_ctx = "N"
+
+  ## ---- Root state ----
+  hs_root_normal = hs_hspec_it / hs_hspec_describe / hs_hspec_context / hs_ws / hs_line_comment_root / hs_comment_root / hs_import_token / hs_module_token / hs_error_kw / hs_reserved_token / hs_char_lit_simple / hs_char_lit_escape / hs_name_function_line / hs_name / hs_type_dq / hs_type_q / hs_type_list / hs_type_tuple / hs_type_promoted_op / hs_lambda / hs_special_op / hs_ctor_op / hs_operator_run / hs_num_hex_float_p / hs_num_hex_float_dot / hs_num_dec_float_exp / hs_num_dec_float_dot / hs_num_bin / hs_num_oct / hs_num_hex / hs_num_int / hs_char_construct / hs_string_construct / hs_empty_list / hs_unit_paren / hs_punctuation_tok / hs_error_word / hs_error_other
+
+  hs_root_after = hs_hspec_it / hs_hspec_describe / hs_hspec_context / hs_ws / hs_line_comment_root / hs_comment_root / hs_char_lit_simple / hs_char_lit_escape / hs_name_function_line / hs_name / hs_type_dq / hs_type_q / hs_type_list / hs_type_tuple / hs_type_promoted_op / hs_lambda / hs_special_op / hs_ctor_op / hs_operator_run / hs_num_hex_float_p / hs_num_hex_float_dot / hs_num_dec_float_exp / hs_num_dec_float_dot / hs_num_bin / hs_num_oct / hs_num_hex / hs_num_int / hs_char_construct / hs_string_construct / hs_empty_list / hs_unit_paren / hs_punctuation_tok / hs_error_word / hs_error_other
+
+  hs_root_dispatch = switch hs_ctx { "W" -> hs_root_after _ -> hs_root_normal }
+  hs_root_after_abort = ( hs_abort_clear hs_root_dispatch )
+  hs_root_step = switch hs_abort { "R" -> hs_root_after_abort _ -> hs_root_dispatch }
+  document = ( set hs_ctx = "N" ) ( set hs_abort = "N" ) *( hs_root_step )
+
+  entry main: document
+  test main {
+    accept "module Main (main) where\nimport Data.List (sort)\nspec = describe \"Foo\" $ do\n  it \"works\" $ x `shouldBe` 1\n"
+    accept "f :: Int -> Int\nf x = x + 1\ng = \"hi\\n\" ++ 'a' : []\n"
+    accept "import qualified Data.Map as M\nimport X hiding (a, B, C\nd)\n"
+    accept "{- nested {- comment -} here -}\n-- line comment\nx = 0xFF + 1.5e2 + 0b101 + 0o17\n"
+    accept ""
+  }
+}

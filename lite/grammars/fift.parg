@@ -1,0 +1,49 @@
+# Fift grammar for Semalume.
+# Port of Pygments 2.20.0 FiftLexer (pygments/lexers/fift.py).
+
+grammar Fift version "1.0.0" edition 2 {
+  ws_c = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+
+  fift_ws_tok = ( 1*( ws_c ) ) as fift_ws
+  fift_line_comment = ( "//" *( !( %x0A ) ANY ) ) as fift_comment_single
+
+  # ---- nested block comments ----
+  fift_comment_open = ( "/*" ) as fift_comment_open_tok
+  fift_comment_close = ( "*/" ) as fift_comment_close_tok
+  fift_comment_text = ( 1*( !( "/" / "*" ) ANY ) ) as fift_comment_text_tok
+  fift_comment_single_char = ( "*" !( "/" ) / "/" !( "*" ) ) as fift_comment_star_tok
+  fift_comment_body = *( fift_comment_text / fift_comment_region / fift_comment_single_char ) [ fift_comment_close ]
+  fift_comment_region = fift_comment_open fift_comment_body
+
+  # ---- strings ----
+  fift_string_open = ( [ ( "." / "+" ) ] %x22 ) as fift_string_open_tok
+  fift_string_escape = ( "\\" !( %x0A ) ANY ) as fift_string_escape_tok
+  fift_string_content = ( 1*( !( %x22 / %x0D / %x0A / "\\" ) ANY ) ) as fift_string_content_tok
+  fift_string_bad = ( "\\" / %x0D ) as fift_string_bad_tok
+  fift_string_close = ( %x22 ) as fift_string_close_tok
+  fift_string_nl = ( %x0A ) as fift_string_nl_tok
+  fift_string_body = *( fift_string_escape / fift_string_content / fift_string_bad )
+  fift_string_region = fift_string_open fift_string_body [ fift_string_close / fift_string_nl ]
+
+  # ---- numbers ----
+  fift_hex_tok = ( "0x" 1*( %x30-39 / %x61-66 / %x41-46 ) ) as fift_hex
+  fift_bin_tok = ( "0b" 1*( %x30-31 ) ) as fift_bin
+  fift_dec_tok = ( [ "-" ] 1*( %x30-39 ) [ ( %x22 "/" %x22 [ "-" ] 1*( %x30-39 ) ) ] ) as fift_decimal
+
+  # ---- literals ----
+  fift_slice_bin_tok = ( "b{" 1*( %x30-31 ) "}" ) as fift_lit_bin
+  fift_slice_hex_tok = ( "x{" 1*( %x30-39 / %x61-66 / %x41-46 / "_" ) "}" ) as fift_lit_hex
+  fift_slice_byte_tok = ( "B{" 1*( %x30-39 / %x61-66 / %x41-46 / "_" ) "}" ) as fift_lit_byte
+
+  fift_word_tok = ( 1*( !( ws_c ) ANY ) ) as fift_word
+
+  root_item = fift_ws_tok / fift_line_comment / fift_comment_region / fift_string_region / fift_hex_tok / fift_bin_tok / fift_dec_tok / fift_slice_bin_tok / fift_slice_hex_tok / fift_slice_byte_tok / fift_word_tok
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "// comment\n0x1f 0b101 -42 12\"/\"3 b{0101} x{0aF_} B{0aF_}\n\"hello\\n\" \"unterminated\nnext\n"
+    accept "/* outer /* nested */ still */ DUP SWAP\n"
+    accept ""
+  }
+}

@@ -1,0 +1,67 @@
+# Mozilla preprocessor (hash marker) grammar for Semalume.
+# Port of Pygments 2.20.0 MozPreprocHashLexer (pygments/lexers/markup.py).
+#
+# State machine quirks preserved:
+# - ^# at line start pushes (expr, exprstart);
+# - exprstart matches literal(.*) and pops two states to root;
+# - exprstart matches a directive word and pops to expr (expression body);
+# - exprstart fallback yields Error per unknown char, and newline resets root
+#   with a Whitespace token;
+# - expr newline is Text and pops to root, while root newline falls through to
+#   Whitespace (root's .+ rule never matches newline);
+# - root .+ is Other; unmatched non-newline never occurs.
+
+grammar Mozhashpreproc version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  non_nl = ( !( %x0A / %x0D ) ANY )
+  newline = ( %x0D %x0A / %x0D / %x0A )
+
+  # ---- root state ----
+  moz_hash_token = ( "#" ) as moz_preproc_hash
+  moz_root_other = ( 1*( non_nl ) ) as moz_other
+  moz_root_newline = ( newline ) as moz_root_ws
+
+  # ---- exprstart state ----
+  moz_keyword_alt = ( "includesubst" / "elifndef" / "unfilter" / "elifdef" / "include" / "filter" / "ifndef" / "define" / "expand" / "endif" / "ifdef" / "error" / "undef" / "elif" / "else" / "if" )
+  moz_keyword_token = ( moz_keyword_alt ) as moz_preproc_keyword
+  moz_literal_token = ( "literal" ) as moz_preproc_literal
+  moz_exprstart_text = ( 1*( non_nl ) ) as moz_exprstart_text
+  moz_literal_branch = moz_literal_token [ moz_exprstart_text ]
+  moz_exprstart_unknown = ( !( "literal" ) !( moz_keyword_alt ) !( %x0A ) !( %x0D ) ANY ) as moz_exprstart_invalid
+  moz_exprstart_scan = *( moz_exprstart_unknown )
+  moz_exprstart_nl = ( newline ) as moz_exprstart_nl
+  moz_keyword_branch = moz_keyword_token moz_expr_body
+  moz_after_hash = moz_exprstart_scan ( moz_literal_branch / moz_keyword_branch / moz_exprstart_nl / !( ANY ) )
+
+  moz_directive = ( !< ANY / &< %x0A / &< %x0D ) moz_hash_token moz_after_hash
+
+  # ---- expr state ----
+  moz_operator_alt = ( "!=" / "&&" / "==" / "||" / "!" )
+  moz_operator = ( moz_operator_alt ) as moz_operator
+  moz_defined_kw = ( "defined" ) as moz_defined_kw
+  moz_defined_lparen = ( "(" ) as moz_defined_lparen
+  moz_defined_rule = moz_defined_kw moz_defined_lparen
+  moz_rparen = ( ")" ) as moz_paren
+  moz_number = ( 1*( %x30-39 ) ) as moz_number
+  moz_variable = ( "__" word *( !( "__" ) word ) "__" ) as moz_variable
+  moz_class = ( "@" word *( !( "@" ) word ) "@" ) as moz_class
+  moz_name = ( 1*( word ) ) as moz_name
+  moz_ws_non_nl = ( !( %x0A / %x0D ) ws )
+  moz_expr_ws = ( 1*( moz_ws_non_nl ) ) as moz_expr_ws
+  moz_expr_other = ( !( ws ) ANY ) as moz_expr_other
+  moz_expr_newline = ( newline ) as moz_expr_newline
+  moz_expr_item = moz_operator / moz_defined_rule / moz_rparen / moz_number / moz_variable / moz_class / moz_name / moz_expr_ws / moz_expr_other
+  moz_expr_body = *( moz_expr_item ) [ moz_expr_newline ]
+
+  root_item = moz_directive / moz_root_other / moz_root_newline
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "#define X 1\n#define Y (X + 1)\n"
+    accept "#if defined(X) && __Y__ @Z@ 123 != 4\n#endif\n"
+    accept "#literal verbatim # stuff\nplain text\n"
+    accept ""
+  }
+}

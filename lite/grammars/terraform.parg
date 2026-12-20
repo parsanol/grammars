@@ -1,0 +1,132 @@
+# Terraform (HCL with interpolations) grammar for Semalume.
+# Port of Rouge::Lexers::Terraform (Rouge 5.1.0), which subclasses
+# Rouge::Lexers::Hcl and overrides the keyword tables and string states.
+#
+# The HCL root/composite/hash/array states are inherited unchanged; the dq/sq
+# string states gain Terraform's `strings` mixin (escapes, $$% literal guards
+# and ${...} interpolation) with the dedicated :expression state used inside
+# interpolations. Every leaf token has an explicit capture name and a total
+# error fallback.
+grammar Terraform version "1.0.0" edition 2 {
+  # ---- shared trivia and primitives ----
+  ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  spacing = ( 1*( ws ) ) as spacing
+  comment_line_slash = ( "//" *( !%x0A ANY ) ) as comment_line_slash
+  comment_line_hash = ( "#" *( !%x0A ANY ) ) as comment_line_hash
+  comment_block = ( "/*" *( !"*/" ANY ) [ "*/" ] ) as comment_block
+
+  digit = %x30-39
+  number_float = ( 1*( digit ) "." 1*( digit ) [ ( "e" / "E" ) 1*( digit ) ] [ ( "f" / "d" ) ] [ ( "k" / "K" / "m" / "M" / "g" / "G" ) [ "b" ] ] ) as number_float
+  number_integer = ( 1*( digit ) [ ( "k" / "K" / "m" / "M" / "g" / "G" ) [ "b" ] ] ) as number_integer
+  operator = ( "-" / "+" / "*" / "/" / "!" / "%" / "&" / "<" / ">" / "|" / "=" / ":" / "?" ) as operator
+
+  # ---- Terraform keyword tables (from Rouge::Lexers::Terraform) ----
+  keywords_alt = ( "terraform" / "module" / "provider" / "variable" / "resource" / "data" / "provisioner" / "output" )
+  declarations_alt = ( "var" / "local" )
+  constants_alt = ( "true" / "false" / "null" )
+
+  # ---- identifiers (id = /[$a-z_\-][a-z0-9_\-]*/io) ----
+  id_start = ( "$" / "-" / "_" / %x41-5A / %x61-7A )
+  id_rest = ( "-" / %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_keyword = ( ( keywords_alt ) !( id_rest ) ) as id_keyword
+  id_decl = ( ( declarations_alt ) !( id_rest ) ) as id_decl
+  id_constant = ( ( constants_alt ) !( id_rest ) ) as id_constant
+  id_other = ( id_start *( id_rest ) ) as id_other
+
+  # ---- double-quoted strings with Terraform :strings mixin ----
+  dq_open = ( %x22 ) as dq_open
+  dq_close = ( %x22 ) as dq_close
+  dq_text = ( 1*( !( %x22 / "\\" / "$" ) ANY ) ) as dq_text
+  dq_escape = ( "\\" !( %x0A ) ANY ) as dq_escape
+  str_dollar_literal = ( "$" 1*( "$" ) "{" ) as str_dollar_literal
+  str_percent_literal = ( "%" 1*( "%" ) "{" ) as str_percent_literal
+  dq_error = ( "\\" / "$" ) as dq_error
+  dq_region = dq_open *( dq_text / dq_escape / str_dollar_literal / str_percent_literal / interp_region / dq_error ) [ dq_close ]
+
+  # ---- single-quoted strings with Terraform :strings mixin ----
+  sq_open = ( %x27 ) as sq_open
+  sq_close = ( %x27 ) as sq_close
+  sq_text = ( 1*( !( %x27 / "\\" / "$" ) ANY ) ) as sq_text
+  sq_escape = ( "\\" !( %x0A ) ANY ) as sq_escape
+  sq_error = ( "\\" / "$" ) as sq_error
+  sq_region = sq_open *( sq_text / sq_escape / str_dollar_literal / str_percent_literal / interp_region / sq_error ) [ sq_close ]
+
+  # ---- ${ ... } interpolation and :expression state ----
+  interp_open = ( "${" ) as interp_open
+  interp_close = ( "}" ) as interp_close
+
+  # :regexps mixin (checked first in :expression)
+  regex_delim_chars = ( %x22 "/" )
+  regex_close_chars = ( "/" %x22 )
+  expr_regex_delim = ( regex_delim_chars ) as expr_regex_delim
+  expr_regex_close = ( regex_close_chars ) as expr_regex_close
+  expr_regex_text = ( 1*( !( %x22 / "/" / "\\" ) ANY ) ) as expr_regex_text
+  expr_regex_escape = ( "\\" !( %x0A ) ANY ) as expr_regex_escape
+  expr_regex_single = ( %x22 / ( "/" !( %x22 ) ) ) as expr_regex_single
+  expr_regex_error = ( "\\" ) as expr_regex_error
+  regexp_region = expr_regex_delim *( expr_regex_text / expr_regex_escape / expr_regex_single / expr_regex_error ) [ expr_regex_close ]
+
+  # :expression token stream, in Rouge rule order
+  expr_operator_single = ( "-" / "+" / "*" / "/" / "!" / "%" / "&" / "<" / ">" / "|" / "=" / ":" / "?" ) as expr_operator_single
+  expr_operator_multi = ( "~" / ( "\\" &( %x0A ) ) ) as expr_operator_multi
+  expr_operator_caret = ( "^" [ "=" ] ) as expr_operator_caret
+  expr_spacing = ( 1*( ws ) ) as expr_spacing
+  expr_punctuation = ( "(" / "[" / "," / ")" / "]" / "." ) as expr_punctuation
+  expr_keyword = ( ( keywords_alt ) !( id_rest ) ) as expr_keyword
+  expr_decl = ( ( declarations_alt ) !( id_rest ) ) as expr_declaration
+  expr_constant = ( ( constants_alt ) !( id_rest ) ) as expr_constant
+  expr_id_other = ( id_start *( id_rest ) ) as expr_ident_other
+  expr_dq_guarded = ( !( regex_delim_chars ) dq_region )
+  expr_error = ( !( "}" / regex_delim_chars ) ANY ) as expr_error
+
+  expr_item = ( number_float / number_integer / expr_operator_single / expr_dq_guarded / sq_region / expr_spacing / expr_operator_multi / expr_operator_caret / expr_punctuation / expr_keyword / expr_decl / expr_constant / expr_id_other / expr_error )
+  interp_region = interp_open *( expr_item ) ( regexp_region / [ interp_close ] )
+
+  # ---- structural punctuation ----
+  hash_open = ( "{" ) as hash_open
+  hash_close = ( "}" ) as hash_close
+  array_open = ( "[" ) as array_open
+  array_close = ( "]" ) as array_close
+  hash_punct = ( "." / "," / "(" / ")" / "\\" / "/" / "*" ) as hash_punct
+  hash_eq = ( "=" ) as hash_eq
+  array_punct = ( "." / "," / "(" / ")" / "\\" / "/" / "*" ) as array_punct
+
+  # ---- error fallbacks (Rouge Error tokens) ----
+  root_error = ( ANY ) as root_error
+  hash_error = ( !"}" ANY ) as hash_error
+  array_error = ( !"]" ANY ) as array_error
+
+  # ---- state :root ----
+  root_basic = spacing / comment_line_slash / comment_line_hash / comment_block / number_float / number_integer / operator / dq_region / sq_region
+  root_item = root_basic / hash_frame / array_frame / id_constant / composite_item / root_error
+  document = *( root_item )
+
+  # ---- state :hash (opened by {) ----
+  hash_basic = spacing / comment_line_slash / comment_line_hash / comment_block / hash_punct / hash_eq / number_float / number_integer / operator / dq_region / sq_region
+  hash_item = hash_basic / hash_frame / array_frame / id_constant / composite_item / hash_error
+  hash_frame = hash_open *( hash_item ) [ hash_close ]
+
+  # ---- state :array (opened by [) ----
+  array_basic = spacing / comment_line_slash / comment_line_hash / comment_block / array_punct / number_float / number_integer / operator / dq_region / sq_region
+  array_item = array_basic / hash_frame / array_frame / id_constant / composite_item / array_error
+  array_frame = array_open *( array_item ) [ array_close ]
+
+  # ---- state :composite (pushed by keyword / declaration / other identifiers) ----
+  composite_frame_keyword = id_keyword *( composite_inner ) [ composite_dissolve ]
+  composite_frame_decl = id_decl *( composite_inner ) [ composite_dissolve ]
+  composite_frame_other = id_other *( composite_inner ) [ composite_dissolve ]
+  composite_item = composite_frame_keyword / composite_frame_decl / composite_frame_other
+  composite_inner = spacing / comment_line_slash / comment_line_hash / comment_block / number_float / number_integer / operator / dq_region / sq_region / id_constant / composite_item
+  composite_dissolve = hash_frame / array_frame
+
+  entry main: document
+
+  test main {
+    accept "resource \"aws_instance\" \"web\" {\n  ami = \"${var.ami}\"\n  count = 2\n}\n"
+    accept "locals { x = [1, 2, true, null] }\n"
+    accept "a = \"$${not_interp} ${foo(\"bar\") + 1}\"\n"
+    accept "var x = 'sq ${local.y}'\n"
+    accept "/* block\ncomment */ x = 1.5e3f\n"
+    accept ""
+  }
+}

@@ -1,0 +1,141 @@
+# DNS zone file grammar for Semalume.
+# Port of Pygments 2.20.0 DnsZoneLexer (pygments/lexers/dns.py).
+#
+# The lexer is a RegexLexer with root/values/nested/simple-value/
+# multiple-simple-values/include/string states; states are modelled as
+# recursive regions.  Pygments' flags = re.MULTILINE makes ^ and $ line
+# anchors; unrecognised newlines follow RegexLexer's fallback (Whitespace
+# and reset to root).
+grammar Zone version "1.0.0" edition 2 {
+  # Python regex classes: \s (Unicode whitespace), \w (Unicode word chars).
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  adigit = %x30-39
+  nl = %x0A
+  space_tab = ( %x20 / %x09 )
+  unit = ( "s" / "m" / "h" / "d" / "w" )
+
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eol = ( &( nl ) / !( ANY ) )
+
+  # ---------------------------------------------------------------- root --
+  # ([ \t]*)(;.*)(\n)
+  z_ws_comment_lead = ( 1*( space_tab ) ) as z_ws_comment_lead
+  z_comment_line_tok = ( ";" *( !( nl ) ANY ) ) as z_comment_line
+  z_ws_comment_nl = ( nl ) as z_ws_comment_nl
+  z_comment_line_rule = [ z_ws_comment_lead ] z_comment_line_tok z_ws_comment_nl
+
+  # Special directives: ^\$ORIGIN\b, ^\$TTL\b, ^\$INCLUDE\b, ^\$[A-Z]+\b
+  z_kw_origin = ( "$ORIGIN" !( word ) ) as z_keyword_origin
+  z_kw_ttl = ( "$TTL" !( word ) ) as z_keyword_ttl
+  z_kw_include = ( "$INCLUDE" !( word ) ) as z_preproc_include
+  z_kw_generic = ( "$" 1*( %x41-5A ) !( word ) ) as z_keyword_generic
+
+  z_dir_origin_rule = line_start z_kw_origin z_values_region
+  z_dir_ttl_rule = line_start z_kw_ttl z_values_region
+  z_dir_include_rule = line_start z_kw_include z_include_region
+  z_dir_generic_rule = line_start z_kw_generic z_values_region
+
+  # Records: <domain-name> [<TTL>] [<class>] <type> <RDATA> [<comment>]
+  # CLASSES_RE = (IN|CS|CH|HS)
+
+  # ^(@)([ \t]+)(?:([0-9]+[smhdw]?)([ \t]+))?(?:(IN|CS|CH|HS)([ \t]+))?([A-Z]+)([ \t]+)
+  z_at_tok = ( "@" ) as z_operator_record_at
+  z_ws_after_at = ( 1*( space_tab ) ) as z_ws_after_domain_at
+  z_ttl_at_raw = ( 1*( adigit ) [ unit ] )
+  z_ttl_at_tok = ( z_ttl_at_raw ) as z_ttl_at
+  z_ws_after_ttl_at = ( 1*( space_tab ) ) as z_ws_after_ttl_at
+  z_at_ttl_ws = z_ttl_at_tok z_ws_after_ttl_at
+  z_class_at_tok = ( "IN" / "CS" / "CH" / "HS" ) as z_class_at
+  z_ws_after_class_at = ( 1*( space_tab ) ) as z_ws_after_class_at
+  z_type_at_tok = ( 1*( %x41-5A ) ) as z_type_at
+  z_ws_after_type_at = ( 1*( space_tab ) ) as z_ws_after_type_at
+  z_at_tail_with_class = z_class_at_tok z_ws_after_class_at z_type_at_tok z_ws_after_type_at
+  z_at_tail_no_class = z_type_at_tok z_ws_after_type_at
+  z_rec_at_rule = line_start z_at_tok z_ws_after_at [ z_at_ttl_ws ] ( z_at_tail_with_class / z_at_tail_no_class ) z_values_region
+
+  # ^([^ \t\n]*)([ \t]+)(?:([0-9]+[smhdw]?)([ \t]+))?(?:(IN|CS|CH|HS)([ \t]+))?([A-Z]+)([ \t]+)
+  z_domain_tok = ( 1*( !( " " / %x09 / nl ) ANY ) ) as z_domain_name
+  z_ws_after_domain = ( 1*( space_tab ) ) as z_ws_after_domain
+  z_ttl_gen_raw = ( 1*( adigit ) [ unit ] )
+  z_ttl_gen_tok = ( z_ttl_gen_raw ) as z_ttl_gen
+  z_ws_after_ttl_gen = ( 1*( space_tab ) ) as z_ws_after_ttl_gen
+  z_gen_ttl_ws = z_ttl_gen_tok z_ws_after_ttl_gen
+  z_class_gen_tok = ( "IN" / "CS" / "CH" / "HS" ) as z_class_gen
+  z_ws_after_class_gen = ( 1*( space_tab ) ) as z_ws_after_class_gen
+  z_type_gen_tok = ( 1*( %x41-5A ) ) as z_type_gen
+  z_ws_after_type_gen = ( 1*( space_tab ) ) as z_ws_after_type_gen
+  z_gen_tail_with_class = z_class_gen_tok z_ws_after_class_gen z_type_gen_tok z_ws_after_type_gen
+  z_gen_tail_no_class = z_type_gen_tok z_ws_after_type_gen
+  z_rec_gen_rule = line_start [ z_domain_tok ] z_ws_after_domain [ z_gen_ttl_ws ] ( z_gen_tail_with_class / z_gen_tail_no_class ) z_values_region
+
+  # RegexLexer fallback in root: unmatched newline is Whitespace, other
+  # unmatched chars are Error.
+  z_ws_root_nl = ( nl ) as z_ws_root_nl
+  z_error_root = ( ANY ) as z_error_root
+
+  root_item = z_comment_line_rule / z_dir_origin_rule / z_dir_ttl_rule / z_dir_include_rule / z_dir_generic_rule / z_rec_at_rule / z_rec_gen_rule / z_ws_root_nl / z_error_root
+  document = *( root_item )
+
+  # -------------------------------------------------------------- values --
+  # :values state: '\n' Whitespace pop; '(' Punctuation push nested;
+  # include('simple-value').
+  z_paren_open = ( "(" ) as z_punct_open
+  z_paren_close = ( ")" ) as z_punct_close
+  z_ws_values_nl = ( nl ) as z_ws_values_nl
+  z_error_values = ( !( nl ) ANY ) as z_error_values
+
+  z_nested_tail = *( z_nested_any ) [ z_paren_close ]
+  z_nested_any = !( ")" ) ( z_simple_item / z_sv_newlines / z_error_nested )
+  z_error_nested = ( !( nl ) ANY ) as z_error_nested
+  z_values_item = ( z_paren_open z_nested_tail ) / z_simple_item / z_error_values
+  z_values_region = *( z_values_item ) [ z_ws_values_nl ]
+
+  # :nested state: ')' Punctuation pop; include('multiple-simple-values')
+  z_sv_newlines = ( 1*( nl ) ) as z_ws_nested_newlines
+
+  # :simple-value state
+  z_sv_comment = ( ";" *( !( nl ) ANY ) ) as z_comment_value
+  z_sv_ws = ( 1*( space_tab ) ) as z_ws_value_plain
+  z_sv_at = ( "@" &( word ) ) as z_operator_value_at
+  z_sv_string_raw = %x22 *( ( "\\" %x22 ) ) [ ( 1*( !( %x22 ) ANY ) ) ] [ %x22 ]
+  z_string_value = ( z_sv_string_raw ) as z_string_value
+  z_num_unit_raw = ( 1*( adigit ) [ unit ] )
+  z_sv_num_eol = ( z_num_unit_raw eol ) as z_number_value_eol
+  z_num_unit_tok = ( z_num_unit_raw ) as z_number_value
+  z_ws_after_num = ( 1*( space_tab ) ) as z_ws_after_num
+  z_sv_num_ws = z_num_unit_tok z_ws_after_num
+  z_sv_literal = ( 1*( !( ws ) ANY ) ) as z_literal_value
+
+  z_simple_item = z_sv_comment / z_sv_ws / z_sv_at / z_string_value / z_sv_num_eol / z_sv_num_ws / z_sv_literal
+
+  # ------------------------------------------------------------- include --
+  # :include state rules (both pop to root).
+  z_inc_ws1 = ( 1*( space_tab ) ) as z_ws_include1
+  z_inc_file = ( 1*( !( " " / %x09 / nl ) ANY ) ) as z_preproc_file
+  z_inc_ws2 = ( 1*( space_tab ) ) as z_ws_include2
+  z_inc_name = ( 1*( %x2D / "." / "_" / %x41-5A / %x61-7A ) ) as z_include_name
+  z_inc_ws3 = ( 1*( space_tab ) ) as z_ws_include3
+  z_inc_comment = ( ";" *( !( nl ) ANY ) ) as z_comment_include
+  z_include_rule1 = z_inc_ws1 z_inc_file z_inc_ws2 z_inc_name z_inc_ws3 [ z_inc_comment ] eol
+
+  # ([ \t]+)([^ \t\n]+)([ \t\n]+)$ -- the greedy [ \t\n]+ backtracks to the
+  # longest non-empty prefix ending at a line end.
+  z_inc_ws1b = ( 1*( space_tab ) ) as z_ws_include1b
+  z_inc_fileb = ( 1*( !( " " / %x09 / nl ) ANY ) ) as z_preproc_file_b
+  z_inc_ws3b_char = ( space_tab / nl )
+  z_inc_ws3b_run = ( z_inc_ws3b_char z_inc_ws3b_run ) / ( z_inc_ws3b_char eol )
+  z_inc_ws3b = ( z_inc_ws3b_run ) as z_ws_include3b
+  z_include_rule2 = z_inc_ws1b z_inc_fileb z_inc_ws3b
+
+  z_ws_include_nl = ( nl ) as z_ws_include_nl
+  z_error_include = ( !( z_include_rule1 ) !( z_include_rule2 ) !( nl ) ANY ) as z_error_include
+  z_include_region = *( z_error_include ) [ z_include_rule1 / z_include_rule2 / z_ws_include_nl ]
+
+  entry main: document
+  test main {
+    accept "$ORIGIN example.com.\n$TTL 3600\n@ IN SOA ns1.example.com. admin.example.com. (\n  2024010101 ; serial\n  3600 600 1209600 300 )\nwww 3600 IN A 192.0.2.1\n"
+    accept "$INCLUDE db.other IN\n"
+    accept ""
+  }
+}

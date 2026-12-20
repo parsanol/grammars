@@ -1,0 +1,206 @@
+# PostgreSQL EXPLAIN output grammar for Semalume.
+# Port of Pygments 2.20.0 PostgresExplainLexer
+# (pygments/lexers/sql.py) and pygments/lexers/_postgres_builtins.py.
+
+grammar PostgresExplain version "1.0.0" edition 2 {
+  # ---- Character classes ----
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  w = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  non_nl = ( !( %x0A ) ANY )
+  spar = ( %x20 )
+  rparen = %x29
+  lparen = %x28
+  dquote = %x22
+  squote = %x27
+
+  # ---- Keyword word lists (boundary-respecting, longest alternative first) ----
+  pg_words_single = ( ( "Disk Maximum Storage" !( w ) ) / ( "Planned Partitions" !( w ) ) / ( "Index Searches" !( w ) ) / ( "distinct keys" !( w ) ) / ( "Memory Usage" !( w ) ) / ( "hit percent" !( w ) ) / ( "Disk Usage" !( w ) ) / ( "originally" !( w ) ) / ( "Estimates" !( w ) ) / ( "Evictions" !( w ) ) / ( "Overflows" !( w ) ) / ( "capacity" !( w ) ) / ( "Batches" !( w ) ) / ( "Buckets" !( w ) ) / ( "Storage" !( w ) ) / ( "lookups" !( w ) ) / ( "Memory" !( w ) ) / ( "Misses" !( w ) ) / ( "actual" !( w ) ) / ( "Hits" !( w ) ) / ( "rows" !( w ) ) / ( "row" !( w ) ) ) as pg_words_single_tok
+
+  pg_words_pred = ( ( "Table Function Call" !( w ) ) / ( "Params Evaluated" !( w ) ) / ( "Subplans Removed" !( w ) ) / ( "One-Time Filter" !( w ) ) / ( "Function Call" !( w ) ) / ( "Run Condition" !( w ) ) / ( "Inner Unique" !( w ) ) / ( "Recheck Cond" !( w ) ) / ( "Heap Blocks" !( w ) ) / ( "Join Filter" !( w ) ) / ( "Single Copy" !( w ) ) / ( "Index Cond" !( w ) ) / ( "Merge Cond" !( w ) ) / ( "Remote SQL" !( w ) ) / ( "Hash Cond" !( w ) ) / ( "Relations" !( w ) ) / ( "Disabled" !( w ) ) / ( "Order By" !( w ) ) / ( "Sampling" !( w ) ) / ( "TID Cond" !( w ) ) / ( "Filter" !( w ) ) / ( "Output" !( w ) ) ) as pg_words_pred_tok
+
+  pg_words_preproc = ( ( "Pre-sorted Groups" !( w ) ) / ( "Full-sort Groups" !( w ) ) / ( "Query Identifier" !( w ) ) / ( "Workers Launched" !( w ) ) / ( "Workers Planned" !( w ) ) / ( "Execution Time" !( w ) ) / ( "Execution time" !( w ) ) / ( "Planning Time" !( w ) ) / ( "Planning time" !( w ) ) / ( "Join Filter" !( w ) ) / ( "Sort Method" !( w ) ) / ( "Planning" !( w ) ) / ( "Buffers" !( w ) ) / ( "Worker" !( w ) ) / ( "Time" !( w ) ) ) as pg_words_preproc_tok
+
+  pg_words_exception = ( ( "Rows Removed by Index Recheck" !( w ) ) / ( "Rows Removed by Join Filter" !( w ) ) / ( "Rows Removed by Filter" !( w ) ) / ( "never executed" !( w ) ) / ( "Heap Fetches" !( w ) ) ) as pg_words_exception_tok
+
+  pg_words_explain = ( ( "Named Tuplestore Scan" !( w ) ) / ( "Table Function Scan" !( w ) ) / ( "Bitmap Index Scan" !( w ) ) / ( "Bitmap Heap Scan" !( w ) ) / ( "Incremental Sort" !( w ) ) / ( "Index Only Scan" !( w ) ) / ( "Recursive Union" !( w ) ) / ( "GroupAggregate" !( w ) ) / ( "MixedAggregate" !( w ) ) / ( "Tid Range Scan" !( w ) ) / ( "WorkTable Scan" !( w ) ) / ( "Function Scan" !( w ) ) / ( "HashAggregate" !( w ) ) / ( "Subquery Scan" !( w ) ) / ( "Foreign Scan" !( w ) ) / ( "Gather Merge" !( w ) ) / ( "Merge Append" !( w ) ) / ( "Custom Scan" !( w ) ) / ( "Materialize" !( w ) ) / ( "Nested Loop" !( w ) ) / ( "Sample Scan" !( w ) ) / ( "Values Scan" !( w ) ) / ( "Index Scan" !( w ) ) / ( "Merge Join" !( w ) ) / ( "ProjectSet" !( w ) ) / ( "Aggregate" !( w ) ) / ( "BitmapAnd" !( w ) ) / ( "Hash Join" !( w ) ) / ( "WindowAgg" !( w ) ) / ( "BitmapOr" !( w ) ) / ( "CTE Scan" !( w ) ) / ( "LockRows" !( w ) ) / ( "Seq Scan" !( w ) ) / ( "Tid Scan" !( w ) ) / ( "Memoize" !( w ) ) / ( "SubPlan" !( w ) ) / ( "Append" !( w ) ) / ( "Delete" !( w ) ) / ( "Gather" !( w ) ) / ( "Insert" !( w ) ) / ( "Result" !( w ) ) / ( "Unique" !( w ) ) / ( "Update" !( w ) ) / ( "Group" !( w ) ) / ( "Limit" !( w ) ) / ( "Merge" !( w ) ) / ( "SetOp" !( w ) ) / ( "Hash" !( w ) ) / ( "Sort" !( w ) ) ) as pg_words_explain_tok
+
+  # ---- Hit counters rule ----
+  pg_hit_hit = ( "hit" !( w ) ) as pg_hit_w_hit
+  pg_hit_read = ( "read" !( w ) ) as pg_hit_w_read
+  pg_hit_dirtied = ( "dirtied" !( w ) ) as pg_hit_w_dirtied
+  pg_hit_written = ( "written" !( w ) ) as pg_hit_w_written
+  pg_hit_write = ( "write" !( w ) ) as pg_hit_w_write
+  pg_hit_time = ( "time" !( w ) ) as pg_hit_w_time
+  pg_hit_calls = ( "calls" !( w ) ) as pg_hit_w_calls
+  pg_hit_word = ( pg_hit_hit / pg_hit_read / pg_hit_dirtied / pg_hit_written / pg_hit_write / pg_hit_time / pg_hit_calls )
+  pg_hit_rule = pg_hit_word ( "=" ) as pg_hit_eq
+
+  # ---- instrumentation state ----
+  pg_instr_eq = ( "=" / ".." ) as pg_instr_eq_tok
+  pg_instr_ws = ( 1*( spar ) ) as pg_instr_ws_tok
+  pg_instr_class = ( ( "rows" / "width" / "time" / "loops" ) ) as pg_instr_class_tok
+  pg_instr_float = ( 1*( digit ) "." 1*( digit ) ) as pg_instr_float_tok
+  pg_instr_int = ( 1*( digit ) ) as pg_instr_int_tok
+  pg_instr_close = ( rparen ) as pg_instr_close_tok
+  pg_instr_err = ( !( rparen / %x0A ) ANY ) as pg_instr_err_tok
+  pg_instr_reset = ( %x0A ) as pg_instr_reset_ws pg_document
+  pg_instr_item = ( pg_instr_eq / pg_instr_ws / pg_instr_class / pg_instr_float / pg_instr_int / pg_instr_err / pg_instr_reset )
+  pg_instr_frame = *( pg_instr_item ) [ pg_instr_close ]
+
+  # ---- expression state (parenthesized expressions) ----
+  pg_expr_lparen = ( lparen ) as pg_expr_lparen_tok
+  pg_expr_rparen = ( rparen ) as pg_expr_rparen_tok
+  pg_expr_never = ( "never executed" ) as pg_expr_never_tok
+  pg_expr_text = ( 1*( !( lparen / rparen ) ANY ) ) as pg_expr_text_tok
+  pg_expr_item = ( pg_expr_never / pg_expr_text )
+  pg_expr_frame = *( ( pg_expr_lparen pg_expr_frame ) / pg_expr_item ) [ pg_expr_rparen ]
+
+  # ---- sort state ----
+  pg_sort_punct = ( ( ":" / "kB" ) ) as pg_sort_punct_tok
+  pg_sort_prepoc = ( ( "quicksort" / "top-N" / "heapsort" / "Average" / "Memory" / "Peak" ) ) as pg_sort_prepoc_tok
+  pg_sort_exc = ( ( "external" / "merge" / "Disk" / "sort" ) ) as pg_sort_exc_tok
+  pg_sort_int = ( 1*( digit ) ) as pg_sort_int_tok
+  pg_sort_ws = ( 1*( spar ) ) as pg_sort_ws_tok
+  pg_sort_err = ( non_nl ) as pg_sort_err_tok
+  pg_sort_reset = ( %x0A ) as pg_sort_reset_ws pg_document
+  pg_sort_item = ( pg_sort_punct / pg_sort_prepoc / pg_sort_exc / pg_sort_int / pg_sort_ws / pg_sort_err / pg_sort_reset )
+  pg_sort_frame = *( pg_sort_item )
+
+  # ---- object_name state ----
+  pg_obj_cost_name = ( "(cost" ) as pg_obj_cost_name_tok
+  pg_obj_cost_eq = ( "=" ) as pg_obj_cost_eq_tok
+  pg_obj_actual_name = ( "(actual" ) as pg_obj_actual_name_tok
+  pg_obj_actual_space = ( spar ) as pg_obj_actual_space_tok
+  pg_obj_actual_eq = ( "=" ) as pg_obj_actual_eq_tok
+  pg_obj_on = ( "on" ) as pg_obj_on_tok
+  pg_obj_var_complex = ( 1*( w ) *( "." 1*( w ) ) ( ( " USING " 1*( !( ws ) ANY ) ) / ( " " 1*( w ) " USING " 1*( !( ws ) ANY ) ) ) ) as pg_obj_var_complex_tok
+  pg_obj_var_quoted = ( [ dquote ] 1*( w ) [ dquote ] [ ( "." [ dquote ] 1*( w ) [ dquote ] ) ] ) as pg_obj_var_quoted_tok
+  pg_obj_sq_body = ( ( !( ws ) ANY pg_obj_sq_body ) / squote )
+  pg_obj_var_sq = ( squote pg_obj_sq_body ) as pg_obj_var_sq_tok
+  pg_obj_comma_nl = ( "," %x0A ) as pg_obj_comma_nl_tok
+  pg_obj_comma = ( "," ) as pg_obj_comma_tok
+  pg_obj_select = ( dquote "*SELECT*" [ ( spar 1*( digit ) ) ] dquote [ ( non_nl 1*( w ) ) ] ) as pg_obj_select_tok
+  pg_obj_values = ( dquote "*VALUES*" [ ( "_" 1*( digit ) ) ] dquote [ ( non_nl 1*( w ) ) ] ) as pg_obj_values_tok
+  pg_obj_any = ( dquote "ANY_subquery" dquote ) as pg_obj_any_tok
+  pg_obj_dollar = ( "$" 1*( digit ) ) as pg_obj_dollar_tok
+  pg_obj_cast = ( "::" 1*( w ) ) as pg_obj_cast_tok
+  pg_obj_space = ( 1*( spar ) ) as pg_obj_space_tok
+  pg_obj_quote = ( dquote ) as pg_obj_quote_tok
+  pg_obj_brackets = ( "[...]" ) as pg_obj_brackets_tok
+  pg_obj_close = ( rparen ) as pg_obj_close_tok
+  pg_obj_err = ( !( rparen / %x0A ) ANY ) as pg_obj_err_tok
+  pg_obj_reset = ( %x0A ) as pg_obj_reset_ws pg_document
+  pg_obj_lparen_expr = ( lparen ) as pg_obj_lparen_tok pg_expr_frame
+  pg_obj_item = ( ( pg_obj_cost_name [ pg_obj_cost_eq ] pg_instr_frame ) / ( pg_obj_actual_name pg_obj_actual_space [ pg_obj_actual_eq ] pg_instr_frame ) / pg_obj_lparen_expr / pg_obj_on / pg_obj_var_complex / pg_obj_var_quoted / pg_obj_var_sq / ( pg_obj_comma_nl pg_obj_frame ) / ( pg_obj_comma pg_obj_frame ) / pg_obj_select / pg_obj_values / pg_obj_any / pg_obj_dollar / pg_obj_cast / pg_obj_space / pg_obj_quote / pg_obj_brackets / pg_obj_err / pg_obj_reset )
+  pg_obj_frame = *( pg_obj_item ) [ pg_obj_close ]
+
+  # ---- predicate state ----
+  pg_pred_final_ahead = &( rparen *( !( %x0A / rparen ) ANY ) &( %x0A / !ANY ) )
+  pg_pred_lparen = ( lparen ) as pg_pred_lparen_tok
+  pg_pred_mid = ( !( pg_pred_final_ahead ) !( %x0A ) ANY ) as pg_pred_var_mid_tok
+  pg_pred_rparen = ( rparen ) as pg_pred_rparen_tok
+  pg_pred_paren = pg_pred_lparen *( pg_pred_mid ) pg_pred_rparen
+  pg_pred_rest = [ ( 1*( non_nl ) ) as pg_pred_rest_var_tok ]
+  pg_predicate_frame = ( pg_pred_paren / pg_pred_rest )
+
+  # ---- conflict state ----
+  pg_conflict_res_kw = ( "Resolution: " ) as pg_conflict_res_kw_tok
+  pg_conflict_res_var = ( 1*( w ) ) as pg_conflict_res_var_tok
+  pg_conflict_arbiter_kw = ( "Arbiter " 1*( w ) ":" ) as pg_conflict_arbiter_kw_tok
+  pg_conflict_filter_kw = ( "Filter: " ) as pg_conflict_filter_kw_tok
+  pg_conflict_err = ( non_nl ) as pg_conflict_err_tok
+  pg_conflict_reset = ( %x0A ) as pg_conflict_reset_ws pg_document
+  pg_conflict_item = ( ( pg_conflict_res_kw pg_conflict_res_var ) / ( pg_conflict_arbiter_kw pg_obj_frame ) / ( pg_conflict_filter_kw pg_predicate_frame ) / pg_conflict_err / pg_conflict_reset )
+  pg_conflict_frame = *( pg_conflict_item )
+
+  # ---- init_plan state ----
+  pg_init_lparen = ( lparen ) as pg_init_lparen_tok
+  pg_init_returns = ( "returns $" 1*( digit ) [ ( "," "$" 1*( digit ) ) ] ) as pg_init_returns_tok
+  pg_init_close = ( rparen ) as pg_init_close_tok
+  pg_init_err = ( !( rparen / %x0A ) ANY ) as pg_init_err_tok
+  pg_init_reset = ( %x0A ) as pg_init_reset_ws pg_document
+  pg_init_item = ( pg_init_lparen / pg_init_returns / pg_init_err / pg_init_reset )
+  pg_init_frame = *( pg_init_item ) [ pg_init_close ]
+
+  # ---- settings state ----
+  pg_setting_attr = ( 1*( %x61-7A / "_" ) ) as pg_setting_attr_tok
+  pg_setting_ws1 = ( 1*( ws ) ) as pg_setting_ws1_tok
+  pg_setting_eq = ( "=" ) as pg_setting_eq_tok
+  pg_setting_ws2 = ( 1*( ws ) ) as pg_setting_ws2_tok
+  pg_setting_str = ( squote *( !( squote / %x0A ) ANY ) squote ) as pg_setting_str_tok
+  pg_setting_comma = ( ", " ) as pg_setting_comma_tok
+  pg_setting_err = ( non_nl ) as pg_setting_err_tok
+  pg_setting_reset = ( %x0A ) as pg_setting_reset_ws pg_document
+  pg_setting_item = ( ( [ pg_setting_attr ] [ pg_setting_ws1 ] pg_setting_eq [ pg_setting_ws2 ] pg_setting_str ) / pg_setting_comma / pg_setting_err / pg_setting_reset )
+  pg_setting_frame = *( pg_setting_item )
+
+  # ---- single-quoted string with doubled quotes ----
+  pg_sq_tail = ( ( "''" pg_sq_tail ) / ( !( squote ) ANY pg_sq_tail ) / squote )
+  pg_string_sq = ( squote pg_sq_tail ) as pg_string_sq_tok
+
+  # ---- header ----
+  pg_header = ( *( ws ) "QUERY PLAN" &( *( !( %x0A ) ws ) %x0A ) *( ws ) 1*( "-" ) ) as pg_header_tok
+
+  # ---- root rules ----
+  pg_punct = ( ( ":" / lparen / rparen / "ms" / "kB" / "->" / ".." / "," / "/" / "=" / "%" ) ) as pg_punct_tok
+  pg_ws_tok = ( 1*( ws ) ) as pg_ws_tok
+  pg_root_cost_name = ( "cost" ) as pg_root_cost_name_tok
+  pg_root_cost_eq = ( "=" ) as pg_root_cost_eq_tok
+  pg_root_actual_name = ( "actual" ) as pg_root_actual_name_tok
+  pg_root_actual_space = ( spar ) as pg_root_actual_space_tok
+  pg_root_actual_eq = ( "=" ) as pg_root_actual_eq_tok
+  pg_shared = ( ( "shared" / "temp" / "local" ) ) as pg_shared_tok
+  pg_sortmethod_kw = ( "Sort Method" ) as pg_sortmethod_kw_tok
+  pg_sortmethod_punct = ( ": " ) as pg_sortmethod_punct_tok
+  pg_sortkey_kw = ( ( "Sort Key" / "Group Key" / "Presorted Key" / "Hash Key" ) ) as pg_sortkey_kw_tok
+  pg_sortkey_colon = ( ":" ) as pg_sortkey_colon_tok
+  pg_sortkey_space = ( spar ) as pg_sortkey_space_tok
+  pg_cache_kw = ( ( "Cache Key" / "Cache Mode" ) ) as pg_cache_kw_tok
+  pg_cache_colon = ( ":" ) as pg_cache_colon_tok
+  pg_cache_space = ( spar ) as pg_cache_space_tok
+  pg_conflict_kw = ( "Conflict " ) as pg_conflict_kw_tok
+  pg_init_kw = ( ( "InitPlan" / "SubPlan" ) ) as pg_init_kw_tok
+  pg_init_ws1 = ( spar ) as pg_init_ws1_tok
+  pg_init_num = ( 1*( digit ) ) as pg_init_num_tok
+  pg_init_ws2 = ( spar ) as pg_init_ws2_tok
+  pg_io_name = ( "I/O Timings" ) as pg_io_name_tok
+  pg_io_colon = ( ":" ) as pg_io_colon_tok
+  pg_io_space = ( spar ) as pg_io_space_tok
+  pg_join_kw = ( ( ( "Right" / "Left" / "Full" / "Semi" / "Anti" ) " Join" ) ) as pg_join_kw_tok
+  pg_parallel_kw = ( ( "Parallel " / "Async " / "Finalize " / "Partial " ) ) as pg_parallel_kw_tok
+  pg_backward_kw = ( "Backward" ) as pg_backward_kw_tok
+  pg_intersect_kw = ( ( "Intersect" / "Except" / "Hash" ) ) as pg_intersect_kw_tok
+  pg_cte_kw = ( "CTE" ) as pg_cte_kw_tok
+  pg_cte_space = ( spar ) as pg_cte_space_tok
+  pg_cte_var = ( 1*( w ) ) as pg_cte_var_tok
+  pg_on_kw = ( ( "on" / "using" ) ) as pg_on_kw_tok
+  pg_number_float = ( [ "-" ] 1*( digit ) "." 1*( digit ) ) as pg_number_float_tok
+  pg_number_int = ( [ "-" ] 1*( digit ) ) as pg_number_int_tok
+  pg_number_bool = ( ( "true" / "false" ) ) as pg_number_bool_tok
+  pg_settings_kw = ( "Settings" ) as pg_settings_kw_tok
+  pg_settings_colon = ( ":" ) as pg_settings_colon_tok
+  pg_settings_space = ( spar ) as pg_settings_space_tok
+  pg_jit_kw = ( ( "JIT" / "Functions" / "Options" / "Timing" ) ) as pg_jit_kw_tok
+  pg_jit_colon = ( ":" ) as pg_jit_colon_tok
+  pg_jit_counter = ( ( "Inlining" / "Optimization" / "Expressions" / "Deforming" / "Generation" / "Emission" / "Total" ) ) as pg_jit_counter_tok
+  pg_trigger_kw = ( "Trigger" ) as pg_trigger_kw_tok
+  pg_trigger_space1 = ( spar ) as pg_trigger_space1_tok
+  pg_trigger_var = ( 1*( ( !( ws ) !( ":" spar ) ANY ) ) ) as pg_trigger_var_tok
+  pg_trigger_colon = ( ":" ) as pg_trigger_colon_tok
+  pg_trigger_space2 = ( spar ) as pg_trigger_space2_tok
+  pg_root_err = ( ANY ) as pg_root_err_tok
+
+  pg_root_item = ( pg_punct / pg_ws_tok / ( pg_root_cost_name [ pg_root_cost_eq ] pg_instr_frame ) / ( pg_root_actual_name pg_root_actual_space [ pg_root_actual_eq ] pg_instr_frame ) / pg_words_single / pg_hit_rule / pg_shared / ( pg_sortmethod_kw pg_sortmethod_punct pg_sort_frame ) / ( pg_sortkey_kw pg_sortkey_colon pg_sortkey_space pg_obj_frame ) / ( pg_cache_kw pg_cache_colon pg_cache_space pg_obj_frame ) / ( pg_words_pred pg_predicate_frame ) / ( pg_conflict_kw pg_conflict_frame ) / ( pg_init_kw pg_init_ws1 pg_init_num pg_init_ws2 pg_init_frame ) / pg_words_preproc / pg_words_exception / ( pg_io_name pg_io_colon pg_io_space ) / pg_words_explain / pg_join_kw / pg_parallel_kw / pg_backward_kw / pg_intersect_kw / ( pg_cte_kw pg_cte_space [ pg_cte_var ] ) / ( pg_on_kw pg_obj_frame ) / pg_string_sq / pg_number_float / pg_number_int / pg_number_bool / pg_header / ( pg_settings_kw pg_settings_colon pg_settings_space pg_setting_frame ) / ( pg_jit_kw pg_jit_colon ) / pg_jit_counter / ( pg_trigger_kw pg_trigger_space1 [ pg_trigger_var ] pg_trigger_colon pg_trigger_space2 ) / pg_root_err )
+
+  pg_document = *( pg_root_item )
+
+  entry main: pg_document
+  test main {
+    accept "Seq Scan on users  (cost=0.00..1.00 rows=1 width=4) (actual time=0.010..0.020 rows=1 width=4 loops=1)\n"
+    accept "Sort Method: quicksort  Memory: 25kB\n"
+    accept "Planning Time: 0.123 ms\nExecution Time: 0.456 ms\n"
+    accept "  Filter: (x > 1)\n"
+    accept ""
+  }
+}

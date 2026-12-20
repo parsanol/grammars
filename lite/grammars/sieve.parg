@@ -1,0 +1,31 @@
+# Sieve mail filtering language grammar for Semalume.
+grammar Sieve version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( "#" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+  punctuation = ( "[" / "]" / "(" / ")" / "," / ";" / "{" / "}" ) as punctuation
+
+  control_word = ( ( ( "e" ( "lsif" / "lse" ) ) / ( "i" ( "f" ) ) / ( "r" ( "equire" ) ) / ( "s" ( "top" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as control_word
+  test_word = ( ( ( "a" ( "ddress" / "llof" / "nyof" ) ) / ( "b" ( "ody" ) ) / ( "c" ( "urrentdate" ) ) / ( "d" ( "ate" ) ) / ( "e" ( "xists" ) ) / ( "f" ( "alse" ) ) / ( "h" ( "asflag" / "eader" ) ) / ( "m" ( "etadataexists" / "ailboxexists" / "etadata" ) ) / ( "n" ( "otify_method_capability" / "ot" ) ) / ( "s" ( "ervermetadataexists" / "ervermetadata" / "pamtest" / "ize" ) ) / ( "t" ( "rue" ) ) / ( "v" ( "alid_notify_method" / "irustest" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as test_word
+  action_word = ( ( ( "a" ( "ddheader" / "ddflag" ) ) / ( "d" ( "eleteheader" / "iscard" ) ) / ( "e" ( "xtracttext" / "nclose" / "reject" ) ) / ( "f" ( "ileinto" ) ) / ( "k" ( "eep" ) ) / ( "n" ( "otify" ) ) / ( "r" ( "emoveflag" / "edirect" / "eplace" / "eject" ) ) / ( "s" ( "etflag" ) ) / ( "v" ( "acation" ) ) ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as action_word
+  tag_word = ( ":" ( %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as tag_word
+  other_id = ( [ ":" ] ( %x41-5A / %x5F / %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as other_id
+
+  quote_open = ( %x22 ) as quote_open
+  quote_close = ( %x22 ) as quote_close
+  string_escape = ( "\\" ANY ) as string_escape
+  string_interpolation = ( "${" ( ( 1*( %x30-39 ) [ 1*( %x2E / %x30-39 ) ] ) / ( ( %x41-5A / %x5F / %x61-7A ) *( %x2E / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) "}" ) as string_interpolation
+  string_text = ( 1*( !( "\\" / %x22 / "${" ) ANY ) ) as string_text
+  string_expr = quote_open *( string_escape / string_interpolation / string_text ) quote_close
+
+  number = ( 1*( %x30-39 ) [ ( "K" / "M" / "G" ) ] ) as number
+
+  token = spacing / comment_line / comment_block / punctuation / control_word / test_word / action_word / tag_word / other_id / string_expr / number
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "require [\"fileinto\", \"vacation\"];\nif header :contains \"subject\" \"spam\" {\n  fileinto \"Junk\";\n}\n"
+    accept ""
+  }
+}

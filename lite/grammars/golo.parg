@@ -1,0 +1,134 @@
+# Golo programming language grammar for Semalume.
+# Port of Pygments 2.20.0 GoloLexer (pygments/lexers/jvm.py).
+# RegexLexer ordered rules and push states (funcname, modname, structname,
+# varname, combined string states). RegexLexer fallback: unmatched newline is
+# Whitespace and resets to root; unmatched other character is Error.
+grammar Golo version "1.0.0" edition 2 {
+  ws_all = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_non_nl = ( %x09 / %x0B-0C / %x1C-1F / %x85 / %p{Z} )
+  nl = ( %x0D %x0A / %x0A / %x0D )
+  digit = %p{Nd}
+  word_char = ( %p{L} / %p{N} / "_" )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = %x30-37
+  ident_start = ( %x41-5A / %x61-7A / "_" )
+  ident_cont = ( word_char / "$" )
+  bt_ident_pat = ( ( "`" ident_start / ident_start ) *( ident_cont ) )
+  word_or_dot = ( word_char / "." )
+
+  golo_ws = ( 1*( ws_non_nl ) ) as golo_ws
+  golo_comment = ( "#" *( !( nl ) ANY ) ) as golo_comment
+
+  # Operator single-char alternation in exact Pygments order.
+  golo_operator = ( "^" / "..." / ":" / "?:" / "->" / "==" / "!=" / "=" / "+" / "*" / "%" / "/" / "<=" / "<" / ">=" / ">" / "." ) as golo_operator
+
+  # (?<=[^-])(-)(?=[^-])
+  golo_operator_dash = ( &< ANY !< %x2D "-" &( !( %x2D ) ANY ) ) as golo_operator_dash
+
+  # (?<=[^`])(is|isnt|and|or|not|oftype|in|orIfNull)\b
+  golo_opword_alt = ( ( "orIfNull" !( word_char ) ) / ( "oftype" !( word_char ) ) / ( "isnt" !( word_char ) ) / ( "is" !( word_char ) ) / ( "and" !( word_char ) ) / ( "or" !( word_char ) ) / ( "not" !( word_char ) ) / ( "in" !( word_char ) ) )
+  golo_opword = &< ANY !< %x60 golo_opword_alt as golo_opword
+
+  golo_punctuation = ( "]" / "{" / "}" / "|" / "(" / ")" / "," / "[" ) as golo_punctuation
+
+  # ---- keyword push states ----
+  golo_kw_ws = ( 1*( ws_all ) ) as golo_kw_ws
+
+  golo_modname_pat = ( ident_start *( word_char / "$" / "." ) [ "*" ] )
+  golo_modname_name = ( golo_modname_pat ) as golo_modname_name
+  golo_modname_err = ( !( golo_modname_pat ) !( nl ) ANY ) as golo_modname_err
+  golo_modname_region = *( golo_modname_err ) [ golo_modname_name / golo_state_nl ]
+
+  golo_varname_pat = ( bt_ident_pat )
+  golo_varname_name = ( golo_varname_pat ) as golo_varname_name
+  golo_varname_err = ( !( golo_varname_pat ) !( nl ) ANY ) as golo_varname_err
+  golo_varname_region = *( golo_varname_err ) [ golo_varname_name / golo_state_nl ]
+
+  golo_structname_pat = ( [ ( "`" &( word_or_dot ) ) ] 1*( word_or_dot ) [ "*" ] )
+  golo_structname_name = ( golo_structname_pat ) as golo_structname_name
+  golo_structname_err = ( !( golo_structname_pat ) !( nl ) ANY ) as golo_structname_err
+  golo_structname_region = *( golo_structname_err ) [ golo_structname_name / golo_state_nl ]
+
+  golo_funcname_pat = ( bt_ident_pat )
+  golo_funcname_name = ( golo_funcname_pat ) as golo_funcname_name
+  golo_funcname_err = ( !( golo_funcname_pat ) !( nl ) ANY ) as golo_funcname_err
+  golo_funcname_region = *( golo_funcname_err ) [ golo_funcname_name / golo_state_nl ]
+
+  golo_state_nl = ( nl ) as golo_state_nl
+
+  golo_module_import = ( ( "module" / "import" ) as golo_kw_ns ) golo_kw_ws golo_modname_region
+  golo_letvar = ( ( "let" / "var" ) as golo_kw_letvar ) golo_kw_ws golo_varname_region
+  golo_struct = ( "struct" ) as golo_kw_struct golo_kw_ws golo_structname_region
+  golo_function = ( "function" ) as golo_kw_function golo_kw_ws golo_funcname_region
+
+  # \b([a-zA-Z_][\w$.]*)(::)
+  golo_ns_ident_pat = ( ident_start *( word_char / "$" / "." ) )
+  golo_ns_ident = ( golo_ns_ident_pat ) as golo_ns_ident
+  golo_ns_colons = ( "::" ) as golo_ns_colons
+  golo_ns_dcolon = !< %x30-39 !< %x41-5A !< %x61-7A !< "_" golo_ns_ident golo_ns_colons
+
+  # \b([a-zA-Z_][\w$]*(?:\.[a-zA-Z_][\w$]*)+)\b
+  golo_seg_start = ident_start
+  golo_seg_cont_item = ( word_char / ( "$" &( *( "$" ) ( word_char / "." ident_start ) ) ) )
+  golo_seg_pat = ident_start *( golo_seg_cont_item )
+  golo_dotted_pat = golo_seg_pat 1*( "." golo_seg_pat )
+  golo_dotted_ns = !< %x30-39 !< %x41-5A !< %x61-7A !< "_" ( golo_dotted_pat ) as golo_dotted_ns
+
+  golo_kw_constant = ( ( "null" / "true" / "false" ) !( word_char ) ) as golo_kw_constant
+
+  golo_keyword_alt = ( ( "augment" !( word_char ) ) / ( "pimp" !( word_char ) ) / ( "if" !( word_char ) ) / ( "else" !( word_char ) ) / ( "case" !( word_char ) ) / ( "match" !( word_char ) ) / ( "return" !( word_char ) ) / ( "when" !( word_char ) ) / ( "then" !( word_char ) ) / ( "otherwise" !( word_char ) ) / ( "while" !( word_char ) ) / ( "foreach" !( word_char ) ) / ( "for" !( word_char ) ) / ( "try" !( word_char ) ) / ( "catch" !( word_char ) ) / ( "finally" !( word_char ) ) / ( "throw" !( word_char ) ) / ( "local" !( word_char ) ) / ( "continue" !( word_char ) ) / ( "break" !( word_char ) ) )
+  golo_keyword = golo_keyword_alt as golo_keyword
+
+  golo_collection = ( ( "map" / "array" / "list" / "set" / "vector" / "tuple" ) as golo_collection_name ) ( "[" ) as golo_collection_bracket
+
+  golo_builtin = ( ( "asInterfaceInstance" / "println" / "print" / "readln" / "raise" / "fun" ) !( word_char ) ) as golo_builtin
+
+  golo_call_name = ( bt_ident_pat ) as golo_call_name
+  golo_call_paren = ( "(" ) as golo_call_paren
+  golo_func_call = golo_call_name golo_call_paren
+
+  golo_float = ( [ "-" ] *( digit / "_" ) "." *( digit / "_" ) [ ( ( "e" / "E" ) [ "+" / "-" ] digit *( digit / "_" ) ) ] [ "F" ] ) as golo_float
+  golo_oct = ( "0" 1*( oct_digit ) [ "j" ] ) as golo_oct
+  golo_hex = ( "0" ( "x" / "X" ) 1*( hex_digit ) ) as golo_hex
+  golo_long = ( [ "-" ] digit *( digit / "_" ) "L" ) as golo_long
+  golo_integer = ( [ "-" ] digit *( digit / "_" ) ) as golo_integer
+
+  golo_name = ( bt_ident_pat ) as golo_name
+  golo_decorator = ( "@" ident_start *( word_char / "$" / "." ) ) as golo_decorator
+
+  # ---- strings ----
+  golo_escape_pat = ( "\\" ( ( "\\" / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / %x0A / ( "N{" *( !( "}" / %x0A ) ANY ) "}" ) / ( "u" 4*4( hex_digit ) ) / ( "U" 8*8( hex_digit ) ) / ( "x" 2*2( hex_digit ) ) / 1*3( oct_digit ) ) )
+  golo_string_escape = ( golo_escape_pat ) as golo_string_escape
+  golo_string_any = ( ANY ) as golo_string_any
+
+  golo_triple_open = ( %x22 %x22 %x22 ) as golo_triple_open
+  golo_triple_close_pat = ( %x22 %x22 %x22 )
+  golo_triple_close = ( golo_triple_close_pat ) as golo_triple_close
+  golo_triple_string = golo_triple_open *( golo_string_escape / !( golo_triple_close_pat ) golo_string_any ) [ golo_triple_close ]
+
+  golo_dq_open = ( %x22 ) as golo_dq_open
+  golo_dq_close = ( %x22 ) as golo_dq_close
+  golo_dq_text = ( !( %x22 / nl ) ANY ) as golo_dq_text
+  golo_double_string = golo_dq_open *( golo_string_escape / golo_dq_text ) [ golo_dq_close / golo_state_nl ]
+
+  golo_sq_open = ( %x27 ) as golo_sq_open
+  golo_sq_close = ( %x27 ) as golo_sq_close
+  golo_sq_text = ( !( %x27 / nl ) ANY ) as golo_sq_text
+  golo_single_string = golo_sq_open *( golo_string_escape / golo_sq_text ) [ golo_sq_close / golo_state_nl ]
+
+  golo_doc = ( "----" *( !( "----" ) ANY ) "----" ) as golo_doc
+
+  golo_newline = ( nl ) as golo_newline
+  golo_error = ( ANY ) as golo_error
+
+  golo_item = golo_ws / golo_comment / golo_operator / golo_operator_dash / golo_opword / golo_punctuation / golo_module_import / golo_ns_dcolon / golo_dotted_ns / golo_letvar / golo_struct / golo_function / golo_kw_constant / golo_keyword / golo_collection / golo_builtin / golo_func_call / golo_float / golo_oct / golo_hex / golo_long / golo_integer / golo_name / golo_decorator / golo_triple_string / golo_double_string / golo_single_string / golo_doc / golo_newline / golo_error
+  document = *( golo_item )
+
+  entry main: document
+  test main {
+    accept "module foo.bar*\nfunction main = |args| -> println(\"hello\\n\")\n"
+    accept "let x = -5 + 1.5e3F\n# comment\n"
+    accept "struct Point = { x, y }\n"
+    accept ""
+  }
+}

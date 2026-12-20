@@ -1,0 +1,81 @@
+# Fennel grammar for Semalume.
+# Port of Pygments 2.20.0 FennelLexer (pygments/lexers/lisp.py).
+
+grammar Fennel version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+
+  # [a-zA-Z_!$%&*+/:<=>?^~|-][\w!$%&*+/:<=>?^~|\.-]*
+  valid_name_start = ( %x41-5A / %x61-7A / "_" / "!" / "$" / "%" / "&" / "*" / "+" / "/" / ":" / "<" / "=" / ">" / "?" / "^" / "~" / "|" / "-" )
+  valid_name_rest = ( word / "!" / "$" / "%" / "&" / "*" / "+" / "/" / ":" / "<" / "=" / ">" / "?" / "^" / "~" / "|" / "." / "-" )
+  valid_name = ( valid_name_start *( valid_name_rest ) )
+
+  # ;.*$ (MULTILINE $ stops before \n; the newline is Whitespace)
+  fn_comment = ( ";" *( !( %x0A ) ANY ) ) as fn_comment
+
+  # ,+
+  fn_comma = ( 1*( "," ) ) as fn_comma
+
+  # \s+
+  fn_ws = ( 1*( ws ) ) as fn_ws
+
+  # -?\d+\.\d+
+  fn_number_float = ( [ "-" ] 1*( digit ) "." 1*( digit ) ) as fn_number_float
+
+  # -?\d+
+  fn_number_integer = ( [ "-" ] 1*( digit ) ) as fn_number_integer
+
+  # "(\\\\|\\[^\\]|[^"\\])*"
+  fn_string = ( %x22 *( ( %x5C ANY ) / ( !( %x22 / %x5C ) ANY ) ) %x22 ) as fn_string
+
+  # (true|false|nil)
+  fn_constant = ( "true" / "false" / "nil" ) as fn_constant
+
+  # ':' + valid_name
+  fn_symbol = ( ":" valid_name ) as fn_symbol
+
+  # words(special_forms, suffix=' ')
+  fn_keyword_alt = ( "# " / "% " / "* " / "+ " / "- " / "-> " / "->> " / "-?> " / "-?>> " / ". " / ".. " / "/ " / "// " / ": " / "< " / "<= " / "= " / "> " / ">= " / "?. " / "^ " / "accumulate " / "and " / "assert-repl " / "band " / "bnot " / "bor " / "bxor " / "case " / "case-try " / "collect " / "comment " / "do " / "doto " / "each " / "eval-compiler " / "faccumulate " / "fcollect " / "for " / "hashfn " / "icollect " / "if " / "import-macros " / "include " / "length " / "let " / "lshift " / "lua " / "macrodebug " / "match " / "match-try " / "not " / "not= " / "or " / "partial " / "pick-args " / "pick-values " / "quote " / "require-macros " / "rshift " / "set " / "set-forcibly! " / "tail! " / "tset " / "unquote " / "values " / "when " / "while " / "with-open " / "~= " )
+  fn_keyword = ( fn_keyword_alt ) as fn_keyword
+
+  # words(declarations, suffix=' ')
+  fn_declaration_alt = ( "fn " / "global " / "lambda " / "local " / "macro " / "macros " / "var " / "λ " )
+  fn_declaration = ( fn_declaration_alt ) as fn_declaration
+
+  # words(builtins, suffix=' ')
+  fn_builtin_alt = ( "_G " / "_VERSION " / "arg " / "assert " / "bit32 " / "collectgarbage " / "coroutine " / "debug " / "dofile " / "error " / "getfenv " / "getmetatable " / "io " / "ipairs " / "load " / "loadfile " / "loadstring " / "math " / "next " / "os " / "package " / "pairs " / "pcall " / "print " / "rawequal " / "rawget " / "rawlen " / "rawset " / "require " / "select " / "setfenv " / "setmetatable " / "string " / "table " / "tonumber " / "tostring " / "type " / "unpack " / "xpcall " )
+  fn_builtin = ( fn_builtin_alt ) as fn_builtin
+
+  # \.\.\.
+  fn_vararg = ( "..." ) as fn_vararg
+
+  # valid_name
+  fn_name = ( valid_name ) as fn_name
+
+  # (\(|\)) / (\[|\]) / (\{|\})
+  fn_punct_paren = ( "(" / ")" ) as fn_punct_paren
+  fn_punct_bracket = ( "[" / "]" ) as fn_punct_bracket
+  fn_punct_brace = ( "{" / "}" ) as fn_punct_brace
+
+  # #  (the # symbol is shorthand for a lambda function)
+  fn_punct_hash = ( "#" ) as fn_punct_hash
+
+  # `  (backtick is used for quoting macros)
+  fn_punct_backtick = ( "`" ) as fn_punct_backtick
+
+  # RegexLexer fallbacks: newline -> Whitespace, any other -> Error.
+  fn_nl_fallback = ( %x0A ) as fn_nl_fallback
+  fn_error = ( ANY ) as fn_error
+
+  root_item = fn_comment / fn_comma / fn_ws / fn_number_float / fn_number_integer / fn_string / fn_constant / fn_symbol / fn_keyword / fn_declaration / fn_builtin / fn_vararg / fn_name / fn_punct_paren / fn_punct_bracket / fn_punct_brace / fn_punct_hash / fn_punct_backtick / fn_nl_fallback / fn_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "(fn add [a b] (+ a b))\n"
+    accept "; comment\n(print \"hi\")\n"
+    accept "λ x :foo 3.5 42\n"
+    accept ""
+  }
+}

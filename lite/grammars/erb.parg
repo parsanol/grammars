@@ -1,0 +1,111 @@
+# ERB template language grammar for Semalume.
+# Port of Rouge::Lexers::ERB (Rouge 5.1.0).
+# Template states (root, comment, ruby) are modeled declaratively: template
+# delimiters are captured as comment/comment.preprocessor tokens and the
+# embedded Ruby expression region is delegated to the embedded Ruby language
+# (see erb.semalume). Text outside delimiters is delegated to Rouge's
+# default HTML parent lexer; this port inlines the HTML grammar's declarative
+# tag/attribute/text/comment/entity/doctype/PI subset with template-interruption
+# gates.
+grammar Erb version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  ws_inline = ( %x20 / %x09 / %x0D )
+  nl = %x0A
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = %x30-37
+  bin_digit = ( %x30-31 )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  word_p = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  lower_or_us = ( %p{Ll} / %x5F )
+  letter_or_us = ( %p{L} / %x5F )
+  upper_or_us = ( %p{Lu} / %x5F )
+
+  # ---- template delimiters (ERB) ----
+  erb_close = ( "%%>" / "-%>" / "%>" )
+  tpl_comment = ( "<%#" *( !( erb_close ) ANY ) [ erb_close ] ) as tpl_comment
+  tpl_open = ( "<%%" / "<%=" / "<%-" / ( "<%" !( "#" ) ) ) as tpl_preproc_open
+  tpl_close = ( erb_close ) as tpl_preproc_close
+
+  # ---- Ruby expression region (delegated to embedded Ruby) ----
+  ruby_code = ( *( !( erb_close ) ANY ) ) as ruby_code
+
+  rb_region = tpl_open ruby_code [ tpl_close ]
+
+  # ---- inline HTML parent subset (Rouge::Lexers::HTML) ----
+  h_ws = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  h_word_char = ( %p{L} / %p{M} / %p{Nd} / %p{Nl} / %p{Pc} / %x200C-200D )
+  h_tag_name_start = ( %p{L} / ":" / "_" / "-" )
+  h_tag_name_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "-" )
+  h_tag_name = ( h_tag_name_start *( h_tag_name_rest ) )
+
+  h_attr_eq_start = ( %p{L} / ":" / "_" / "[" / "]" / "(" / ")" / "*" / "." / "-" )
+  h_attr_eq_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "[" / "]" / "(" / ")" / "*" / "-" )
+  h_attr_eq = ( h_attr_eq_start *( h_attr_eq_rest ) *( h_ws ) "=" *( h_ws ) ) as h_attr_name
+
+  h_attr_bare_start = ( %p{L} / ":" / "_" / "*" / "#" / "-" )
+  h_attr_bare_rest = ( h_word_char / %p{Cf} / ":" / "." / %x00B7 / "*" / "#" / "-" )
+  h_attr_bare = ( h_attr_bare_start *( h_attr_bare_rest ) ) as h_attr_name_bare
+
+  h_attr_dq_open = ( %x22 ) as h_attr_value_dq_open
+  h_attr_dq_close = ( %x22 ) as h_attr_value_dq_close
+  h_attr_dq_text = ( 1*( !( %x22 / "<%" ) ANY ) ) as h_attr_dq_text
+  h_attr_value_dq = h_attr_dq_open *( tpl_construct / h_attr_dq_text ) [ h_attr_dq_close ]
+
+  h_attr_sq_open = ( %x27 ) as h_attr_value_sq_open
+  h_attr_sq_close = ( %x27 ) as h_attr_value_sq_close
+  h_attr_sq_text = ( 1*( !( %x27 / "<%" ) ANY ) ) as h_attr_sq_text
+  h_attr_value_sq = h_attr_sq_open *( tpl_construct / h_attr_sq_text ) [ h_attr_sq_close ]
+
+  h_attr_value_unquoted = ( 1*( !( h_ws / ">" / "<%" ) ANY ) ) as h_attr_value_unquoted
+  h_attr_value = ( h_attr_value_dq / h_attr_value_sq / h_attr_value_unquoted )
+  h_tag_attribute = h_attr_eq [ h_attr_value ]
+
+  h_tag_ws = ( 1*( h_ws ) ) as h_tag_ws
+  h_tag_end = ( [ "/" ] *( h_ws ) ">" ) as h_tag_end
+  h_tag_pre_invalid = ( !( h_tag_end / "<%" ) ANY ) as h_tag_invalid
+  h_tag_pre_item = ( tpl_construct / h_tag_ws / h_tag_attribute / h_attr_bare / h_tag_pre_invalid )
+  h_tag_body = *( h_tag_pre_item ) [ h_tag_end ]
+
+  h_tag_start_ws = ( 1*( h_ws ) ) as h_tag_start_ws
+  h_open_mark = ( "<" ) as h_open_mark
+  h_open_name = ( h_tag_name ) as h_open_name
+  h_open_tag = h_open_mark [ h_tag_start_ws ] [ h_open_name ] h_tag_body
+
+  h_close_open = ( "</" ) as h_close_open
+  h_close_ws = ( 1*( h_ws ) ) as h_close_ws
+  h_close_name = ( h_tag_name ) as h_close_name
+  h_close_junk_pre = ( !( h_ws / ">" / h_tag_name_start / "<%" ) ANY ) as h_close_junk_pre
+  h_close_pre_loop = *( tpl_construct / h_close_ws / h_close_junk_pre )
+  h_close_junk_post = ( !( h_ws / ">" / "<%" ) ANY ) as h_close_junk_post
+  h_close_post_loop = *( tpl_construct / h_close_ws / h_close_junk_post )
+  h_close_end = ( ">" ) as h_close_end
+  h_close_tag = h_close_open h_close_pre_loop [ h_close_name h_close_post_loop ] [ h_close_end ]
+
+  h_text = ( 1*( !( "<" / "&" ) ANY ) ) as h_text
+  h_entity = ( "&" *( !( ";" / h_ws / "<%" ) ANY ) ";" ) as h_entity
+  h_doctype = ( %i"<!doctype " *( !( ">" / "<%" ) ANY ) ">" ) as h_doctype
+  h_cdata = ( "<![CDATA[" *( !( "]]>" / "<%" ) ANY ) "]]>" ) as h_cdata
+  h_comment_open = ( "<!--" ) as h_comment_open
+  h_comment_text = ( 1*( !( "-->" / "<%" ) ANY ) ) as h_comment_text
+  h_comment_close = ( "-->" ) as h_comment_close
+  h_comment = h_comment_open *( tpl_construct / h_comment_text ) [ h_comment_close ]
+  h_pi = ( "<?" *( !( "?>" / "<%" ) ANY ) "?>" ) as h_pi
+  h_error = ( ANY ) as h_error
+
+  # ---- template construction / document ----
+  tpl_construct = ( tpl_comment / rb_region )
+
+  html_token = ( h_text / h_entity / h_doctype / h_cdata / h_comment / h_pi / h_close_tag / h_open_tag / h_error )
+
+  document = *( tpl_construct / html_token )
+
+  entry main: document
+  test main {
+    accept "<p>Hello <%= user %></p>\n<%# note %>\n<% if x %>yes<% end %>\n"
+    accept "<div class=\"<%= cls %>\">Hi &amp; bye</div>\n"
+    accept "<% item = [1, 2] %>\n"
+    accept ""
+  }
+}

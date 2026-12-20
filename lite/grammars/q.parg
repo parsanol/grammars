@@ -1,0 +1,114 @@
+# Q (kdb+) grammar for Semalume.
+# Port of Rouge::Lexers::Q (Rouge 5.1.0).
+# States: :root (shebang then :top), :top (indented leading lines),
+# :base, :string, and :bottom (comment to EOF).
+grammar Q version "1.0.0" edition 2 {
+  # ---- character classes ----
+  bol = ( !< ANY / &< %x0A )
+  ws_ruby = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ident_start = ( %x41-5A / %x61-7A )
+  ident_cont = ( %x41-5A / %x61-7A / %x30-39 / %x5F / "." )
+  ident_pattern = ( [ "." ] ident_start *( ident_cont ) )
+  hh = ( %x30-32 digit )
+  mm = ( %x30-35 digit )
+  ss = ( %x30-35 digit )
+
+  # ---- keyword / word-operator / builtin tables (case-sensitive, as in
+  # Rouge's include? checks against the identifier match) ----
+  keywords_core = ( ( "by" ) / ( "delete" / "do" ) / ( "exec" ) / ( "from" ) / ( "if" ) / ( "select" ) / ( "update" ) / ( "while" ) )
+  word_ops_core = ( ( "asof" / "and" ) / ( "binr" / "bin" ) / ( "cross" / "cor" / "cov" / "cut" ) / ( "div" ) / ( "except" / "each" / "ej" ) / ( "fby" ) / ( "insert" / "inter" / "ij" / "in" ) / ( "like" / "ljf" / "lj" ) / ( "mcount" / "mavg" / "mdev" / "mmax" / "mmin" / "msum" / "mmu" / "mod" ) / ( "over" / "or" ) / ( "peach" / "prior" / "pj" ) / ( "sublist" / "setenv" / "scan" / "scov" / "ss" / "sv" ) / ( "upsert" / "union" / "uj" ) / ( "vs" ) / ( "within" / "where" / "wavg" / "wsum" ) / ( "xgroup" / "xcols" / "xdesc" / "xprev" / "xrank" / "xasc" / "xbar" / "xcol" / "xexp" / "xkey" / "xlog" ) )
+  builtins_core = ( ( "count" ) / ( "distinct" / "differ" / "dsave" / "desc" / "dev" ) / ( "enlist" / "eval" / "exit" / "exp" ) / ( "fills" / "first" / "fkeys" / "floor" / "flip" ) / ( "getenv" / "group" / "gtime" / "get" ) / ( "hclose" / "hcount" / "hopen" / "hdel" / "hsym" ) / ( "idesc" / "iasc" / "inv" ) / ( "keys" / "key" ) / ( "ltime" / "ltrim" / "last" / "load" / "log" / "lsq" ) / ( "maxs" / "meta" / "mins" / "max" / "md5" / "med" / "min" ) / ( "next" / "neg" ) / ( "parse" / "plist" / "prds" / "prev" / "prd" ) / ( "reciprocal" / "reverse" / "ratios" / "rotate" / "read0" / "read1" / "rload" / "rsave" / "rtrim" / "rand" / "rank" / "raze" ) / ( "signum" / "string" / "system" / "save" / "sdev" / "show" / "sqrt" / "sums" / "svar" / "set" / "sin" / "ssr" / "sum" ) / ( "tables" / "trim" / "type" / "tan" / "til" / "txf" ) / ( "ungroup" ) / ( "value" / "views" / "view" / "var" ) / ( "wj1" / "wj" / "ww" ) )
+
+  keyword_token = ( keywords_core !( ident_cont ) ) as keyword_token
+  word_operator_token = ( word_ops_core !( ident_cont ) ) as word_operator_token
+  builtin_token = ( builtins_core !( ident_cont ) ) as builtin_token
+  constant_token = ( "." ( "z" / "Q" / "q" / "h" / "o" ) "." *( ident_cont ) ) as constant_token
+  identifier_token = ( ident_pattern ) as identifier_token
+
+  # ---- whitespace, newlines, comments ----
+  text_newline = ( 1*( %x0A ) ) as text_newline
+  text_whitespace = ( 1*( %x20 / %x09 / %x0D ) ) as text_whitespace
+  comment_single_ws = ( 1*( ws_ruby ) "/" *( !( %x0A ) ANY ) ) as comment_single_token
+  comment_special = ( bol 1*( %x20 / %x09 / %x0D ) *( !( %x0A ) ANY ) ) as comment_special
+  shebang_token = ( "#!" *( !( %x0A ) ANY ) ) as comment_preproc
+
+  # `^/$ .*? ^\$` multiline block: a line consisting only of '/',
+  # ending at a line consisting only of '\' (backslash included).
+  ml_start = ( bol "/" &( %x0A / !( ANY ) ) )
+  ml_term = ( bol %x5C &( %x0A / !( ANY ) ) )
+  ml_scan = ( *( !( ml_term ) ANY ) ml_term )
+  comment_multiline_1 = ( ml_start ml_scan ) as comment_multiline
+
+  # `^/ [^\n]* $ (\n [^\S\n]+ .* $)*` multiline comment line chain.
+  ml_line_head = ( bol "/" *( !( %x0A ) ANY ) )
+  ml_line_cont = ( %x0A 1*( %x20 / %x09 / %x0D / %x0B / %x0C ) *( !( %x0A ) ANY ) )
+  comment_multiline_2 = ( ml_line_head *( ml_line_cont ) ) as comment_multiline
+
+  # `^\$$` comment to EOF and `^\\\\\s+` keyword to EOF (push :bottom).
+  comment_eof_token = ( bol %x5C &( %x0A / !( ANY ) ) ) as comment_token
+  kw_to_eof_token = ( bol %x5C %x5C 1*( ws_ruby ) ) as keyword_token
+  bottom_rest = ( 1*( ANY ) ) as comment_multiline
+  bottom_tail = [ bottom_rest ]
+  comment_to_eof = comment_eof_token bottom_tail
+  kw_to_bottom = kw_to_eof_token bottom_tail
+
+  # ---- string state ----
+  string_open = ( %x22 ) as string_token
+  string_close = ( %x22 ) as string_token
+  string_bs_quote = ( %x5C %x22 ) as string_token
+  string_escape = ( %x5C ( ( %x5C / "n" / "r" ) / ( ( %x30 / %x31 ) %x30-37 %x30-37 ) ) ) as string_escape_token
+  string_content = ( 1*( !( %x5C / %x22 / %x0A ) ANY ) ) as string_token
+  string_stray = ( %x5C ) as string_token
+  string_nl_error = ( %x0A ) as error_char_token
+  string_inner = string_bs_quote / string_escape / string_content / string_stray / string_nl_error
+  string_region = ( string_open *( string_inner ) [ string_close ] )
+
+  # ---- dates, times, special values ----
+  date_prefix = ( ( 1*( digit ) "D" ) / ( 4*( digit ) "." ( %x30-31 digit ) "." ( %x30-33 digit ) ( "D" / "T" ) ) )
+  time_full = ( hh ":" mm [ ":" ss [ "." 1*( digit ) ] ] )
+  date_a = ( date_prefix ( time_full / [ hh ] ) [ ( "z" / "p" / "n" ) ] !( WORD ) ) as literal_date
+  date_b = ( hh ":" mm [ ":" ss [ "." 1*( digit ) ] ] [ ( "u" / "v" / "t" / "p" / "n" ) ] !( WORD ) ) as literal_date
+  date_c = ( 4*( digit ) "." ( %x30-31 digit ) "." ( %x30-33 digit ) [ ( "d" / "p" / "n" / "z" / "m" ) ] !( WORD ) ) as literal_date
+  special_value = ( "0" ( "n" / "N" / "w" / "W" ) [ ( "h" / "i" / "j" / "e" / "f" / "c" / "p" / "m" / "d" / "z" / "n" / "u" / "v" / "t" ) ] ) as keyword_constant
+
+  # ---- operators and numbers ----
+  op_pre = ( ( %x27 / "/:" / ( %x5C ":" ) / ( %x27 ":" ) / %x5C / "/" / ( "0" ":" ) / ( "1" ":" ) / ( "2" ":" ) ) ) as operator_token
+  float_a = ( ( ( 1*( digit ) "." *( digit ) ) / ( "." 1*( digit ) ) ) [ ( "e" [ ( "+" / "-" ) ] 1*( digit ) ) ] [ ( "e" / "f" ) ] ) as float_token
+  float_b = ( 1*( digit ) "e" [ ( "+" / "-" ) ] 1*( digit ) [ ( "e" / "f" ) ] ) as float_token
+  float_c = ( 1*( digit ) ( "e" / "f" ) ) as float_token
+  hex_token = ( "0" ( "x" / "X" ) 1*( hex_digit ) ) as hex_token
+  bin_token = ( 1*( %x30-31 ) "b" ) as bin_token
+  int_token = ( 1*( digit ) [ ( "h" / "i" / "j" ) ] ) as int_token
+
+  # ---- symbols ----
+  sym_cont1 = ( ":" / %x41-5A / %x61-7A / digit / "." / "_" / "/" )
+  sym_first2 = ( %x41-5A / %x61-7A / digit / "." )
+  sym_cont2 = ( ":" / %x41-5A / %x61-7A / digit / "." / "_" )
+  symbol_token = ( ( %x60 ":" *( sym_cont1 ) ) / ( %x60 [ ( sym_first2 *( sym_cont2 ) ) ] ) ) as symbol_token
+
+  # ---- remaining operators and punctuation ----
+  op_char = ( %x3F / %x3A / %x24 / %x25 / %x26 / %x7C / %x40 / %x2E / %x5F / %x23 / %x2A / %x5E / %x2D / %x2B / %x7E / %x2C / %x21 / %x3E / %x3C / %x3D )
+  operator_token = ( ( ( "<=" / ">=" / "<>" / "::" ) / ( op_char [ ":" ] ) ) ) as operator_token
+  punctuation_token = ( "{" / "}" / "[" / "]" / "(" / ")" / ";" ) as punctuation_token
+  keyword_declaration = ( bol ".)" ) as keyword_declaration
+  error_char_token = ( ANY ) as error_char_token
+
+  # ---- root / top states ----
+  top_item = comment_special / text_newline
+  top_region = *( top_item )
+
+  # ---- base state ----
+  base_item = text_newline / keyword_declaration / keyword_token / word_operator_token / builtin_token / constant_token / identifier_token / comment_single_ws / text_whitespace / comment_multiline_1 / comment_multiline_2 / comment_to_eof / kw_to_bottom / string_region / date_a / date_b / date_c / special_value / op_pre / float_a / float_b / float_c / hex_token / bin_token / int_token / symbol_token / operator_token / punctuation_token / error_char_token
+  base_region = *( base_item )
+  document = [ shebang_token ] top_region base_region
+
+  entry main: document
+  test main {
+    accept "f:{[x] x+1}\n"
+    accept "#!/usr/bin/env q\n  indented leading comment\n\nselect from t where x > 1\n"
+    accept "a:1; s:\"hello\\nworld\"; d:2024.01.02T12:30:01.5z\n"
+    accept ""
+  }
+}

@@ -1,0 +1,128 @@
+# Snowball stemming language grammar for Semalume.
+# Port of Pygments 2.20.0 SnowballLexer (pygments/lexers/dsls.py).
+#
+# SnowballLexer is an ExtendedRegexLexer whose string state delegates to a
+# callback that re-segments `[^']*'` matches using the lexer's mutable
+# `_start`/`_end` string-escape delimiters (set by the `stringescapes`
+# directive). The state stack is modelled as recursive regions; the dynamic
+# delimiters live in PARG state slots (sb_start / sb_end); the unmatched
+# newline fallback of the string/escape states yields Token.Text and resets
+# the state stack to root (sb_reset propagates the reset out of the nested
+# state loops).
+
+grammar Snowball version "1.0.0" edition 2 {
+  state sb_end: string
+  state sb_reset: string
+  state sb_start: string
+  ws_sb = ( %x0A / %x0D / %x09 / %x20 )
+  digit = ( %p{Nd} )
+  word = ( %p{L} / %p{N} / "_" )
+  sb_dot = ( !( %x0A ) ANY )
+
+  sb_alive = ( !( eq sb_reset = "1" ) )
+  sb_quote_ahead = &( *( !( %x27 ) ANY ) %x27 )
+
+  # ---- root1 state rules ----
+  sb_ws = ( 1*( ws_sb ) ) as sb_ws
+  sb_number_integer = ( 1*( digit ) ) as sb_number_integer
+  sb_punct = ( ( "(" / ")" ) ) as sb_punct
+  sb_punct_open = ( "(" ) as sb_punct_decl
+  sb_comment_multiline = ( "/*" *( !( "*/" ) ANY ) "*/" ) as sb_comment_multiline
+  sb_comment_single = ( "//" *( !( %x0A ) ANY ) ) as sb_comment_single
+  sb_operator = ( ( ( "!" / "*" / "+" / "-" / "/" / "<" / "=" / ">" ) "=" ) / ( ( "-" / "=" ) ">" ) / ( "<" ( "+" / "-" ) ) / ( "$" / "*" / "+" / "-" / "/" / "<" / "=" / ">" / "?" / "[" / "]" ) ) as sb_operator
+  sb_kw_reserved = ( ( "as" / "get" / "hex" / "among" / "define" / "decimal" / "backwardmode" ) !( word ) ) as sb_kw_reserved
+  sb_decl_keyword = ( ( "strings" / "booleans" / "integers" / "routines" / "externals" / "groupings" ) !( word ) ) as sb_decl_keyword
+  sb_operator_word = ( ( "setlimit" !( word ) ) / ( "setmark" !( word ) ) / ( "backwards" !( word ) ) / ( "substring" !( word ) ) / ( "tomark" !( word ) ) / ( "tolimit" !( word ) ) / ( "atleast" !( word ) ) / ( "atlimit" !( word ) ) / ( "atmark" !( word ) ) / ( "attach" !( word ) ) / ( "delete" !( word ) ) / ( "gopast" !( word ) ) / ( "repeat" !( word ) ) / ( "sizeof" !( word ) ) / ( "reverse" !( word ) ) / ( "insert" !( word ) ) / ( "unset" !( word ) ) / ( "false" !( word ) ) / ( "loop" !( word ) ) / ( "next" !( word ) ) / ( "test" !( word ) ) / ( "true" !( word ) ) / ( "fail" !( word ) ) / ( "goto" !( word ) ) / ( "non" !( word ) ) / ( "not" !( word ) ) / ( "set" !( word ) ) / ( "try" !( word ) ) / ( "and" !( word ) ) / ( "for" !( word ) ) / ( "hop" !( word ) ) / ( "do" !( word ) ) / ( "or" !( word ) ) ) as sb_operator_word
+  sb_builtin = ( ( "size" / "limit" / "cursor" / "maxint" / "minint" ) !( word ) ) as sb_builtin
+  sb_name = ( ( %x41-5A / %x61-7A ) *( word ) ) as sb_name
+  sb_error = ( ANY ) as sb_error
+  sb_reset_nl = ( %x0A ) as sb_reset_text ( set sb_reset = "1" )
+
+  # stringdef: (stringdef\b)([\n\r\t ]*)([^\n\r\t ]+)
+  sb_stringdef_kw = ( "stringdef" !( word ) ) as sb_stringdef_keyword
+  sb_stringdef_ws = ( 1*( ws_sb ) ) as sb_stringdef_ws
+  sb_stringdef_value = ( 1*( !( %x0A / %x0D / %x09 / %x20 ) ANY ) ) as sb_stringdef_value
+  sb_stringdef = sb_stringdef_kw [ sb_stringdef_ws ] sb_stringdef_value
+
+  # stringescapes: (stringescapes\b)([\n\r\t ]*)(.)([\n\r\t ]*)(.) sets _start/_end.
+  # The two greedy ws* groups backtrack in the Python regex; emulated with
+  # recursive (consume-ws-first / fall back to the next pattern part) rules.
+  sb_stringescapes_kw = ( "stringescapes" !( word ) ) as sb_stringescapes_keyword
+  sb_se_ws_ch = ( ws_sb ) as sb_se_ws_ch
+  sb_se_c3 = ( ( set sb_start = ( sb_dot ) ) ) as sb_stringescapes_escape_1
+  sb_se_c5 = ( ( set sb_end = ( sb_dot ) ) ) as sb_stringescapes_escape_2
+  sb_se_w2 = ( ( sb_se_ws_ch sb_se_w2_rest ) / ( sb_se_c3 sb_se_w4 ) )
+  sb_se_w2_rest = ( sb_se_w2 ) as sb_se_w2_tail
+  sb_se_w4 = ( ( sb_se_ws_ch sb_se_w4_rest ) / sb_se_c5 )
+  sb_se_w4_rest = ( sb_se_w4 ) as sb_se_w4_tail
+  sb_stringescapes = sb_stringescapes_kw sb_se_w2
+
+  # ---- string/escape state callback machine ----
+  # string branch: group1 [^start]* is String.Single; group2 is String.Single when
+  # it is the quote (pop), else String.Escape followed by the escape branch.
+  sb_string_run = ( 1*( !( %x27 ) !( state sb_start ) ANY ) ) as sb_string_run
+  sb_string_quote = ( %x27 ) as sb_string_close
+  sb_start_escape = ( ( state sb_start ) ) as sb_string_escape_start
+  sb_esc_run = ( 1*( !( %x27 ) !( state sb_end ) ANY ) ) as sb_string_escape_run
+  sb_end_escape = ( ( state sb_end ) ) as sb_string_escape_end
+  sb_end_escape_e = ( ( state sb_end ) ) as sb_string_escape_end_e
+  sb_esc_quote_s = ( %x27 ) as sb_string_escape_quote_s
+  sb_esc_quote_e = ( %x27 ) as sb_string_escape_quote_e
+
+  sb_str_branch_s = [ sb_string_run ] ( sb_string_quote / ( sb_start_escape sb_esc_branch_s_tail ) )
+  sb_str_branch_e = [ sb_string_run ] ( sb_string_quote / ( sb_start_escape sb_esc_branch_e_tail ) )
+  sb_esc_branch_s = [ sb_esc_run ] ( ( ( &( state sb_end ) sb_esc_quote_s sb_string_state_tail ) ) / ( sb_esc_quote_s2 sb_escape_state_tail ) / ( sb_end_escape sb_str_branch_s_tail ) )
+  sb_esc_branch_e = [ sb_esc_run ] ( ( sb_esc_quote_e sb_escape_state_tail ) / ( sb_end_escape_e sb_str_branch_e_tail ) )
+  sb_esc_quote_s2 = ( %x27 ) as sb_string_escape_quote_s
+  sb_esc_branch_s_tail = ( sb_esc_branch_s ) as sb_esc_rest
+  sb_esc_branch_e_tail = ( sb_esc_branch_e ) as sb_esc_rest
+  sb_str_branch_s_tail = ( sb_str_branch_s ) as sb_str_rest
+  sb_str_branch_e_tail = ( sb_str_branch_e ) as sb_str_rest
+
+  sb_string_state = ( sb_alive ( ( sb_quote_ahead sb_str_branch_s ) / sb_reset_nl / ( sb_error_char sb_string_state_tail ) ) ) / ( !( sb_alive ) ) / ( !( ANY ) )
+  sb_string_state_tail = ( sb_string_state ) as sb_string_rest
+  sb_escape_state = ( sb_alive ( ( sb_quote_ahead sb_esc_branch_e ) / sb_reset_nl / ( sb_error_char sb_escape_state_tail ) ) ) / ( !( sb_alive ) ) / ( !( ANY ) )
+  sb_escape_state_tail = ( sb_escape_state ) as sb_escape_rest
+  sb_error_char = ( !( %x0A ) ANY ) as sb_error
+
+  # ---- string region (root1 `'` rule pushes string state) ----
+  sb_string_open = ( %x27 ) as sb_string_open
+  sb_string_body = ( sb_string_state ) as sb_string_body_cap
+  sb_string_item = sb_string_open sb_string_body
+
+  # ---- declaration state: `)` pops; len/lenof -> Name, push (root1, declaration) ----
+  sb_decl_pop = ( ")" ) as sb_punct
+  sb_decl_len_name = ( ( ( "lenof" !( word ) ) / ( "len" !( word ) ) ) ) as sb_decl_len_name
+  sb_decl_len_item = sb_decl_len_name sb_decl_nested_region sb_root1_after_len
+  sb_decl_nested_region = ( sb_declaration_state ) as sb_decl_nested_cap
+  sb_root1_after_len = ( sb_root1_state ) as sb_root1_after_len_cap
+
+  sb_decl_nonpop_item = sb_decl_len_item / sb_ws / sb_number_integer / sb_string_item / sb_punct_open / sb_comment_multiline / sb_comment_single / sb_operator / sb_kw_reserved / sb_decl_kw_item / sb_operator_word / sb_builtin / sb_stringdef / sb_stringescapes / sb_name / sb_error
+
+  sb_declaration_state = ( sb_alive ( sb_decl_pop ) ) / ( sb_alive ( sb_decl_nonpop_item sb_declaration_state_tail ) ) / ( !( sb_alive ) ) / ( !( ANY ) )
+  sb_declaration_state_tail = ( sb_declaration_state ) as sb_decl_rest
+  sb_decl_region_cap = ( sb_declaration_state ) as sb_decl_region
+  sb_decl_kw_item = sb_decl_keyword sb_decl_region_cap
+
+  # ---- root1 state (never pops) ----
+  sb_root1_item = sb_ws / sb_number_integer / sb_string_item / sb_punct / sb_comment_multiline / sb_comment_single / sb_operator / sb_kw_reserved / sb_decl_kw_item / sb_operator_word / sb_builtin / sb_stringdef / sb_stringescapes / sb_name / sb_error
+  sb_root1_state = ( sb_alive ( sb_root1_item sb_root1_state_tail ) ) / ( !( sb_alive ) ) / ( !( ANY ) )
+  sb_root1_state_tail = ( sb_root1_state ) as sb_root1_rest
+
+  # ---- root state: len/lenof builtins then root1 rules ----
+  sb_len_rule = ( "len" !( word ) ) as sb_len_rule
+  sb_lenof_rule = ( "lenof" !( word ) ) as sb_lenof_rule
+  sb_root_item = sb_len_rule / sb_lenof_rule / sb_root1_item
+  sb_root_state = ( sb_alive ( sb_root_item sb_root_state_tail ) ) / ( !( sb_alive ) ) / ( !( ANY ) )
+  sb_root_state_tail = ( sb_root_state ) as sb_root_state_rest
+
+  document = ( set sb_reset = "0" ) ( set sb_start = "'" ) ( set sb_end = "'" ) *( sb_root_item sb_root_state_tail ( set sb_reset = "0" ) )
+
+  entry main: document
+  test main {
+    accept "define stem as ( delete 'ing' )\n"
+    accept "routines ( foo ) integers ( 1 2 )\n"
+    accept "stringdef foo stringescapes 01 'a0b1c'\n"
+    accept ""
+  }
+}

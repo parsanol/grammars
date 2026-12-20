@@ -1,0 +1,40 @@
+# ASP.NET (generic aspx) grammar for Semalume.
+# Port of Pygments 2.20.0 GenericAspxLexer (pygments/lexers/dotnet.py).
+# Flags: re.DOTALL (so '.' matches newlines; ANY here matches every char).
+# Root rules are applied in order: <% ... %> directives, <script ...> ... </script>
+# blocks, a chunk up to the next '<', then the remaining text. Each regex group
+# delegated with using(XmlLexer) is embedded via the xml_pygments language.
+grammar GenericAspxPygments version "1.0.0" edition 2 {
+  # 1. (<%[@=#]?)(.*?)(%>) -> bygroups(Name.Tag, Other, Name.Tag)
+  aspx_dir_open = ( "<%" [ ( "@" / "=" / "#" ) ] ) as aspx_dir_open
+  aspx_dir_body = ( *( !( "%>" ) ANY ) ) as aspx_dir_body
+  aspx_dir_close = ( "%>" ) as aspx_dir_close
+  aspx_directive = aspx_dir_open aspx_dir_body aspx_dir_close
+
+  # 2. (<script.*?>)(.*?)(</script>)
+  #    -> bygroups(using(XmlLexer), Other, using(XmlLexer))
+  aspx_script_open = ( "<script" *( !( ">" ) ANY ) ">" ) as aspx_script_open
+  aspx_script_body = ( *( !( "</script>" ) ANY ) ) as aspx_script_body
+  aspx_script_close = ( "</script>" ) as aspx_script_close
+  aspx_script = aspx_script_open aspx_script_body aspx_script_close
+
+  # 3. (.+?)(?=<) -> using(XmlLexer)
+  #    One char (possibly '<'), then all chars up to the next '<' (lookahead,
+  #    not consumed). Fails when no '<' follows at least one char.
+  aspx_xml_run_raw = ( ANY *( !( "<" ) ANY ) ) as aspx_xml_run
+  aspx_xml_run = aspx_xml_run_raw &( "<" )
+
+  # 4. .+ -> using(XmlLexer)
+  aspx_tail = ( 1*( ANY ) ) as aspx_tail
+
+  aspx_item = aspx_directive / aspx_script / aspx_xml_run / aspx_tail
+  document = *( aspx_item )
+
+  entry main: document
+  test main {
+    accept "<%@ Page Language=\"C#\" %><html><body><%= x %></body></html>\n"
+    accept "<script runat=\"server\">if (a < b) { x(); }</script>tail"
+    accept "hello <b>bold</b> world"
+    accept ""
+  }
+}

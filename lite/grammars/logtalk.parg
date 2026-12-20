@@ -1,0 +1,203 @@
+# Logtalk grammar for Semalume.
+# Port of Pygments 2.20.0 LogtalkLexer (pygments/lexers/prolog.py).
+# RegexLexer states (root, directive, entityrelations, quoted_atom,
+# double_quoted_term) are modelled as recursive regions.  The root state
+# never pops; the directive and entityrelations states "push root" by running
+# the root region to end of input.  RegexLexer's unmatched-newline fallback
+# (reset to root, Whitespace token) is modelled with explicit *_nl_reset
+# rules; unmatched non-newline characters become Error (invalid) tokens.
+# Capture names are unique per sequence because PARG merges duplicate keys.
+
+grammar Logtalk version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  ascii_digit = %x30-39
+  ascii_alpha = ( %x41-5A / %x61-7A )
+  ascii_upper = %x41-5A
+  ascii_lower = %x61-7A
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = %x30-37
+
+  line_start = ( !< ANY / &< %x0A )
+  # leading / trailing \b for word-starting literals and after non-word "*"
+  pre_word_boundary = !< WORD
+  post_word_boundary = !( word )
+  pre_word_required = &< WORD
+
+  comment_line = ( "%" *( !( %x0A ) ANY ) %x0A ) as lt_comment_line
+  comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as lt_comment_block
+  newline_text = ( %x0A ) as lt_text_nl
+  ws_text = ( 1*( ws ) ) as lt_text_ws
+
+  char_code_number = ( "0'" ( ( %x5C !( %x0A ) ANY ) / ( !( %x0A ) ANY ) ) ) as lt_char_number
+  bin_number = ( "0b" 1*( "0" / "1" ) ) as lt_num_bin
+  oct_number = ( "0o" 1*( oct_digit ) ) as lt_num_oct
+  hex_number = ( "0x" 1*( hex_digit ) ) as lt_num_hex
+  decimal_number = ( 1*( digit ) [ "." ] *( digit ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ] ) as lt_number
+
+  variable = ( ( ascii_upper / "_" ) *( ascii_alpha / ascii_digit / "_" ) ) as lt_variable
+  atom_text = ( ascii_lower *( ascii_alpha / ascii_digit / "_" ) ) as lt_atom
+  atom_text_body = ( ascii_lower *( ascii_alpha / ascii_digit / "_" ) )
+
+  # quoted atom and double-quoted term states
+  quo_escape_body = ( %x5C ( ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / ( ( "x" 1*( hex_digit ) / 1*( oct_digit ) ) %x5C ) ) )
+  quoted_escape = ( quo_escape_body ) as lt_qa_escape
+  quoted_atom_double = ( "'" "'" ) as lt_qa_double
+  quoted_atom_close = ( "'" ) as lt_qa_close
+  quoted_atom_text = ( 1*( !( %x5C / %x27 / %x0A ) ANY ) ) as lt_qa_text
+  quoted_atom_backslash = ( %x5C ) as lt_qa_bslash
+  quoted_atom_nl_reset = ( %x0A ) as lt_ws_qa root_region
+  quoted_atom_region = *( quoted_atom_double / quoted_escape / quoted_atom_text / quoted_atom_backslash ) [ quoted_atom_close / quoted_atom_nl_reset ]
+
+  double_escape = ( quo_escape_body ) as lt_dt_escape
+  double_term_double = ( %x22 %x22 ) as lt_dt_double
+  double_term_close = ( %x22 ) as lt_dt_close
+  double_term_text = ( 1*( !( %x5C / %x22 / %x0A ) ANY ) ) as lt_dt_text
+  double_term_backslash = ( %x5C ) as lt_dt_bslash
+  double_term_nl_reset = ( %x0A ) as lt_ws_dt root_region
+  double_quoted_term_region = *( double_term_double / double_escape / double_term_text / double_term_backslash ) [ double_term_close / double_term_nl_reset ]
+
+  quote_open = ( %x27 ) as lt_quote_open
+  dquote_open = ( %x22 ) as lt_dquote_open
+
+  root_directive = ( ( line_start *( ws ) ":-" ws ) as lt_punct ) directive_region
+  root_quote = quote_open quoted_atom_region
+  root_dquote = dquote_open double_quoted_term_region
+
+  # keyword rules (order preserved from LogtalkLexer root tokens)
+  root_kw_01 = ( ( "after" / "before" ) &( "(" ) ) as lt_kw01
+  root_kw_02 = ( "forward" &( "(" ) ) as lt_kw02
+  root_kw_03 = ( ( "context" / "parameter" / "this" / ( "se" ( "lf" / "nder" ) ) ) &( "(" ) ) as lt_kw03
+  root_kw_04 = ( ( "current_predicate" / "predicate_property" ) &( "(" ) ) as lt_kw04
+  root_kw_05 = ( ( "expand_goal" / "expand_term" / "goal_expansion" / "term_expansion" / "phrase" ) &( "(" ) ) as lt_kw05
+  root_kw_06 = ( ( "abolish" / ( "c" ( "reate" / "urrent" ) ) ) "_" ( "object" / "protocol" / "category" ) &( "(" ) ) as lt_kw06
+  root_kw_07 = ( ( "object" / "protocol" / "category" ) "_property" &( "(" ) ) as lt_kw07
+  root_kw_08 = ( "co" ( "mplements_object" / "nforms_to_protocol" ) &( "(" ) ) as lt_kw08
+  root_kw_09 = ( "extends_" ( "object" / "protocol" / "category" ) &( "(" ) ) as lt_kw09
+  root_kw_10 = ( "imp" ( "lements_protocol" / "orts_category" ) &( "(" ) ) as lt_kw10
+  root_kw_11 = ( ( "instantiat" / "specializ" ) "es_class" &( "(" ) ) as lt_kw11
+  root_kw_12 = ( ( "current_event" / ( ( "abolish" / "define" ) "_events" ) ) &( "(" ) ) as lt_kw12
+  root_kw_13 = ( ( "create" / "current" / "set" ) "_logtalk_flag" &( "(" ) ) as lt_kw13
+  root_kw_14 = ( "logtalk_" ( "compile" / ( "l" ( "ibrary_path" / "oad_context" / "oad" ) ) / ( "make" [ "_target_action" ] ) ) &( "(" ) ) as lt_kw14
+  root_kw_15 = ( pre_word_boundary "logtalk_make" post_word_boundary ) as lt_kw15
+  root_kw_16 = ( ( "clause" / ( "retract" [ "all" ] ) ) &( "(" ) ) as lt_kw16
+  root_kw_17 = ( "a" ( "bolish" / ( "ssert" ( "a" / "z" ) ) ) &( "(" ) ) as lt_kw17
+  root_kw_18 = ( ( ( "ca" ( "ll" / "tch" ) ) / "throw" ) &( "(" ) ) as lt_kw18
+  root_kw_19 = ( ( ( "fa" ( "il" / "lse" ) ) / "true" / ( ( "instantiation" / "system" ) "_error" ) ) post_word_boundary ) as lt_kw19
+  root_kw_20 = ( ( "uninstantiation" / "type" / "domain" / "existence" / "permission" / "representation" / "evaluation" / "resource" / "syntax" ) "_error" &( "(" ) ) as lt_kw20
+  root_kw_21 = ( ( ( "bag" / "set" ) "of" / ( "f" ( "ind" / "or" ) "all" ) ) &( "(" ) ) as lt_kw21
+  root_kw_22 = ( ( "threaded" [ "_" ( ( "ca" ( "ll" / "ncel" ) ) / "once" / "ignore" / "exit" / "peek" / "wait" / "notify" ) ] ) &( "(" ) ) as lt_kw22
+  root_kw_23 = ( ( "threaded_engine" [ "_" ( "create" / "destroy" / "self" / "next_reified" / "next" / "yield" / "post" / "fetch" ) ] ) &( "(" ) ) as lt_kw23
+  root_kw_24 = ( ( "subsumes_term" / "unify_with_occurs_check" ) &( "(" ) ) as lt_kw24
+  root_kw_25 = ( ( "functor" / "arg" / "copy_term" / "numbervars" / "term_variables" ) &( "(" ) ) as lt_kw25
+  root_kw_26 = ( ( "div" / "rem" / ( "m" ( "ax" / "in" / "od" ) ) / "abs" / "sign" ) &( "(" ) ) as lt_kw26
+  root_kw_27 = ( ( "float" [ "_" ( "integer" / "fractional" ) "_part" ] ) &( "(" ) ) as lt_kw27
+  root_kw_28 = ( ( "floor" / ( "t" ( "an" / "runcate" ) ) / "round" / "ceiling" ) &( "(" ) ) as lt_kw28
+  root_kw_29 = ( ( "cos" / ( "a" ( "cos" / "sin" / "tan2" / "tan" ) ) / "exp" / "log" / ( "s" ( "in" / "qrt" ) ) / "xor" ) &( "(" ) ) as lt_kw29
+  root_kw_30 = ( ( "var" / ( "atom" [ "ic" ] ) / "integer" / "float" / ( "c" ( "allable" / "ompound" ) ) / ( "n" ( "onvar" / "umber" ) ) / "ground" / "acyclic_term" ) &( "(" ) ) as lt_kw30
+  root_kw_31 = ( "compare" &( "(" ) ) as lt_kw31
+  root_kw_32 = ( ( "curren" / "se" ) "t_" ( "in" / "out" ) "put" &( "(" ) ) as lt_kw32
+  root_kw_33 = ( ( "open" / "close" ) &( "(" ) ) as lt_kw33
+  root_kw_34 = ( "flush_output" &( "(" ) ) as lt_kw34
+  root_kw_35 = ( ( "at_end_of_stream" / "flush_output" ) post_word_boundary ) as lt_kw35
+  root_kw_36 = ( ( "stream_property" / "at_end_of_stream" / "set_stream_position" ) &( "(" ) ) as lt_kw36
+  root_kw_37 = ( ( "nl" / ( ( "get" / "peek" / "put" ) "_" ( "byte" / ( "c" ( "har" / "ode" ) ) ) ) ) &( "(" ) ) as lt_kw37
+  root_kw_38 = ( pre_word_boundary "nl" post_word_boundary ) as lt_kw38
+  root_kw_39 = ( ( "read" [ "_term" ] ) &( "(" ) ) as lt_kw39
+  root_kw_40 = ( ( "write" [ ( "q" / ( "_" ( "canonical" / "term" ) ) ) ] ) &( "(" ) ) as lt_kw40
+  root_kw_41 = ( [ "current_" ] "op" &( "(" ) ) as lt_kw41
+  root_kw_42 = ( [ "current_" ] "char_conversion" &( "(" ) ) as lt_kw42
+  root_kw_43 = ( "atom_" ( "length" / ( "c" ( "hars" / ( "o" ( "ncat" / "des" ) ) ) ) ) &( "(" ) ) as lt_kw43
+  root_kw_44 = ( ( "char_code" / "sub_atom" ) &( "(" ) ) as lt_kw44
+  root_kw_45 = ( "number_c" ( "har" / "ode" ) "s" &( "(" ) ) as lt_kw45
+  root_kw_46 = ( ( "se" / "curren" ) "t_prolog_flag" &( "(" ) ) as lt_kw46
+  root_kw_47 = ( pre_word_boundary "halt" post_word_boundary ) as lt_kw47
+  root_kw_48 = ( "halt" &( "(" ) ) as lt_kw48
+
+  root_op_msg = ( "::" / ":" / "^^" ) as lt_op_msg
+  root_kw_brace = ( "{" / "}" ) as lt_kw_brace
+  root_kw_ignore = ( ( "ignore" / "once" ) &( "(" ) ) as lt_kw_ignore
+  root_kw_repeat = ( pre_word_boundary "repeat" post_word_boundary ) as lt_kw_repeat
+  root_kw_sort = ( [ "key" ] "sort" &( "(" ) ) as lt_kw_sort
+
+  root_op_bit = ( ">>" / "<<" / ( "/" %x5C ) / ( %x5C %x5C ) / %x5C ) as lt_op_bit
+  root_op_as = ( pre_word_boundary "as" post_word_boundary ) as lt_op_as
+  root_kw_is = ( pre_word_boundary "is" post_word_boundary ) as lt_kw_is
+  root_op_arith_cmp = ( "=:=" / ( "=" %x5C "=" ) / "<" / "=<" / ">=" / ">" ) as lt_op_arith_cmp
+  root_op_dotdot = ( "=.." ) as lt_op_dotdot
+  root_op_unify = ( "=" / ( %x5C "=" ) ) as lt_op_unify
+  root_op_term_cmp = ( "==" / ( %x5C "==" ) / "@=<" / "@<" / "@>=" / "@>" ) as lt_op_term_cmp
+  root_op_arith = ( "//" / "-" / "+" / "*" / "/" ) as lt_op_arith
+  root_op_evalfun = ( pre_word_boundary ( "e" / "pi" / "div" / "mod" / "rem" ) post_word_boundary ) as lt_op_evalfun
+  root_op_pow = ( pre_word_required "*" "*" &( word ) ) as lt_op_pow
+  root_op_arrow = ( "-->" ) as lt_op_arrow
+  root_op_control = ( "!" / ";" / "->" ) as lt_op_control
+  root_op_bslash = ( 1*( %x5C ) ) as lt_op_bslash
+  root_op_mode = ( "?" / "@" ) as lt_op_mode
+  root_op_caret = ( "^" ) as lt_op_caret
+  root_punct_paren = ( "(" / ")" / "[" / "]" / "," / "." / "|" ) as lt_text_punct
+  root_error = ( !( %x0A ) ANY ) as lt_error_root
+
+  root_item = root_directive / comment_line / comment_block / newline_text / ws_text / char_code_number / bin_number / oct_number / hex_number / decimal_number / variable / root_kw_01 / root_kw_02 / root_kw_03 / root_kw_04 / root_kw_05 / root_kw_06 / root_kw_07 / root_kw_08 / root_kw_09 / root_kw_10 / root_kw_11 / root_kw_12 / root_kw_13 / root_kw_14 / root_kw_15 / root_kw_16 / root_kw_17 / root_kw_18 / root_kw_19 / root_kw_20 / root_kw_21 / root_kw_22 / root_kw_23 / root_kw_24 / root_kw_25 / root_kw_26 / root_kw_27 / root_kw_28 / root_kw_29 / root_kw_30 / root_kw_31 / root_kw_32 / root_kw_33 / root_kw_34 / root_kw_35 / root_kw_36 / root_kw_37 / root_kw_38 / root_kw_39 / root_kw_40 / root_kw_41 / root_kw_42 / root_kw_43 / root_kw_44 / root_kw_45 / root_kw_46 / root_kw_47 / root_kw_48 / root_op_msg / root_kw_brace / root_kw_ignore / root_kw_repeat / root_kw_sort / root_op_bit / root_op_as / root_kw_is / root_op_arith_cmp / root_op_dotdot / root_op_unify / root_op_term_cmp / root_op_arith / root_op_evalfun / root_op_pow / root_op_arrow / root_op_control / root_op_bslash / root_op_mode / root_op_caret / root_punct_paren / atom_text / root_quote / root_dquote / root_error
+
+  root_region = *( root_item )
+
+  # directive state
+  dir_if = ( ( "elif" / "if" ) &( "(" ) ) as lt_dkw_if
+  dir_else_endif = ( ( "else" / "endif" ) &( "." ) ) as lt_dkw_else_endif
+  dir_entity_open = ( ( "category" / "object" / "protocol" ) &( "(" ) ) as lt_dkw_entity_open
+  dir_entity_end = ( "end_" ( "category" / "object" / "protocol" ) &( "." ) ) as lt_dkw_entity_end
+  dir_scope = ( ( "public" / "protected" / "private" ) &( "(" ) ) as lt_dkw_scope
+  dir_encoding = ( "e" ( ( "n" ( "coding" / "sure_loaded" ) ) / "xport" ) &( "(" ) ) as lt_dkw_encoding
+  dir_include = ( "in" ( "clude" / "itialization" / "fo" ) &( "(" ) ) as lt_dkw_include
+  dir_flag_dot = ( ( "built_in" / "dynamic" / "synchronized" / "threaded" ) &( "." ) ) as lt_dkw_flag_dot
+  dir_flags = ( ( "alias" / ( "d" ( "ynamic" / "iscontiguous" ) ) / ( "m" ( ( "eta_" ( "non_terminal" / "predicate" ) ) / "ode" / "ultifile" ) ) / ( "s" ( ( "et_" ( "logtalk" / "prolog" ) "_flag" ) / "ynchronized" ) ) ) &( "(" ) ) as lt_dkw_flags
+  dir_op = ( "op" &( "(" ) ) as lt_dkw_op
+  dir_module = ( ( ( "c" ( "alls" / "oinductive" ) ) / "module" / "reexport" / ( "use" ( "s" / "_module" ) ) ) &( "(" ) ) as lt_dkw_module
+  dir_atom_paren = ( atom_text_body &( "(" ) ) as lt_dir_atom_paren
+  dir_atom_dot = ( atom_text_body &( "." ) ) as lt_dir_atom_dot
+
+  dir_kw_root_01 = dir_if root_region
+  dir_kw_root_02 = dir_else_endif root_region
+  dir_kw_entity_03 = dir_entity_open entityrelations_region
+  dir_kw_root_04 = dir_entity_end root_region
+  dir_kw_root_05 = dir_scope root_region
+  dir_kw_root_06 = dir_encoding root_region
+  dir_kw_root_07 = dir_include root_region
+  dir_kw_root_08 = dir_flag_dot root_region
+  dir_kw_root_09 = dir_flags root_region
+  dir_kw_root_10 = dir_op root_region
+  dir_kw_root_11 = dir_module root_region
+  dir_atom_paren_root = dir_atom_paren root_region
+  dir_atom_dot_root = dir_atom_dot root_region
+  dir_nl_reset = ( %x0A ) as lt_ws_dir root_region
+  dir_error = ( !( %x0A ) ANY ) as lt_error_dir
+
+  directive_item = dir_kw_root_01 / dir_kw_root_02 / dir_kw_entity_03 / dir_kw_root_04 / dir_kw_root_05 / dir_kw_root_06 / dir_kw_root_07 / dir_kw_root_08 / dir_kw_root_09 / dir_kw_root_10 / dir_kw_root_11 / dir_atom_paren_root / dir_atom_dot_root / dir_nl_reset / dir_error
+
+  directive_region = *( directive_item )
+
+  # entityrelations state
+  ent_relation = ( ( "complements" / "extends" / ( "i" ( "nstantiates" / ( "mp" ( "lements" / "orts" ) ) ) ) / "specializes" ) &( "(" ) ) as lt_ent_rel
+  ent_close_root = ( ( ( ")" "." ) as lt_ent_close ) ) root_region
+  ent_scope_op = ( "::" ) as lt_ent_scope
+  ent_punct = ( "(" / ")" / "[" / "]" / "," / "." / "|" ) as lt_ent_punct
+  ent_quote = quote_open quoted_atom_region
+  ent_dquote = dquote_open double_quoted_term_region
+  ent_error = ( !( %x0A ) ANY ) as lt_error_ent
+
+  entityrelations_item = ent_relation / char_code_number / bin_number / oct_number / hex_number / decimal_number / variable / atom_text / ent_quote / ent_dquote / ent_close_root / ent_scope_op / ent_punct / comment_line / comment_block / newline_text / ws_text / ent_error
+
+  entityrelations_region = *( entityrelations_item )
+
+  document = root_region
+
+  entry main: document
+  test main {
+    accept ":- object(foo).\n"
+    accept ":-\tcategory(bar, extends(baz)).\n"
+    accept "X is 1 + 2, 'it''s' = \"q\".\n"
+    accept ""
+  }
+}

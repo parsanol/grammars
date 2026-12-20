@@ -1,0 +1,46 @@
+# Desktop entry grammar for Semalume.
+# Port of Pygments 2.20.0 DesktopLexer (pygments/lexers/configs.py).
+
+grammar Desktop version "1.0.0" edition 2 {
+  space_tab = ( " " / %x09 )
+  nl = ( %x0D %x0A / %x0A )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # ^[ \t]*\n -> Whitespace
+  dt_blank = ( line_start *( space_tab ) nl ) as dt_ws_blank
+
+  # ^(#.*)(\n) -> Comment.Single, Whitespace
+  dt_comment_text = ( "#" *( !( %x0A / %x0D ) ANY ) ) as dt_comment
+  dt_comment = line_start dt_comment_text ( nl ) as dt_ws_comment
+
+  # (\[[^\]\n]+\])(\n) -> Keyword, Whitespace
+  dt_section_bracket = ( "[" 1*( !( "]" / %x0A / %x0D ) ANY ) "]" ) as dt_keyword
+  dt_section = dt_section_bracket ( nl ) as dt_ws_section
+
+  # key([locale])([ \t]*)(=)([ \t]*)(value)([ \t\n]*\n)
+  dt_attr = ( 1*( %x2D / %x41-5A / %x61-7A / %x30-39 ) ) as dt_attr
+  dt_ns_rule = ( ( "[" 1*( !( "]" / " " / %x09 / "=" ) ANY ) "]" ) ) as dt_ns
+  dt_eq = ( "=" ) as dt_operator
+  dt_ws3_rule = ( ( 1*( space_tab ) ) ) as dt_ws3
+  dt_ws5_rule = ( ( 1*( space_tab ) ) ) as dt_ws5
+  dt_val_rule = ( ( 1*( !( %x0A ) ANY ) ) ) as dt_val
+
+  trail_nl = ( *( !( %x0A ) space_tab ) %x0A *( trail_nl ) )
+  dt_ws7_rule = ( trail_nl ) as dt_ws7
+
+  dt_keyval = dt_attr [ dt_ns_rule ] [ dt_ws3_rule ] dt_eq [ dt_ws5_rule ] [ dt_val_rule ] dt_ws7_rule
+
+  dt_nl_fallback = ( nl ) as dt_ws_fallback
+  dt_error = ( ANY ) as dt_error
+
+  root_item = dt_blank / dt_comment / dt_section / dt_keyval / dt_nl_fallback / dt_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "[Desktop Entry]\nName=Foo\nComment=Hi there\nName[fr]=Truc\n\n"
+    accept "# c\n[Section]\nkey = value\n"
+    accept "[Desktop Entry]\nName=Foo\n"
+    accept ""
+  }
+}

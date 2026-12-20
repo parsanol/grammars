@@ -1,0 +1,58 @@
+# OpenType Feature File (AFDKO .fea) grammar for Semalume.
+grammar OpenTypeFeatureFile version "1.0.0" edition 2 {
+  ws = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  ident_start = ( %x41-5A / %x61-7A / "_" )
+  ident_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A / "/" / "." / "-" )
+  identifier = ( ident_start *( ident_cont ) )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+
+  spacing = ( 1*( ws ) ) as spacing
+  comment_line = ( "#" *( !( %x0A ) ANY ) ) as comment_line
+
+  feature_kw = ( "anonymous" / "anon" / "feature" / "lookup" / "table" ) as feature_kw
+  feature_space = ( 1*( ws ) ) as feature_space
+  close_punct = ( "}" ) as close_punct
+  close_gap = ( ws ) as close_gap
+  function_name = identifier as function_name
+  feature_decl = feature_kw feature_space function_name
+  close_decl = close_punct close_gap function_name
+
+  include_kw = ( %i"include" !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as include_kw
+  include_ws = ( 1*( ws ) ) as include_ws
+  include_lparen = ( "(" ) as include_lparen
+  include_rparen = ( ")" ) as include_rparen
+  include_text = ( 1*( !( ws / "(" / ")" ) ANY ) ) as include_text
+  include_decl = include_kw *( include_ws / include_lparen / include_text ) [ include_rparen ]
+
+  punctuation = ( "-" / "[" / "]" / "/" / "(" / ")" / "{" / "}" / "," / "." / ":" / ";" / "=" / "%" / "*" / "<" / ">" / "'" ) as punctuation
+
+  string_backtick = ( "`" ) as string_backtick
+
+  string_quote_open = ( %x22 ) as string_quote_open
+  string_quote_close = ( %x22 ) as string_quote_close
+  string_text = ( 1*( !( %x22 / "%" / %x0A ) ANY ) ) as string_text
+  string_invalid_char = ( "%" / %x0A ) as string_invalid_char
+  string_expr = string_quote_open *( string_text / string_invalid_char ) [ string_quote_close ]
+
+  escape_seq = ( "\\" 1*( !( "." / "*" / %x20 / %x09 / %x0A / %x0B / %x0C / %x0D ) ANY ) ) as string_escape
+
+  class_name = ( "@" identifier ) as class_name
+
+  keyword = ( !<"." ( ( "A" ( "xisValue" / "scender" / "ttach" ) ) / ( "C" ( "odePageRange" / "aretOffset" / "apHeight" ) ) / ( "D" ( "esignAxis" / "escender" ) ) / ( "E" ( "lidableAxisValueName" / "lidedFallbackNameID" / "lidedFallbackName" ) ) / ( "F" ( "eatUITooltipTextNameID" / "eatUILabelNameID" / "ontRevision" / "SType" ) ) / ( "G" ( "lyphClassDef" ) ) / ( "H" ( "orizAxis.BaseScriptList" / "orizAxis.BaseTagList" / "orizAxis.MinMax" ) ) / ( "I" ( "gnoreBaseGlyphs" / "gnoreLigatures" / "gnoreMarks" ) ) / ( "L" ( "igatureCaretByIndex" / "igatureCaretByDev" / "igatureCaretByPos" / "ineGap" ) ) / ( "M" ( "arkAttachmentType" / "arkAttachClass" ) ) / ( "N" ( "ULL" ) ) / ( "O" ( "lderSiblingFontAttribute" ) ) / ( "P" ( "aramUILabelNameID" / "anose" ) ) / ( "R" ( "ightToLeft" ) ) / ( "S" ( "ampleTextNameID" ) ) / ( "T" ( "ypoDescender" / "ypoAscender" / "ypoLineGap" ) ) / ( "U" ( "seMarkFilteringSet" / "nicodeRange" ) ) / ( "V" ( "ertAxis.BaseScriptList" / "ertAxis.BaseTagList" / "ertTypoDescender" / "ertTypoAscender" / "ertAxis.MinMax" / "ertTypoLineGap" / "ertAdvanceY" / "ertOriginY" / "endor" ) ) / ( "W" ( "eightClass" / "idthClass" ) ) / ( "X" ( "Height" ) ) / ( "a" ( "nchorDef" / "nonymous" / "nchor" / "non" ) ) / ( "b" ( "y" ) ) / ( "c" ( "ontour" / "ursive" ) ) / ( "d" ( "evice" ) ) / ( "e" ( "xclude_dflt" / "numerate" / "num" ) ) / ( "f" ( "eatureNames" / "eature" / "lag" / "rom" ) ) / ( "i" ( "nclude_dflt" / "nclude" / "gnore" ) ) / ( "l" ( "anguagesystem" / "ookupflag" / "anguage" / "ocation" / "ookup" ) ) / ( "m" ( "arkClass" / "ark" ) ) / ( "n" ( "ameid" / "ame" ) ) / ( "p" ( "arameters" / "osition" / "os" ) ) / ( "r" ( "eversesub" / "equired" / "sub" ) ) / ( "s" ( "izemenuname" / "ubstitute" / "ubtable" / "cript" / "ub" ) ) / ( "t" ( "able" ) ) / ( "u" ( "seExtension" ) ) / ( "v" ( "alueRecordDef" ) ) / ( "w" ( "inDescent" / "inAscent" ) ) ) !( ident_cont ) ) as keyword
+
+  ident = identifier as ident
+  hex_num = ( "0x" 1*( hex_digit ) ) as hex_num
+  integer_num = ( 1*( %x30-39 ) ) as integer_num
+
+  invalid_char = ANY as invalid_char
+
+  token = spacing / comment_line / feature_decl / close_decl / include_decl / punctuation / string_backtick / string_expr / escape_seq / class_name / keyword / ident / hex_num / integer_num / invalid_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "feature liga {\n  sub f i by fi;\n} liga;\n"
+    accept "languagesystem DFLT dflt;\n@CLS = [A B];\ninclude(../features.fea)\n"
+    accept ""
+  }
+}

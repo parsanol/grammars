@@ -1,0 +1,136 @@
+# Sophia grammar for Semalume.
+# Port of Pygments 2.20.0 SophiaLexer (pygments/lexers/sophia.py).
+#
+# RegexLexer states: root, comment, string, dotted.
+# Python's \b is a Unicode word boundary (\w = L/N/"_").  A previous-character
+# mode slot ("W" = last consumed char is \w, "B" otherwise) models the leading
+# \b guards exactly; the trailing \b is a !( word ) lookahead.  Tokens that may
+# end in an apostrophe (not a \w char) are split into tick/word variants so the
+# mode after them is exact.  The dotted state's default('#pop') is modelled by
+# a zero-width branch that ends the dotted sequence and returns to root.
+
+grammar Sophia version "1.0.0" edition 2 {
+  state sophia_mode: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit_nd = %p{Nd}
+  tick = %x27
+  id_tail = ( word / tick )
+  hex_digit = ( digit_nd / %x41-46 / %x61-66 )
+  ident_start = ( %p{L} / %p{Nl} / %p{No} / "_" )
+  run_last_tick = ( tick !( id_tail ) )
+
+  # ---- root rule 1: \s+ -> Text.Whitespace
+  sophia_ws = ( 1*( ws ) ) as sophia_ws ( set sophia_mode = "B" )
+
+  # ---- root rule 2: (true|false)\b -> Keyword.Constant (no leading \b)
+  sophia_truefalse = ( ( "true" / "false" ) !( word ) ) as sophia_truefalse ( set sophia_mode = "W" )
+
+  # ---- root rule 3: \b([A-Z][\w']*)(?=\s*\.) -> Name.Class, push dotted
+  sophia_class_trigger = ( ( %x41-5A *( id_tail ) ) as sophia_class_trigger &( *( ws ) "." ) )
+  sophia_dotted_ws = ( 1*( ws ) ) as sophia_dotted_ws
+  sophia_dotted_dot = ( "." ) as sophia_dotted_dot
+  sophia_dotted_upper_look = ( ( %x41-5A *( id_tail ) ) as sophia_dotted_upper_look &( *( ws ) "." ) )
+  sophia_dotted_middle = *( sophia_dotted_ws / sophia_dotted_dot / sophia_dotted_upper_look )
+  sophia_dotted_upper_tick = ( %x41-5A *( !( run_last_tick ) id_tail ) run_last_tick ) as sophia_dotted_upper_tick
+  sophia_dotted_upper_word = ( %x41-5A *( id_tail ) ) as sophia_dotted_upper_word
+  sophia_dotted_lower_tick = ( ( %x61-7A / "_" ) *( !( run_last_tick ) id_tail ) run_last_tick ) as sophia_dotted_lower_tick
+  sophia_dotted_lower_word = ( ( %x61-7A / "_" ) *( id_tail ) ) as sophia_dotted_lower_word
+  sophia_dotted_root = ( ( sophia_class_trigger sophia_dotted_middle sophia_dotted_upper_tick ( set sophia_mode = "B" ) ) / ( sophia_class_trigger sophia_dotted_middle sophia_dotted_lower_tick ( set sophia_mode = "B" ) ) / ( sophia_class_trigger sophia_dotted_middle sophia_dotted_upper_word ( set sophia_mode = "W" ) ) / ( sophia_class_trigger sophia_dotted_middle sophia_dotted_lower_word ( set sophia_mode = "W" ) ) / ( sophia_class_trigger sophia_dotted_middle ( set sophia_mode = "B" ) ) )
+
+  # ---- root rule 4: \b([A-Z][\w']*) -> Name.Function
+  sophia_fn_tick = ( %x41-5A *( !( run_last_tick ) id_tail ) run_last_tick ) as sophia_fn_tick ( set sophia_mode = "B" )
+  sophia_fn_word = ( %x41-5A *( id_tail ) ) as sophia_fn_word ( set sophia_mode = "W" )
+
+  # ---- root rule 5: //.*?\n -> Comment.Single
+  sophia_line_comment = ( "//" *( !( %x0A ) ANY ) %x0A ) as sophia_line_comment ( set sophia_mode = "B" )
+
+  # ---- root rule 6: /\*(?!/) -> Comment.Multiline, push comment
+  sophia_comment_open = ( ( "/*" ) as sophia_comment_open !( "/" ) )
+  sophia_comment_text = ( 1*( !( "/" / "*" ) ANY ) ) as sophia_comment_text
+  sophia_comment_nested_open = ( "/*" ) as sophia_comment_nested_open
+  sophia_comment_star = ( "*" !( "/" ) ) as sophia_comment_star
+  sophia_comment_slash_err = ( "/" !( "*" ) ) as sophia_comment_slash_err
+  sophia_comment_close = ( "*/" ) as sophia_comment_close
+  sophia_comment_region = *( sophia_comment_text / sophia_comment_nested / sophia_comment_star / sophia_comment_slash_err ) [ sophia_comment_close ]
+  sophia_comment_nested = sophia_comment_nested_open sophia_comment_region
+  sophia_block_comment = ( sophia_comment_open sophia_comment_region ( set sophia_mode = "B" ) )
+
+  # ---- root rule 7: 0[xX][\da-fA-F][\da-fA-F_]* -> Number.Hex
+  sophia_hex = ( "0" ( "x" / "X" ) hex_digit *( hex_digit / "_" ) ) as sophia_hex ( set sophia_mode = "W" )
+
+  # ---- root rule 8: #[\da-fA-F][\da-fA-F_]* -> Name.Label
+  sophia_hash_label = ( "#" hex_digit *( hex_digit / "_" ) ) as sophia_hash_label ( set sophia_mode = "W" )
+
+  # ---- root rule 9: \d[\d_]* -> Number.Integer
+  sophia_integer = ( digit_nd *( digit_nd / "_" ) ) as sophia_integer ( set sophia_mode = "W" )
+
+  # ---- root rule 10: words(keywords, suffix=r'\b') -> Keyword (no leading \b)
+  sophia_kw_core = ( "contract" / "include" / "let" / "switch" / "type" / "record" / "datatype" / "if" / "elif" / "else" / "function" / "stateful" / "payable" / "public" / "entrypoint" / "private" / "indexed" / "namespace" / "interface" / "main" / "using" / "as" / "for" / "hiding" )
+  sophia_keyword = ( ( sophia_kw_core ) !( word ) ) as sophia_keyword ( set sophia_mode = "W" )
+
+  # ---- root rule 11: words(builtins, suffix=r'\b') -> Name.Builtin (no leading \b)
+  sophia_builtin_core = ( "state" / "put" / "abort" / "require" )
+  sophia_builtin = ( ( sophia_builtin_core ) !( word ) ) as sophia_builtin ( set sophia_mode = "W" )
+
+  # ---- root rule 12: words(word_operators, \b..\b) -> Operator.Word (B only)
+  sophia_wordop_core = ( "mod" / "band" / "bor" / "bxor" / "bnot" )
+  sophia_wordop = ( ( sophia_wordop_core ) !( word ) ) as sophia_wordop ( set sophia_mode = "W" )
+
+  # ---- root rule 13: words(primitive_types, \b..\b) -> Keyword.Type (B only)
+  sophia_prim_core = ( ( "int" !( word ) ) / ( "address" !( word ) ) / ( "bool" !( word ) ) / ( "bits" !( word ) ) / ( "bytes" !( word ) ) / ( "string" !( word ) ) / ( "list" !( word ) ) / ( "option" !( word ) ) / ( "char" !( word ) ) / ( "unit" !( word ) ) / ( "map" !( word ) ) / ( "event" !( word ) ) / ( "hash" !( word ) ) / ( "signature" !( word ) ) / ( "oracle_query" !( word ) ) / ( "oracle" !( word ) ) )
+  sophia_prim_type = ( sophia_prim_core ) as sophia_prim_type ( set sophia_mode = "W" )
+
+  # ---- root rule 14: [=!<>+\\*/:&|?~@^-] -> Operator.Word
+  sophia_operator = ( "=" / "!" / "<" / ">" / "+" / "\\" / "*" / "/" / ":" / "&" / "|" / "?" / "~" / "@" / "^" / "-" ) as sophia_operator ( set sophia_mode = "B" )
+
+  # ---- root rule 15: [.;:{}(),\[\]] -> Punctuation (':' is shadowed by 14)
+  sophia_punct = ( "." / ";" / "{" / "}" / "(" / ")" / "," / "[" / "]" ) as sophia_punct ( set sophia_mode = "B" )
+
+  # ---- root rule 16: (ak_|ok_|oq_|ct_)[\w']* -> Name.Label (no leading \b)
+  sophia_ak_prefix = ( "ak_" / "ok_" / "oq_" / "ct_" )
+  sophia_ak_tick = ( sophia_ak_prefix *( !( run_last_tick ) id_tail ) run_last_tick ) as sophia_ak_tick ( set sophia_mode = "B" )
+  sophia_ak_word = ( sophia_ak_prefix *( id_tail ) ) as sophia_ak_word ( set sophia_mode = "W" )
+
+  # ---- root rule 17: [^\W\d][\w']* -> Name (no leading \b)
+  sophia_name_tick = ( ident_start *( !( run_last_tick ) id_tail ) run_last_tick ) as sophia_name_tick ( set sophia_mode = "B" )
+  sophia_name_word = ( ident_start *( id_tail ) ) as sophia_name_word ( set sophia_mode = "W" )
+
+  # ---- root rule 18: '\'' escape forms -> String.Char
+  sophia_char_esc_alt = ( ( "\\" ( "\\" / %x22 / %x27 / "n" / "t" / "b" / "r" / " " ) ) / ( "\\" %x30-39 %x30-39 %x30-39 ) / ( "\\" "x" hex_digit hex_digit ) )
+  sophia_char_esc = ( %x27 sophia_char_esc_alt %x27 ) as sophia_char_esc ( set sophia_mode = "B" )
+
+  # ---- root rule 19: '.'' (dot excludes newline) -> String.Char
+  sophia_char_single = ( %x27 !( %x0A ) ANY %x27 ) as sophia_char_single ( set sophia_mode = "B" )
+
+  # ---- root rule 20: '[a-z][\w]* -> Name.Variable
+  sophia_variable = ( %x27 %x61-7A *( word ) ) as sophia_variable ( set sophia_mode = "W" )
+
+  # ---- root rule 21: " -> String.Double, push string
+  sophia_string_open = ( %x22 ) as sophia_string_open
+  sophia_str_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as sophia_str_text
+  sophia_str_escape = ( ( "\\" ( "\\" / %x22 / %x27 / "n" / "t" / "b" / "r" ) ) / ( "\\" %x30-39 %x30-39 %x30-39 ) / ( "\\" "x" hex_digit hex_digit ) ) as sophia_str_escape
+  sophia_str_cont = ( "\\" %x0A ) as sophia_str_cont
+  sophia_str_err = ( "\\" ) as sophia_str_err
+  sophia_str_close = ( %x22 ) as sophia_str_close
+  sophia_string_region = *( sophia_str_text / sophia_str_escape / sophia_str_cont / sophia_str_err ) [ sophia_str_close ]
+  sophia_string_item = ( sophia_string_open sophia_string_region ( set sophia_mode = "B" ) )
+
+  # ---- fallback (unmatched non-newline -> Error; unmatched newline -> Whitespace)
+  sophia_fallback_nl = ( %x0A ) as sophia_fallback_nl ( set sophia_mode = "B" )
+  sophia_error = ( !( %x0A ) ANY ) as sophia_error ( set sophia_mode = "B" )
+
+  # ---- mode dispatch
+  sophia_step_b = sophia_ws / sophia_truefalse / sophia_dotted_root / sophia_fn_tick / sophia_fn_word / sophia_line_comment / sophia_block_comment / sophia_hex / sophia_hash_label / sophia_integer / sophia_keyword / sophia_builtin / sophia_wordop / sophia_prim_type / sophia_operator / sophia_punct / sophia_ak_tick / sophia_ak_word / sophia_name_tick / sophia_name_word / sophia_char_esc / sophia_char_single / sophia_variable / sophia_string_item / sophia_fallback_nl / sophia_error
+  sophia_step_w = sophia_ws / sophia_truefalse / sophia_line_comment / sophia_block_comment / sophia_hex / sophia_hash_label / sophia_integer / sophia_keyword / sophia_builtin / sophia_operator / sophia_punct / sophia_ak_tick / sophia_ak_word / sophia_name_tick / sophia_name_word / sophia_char_esc / sophia_char_single / sophia_variable / sophia_string_item / sophia_fallback_nl / sophia_error
+  sophia_dispatch = switch sophia_mode { "W" -> sophia_step_w _ -> sophia_step_b }
+  document = ( set sophia_mode = "B" ) *( sophia_dispatch )
+
+  entry main: document
+  test main {
+    accept "contract C = { function f(int x) : int = x + 1 }\n"
+    accept "include \"aes\"\n// line\n/* a /* b */ c */\n"
+    accept "Foo.Bar.Baz Foo.a 'c' '\\n' 0x1F #ab true \"s\\n\"\n"
+    accept ""
+  }
+}

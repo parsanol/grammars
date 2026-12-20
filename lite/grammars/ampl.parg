@@ -1,0 +1,145 @@
+# AMPL grammar for Semalume.
+# Port of Pygments 2.20.0 AmplLexer (pygments/lexers/ampl.py).
+#
+# Python's \b is a Unicode word boundary (%p{L}/%p{N}/"_"); the leading
+# boundary of rule 10 and rule 14 is reproduced with a two-value PARG state
+# (a_ctx = B when the previous consumed character is a word character, N
+# otherwise) so that a Unicode digit before a word does not create a false
+# boundary.
+
+grammar Ampl version "1.0.0" edition 2 {
+  state a_ctx: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  punct_char = ( "(" / ")" / "[" / "]" / "{" / "}" / "," / ";" / ":" )
+
+  # rule 1: \n -> Text
+  a_nl = ( %x0A ) as a_nl set a_ctx = "N"
+  # rule 2: \s+ -> Whitespace
+  a_ws = ( 1*( ws ) ) as a_ws set a_ctx = "N"
+  # rule 3: #.*?\n -> Comment.Single (requires the newline)
+  a_comment_line = ( "#" *( !( %x0A ) ANY ) %x0A ) as a_comment_line set a_ctx = "N"
+  # rule 4: /[*](.|\n)*?[*]/ -> Comment.Multiline
+  a_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as a_comment_block set a_ctx = "N"
+
+  # rule 5: words(...) suffix \b -> Keyword.Reserved
+  a_keyword = ( ( "complements" !( word ) ) / ( "dimension" !( word ) ) / ( "objective" !( word ) ) / ( "redeclare" !( word ) ) / ( "solexpand" !( word ) ) / ( "commands" !( word ) ) / ( "function" !( word ) ) / ( "interval" !( word ) ) / ( "solution" !( word ) ) / ( "default" !( word ) ) / ( "display" !( word ) ) / ( "environ" !( word ) ) / ( "include" !( word ) ) / ( "net_out" !( word ) ) / ( "problem" !( word ) ) / ( "restore" !( word ) ) / ( "to_come" !( word ) ) / ( "delete" !( word ) ) / ( "expand" !( word ) ) / ( "format" !( word ) ) / ( "net_in" !( word ) ) / ( "option" !( word ) ) / ( "reload" !( word ) ) / ( "remove" !( word ) ) / ( "repeat" !( word ) ) / ( "unload" !( word ) ) / ( "update" !( word ) ) / ( "check" !( word ) ) / ( "close" !( word ) ) / ( "coeff" !( word ) ) / ( "cover" !( word ) ) / ( "dimen" !( word ) ) / ( "model" !( word ) ) / ( "purge" !( word ) ) / ( "reset" !( word ) ) / ( "shell" !( word ) ) / ( "solve" !( word ) ) / ( "while" !( word ) ) / ( "write" !( word ) ) / ( "call" !( word ) ) / ( "coef" !( word ) ) / ( "data" !( word ) ) / ( "drop" !( word ) ) / ( "else" !( word ) ) / ( "exit" !( word ) ) / ( "from" !( word ) ) / ( "load" !( word ) ) / ( "pipe" !( word ) ) / ( "quit" !( word ) ) / ( "show" !( word ) ) / ( "then" !( word ) ) / ( "xref" !( word ) ) / ( "end" !( word ) ) / ( "for" !( word ) ) / ( "obj" !( word ) ) / ( "cd" !( word ) ) / ( "if" !( word ) ) / ( "in" !( word ) ) / ( "to" !( word ) ) ) as a_keyword set a_ctx = "B"
+  # rule 6: (integer|binary|...|LOCAL) -> Keyword.Type (no boundaries)
+  a_type = ( "integer" / "binary" / "symbolic" / "ordered" / "circular" / "reversed" / "INOUT" / "IN" / "OUT" / "LOCAL" ) as a_type set a_ctx = "B"
+  # rule 7/8: lazy same-line quoted strings -> String.Double / String.Single
+  a_string_double = ( %x22 *( !( %x22 / %x0A ) ANY ) %x22 ) as a_string_double set a_ctx = "N"
+  a_string_single = ( %x27 *( !( %x27 / %x0A ) ANY ) %x27 ) as a_string_single set a_ctx = "N"
+  # rule 9: [()\[\]{},;:]+ -> Punctuation
+  a_punct = ( 1*( punct_char ) ) as a_punct set a_ctx = "N"
+
+  # rule 10: \b(\w+)(\.)(suffix) -> Name.Variable, Punctuation, Keyword.Reserved
+  a_var_suffix_alt = ( "astatus" / "init0" / "init" / "lb0" / "lb1" / "lb2" / "lb" / "lrc" / "lslack" / "rc" / "relax" / "slack" / "sstatus" / "status" / "ub0" / "ub1" / "ub2" / "ub" / "urc" / "uslack" / "val" )
+  a_var_field_name = ( 1*( word ) ) as a_var_field_name
+  a_var_field_dot = ( "." ) as a_var_field_dot
+  a_var_field_suffix = ( a_var_suffix_alt ) as a_var_field_suffix
+  a_var_field = a_var_field_name a_var_field_dot a_var_field_suffix set a_ctx = "B"
+
+  # rule 11: (set|param|...)(\s+)(\w+) -> Keyword.Declaration, Whitespace, Name.Variable
+  a_decl_kw_alt = ( "set" / "param" / "var" / "arc" / "minimize" / "maximize" / "subject to" / "s.t." / "subj to" / "node" / "table" / "suffix" / "read table" / "write table" )
+  a_decl_kw = ( a_decl_kw_alt ) as a_decl_kw
+  a_decl_ws = ( 1*( ws ) ) as a_decl_ws
+  a_decl_name = ( 1*( word ) ) as a_decl_name
+  a_decl_rule = a_decl_kw a_decl_ws a_decl_name set a_ctx = "B"
+
+  # rule 12: (param)(\s*)(:)(\s*)(\w+)(\s*)(:)(\s*)((\w|\s)+)
+  a_param_kw = ( "param" ) as a_param_kw
+  a_param_ws2 = ( *( ws ) ) as a_param_ws2
+  a_param_colon3 = ( ":" ) as a_param_colon3
+  a_param_ws4 = ( *( ws ) ) as a_param_ws4
+  a_param_name5 = ( 1*( word ) ) as a_param_name5
+  a_param_ws6 = ( *( ws ) ) as a_param_ws6
+  a_param_colon7 = ( ":" ) as a_param_colon7
+  # group 8/9 split: regex \s* then (\w|\s)+ with greedy backtracking.
+  # A: tail begins with a word char -> group 8 empty, group 9 is the run.
+  a_param_tail9a = ( 1*( word ) *( word / ws ) ) as a_param_tail9a
+  # B: leading whitespace run followed by a word char -> group 8 whole run.
+  a_param_ws8b = ( 1*( ws ) ) as a_param_ws8b
+  a_param_tail9b = ( 1*( word / ws ) ) as a_param_tail9b
+  # C: leading whitespace run followed by non-word -> group 8 all but last ws char.
+  a_param_ws8c = ( *( ws &( ws ) ) ) as a_param_ws8c
+  a_param_tail9c = ( ws !( word ) ) as a_param_tail9c
+  a_param_tail = a_param_tail9a / ( a_param_ws8b a_param_tail9b ) / ( a_param_ws8c a_param_tail9c )
+  a_param_rule = a_param_kw a_param_ws2 a_param_colon3 a_param_ws4 a_param_name5 a_param_ws6 a_param_colon7 a_param_tail set a_ctx = "B"
+
+  # rule 13: (let|fix|unfix)(\s*)((?:\{.*\})?)(\s*)(\w+)
+  a_let_kw_alt = ( "let" / "fix" / "unfix" )
+  a_let_kw = ( a_let_kw_alt ) as a_let_kw
+  a_let_ws2 = ( *( ws ) ) as a_let_ws2
+
+  # Group 3 (using(this)) is lexed again in root state; its span is the greedy
+  # \{.*\} up to the rightmost '}' whose suffix (\s*)(\w+) matches.
+  a_let_suffix_ok = ( *( ws ) 1*( word ) )
+  a_let_has_valid_close = ( ( "}" &( a_let_suffix_ok ) ) / ( !( %x0A ) ANY a_let_has_valid_close ) )
+  a_let_endpoint_close = ( "}" &( a_let_suffix_ok ) !( a_let_has_valid_close ) )
+  a_let_brace_open = ( "{" ) as a_let_brace_open set a_ctx = "N"
+  # inner tokenizer: root token rules bounded to the group-3 span.
+  a_let_comment_block = ( "/*" *( !( "*/" / %x0A ) ANY ) "*/" &( a_let_has_valid_close ) ) as a_comment_block set a_ctx = "N"
+  # punctuation stops before the endpoint '}' (its role there is punctuation too).
+  a_let_punct_char = ( !( a_let_endpoint_close ) punct_char )
+  a_let_punct = ( 1*( a_let_punct_char ) ) as a_punct set a_ctx = "N"
+  # rule order mirrors root; newline and line-comment are unreachable in a
+  # newline-free group-3 span and are omitted.
+  a_let_inner_normal = ( a_ws &( a_let_has_valid_close ) ) / a_let_comment_block / ( a_keyword &( a_let_has_valid_close ) ) / ( a_type &( a_let_has_valid_close ) ) / ( a_string_double &( a_let_has_valid_close ) ) / ( a_string_single &( a_let_has_valid_close ) ) / a_let_punct / ( a_var_field &( a_let_has_valid_close ) ) / ( a_decl_rule &( a_let_has_valid_close ) ) / ( a_param_rule &( a_let_has_valid_close ) ) / ( a_let_construct &( a_let_has_valid_close ) ) / ( a_builtin &( a_let_has_valid_close ) ) / ( a_operator &( a_let_has_valid_close ) ) / ( a_keyword_reserved &( a_let_has_valid_close ) ) / ( a_float_rule &( a_let_has_valid_close ) ) / ( a_integer &( a_let_has_valid_close ) ) / ( a_infinity &( a_let_has_valid_close ) ) / ( a_text_rule &( a_let_has_valid_close ) ) / a_let_inner_error
+  a_let_inner_after = ( a_ws &( a_let_has_valid_close ) ) / a_let_comment_block / ( a_keyword &( a_let_has_valid_close ) ) / ( a_type &( a_let_has_valid_close ) ) / ( a_string_double &( a_let_has_valid_close ) ) / ( a_string_single &( a_let_has_valid_close ) ) / a_let_punct / ( a_decl_rule &( a_let_has_valid_close ) ) / ( a_param_rule &( a_let_has_valid_close ) ) / ( a_let_construct &( a_let_has_valid_close ) ) / ( a_operator &( a_let_has_valid_close ) ) / ( a_keyword_reserved &( a_let_has_valid_close ) ) / ( a_float_rule &( a_let_has_valid_close ) ) / ( a_integer &( a_let_has_valid_close ) ) / ( a_infinity &( a_let_has_valid_close ) ) / ( a_text_rule &( a_let_has_valid_close ) ) / a_let_inner_error
+  a_let_inner_dispatch = switch a_ctx {
+    "B" -> a_let_inner_after
+    _ -> a_let_inner_normal
+  }
+  a_let_inner_error = ( !( a_let_endpoint_close ) ANY ) as a_let_inner_error set a_ctx = "N"
+  a_let_inner_loop = *( a_let_inner_dispatch )
+  a_let_brace_end = ( a_let_endpoint_close ) as a_let_brace_end
+  a_let_ws4 = ( *( ws ) ) as a_let_ws4
+  a_let_name5 = ( 1*( word ) ) as a_let_name5
+  a_let_brace_route = a_let_brace_open &( a_let_has_valid_close ) a_let_inner_loop a_let_brace_end a_let_ws4 a_let_name5
+  a_let_plain_name = ( 1*( word ) ) as a_let_plain_name
+  a_let_construct = a_let_kw a_let_ws2 ( a_let_brace_route / a_let_plain_name ) set a_ctx = "B"
+
+  # rule 14: builtins with \b prefix and suffix -> Name.Builtin
+  a_builtin = ( ( "Exponential" !( word ) ) / ( "indexarity" !( word ) ) / ( "Uniform01" !( word ) ) / ( "precision" !( word ) ) / ( "Irand224" !( word ) ) / ( "Normal01" !( word ) ) / ( "Poisson" !( word ) ) / ( "Uniform" !( word ) ) / ( "sprintf" !( word ) ) / ( "Cauchy" !( word ) ) / ( "Normal" !( word ) ) / ( "length" !( word ) ) / ( "printf" !( word ) ) / ( "substr" !( word ) ) / ( "Gamma" !( word ) ) / ( "acosh" !( word ) ) / ( "alias" !( word ) ) / ( "arity" !( word ) ) / ( "asinh" !( word ) ) / ( "atan2" !( word ) ) / ( "atanh" !( word ) ) / ( "ctime" !( word ) ) / ( "first" !( word ) ) / ( "floor" !( word ) ) / ( "ichar" !( word ) ) / ( "log10" !( word ) ) / ( "match" !( word ) ) / ( "nextw" !( word ) ) / ( "prevw" !( word ) ) / ( "print" !( word ) ) / ( "round" !( word ) ) / ( "trunc" !( word ) ) / ( "Beta" !( word ) ) / ( "acos" !( word ) ) / ( "asin" !( word ) ) / ( "atan" !( word ) ) / ( "card" !( word ) ) / ( "ceil" !( word ) ) / ( "char" !( word ) ) / ( "gsub" !( word ) ) / ( "last" !( word ) ) / ( "next" !( word ) ) / ( "num0" !( word ) ) / ( "ord0" !( word ) ) / ( "prev" !( word ) ) / ( "sinh" !( word ) ) / ( "sqrt" !( word ) ) / ( "tanh" !( word ) ) / ( "time" !( word ) ) / ( "abs" !( word ) ) / ( "cos" !( word ) ) / ( "exp" !( word ) ) / ( "log" !( word ) ) / ( "max" !( word ) ) / ( "min" !( word ) ) / ( "num" !( word ) ) / ( "ord" !( word ) ) / ( "sin" !( word ) ) / ( "sub" !( word ) ) / ( "tan" !( word ) ) ) as a_builtin set a_ctx = "B"
+  # rule 15: operators (ordered alternation after prefix shadowing).
+  a_operator = ( "+" / "-" / "*" / "/" / "=" / "<=" / ">=" / "|" / "^" / "<" / ">" / "!" / ".." / "&" ) as a_operator set a_ctx = "N"
+  # rule 16: word operators/qualified keywords with suffix \b -> Keyword.Reserved
+  a_keyword_reserved = ( ( "intersection" !( word ) ) / ( "difference" !( word ) ) / ( "intersect" !( word ) ) / ( "product" !( word ) ) / ( "symdiff" !( word ) ) / ( "exists" !( word ) ) / ( "forall" !( word ) ) / ( "within" !( word ) ) / ( "cross" !( word ) ) / ( "inter" !( word ) ) / ( "setof" !( word ) ) / ( "union" !( word ) ) / ( "diff" !( word ) ) / ( "less" !( word ) ) / ( "prod" !( word ) ) / ( "and" !( word ) ) / ( "div" !( word ) ) / ( "mod" !( word ) ) / ( "not" !( word ) ) / ( "sum" !( word ) ) / ( "by" !( word ) ) / ( "in" !( word ) ) / ( "or" !( word ) ) ) as a_keyword_reserved set a_ctx = "B"
+  # rule 17: (\d+\.(?!\.)\d*)([eE][+-]?\d+)? -> Number.Float
+  # (the regex's second alternative \.(?!.)\d+ is unreachable: the negative
+  #  lookahead makes it require a digit after a non-character lookahead)
+  # Split by final character so the word-boundary context stays exact.
+  a_float_w1 = ( 1*( digit ) "." !( "." ) 1*( digit ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ] ) as a_float set a_ctx = "B"
+  a_float_w2 = ( 1*( digit ) "." !( "." ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ) as a_float set a_ctx = "B"
+  a_float_n = ( 1*( digit ) "." !( "." ) ) as a_float set a_ctx = "N"
+  a_float_rule = a_float_w1 / a_float_w2 / a_float_n
+  # rule 18: \d+([eE][+-]?\d+)? -> Number.Integer
+  a_integer = ( 1*( digit ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ] ) as a_integer set a_ctx = "B"
+  # rule 19: [+-]?Infinity -> Number.Integer
+  a_infinity = ( [ ( "+" / "-" ) ] "Infinity" ) as a_infinity set a_ctx = "B"
+  # rule 20: (\w+|\.(?!\.)) -> Text
+  a_text_word = ( 1*( word ) ) as a_text set a_ctx = "B"
+  a_text_dot = ( "." !( "." ) ) as a_text set a_ctx = "N"
+  a_text_rule = a_text_word / a_text_dot
+  # RegexLexer fallback: unmatched non-newline char -> Error
+  a_error = ( ANY ) as a_error set a_ctx = "N"
+
+  # Leading-\b rules (rule 10 var_field, rule 14 builtin) are disabled when
+  # the previous character was a word character.
+  a_root_normal = a_nl / a_ws / a_comment_line / a_comment_block / a_keyword / a_type / a_string_double / a_string_single / a_punct / a_var_field / a_decl_rule / a_param_rule / a_let_construct / a_builtin / a_operator / a_keyword_reserved / a_float_rule / a_integer / a_infinity / a_text_rule / a_error
+  a_root_after = a_nl / a_ws / a_comment_line / a_comment_block / a_keyword / a_type / a_string_double / a_string_single / a_punct / a_decl_rule / a_param_rule / a_let_construct / a_operator / a_keyword_reserved / a_float_rule / a_integer / a_infinity / a_text_rule / a_error
+  a_dispatch = switch a_ctx {
+    "B" -> a_root_after
+    _ -> a_root_normal
+  }
+  document = ( set a_ctx = "N" ) *( a_dispatch )
+
+  entry main: document
+  test main {
+    accept "param x := 1;\nset P: x;\n"
+    accept "let {a + 1} x;\n"
+    accept "solve; display x.lb, y.val;\n"
+    accept ""
+  }
+}

@@ -1,0 +1,54 @@
+# Boogie grammar for Semalume.
+# Port of Pygments 2.20.0 BoogieLexer (pygments/lexers/verification.py).
+
+grammar Boogie version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  # Whitespace and line continuation
+  bg_ws = ( 1*( ws ) ) as bg_ws
+  bg_cont = ( %x5C %x0A ) as bg_cont
+
+  # Comments
+  bg_comment_doc = ( "//" ( "/" / "!" ) *( !( %x0A ) ANY ) %x0A ) as bg_comment_doc
+  bg_comment_single = ( "//" *( !( %x0A ) ANY ) %x0A ) as bg_comment_single
+  bg_comment_region = ( "/*" *( bg_comment_region / !( "*/" / "/*" ) ANY ) [ "*/" ] )
+  bg_comment_block = ( bg_comment_region ) as bg_comment_block
+
+  # Keywords
+  bg_keyword_alt = ( "invariant" / "procedure" / "function" / "modifies" / "requires" / "ensures" / "exists" / "forall" / "axiom" / "break" / "while" / "call" / "else" / "then" / "var" / "if" )
+  bg_keyword = ( bg_keyword_alt !( word ) ) as bg_keyword
+
+  bg_reserved_alt = ( "const" )
+  bg_reserved = ( bg_reserved_alt !( word ) ) as bg_reserved
+
+  bg_type_alt = ( "bool" / "int" / "ref" )
+  bg_type = ( bg_type_alt !( word ) ) as bg_type
+
+  # Numbers
+  bg_number = ( 1*( %x30-39 ) ) as bg_number
+
+  # Operators
+  bg_operator = ( ">=" / "<=" / ":=" / "!=" / "==>" / "&&" / "||" / ( "+" / "/" / "-" / "=" / ">" / "*" / "<" / "[" / "]" ) ) as bg_operator
+
+  # Triggers
+  bg_emph = ( "{" *( !( "}" / %x0A ) ANY ) "}" ) as bg_emph
+
+  # Punctuation
+  bg_punct = ( "{" / "}" / "(" / ")" / ":" / ";" / "," / "." ) as bg_punct
+
+  # Identifier
+  bg_name = ( ( %x41-5A / %x61-7A / "_" ) *( word ) ) as bg_name
+
+  bg_error = ( ANY ) as bg_error
+
+  root_item = bg_ws / bg_cont / bg_comment_doc / bg_comment_single / bg_comment_block / bg_keyword / bg_reserved / bg_type / bg_number / bg_operator / bg_emph / bg_punct / bg_name / bg_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "procedure P() { if (x) { y := 1; } }\n"
+    accept "//! doc\n/* nested /* block */ */\n"
+    accept ""
+  }
+}

@@ -1,0 +1,150 @@
+# COBOL free-format grammar for Semalume.
+# Port of Pygments 2.20.0 CobolFreeformatLexer (pygments/lexers/business.py).
+#
+# Flags: re.IGNORECASE | re.MULTILINE.  The free-format lexer inherits the
+# CobolLexer tokens with the comment state replaced by `\*>.*\n|^\w*\*.*$`.
+# PARG has no lookbehind for Unicode word characters, so the leading
+# `(^|(?<=[^\w\-]))` guard of the reserved-word rules is carried through the
+# cb_prev state slot: "W" previous character is a Unicode word character,
+# "H" previous character is "-", "N" otherwise (start of input is "N").
+# Python re.IGNORECASE treats i as also matching U+0130/U+0131; ci_i carries
+# that fold, while %i handles the other letters (s/k match U+017F/U+212A in
+# both Python and the engine's simple case folding).
+#
+# The trailing `\s*($|(?=[^\w\-]))` suffix is greedy with backtracking:
+# cb_bound is the boundary; the *_tail_full / cb_zw_back1 / *_tail_backm /
+# cb_zw_none alternatives reproduce the regex backtracking (consume all
+# whitespace when the boundary still holds, otherwise release one character).
+#
+# The nums Number.Float rules ([+-]?\d*\.\d+... and [+-]?\d+\.\d*...) are
+# unreachable in Pygments: a leading sign is matched by the operator rule and
+# a leading dot by the punctuation rule (both in core, before nums), while a
+# leading digit is consumed by the `\d+(\s*|...)` Number.Integer rule, whose
+# first `\s*` alternative always succeeds.  They are therefore omitted.
+
+grammar CobolFree version "1.0.0" edition 2 {
+  state cb_prev: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  # Python [a-z0-9] under re.IGNORECASE (adds U+0130/U+0131/U+017F/U+212A)
+  ci_alnum = ( %x30-39 / %x41-5A / %x61-7A / %x130 / %x131 / %x17F / %x212A )
+  ci_i = ( "i" / "I" / %x130 / %x131 )
+
+  # leading `(^|(?<=[^\w\-]))` guard via previous-character category
+  cb_pref = ( eq cb_prev = "N" )
+  cb_bound = ( !( word ) !( "-" ) )
+
+  # shared zero-width tail alternatives (regex `\s*` backtracking); written as
+  # bare lookahead guards so the ordered-choice lint sees conditional guards
+  cb_zw_back1 = ( &( &( ws ) !( ws ws ) ) )
+  cb_zw_none = ( &( !( ws ) !( word ) !( "-" ) ) )
+
+  # any non-newline character with cb_prev tracking (uncaptured; used inside captures)
+  cb_any_nonl = ( ( word ) set cb_prev = "W" / ( "-" ) set cb_prev = "H" / ( !( word ) !( "-" ) !( %x0A ) ANY ) set cb_prev = "N" )
+
+  # ---- comment: (\*>.*\n|^\w*\*.*$) -> Comment ----
+  cb_comment_a = ( "*" ">" *( !( %x0A ) ANY ) %x0A set cb_prev = "N" )
+  cb_comment_b_bol = ( !< ANY / &< %x0A )
+  cb_comment_b = ( cb_comment_b_bol *( word ) "*" set cb_prev = "N" *( cb_any_nonl ) )
+  cb_comment = ( cb_comment_a / cb_comment_b ) as cb_comment_tok
+
+  # ---- strings: "[^"\n]*("|\n) and '[^'\n]*('|\n) ----
+  cb_string_double = ( %x22 *( !( %x22 / %x0A ) ANY ) ( %x22 / %x0A ) ) as cb_string_double_tok set cb_prev = "N"
+  cb_string_single = ( %x27 *( !( %x27 / %x0A ) ANY ) ( %x27 / %x0A ) ) as cb_string_single_tok set cb_prev = "N"
+
+  # ---- core[0]: figurative constants -> Name.Constant ----
+  cb_const_alt = ( %i"zeroes" / ( ( %i"high-value" / %i"low-value" / %i"quote" / %i"space" / %i"zero" ) [ %i"s" ] ) )
+  cb_constant = ( cb_pref [ ( %i"all" 1*( ws ) ) ] cb_const_alt set cb_prev = "W" cb_const_tail ) as cb_constant_tok
+  cb_const_tail_full = ( 1*( ws ) cb_bound ) set cb_prev = "N"
+  cb_const_tail_backm = ( &( ws ) 1*( &( ws ws ) ws ) ) set cb_prev = "N"
+  cb_const_tail = cb_const_tail_full / cb_const_tail_backm / cb_zw_back1 / cb_zw_none
+  # ---- core[1]: reserved words -> Keyword.Reserved ----
+  cb_kwr_alt = ( ( %i"work" ci_i %i"ng-storage" ) / ( ci_i %i"dent" ci_i %i"f" ci_i %i"cat" ci_i %i"on" ) / ( %i"conf" ci_i %i"gurat" ci_i %i"on" ) / %i"local-storage" / %i"end-evaluate" / ( %i"end-mult" ci_i %i"ply" ) / %i"end-subtract" / ( %i"end-unstr" ci_i %i"ng" ) / ( %i"f" ci_i %i"le-control" ) / ( ci_i %i"nput-output" ) / %i"end-compute" / ( %i"end-d" ci_i %i"splay" ) / %i"end-of-page" / %i"end-perform" / ( %i"end-rewr" ci_i %i"te" ) / ( %i"env" ci_i %i"ronment" ) / ( ci_i %i"-o-control" ) / %i"end-accept" / %i"end-delete" / ( %i"end-d" ci_i %i"v" ci_i %i"de" ) / %i"end-return" / %i"end-search" / ( %i"end-str" ci_i %i"ng" ) / ( ci_i %i"n" ci_i %i"t" ci_i %i"al" ci_i %i"ze" ) / ( %i"program-" ci_i %i"d" ) / %i"end-start" / ( %i"end-wr" ci_i %i"te" ) / %i"procedure" / ( %i"term" ci_i %i"nate" ) / %i"allocate" / ( %i"cont" ci_i %i"nue" ) / ( %i"d" ci_i %i"v" ci_i %i"s" ci_i %i"on" ) / %i"end-call" / %i"end-read" / %i"evaluate" / %i"generate" / ( ci_i %i"n" ci_i %i"t" ci_i %i"ate" ) / ( %i"mult" ci_i %i"ply" ) / %i"subtract" / %i"suppress" / ( %i"unstr" ci_i %i"ng" ) / ( %i"val" ci_i %i"date" ) / %i"compute" / ( %i"d" ci_i %i"splay" ) / %i"end-add" / %i"forever" / ( ci_i %i"nspect" ) / ( %i"l" ci_i %i"nkage" ) / %i"perform" / %i"release" / ( %i"rewr" ci_i %i"te" ) / ( %i"sect" ci_i %i"on" ) / %i"accept" / %i"cancel" / %i"delete" / ( %i"d" ci_i %i"v" ci_i %i"de" ) / ( %i"end-" ci_i %i"f" ) / %i"goback" / ( ci_i %i"nvoke" ) / %i"resume" / %i"return" / %i"screen" / %i"search" / ( %i"str" ci_i %i"ng" ) / %i"unlock" / %i"close" / %i"merge" / ( %i"ra" ci_i %i"se" ) / %i"start" / ( %i"wr" ci_i %i"te" ) / %i"call" / %i"data" / %i"else" / ( %i"ex" ci_i %i"t" ) / ( %i"f" ci_i %i"le" ) / %i"free" / %i"move" / %i"open" / %i"read" / %i"sort" / %i"stop" / %i"then" / %i"add" / %i"end" / %i"set" / %i"use" / %i"fd" / %i"go" / ( ci_i %i"f" ) / %i"sd" )
+  cb_reserved = ( cb_pref cb_kwr_alt set cb_prev = "W" cb_kwr_tail ) as cb_keyword_reserved_tok
+  cb_kwr_tail_full = ( 1*( ws ) cb_bound ) set cb_prev = "N"
+  cb_kwr_tail_backm = ( &( ws ) 1*( &( ws ws ) ws ) ) set cb_prev = "N"
+  cb_kwr_tail = cb_kwr_tail_full / cb_kwr_tail_backm / cb_zw_back1 / cb_zw_none
+  # ---- core[2]: reserved words -> Keyword.Pseudo ----
+  cb_kwp_alt = ( ( %i"alphanumer" ci_i %i"c-ed" ci_i %i"ted" ) / ( %i"env" ci_i %i"ronment-value" ) / ( %i"procedure-po" ci_i %i"nter" ) / ( %i"alphabet" ci_i %i"c-lower" ) / ( %i"alphabet" ci_i %i"c-upper" ) / %i"background-color" / ( %i"env" ci_i %i"ronment-name" ) / %i"foreground-color" / %i"argument-number" / ( %i"nat" ci_i %i"onal-ed" ci_i %i"ted" ) / %i"object-computer" / ( %i"program-po" ci_i %i"nter" ) / %i"source-computer" / %i"argument-value" / ( %i"l" ci_i %i"nage-counter" ) / ( %i"numer" ci_i %i"c-ed" ci_i %i"ted" ) / ( %i"packed-dec" ci_i %i"mal" ) / ( %i"uns" ci_i %i"gned-short" ) / ( %i"autoterm" ci_i %i"nate" ) / ( %i"correspond" ci_i %i"ng" ) / ( %i"dec" ci_i %i"mal-po" ci_i %i"nt" ) / ( %i"reverse-v" ci_i %i"deo" ) / ( %i"segment-l" ci_i %i"m" ci_i %i"t" ) / ( %i"spec" ci_i %i"al-names" ) / ( %i"uns" ci_i %i"gned-long" ) / ( %i"alphanumer" ci_i %i"c" ) / %i"alternateany" / ( %i"command-l" ci_i %i"ne" ) / ( %i"declarat" ci_i %i"ves" ) / ( %i"organ" ci_i %i"zat" ci_i %i"on" ) / ( %i"s" ci_i %i"gned-short" ) / ( %i"synchron" ci_i %i"zed" ) / ( %i"uns" ci_i %i"gned-" ci_i %i"nt" ) / %i"byte-length" / %i"day-of-week" / %i"float-short" / ( %i"funct" ci_i %i"on-" ci_i %i"d" ) / ( ci_i %i"n" ci_i %i"t" ci_i %i"al" ci_i %i"zed" ) / ( %i"s" ci_i %i"gned-long" ) / ( %i"alphabet" ci_i %i"c" ) / %i"characters" / ( %i"convert" ci_i %i"ng" ) / ( %i"descend" ci_i %i"ng" ) / ( %i"dupl" ci_i %i"cates" ) / %i"float-long" / %i"procedures" / ( %i"repos" ci_i %i"tory" ) / ( %i"sequent" ci_i %i"al" ) / ( %i"s" ci_i %i"gned-" ci_i %i"nt" ) / %i"sort-merge" / %i"standard-1" / %i"standard-2" / ( %i"advanc" ci_i %i"ng" ) / ( %i"ascend" ci_i %i"ng" ) / ( %i"auto-sk" ci_i %i"p" ) / ( %i"automat" ci_i %i"c" ) / %i"character" / ( %i"collat" ci_i %i"ng" ) / ( %i"debugg" ci_i %i"ng" ) / ( %i"del" ci_i %i"m" ci_i %i"ted" ) / ( %i"del" ci_i %i"m" ci_i %i"ter" ) / ( %i"depend" ci_i %i"ng" ) / ( %i"except" ci_i %i"on" ) / ( %i"exclus" ci_i %i"ve" ) / ( %i"h" ci_i %i"ghl" ci_i %i"ght" ) / ( ci_i %i"ntr" ci_i %i"ns" ci_i %i"c" ) / ( %i"just" ci_i %i"f" ci_i %i"ed" ) / %i"paragraph" / ( %i"record" ci_i %i"ng" ) / ( %i"recurs" ci_i %i"ve" ) / ( %i"redef" ci_i %i"nes" ) / %i"reference" / ( %i"rema" ci_i %i"nder" ) / ( %i"replac" ci_i %i"ng" ) / ( %i"report" ci_i %i"ng" ) / ( %i"return" ci_i %i"ng" ) / %i"transform" / ( %i"underl" ci_i %i"ne" ) / %i"alphabet" / ( %i"cha" ci_i %i"n" ci_i %i"ng" ) / %i"code-set" / %i"constant" / ( %i"conta" ci_i %i"ns" ) / %i"controls" / %i"currency" / %i"external" / ( %i"funct" ci_i %i"on" ) / ( ci_i %i"gnor" ci_i %i"ng" ) / ( ci_i %i"nd" ci_i %i"cate" ) / ( %i"lowl" ci_i %i"ght" ) / ( %i"mult" ci_i %i"ple" ) / ( %i"nat" ci_i %i"onal" ) / ( %i"negat" ci_i %i"ve" ) / ( %i"opt" ci_i %i"onal" ) / %i"overflow" / ( %i"overl" ci_i %i"ne" ) / ( %i"pos" ci_i %i"t" ci_i %i"on" ) / ( %i"pos" ci_i %i"t" ci_i %i"ve" ) / ( %i"prev" ci_i %i"ous" ) / ( %i"pr" ci_i %i"nt" ci_i %i"ng" ) / ( %i"relat" ci_i %i"ve" ) / ( %i"requ" ci_i %i"red" ) / %i"rollback" / %i"sentence" / %i"separate" / %i"sequence" / %i"standard" / ( %i"symbol" ci_i %i"c" ) / ( %i"tally" ci_i %i"ng" ) / ( %i"tra" ci_i %i"l" ci_i %i"ng" ) / ( %i"uns" ci_i %i"gned" ) / %i"yyyymmdd" / %i"address" / %i"columns" / %i"content" / %i"control" / %i"default" / ( %i"dynam" ci_i %i"c" ) / ( %i"f" ci_i %i"le-" ci_i %i"d" ) / ( %i"foot" ci_i %i"ng" ) / ( %i"head" ci_i %i"ng" ) / ( ci_i %i"ndexed" ) / ( ci_i %i"n" ci_i %i"t" ci_i %i"al" ) / ( ci_i %i"nval" ci_i %i"d" ) / ( %i"lead" ci_i %i"ng" ) / %i"numbers" / ( %i"numer" ci_i %i"c" ) / ( %i"om" ci_i %i"tted" ) / ( %i"padd" ci_i %i"ng" ) / ( %i"po" ci_i %i"nter" ) / %i"present" / ( %i"pr" ci_i %i"nter" ) / %i"proceed" / %i"program" / %i"records" / %i"removal" / %i"renames" / %i"reports" / %i"reserve" / %i"rounded" / ( %i"shar" ci_i %i"ng" ) / %i"through" / ( %i"vary" ci_i %i"ng" ) / %i"yyyyddd" / %i"access" / ( %i"ass" ci_i %i"gn" ) / %i"before" / %i"bottom" / %i"column" / ( %i"comm" ci_i %i"t" ) / %i"common" / %i"cursor" / ( %i"deta" ci_i %i"l" ) / ( %i"ebcd" ci_i %i"c" ) / %i"escape" / %i"extend" / ( %i"f" ci_i %i"ller" ) / %i"format" / ( %i"g" ci_i %i"v" ci_i %i"ng" ) / %i"global" / ( ci_i %i"gnore" ) / %i"length" / ( %i"l" ci_i %i"m" ci_i %i"ts" ) / ( %i"l" ci_i %i"nage" ) / %i"locale" / %i"manual" / %i"memory" / ( %i"nat" ci_i %i"ve" ) / %i"number" / %i"occurs" / %i"output" / %i"prompt" / %i"quotes" / %i"random" / %i"record" / %i"report" / ( %i"rew" ci_i %i"nd" ) / %i"scroll" / %i"secure" / %i"select" / ( %i"s" ci_i %i"gned" ) / %i"source" / %i"status" / %i"subkey" / %i"update" / %i"values" / %i"after" / %i"alter" / %i"areas" / %i"based" / %i"blank" / ( %i"bl" ci_i %i"nk" ) / %i"block" / %i"class" / %i"comma" / %i"count" / %i"cycle" / %i"entry" / %i"erase" / %i"error" / ( %i"f" ci_i %i"nal" ) / ( %i"f" ci_i %i"rst" ) / ( %i"f" ci_i %i"xed" ) / %i"group" / ( ci_i %i"ndex" ) / ( ci_i %i"nput" ) / %i"label" / ( %i"l" ci_i %i"m" ci_i %i"t" ) / ( %i"l" ci_i %i"nes" ) / ( %i"m" ci_i %i"nus" ) / %i"nulls" / %i"order" / %i"other" / %i"quote" / ( %i"r" ci_i %i"ght" ) / ( %i"t" ci_i %i"mes" ) / ( %i"unt" ci_i %i"l" ) / %i"usage" / ( %i"us" ci_i %i"ng" ) / %i"value" / %i"words" / %i"also" / %i"area" / %i"auto" / %i"beep" / %i"bell" / %i"code" / %i"cols" / %i"copy" / %i"corr" / %i"date" / ( %i"d" ci_i %i"sk" ) / %i"down" / %i"from" / %i"full" / ( ci_i %i"nto" ) / %i"just" / %i"last" / %i"left" / ( %i"l" ci_i %i"ne" ) / %i"lock" / %i"mode" / %i"next" / %i"null" / %i"only" / %i"page" / %i"plus" / %i"reel" / %i"same" / ( %i"s" ci_i %i"gn" ) / ( %i"s" ci_i %i"ze" ) / %i"sync" / %i"tape" / %i"test" / %i"thru" / ( %i"t" ci_i %i"me" ) / %i"type" / ( %i"un" ci_i %i"t" ) / %i"upon" / ( %i"wa" ci_i %i"t" ) / %i"when" / ( %i"w" ci_i %i"th" ) / %i"all" / %i"are" / %i"col" / %i"crt" / %i"day" / %i"eol" / %i"eop" / %i"eos" / %i"for" / ( ci_i %i"-o" ) / %i"key" / %i"off" / %i"run" / %i"sum" / %i"top" / %i"as" / %i"at" / %i"by" / %i"de" / ( ci_i %i"d" ) / ( ci_i %i"n" ) / ( ci_i %i"s" ) / %i"no" / %i"of" / %i"on" / %i"rd" / %i"to" / %i"up" )
+  cb_pseudo = ( cb_pref cb_kwp_alt set cb_prev = "W" cb_kwp_tail ) as cb_keyword_pseudo_tok
+  cb_kwp_tail_full = ( 1*( ws ) cb_bound ) set cb_prev = "N"
+  cb_kwp_tail_backm = ( &( ws ) 1*( &( ws ws ) ws ) ) set cb_prev = "N"
+  cb_kwp_tail = cb_kwp_tail_full / cb_kwp_tail_backm / cb_zw_back1 / cb_zw_none
+  # ---- core[3]: inactive reserved words -> Error (invalid) ----
+  cb_kwi_alt = ( %i"represents-not-a-number" / ( %i"entry-convent" ci_i %i"on" ) / ( %i"except" ci_i %i"on-object" ) / ( %i"float-dec" ci_i %i"mal-16" ) / ( %i"float-dec" ci_i %i"mal-34" ) / ( %i"funct" ci_i %i"on-po" ci_i %i"nter" ) / %i"object-reference" / ( %i"float-b" ci_i %i"nary-16" ) / ( %i"float-b" ci_i %i"nary-34" ) / ( %i"val" ci_i %i"date-status" ) / ( %i"class" ci_i %i"f" ci_i %i"cat" ci_i %i"on" ) / ( %i"float-b" ci_i %i"nary-7" ) / %i"float-extended" / %i"system-default" / ( %i"commun" ci_i %i"cat" ci_i %i"on" ) / ( %i"act" ci_i %i"ve-class" ) / ( %i"data-po" ci_i %i"nter" ) / ( ci_i %i"nterface-" ci_i %i"d" ) / ( %i"l" ci_i %i"ne-counter" ) / %i"page-counter" / %i"user-default" / ( %i"dest" ci_i %i"nat" ci_i %i"on" ) / ( %i"end-rece" ci_i %i"ve" ) / %i"group-usage" / %i"lc_messages" / %i"lc_monetary" / %i"sub-queue-1" / %i"sub-queue-2" / %i"sub-queue-3" / ( %i"ar" ci_i %i"thmet" ci_i %i"c" ) / ( ci_i %i"mplements" ) / %i"lc_collate" / ( %i"lc_numer" ci_i %i"c" ) / %i"val-status" / ( %i"attr" ci_i %i"bute" ) / ( %i"cond" ci_i %i"t" ci_i %i"on" ) / ( ci_i %i"nterface" ) / ( %i"method-" ci_i %i"d" ) / %i"prototype" / %i"statement" / ( %i"un" ci_i %i"versal" ) / ( %i"class-" ci_i %i"d" ) / ( ci_i %i"nf" ci_i %i"n" ci_i %i"ty" ) / ( ci_i %i"nher" ci_i %i"ts" ) / %i"lc_ctype" / ( %i"overr" ci_i %i"de" ) / %i"property" / ( %i"relat" ci_i %i"on" ) / ( %i"term" ci_i %i"nal" ) / ( %i"val" ci_i %i"date" ) / ( %i"al" ci_i %i"gned" ) / %i"anycase" / %i"boolean" / ( %i"d" ci_i %i"sable" ) / %i"expands" / %i"factory" / ( %i"lc_t" ci_i %i"me" ) / %i"message" / ( %i"opt" ci_i %i"ons" ) / ( %i"ra" ci_i %i"s" ci_i %i"ng" ) / ( %i"rece" ci_i %i"ve" ) / %i"replace" / %i"seconds" / %i"segment" / %i"sources" / %i"typedef" / %i"center" / %i"enable" / %i"format" / ( ci_i %i"nvoke" ) / %i"lc_all" / %i"method" / %i"nested" / %i"normal" / %i"object" / %i"resume" / %i"strong" / %i"symbol" / %i"utf-16" / %i"b-and" / %i"b-not" / %i"b-xor" / ( %i"cha" ci_i %i"n" ) / %i"purge" / %i"queue" / ( %i"ra" ci_i %i"se" ) / %i"reset" / %i"retry" / %i"super" / %i"table" / %i"ucs-4" / %i"utf-8" / ( %i"val" ci_i %i"d" ) / %i"b-or" / %i"none" / %i"self" / %i"send" / %i"step" / %i"text" / ( %i"b" ci_i %i"t" ) / ( %i"eg" ci_i ) / ( %i"em" ci_i ) / ( %i"es" ci_i ) / %i"get" / %i"cd" / %i"cf" / %i"ch" / %i"ec" / %i"eo" / %i"pf" / %i"ph" / %i"rf" / %i"rh" )
+  cb_inactive = ( cb_pref cb_kwi_alt set cb_prev = "W" cb_kwi_tail ) as cb_error_keyword_tok
+  cb_kwi_tail_full = ( 1*( ws ) cb_bound ) set cb_prev = "N"
+  cb_kwi_tail_backm = ( &( ws ) 1*( &( ws ws ) ws ) ) set cb_prev = "N"
+  cb_kwi_tail = cb_kwi_tail_full / cb_kwi_tail_backm / cb_zw_back1 / cb_zw_none
+  # ---- core[4]: data types -> Keyword.Type ----
+  cb_stop_at = ( ws / "." ws )
+  cb_pic_nonnl = ( ( word ) set cb_prev = "W" / ( "-" ) set cb_prev = "H" / ( !( word ) !( "-" ) !( %x0A ) ANY ) set cb_prev = "N" )
+  # `.+?` lazy scan then lookahead (?=\s|\.\s); `\s+` is greedy with backtracking
+  cb_pic_after_ws = ( cb_pic_nonnl ( &( cb_stop_at ) / cb_pic_after_ws ) )
+  cb_pic_ws_plus = ( ws ( cb_pic_ws_plus / cb_pic_after_ws ) )
+  cb_type_pic_tok = ( ( %i"p" ci_i %i"c" ) cb_pic_ws_plus cb_typ_tail ) as cb_type_pic
+  cb_type_picture_tok = ( ( %i"p" ci_i %i"cture" ) cb_pic_ws_plus cb_typ_tail ) as cb_type_picture
+  cb_type_comp_tok = ( ( %i"computat" ci_i %i"onal" ) [ ( "-" ( "1" / "2" / "3" / "4" / "5" / "x" / "X" ) ) ] set cb_prev = "W" cb_typ_tail ) as cb_type_comp
+  cb_type_comp2_tok = ( %i"comp" [ ( "-" ( "1" / "2" / "3" / "4" / "5" / "x" / "X" ) ) ] set cb_prev = "W" cb_typ_tail ) as cb_type_comp2
+  cb_type_binary_tok = ( ( ( %i"b" ci_i %i"nary-c-long" ) / ( %i"b" ci_i %i"nary-double" ) / ( %i"b" ci_i %i"nary-short" ) / ( %i"b" ci_i %i"nary-char" ) / ( %i"b" ci_i %i"nary-long" ) / ( %i"b" ci_i %i"nary" ) ) set cb_prev = "W" cb_typ_tail ) as cb_type_binary
+  cb_type = ( cb_pref ( cb_type_pic_tok / cb_type_picture_tok / cb_type_comp_tok / cb_type_comp2_tok / cb_type_binary_tok ) )
+  cb_typ_tail_full = ( 1*( ws ) cb_bound ) set cb_prev = "N"
+  cb_typ_tail_backm = ( &( ws ) 1*( &( ws ws ) ws ) ) set cb_prev = "N"
+  cb_typ_tail = cb_typ_tail_full / cb_typ_tail_backm / cb_zw_back1 / cb_zw_none
+  # ---- core[5]: operators -> Operator ----
+  cb_operator_dash = ( "-" ) as cb_operator_dash_tok set cb_prev = "H"
+  cb_operator_other = ( "**" / "*" / "+" / "/" / "<=" / ">=" / "<" / ">" / "==" / "/=" / "=" ) as cb_operator_tok set cb_prev = "N"
+  # ---- core[6]: punctuation -> Punctuation ----
+  cb_punctuation = ( 1*( "(" / ")" / "," / ";" / ":" / "&" / "%" / "." ) ) as cb_punctuation_tok set cb_prev = "N"
+  # ---- core[7]: intrinsic functions -> Name.Function ----
+  cb_fun_alt = ( ( %i"seconds-from-formatted-t" ci_i %i"me" ) / ( %i"locale-t" ci_i %i"me-from-seconds" ) / ( %i"seconds-past-m" ci_i %i"dn" ci_i %i"ght" ) / ( %i"except" ci_i %i"on-statement" ) / ( %i"except" ci_i %i"on-locat" ci_i %i"on" ) / ( %i"standard-dev" ci_i %i"at" ci_i %i"on" ) / %i"stored-char-length" / %i"test-date-yyyymmdd" / ( %i"comb" ci_i %i"ned-datet" ci_i %i"me" ) / %i"date-to-yyyymmdd" / ( %i"except" ci_i %i"on-status" ) / %i"test-day-yyyyddd" / ( %i"date-of-" ci_i %i"nteger" ) / ( ci_i %i"nteger-of-date" ) / ( ci_i %i"nteger-of-part" ) / ( %i"subst" ci_i %i"tute-case" ) / ( %i"day-of-" ci_i %i"nteger" ) / %i"day-to-yyyyddd" / ( %i"except" ci_i %i"on-f" ci_i %i"le" ) / ( ci_i %i"nteger-of-day" ) / ( %i"fract" ci_i %i"on-part" ) / %i"present-value" / ( %i"when-comp" ci_i %i"led" ) / %i"current-date" / %i"year-to-yyyy" / %i"byte-length" / %i"concatenate" / %i"locale-date" / ( %i"locale-t" ci_i %i"me" ) / %i"lower-case" / ( %i"subst" ci_i %i"tute" ) / %i"upper-case" / ( %i"factor" ci_i %i"al" ) / ( %i"m" ci_i %i"drange" ) / %i"numval-c" / ( %i"var" ci_i %i"ance" ) / ( %i"annu" ci_i %i"ty" ) / ( ci_i %i"nteger" ) / %i"ord-max" / ( %i"ord-m" ci_i %i"n" ) / %i"reverse" / %i"length" / ( %i"med" ci_i %i"an" ) / %i"numval" / %i"random" / %i"exp10" / %i"log10" / %i"range" / %i"acos" / ( %i"as" ci_i %i"n" ) / %i"atan" / %i"char" / %i"mean" / ( %i"s" ci_i %i"gn" ) / %i"sqrt" / ( %i"tr" ci_i %i"m" ) / %i"abs" / %i"cos" / %i"exp" / %i"log" / %i"max" / ( %i"m" ci_i %i"n" ) / %i"mod" / %i"ord" / %i"rem" / ( %i"s" ci_i %i"n" ) / %i"sum" / %i"tan" / ( %i"p" ci_i ) / %i"e" )
+  cb_function = ( cb_pref cb_fun_alt set cb_prev = "W" cb_fun_tail ) as cb_function_tok
+  cb_fun_tail_full = ( 1*( ws ) cb_bound ) set cb_prev = "N"
+  cb_fun_tail_backm = ( &( ws ) 1*( &( ws ws ) ws ) ) set cb_prev = "N"
+  cb_fun_tail = cb_fun_tail_full / cb_fun_tail_backm / cb_zw_back1 / cb_zw_none
+  # ---- core[8]: true/false -> Name.Builtin ----
+  cb_builtin_alt = ( %i"true" / %i"false" )
+  cb_builtin = ( cb_pref cb_builtin_alt set cb_prev = "W" cb_bin_tail ) as cb_builtin_tok
+  cb_bin_tail_full = ( 1*( ws ) cb_bound ) set cb_prev = "N"
+  cb_bin_tail_backm = ( &( ws ) 1*( &( ws ws ) ws ) ) set cb_prev = "N"
+  cb_bin_tail = cb_bin_tail_full / cb_bin_tail_backm / cb_zw_back1 / cb_zw_none
+  # ---- core[9]: word operators -> Operator.Word ----
+  cb_opw_alt = ( %i"greater" / %i"equals" / %i"equal" / %i"less" / %i"than" / %i"and" / %i"not" / %i"ge" / %i"gt" / %i"le" / %i"lt" / %i"ne" / %i"or" )
+  cb_operator_word = ( cb_pref cb_opw_alt set cb_prev = "W" cb_opw_tail ) as cb_operator_word_tok
+  cb_opw_tail_full = ( 1*( ws ) cb_bound ) set cb_prev = "N"
+  cb_opw_tail_backm = ( &( ws ) 1*( &( ws ws ) ws ) ) set cb_prev = "N"
+  cb_opw_tail = cb_opw_tail_full / cb_opw_tail_backm / cb_zw_back1 / cb_zw_none
+  # ---- nums[0]: \d+(\s*|)$ -> Number.Integer (the first \s* alternative always wins) ----
+  cb_number = ( 1*( digit ) cb_num_ws ) as cb_number_tok
+  cb_num_ws = ( ( 1*( ws ) ) set cb_prev = "N" / ( !( ws ) ) set cb_prev = "W" )
+
+  # ---- [a-z0-9]([\w\-]*[a-z0-9]+)? -> Name.Variable (IGNORECASE) ----
+  # The optional continuation matches the longest run of word/hyphen chars
+  # ending in a [a-z0-9] character (trailing non-alnum chars are left).
+  cb_var_other = ( !( ci_alnum ) ( word / "-" ) )
+  cb_var_first = ( ci_alnum ) as cb_variable_first set cb_prev = "W"
+  cb_variable_cont = ( 1*( *( cb_var_other ) ci_alnum ) ) as cb_variable_cont set cb_prev = "W"
+  cb_variable = cb_var_first [ cb_variable_cont ]
+
+  # ---- [ \t]+ -> Whitespace ----
+  cb_ws_space = ( 1*( " " / %x09 ) ) as cb_ws_space_tok set cb_prev = "N"
+
+  # ---- RegexLexer fallback: newline -> Whitespace, other -> Error ----
+  cb_fallback_nl = ( %x0A ) as cb_fallback_newline set cb_prev = "N"
+  cb_fallback_word = ( word ) as cb_error_word set cb_prev = "W"
+  cb_fallback_hyphen = ( "-" ) as cb_error_hyphen set cb_prev = "H"
+  cb_fallback_other = ( !( word ) !( "-" ) !( %x0A ) ANY ) as cb_error_other set cb_prev = "N"
+
+  cb_step = cb_comment / cb_string_double / cb_string_single / cb_constant / cb_reserved / cb_pseudo / cb_inactive / cb_type / cb_operator_dash / cb_operator_other / cb_punctuation / cb_function / cb_builtin / cb_operator_word / cb_number / cb_variable / cb_ws_space / cb_fallback_nl / cb_fallback_word / cb_fallback_hyphen / cb_fallback_other
+  document = ( set cb_prev = "N" ) *( cb_step )
+
+  entry main: document
+  test main {
+    accept "DISPLAY \"hello\"\n"
+    accept "01  AMOUNT PIC 9(5) COMP-3.\n"
+    accept "*> free comment\n* old style\nZERO  x\n"
+    accept "ALL ZERO  123  \n"
+    accept ""
+  }
+}

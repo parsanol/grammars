@@ -1,0 +1,76 @@
+# ParaSail grammar for Semalume.
+# Port of Pygments 2.20.0 ParaSailLexer (pygments/lexers/parasail.py).
+
+grammar Parasail version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_nonl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  word_behind = ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A )
+  digit = ( %p{Nd} )
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  dec_us = ( %x30-39 / "_" )
+
+  # [^\S\n]+  -> Text
+  ps_ws = ( 1*( ws_nonl ) ) as ps_ws
+
+  # //.*?\n  -> Comment.Single
+  ps_comment = ( "//" *( !( %x0A ) ANY ) %x0A ) as ps_comment
+
+  # \b(and|or|xor)=  -> Operator.Word
+  ps_opword_eq = ( word_behind ( "and" / "or" / "xor" ) "=" ) as ps_opword_eq
+
+  # \b(and(\s+then)?|or(\s+else)?|xor|rem|mod|(is|not)\s+null)\b
+  ps_opword_alt = ( ( "and" 1*( ws ) "then" !( word ) ) / ( "and" !( word ) ) / ( "or" 1*( ws ) "else" !( word ) ) / ( "or" !( word ) ) / ( "xor" !( word ) ) / ( "rem" !( word ) ) / ( "mod" !( word ) ) / ( ( "is" / "not" ) 1*( ws ) "null" !( word ) ) )
+  ps_opword_multi = ( word_behind ps_opword_alt ) as ps_opword_multi
+
+  # \b(abs|abstract|...|loop)\b  -> Keyword.Reserved
+  ps_keyword_alt = ( ( "abs" !( word ) ) / ( "abstract" !( word ) ) / ( "all" !( word ) ) / ( "block" !( word ) ) / ( "class" !( word ) ) / ( "concurrent" !( word ) ) / ( "const" !( word ) ) / ( "continue" !( word ) ) / ( "each" !( word ) ) / ( "end" !( word ) ) / ( "exit" !( word ) ) / ( "extends" !( word ) ) / ( "exports" !( word ) ) / ( "forward" !( word ) ) / ( "func" !( word ) ) / ( "global" !( word ) ) / ( "implements" !( word ) ) / ( "import" !( word ) ) / ( "in" !( word ) ) / ( "interface" !( word ) ) / ( "is" !( word ) ) / ( "lambda" !( word ) ) / ( "locked" !( word ) ) / ( "new" !( word ) ) / ( "not" !( word ) ) / ( "null" !( word ) ) / ( "of" !( word ) ) / ( "op" !( word ) ) / ( "optional" !( word ) ) / ( "private" !( word ) ) / ( "queued" !( word ) ) / ( "ref" !( word ) ) / ( "return" !( word ) ) / ( "reverse" !( word ) ) / ( "separate" !( word ) ) / ( "some" !( word ) ) / ( "type" !( word ) ) / ( "until" !( word ) ) / ( "var" !( word ) ) / ( "with" !( word ) ) / ( "if" !( word ) ) / ( "then" !( word ) ) / ( "else" !( word ) ) / ( "elsif" !( word ) ) / ( "case" !( word ) ) / ( "for" !( word ) ) / ( "while" !( word ) ) / ( "loop" !( word ) ) )
+  ps_keyword = ( word_behind ps_keyword_alt ) as ps_keyword
+
+  # (abstract\s+)?(interface|class|op|func|type)  -> Keyword.Declaration
+  ps_decl = ( [ ( "abstract" 1*( ws ) ) ] ( "interface" / "class" / "op" / "func" / "type" ) ) as ps_decl
+
+  # "[^"]*"  -> String
+  ps_string = ( %x22 *( !( %x22 ) ANY ) %x22 ) as ps_string
+
+  # \\[\'ntrf"0]  -> String.Escape
+  ps_escape = ( "\\" ( "'" / "n" / "t" / "r" / "f" / %x22 / "0" ) ) as ps_escape
+
+  # #[a-zA-Z]\w*  -> Literal
+  ps_enum = ( "#" ( %x41-5A / %x61-7A ) *( word ) ) as ps_enum
+
+  # numbers
+  ps_num_anybase = ( digit *( dec_us ) "#" hexd *( hexd / "_" ) "#" ) as ps_num_anybase
+  ps_num_hex = ( "0" ( "x" / "X" ) hexd *( hexd / "_" ) ) as ps_num_hex
+  ps_num_bin = ( "0" ( "b" / "B" ) ( "0" / "1" ) *( "0" / "1" / "_" ) ) as ps_num_bin
+  ps_num_float_exp = ( digit *( dec_us ) "." digit *( dec_us ) ( "e" / "E" ) ( "+" / "-" ) digit *( dec_us ) ) as ps_num_float_exp
+  ps_num_float = ( digit *( dec_us ) "." digit *( dec_us ) ) as ps_num_float
+  ps_num_int = ( digit *( dec_us ) ) as ps_num_int
+
+  # '[^']'  -> String.Char
+  ps_char = ( "'" !( "'" ) ANY "'" ) as ps_char
+
+  # [a-zA-Z]\w*  -> Name
+  ps_name = ( ( %x41-5A / %x61-7A ) *( word ) ) as ps_name
+
+  # Operators (exact Pygments alternation order)
+  ps_operator = ( "<==" / "==>" / "<=>" / "**=" / "<|=" / "<<=" / ">>=" / "==" / "!=" / "=?" / "<=" / ">=" / "**" / "<<" / ">>" / "=>" / ":=" / "+=" / "-=" / "*=" / "|=" / "|" / "/=" / "+" / "-" / "*" / "/" / ".." / "<.." / "..<" / "<..<" ) as ps_operator
+
+  # Punctuation (exact Pygments alternation order; '.' is any non-newline char)
+  ps_punct = ( "<" / ">" / "[" / "]" / "(" / ")" / "|" / ":" / ";" / "," / ( !( %x0A ) ANY ) / "{" / "}" / "->" ) as ps_punct
+
+  # \n+  -> Text
+  ps_nl = ( 1*( %x0A ) ) as ps_nl
+
+  root_item = ps_ws / ps_comment / ps_opword_eq / ps_opword_multi / ps_keyword / ps_decl / ps_string / ps_escape / ps_enum / ps_num_anybase / ps_num_hex / ps_num_bin / ps_num_float_exp / ps_num_float / ps_num_int / ps_char / ps_name / ps_operator / ps_punct / ps_nl
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "func F(X : Integer) -> Integer is\n  // add one\n  return X + 1;\nend func;\n"
+    accept "var s := \"hi\\n\"; var c := 'a'; var e := #red;\n"
+    accept "if X = 0 then exit; end if;\n"
+    accept ""
+  }
+}

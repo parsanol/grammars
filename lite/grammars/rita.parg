@@ -1,0 +1,32 @@
+# Rita grammar for Semalume.
+# Port of Pygments 2.20.0 RitaLexer (pygments/lexers/rita.py).
+
+grammar Rita version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  ri_nl = ( %x0A ) as ri_nl
+  ri_ws = ( 1*( ws ) ) as ri_ws
+  ri_comment = ( "#" *( !( %x0A ) ANY ) %x0A ) as ri_comment
+  ri_at = ( "@" *( !( %x0A ) ANY ) %x0A ) as ri_at
+
+  ri_dq_item = ( ( %x5C %x22 ) / ( word / ws / %x27 / "_" / "-" / "." / "/" / "," / "?" / "!" ) )
+  ri_dq = ( %x22 *( ri_dq_item ) %x22 ) as ri_dq
+  ri_sq_item = ( ( %x5C %x27 ) / ( word / ws / %x22 / "_" / "-" / "." / "/" / "," / "?" / "!" ) )
+  ri_sq = ( %x27 *( ri_sq_item ) %x27 ) as ri_sq
+
+  ri_kw = ( 1*( %x41-5A / "_" ) ) as ri_kw
+  ri_name = ( 1*( %x61-7A / %x30-39 / "_" ) ) as ri_name
+  ri_op = ( "->" / "!" / "?" / "+" / "*" / "|" / "=" ) as ri_op
+  ri_punct = ( "(" / ")" / "," / "{" / "}" ) as ri_punct
+  ri_error = ( ANY ) as ri_error
+
+  root_item = ri_nl / ri_ws / ri_comment / ri_at / ri_dq / ri_sq / ri_kw / ri_name / ri_op / ri_punct / ri_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "# comment\n@line\n\"str\\\"x\" 'a'\nABC xyz -> !?\n"
+    accept ""
+  }
+}

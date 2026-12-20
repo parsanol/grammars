@@ -1,0 +1,66 @@
+# TrafficScript grammar for Semalume.
+# Port of Pygments 2.20.0 RtsLexer (pygments/lexers/trafficscript.py).
+
+grammar Trafficscript version "1.0.0" edition 2 {
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  ascii_alpha = ( %x41-5A / %x61-7A )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+
+  # Single-quoted string: '(\\\\|\\[^\\]|[^'\\])*'
+  rts_sq_esc_pair = ( %x5C %x5C )
+  rts_sq_esc_any = ( %x5C !( %x5C ) ANY )
+  rts_sq_plain = ( !( %x27 / %x5C ) ANY )
+  rts_sq_string = ( %x27 *( rts_sq_esc_pair / rts_sq_esc_any / rts_sq_plain ) %x27 ) as rts_string
+
+  # Double-quoted string state (Pygments 'escapable-string') flattened.
+  # Rules in state order: \\[tsn] escape, [^"] single char, " pop.
+  rts_dq_open = ( %x22 ) as rts_dq_open
+  rts_dq_escape = ( %x5C ( "t" / "s" / "n" ) ) as rts_dq_escape
+  rts_dq_text = ( 1*( !( %x22 / %x5C ) ANY ) ) as rts_dq_text
+  rts_dq_backslash = ( %x5C ) as rts_dq_backslash
+  rts_dq_close = ( %x22 ) as rts_dq_close
+  rts_dq_item = rts_dq_escape / rts_dq_text / rts_dq_backslash
+  rts_dq_string = rts_dq_open *( rts_dq_item ) [ rts_dq_close ]
+
+  # Numbers: (0x[0-9a-fA-F]+|\d+). The following \d+\.\d+ float rule is
+  # unreachable (the integer rule matches the leading digits first).
+  rts_number = ( ( "0x" 1*( hex_digit ) ) / ( 1*( digit ) ) ) as rts_number
+
+  # Variable: \$[a-zA-Z](\w|_)*
+  rts_variable = ( "$" ascii_alpha *( word ) ) as rts_variable
+
+  # Keyword: (if|else|for(each)?|in|while|do|break|sub|return|import)
+  rts_keyword = ( "if" / "else" / ( "for" [ "each" ] ) / "in" / "while" / "do" / "break" / "sub" / "return" / "import" ) as rts_keyword
+
+  # Name.Function: [a-zA-Z][\w.]*
+  rts_function = ( ascii_alpha *( word / "." ) ) as rts_function
+
+  # Single-character operator class [-+*/%=,;(){}<>^.!~|&\[\]\?\:].
+  # The later multi-character operator rule is unreachable because every
+  # starting character is already in this class.
+  rts_operator = ( "-" / "+" / "*" / "/" / "%" / "=" / "," / ";" / "(" / ")" / "{" / "}" / "<" / ">" / "^" / "." / "!" / "~" / "|" / "&" / "[" / "]" / "?" / ":" ) as rts_operator
+
+  # Multi-character operator alternation. All alternatives except ".=" start
+  # with a character matched by the single-character rule above; ".=" has an
+  # unescaped regex dot, so it matches any non-LF character followed by '='.
+  rts_operator_dot_eq = ( !( %x0A ) ANY "=" ) as rts_operator_dot_eq
+
+  rts_text = ( 1*( %x20 / %x09 / %x0D ) ) as rts_text
+  rts_comment = ( "#" *( !( %x0A ) ANY ) ) as rts_comment
+
+  # Unmatched newline: Pygments yields Whitespace.
+  rts_newline = ( %x0A ) as rts_newline
+  rts_error = ( ANY ) as rts_error
+
+  root_item = rts_sq_string / rts_dq_string / rts_number / rts_variable / rts_keyword / rts_function / rts_operator / rts_operator_dot_eq / rts_text / rts_comment / rts_newline / rts_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "if (x > 1) { $a = 'hello'; msg(\"hi\\n\"); } # note\n"
+    accept "foreach y in $list { return y; }\n"
+    accept "0x1F 42.5 'single' \"esc\\t\"\n"
+    accept ""
+  }
+}

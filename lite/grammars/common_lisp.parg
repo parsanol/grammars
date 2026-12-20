@@ -1,0 +1,125 @@
+# Common Lisp programming language grammar for Semalume.
+# Port of Rouge::Lexers::CommonLisp (Rouge 5.1.0).
+# Models the root state, nested #| |# comments, commented forms (#nil (...)),
+# balanced parenthesised forms, and the symbol classification tables.
+grammar CommonLisp version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  alpha = ( %x41-5A / %x61-7A )
+  digit = %x30-39
+  hex_digit = ( digit / %x41-46 / %x61-66 )
+  sym_char = ( alpha / digit / "!" / "$" / "%" / "&" / "*" / "+" / "-" / "/" / "<" / "=" / ">" / "?" / "@" / "[" / "]" / "^" / "_" / "{" / "}" / "~" )
+  nonmacro = ( ( "\\" !( %x0A ) ANY ) / sym_char )
+  constituent = ( nonmacro / "#" / "." / ":" )
+  symbol_pattern = ( 1*( !( "|" ) ANY ) )
+  bar_symbol = ( "|" 1*( !( "|" ) ANY ) "|" )
+  plain_symbol = ( nonmacro *( constituent ) )
+  term_char = ( %x20 / %x22 / %x27 / %x28 / %x29 / %x0A / %x2C / %x3B / %x60 )
+  terminated = &( term_char )
+  sign_opt = [ ( "+" / "-" ) ]
+  exponent_letter = ( "d" / "e" / "f" / "l" / "s" )
+
+  # ---- whitespace and comments ----
+  spacing_token = ( 1*( ws_char ) ) as spacing_token
+  comment_line_token = ( ";" *( !( %x0A ) ANY ) ) as comment_line_token
+  cl_block_open_token = ( "#|" ) as cl_block_open_token
+  cl_block_close_token = ( "|#" ) as cl_block_close_token
+  cl_block_text_token = ( 1*( !( "#|" / "|#" ) ANY ) ) as cl_block_text_token
+  cl_block_region = cl_block_open_token *( cl_block_region / cl_block_text_token ) [ cl_block_close_token ]
+  comment_special_token = ( "#" *( digit ) "Y" *( !( %x0A ) ANY ) ) as comment_special_token
+
+  # commented form: #+nil<terminated><ws>*(  (heuristic comment to matching paren)
+  commented_form_start_token = ( 1*( "#" ) "nil" terminated *( ws_char ) "(" ) as commented_form_start_token
+  cf_open_token = ( "(" ) as cf_open_token
+  cf_close_token = ( ")" ) as cf_close_token
+  cf_text_token = ( 1*( !( "(" / ")" ) ANY ) ) as cf_text_token
+  cf_body = *( cf_nested / cf_text_token )
+  cf_nested = cf_open_token cf_body [ cf_close_token ]
+  commented_form_region = commented_form_start_token cf_body [ cf_close_token ]
+
+  # ---- strings and path strings ----
+  string_token = ( %x22 *( ( "\\" !( %x0A ) ANY ) / ( !( %x22 / "\\" ) ANY ) ) %x22 ) as string_token
+  cl_pstring_tail = ( ( "\\" !( %x0A ) ANY cl_pstring_tail ) / ( !( %x22 ) ANY cl_pstring_tail ) / %x22 )
+  path_string_token = ( "#" [ ( "p" / "P" ) ] %x22 cl_pstring_tail ) as path_string_token
+
+  # ---- symbols, prefixed symbols, characters, numbers ----
+  prefixed_symbol_token = ( ( ":" / "'" ) ( bar_symbol / plain_symbol ) ) as prefixed_symbol_token
+  operator_single_token = ( "'" / "`" ) as operator_single_token
+  int_token = ( sign_opt 1*( digit ) [ "." ] terminated ) as int_token
+  ratio_token = ( sign_opt 1*( digit ) "/" 1*( digit ) terminated ) as ratio_token
+  float_token = ( sign_opt ( ( *( digit ) "." 1*( digit ) [ ( exponent_letter sign_opt 1*( digit ) ) ] ) / ( 1*( digit ) [ ( "." *( digit ) ) ] exponent_letter sign_opt 1*( digit ) ) ) terminated ) as float_token
+  char_terminated_token = ( "#" "\\" !( %x0A ) ANY terminated ) as char_terminated_token
+  char_named_token = ( "#" "\\" ( bar_symbol / plain_symbol ) ) as char_named_token
+
+  # ---- hash dispatch ----
+  bitstring_token = ( "#" *( digit ) "*" *( "0" / "1" ) ) as bitstring_token
+  hash_paren_token = ( "#(" ) as hash_paren_open_token
+  uninterned_symbol_token = ( "#:" ( bar_symbol / plain_symbol ) ) as uninterned_symbol_token
+  hash_dot_token = ( "#" ( "." / "," ) ) as hash_dot_token
+  hash_quote_token = ( "#'" ) as hash_quote_token
+  bin_token = ( "#" ( "b" / "B" ) [ sign_opt ] 1*( "0" / "1" ) [ ( "/" 1*( "0" / "1" ) ) ] ) as bin_number_token
+  oct_token = ( "#" ( "o" / "O" ) [ sign_opt ] 1*( %x30-37 ) [ ( "/" 1*( %x30-37 ) ) ] ) as oct_number_token
+  hex_token = ( "#" ( "x" / "X" ) [ sign_opt ] 1*( hex_digit ) [ ( "/" 1*( hex_digit ) ) ] ) as hex_number_token
+  ref_token = ( "#" 1*( digit ) ( "=" / "#" ) ) as ref_token
+  hash_sign_token = ( "#" ( "+" / "-" ) ) as hash_sign_token
+  operator_misc_token = ( ",@" / "," / "." ) as operator_misc_token
+  constant_token = ( ( "t" / "nil" ) terminated ) as constant_token
+
+  # global variable: *symbol* (greedy last star in the constituent run)
+  global_run_no_star = *( ( !( "*" ) constituent ) )
+  global_star_ahead = ( global_run_no_star "*" )
+  global_after_guard = !( global_star_ahead )
+  global_symbol_tail = *( ( !( "*" &( global_after_guard ) ) constituent ) )
+  global_nonbar_symbol = ( nonmacro global_symbol_tail )
+  global_var_token = ( "*" ( bar_symbol / global_nonbar_symbol ) "*" ) as global_var_token
+
+  # ---- symbol classification tables (Rouge priority order) ----
+  builtin_func_core = ( "*" / "+" / "-" / ( "/" [ ( "=" ) ] ) / ( "1" ( "+" / "-" ) ) / ( "<" [ ( "=" ) ] ) / "=" / ( ">" [ ( "=" ) ] ) / ( "a" ( "rithmetic-error-operation" / "rithmetic-error-operands" / "rray-has-fill-pointer-p" / "rray-row-major-index" / "djustable-array-p" / "rray-displacement" / "rray-element-type" / "llocate-instance" / "rray-in-bounds-p" / "rray-dimensions" / "rray-total-size" / "rray-dimension" / "lphanumericp" / "djust-array" / "lpha-char-p" / "propos-list" / "ssoc-if-not" / "dd-method" / "rray-rank" / "ssoc-if" / "propos" / "djoin" / "ppend" / "rrayp" / "bort" / "cons" / "cosh" / "pply" / "sinh" / "ssoc" / "tanh" / "cos" / "ref" / "sin" / "tan" / "tom" / "bs" / "sh" ) ) / ( "b" ( "roadcast-stream-streams" / "yte-position" / "it-vector-p" / "oth-case-p" / "it-andc1" / "it-andc2" / "yte-size" / "it-nand" / "it-orc1" / "it-orc2" / "it-and" / "it-eqv" / "it-ior" / "it-nor" / "it-not" / "it-xor" / "utlast" / "oundp" / "oole" / "reak" / "yte" / "it" ) ) / ( "c" ( "oncatenated-stream-streams" / "ompute-applicable-methods" / "ompiler-macro-function" / "ompile-file-pathname" / "opy-pprint-dispatch" / "ompiled-function-p" / "har-not-greaterp" / "all-next-method" / "ompute-restarts" / "ell-error-name" / "har-not-equal" / "har-not-lessp" / "opy-readtable" / "opy-structure" / "har-downcase" / "har-greaterp" / "hange-class" / "lear-output" / "ompile-file" / "ount-if-not" / "har-upcase" / "lear-input" / "oncatenate" / "opy-symbol" / "har-equal" / "har-lessp" / "haracterp" / "lass-name" / "omplement" / "onstantly" / "opy-alist" / "har-code" / "har-name" / "haracter" / "ode-char" / "onjugate" / "onstantp" / "opy-list" / "opy-tree" / "har-int" / "lass-of" / "omplexp" / "ontinue" / "opy-seq" / "ount-if" / "eiling" / "lrhash" / "ompile" / "omplex" / "aaaar" / "aaadr" / "aadar" / "aaddr" / "adaar" / "adadr" / "addar" / "adddr" / "daaar" / "daadr" / "dadar" / "daddr" / "ddaar" / "ddadr" / "dddar" / "ddddr" / "error" / "har/=" / "har<=" / "har>=" / "oerce" / "aaar" / "aadr" / "adar" / "addr" / "daar" / "dadr" / "ddar" / "dddr" / "har<" / "har=" / "har>" / "lose" / "onsp" / "ount" / "aar" / "adr" / "dar" / "ddr" / "har" / "ons" / "osh" / "ar" / "dr" / "is" / "os" ) ) / ( "d" ( "ecode-universal-time" / "irectory-namestring" / "elete-duplicates" / "escribe-object" / "elete-package" / "elete-if-not" / "eposit-field" / "ocumentation" / "ecode-float" / "igit-char-p" / "elete-file" / "enominator" / "isassemble" / "igit-char" / "elete-if" / "irectory" / "escribe" / "ribble" / "elete" / "pb" ) ) / ( "e" ( "cho-stream-output-stream" / "cho-stream-input-stream" / "nsure-directories-exist" / "nsure-generic-function" / "ncode-universal-time" / "nough-namestring" / "ighth" / "qualp" / "xport" / "qual" / "rror" / "venp" / "very" / "ndp" / "val" / "xpt" / "lt" / "ql" / "xp" / "d" / "q" ) ) / ( "f" ( "unction-lambda-expression" / "ile-error-pathname" / "ile-string-length" / "unction-keywords" / "ind-all-symbols" / "ile-namestring" / "ile-write-date" / "loat-precision" / "ile-position" / "inish-output" / "ill-pointer" / "ind-package" / "ind-restart" / "loat-digits" / "orce-output" / "definition" / "ile-author" / "ile-length" / "ind-if-not" / "ind-method" / "ind-symbol" / "loat-radix" / "makunbound" / "ind-class" / "loat-sign" / "resh-line" / "truncate" / "unctionp" / "ceiling" / "boundp" / "ind-if" / "uncall" / "floor" / "loatp" / "ormat" / "ourth" / "round" / "ifth" / "irst" / "loat" / "loor" / "ill" / "ind" ) ) / ( "g" ( "et-dispatch-macro-character" / "et-output-stream-string" / "et-internal-real-time" / "et-internal-run-time" / "et-macro-character" / "et-setf-expansion" / "et-universal-time" / "et-decoded-time" / "et-properties" / "raphic-char-p" / "entemp" / "ethash" / "ensym" / "etf" / "cd" / "et" ) ) / ( "h" ( "ash-table-rehash-threshold" / "ash-table-rehash-size" / "ash-table-count" / "ash-table-size" / "ash-table-test" / "ost-namestring" / "ash-table-p" ) ) / ( "i" ( "nvoke-restart-interactively" / "nteger-decode-float" / "nteractive-stream-p" / "nvalid-method-error" / "nitialize-instance" / "nvoke-debugger" / "nput-stream-p" / "nteger-length" / "nvoke-restart" / "ntersection" / "dentity" / "magpart" / "ntegerp" / "nspect" / "mport" / "ntern" / "sqrt" ) ) / ( "k" ( "eywordp" ) ) / ( "l" ( "oad-logical-pathname-translations" / "ogical-pathname-translations" / "isp-implementation-version" / "isp-implementation-type" / "ist-all-packages" / "ogical-pathname" / "ong-site-name" / "ower-case-p" / "ist-length" / "db-test" / "ogandc1" / "ogandc2" / "ogcount" / "ogbitp" / "ognand" / "ogorc1" / "ogorc2" / "ogtest" / "ength" / "isten" / "ogand" / "ogeqv" / "ogior" / "ognor" / "ognot" / "ogxor" / "diff" / "ist*" / "istp" / "ast" / "ist" / "oad" / "cm" / "db" / "og" ) ) / ( "m" ( "ake-dispatch-macro-character" / "ake-load-form-saving-slots" / "ake-string-output-stream" / "ake-concatenated-stream" / "ake-string-input-stream" / "ethod-combination-error" / "ake-instances-obsolete" / "ake-broadcast-stream" / "ake-synonym-stream" / "ake-two-way-stream" / "ake-random-state" / "ethod-qualifiers" / "achine-instance" / "ake-echo-stream" / "achine-version" / "ake-hash-table" / "erge-pathnames" / "acro-function" / "ake-condition" / "ake-load-form" / "uffle-warning" / "acroexpand-1" / "ake-instance" / "ake-pathname" / "ake-sequence" / "ember-if-not" / "achine-type" / "ake-package" / "acroexpand" / "ake-string" / "ake-symbol" / "ake-array" / "akunbound" / "ask-field" / "ake-list" / "ember-if" / "ap-into" / "ismatch" / "aphash" / "aplist" / "apcan" / "apcar" / "apcon" / "ember" / "inusp" / "erge" / "apc" / "apl" / "ap" / "ax" / "in" / "od" ) ) / ( "n" ( "o-applicable-method" / "string-capitalize" / "substitute-if-not" / "set-exclusive-or" / "string-downcase" / "set-difference" / "o-next-method" / "string-upcase" / "substitute-if" / "ext-method-p" / "intersection" / "subst-if-not" / "substitute" / "amestring" / "ame-char" / "subst-if" / "umerator" / "butlast" / "otevery" / "reverse" / "reconc" / "sublis" / "umberp" / "otany" / "subst" / "thcdr" / "union" / "conc" / "inth" / "ull" / "ot" / "th" ) ) / ( "o" ( "utput-stream-p" / "pen-stream-p" / "ddp" / "pen" ) ) / ( "p" ( "ackage-shadowing-symbols" / "ackage-error-package" / "ackage-used-by-list" / "athname-directory" / "ackage-nicknames" / "ackage-use-list" / "arse-namestring" / "athname-match-p" / "athname-version" / "athname-device" / "osition-if-not" / "print-dispatch" / "rin1-to-string" / "rinc-to-string" / "print-newline" / "print-tabular" / "arse-integer" / "athname-host" / "athname-name" / "athname-type" / "print-indent" / "print-linear" / "ackage-name" / "rint-object" / "osition-if" / "print-fill" / "print-tab" / "robe-file" / "athnamep" / "eek-char" / "ackagep" / "athname" / "osition" / "roclaim" / "airlis" / "rovide" / "print" / "hase" / "lusp" / "rin1" / "rinc" / "rint" ) ) / ( "r" ( "ead-preserving-whitespace" / "einitialize-instance" / "ead-delimited-list" / "ead-char-no-hang" / "emove-duplicates" / "ead-from-string" / "andom-state-p" / "eadtable-case" / "ename-package" / "ow-major-aref" / "assoc-if-not" / "ead-sequence" / "emove-if-not" / "emove-method" / "estart-name" / "ationalize" / "ename-file" / "eadtablep" / "assoc-if" / "ationalp" / "ead-byte" / "ead-char" / "ead-line" / "emove-if" / "evappend" / "ational" / "ealpart" / "emhash" / "emprop" / "eplace" / "equire" / "everse" / "andom" / "assoc" / "educe" / "emove" / "placa" / "placd" / "ealp" / "ound" / "ead" / "est" / "oom" / "em" ) ) / ( "s" ( "imple-condition-format-arguments" / "imple-condition-format-control" / "et-dispatch-macro-character" / "tream-external-format" / "ynonym-stream-symbol" / "et-syntax-from-char" / "et-macro-character" / "et-pprint-dispatch" / "imple-bit-vector-p" / "tream-element-type" / "tream-error-stream" / "tring-not-greaterp" / "pecial-operator-p" / "hared-initialize" / "tring-capitalize" / "tring-right-trim" / "ubstitute-if-not" / "et-exclusive-or" / "hadowing-import" / "oftware-version" / "tring-left-trim" / "tring-not-equal" / "tring-not-lessp" / "hort-site-name" / "imple-string-p" / "imple-vector-p" / "lot-makunbound" / "tandard-char-p" / "tring-downcase" / "tring-greaterp" / "ymbol-function" / "et-difference" / "ymbol-package" / "lot-exists-p" / "oftware-type" / "tring-upcase" / "ubstitute-if" / "ubtypepsvref" / "lot-missing" / "lot-unbound" / "tring-equal" / "tring-lessp" / "ubst-if-not" / "ymbol-plist" / "ymbol-value" / "cale-float" / "lot-boundp" / "table-sort" / "tore-value" / "tring-trim" / "ymbol-name" / "lot-value" / "ubstitute" / "tring/=" / "tring<=" / "tring>=" / "ubst-if" / "eventh" / "treamp" / "tring<" / "tring=" / "tring>" / "tringp" / "ubsetp" / "ymbolp" / "yntax:" / "earch" / "econd" / "hadow" / "ignal" / "ignum" / "tring" / "ublis" / "ubseq" / "xhash" / "char" / "ixth" / "leep" / "ubst" / "bit" / "inh" / "ome" / "ort" / "qrt" / "et" / "in" ) ) / ( "t" ( "wo-way-stream-output-stream" / "wo-way-stream-input-stream" / "ranslate-logical-pathname" / "ype-error-expected-type" / "ranslate-pathname" / "ype-error-datum" / "ree-equal" / "ruename" / "runcate" / "ype-of" / "erpri" / "ailp" / "enth" / "hird" / "ypep" / "anh" / "an" ) ) / ( "u" ( "pdate-instance-for-different-class" / "pdate-instance-for-redefined-class" / "pgraded-array-element-type" / "pgraded-complex-part-type" / "nbound-slot-instance" / "ser-homedir-pathname" / "nuse-package" / "pper-case-p" / "nread-char" / "se-package" / "se-value" / "nexport" / "nintern" / "nion" ) ) / ( "v" ( "ector-push-extend" / "alues-list" / "ector-push" / "ector-pop" / "ectorp" / "alues" / "ector" ) ) / ( "w" ( "ild-pathname-p" / "rite-to-string" / "rite-sequence" / "rite-string" / "rite-byte" / "rite-char" / "rite-line" / "rite" / "arn" ) ) / ( "y" ( "es-or-no-p" / "-or-n-p" ) ) / ( "z" ( "erop" ) ) )
+  special_form_core = ( ( "b" ( "lock" ) ) / ( "c" ( "atch" ) ) / ( "d" ( "eclare" ) ) / ( "e" ( "val-when" ) ) / ( "f" ( "unction" / "let" ) ) / ( "g" ( "o" ) ) / ( "i" ( "f" ) ) / ( "l" ( "oad-time-value" / "ocally" / "abels" / "ambda" / "et*" / "et" ) ) / ( "m" ( "ultiple-value-prog1" / "ultiple-value-call" / "acrolet" ) ) / ( "p" ( "rogn" / "rogv" ) ) / ( "q" ( "uote" ) ) / ( "r" ( "eturn-from" ) ) / ( "s" ( "ymbol-macrolet" / "etq" ) ) / ( "t" ( "agbody" / "hrow" / "he" ) ) / ( "u" ( "nwind-protect" ) ) )
+  macro_core = ( ( "a" ( "ssert" / "nd" ) ) / ( "c" ( "all-method" / "heck-type" / "typecase" / "case" / "ase" / "ond" ) ) / ( "d" ( "efine-method-combination" / "efine-compiler-macro" / "efine-setf-expander" / "efine-modify-macro" / "efine-symbol-macro" / "o-external-symbols" / "estructuring-bind" / "efine-condition" / "o-all-symbols" / "efparameter" / "efconstant" / "efgeneric" / "efpackage" / "o-symbols" / "efmethod" / "efstruct" / "efsystem" / "efclass" / "efmacro" / "eclaim" / "efsetf" / "eftype" / "otimes" / "efvar" / "olist" / "efun" / "ecf" / "o*" / "o" ) ) / ( "e" ( "typecase" / "case" ) ) / ( "f" ( "ormatter" ) ) / ( "h" ( "andler-bind" / "andler-case" ) ) / ( "i" ( "gnore-errors" / "n-package" / "ncf" ) ) / ( "l" ( "oop-finish" / "ambda" / "oop" ) ) / ( "m" ( "ultiple-value-bind" / "ultiple-value-list" / "ultiple-value-setq" / "ake-method" ) ) / ( "n" ( "th-value" ) ) / ( "o" ( "r" ) ) / ( "p" ( "print-exit-if-list-exhausted" / "rint-unreadable-object" / "print-logical-block" / "print-pop" / "ushnew" / "rog*" / "rog1" / "rog2" / "setf" / "setq" / "rog" / "ush" / "op" ) ) / ( "r" ( "estart-bind" / "estart-case" / "otatef" / "eturn" / "emf" ) ) / ( "s" ( "hiftf" / "etf" / "tep" ) ) / ( "t" ( "ypecase" / "race" / "ime" ) ) / ( "u" ( "ntrace" / "nless" ) ) / ( "w" ( "ith-hash-table-iterator" / "ith-condition-restarts" / "ith-standard-io-syntax" / "ith-input-from-string" / "ith-compilation-unit" / "ith-output-to-string" / "ith-package-iterator" / "ith-simple-restart" / "ith-open-stream" / "ith-accessors" / "ith-open-file" / "ith-slots" / "hen" ) ) )
+  lambda_keyword_core = ( ( "&" ( "allow-other-keys" / "environment" / "optional" / "whole" / "body" / "rest" / "aux" / "key" ) ) )
+  declaration_core = ( ( "d" ( "ynamic-extent" ) ) / ( "f" ( "type" ) ) / ( "i" ( "gnorable" / "gnore" / "nline" ) ) / ( "n" ( "otinline" ) ) / ( "o" ( "ptimize" ) ) / ( "s" ( "pecial" ) ) / ( "t" ( "ype" ) ) )
+  builtin_type_core = ( ( "a" ( "rithmetic-error" / "tom" ) ) / ( "b" ( "ase-string" / "ase-char" / "oolean" / "ignum" / "it" ) ) / ( "c" ( "ompiled-function" / "ontrol-error" / "ell-error" / "ondition" ) ) / ( "d" ( "ivision-by-zero" / "ouble-float" ) ) / ( "e" ( "xtended-char" / "nd-of-file" / "rror" ) ) / ( "f" ( "loating-point-invalid-operation" / "loating-point-underflow" / "loating-point-overflow" / "loating-point-inexact" / "ile-error" / "ixnum" ) ) / ( "k" ( "eyword" ) ) / ( "l" ( "ong-float" ) ) / ( "n" ( "il" ) ) / ( "p" ( "rint-not-readable" / "ackage-error" / "rogram-error" / "arse-error" ) ) / ( "r" ( "eader-error" ) ) / ( "s" ( "imple-base-string" / "erious-condition" / "imple-bit-vector" / "imple-type-error" / "torage-condition" / "imple-condition" / "imple-warning" / "imple-string" / "imple-vector" / "tandard-char" / "tyle-warning" / "imple-array" / "imple-error" / "ingle-float" / "tream-error" / "hort-float" / "igned-byte" ) ) / ( "t" ( "ype-error" ) ) / ( "u" ( "ndefined-function" / "nbound-variable" / "nsigned-byte" / "nbound-slot" ) ) / ( "w" ( "arning" ) ) )
+  builtin_class_core = ( ( "a" ( "rray" ) ) / ( "b" ( "roadcast-stream" / "uilt-in-class" / "it-vector" ) ) / ( "c" ( "oncatenated-stream" / "haracter" / "omplex" / "lass" / "ons" ) ) / ( "e" ( "cho-stream" ) ) / ( "f" ( "ile-stream" / "unction" / "loat" ) ) / ( "g" ( "eneric-function" ) ) / ( "h" ( "ash-table" ) ) / ( "i" ( "nteger" ) ) / ( "l" ( "ogical-pathname" / "ist" ) ) / ( "m" ( "ethod-combination" / "ethod" ) ) / ( "n" ( "umber" / "ull" ) ) / ( "p" ( "athname" / "ackage" ) ) / ( "r" ( "andom-state" / "eadtable" / "ational" / "estart" / "atio" / "eal" ) ) / ( "s" ( "tandard-generic-function" / "tructure-object" / "tandard-method" / "tandard-object" / "tructure-class" / "tandard-class" / "ynonym-stream" / "tring-stream" / "equence" / "tream" / "tring" / "ymbol" ) ) / ( "t" [ ( "wo-way-stream" ) ] ) / ( "v" ( "ector" ) ) )
+  builtin_func_token = ( builtin_func_core !( constituent ) ) as builtin_func_token
+  special_form_token = ( special_form_core !( constituent ) ) as special_form_token
+  macro_token = ( macro_core !( constituent ) ) as macro_token
+  lambda_keyword_token = ( lambda_keyword_core !( constituent ) ) as lambda_keyword_token
+  declaration_token = ( declaration_core !( constituent ) ) as declaration_token
+  builtin_type_token = ( builtin_type_core !( constituent ) ) as builtin_type_token
+  builtin_class_token = ( builtin_class_core !( constituent ) ) as builtin_class_token
+  variable_token = ( bar_symbol / plain_symbol ) as variable_token
+
+  # ---- parentheses and balanced groups ----
+  open_plain_token = ( "(" ) as open_plain_token
+  open_complex_number_token = ( "#" ( "c" / "C" ) ) as open_complex_number_token
+  open_complex_paren_token = ( "(" ) as open_complex_paren_token
+  array_prefix_pattern = ( "#" ( ( 1*( digit ) ( "a" / "A" ) ) / ( "s" / "S" ) ) )
+  open_array_prefix_token = ( array_prefix_pattern ) as open_array_prefix_token
+  open_array_paren_token = ( "(" ) as open_array_paren_token
+  group_close_token = ( ")" ) as group_close_token
+  error_close_token = ( ")" ) as error_close_token
+
+  group_open = ( open_plain_token / hash_paren_token / ( open_complex_number_token open_complex_paren_token ) / ( open_array_prefix_token open_array_paren_token ) )
+  plain_open = ( open_plain_token / hash_paren_token / ( open_complex_number_token open_complex_paren_token ) / ( open_array_prefix_token open_array_paren_token ) )
+
+  # ---- base token stream ----
+  base_token = spacing_token / comment_line_token / cl_block_region / comment_special_token / string_token / prefixed_symbol_token / operator_single_token / int_token / ratio_token / float_token / char_terminated_token / char_named_token / bitstring_token / uninterned_symbol_token / hash_dot_token / hash_quote_token / bin_token / oct_token / hex_token / path_string_token / ref_token / commented_form_region / hash_sign_token / operator_misc_token / constant_token / global_var_token / builtin_func_token / special_form_token / macro_token / lambda_keyword_token / declaration_token / builtin_type_token / builtin_class_token / variable_token
+
+
+  root_token = base_token / cl_group_region / plain_open / error_close_token / error_char_token
+  group_item = base_token / cl_group_region / plain_open / group_error_char_token
+  cl_group_region = group_open *( group_item ) group_close_token
+  group_error_char_token = ( !( ")" ) ANY ) as error_char_token
+  error_char_token = ( ANY ) as error_char_token
+
+  document = *( root_token )
+
+  entry main: document
+  test main {
+    accept "(defun hello (name)\n  (format t \"Hello, ~A!\" name))\n"
+    accept "car defun if &rest declare 'sym `x ,@y #x1F #b101 #o17 #c(1 2) #\\space\n"
+    accept "; comment\n#| nested #| block |# comment |#\n#nil (a (b) c) d\n"
+    accept ""
+  }
+}

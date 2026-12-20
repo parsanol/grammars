@@ -1,0 +1,101 @@
+# DTD grammar for Semalume.
+# Port of Pygments 2.20.0 DtdLexer (pygments/lexers/html.py).
+
+grammar Dtd version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  nonws = ( !( ws ) ANY )
+
+  # ---- common rules (shared by root and all states) ----
+  dtd_ws_run = ( 1*( ws ) ) as dtd_ws_text
+  dtd_entity = ( ( "%" / "&" ) *( !( ";" ) ANY ) ";" ) as dtd_entity_name
+  dtd_comment_open = ( "<!--" ) as dtd_comment_open
+  dtd_comment_run = ( 1*( !( "-" ) ANY ) ) as dtd_comment_run
+  dtd_comment_dash = ( "-" ) as dtd_comment_dash
+  dtd_comment_close = ( "-->" ) as dtd_comment_close
+  dtd_comment_guard = ( dtd_comment_close )
+  dtd_comment_body = *( !( dtd_comment_guard ) ( dtd_comment_run / dtd_comment_dash ) ) [ dtd_comment_close ]
+  dtd_comment_region = dtd_comment_open dtd_comment_body
+
+  dtd_operator = ( ( "(" / "|" / ")" / "*" / "," / "?" / "+" ) ) as dtd_operator_char
+  dtd_string_double = ( %x22 *( !( %x22 ) ANY ) %x22 ) as dtd_string_double_tok
+  dtd_string_single = ( %x27 *( !( %x27 ) ANY ) %x27 ) as dtd_string_single_tok
+
+  common_item = dtd_ws_run / dtd_entity / dtd_comment_region / dtd_operator / dtd_string_double / dtd_string_single
+
+  # ---- state close / word classes ----
+  dtd_state_close = ( ">" ) as dtd_kw_close
+  dtd_stop_word = ( ">" / "|" / "(" / ")" / "?" / "+" / "*" / "," / ws )
+  dtd_state_word_raw = 1*( !( dtd_stop_word ) ANY )
+  dtd_element_word = ( dtd_state_word_raw ) as dtd_element_tag
+  dtd_attlist_word = ( dtd_state_word_raw ) as dtd_attlist_attr
+  dtd_entity_word = ( dtd_state_word_raw ) as dtd_entity_ent
+  dtd_notation_word = ( dtd_state_word_raw ) as dtd_notation_attr
+
+  # ---- element state ----
+  dtd_element_const = ( "EMPTY" / "ANY" / "#PCDATA" ) as dtd_element_const_tok
+  dtd_element_error = ( ANY ) as dtd_element_error_tok
+  dtd_element_item = common_item / dtd_element_const / dtd_element_word / dtd_element_error
+  dtd_element_body = *( !( ">" ) dtd_element_item ) [ dtd_state_close ]
+
+  # ---- attlist state ----
+  dtd_attlist_const1 = ( "CDATA" / "IDREFS" / "IDREF" / "ID" / "NMTOKENS" / "NMTOKEN" / "ENTITIES" / "ENTITY" / "NOTATION" ) as dtd_attlist_const1_tok
+  dtd_attlist_const2 = ( "#REQUIRED" / "#IMPLIED" / "#FIXED" ) as dtd_attlist_const2_tok
+  dtd_attlist_reserved = ( "xml:space" / "xml:lang" ) as dtd_attlist_reserved_tok
+  dtd_attlist_error = ( ANY ) as dtd_attlist_error_tok
+  dtd_attlist_item = common_item / dtd_attlist_const1 / dtd_attlist_const2 / dtd_attlist_reserved / dtd_attlist_word / dtd_attlist_error
+  dtd_attlist_body = *( !( ">" ) dtd_attlist_item ) [ dtd_state_close ]
+
+  # ---- entity state ----
+  dtd_entity_const = ( "SYSTEM" / "PUBLIC" / "NDATA" ) as dtd_entity_const_tok
+  dtd_entity_error = ( ANY ) as dtd_entity_error_tok
+  dtd_entity_item = common_item / dtd_entity_const / dtd_entity_word / dtd_entity_error
+  dtd_entity_body = *( !( ">" ) dtd_entity_item ) [ dtd_state_close ]
+
+  # ---- notation state ----
+  dtd_notation_const = ( "SYSTEM" / "PUBLIC" ) as dtd_notation_const_tok
+  dtd_notation_error = ( ANY ) as dtd_notation_error_tok
+  dtd_notation_item = common_item / dtd_notation_const / dtd_notation_word / dtd_notation_error
+  dtd_notation_body = *( !( ">" ) dtd_notation_item ) [ dtd_state_close ]
+
+  # ---- root declarations ----
+  dtd_kw_element = ( "<!ELEMENT" ) as dtd_kw_element_tok
+  dtd_element_name = ( 1*( nonws ) ) as dtd_element_name_tok
+  dtd_element_decl = dtd_kw_element dtd_ws_run dtd_element_name dtd_element_body
+
+  dtd_kw_attlist = ( "<!ATTLIST" ) as dtd_kw_attlist_tok
+  dtd_attlist_name = ( 1*( nonws ) ) as dtd_attlist_name_tok
+  dtd_attlist_decl = dtd_kw_attlist dtd_ws_run dtd_attlist_name dtd_attlist_body
+
+  dtd_kw_entity = ( "<!ENTITY" ) as dtd_kw_entity_tok
+  dtd_entity_name = ( 1*( nonws ) ) as dtd_entity_name_tok
+  dtd_entity_decl = dtd_kw_entity dtd_ws_run dtd_entity_name dtd_entity_body
+
+  dtd_kw_notation = ( "<!NOTATION" ) as dtd_kw_notation_tok
+  dtd_notation_name = ( 1*( nonws ) ) as dtd_notation_name_tok
+  dtd_notation_decl = dtd_kw_notation dtd_ws_run dtd_notation_name dtd_notation_body
+
+  dtd_kw_cond_open = ( "<![" ) as dtd_cond_open_tok
+  dtd_cond_name = ( 1*( !( "[" / ws ) ANY ) ) as dtd_cond_entity
+  dtd_cond_ws_run = ( 1*( ws ) ) as dtd_cond_ws_text
+  dtd_cond_ws_opt = [ dtd_cond_ws_run ]
+  dtd_kw_cond_bracket = ( "[" ) as dtd_cond_bracket_tok
+  dtd_cond_decl = dtd_kw_cond_open dtd_cond_name dtd_cond_ws_opt dtd_kw_cond_bracket
+
+  dtd_kw_doctype = ( "<!DOCTYPE" ) as dtd_kw_doctype_tok
+  dtd_doctype_name = ( 1*( !( ">" / ws ) ANY ) ) as dtd_doctype_tag
+  dtd_doctype_decl = dtd_kw_doctype dtd_ws_run dtd_doctype_name
+
+  dtd_public_system = ( "PUBLIC" / "SYSTEM" ) as dtd_public_system_tok
+  dtd_bracket_kw = ( "[" / "]" / ">" ) as dtd_bracket_kw_tok
+  dtd_error = ( ANY ) as dtd_error_tok
+
+  root_item = common_item / dtd_element_decl / dtd_attlist_decl / dtd_entity_decl / dtd_notation_decl / dtd_cond_decl / dtd_doctype_decl / dtd_public_system / dtd_bracket_kw / dtd_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "<!ELEMENT note (to,from,heading,body)>\n<!ATTLIST note id ID #REQUIRED>\n<!ENTITY copy \"&#169;\">\n"
+    accept "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0//EN\">\n<!-- c -->\n<![INCLUDE[\n"
+    accept ""
+  }
+}

@@ -1,0 +1,77 @@
+# Datastudio scripting language grammar for Semalume.
+# Port of Rouge::Lexers::Datastudio (Rouge 5.1.0).
+grammar Datastudio version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_start = ( %x41-5A / %x5F / %x61-7A )
+  dot_no_nl = ( !( %x0A ) ANY )
+  bol_guard = ( !< ANY / &< %x0A )
+
+  # ---- identifiers ----
+  # Ruby id = /@?[_a-z]\w*/i
+  id_core = ( [ "@" ] id_start *( word_char ) )
+
+  # ---- percent variables / string escapes: %(\\.|.)+?% (no newlines) ----
+  pct_first_unit = ( "\\" dot_no_nl / !( %x0A ) ANY )
+  pct_rest_unit = ( "\\" dot_no_nl / !( "%" / %x0A ) ANY )
+  pct_pattern = ( "%" pct_first_unit *( pct_rest_unit ) "%" )
+
+  # ---- whitespace and comments ----
+  ws_token = ( 1*( ws_char ) ) as text_token
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line_token
+  comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as comment_block_token
+
+  # ---- punctuation ----
+  punct_char = ( %x7E / "!" / "%" / "^" / "&" / "*" / "(" / ")" / "+" / "=" / "|" / "[" / "]" / "{" / "}" / ":" / ";" / "," / "." / "<" / ">" / "/" / "?" / "-" )
+  punct_token = ( punct_char ) as punctuation_token
+
+  # ---- strings ----
+  dq_open_tok = ( %x22 ) as string_double_open
+  dq_close_tok = ( %x22 ) as string_double_close
+  dq_escaped_quote_tok = ( "\\" %x22 ) as string_double_escaped_quote
+  dq_escape_tok = ( pct_pattern ) as string_escape_dq
+  dq_plain_run = ( 1*( !( %x22 / "%" / "\\" ) ANY ) ) as string_double_run
+  dq_misc_char = ( "\\" / "%" / !( %x22 ) ANY ) as string_double_content
+  dq_loop_item = ( dq_escape_tok / dq_escaped_quote_tok / dq_plain_run / dq_misc_char )
+  string_double = ( dq_open_tok *( dq_loop_item ) [ dq_close_tok ] )
+
+  sq_open_tok = ( %x27 ) as string_single_open
+  sq_close_tok = ( %x27 ) as string_single_close
+  sq_escaped_quote_tok = ( "\\" %x27 ) as string_single_escaped_quote
+  sq_escape_tok = ( pct_pattern ) as string_escape_sq
+  sq_plain_run = ( 1*( !( %x27 / "%" / "\\" ) ANY ) ) as string_single_run
+  sq_misc_char = ( "\\" / "%" / !( %x27 ) ANY ) as string_single_content
+  sq_loop_item = ( sq_escape_tok / sq_escaped_quote_tok / sq_plain_run / sq_misc_char )
+  string_single = ( sq_open_tok *( sq_loop_item ) [ sq_close_tok ] )
+
+  # ---- numbers ----
+  number_token = ( digit [ "." *( digit ) ] ) as number_token
+
+  # ---- labels, entities ----
+  rel_var_tok = ( pct_pattern ) as rel_var_token
+  label_token = ( &( bol_guard ) ":" id_core ) as name_label_token
+  entity_token = ( "@" id_core [ ( "." id_core ) ] ) as name_entity_token
+
+  # ---- function-call lookahead and keywords ----
+  function_token = ( id_core &( *( ws_char ) "(" ) ) as name_function_token
+  keyword_core = ( ( %i"a" ( %i"uthorization" / %i"sensitive" / %i"ssignment" / %i"symmetric" / %i"ggregate" / %i"ssertion" / %i"bsolute" / %i"llocate" / %i"nalyse" / %i"nalyze" / %i"ccess" / %i"tomic" / %i"bort" / %i"dmin" / %i"fter" / %i"lias" / %i"lter" / %i"bs" / %i"da" / %i"dd" / %i"ll" / %i"nd" / %i"ny" / %i"re" / %i"sc" / %i"vg" / %i"s" / %i"t" ) ) / ( %i"b" ( %i"it_length" / %i"ackward" / %i"etween" / %i"readth" / %i"efore" / %i"itvar" / %i"egin" / %i"oth" / %i"y" ) ) / ( %i"c" ( %i"haracter_set_catalog" / %i"ommand_function_code" / %i"haracter_set_schema" / %i"haracter_set_name" / %i"onstraint_catalog" / %i"ollation_catalog" / %i"onstraint_schema" / %i"urrent_timestamp" / %i"haracter_length" / %i"ollation_schema" / %i"ommand_function" / %i"ondition_number" / %i"haracteristics" / %i"onnection_name" / %i"onstraint_name" / %i"ollation_name" / %i"orresponting" / %i"atalog_name" / %i"lass_origin" / %i"urrent_date" / %i"urrent_path" / %i"urrent_role" / %i"urrent_time" / %i"urrent_user" / %i"ardinality" / %i"har_length" / %i"olumn_name" / %i"onstraints" / %i"onstructor" / %i"ursor_name" / %i"heckpoint" / %i"ompletion" / %i"onnection" / %i"onstraint" / %i"onversion" / %i"reateuser" / %i"ollation" / %i"ommitted" / %i"ascaded" / %i"oalsece" / %i"ontains" / %i"ontinue" / %i"reatedb" / %i"ascade" / %i"atalog" / %i"hecked" / %i"luster" / %i"ollate" / %i"omment" / %i"onnect" / %i"onvert" / %i"urrent" / %i"alled" / %i"olumn" / %i"ommit" / %i"reate" / %i"ursor" / %i"ache" / %i"hain" / %i"heck" / %i"lass" / %i"lose" / %i"obol" / %i"ount" / %i"ross" / %i"ycle" / %i"all" / %i"ase" / %i"ast" / %i"lob" / %i"opy" / %i"ube" ) ) / ( %i"c" ) / ( %i"d" ( %i"atetime_interval_precision" / %i"atetime_interval_code" / %i"ynamic_function_code" / %i"ynamic_function" / %i"eterministic" / %i"iagnostics" / %i"eallocate" / %i"eferrable" / %i"elimiters" / %i"escriptor" / %i"estructor" / %i"ictionary" / %i"isconnect" / %i"elimiter" / %i"atabase" / %i"efaults" / %i"eferred" / %i"escribe" / %i"ispatch" / %i"istinct" / %i"eclare" / %i"efault" / %i"efined" / %i"efiner" / %i"estroy" / %i"ynamic" / %i"elete" / %i"omain" / %i"eref" / %i"ata" / %i"esc" / %i"rop" / %i"ay" / %i"o" ) ) / ( %i"e" ( %i"ncrypted" / %i"sception" / %i"xcluding" / %i"xclusive" / %i"ncoding" / %i"xisting" / %i"xternal" / %i"xecute" / %i"xplain" / %i"xtract" / %i"quals" / %i"scape" / %i"xcept" / %i"xists" / %i"very" / %i"ach" / %i"lse" / %i"xec" / %i"nd" ) ) / ( %i"f" ( %i"unction" / %i"oreign" / %i"ortran" / %i"orward" / %i"reeze" / %i"alse" / %i"etch" / %i"inal" / %i"irst" / %i"orce" / %i"ound" / %i"ree" / %i"rom" / %i"ull" / %i"or" ) ) / ( %i"g" ( %i"enerated" / %i"rouping" / %i"eneral" / %i"ranted" / %i"lobal" / %i"rant" / %i"roup" / %i"oto" / %i"et" / %i"o" ) ) / ( %i"g" ) / ( %i"h" ( %i"ierarchy" / %i"andler" / %i"aving" / %i"old" / %i"ost" ) ) / ( %i"i" ( %i"mplementation" / %i"nstantiable" / %i"nsensitive" / %i"nditcator" / %i"nitialize" / %i"mmediate" / %i"mmutable" / %i"ncluding" / %i"ncrement" / %i"nitially" / %i"ntersect" / %i"solation" / %i"dentity" / %i"mplicit" / %i"nherits" / %i"nstead" / %i"nvoker" / %i"terate" / %i"gnore" / %i"nsert" / %i"snull" / %i"like" / %i"ndex" / %i"nfix" / %i"nner" / %i"nout" / %i"nput" / %i"nto" / %i"n" / %i"s" ) ) / ( %i"j" ( %i"oin" ) ) / ( %i"k" ( %i"ey_member" / %i"ey_type" / %i"ey" ) ) / ( %i"l" ( %i"ocaltimestamp" / %i"ancompiler" / %i"ocaltime" / %i"anguage" / %i"ocation" / %i"ateral" / %i"eading" / %i"ocator" / %i"ength" / %i"isten" / %i"arge" / %i"evel" / %i"imit" / %i"ocal" / %i"ower" / %i"ast" / %i"eft" / %i"ess" / %i"ike" / %i"oad" / %i"ock" ) ) / ( %i"m" ( %i"essage_octet_length" / %i"essage_length" / %i"essage_text" / %i"axvalue" / %i"invalue" / %i"odifies" / %i"ethod" / %i"inute" / %i"odify" / %i"atch" / %i"onth" / %i"umps" / %i"ode" / %i"ore" / %i"ove" / %i"ap" / %i"ax" / %i"in" / %i"od" ) ) / ( %i"n" ( %i"ocreateuser" / %i"ocreatedb" / %i"ullable" / %i"atural" / %i"othing" / %i"otnull" / %i"otify" / %i"ullif" / %i"ames" / %i"clob" / %i"ext" / %i"one" / %i"ull" / %i"ew" / %i"ot" / %i"o" ) ) / ( %i"o" ( %i"ctet_length" / %i"rdinality" / %i"verriding" / %i"peration" / %i"perator" / %i"verlaps" / %i"ptions" / %i"verlay" / %i"bject" / %i"ffset" / %i"ption" / %i"utput" / %i"rder" / %i"uter" / %i"wner" / %i"ids" / %i"nly" / %i"pen" / %i"ff" / %i"ld" / %i"ut" / %i"f" / %i"n" / %i"r" ) ) / ( %i"p" ( %i"aramater_ordinal_position" / %i"arameter_specific_catalog" / %i"aramater_specific_schema" / %i"arameter_specific_name" / %i"aramater_name" / %i"arameter_mode" / %i"arameters" / %i"rivileges" / %i"rocedural" / %i"arameter" / %i"rocedure" / %i"osition" / %i"reorder" / %i"reserve" / %i"artial" / %i"endant" / %i"lacing" / %i"ostfix" / %i"repare" / %i"rimary" / %i"ascal" / %i"refix" / %i"ublic" / %i"rior" / %i"ad" / %i"li" ) ) / ( %i"r" ( %i"eturned_octet_length" / %i"eturned_sqlstate" / %i"eturned_length" / %i"outine_catalog" / %i"outine_schema" / %i"outine_name" / %i"eferencing" / %i"eferences" / %i"epeatable" / %i"ecursive" / %i"ow_count" / %i"elative" / %i"estrict" / %i"ollback" / %i"echeck" / %i"eindex" / %i"eplace" / %i"estart" / %i"eturns" / %i"outine" / %i"ename" / %i"esult" / %i"eturn" / %i"evoke" / %i"ollup" / %i"eads" / %i"eset" / %i"ight" / %i"ead" / %i"ole" / %i"ows" / %i"ule" / %i"ef" / %i"ow" ) ) / ( %i"s" ( %i"ubclass_origin" / %i"pecific_name" / %i"erializable" / %i"ession_user" / %i"pecifictype" / %i"qlexception" / %i"chema_name" / %i"erver_name" / %i"qlwarninig" / %i"ystem_user" / %i"ave_point" / %i"tatistics" / %i"ensitive" / %i"tatement" / %i"tructure" / %i"ubstring" / %i"ymmetric" / %i"ecurity" / %i"pecific" / %i"qlerror" / %i"qlstate" / %i"ession" / %i"imilar" / %i"qlcode" / %i"torage" / %i"ublist" / %i"chema" / %i"croll" / %i"earch" / %i"econd" / %i"elect" / %i"imple" / %i"ource" / %i"table" / %i"tatic" / %i"tdout" / %i"trict" / %i"ystem" / %i"cale" / %i"cope" / %i"etof" / %i"hare" / %i"pace" / %i"tart" / %i"tate" / %i"tdin" / %i"type" / %i"ysid" / %i"elf" / %i"ets" / %i"how" / %i"ize" / %i"ome" / %i"et" / %i"ql" / %i"um" ) ) / ( %i"t" ( %i"ransactions_rolled_back" / %i"ransactions_committed" / %i"ransation_active" / %i"imezone_minute" / %i"rigger_catalog" / %i"rigger_schema" / %i"imezone_hour" / %i"rigger_name" / %i"ranslation" / %i"able_name" / %i"ransation" / %i"ransforms" / %i"emporary" / %i"erminate" / %i"ransform" / %i"ranslate" / %i"emplate" / %i"railing" / %i"runcate" / %i"rigger" / %i"rusted" / %i"able" / %i"oast" / %i"reat" / %i"emp" / %i"han" / %i"hen" / %i"rim" / %i"rue" / %i"ype" / %i"o" ) ) / ( %i"u" ( %i"ser_defined_type_catalog" / %i"ser_defined_type_schema" / %i"ser_defined_type_name" / %i"ncommitted" / %i"nencrypted" / %i"nlisten" / %i"nknown" / %i"nnamed" / %i"nique" / %i"nnest" / %i"pdate" / %i"nder" / %i"nion" / %i"ntil" / %i"pper" / %i"sage" / %i"sing" / %i"ser" ) ) / ( %i"v" ( %i"alidator" / %i"ariable" / %i"olatile" / %i"erbose" / %i"ersion" / %i"acuum" / %i"alues" / %i"alid" / %i"iew" ) ) / ( %i"w" ( %i"henever" / %i"ithout" / %i"here" / %i"rite" / %i"hen" / %i"ith" / %i"ork" ) ) / ( %i"z" ( %i"one" ) ) )
+  keyword_token = ( keyword_core !( word_char ) ) as keyword_token
+  name_token = ( id_core ) as name_identifier_token
+
+  # ---- catch-all error ----
+  error_token = ( ANY ) as error_token
+
+  # ---- root ----
+  root_token = ( ws_token / comment_line / comment_block / label_token / entity_token / rel_var_tok / punct_token / string_double / string_single / number_token / function_token / keyword_token / name_token / error_token )
+  document = *( root_token )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "SELECT a FROM t // comment\n"
+    accept "foo(1) @ent.attr %v% \"s\" 't' :lbl\n"
+    accept "/* block\ncomment */ 1.5 x\n"
+  }
+}

@@ -1,0 +1,260 @@
+# Swift programming language grammar for Semalume.
+# Port of Rouge::Lexers::Swift (Rouge 5.1.0).
+#
+# Rouge's RegexLexer state machine (bol, root, whitespace, nested_comment,
+# tuple, dq, interp, interp_inner, re_multi) is modeled as recursive regions
+# over the lexer state lifetimes. Swift's hash-delimited regex literals are
+# expanded for delimiter counts 0..8 (inline) and 1..8 (multi-line), because
+# the upstream regex uses a backreference to the opening hash run and PARG
+# has no capture backreference.
+grammar Swift version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = %x30-37
+  bin_digit = ( "0" / "1" )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  astral = ( %x10000-10FFFF )
+  alpha_start = ( %p{L} / %p{Nl} )
+  upper_start = ( %p{Lu} / %x2160-216F / %x24B6-24CF / %x1F130-1F149 )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  id_head = ( "_" / alpha_start / astral )
+  id_rest_char = ( %p{L} / %p{Nl} / %p{Nd} / %p{Mc} / "_" / astral )
+  id_raw = ( id_head *( id_rest_char ) )
+  id_word_start_head = ( "_" / %p{L} / %p{Nl} )
+
+  # Whitespace, line comments, preprocessor comments and nested block comments.
+  spacing = ( 1*( ws_char ) ) as spacing
+  newline_text = ( 1*( %x0A ) ) as newline_text
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  comment_preproc = ( "#" !( "#" / %x22 / "/" ) *( !( %x0A ) ANY ) ) as comment_preproc
+  block_comment_raw = "/*" block_comment_body [ "*/" ]
+  block_comment_body = *( block_comment_raw / ( !( "*/" ) ANY ) )
+  comment_block = ( "/*" block_comment_body [ "*/" ] ) as comment_block
+  bol_region = *( comment_preproc / spacing / comment_block )
+  newline_bol = newline_text bol_region
+  line_comment_bol = comment_line bol_region
+
+  # Keyword, declaration and constant tables generated from Rouge's Swift lists.
+  keyword_lit = ( "Self" / "Type" / ("a" ("utoreleasepool" / "ssociativity" / "sync" / "wait" / "s")) / "break" / ("c" ("ontinue" / "onsume" / "atch" / "ase")) / ("d" ("ynamicType" / "efault" / "iscard" / "idSet" / "efer" / "o")) / ("e" ("ach" / "lse")) / ("f" ("allthrough" / "or")) / ("g" ("uard" / "et")) / ("i" ("solated" / "nfix" / "nout" / "f" / "n" / "s")) / "left" / "mutating" / ("n" ("onmutating" / "one" / "ew")) / ("o" ("perator" / "verride")) / ("p" ("recedencegroup" / "recedence" / "ostfix" / "refix")) / ("r" ("ethrows" / "epeat" / "eturn" / "ight")) / ("s" ("witch" / "uper" / "elf" / "et")) / ("t" ("hrows" / "hrow" / "ry")) / "unowned" / ("w" ("illSet" / "here" / "hile" / "eak")) )
+  declaration_lit = ( ("a" ("ssociatedtype" / "ctor" / "ny")) / "borrowing" / ("c" ("onvenience" / "onsuming" / "lass")) / ("d" ("istributed" / "ynamic" / "einit")) / ("e" ("xtension" / "num")) / ("f" ("ileprivate" / "inal" / "unc")) / ("i" ("ndirect" / "nternal" / "mport" / "nit")) / ("l" ("azy" / "et")) / "macro" / "nonisolated" / ("o" ("ptional" / "pen")) / ("p" ("rotocol" / "ackage" / "rivate" / "ublic")) / "required" / ("s" ("ubscript" / "tatic" / "truct" / "ome")) / "typealias" / "var" )
+  constant_lit = ( "false" / "nil" / "true" )
+
+  # Numeric literals (Rouge root rules 10..15 in order).
+  int_part = ( 1*( digit ) *( "_" 1*( digit ) ) )
+  hex_digits = ( 1*( hex_digit ) *( "_" 1*( hex_digit ) ) )
+  hex_upper_digit = ( digit / %x41-46 )
+  hex_frac = ( "." 1*( hex_upper_digit ) *( "_" 1*( hex_upper_digit ) ) )
+  exp_sign = [ ( "+" / "-" ) ]
+  float_exp_part = ( ( "e" / "E" ) exp_sign 1*( digit ) *( "_" digit ) )
+  float_body_a = ( int_part "*" )
+  float_body_b = ( *( int_part ) "." 1*( digit ) *( "_" digit ) )
+  number_float = ( ( float_body_a / float_body_b ) [ float_exp_part ] ) as number_float
+  number_float_exp = ( 1*( digit ) ( "e" / "E" ) exp_sign 1*( digit ) ) as number_float_exp
+  number_oct = ( "0" [ "o" ] 1*( oct_digit ) *( "_" 1*( oct_digit ) ) ) as number_oct
+  hex_tail = ( [ hex_frac ] "p" exp_sign 1*( digit ) )
+  number_hex = ( "0" "x" hex_digits [ hex_tail ] ) as number_hex
+  number_bin = ( "0" "b" 1*( bin_digit ) *( "_" 1*( bin_digit ) ) ) as number_bin
+  number_int = ( 1*( digit ) *( "_" 1*( digit ) ) ) as number_int
+
+  char_lit = ( %x27 ( ( %x5C !( %x0A ) ANY ) / ( !( %x0A ) ANY ) ) %x27 ) as char_lit
+
+  # Double-quoted strings, escapes, interpolation and character literals.
+  hex_run_1 = hex_digit
+  hex_run_2 = hex_digit hex_digit
+  hex_run_3 = hex_digit hex_digit hex_digit
+  hex_run_4 = hex_digit hex_digit hex_digit hex_digit
+  hex_run_5 = hex_digit hex_digit hex_digit hex_digit hex_digit
+  hex_run_6 = hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit
+  hex_run_7 = hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit
+  hex_run_8 = hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit
+  string_open = ( [ "@" ] %x22 ) as string_open
+  string_escape_simple = ( %x5C ( %x5C / "0" / "t" / "n" / "r" / %x27 / %x22 ) ) as string_escape_simple
+  string_escape_interp = ( %x5C "(" ) as string_escape_interp
+  string_escape_unicode = ( %x5C "u" "{" ( hex_run_8 / hex_run_7 / hex_run_6 / hex_run_5 / hex_run_4 / hex_run_3 / hex_run_2 / hex_run_1 ) "}" ) as string_escape_unicode
+  string_text = ( 1*( !( %x5C / %x22 ) ANY ) ) as string_text
+  string_close_triple = ( %x22 %x22 %x22 ) as string_close_triple
+  string_close = ( %x22 ) as string_close
+  string_error = ( !( %x22 ) ANY ) as string_error
+  dq_item = string_escape_simple / string_escape_interp_construct / string_escape_unicode / string_text / string_error
+  dq_close = string_close_triple / string_close
+  dq_region = *( dq_item ) [ dq_close ]
+  string_literal = string_open dq_region
+  string_escape_interp_construct = string_escape_interp interp_region
+
+  # Interpolation states (:interp and :interp_inner).
+  interp_lparen = ( "(" ) as interp_lparen
+  interp_close_escape = ( ")" ) as interp_close_escape
+  interp_inner_close = ( ")" ) as interp_inner_close
+  interp_region = *( interp_open_construct / ( !( ")" ) root_item ) ) interp_close_escape
+  interp_open_construct = interp_lparen interp_inner_region
+  interp_inner_region = *( interp_inner_open_construct / ( !( ")" ) root_item ) ) interp_inner_close
+  interp_inner_open_construct = interp_lparen interp_inner_region
+
+  # :tuple state entered by `let (` / `var (`.
+  tuple_lparen = ( "(" ) as tuple_lparen
+  tuple_rparen = ( ")" ) as tuple_rparen
+  tuple_comma = ( "," ) as tuple_comma
+  tuple_name = ( id_raw ) as tuple_name
+  tuple_error = ( !( ")" ) ANY ) as tuple_error
+  tuple_close = tuple_rparen
+  tuple_nested = tuple_lparen tuple_region
+  tuple_region = *( tuple_preclose ) [ tuple_close ]
+  tuple_preclose = tuple_name / backtick_ident / tuple_comma / tuple_nested / spacing / comment_block / tuple_error
+
+  # Backtick-quoted identifiers (root rule 27 and tuple rule 2).
+  backtick_open = ( "`" ) as backtick_open
+  backtick_name = ( id_raw ) as backtick_name
+  backtick_close = ( "`" ) as backtick_close
+  backtick_ident = backtick_open backtick_name backtick_close
+
+  # Root names, callbacks and generated keyword branches.
+  dollar_number = ( "$" ( %x31-39 *( digit ) / "0" ) ) as dollar_number
+  dollar_ident = ( "$" id_raw ) as dollar_ident
+  copyable_kw = ( "~Copyable" !( boundary_char ) ) as copyable_kw
+  punctuation = ( "(" / ")" / "[" / "]" / "{" / "}" / ":" / ";" / "," / "?" / %x5C ) as punctuation
+  operator = ( 1*( "-" / "/" / "=" / "+" / "*" / "%" / "<" / ">" / "!" / "&" / "|" / "^" / "." / "~" ) ) as operator
+  at_ident = ( "@" id_raw ) as at_ident
+  hash_ident = ( "#" id_raw ) as hash_ident
+
+  private_set = ( ( "private" / "internal" ) "(" *( " " ) "set" *( " " ) ")" ) as private_set
+  private_open = ( ( "private" / "internal" ) "(" *( " " ) ) as private_open
+  callback_word = ( 1*( ascii_word ) ) as callback_word
+  callback_close = ( *( " " ) ")" ) as callback_close
+  private_other = private_open callback_word callback_close
+
+  unowned_set = ( "unowned(" *( " " ) ( "safe" / "unsafe" ) *( " " ) ")" ) as unowned_set
+  unowned_open = ( "unowned(" *( " " ) ) as unowned_open
+  unowned_other = unowned_open callback_word callback_close
+
+  let_var_word = ( ( "let" / "var" ) !( boundary_char ) ) as let_var_word
+  let_var_decl = let_var_word [ spacing ] let_var_binding
+  let_var_binding = ( id_raw ) as let_var_binding
+  let_var_tuple = let_var_word [ spacing ] tuple_lparen tuple_region
+
+  func_lookahead = ( [ ( "?" / "!" ) ] *( ws_char ) "(" )
+  func_excluded = ( ( "private" / "internal" / "unowned" / "switch" / "while" / "case" / "for" / "if" ) !( boundary_char ) )
+  word_start_guard = ( !< ANY / !< WORD )
+  func_type = ( word_start_guard !( func_excluded ) upper_start *( id_rest_char ) &( func_lookahead ) ) as func_type
+  func_name = ( word_start_guard !( func_excluded ) !( upper_start ) id_word_start_head *( id_rest_char ) &( func_lookahead ) ) as func_name
+
+  as_keyword = ( "as" [ ( "?" / "!" ) ] &( ws_char ) ) as as_keyword
+  try_keyword = ( "try" [ "!" ] &( ws_char ) ) as try_keyword
+
+  label_name = ( [ "#" ] !( "default" ) !( upper_start ) id_raw ) as label_name
+  label_colon = ( ":" ) as label_colon
+  label_rule = label_name [ spacing ] label_colon
+
+  identifier_keyword = ( keyword_lit !( id_rest_char ) ) as identifier_keyword
+  identifier_declaration = ( declaration_lit !( id_rest_char ) ) as identifier_declaration
+  identifier_constant = ( constant_lit !( id_rest_char ) ) as identifier_constant
+  identifier_type = ( upper_start *( id_rest_char ) ) as identifier_type
+  identifier_name = ( id_head *( id_rest_char ) ) as identifier_name
+
+  # Multi-line regex literal state :re_multi (line-start delimiter comparison
+  # expanded for 1..8 hashes).
+  line_start_guard = ( !< ANY / &< %x0A )
+  regex_multi_lineopen = ( line_start_guard *( ws_char ) "/" 1*( "#" ) ) as regex_multi_lineopen
+  hash_comment = ( "#" *( !( %x0A ) ANY ) ) as hash_comment
+  regex_multi_char = ( ANY ) as regex_multi_char
+  regex_multi_open_1 = ( "#" "/" %x0A ) as regex_multi_open_1
+  regex_multi_close_1_pat = ( line_start_guard *( ws_char ) "/" "#" !( "#" ) )
+  regex_multi_close_1 = ( line_start_guard *( ws_char ) "/" "#" !( "#" ) ) as regex_multi_close_1
+  regex_multi_step_1 = !( regex_multi_close_1_pat ) ( regex_multi_lineopen / hash_comment / regex_multi_char )
+  regex_multi_1 = regex_multi_open_1 *( regex_multi_step_1 ) [ regex_multi_close_1 ]
+  regex_multi_open_2 = ( "#" "#" "/" %x0A ) as regex_multi_open_2
+  regex_multi_close_2_pat = ( line_start_guard *( ws_char ) "/" "#" "#" !( "#" ) )
+  regex_multi_close_2 = ( line_start_guard *( ws_char ) "/" "#" "#" !( "#" ) ) as regex_multi_close_2
+  regex_multi_step_2 = !( regex_multi_close_2_pat ) ( regex_multi_lineopen / hash_comment / regex_multi_char )
+  regex_multi_2 = regex_multi_open_2 *( regex_multi_step_2 ) [ regex_multi_close_2 ]
+  regex_multi_open_3 = ( "#" "#" "#" "/" %x0A ) as regex_multi_open_3
+  regex_multi_close_3_pat = ( line_start_guard *( ws_char ) "/" "#" "#" "#" !( "#" ) )
+  regex_multi_close_3 = ( line_start_guard *( ws_char ) "/" "#" "#" "#" !( "#" ) ) as regex_multi_close_3
+  regex_multi_step_3 = !( regex_multi_close_3_pat ) ( regex_multi_lineopen / hash_comment / regex_multi_char )
+  regex_multi_3 = regex_multi_open_3 *( regex_multi_step_3 ) [ regex_multi_close_3 ]
+  regex_multi_open_4 = ( "#" "#" "#" "#" "/" %x0A ) as regex_multi_open_4
+  regex_multi_close_4_pat = ( line_start_guard *( ws_char ) "/" "#" "#" "#" "#" !( "#" ) )
+  regex_multi_close_4 = ( line_start_guard *( ws_char ) "/" "#" "#" "#" "#" !( "#" ) ) as regex_multi_close_4
+  regex_multi_step_4 = !( regex_multi_close_4_pat ) ( regex_multi_lineopen / hash_comment / regex_multi_char )
+  regex_multi_4 = regex_multi_open_4 *( regex_multi_step_4 ) [ regex_multi_close_4 ]
+  regex_multi_open_5 = ( "#" "#" "#" "#" "#" "/" %x0A ) as regex_multi_open_5
+  regex_multi_close_5_pat = ( line_start_guard *( ws_char ) "/" "#" "#" "#" "#" "#" !( "#" ) )
+  regex_multi_close_5 = ( line_start_guard *( ws_char ) "/" "#" "#" "#" "#" "#" !( "#" ) ) as regex_multi_close_5
+  regex_multi_step_5 = !( regex_multi_close_5_pat ) ( regex_multi_lineopen / hash_comment / regex_multi_char )
+  regex_multi_5 = regex_multi_open_5 *( regex_multi_step_5 ) [ regex_multi_close_5 ]
+  regex_multi_open_6 = ( "#" "#" "#" "#" "#" "#" "/" %x0A ) as regex_multi_open_6
+  regex_multi_close_6_pat = ( line_start_guard *( ws_char ) "/" "#" "#" "#" "#" "#" "#" !( "#" ) )
+  regex_multi_close_6 = ( line_start_guard *( ws_char ) "/" "#" "#" "#" "#" "#" "#" !( "#" ) ) as regex_multi_close_6
+  regex_multi_step_6 = !( regex_multi_close_6_pat ) ( regex_multi_lineopen / hash_comment / regex_multi_char )
+  regex_multi_6 = regex_multi_open_6 *( regex_multi_step_6 ) [ regex_multi_close_6 ]
+  regex_multi_open_7 = ( "#" "#" "#" "#" "#" "#" "#" "/" %x0A ) as regex_multi_open_7
+  regex_multi_close_7_pat = ( line_start_guard *( ws_char ) "/" "#" "#" "#" "#" "#" "#" "#" !( "#" ) )
+  regex_multi_close_7 = ( line_start_guard *( ws_char ) "/" "#" "#" "#" "#" "#" "#" "#" !( "#" ) ) as regex_multi_close_7
+  regex_multi_step_7 = !( regex_multi_close_7_pat ) ( regex_multi_lineopen / hash_comment / regex_multi_char )
+  regex_multi_7 = regex_multi_open_7 *( regex_multi_step_7 ) [ regex_multi_close_7 ]
+  regex_multi_open_8 = ( "#" "#" "#" "#" "#" "#" "#" "#" "/" %x0A ) as regex_multi_open_8
+  regex_multi_close_8_pat = ( line_start_guard *( ws_char ) "/" "#" "#" "#" "#" "#" "#" "#" "#" !( "#" ) )
+  regex_multi_close_8 = ( line_start_guard *( ws_char ) "/" "#" "#" "#" "#" "#" "#" "#" "#" !( "#" ) ) as regex_multi_close_8
+  regex_multi_step_8 = !( regex_multi_close_8_pat ) ( regex_multi_lineopen / hash_comment / regex_multi_char )
+  regex_multi_8 = regex_multi_open_8 *( regex_multi_step_8 ) [ regex_multi_close_8 ]
+
+  # Inline regex literals (Rouge root rule 6), hash counts 0..8.
+  regex_inline_close_0_pat = (!< %x09 !< %x0A !< %x0B !< %x0C !< %x0D !< %x20 !< %x5C "/")
+  regex_inline_scan_0 = *( !( regex_inline_close_0_pat ) !( %x0A ) ANY ) regex_inline_close_0_pat
+  regex_inline_final_0 = ( regex_inline_close_0_pat !( regex_inline_scan_0 ) )
+  regex_inline_0 = ( "/" !( ws_char ) *( !( regex_inline_final_0 ) !( %x0A ) ANY ) regex_inline_final_0 ) as regex_inline_0
+  regex_inline_close_1_pat = (!< %x09 !< %x0A !< %x0B !< %x0C !< %x0D !< %x20 !< %x5C "/" "#")
+  regex_inline_scan_1 = *( !( regex_inline_close_1_pat ) !( %x0A ) ANY ) regex_inline_close_1_pat
+  regex_inline_final_1 = ( regex_inline_close_1_pat !( regex_inline_scan_1 ) )
+  regex_inline_1 = ( "#" "/" !( ws_char ) *( !( regex_inline_final_1 ) !( %x0A ) ANY ) regex_inline_final_1 ) as regex_inline_1
+  regex_inline_close_2_pat = (!< %x09 !< %x0A !< %x0B !< %x0C !< %x0D !< %x20 !< %x5C "/" "#" "#")
+  regex_inline_scan_2 = *( !( regex_inline_close_2_pat ) !( %x0A ) ANY ) regex_inline_close_2_pat
+  regex_inline_final_2 = ( regex_inline_close_2_pat !( regex_inline_scan_2 ) )
+  regex_inline_2 = ( "#" "#" "/" !( ws_char ) *( !( regex_inline_final_2 ) !( %x0A ) ANY ) regex_inline_final_2 ) as regex_inline_2
+  regex_inline_close_3_pat = (!< %x09 !< %x0A !< %x0B !< %x0C !< %x0D !< %x20 !< %x5C "/" "#" "#" "#")
+  regex_inline_scan_3 = *( !( regex_inline_close_3_pat ) !( %x0A ) ANY ) regex_inline_close_3_pat
+  regex_inline_final_3 = ( regex_inline_close_3_pat !( regex_inline_scan_3 ) )
+  regex_inline_3 = ( "#" "#" "#" "/" !( ws_char ) *( !( regex_inline_final_3 ) !( %x0A ) ANY ) regex_inline_final_3 ) as regex_inline_3
+  regex_inline_close_4_pat = (!< %x09 !< %x0A !< %x0B !< %x0C !< %x0D !< %x20 !< %x5C "/" "#" "#" "#" "#")
+  regex_inline_scan_4 = *( !( regex_inline_close_4_pat ) !( %x0A ) ANY ) regex_inline_close_4_pat
+  regex_inline_final_4 = ( regex_inline_close_4_pat !( regex_inline_scan_4 ) )
+  regex_inline_4 = ( "#" "#" "#" "#" "/" !( ws_char ) *( !( regex_inline_final_4 ) !( %x0A ) ANY ) regex_inline_final_4 ) as regex_inline_4
+  regex_inline_close_5_pat = (!< %x09 !< %x0A !< %x0B !< %x0C !< %x0D !< %x20 !< %x5C "/" "#" "#" "#" "#" "#")
+  regex_inline_scan_5 = *( !( regex_inline_close_5_pat ) !( %x0A ) ANY ) regex_inline_close_5_pat
+  regex_inline_final_5 = ( regex_inline_close_5_pat !( regex_inline_scan_5 ) )
+  regex_inline_5 = ( "#" "#" "#" "#" "#" "/" !( ws_char ) *( !( regex_inline_final_5 ) !( %x0A ) ANY ) regex_inline_final_5 ) as regex_inline_5
+  regex_inline_close_6_pat = (!< %x09 !< %x0A !< %x0B !< %x0C !< %x0D !< %x20 !< %x5C "/" "#" "#" "#" "#" "#" "#")
+  regex_inline_scan_6 = *( !( regex_inline_close_6_pat ) !( %x0A ) ANY ) regex_inline_close_6_pat
+  regex_inline_final_6 = ( regex_inline_close_6_pat !( regex_inline_scan_6 ) )
+  regex_inline_6 = ( "#" "#" "#" "#" "#" "#" "/" !( ws_char ) *( !( regex_inline_final_6 ) !( %x0A ) ANY ) regex_inline_final_6 ) as regex_inline_6
+  regex_inline_close_7_pat = (!< %x09 !< %x0A !< %x0B !< %x0C !< %x0D !< %x20 !< %x5C "/" "#" "#" "#" "#" "#" "#" "#")
+  regex_inline_scan_7 = *( !( regex_inline_close_7_pat ) !( %x0A ) ANY ) regex_inline_close_7_pat
+  regex_inline_final_7 = ( regex_inline_close_7_pat !( regex_inline_scan_7 ) )
+  regex_inline_7 = ( "#" "#" "#" "#" "#" "#" "#" "/" !( ws_char ) *( !( regex_inline_final_7 ) !( %x0A ) ANY ) regex_inline_final_7 ) as regex_inline_7
+  regex_inline_close_8_pat = (!< %x09 !< %x0A !< %x0B !< %x0C !< %x0D !< %x20 !< %x5C "/" "#" "#" "#" "#" "#" "#" "#" "#")
+  regex_inline_scan_8 = *( !( regex_inline_close_8_pat ) !( %x0A ) ANY ) regex_inline_close_8_pat
+  regex_inline_final_8 = ( regex_inline_close_8_pat !( regex_inline_scan_8 ) )
+  regex_inline_8 = ( "#" "#" "#" "#" "#" "#" "#" "#" "/" !( ws_char ) *( !( regex_inline_final_8 ) !( %x0A ) ANY ) regex_inline_final_8 ) as regex_inline_8
+
+  error_char = ( ANY ) as error_char
+
+  # Root state rule order mirrors Rouge's :root (with :whitespace mixin).
+  root_item = newline_bol / line_comment_bol / spacing / comment_block / dollar_number / dollar_ident / copyable_kw / punctuation / regex_inline_0 / regex_inline_1 / regex_inline_2 / regex_inline_3 / regex_inline_4 / regex_inline_5 / regex_inline_6 / regex_inline_7 / regex_inline_8 / operator / string_literal / char_lit / number_float / number_float_exp / number_oct / number_hex / number_bin / number_int / at_ident / hash_ident / private_set / private_other / unowned_set / unowned_other / let_var_decl / let_var_tuple / func_type / func_name / as_keyword / try_keyword / label_rule / identifier_keyword / identifier_declaration / identifier_constant / identifier_type / identifier_name / backtick_ident / regex_multi_1 / regex_multi_2 / regex_multi_3 / regex_multi_4 / regex_multi_5 / regex_multi_6 / regex_multi_7 / regex_multi_8 / error_char
+
+  # Document starts in :bol, whose lifetime ends before the first root token.
+  document = bol_region *( root_item )
+
+  entry main: document
+  test main {
+    accept "let x = \"hi \\(name)!\"
+class Foo: Bar {
+  func f(_ a: Int) -> Bool { return true }
+}
+"
+    accept "// line\n/* nested /* inner */ block */ var y = 0x1F + 0b101 + 0o17 + 3.14e-2\n"
+    accept "#if DEBUG\nimport Foundation\n#endif\n"
+    accept "let (a, (b), `c`) = t\n@objc func run() {}\n"
+    accept "let r = #/ab+c/#\nlet m = #/\n  a # comment\n/#\n"
+    accept ""
+  }
+}

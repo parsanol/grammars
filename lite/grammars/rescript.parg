@@ -1,0 +1,130 @@
+# ReScript grammar for Semalume.
+# Port of Rouge::Lexers::ReScript (Rouge 5.1.0), including the shared
+# Rouge::Lexers::OCamlCommon states (:string, :escape_sequence, :dotted).
+# States are modelled as recursive regions: the dotted namespace chain,
+# nested /* ... */ comments, double-quoted strings, and backtick
+# interpolated strings with a nested :interpolated_expression root.
+
+grammar ReScript version "1.0.0" edition 2 {
+
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  num_ud = ( digit / "_" )
+  id_tail = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x27 )
+  id = ( ( %x41-5A / %x5F / %x61-7A ) *( id_tail ) )
+  upper_id = ( %x41-5A *( id_tail ) )
+  # Approximates Ruby's Unicode-aware \b word character classes.
+  ruby_word = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+
+  # ---- whitespace and punctuation-like text ----
+  rs_spacing = ( 1*( ws_char ) ) as rs_space_tok
+  rs_text_punct = ( 1*( "," / "." / ":" / "?" / "~" / "\\" ) ) as rs_text_tok
+
+  # ---- boolean literals (Rouge: /\btrue|false\b/ is \btrue OR false\b) ----
+  rs_bool_true = ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A "true" )
+  rs_bool_false = ( "false" !( ruby_word ) )
+  rs_bool = ( rs_bool_true / rs_bool_false ) as rs_bool_tok
+
+  # ---- dotted namespace chain (the shared :dotted state) ----
+  rs_dotted_region = rs_namespace_enter *( rs_dotted_stay ) [ rs_dotted_pop ]
+  rs_namespace_enter = ( upper_id &( *( ws_char ) "." ) ) as rs_namespace_tok
+  rs_dotted_ws = ( 1*( ws_char ) ) as rs_space_tok
+  rs_dotted_dot = ( "." ) as rs_punct_tok
+  rs_dotted_namespace = ( upper_id &( *( ws_char ) "." ) ) as rs_namespace_tok
+  rs_dotted_error = ( !( id ) !( "(" / "{" / "[" ) ANY ) as rs_error_tok
+  rs_dotted_stay = rs_dotted_ws / rs_dotted_dot / rs_dotted_namespace / rs_dotted_error
+  rs_dotted_class = ( upper_id ) as rs_class_tok
+  rs_dotted_ident = ( id ) as rs_name_tok
+  rs_dotted_bracket = ( "(" / "{" / "[" ) as rs_punct_tok
+  rs_dotted_pop = rs_dotted_class / rs_dotted_ident / rs_dotted_bracket
+
+  # ---- decorators, poly variants, class names ----
+  rs_decorator = ( "@" id *( "." id ) ) as rs_decorator_tok
+  rs_poly_variant = ( "#" id ) as rs_poly_tok
+  rs_class = ( upper_id ) as rs_class_tok
+
+  # ---- line and nested /* ... */ comments ----
+  rs_comment_line = ( "//" *( !( %x0A ) ANY ) ) as rs_comment_line_tok
+  rs_comment_root_open = ( "/*" ) as rs_comment_open_tok
+  rs_comment_nested_open = ( "/*" ) as rs_comment_nested_open_tok
+  rs_comment_close = ( "*/" ) as rs_comment_close_tok
+  rs_comment_text = ( 1*( !( "/" / "*" ) ANY ) ) as rs_comment_text_tok
+  rs_comment_single_slash = ( "/" ) as rs_comment_single_tok
+  rs_comment_single_star = ( "*" !( "/" ) ) as rs_comment_single_tok
+  rs_comment_single = rs_comment_single_slash / rs_comment_single_star
+  rs_comment_item = rs_comment_text / rs_comment_nested / rs_comment_single
+  rs_comment_inner = *( rs_comment_item ) [ rs_comment_close ]
+  rs_comment_nested = rs_comment_nested_open rs_comment_inner
+  rs_comment_region = rs_comment_root_open rs_comment_inner
+
+  # ---- keywords / word operators / built-in types (Rouge's id callback) ----
+  keyword_core = ( ( "a" ( "ssert" / "nd" / "s" ) ) / ( "c" ( "onstraint" ) ) / ( "d" ( "ownto" ) ) / ( "e" ( "xception" / "xternal" / "xport" / "lse" ) ) / ( "f" ( "or" ) ) / ( "i" ( "nclude" / "mport" / "f" / "n" ) ) / ( "l" ( "azy" / "et" ) ) / ( "m" ( "utable" / "odule" ) ) / ( "o" ( "pen" / "f" ) ) / ( "p" ( "rivate" ) ) / ( "r" ( "ec" ) ) / ( "s" ( "witch" ) ) / ( "t" ( "ype" / "ry" / "o" ) ) / ( "w" ( "hile" / "hen" / "ith" ) ) )
+  word_operator_core = ( ( "a" ( "sr" ) ) / ( "l" ( "and" / "xor" / "or" / "sl" / "sr" ) ) / ( "m" ( "od" ) ) / ( "o" ( "r" ) ) )
+  types_core = ( ( "a" ( "rray" ) ) / ( "b" ( "ool" ) ) / ( "c" ( "har" ) ) / ( "e" ( "xn" ) ) / ( "f" ( "ormat" / "loat" ) ) / ( "i" ( "nt" ) ) / ( "l" ( "ist" ) ) / ( "o" ( "ption" ) ) / ( "r" ( "ef" ) ) / ( "s" ( "tring" ) ) / ( "u" ( "nit" ) ) )
+  rs_keyword_word = ( keyword_core !( id_tail ) ) as rs_keyword_tok
+  rs_word_operator = ( word_operator_core !( id_tail ) ) as rs_operator_word_tok
+  rs_keyword_type_word = ( types_core !( id_tail ) ) as rs_keyword_type_tok
+  rs_name = ( id ) as rs_name_tok
+
+  # ---- punctuation and operators ----
+  rs_punct = ( 1*( "(" / ")" / "{" / "}" / "[" / "]" / ";" ) ) as rs_punct_tok
+  rs_operator = ( 1*( ";" / "_" / "!" / "$" / "%" / "&" / "*" / "+" / "/" / "<" / "=" / ">" / "@" / "^" / "|" / "-" ) ) as rs_operator_tok
+
+  # ---- numeric literals (Rouge rule order: float, hex, oct, bin, int) ----
+  rs_float_exp = ( ( "e" / "E" ) [ ( "+" / "-" ) ] digit *( num_ud ) )
+  rs_float_group = ( ( !( %x0A ) ANY ) *( num_ud ) rs_float_exp )
+  rs_float = ( [ "-" ] digit *( num_ud ) ( rs_float_group / rs_float_exp ) ) as rs_float_tok
+  rs_hex = ( "0" ( "x" / "X" ) hex_digit *( hex_digit / "_" ) ) as rs_hex_tok
+  rs_oct = ( "0" ( "o" / "O" ) %x30-37 *( %x30-37 / "_" ) ) as rs_oct_tok
+  rs_bin = ( "0" ( "b" / "B" ) ( "0" / "1" ) *( "0" / "1" / "_" ) ) as rs_bin_tok
+  rs_int = ( digit *( num_ud ) ) as rs_int_tok
+
+  # ---- character literals and the bare quote ----
+  rs_char_esc_simple = ( "\\" ( "\\" / %x22 / %x27 / "n" / "t" / "b" / "r" / " " ) )
+  rs_char_esc_dec = ( "\\" digit digit digit )
+  rs_char_esc_hex = ( "\\" "x" hex_digit hex_digit )
+  rs_char_escape = ( "'" ( rs_char_esc_simple / rs_char_esc_dec / rs_char_esc_hex ) "'" ) as rs_char_escape_tok
+  rs_char_other = ( "'" !( "'" / "/" ) ANY "'" ) as rs_char_other_tok
+  rs_quote = ( "'" ) as rs_quote_tok
+
+  # ---- double-quoted strings (shared :string + :escape_sequence states) ----
+  rs_string_open = ( %x22 ) as rs_string_open_tok
+  rs_string_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as rs_string_text_tok
+  rs_string_esc_simple = ( "\\" ( "\\" / %x22 / %x27 / "n" / "t" / "b" / "r" ) ) as rs_string_esc_simple_tok
+  rs_string_esc_dec = ( "\\" digit digit digit ) as rs_string_esc_dec_tok
+  rs_string_esc_hex = ( "\\" "x" hex_digit hex_digit ) as rs_string_esc_hex_tok
+  rs_string_esc_nl = ( "\\" %x0A ) as rs_string_esc_nl_tok
+  rs_string_error = ( !( %x22 ) ANY ) as rs_string_error_tok
+  rs_string_close = ( %x22 ) as rs_string_close_tok
+  rs_string_region = rs_string_open *( rs_string_text / rs_string_esc_simple / rs_string_esc_dec / rs_string_esc_hex / rs_string_esc_nl / rs_string_error ) [ rs_string_close ]
+
+  # ---- backtick interpolated strings ----
+  rs_interp_open = ( "`" ) as rs_interp_open_tok
+  rs_interp_close = ( "`" ) as rs_interp_close_tok
+  rs_interp_enter = ( "${" ) as rs_interp_enter_tok
+  rs_interp_exit = ( "}" ) as rs_interp_exit_tok
+  rs_interp_escape = ( "\\" ( "$" / "`" ) ) as rs_interp_esc_tok
+  rs_interp_text = ( 1*( !( "$" / "`" / "\\" ) ANY ) ) as rs_interp_text_tok
+  rs_interp_single = ( "\\" / "$" ) as rs_interp_text_tok
+  rs_interp_item = ( rs_interp_enter rs_interp_expr ) / rs_interp_escape / rs_interp_text / rs_interp_single
+  rs_interp_body = *( rs_interp_item ) [ rs_interp_close ]
+  rs_interp_string = rs_interp_open rs_interp_body
+  rs_interp_expr = rs_interp_exit / ( rs_token ( rs_interp_expr ) as rs_expr_tail ) / !( ANY )
+
+  # ---- root token stream ----
+  rs_uword_char = ( %p{L} / %p{Nl} / %p{Nd} / %p{M} / %p{Pc} / %x200C / %x200D )
+  rs_uword_error_true = ( rs_uword_char ) as rs_error_tok ( "true" *( id_tail ) ) as rs_name_tok
+  rs_error_char = ( ANY ) as rs_error_tok
+  rs_token = rs_spacing / rs_text_punct / rs_bool / rs_dotted_region / rs_decorator / rs_poly_variant / rs_class / rs_comment_line / rs_comment_region / rs_keyword_word / rs_word_operator / rs_keyword_type_word / rs_name / rs_punct / rs_operator / rs_float / rs_hex / rs_oct / rs_bin / rs_int / rs_char_escape / rs_char_other / rs_quote / rs_string_region / rs_interp_string / rs_uword_error_true / rs_error_char
+  document = *( rs_token )
+
+  entry main: document
+  test main {
+    accept "let rec fact = n => if n <= 1 { 1 } else { n * fact(n - 1) }\n"
+    accept "let x = Foo.Bar.baz\n@decorator module M = { let s = \"hi\\n\" }\ntype t = #foo | #bar\n"
+    accept "let msg = `hello ${name} and ${`nested ${x}`}\n/* nested /* comment */ */\n// line\n"
+    accept ""
+  }
+}

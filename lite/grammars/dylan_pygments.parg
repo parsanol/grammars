@@ -1,0 +1,162 @@
+# Dylan grammar for Semalume.
+# Port of Pygments 2.20.0 DylanLexer (pygments/lexers/dylan.py).
+#
+# The RegexLexer states root/code/comment/keyword/string are modelled as
+# regions and token loops; the root->code default transition, the comment
+# nesting depth and the newline reset from the string state are tracked in
+# the dy_mode / dy_cmt_depth state slots. Regex backtracking for <name> /
+# *name* delimiters is reproduced with ordered-choice scans, and the Name
+# post-classification (builtins/keywords/functions/operators) is inlined in
+# the final identifier rule. Every capture name is unique per source position
+# (Semalume's parse-tree flattening keys captures by name).
+
+grammar Dylan_pygments version "1.0.0" edition 2 {
+  state dy_mode: string
+  state dy_cmt_depth: counter
+
+  go = &( ANY / !( ANY ) )
+
+  dy_ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  dy_nl = ( %x0D %x0A / %x0D / %x0A )
+  dy_non_nl = ( !( %x0A / %x0D ) ANY )
+  dy_space_tab = ( " " / %x09 )
+  dy_word = ( %p{L} / %p{N} / "_" )
+  dy_name_cls = ( dy_word / "!" / "&" / "*" / "<" / ">" / "|" / "^" / "$" / "%" / "@" / "-" / "+" / "~" / "?" / "/" / "=" )
+  dy_name = ( [ "\\" ] 1*( dy_name_cls ) )
+  dy_digit = %p{Nd}
+  dy_hex_a = ( %x30-39 / %x61-66 / %x41-46 )
+  dy_oct = %x30-37
+  dy_ci_alpha = ( %x41-5A / %x61-7A / %x0130 / %x0131 / %x017F / %x212A )
+  dy_ci_x = ( "x" / "X" )
+  dy_ci_b = ( "b" / "B" )
+  dy_ci_o = ( "o" / "O" )
+  dy_ci_k = ( "k" / "K" / %x212A )
+  dy_bs = %x5C
+  dy_sq = %x27
+  dy_dq = %x22
+
+  # ---- root state ----
+  dy_ws_tok = ( 1*( dy_ws ) ) as dy_ws_cap
+  dy_root_comment = ( "//" *( dy_non_nl ) dy_nl ) as dy_root_comment_cap
+
+  dy_lid_attr = ( 1*( ( dy_ci_alpha / %x30-39 / "-" ) ) ) as dy_lid_attr_cap
+  dy_lid_colon = ( ":" ) as dy_lid_colon_cap
+  dy_lid_ws_tok = ( 1*( dy_space_tab ) ) as dy_lid_ws_cap
+  dy_lid_cont = ( dy_nl dy_space_tab 1*( dy_non_nl ) )
+  dy_lid_rest = ( *( dy_non_nl ) *( dy_lid_cont ) )
+  dy_lid_rest_tok = ( &( ( dy_non_nl / dy_lid_cont ) ) dy_lid_rest ) as dy_lid_string_cap
+  dy_root_lid = dy_lid_attr dy_lid_colon [ dy_lid_ws_tok ] [ dy_lid_rest_tok ]
+
+  dy_set_code = ( set dy_mode = "code" )
+  dy_set_root = ( set dy_mode = "root" )
+  dy_set_comment = ( set dy_mode = "comment" )
+  dy_step_switch = switch dy_mode { "root" -> dy_root_step "comment" -> dy_comment_step "code" -> dy_code_step _ -> dy_code_step }
+
+  # ---- code state: whitespace and comments ----
+  dy_cl_part = ( "//" *( dy_non_nl ) ) as dy_code_cl_cap
+  dy_nl_ws_tok = ( dy_nl ) as dy_nl_ws_cap
+  dy_code_comment_line = dy_cl_part dy_nl_ws_tok
+
+  dy_cmt_open_tok = ( "/*" ) as dy_cmt_open_cap
+  dy_cmt_close_tok = ( "*/" ) as dy_cmt_close_cap
+  dy_cmt_other_tok = ( 1*( !( "*" / "/" ) ANY ) ) as dy_cmt_other_cap
+  dy_cmt_star_tok = ( "*" !( "/" ) ) as dy_cmt_star_cap
+  dy_cmt_slash_tok = ( "/" !( "*" ) ) as dy_cmt_slash_cap
+  dy_cmt_enter = dy_cmt_open_tok ( inc dy_cmt_depth ) dy_set_comment
+  dy_cmt_close_check = ( count dy_cmt_depth = 0 ) dy_set_code
+  dy_cmt_close_step = dy_cmt_close_tok ( dec dy_cmt_depth ) ( dy_cmt_close_check / go )
+  dy_comment_step = dy_cmt_other_tok / ( dy_cmt_open_tok ( inc dy_cmt_depth ) ) / dy_cmt_close_step / dy_cmt_star_tok / dy_cmt_slash_tok
+
+  # ---- code state: strings and characters ----
+  dy_string_open_tok = ( dy_dq ) as dy_str_open_cap
+  dy_string_close_tok = ( dy_dq ) as dy_str_close_cap
+  dy_string_escape_tok = ( dy_bs ( ( dy_bs / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / ( dy_ci_x 2*4( dy_hex_a ) ) / ( 1*3( dy_oct ) ) ) ) as dy_str_escape_cap
+  dy_string_content_tok = ( 1*( !( dy_bs / %x22 / %x0A / %x0D ) ANY ) ) as dy_str_content_cap
+  dy_string_contnl_tok = ( dy_bs dy_nl ) as dy_str_contnl_cap
+  dy_string_bs_tok = ( dy_bs ) as dy_str_bs_cap
+  dy_string_body = *( dy_string_escape_tok / dy_string_content_tok / dy_string_contnl_tok / dy_string_bs_tok )
+  dy_string_closed = dy_string_open_tok dy_string_body dy_string_close_tok
+  dy_string_reset = dy_string_open_tok dy_string_body dy_nl_ws_tok dy_set_root
+  dy_string_eof = dy_string_open_tok dy_string_body &( !( ANY ) )
+  dy_code_string = dy_string_closed / dy_string_reset / dy_string_eof
+
+  dy_char_a = ( dy_bs !( %x0A / %x0D ) ANY )
+  dy_char_b = ( dy_bs 1*3( dy_oct ) )
+  dy_char_c = ( dy_bs dy_ci_x 1*2( dy_hex_a ) )
+  dy_char_d = ( !( dy_bs / dy_sq / %x0A / %x0D ) ANY )
+  dy_char_alt = ( ( dy_char_a dy_sq ) / ( dy_char_b dy_sq ) / ( dy_char_c dy_sq ) / ( dy_char_d dy_sq ) )
+  dy_code_char = ( dy_sq dy_char_alt ) as dy_char_cap
+
+  # ---- code state: numbers ----
+  dy_code_bin = ( "#" dy_ci_b 1*( "0" / "1" ) ) as dy_bin_cap
+  dy_code_oct = ( "#" dy_ci_o 1*( dy_oct ) ) as dy_oct_cap
+  dy_sign_opt = [ ( "-" / "+" ) ]
+  dy_exp_part = ( ( "e" / "E" ) [ ( "-" / "+" ) ] 1*( dy_digit ) )
+  dy_float_a = ( *( dy_digit ) "." 1*( dy_digit ) [ dy_exp_part ] )
+  dy_float_b = ( 1*( dy_digit ) [ ( "." *( dy_digit ) ) ] dy_exp_part )
+  dy_code_float = ( dy_sign_opt ( dy_float_a / dy_float_b ) ) as dy_float_cap
+  dy_code_int = ( dy_sign_opt 1*( dy_digit ) ) as dy_int_cap
+  dy_code_hex = ( "#" dy_ci_x 1*( dy_hex_a ) ) as dy_hex_cap
+
+  # ---- code state: macro parameters ----
+  dy_macro_tag_tok = ( "?" dy_name ) as dy_tag_cap
+  dy_macro_qtag_tok = ( "?" ) as dy_qtag_cap
+  dy_macro_colon_tok = ( ":" ) as dy_macro_colon_cap
+  dy_macro_kind_alt = ( ( ( ( "t" / "T" ) ( "o" / "O" ) ( "k" / "K" / %x212A ) ( "e" / "E" ) ( "n" / "N" ) ) ) / ( ( ( "n" / "N" ) ( "a" / "A" ) ( "m" / "M" ) ( "e" / "E" ) ) ) / ( ( ( "v" / "V" ) ( "a" / "A" ) ( "r" / "R" ) ( "i" / "I" / %x0130 / %x0131 ) ( "a" / "A" ) ( "b" / "B" ) ( "l" / "L" ) ( "e" / "E" ) ) ) / ( ( ( "e" / "E" ) ( "x" / "X" ) ( "p" / "P" ) ( "r" / "R" ) ( "e" / "E" ) ( "s" / "S" / %x017F ) ( "s" / "S" / %x017F ) ( "i" / "I" / %x0130 / %x0131 ) ( "o" / "O" ) ( "n" / "N" ) ) ) / ( ( ( "b" / "B" ) ( "o" / "O" ) ( "d" / "D" ) ( "y" / "Y" ) ) ) / ( ( ( "c" / "C" ) ( "a" / "A" ) ( "s" / "S" / %x017F ) ( "e" / "E" ) "-" ( "b" / "B" ) ( "o" / "O" ) ( "d" / "D" ) ( "y" / "Y" ) ) ) / "*" )
+  dy_macro_kind_tok = ( dy_macro_kind_alt ) as dy_macro_kind_cap
+  dy_code_macro1 = dy_macro_tag_tok dy_macro_colon_tok dy_macro_kind_tok
+  dy_code_macro2 = dy_macro_qtag_tok dy_macro_colon_tok dy_macro_kind_tok
+
+  # ---- code state: punctuation, operators ----
+  dy_punct_tok = ( "=>" / "::" / "#(" / "#[" / "##" / "??" / "?=" / "?" / "(" / ")" / "{" / "}" / "[" / "]" / "," / "." / ";" ) as dy_punct_cap
+  dy_assign_tok = ( ":=" ) as dy_assign_cap
+
+  # ---- code state: hashed forms and names ----
+  dy_code_literal = ( "#" ( "t" / "T" / "f" / "F" ) ) as dy_literal_cap
+  dy_symbol_open_tok = ( "#" %x22 ) as dy_sym_open_cap
+  dy_sym_content_tok = ( 1*( !( dy_bs / %x22 ) ANY ) ) as dy_sym_content_cap
+  dy_sym_err_tok = ( dy_bs ) as dy_sym_err_cap
+  dy_sym_close_tok = ( dy_dq ) as dy_sym_close_cap
+  dy_sym_body = *( dy_sym_content_tok / dy_sym_err_tok ) [ dy_sym_close_tok ]
+  dy_code_symbol = dy_symbol_open_tok dy_sym_body
+  dy_code_hashkw = ( "#" 1*( dy_ci_alpha / %x30-39 / "-" ) ) as dy_hashkw_cap
+  dy_code_keyword_colon = ( dy_name ":" ) as dy_kwcolon_cap
+
+  dy_gt_later = &( *( ( !( ">" ) dy_name_cls ) ) ">" )
+  dy_gt_nonfinal = ( ( !( ">" ) dy_name_cls ) / ( ">" dy_gt_later ) )
+  dy_gt_close = ( ">" !( *( ( !( ">" ) dy_name_cls ) ) ">" ) )
+  dy_code_name_class = ( "<" [ dy_bs ] dy_name_cls *( dy_gt_nonfinal ) dy_gt_close ) as dy_name_class_cap
+
+  dy_st_later = &( *( ( !( "*" ) dy_name_cls ) ) "*" )
+  dy_st_nonfinal = ( ( !( "*" ) dy_name_cls ) / ( "*" dy_st_later ) )
+  dy_st_close = ( "*" !( *( ( !( "*" ) dy_name_cls ) ) "*" ) )
+  dy_code_name_global = ( "*" [ dy_bs ] dy_name_cls *( dy_st_nonfinal ) dy_st_close ) as dy_name_global_cap
+
+  dy_code_name_constant = ( "$" dy_name ) as dy_name_constant_cap
+
+  dy_word_builtin = ( ( %i"abstract" !( dy_name_cls ) ) / ( ( %i"bloc" dy_ci_k ) !( dy_name_cls ) ) / ( %i"class" !( dy_name_cls ) ) / ( %i"compiler-open" !( dy_name_cls ) ) / ( %i"compiler-sideways" !( dy_name_cls ) ) / ( %i"concrete" !( dy_name_cls ) ) / ( %i"constant" !( dy_name_cls ) ) / ( %i"domain" !( dy_name_cls ) ) / ( %i"dynamic" !( dy_name_cls ) ) / ( %i"each-subclass" !( dy_name_cls ) ) / ( %i"exception" !( dy_name_cls ) ) / ( %i"exclude" !( dy_name_cls ) ) / ( %i"function" !( dy_name_cls ) ) / ( %i"generic" !( dy_name_cls ) ) / ( %i"handler" !( dy_name_cls ) ) / ( %i"import" !( dy_name_cls ) ) / ( %i"inherited" !( dy_name_cls ) ) / ( %i"inline" !( dy_name_cls ) ) / ( %i"inline-only" !( dy_name_cls ) ) / ( %i"instance" !( dy_name_cls ) ) / ( %i"interface" !( dy_name_cls ) ) / ( ( dy_ci_k %i"eyword" ) !( dy_name_cls ) ) / ( %i"library" !( dy_name_cls ) ) / ( %i"macro" !( dy_name_cls ) ) / ( %i"method" !( dy_name_cls ) ) / ( %i"module" !( dy_name_cls ) ) / ( %i"open" !( dy_name_cls ) ) / ( %i"primary" !( dy_name_cls ) ) / ( %i"required" !( dy_name_cls ) ) / ( %i"sealed" !( dy_name_cls ) ) / ( %i"sideways" !( dy_name_cls ) ) / ( %i"singleton" !( dy_name_cls ) ) / ( %i"slot" !( dy_name_cls ) ) / ( %i"subclass" !( dy_name_cls ) ) / ( %i"thread" !( dy_name_cls ) ) / ( %i"variable" !( dy_name_cls ) ) / ( %i"virtual" !( dy_name_cls ) ) ) as dy_word_builtin_cap
+  dy_word_keyword = ( ( %i"above" !( dy_name_cls ) ) / ( %i"afterwards" !( dy_name_cls ) ) / ( %i"begin" !( dy_name_cls ) ) / ( %i"below" !( dy_name_cls ) ) / ( %i"by" !( dy_name_cls ) ) / ( %i"case" !( dy_name_cls ) ) / ( %i"cleanup" !( dy_name_cls ) ) / ( %i"create" !( dy_name_cls ) ) / ( %i"define" !( dy_name_cls ) ) / ( %i"else" !( dy_name_cls ) ) / ( %i"elseif" !( dy_name_cls ) ) / ( %i"end" !( dy_name_cls ) ) / ( %i"export" !( dy_name_cls ) ) / ( %i"finally" !( dy_name_cls ) ) / ( %i"for" !( dy_name_cls ) ) / ( %i"from" !( dy_name_cls ) ) / ( %i"if" !( dy_name_cls ) ) / ( %i"in" !( dy_name_cls ) ) / ( %i"let" !( dy_name_cls ) ) / ( %i"local" !( dy_name_cls ) ) / ( %i"otherwise" !( dy_name_cls ) ) / ( %i"rename" !( dy_name_cls ) ) / ( %i"select" !( dy_name_cls ) ) / ( %i"signal" !( dy_name_cls ) ) / ( %i"then" !( dy_name_cls ) ) / ( %i"to" !( dy_name_cls ) ) / ( %i"unless" !( dy_name_cls ) ) / ( %i"until" !( dy_name_cls ) ) / ( %i"use" !( dy_name_cls ) ) / ( %i"when" !( dy_name_cls ) ) / ( %i"while" !( dy_name_cls ) ) ) as dy_word_keyword_cap
+  dy_word_function = ( ( %i"abort" !( dy_name_cls ) ) / ( %i"abs" !( dy_name_cls ) ) / ( %i"add" !( dy_name_cls ) ) / ( %i"add!" !( dy_name_cls ) ) / ( %i"add-method" !( dy_name_cls ) ) / ( %i"add-new" !( dy_name_cls ) ) / ( %i"add-new!" !( dy_name_cls ) ) / ( %i"all-superclasses" !( dy_name_cls ) ) / ( %i"always" !( dy_name_cls ) ) / ( %i"any?" !( dy_name_cls ) ) / ( %i"applicable-method?" !( dy_name_cls ) ) / ( %i"apply" !( dy_name_cls ) ) / ( %i"aref" !( dy_name_cls ) ) / ( %i"aref-setter" !( dy_name_cls ) ) / ( %i"as" !( dy_name_cls ) ) / ( %i"as-lowercase" !( dy_name_cls ) ) / ( %i"as-lowercase!" !( dy_name_cls ) ) / ( %i"as-uppercase" !( dy_name_cls ) ) / ( %i"as-uppercase!" !( dy_name_cls ) ) / ( %i"ash" !( dy_name_cls ) ) / ( ( %i"bac" dy_ci_k %i"ward-iteration-protocol" ) !( dy_name_cls ) ) / ( ( %i"brea" dy_ci_k ) !( dy_name_cls ) ) / ( %i"ceiling" !( dy_name_cls ) ) / ( %i"ceiling/" !( dy_name_cls ) ) / ( %i"cerror" !( dy_name_cls ) ) / ( ( %i"chec" dy_ci_k %i"-type" ) !( dy_name_cls ) ) / ( %i"choose" !( dy_name_cls ) ) / ( %i"choose-by" !( dy_name_cls ) ) / ( %i"complement" !( dy_name_cls ) ) / ( %i"compose" !( dy_name_cls ) ) / ( %i"concatenate" !( dy_name_cls ) ) / ( %i"concatenate-as" !( dy_name_cls ) ) / ( %i"condition-format-arguments" !( dy_name_cls ) ) / ( %i"condition-format-string" !( dy_name_cls ) ) / ( %i"conjoin" !( dy_name_cls ) ) / ( %i"copy-sequence" !( dy_name_cls ) ) / ( %i"curry" !( dy_name_cls ) ) / ( %i"default-handler" !( dy_name_cls ) ) / ( %i"dimension" !( dy_name_cls ) ) / ( %i"dimensions" !( dy_name_cls ) ) / ( %i"direct-subclasses" !( dy_name_cls ) ) / ( %i"direct-superclasses" !( dy_name_cls ) ) / ( %i"disjoin" !( dy_name_cls ) ) / ( %i"do" !( dy_name_cls ) ) / ( %i"do-handlers" !( dy_name_cls ) ) / ( %i"element" !( dy_name_cls ) ) / ( %i"element-setter" !( dy_name_cls ) ) / ( %i"empty?" !( dy_name_cls ) ) / ( %i"error" !( dy_name_cls ) ) / ( %i"even?" !( dy_name_cls ) ) / ( %i"every?" !( dy_name_cls ) ) / ( %i"false-or" !( dy_name_cls ) ) / ( %i"fill!" !( dy_name_cls ) ) / ( ( %i"find-" dy_ci_k %i"ey" ) !( dy_name_cls ) ) / ( %i"find-method" !( dy_name_cls ) ) / ( %i"first" !( dy_name_cls ) ) / ( %i"first-setter" !( dy_name_cls ) ) / ( %i"floor" !( dy_name_cls ) ) / ( %i"floor/" !( dy_name_cls ) ) / ( %i"forward-iteration-protocol" !( dy_name_cls ) ) / ( %i"function-arguments" !( dy_name_cls ) ) / ( %i"function-return-values" !( dy_name_cls ) ) / ( %i"function-specializers" !( dy_name_cls ) ) / ( %i"gcd" !( dy_name_cls ) ) / ( ( %i"generic-function-mandatory-" dy_ci_k %i"eywords" ) !( dy_name_cls ) ) / ( %i"generic-function-methods" !( dy_name_cls ) ) / ( %i"head" !( dy_name_cls ) ) / ( %i"head-setter" !( dy_name_cls ) ) / ( %i"identity" !( dy_name_cls ) ) / ( %i"initialize" !( dy_name_cls ) ) / ( %i"instance?" !( dy_name_cls ) ) / ( %i"integral?" !( dy_name_cls ) ) / ( %i"intersection" !( dy_name_cls ) ) / ( ( dy_ci_k %i"ey-sequence" ) !( dy_name_cls ) ) / ( ( dy_ci_k %i"ey-test" ) !( dy_name_cls ) ) / ( %i"last" !( dy_name_cls ) ) / ( %i"last-setter" !( dy_name_cls ) ) / ( %i"lcm" !( dy_name_cls ) ) / ( %i"limited" !( dy_name_cls ) ) / ( %i"list" !( dy_name_cls ) ) / ( %i"logand" !( dy_name_cls ) ) / ( %i"logbit?" !( dy_name_cls ) ) / ( %i"logior" !( dy_name_cls ) ) / ( %i"lognot" !( dy_name_cls ) ) / ( %i"logxor" !( dy_name_cls ) ) / ( ( %i"ma" dy_ci_k %i"e" ) !( dy_name_cls ) ) / ( %i"map" !( dy_name_cls ) ) / ( %i"map-as" !( dy_name_cls ) ) / ( %i"map-into" !( dy_name_cls ) ) / ( %i"max" !( dy_name_cls ) ) / ( %i"member?" !( dy_name_cls ) ) / ( %i"merge-hash-codes" !( dy_name_cls ) ) / ( %i"min" !( dy_name_cls ) ) / ( %i"modulo" !( dy_name_cls ) ) / ( %i"negative" !( dy_name_cls ) ) / ( %i"negative?" !( dy_name_cls ) ) / ( %i"next-method" !( dy_name_cls ) ) / ( %i"object-class" !( dy_name_cls ) ) / ( %i"object-hash" !( dy_name_cls ) ) / ( %i"odd?" !( dy_name_cls ) ) / ( %i"one-of" !( dy_name_cls ) ) / ( %i"pair" !( dy_name_cls ) ) / ( %i"pop" !( dy_name_cls ) ) / ( %i"pop-last" !( dy_name_cls ) ) / ( %i"positive?" !( dy_name_cls ) ) / ( %i"push" !( dy_name_cls ) ) / ( %i"push-last" !( dy_name_cls ) ) / ( %i"range" !( dy_name_cls ) ) / ( ( %i"ran" dy_ci_k ) !( dy_name_cls ) ) / ( %i"rcurry" !( dy_name_cls ) ) / ( %i"reduce" !( dy_name_cls ) ) / ( %i"reduce1" !( dy_name_cls ) ) / ( %i"remainder" !( dy_name_cls ) ) / ( %i"remove" !( dy_name_cls ) ) / ( %i"remove!" !( dy_name_cls ) ) / ( %i"remove-duplicates" !( dy_name_cls ) ) / ( %i"remove-duplicates!" !( dy_name_cls ) ) / ( ( %i"remove-" dy_ci_k %i"ey!" ) !( dy_name_cls ) ) / ( %i"remove-method" !( dy_name_cls ) ) / ( %i"replace-elements!" !( dy_name_cls ) ) / ( %i"replace-subsequence!" !( dy_name_cls ) ) / ( %i"restart-query" !( dy_name_cls ) ) / ( %i"return-allowed?" !( dy_name_cls ) ) / ( %i"return-description" !( dy_name_cls ) ) / ( %i"return-query" !( dy_name_cls ) ) / ( %i"reverse" !( dy_name_cls ) ) / ( %i"reverse!" !( dy_name_cls ) ) / ( %i"round" !( dy_name_cls ) ) / ( %i"round/" !( dy_name_cls ) ) / ( %i"row-major-index" !( dy_name_cls ) ) / ( %i"second" !( dy_name_cls ) ) / ( %i"second-setter" !( dy_name_cls ) ) / ( %i"shallow-copy" !( dy_name_cls ) ) / ( %i"signal" !( dy_name_cls ) ) / ( %i"singleton" !( dy_name_cls ) ) / ( %i"size" !( dy_name_cls ) ) / ( %i"size-setter" !( dy_name_cls ) ) / ( %i"slot-initialized?" !( dy_name_cls ) ) / ( %i"sort" !( dy_name_cls ) ) / ( %i"sort!" !( dy_name_cls ) ) / ( %i"sorted-applicable-methods" !( dy_name_cls ) ) / ( %i"subsequence-position" !( dy_name_cls ) ) / ( %i"subtype?" !( dy_name_cls ) ) / ( %i"table-protocol" !( dy_name_cls ) ) / ( %i"tail" !( dy_name_cls ) ) / ( %i"tail-setter" !( dy_name_cls ) ) / ( %i"third" !( dy_name_cls ) ) / ( %i"third-setter" !( dy_name_cls ) ) / ( %i"truncate" !( dy_name_cls ) ) / ( %i"truncate/" !( dy_name_cls ) ) / ( %i"type-error-expected-type" !( dy_name_cls ) ) / ( %i"type-error-value" !( dy_name_cls ) ) / ( %i"type-for-copy" !( dy_name_cls ) ) / ( %i"type-union" !( dy_name_cls ) ) / ( %i"union" !( dy_name_cls ) ) / ( %i"values" !( dy_name_cls ) ) / ( %i"vector" !( dy_name_cls ) ) / ( %i"zero?" !( dy_name_cls ) ) ) as dy_word_function_cap
+  dy_word_operator = ( ( "&" !( dy_name_cls ) ) / ( "*" !( dy_name_cls ) ) / ( "+" !( dy_name_cls ) ) / ( "-" !( dy_name_cls ) ) / ( "<" !( dy_name_cls ) ) / ( "<=" !( dy_name_cls ) ) / ( "=" !( dy_name_cls ) ) / ( "==" !( dy_name_cls ) ) / ( ">" !( dy_name_cls ) ) / ( ">=" !( dy_name_cls ) ) / ( "^" !( dy_name_cls ) ) / ( "|" !( dy_name_cls ) ) / ( "~" !( dy_name_cls ) ) / ( "~=" !( dy_name_cls ) ) / ( "~==" !( dy_name_cls ) ) ) as dy_word_operator_cap
+  dy_name_plain = ( dy_name ) as dy_name_cap
+  dy_code_name = dy_word_builtin / dy_word_keyword / dy_word_function / dy_word_operator / dy_name_plain
+
+  dy_code_error = ( ANY ) as dy_code_error_cap
+
+  dy_code_step = dy_ws_tok / dy_code_comment_line / dy_cmt_enter / dy_code_string / dy_code_char / dy_code_bin / dy_code_oct / dy_code_float / dy_code_int / dy_code_hex / dy_code_macro1 / dy_code_macro2 / dy_macro_tag_tok / dy_punct_tok / dy_assign_tok / dy_code_literal / dy_code_symbol / dy_code_hashkw / dy_code_keyword_colon / dy_code_name_class / dy_code_name_global / dy_code_name_constant / dy_code_name / dy_code_error
+
+  dy_root_step = dy_ws_tok / dy_root_comment / dy_root_lid / ( dy_set_code dy_code_step )
+
+  dy_init = ( set dy_mode = "root" )
+  document = dy_init *( dy_step_switch )
+
+  entry main: document
+  test main {
+    accept "Module: dylan\n   foo\n"
+    accept "define function add(x, y) x + y end;\n"
+    accept "let x = #b101 + #o17 + #x1F + 3.14 + 42;\n"
+    accept "// comment\n\"str\\n\" 'c' #\"kw\" #t #f\n"
+    accept "/* a /* b */ c */ ?x:token <integer> *v* $c\n"
+    accept ""
+  }
+}

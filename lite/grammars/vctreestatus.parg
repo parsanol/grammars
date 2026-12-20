@@ -1,0 +1,32 @@
+# VCTreeStatus console grammar for Semalume.
+# Port of Pygments 2.20.0 VCTreeStatusLexer (pygments/lexers/console.py).
+
+grammar Vctreestatus version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  vc_rule1 = ( line_start "A  +  C" 1*( ws ) ) as vc_error_ac
+  vc_rule2_plus = ( line_start "A" 1*( ws ) "+" 1*( ws ) ) as vc_string_plus
+  vc_rule2_plain = ( line_start "A" ws ws *( ws ) ) as vc_string_plain
+  vc_rule2 = vc_rule2_plus / vc_rule2_plain
+  vc_rule3 = ( line_start "M" 1*( ws ) ) as vc_inserted
+  vc_rule4 = ( line_start "C" 1*( ws ) ) as vc_error_c
+  vc_rule5 = ( line_start "D" 1*( ws ) ) as vc_deleted
+  vc_rule6 = ( line_start ( "?" / "!" ) 1*( ws ) ) as vc_preproc_q
+
+  vc_ws_nl = ( *( !( %x0A ) ws ) %x0A *( vc_ws_nl ) )
+  vc_preproc_line = ( "      >" ( 1*( ws ) *( !( %x0A ) ANY ) %x0A / ws vc_ws_nl ) ) as vc_preproc_line
+
+  vc_nonspace = ( 1*( !( ws ) ANY ) ) as vc_text
+  vc_ws = ( 1*( ws ) ) as vc_ws
+
+  root_item = vc_rule1 / vc_rule2 / vc_rule3 / vc_rule4 / vc_rule5 / vc_rule6 / vc_preproc_line / vc_nonspace / vc_ws
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "A  +  C   foo\nM   bar\nC   baz\nD   qux\n?   wat\n"
+    accept "      > path\nhello world\n"
+    accept ""
+  }
+}

@@ -1,0 +1,74 @@
+# Dockerfile grammar for Semalume.
+# Port of Rouge::Lexers::Docker (Rouge 5.1.0).
+# RUN argument logical lines are delegated to the embedded Shell language
+# (see docker.semalume).
+grammar Docker version "1.0.0" edition 2 {
+  # Character classes.
+  ws_char_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_char_no_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  non_nl_any = ( !%x0A ANY )
+
+  # Case-insensitive Dockerfile directive keywords.
+  docker_kw_ci = ( ( %i"ADD" / %i"ARG" ) / ( %i"COPY" / %i"CMD" ) / ( %i"ENTRYPOINT" / %i"EXPOSE" / %i"ENV" ) / %i"FROM" / %i"HEALTHCHECK" / %i"LABEL" / %i"MAINTAINER" / ( %i"STOPSIGNAL" / %i"SHELL" ) / %i"USER" / %i"VOLUME" / %i"WORKDIR" )
+
+  # ---- Dockerfile root state ----
+
+  # Greedy FROM .. AS .. matcher matching Ruby's backtracking groups.
+  from_as_sep_check = ( 1*( ws_char_all ) %i"AS" 1*( ws_char_all ) )
+  tail_exists = ( from_as_sep_check / ( non_nl_any tail_exists ) )
+
+  docker_from_kw = ( %i"FROM" ) as docker_from_as_from
+  docker_from_as_ws1 = ( 1*( ( ws_char_all ) &( tail_exists ) ) ) as docker_from_as_ws1
+  docker_from_as_image_item = ( 1*( ( non_nl_any ) &( tail_exists ) ) ) as docker_from_as_image
+  docker_from_as_image_opt = [ docker_from_as_image_item ]
+  docker_from_as_ws2 = ( 1*( ws_char_all ) ) as docker_from_as_ws2
+  docker_from_as_as = ( %i"AS" ) as docker_from_as_as
+  docker_from_as_ws3 = ( 1*( ws_char_all ) ) as docker_from_as_ws3
+  docker_from_as_rest = ( 1*( non_nl_any ) ) as docker_from_as_rest
+  docker_from_as_rest_opt = [ docker_from_as_rest ]
+  from_as_line = docker_from_kw docker_from_as_ws1 docker_from_as_image_opt docker_from_as_ws2 docker_from_as_as docker_from_as_ws3 docker_from_as_rest_opt
+
+  docker_onbuild_word = ( %i"ONBUILD" ) as docker_onbuild_word
+  docker_onbuild_ws = ( 1*( ws_char_all ) ) as docker_onbuild_ws
+  docker_onbuild_keyword = ( docker_kw_ci ) as docker_onbuild_keyword
+  docker_onbuild_rest_raw = ( 1*( non_nl_any ) ) as docker_onbuild_rest
+  docker_onbuild_rest_opt = [ docker_onbuild_rest_raw ]
+  onbuild_keyword_line = docker_onbuild_word docker_onbuild_ws docker_onbuild_keyword docker_onbuild_rest_opt
+
+  docker_keyword = ( docker_kw_ci !( word_char ) ) as docker_keyword
+  docker_keyword_rest_raw = ( 1*( non_nl_any ) ) as docker_keyword_rest
+  docker_keyword_rest_opt = [ docker_keyword_rest_raw ]
+  keyword_line = docker_keyword docker_keyword_rest_opt
+
+  # RUN line opening token (includes ONBUILD prefix and whitespace).
+  docker_run_open = ( ( ( %i"ONBUILD" 1*( ws_char_all ) %i"RUN" 1*( ws_char_all ) ) / ( %i"RUN" 1*( ws_char_all ) ) ) ) as docker_run_open
+
+  # RUN content is delegated to the embedded Shell language; the entire
+  # logical line (including backslash-newline continuations) is captured as
+  # one leaf slice.
+  run_body = ( *( ( %x5C ANY ) / ( !( %x0A ) ANY ) ) ) as run_body
+  run_line = docker_run_open run_body
+
+
+  # ---- Generic root line body ----
+
+  docker_space = ( 1*( ws_char_no_nl ) ) as docker_space
+  docker_comment = ( "#" *( !%x0A ANY ) ) as docker_comment
+  docker_word_run = ( 1*( word_char ) ) as docker_word_run
+  docker_other_run = ( 1*( !( word_char / %x0A ) ANY ) ) as docker_other_run
+
+  body_token = ( docker_space / docker_comment / docker_word_run / docker_other_run )
+  body_line = 1*( body_token )
+
+  docker_newline = ( %x0A ) as docker_newline
+
+  line_content = ( from_as_line / onbuild_keyword_line / keyword_line / run_line / body_line )
+  document = *( docker_newline / line_content )
+
+  entry main: document
+  test main {
+    accept "# comment\nFROM ubuntu:22.04 AS build\nRUN apt-get update && echo \"hi\"\nENV FOO=bar\n"
+    accept ""
+  }
+}

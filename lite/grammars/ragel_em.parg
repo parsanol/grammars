@@ -1,0 +1,136 @@
+# Ragel embedded grammar for Semalume.
+# Port of Pygments 2.20.0 RagelEmbeddedLexer (pygments/lexers/parsers.py),
+# with the RagelLexer sub-lexing used by its using(...) groups inlined.
+
+grammar RagelEm version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws1 = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  nl = %x0A
+  bs = "\\"
+  ascii_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  ascii_dig = %x30-39
+  eof_guard = &( !( ANY ) )
+
+  ## ---- Shared matchers (Pygments regex shapes) ----
+  m_bsbs = ( bs bs )
+  m_bs_any = ( bs !( bs ) ANY )
+  m1_bs_any = ( bs !( bs / nl ) ANY )
+  m_dq = ( %x22 *( ( m_bsbs / m_bs_any / ( !( %x22 / bs ) ANY ) ) ) %x22 )
+  m_sq = ( %x27 *( ( m_bsbs / m_bs_any / ( !( %x27 / bs ) ANY ) ) ) %x27 )
+  m_br = ( "[" *( ( m_bsbs / m_bs_any / ( !( "]" / bs ) ANY ) ) ) "]" )
+  m_re = ( "/" !( "*" ) *( ( m_bsbs / m_bs_any / ( !( "/" / bs ) ANY ) ) ) "/" )
+  m1_dq = ( %x22 *( ( m_bsbs / m1_bs_any / ( !( %x22 / bs / nl ) ANY ) ) ) %x22 )
+  m1_sq = ( %x27 *( ( m_bsbs / m1_bs_any / ( !( %x27 / bs / nl ) ANY ) ) ) %x27 )
+  m1_br = ( "[" *( ( m_bsbs / m1_bs_any / ( !( "]" / bs / nl ) ANY ) ) ) "]" )
+  m1_re = ( "/" !( "*" ) *( ( m_bsbs / m1_bs_any / ( !( "/" / bs / nl ) ANY ) ) ) "/" )
+  m_block_comment = ( "/*" *( !( "*/" ) ANY ) "*/" )
+  m1_block_comment = ( "/*" *( !( "*/" / nl ) ANY ) "*/" )
+  m_line_comment = ( "//" *( !( nl ) ANY ) [ nl ] )
+  m1_line_comment = ( "//" *( !( nl ) ANY ) )
+  m_hash_comment = ( "#" *( !( nl ) ANY ) [ nl ] )
+  m1_hash_comment = ( "#" *( !( nl ) ANY ) )
+
+  ## ---- Root state: Other run (R1) ----
+  re_other_pct = ( "%" !( "%" ) )
+  re_other_slash = ( "/" )
+  re_other_unit = ( 1*( !( "%" / %x27 / %x22 / "/" / "#" ) ANY ) / re_other_pct / m_dq / m_sq / m_block_comment / m_line_comment / m_hash_comment / m_re / re_other_slash )
+  re_other = ( 1*( re_other_unit ) ) as re_other
+
+  ## ---- Ragel keywords / operators (shared) ----
+  rl_keyword = ( ( "access" !( word ) ) / ( "action" !( word ) ) / ( "alphtype" !( word ) ) / ( "getkey" !( word ) ) / ( "write" !( word ) ) / ( "machine" !( word ) ) / ( "include" !( word ) ) / ( "any" !( word ) ) / ( "ascii" !( word ) ) / ( "extend" !( word ) ) / ( "alpha" !( word ) ) / ( "digit" !( word ) ) / ( "alnum" !( word ) ) / ( "lower" !( word ) ) / ( "upper" !( word ) ) / ( "xdigit" !( word ) ) / ( "cntrl" !( word ) ) / ( "graph" !( word ) ) / ( "print" !( word ) ) / ( "punct" !( word ) ) / ( "space" !( word ) ) / ( "zlen" !( word ) ) / ( "empty" !( word ) ) ) as rl_keyword
+  rl_op_comma = ( "," ) as rl_operator
+  rl_op_union = ( "--" / "|" / "&" / "-" ) as rl_operator
+  rl_op_dot = ( "." / "<:" / ":>>" / ":>" ) as rl_operator
+  rl_op_colon = ( ":" ) as rl_operator
+  rl_op_arrow = ( "->" ) as rl_operator
+  rl_op_eof = ( ( ">" ( "/" / ( "eof" !( word ) ) ) ) / ( "$" ( "/" / ( "eof" !( word ) ) ) ) / ( "%" ( "/" / ( "eof" !( word ) ) ) ) / ( "<" ( "/" / ( "eof" !( word ) ) ) ) / ( "@" ( "/" / ( "eof" !( word ) ) ) ) / ( "<>" ( "/" / ( "eof" !( word ) ) ) ) ) as rl_operator
+  rl_op_err = ( ( ">" ( "!" / ( "err" !( word ) ) ) ) / ( "$" ( "!" / ( "err" !( word ) ) ) ) / ( "%" ( "!" / ( "err" !( word ) ) ) ) / ( "<" ( "!" / ( "err" !( word ) ) ) ) / ( "@" ( "!" / ( "err" !( word ) ) ) ) / ( "<>" ( "!" / ( "err" !( word ) ) ) ) ) as rl_operator
+  rl_op_lerr = ( ( ">" ( "^" / ( "lerr" !( word ) ) ) ) / ( "$" ( "^" / ( "lerr" !( word ) ) ) ) / ( "%" ( "^" / ( "lerr" !( word ) ) ) ) / ( "<" ( "^" / ( "lerr" !( word ) ) ) ) / ( "@" ( "^" / ( "lerr" !( word ) ) ) ) / ( "<>" ( "^" / ( "lerr" !( word ) ) ) ) ) as rl_operator
+  rl_op_to = ( ( ">" ( "~" / ( "to" !( word ) ) ) ) / ( "$" ( "~" / ( "to" !( word ) ) ) ) / ( "%" ( "~" / ( "to" !( word ) ) ) ) / ( "<" ( "~" / ( "to" !( word ) ) ) ) / ( "@" ( "~" / ( "to" !( word ) ) ) ) / ( "<>" ( "~" / ( "to" !( word ) ) ) ) ) as rl_operator
+  rl_op_from = ( ( ">" ( "*" / ( "from" !( word ) ) ) ) / ( "$" ( "*" / ( "from" !( word ) ) ) ) / ( "%" ( "*" / ( "from" !( word ) ) ) ) / ( "<" ( "*" / ( "from" !( word ) ) ) ) / ( "@" ( "*" / ( "from" !( word ) ) ) ) / ( "<>" ( "*" / ( "from" !( word ) ) ) ) ) as rl_operator
+  rl_op_prefix = ( ">" / "@" / "$" / "%" ) as rl_operator
+  rl_op_repeat_brace = ( "{" *( ascii_dig ) "," *( ascii_dig ) "}" )
+  rl_op_repeat = ( "*" / "?" / "+" / rl_op_repeat_brace ) as rl_operator
+  rl_op_bang = ( "!" / "^" ) as rl_operator
+  rl_op_paren = ( "(" / ")" ) as rl_operator
+  rl_eq = ( "=" ) as rl_operator
+  rl_semi = ( ";" ) as rl_punct
+  rl_ops = rl_op_comma / rl_op_union / rl_op_dot / rl_op_colon / rl_op_arrow / rl_op_eof / rl_op_err / rl_op_lerr / rl_op_to / rl_op_from / rl_op_prefix / rl_op_repeat / rl_op_bang / rl_op_paren
+
+  ## ---- Single-line Ragel tokenization (R2 content: newline is a boundary) ----
+  rl1_string_dq = ( m1_dq ) as rl_string_double
+  rl1_string_sq = ( m1_sq ) as rl_string_single
+  rl1_string_br = ( m1_br ) as rl_string_sq
+  rl1_string_re = ( m1_re ) as rl_string_regex
+  rl1_ws = ( 1*( ws1 ) ) as rl_ws
+  rl1_comment = ( m1_hash_comment ) as rl_comment
+  rl1_hexnum = ( "0" "x" 1*( ascii_hex ) ) as rl_number_hex
+  rl1_intnum = ( [ ( "+" / "-" ) ] 1*( ascii_dig ) ) as rl_number_int
+  rl1_ident = ( ( %x41-5A / %x61-7A / "_" ) *( word ) ) as rl_identifier
+  rl1_error = ( !( nl ) ANY ) as rl_error
+  rl1_host_chunk = ( ( 1*( !( "{" / "}" / %x27 / %x22 / "/" / "#" / "[" / nl ) ANY ) / ( "[" ) / ( !( bs / nl ) ANY bs ( "{" / "}" ) ) / m1_dq / m1_sq / m1_line_comment / m1_block_comment / m1_hash_comment / m1_re / "/" ) ) as rl_other_host
+  rl1_host_lbrace = ( "{" ) as rl_host_lbrace
+  rl1_host_rbrace = ( "}" ) as rl_host_rbrace
+  rl1_host_error = ( !( "{" / "}" / nl ) ANY ) as rl_error
+  rl1_host_stay = rl1_host_chunk / rl1_host_error
+  rl1_host_item = rl1_host_stay / ( rl1_host_lbrace ( rl1_host_level ) as zz_rl1_host_sub )
+  rl1_host_level = *( rl1_host_item ) [ rl1_host_rbrace ]
+  rl1_root_lbrace = ( "{" ) as rl_punct
+  rl1_host_construct = rl1_root_lbrace rl1_host_level
+  rl1_root_token = rl1_string_dq / rl1_string_sq / rl1_string_br / rl1_string_re / rl1_ws / rl1_comment / rl_keyword / rl1_hexnum / rl1_intnum / rl1_ident / rl_ops / rl1_host_construct / rl_eq / rl_semi / rl1_error
+
+  ## ---- Single-line FSM rule (R2) ----
+  re_fsm_punct = ( "%%" !( "{" / "%" ) ) as re_fsm_punct
+  re_fsm_nl_tok = ( nl ) as re_fsm_nl
+  re_fsm_line = re_fsm_punct *( rl1_root_token ) [ re_fsm_nl_tok ]
+
+  ## ---- Multi-line Ragel tokenization (M1 chunk content) ----
+  rl_ml_string_dq = ( m_dq ) as rl_string_double
+  rl_ml_string_sq = ( m_sq ) as rl_string_single
+  rl_ml_string_br = ( m_br ) as rl_string_sq
+  rl_ml_string_re = ( m_re ) as rl_string_regex
+  rl_ml_ws = ( 1*( ws ) ) as rl_ws
+  rl_ml_comment = ( "#" *( !( nl ) ANY ) ) as rl_comment
+  rl_ml_hexnum = ( "0" "x" 1*( ascii_hex ) ) as rl_number_hex
+  rl_ml_intnum = ( [ ( "+" / "-" ) ] 1*( ascii_dig ) ) as rl_number_int
+  rl_ml_ident = ( ( %x41-5A / %x61-7A / "_" ) *( word ) ) as rl_identifier
+  rl_ml_error = ( ANY ) as rl_error
+  rl_ml_host_chunk = ( ( 1*( !( "{" / "}" / %x27 / %x22 / "/" / "#" / "[" ) ANY ) / ( "[" ) / ( !( bs ) ANY bs ( "{" / "}" ) ) / m_dq / m_sq / m_line_comment / m_block_comment / m_hash_comment / m_re / "/" ) ) as rl_other_host
+  rl_ml_host_lbrace = ( "{" ) as rl_host_lbrace
+  rl_ml_host_rbrace = ( "}" ) as rl_host_rbrace
+  rl_ml_host_error = ( !( "{" / "}" ) ANY ) as rl_error
+  rl_ml_host_stay = rl_ml_host_chunk / rl_ml_host_error
+  rl_ml_host_item = rl_ml_host_stay / ( rl_ml_host_lbrace ( rl_host_level_ml ) as zz_rl_host_sub )
+  rl_ml_host_gitem = &( re_ml_item_any ) rl_ml_host_item
+  rl_ml_host_gclose = &( re_ml_item_any ) rl_ml_host_rbrace
+  rl_host_level_ml = *( rl_ml_host_gitem ) [ rl_ml_host_gclose ]
+  rl_ml_root_lbrace = ( "{" ) as rl_punct
+  rl_ml_host_construct = rl_ml_root_lbrace rl_host_level_ml
+  rl_ml_root_atom = rl_ml_string_dq / rl_ml_string_sq / rl_ml_string_br / rl_ml_string_re / rl_ml_ws / rl_ml_comment / rl_keyword / rl_ml_hexnum / rl_ml_intnum / rl_ml_ident / rl_ops / rl_ml_host_construct / rl_eq / rl_semi / rl_ml_error
+  rl_ml_root_gstep = &( re_ml_item_any ) rl_ml_root_atom
+  re_ml_chunk = 1*( rl_ml_root_gstep )
+
+  ## ---- Multi-line FSM rule (M1 item matcher + M2 close) ----
+  re_ml_inner_alt = ( ( 1*( !( "}" / %x27 / %x22 / "[" / "/" / "#" ) ANY ) ) / ( "}" !( "%" ) ) / ( "}" "%" !( "%" ) ) / ( !( bs ) ANY bs ( "{" / "}" ) ) / ( ">" "/" ) / ( "$" "/" ) / ( "%" "/" ) / ( "<" "/" ) / ( "@" "/" ) / ( "<>" "/" ) / ( "/" !( "*" ) *( ( m_bsbs / m_bs_any / ( !( "/" / bs ) ANY ) ) ) "/" "*" ) / ( "/" !( "/" / "*" ) ) )
+  re_ml_item_inner = 1*( re_ml_inner_alt )
+  re_ml_item_any = re_ml_item_inner / m_dq / m_sq / m_br / m_block_comment / m_line_comment / m_hash_comment
+  re_ml_close = ( "}%%" ) as re_ml_close
+  re_ml_error = ( !( "}%%" ) ANY ) as re_ml_error
+  re_ml_region = re_ml_close / ( re_ml_chunk ( re_ml_region ) as zz_re_ml_tail ) / ( re_ml_error ( re_ml_region ) as zz_re_ml_tail ) / eof_guard
+  re_fsm_punct_ml = ( ( "%%%%" / "%%" ) "{" ) as re_fsm_punct_ml
+  re_fsm_ml = re_fsm_punct_ml re_ml_region
+
+  ## ---- Root document ----
+  re_root_error = ( ANY ) as re_root_error
+  re_root_item = re_other / re_fsm_line / re_fsm_ml / re_root_error
+  document = *( re_root_item )
+
+  entry main: document
+  test main {
+    accept "%%{ access foo; main := (\"a\" | 'b')*; }%%"
+    accept "%%foo := bar;\n%%{ machine foo; }%%\n"
+    accept "host code { %%%%{ inline }%%%% } more"
+    accept ""
+  }
+}

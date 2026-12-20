@@ -1,0 +1,110 @@
+# Hare programming language grammar for Semalume.
+# Port of Pygments 2.20.0 HareLexer (pygments/lexers/hare.py).
+# RegexLexer states (root -> whitespace, statements; string) are modeled
+# as flattened root rules plus a recursive string region.
+
+grammar Hare version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = %p{Nd}
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+  oct = ( %x30-37 )
+  word = ( %p{L} / %p{N} / "_" )
+  id_start = ( %x41-5A / %x5F / %x61-7A )
+  line_start = ( !< ANY / &< %x0A )
+
+  # ---- whitespace state ----
+  # ^use.*;  (greedy to the last semicolon on the line)
+  hare_use_head = ( line_start "use" )
+  hare_use_seg = ( *( !( ";" / %x0A ) ANY ) ";" )
+  hare_use_preproc = ( hare_use_head hare_use_seg *( hare_use_seg ) ) as hare_use_preproc_tok
+
+  # @[a-z]+
+  hare_at_preproc = ( "@" 1*( %x61-7A ) ) as hare_at_preproc_tok
+
+  # \n
+  hare_ws_nl = ( %x0A ) as hare_ws_nl_tok
+
+  # \s+
+  hare_ws_run = ( 1*( ws ) ) as hare_ws_run_tok
+
+  # //.*?$
+  hare_comment_line = ( "//" *( !( %x0A ) ANY ) ) as hare_comment_line_tok
+
+  # ---- string state ----
+  hare_esc_simple = ( %x5C ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) )
+  hare_esc_x = ( %x5C "x" 2*4( hex ) )
+  hare_esc_u = ( %x5C "u" 4( hex ) )
+  hare_esc_U = ( %x5C "U" 8( hex ) )
+  hare_esc_oct = ( %x5C 1*3( oct ) )
+  hare_string_escape = ( hare_esc_simple / hare_esc_x / hare_esc_u / hare_esc_U / hare_esc_oct ) as hare_string_escape_tok
+
+  hare_string_open = ( %x22 ) as hare_string_open_tok
+  hare_string_close = ( %x22 ) as hare_string_close_tok
+  hare_string_text = ( 1*( !( %x5C / %x22 / %x0A ) ANY ) ) as hare_string_text_tok
+  hare_string_bs = ( %x5C ) as hare_string_bs_tok
+  hare_string_nl = ( %x0A ) as hare_string_nl_tok
+  hare_string_item = hare_string_escape / hare_string_text / hare_string_bs
+  # unmatched newline terminates the state as Whitespace and resets to root
+  hare_string_region = hare_string_open *( !( %x22 / %x0A ) hare_string_item ) [ hare_string_close / hare_string_nl ]
+
+  # ---- statements ----
+  # `[^`]*`
+  hare_raw_string = ( %x60 *( !( %x60 ) ANY ) %x60 ) as hare_raw_string_tok
+
+  # '(\\.|\\[0-7]{1,3}|\\x[a-fA-F0-9]{1,2}|[^\\\'\n])'
+  hare_char_any = ( %x5C !( %x0A ) ANY )
+  hare_char_oct = ( %x5C 1*3( oct ) )
+  hare_char_hex = ( %x5C "x" 1*2( hex ) )
+  hare_char_plain = ( !( %x5C / %x27 / %x0A ) ANY )
+  hare_char = ( ( %x27 hare_char_any %x27 ) / ( %x27 hare_char_oct %x27 ) / ( %x27 hare_char_hex %x27 ) / ( %x27 hare_char_plain %x27 ) ) as hare_char_tok
+
+  # (\d+\.\d*|\.\d+|\d+)[eE][+-]?\d+[LlUu]*
+  hare_float_exp = ( ( ( 1*( digit ) "." *( digit ) ) / ( "." 1*( digit ) ) / ( 1*( digit ) ) ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) *( "L" / "l" / "U" / "u" ) ) as hare_float_exp_tok
+
+  # (\d+\.\d*|\.\d+|\d+[fF])[fF]?
+  hare_float_plain = ( ( ( 1*( digit ) "." *( digit ) ) / ( "." 1*( digit ) ) / ( 1*( digit ) ( "f" / "F" ) ) ) [ ( "f" / "F" ) ] ) as hare_float_plain_tok
+
+  # 0x[0-9a-fA-F]+[LlUu]*
+  hare_hex = ( "0x" 1*( hex ) *( "L" / "l" / "U" / "u" ) ) as hare_hex_tok
+
+  # 0o[0-7]+[LlUu]*
+  hare_oct = ( "0o" 1*( oct ) *( "L" / "l" / "U" / "u" ) ) as hare_oct_tok
+
+  # \d+[zui]?(\d+)?
+  hare_int = ( 1*( digit ) [ ( "z" / "u" / "i" ) ] [ 1*( digit ) ] ) as hare_int_tok
+
+  # [~!%^&*+=|?:<>/-]
+  hare_single_op = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) as hare_single_op_tok
+
+  # words(('as', 'is', '=>', '..', '...')) — longest-first; no boundaries.
+  hare_operator_word = ( "..." / ".." / "=>" / "as" / "is" ) as hare_operator_word_tok
+
+  # [()\[\],.{};]+
+  hare_punct = ( 1*( "(" / ")" / "[" / "]" / "," / "." / "{" / "}" / ";" ) ) as hare_punct_tok
+
+  # keyword words with \b suffix
+  hare_keyword = ( ( "vastart" !( word ) ) / ( "append" !( word ) ) / ( "assert" !( word ) ) / ( "delete" !( word ) ) / ( "export" !( word ) ) / ( "offset" !( word ) ) / ( "return" !( word ) ) / ( "static" !( word ) ) / ( "struct" !( word ) ) / ( "switch" !( word ) ) / ( "abort" !( word ) ) / ( "align" !( word ) ) / ( "alloc" !( word ) ) / ( "const" !( word ) ) / ( "defer" !( word ) ) / ( "match" !( word ) ) / ( "union" !( word ) ) / ( "vaarg" !( word ) ) / ( "vaend" !( word ) ) / ( "yield" !( word ) ) / ( "case" !( word ) ) / ( "else" !( word ) ) / ( "enum" !( word ) ) / ( "free" !( word ) ) / ( "type" !( word ) ) / ( "def" !( word ) ) / ( "for" !( word ) ) / ( "len" !( word ) ) / ( "let" !( word ) ) / ( "fn" !( word ) ) / ( "if" !( word ) ) ) as hare_keyword_tok
+
+  # (bool|int|uint|...|nullable|rune|size|valist)\b
+  hare_type = ( ( "nullable" !( word ) ) / ( "uintptr" !( word ) ) / ( "valist" !( word ) ) / ( "never" !( word ) ) / ( "bool" !( word ) ) / ( "done" !( word ) ) / ( "null" !( word ) ) / ( "rune" !( word ) ) / ( "size" !( word ) ) / ( "uint" !( word ) ) / ( "void" !( word ) ) / ( "f32" !( word ) ) / ( "f64" !( word ) ) / ( "i16" !( word ) ) / ( "i32" !( word ) ) / ( "i64" !( word ) ) / ( "int" !( word ) ) / ( "u16" !( word ) ) / ( "u32" !( word ) ) / ( "u64" !( word ) ) / ( "i8" !( word ) ) / ( "u8" !( word ) ) ) as hare_type_tok
+
+  # (true|false|null)\b
+  hare_builtin = ( ( ( "true" / "false" / "null" ) !( word ) ) ) as hare_builtin_tok
+
+  # [a-zA-Z_]\w*
+  hare_ident = ( id_start *( word ) ) as hare_name_tok
+
+  # RegexLexer fallback
+  hare_error = ( ANY ) as hare_error_tok
+
+  hare_root_item = hare_use_preproc / hare_at_preproc / hare_ws_nl / hare_ws_run / hare_comment_line / hare_string_region / hare_raw_string / hare_char / hare_float_exp / hare_float_plain / hare_hex / hare_oct / hare_int / hare_single_op / hare_operator_word / hare_punct / hare_keyword / hare_type / hare_builtin / hare_ident / hare_error
+  document = *( hare_root_item )
+
+  entry main: document
+  test main {
+    accept "use fmt;\nfn main() void {\n\tfmt::println(\"hi\");\n}\n"
+    accept "@test fn x() int { return 0x1f; }\n"
+    accept "'a' `raw\n` 1.5e3 // c\n"
+    accept ""
+  }
+}

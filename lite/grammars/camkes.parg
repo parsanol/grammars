@@ -1,0 +1,78 @@
+# CAmkES grammar for Semalume.
+# Port of Pygments 2.20.0 CAmkESLexer (pygments/lexers/esoteric.py).
+#
+# The `-?[\d]+\.[\d]+` Float rule is unreachable upstream: the preceding
+# `-?[\d]+` rule matches the leading digits first.  `\d` is Unicode
+# decimal-digit (%p{Nd}) as in Python's re.
+
+grammar Camkes version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  ident_first = ( %x41-5A / %x61-7A / "_" )
+  camkes_bol = ( !< ANY / &< %x0A )
+
+  # ---- rule 1: ^(\s*)(#.*)(\n) ----
+  camkes_pp_ws = ( *( ws ) ) as camkes_pp_ws
+  camkes_pp_text = ( "#" *( !( %x0A ) ANY ) ) as camkes_pp_text
+  camkes_pp_nl = ( %x0A ) as camkes_pp_nl
+  camkes_preproc = camkes_bol camkes_pp_ws camkes_pp_text camkes_pp_nl
+
+  # ---- rules 2-4: whitespace, block comment, line comment ----
+  camkes_ws = ( 1*( ws ) ) as camkes_ws
+  camkes_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as camkes_comment
+  camkes_comment_line = ( "//" *( !( %x0A ) ANY ) ) as camkes_comment
+
+  # ---- rules 5-6: punctuation and operators ----
+  camkes_punct = ( "[" / "(" / ")" / "{" / "}" / "," / "." / ";" / "]" ) as camkes_punct
+  camkes_operator = ( "~" / "!" / "%" / "^" / "&" / "*" / "+" / "=" / "|" / "?" / ":" / "<" / ">" / "/" / "-" ) as camkes_operator
+
+  # ---- rules 7-8: keywords and types (suffix \b) ----
+  camkes_keyword = ( ( "configuration" !( word ) ) / ( "composition" !( word ) ) / ( "Procedures" !( word ) ) / ( "connection" !( word ) ) / ( "Dataports" !( word ) ) / ( "Interface" !( word ) ) / ( "Procedure" !( word ) ) / ( "attribute" !( word ) ) / ( "component" !( word ) ) / ( "connector" !( word ) ) / ( "interface" !( word ) ) / ( "procedure" !( word ) ) / ( "Dataport" !( word ) ) / ( "assembly" !( word ) ) / ( "consumes" !( word ) ) / ( "dataport" !( word ) ) / ( "hardware" !( word ) ) / ( "provides" !( word ) ) / ( "template" !( word ) ) / ( "control" !( word ) ) / ( "threads" !( word ) ) / ( "Events" !( word ) ) / ( "export" !( word ) ) / ( "thread" !( word ) ) / ( "Event" !( word ) ) / ( "emits" !( word ) ) / ( "event" !( word ) ) / ( "group" !( word ) ) / ( "maybe" !( word ) ) / ( "from" !( word ) ) / ( "uses" !( word ) ) / ( "with" !( word ) ) / ( "has" !( word ) ) / ( "to" !( word ) ) ) as camkes_keyword
+  camkes_type = ( ( "character" !( word ) ) / ( "semaphore" !( word ) ) / ( "uintptr_t" !( word ) ) / ( "uint16_t" !( word ) ) / ( "uint32_t" !( word ) ) / ( "uint64_t" !( word ) ) / ( "unsigned" !( word ) ) / ( "boolean" !( word ) ) / ( "int16_6" !( word ) ) / ( "int32_t" !( word ) ) / ( "int64_t" !( word ) ) / ( "integer" !( word ) ) / ( "uint8_t" !( word ) ) / ( "double" !( word ) ) / ( "int8_t" !( word ) ) / ( "signed" !( word ) ) / ( "string" !( word ) ) / ( "struct" !( word ) ) / ( "float" !( word ) ) / ( "inout" !( word ) ) / ( "mutex" !( word ) ) / ( "refin" !( word ) ) / ( "bool" !( word ) ) / ( "char" !( word ) ) / ( "real" !( word ) ) / ( "void" !( word ) ) / ( "Buf" !( word ) ) / ( "int" !( word ) ) / ( "out" !( word ) ) / ( "in" !( word ) ) ) as camkes_type
+
+  # ---- rule 9: [a-zA-Z_]\w*_(priority|domain|buffer) -> Keyword.Reserved ----
+  # The regex's greedy \w* picks the rightmost suffix occurrence in the word
+  # run; the loop consumes non-final suffix occurrences and stops at the last.
+  camkes_attr_suffix = ( "_priority" / "_domain" / "_buffer" )
+  camkes_attr_ahead = camkes_attr_suffix / ( word camkes_attr_ahead )
+  camkes_attr_step1 = ( camkes_attr_suffix &( camkes_attr_ahead ) )
+  camkes_attr_step2 = ( !( camkes_attr_suffix ) word )
+  camkes_attr_final = ( camkes_attr_suffix )
+  camkes_attr_reserved = ( ident_first *( camkes_attr_step1 / camkes_attr_step2 ) camkes_attr_final ) as camkes_reserved
+
+  # ---- rule 10: dma_pool / from_access / to_access ----
+  camkes_reserved_words = ( ( "from_access" !( word ) ) / ( "dma_pool" !( word ) ) / ( "to_access" !( word ) ) ) as camkes_reserved
+
+  # ---- rules 11-12: import / include directives ----
+  camkes_pp_payload = ( ( ( "<" *( !( ">" ) ANY ) ">" ) / ( %x22 *( !( %x22 ) ANY ) %x22 ) ) ";" ) as camkes_pp_rest
+  camkes_pp_spaces = ( 1*( ws ) ) as camkes_pp_spaces
+  camkes_import = ( ( "import" ) as camkes_pp_import ) camkes_pp_spaces camkes_pp_payload
+  camkes_include = ( ( "include" ) as camkes_pp_import ) camkes_pp_spaces camkes_pp_payload
+
+  # ---- rules 13-15: numbers ----
+  camkes_hex = ( "0" ( "x" / "X" ) 1*( digit / %x61-66 / %x41-46 ) ) as camkes_hex
+  camkes_number = ( [ "-" ] 1*( digit ) ) as camkes_number
+
+  # ---- rule 16: string ----
+  camkes_string = ( %x22 *( !( %x22 ) ANY ) %x22 ) as camkes_string
+
+  # ---- rule 17: [Tt]rue|[Ff]alse ----
+  camkes_builtin = ( ( "T" / "t" ) "rue" / ( "F" / "f" ) "alse" ) as camkes_builtin
+
+  # ---- rule 18: identifier ----
+  camkes_ident = ( ident_first *( word ) ) as camkes_ident
+
+  # ---- RegexLexer fallback ----
+  camkes_error = ( ANY ) as camkes_error
+
+  root_item = camkes_preproc / camkes_ws / camkes_comment_block / camkes_comment_line / camkes_punct / camkes_operator / camkes_keyword / camkes_type / camkes_attr_reserved / camkes_reserved_words / camkes_import / camkes_include / camkes_hex / camkes_number / camkes_string / camkes_builtin / camkes_ident / camkes_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "component driver {\n  dataport Buf rx;\n  attribute int x_priority;\n}\n"
+    accept "import <stdint.h>;\n#include <stdio.h>;\n"
+    accept ""
+  }
+}

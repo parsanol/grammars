@@ -1,0 +1,244 @@
+# Praat scripting language grammar for Semalume.
+# Port of Rouge::Lexers::Praat (Rouge 5.1.0).
+# States of Rouge's regex state machine are modeled declaratively as
+# recursive regions: root, command, procedure_call, procedure_definition,
+# function_call/function, comma_list, old_arguments, number, variable_name,
+# vector_literal, object_reference, operator, string_interpolated,
+# string_unquoted, string, old_form.
+grammar Praat version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_nonnl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  h_tab = ( %x20 / %x09 )
+  digit = %x30-39
+  ascii_alnum = ( %x30-39 / %x41-5A / %x61-7A )
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ascii_alnum_us = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ascii_alnum_us_dot = ( %x30-39 / %x41-5A / %x5F / %x61-7A / "." )
+  bol_guard = ( !< ANY / &< %x0A )
+  before_word = ( !< WORD )
+  after_word = ( !( WORD ) )
+
+  # ---- whitespace and comments ----
+  spacing_token = ( 1*( ws_char ) ) as spacing_token_cap
+  comment_line_token = ( "#" *( !( %x0A ) ANY ) ) as comment_line_token_cap
+  semicolon_comment = ( ";" *( !( %x0A ) ANY ) ) as semicolon_comment_cap
+  root_spacing_comment = spacing_token comment_line_token
+  root_bol_comment = bol_guard comment_line_token
+  root_spacing = spacing_token
+
+  # ---- keyword tables (from Rouge Praat sets, case-sensitive) ----
+  PRAAT_KEYWORDS_CORE = ( ( "assert" ) / ( "clearinfo" ) / ( "demo" ) / ( "e" ( ( "ditor" ) / ( "l" ( ( "if" ) / ( "s" ( ( "e" ) / ( "if" ) ) ) ) ) / ( "nd" ( ( "editor" ) / ( "for" ) / ( "if" ) / ( "proc" ) / ( "while" ) ) ) ) ) / ( "f" ( ( "i" ) / ( "or" ) / ( "rom" ) ) ) / ( "if" ) / ( "minus" ) / ( "no" ( ( "check" ) / ( "progress" ) / ( "warn" ) ) ) / ( "plus" ) / ( "repeat" ) / ( "s" ( ( "elect" ) / ( "topwatch" ) ) ) / ( "t" ( ( "hen" ) / ( "o" ) ) ) / ( "until" ) / ( "while" ) )
+  PRAAT_BUILTIN_FUNC_CORE = ( ( "a" ( ( "bs" ) / ( "ppend" ( ( "File" [ ( ( "Line" ) ) ] ) / ( "Info" [ ( ( "Line" ) ) ] ) ) ) / ( "rc" ( ( "cos" [ ( ( "h" ) ) ] ) / ( "sin" [ ( ( "h" ) ) ] ) / ( "tan" [ ( ( "2" ) / ( "h" ) ) ] ) ) ) ) ) / ( "b" ( ( "a" ( ( "ckslashTrigraphsToUnicode$" ) / ( "rkToHertz" ) ) ) / ( "e" ( ( "gin" ( ( "Pause" ) / ( "SendPraat" ) ) ) / ( "ssel" ( ( "I" ) / ( "K" ) ) ) / ( "ta" [ ( ( "2" ) ) ] ) ) ) / ( "inomial" ( ( "P" ) / ( "Q" ) ) ) / ( "oolean" ) ) ) / ( "c" ( ( "eiling" ) / ( "h" ( ( "iSquare" ( ( "P" ) / ( "Q" ) ) ) / ( "o" ( ( "ice" ) / ( "ose" ( ( "Directory$" ) / ( "ReadFile$" ) / ( "WriteFile$" ) ) ) ) ) ) ) / ( "o" ( ( "mment" ) / ( "s" [ ( ( "h" ) ) ] ) ) ) / ( "reateDirectory" ) ) ) / ( "d" ( ( "ate$" ) / ( "e" ( ( "leteFile" ) / ( "mo" ( ( "C" ( ( "licked" [ ( ( "In" ) ) ] ) / ( "ommandKeyPressed" ) ) ) / ( "ExtraControlKeyPressed" ) / ( "Input" ) / ( "Key" ( ( "$" ) / ( "Pressed" ) ) ) / ( "OptionKeyPressed" ) / ( "Sh" ( ( "iftKeyPressed" ) / ( "ow" ) ) ) / ( "W" ( ( "aitForInput" ) / ( "indowTitle" ) ) ) / ( "X" ) / ( "Y" ) ) ) ) ) / ( "ifferenceLimensToPhon" ) / ( "o" [ ( ( "$" ) ) ] ) ) ) / ( "e" ( ( "ditor" ) / ( "mpty$#" ) / ( "n" ( ( "d" ( ( "Pause" ) / ( "SendPraat" ) / ( "sWith" ) ) ) / ( "vironment$" ) ) ) / ( "r" ( ( "b" [ ( ( "ToHertz" ) ) ] ) / ( "f" [ ( ( "c" ) ) ] ) ) ) / ( "x" ( ( "itScript" ) / ( "p" ) / ( "tract" ( ( "Line$" ) / ( "Number" ) / ( "Word$" ) ) ) ) ) ) ) / ( "f" ( ( "i" ( ( "le" ( ( "Names$#" ) / ( "Readable" ) ) ) / ( "sher" ( ( "P" ) / ( "Q" ) ) ) / ( "xed$" ) ) ) / ( "loor" ) / ( "olderNames$#" ) ) ) / ( "gauss" ( ( "P" ) / ( "Q" ) ) ) / ( "h" ( ( "ash" ) / ( "ertzTo" ( ( "Bark" ) / ( "Erb" ) / ( "Mel" ) / ( "Semitones" ) ) ) ) ) / ( "i" ( ( "m" ( ( "ax" ) / ( "in" ) ) ) / ( "n" ( ( "complete" ( ( "Beta" ) / ( "GammaP" ) ) ) / ( "dex" [ ( ( "_regex" ) ) ] ) / ( "fo$" ) / ( "teger" ) / ( "v" ( ( "Binomial" ( ( "P" ) / ( "Q" ) ) ) / ( "ChiSquareQ" ) / ( "FisherQ" ) / ( "GaussQ" ) / ( "S" ( ( "igmoid" ) / ( "tudentQ" ) ) ) ) ) ) ) ) ) / ( "l" ( ( "e" ( ( "ft$" ) / ( "ngth" ) ) ) / ( "inear#" [ ( ( "#" ) ) ] ) / ( "n" [ ( ( "Beta" ) / ( "Gamma" ) ) ] ) / ( "og" ( ( "10" ) / ( "2" ) ) ) ) ) / ( "m" ( ( "ax" ) / ( "elToHertz" ) / ( "i" ( ( "d$" ) / ( "n" [ ( ( "usObject" ) ) ] ) ) ) / ( "ul" ( ( "##" ) / ( "_" ( ( "fast##" ) / ( "metal##" ) / ( "nt##" ) / ( "t" ( ( "n##" ) / ( "t##" ) ) ) ) ) ) ) ) ) / ( "n" ( ( "atural" ) / ( "umber" [ ( ( "Of" ( ( "Columns" ) / ( "Rows" ) / ( "Selected" ) ) ) ) ] ) ) ) / ( "o" ( ( "bjectsAreIdentical" ) / ( "ption" [ ( ( "Menu" ) ) ] ) / ( "uter##" ) ) ) / ( "p" ( ( "auseScript" ) / ( "e" ( ( "aks##" ) / ( "rcent$" ) ) ) / ( "honToDifferenceLimens" ) / ( "lusObject" ) / ( "ositive" ) ) ) / ( "r" ( ( "andom" ( ( "Binomial" ) / ( "Ga" ( ( "mma##" ) / ( "uss" [ ( ( "#" [ ( ( "#" ) ) ] ) ) ] ) ) ) / ( "Integer" [ ( ( "#" [ ( ( "#" ) ) ] ) ) ] ) / ( "Poisson" ) / ( "Uniform" [ ( ( "#" [ ( ( "#" ) ) ] ) ) ] ) ) ) / ( "e" ( ( "a" ( ( "d" ( ( "File" [ ( ( "$" ) ) ] ) / ( "LinesFromFile$#" ) ) ) / ( "l" ) ) ) / ( "moveObject" ) / ( "place" ( ( "$" ) / ( "_regex$" ) ) ) ) ) / ( "i" ( ( "ght$" ) / ( "ndex" [ ( ( "_regex" ) ) ] ) ) ) / ( "ound" ) / ( "unS" ( ( "cript" ) / ( "ystem" [ ( ( "_nocheck" ) ) ] ) ) ) ) ) / ( "s" ( ( "e" ( ( "lect" ( ( "Object" ) / ( "ed" [ ( ( "$" ) ) ] ) ) ) / ( "mitonesToHertz" ) / ( "ntence" [ ( ( "text" ) ) ] ) ) ) / ( "i" ( ( "gmoid" ) / ( "n" [ ( ( "c" [ ( ( "pi" ) ) ] ) / ( "h" ) ) ] ) ) ) / ( "o" ( ( "ftmaxPerRow##" ) / ( "lve##" ) / ( "undPressureToPhon" ) ) ) / ( "plitByWhitespace$#" ) / ( "qrt" ) / ( "t" ( ( "artsWith" ) / ( "ring$" ) / ( "udent" ( ( "P" ) / ( "Q" ) ) ) ) ) ) ) / ( "t" ( ( "an" [ ( ( "h" ) ) ] ) / ( "ext" ) / ( "ranspose##" ) ) ) / ( "unicodeToBackslashTrigraphs$" ) / ( "variableExists" ) / ( "w" ( ( "ord" ) / ( "rite" ( ( "File" [ ( ( "Line" ) ) ] ) / ( "Info" [ ( ( "Line" ) ) ] ) ) ) ) ) / ( "zero#" [ ( ( "#" ) ) ] ) )
+  PRAAT_VARS_SUFFIX_CORE = ( ( "defaultDirectory$" ) / ( "homeDirectory$" ) / ( "newline$" ) / ( "pr" ( ( "aatVersion$" ) / ( "eferencesDirectory$" ) ) ) / ( "shellDirectory$" ) / ( "t" ( ( "ab$" ) / ( "emporaryDirectory$" ) ) ) )
+  PRAAT_VARS_PLAIN_CORE = ( ( "a" ( ( "ll" ) / ( "verage" ) ) ) / ( "e" ) / ( "left" ) / ( "m" ( ( "acintosh" ) / ( "ono" ) ) ) / ( "p" ( ( "i" ) / ( "raatVersion" ) ) ) / ( "right" ) / ( "stereo" ) / ( "un" ( ( "defined" ) / ( "ix" ) ) ) / ( "windows" ) )
+  PRAAT_OBJECTS_R17_CORE = ( ( "A" ( ( "ctivation" ) / ( "ffineTransform" ) / ( "mplitudeTier" ) / ( "rt" [ ( ( "word" ) ) ] ) / ( "utosegment" ) ) ) / ( "Bark" ( ( "Filter" ) / ( "Spectrogram" ) ) ) / ( "C" ( ( "CA" ) / ( "ategories" ) / ( "epstr" ( ( "ogram" ) / ( "um" [ ( ( "c" ) ) ] ) ) ) / ( "hebyshevSeries" ) / ( "lassificationTable" ) / ( "o" ( ( "chleagram" ) / ( "llection" ) / ( "mplexSpectrogram" ) / ( "n" ( ( "f" ( ( "iguration" ) / ( "usion" ) ) ) / ( "tingencyTable" ) ) ) / ( "r" ( ( "pus" ) / ( "relation" ) ) ) / ( "variance" ) ) ) / ( "rossCorrelationTable" [ ( ( "List" ) / ( "s" ) ) ] ) ) ) / ( "D" ( ( "TW" ) / ( "ataModeler" ) / ( "i" ( ( "agonalizer" ) / ( "s" ( ( "criminant" ) / ( "similarity" ) / ( "t" ( ( "ance" ) / ( "ributions" ) ) ) ) ) ) ) / ( "urationTier" ) ) ) / ( "E" ( ( "EG" ) / ( "RP" [ ( ( "Tier" ) ) ] ) / ( "dit" ( ( "CostsTable" ) / ( "DistanceTable" ) ) ) / ( "igen" ) / ( "x" ( ( "citation" [ ( ( "s" ) ) ] ) / ( "perimentMFC" ) ) ) ) ) / ( "F" ( ( "FNet" ) / ( "eatureWeights" ) / ( "ile" ( ( "InMemory" ) / ( "sInMemory" ) ) ) / ( "ormant" [ ( ( "Filter" ) / ( "Grid" ) / ( "Modeler" ) / ( "Point" ) / ( "Tier" ) ) ] ) ) ) / ( "GaussianMixture" ) / ( "H" ( ( "MM" [ ( ( "Observation" [ ( ( "Sequence" ) ) ] ) / ( "State" [ ( ( "Sequence" ) ) ] ) ) ] ) / ( "armonicity" ) ) ) / ( "I" ( ( "Spline" ) / ( "n" ( ( "dex" ) / ( "te" ( ( "nsity" [ ( ( "Tier" ) ) ] ) / ( "rvalTier" ) ) ) ) ) ) ) / ( "K" ( ( "NN" ) / ( "latt" ( ( "Grid" ) / ( "Table" ) ) ) ) ) / ( "L" ( ( "FCC" ) / ( "PC" ) / ( "abel" ) / ( "egendreSeries" ) / ( "inearRegression" ) / ( "o" ( ( "gisticRegression" ) / ( "ngSound" ) ) ) / ( "tas" ) ) ) / ( "M" ( ( "FCC" ) / ( "Spline" ) / ( "a" ( ( "n" ( ( "Pages" ) / ( "ipulation" ) ) ) / ( "trix" ) ) ) / ( "el" ( ( "Filter" ) / ( "Spectrogram" ) ) ) / ( "ixingMatrix" ) / ( "ovie" ) ) ) / ( "Network" ) / ( "OT" ( ( "Grammar" ) / ( "History" ) / ( "Multi" ) ) ) / ( "P" ( ( "CA" ) / ( "a" ( ( "irDistribution" ) / ( "ramCurve" ) / ( "ttern" ) ) ) / ( "ermutation" ) / ( "hoto" ) / ( "itch" [ ( ( "Modeler" ) / ( "Tier" ) ) ] ) / ( "o" ( ( "intProcess" ) / ( "ly" ( ( "gon" ) / ( "nomial" ) ) ) / ( "werCepstr" ( ( "ogram" ) / ( "um" ) ) ) ) ) / ( "rocrustes" ) ) ) / ( "R" ( ( "e" ( ( "al" ( ( "Point" ) / ( "Tier" ) ) ) / ( "sultsMFC" ) ) ) / ( "oots" ) ) ) / ( "S" ( ( "PINET" ) / ( "SCP" ) / ( "VD" ) / ( "alience" ) / ( "calarProduct" ) / ( "im" ( ( "ilarity" ) / ( "pleString" ) ) ) / ( "o" ( ( "rtedSetOfString" ) / ( "und" ) ) ) / ( "pe" ( ( "aker" ) / ( "ctr" ( ( "ogram" ) / ( "um" [ ( ( "Tier" ) ) ] ) ) ) / ( "echSynthesizer" ) / ( "llingChecker" ) ) ) / ( "trings" [ ( ( "Index" ) ) ] ) ) ) / ( "T" ( ( "able" [ ( ( "OfReal" ) ) ] ) / ( "ext" ( ( "Grid" ) / ( "Interval" ) / ( "Point" ) / ( "Tier" ) ) ) / ( "ier" ) / ( "ransition" ) ) ) / ( "VocalTract" [ ( ( "Tier" ) ) ] ) / ( "W" ( ( "eight" ) / ( "ordList" ) ) ) )
+  PRAAT_OBJECTS_A_CORE = ( ( "A" ( ( "ctivation" ) / ( "ffineTransform" ) / ( "mplitudeTier" ) / ( "rt" [ ( ( "word" ) ) ] ) / ( "utosegment" ) ) ) / ( "Bark" ( ( "Filter" ) / ( "Spectrogram" ) ) ) / ( "C" ( ( "CA" ) / ( "ategories" ) / ( "epstr" ( ( "ogram" ) / ( "um" [ ( ( "c" ) ) ] ) ) ) / ( "hebyshevSeries" ) / ( "lassificationTable" ) / ( "o" ( ( "chleagram" ) / ( "llection" ) / ( "mplexSpectrogram" ) / ( "n" ( ( "f" ( ( "iguration" ) / ( "usion" ) ) ) / ( "tingencyTable" ) ) ) / ( "r" ( ( "pus" ) / ( "relation" ) ) ) / ( "variance" ) ) ) / ( "rossCorrelationTable" [ ( ( "List" ) / ( "s" ) ) ] ) ) ) / ( "D" ( ( "TW" ) / ( "ataModeler" ) / ( "i" ( ( "agonalizer" ) / ( "s" ( ( "criminant" ) / ( "similarity" ) / ( "t" ( ( "ance" ) / ( "ributions" ) ) ) ) ) ) ) / ( "urationTier" ) ) ) / ( "E" ( ( "EG" ) / ( "RP" [ ( ( "Tier" ) ) ] ) / ( "dit" ( ( "CostsTable" ) / ( "DistanceTable" ) ) ) / ( "igen" ) / ( "x" ( ( "citation" [ ( ( "s" ) ) ] ) / ( "perimentMFC" ) ) ) ) ) / ( "F" ( ( "FNet" ) / ( "eatureWeights" ) / ( "ile" ( ( "InMemory" ) / ( "sInMemory" ) ) ) / ( "ormant" [ ( ( "Filter" ) / ( "Grid" ) / ( "Modeler" ) / ( "Point" ) / ( "Tier" ) ) ] ) ) ) / ( "GaussianMixture" ) / ( "H" ( ( "MM" [ ( ( "Observation" [ ( ( "Sequence" ) ) ] ) / ( "State" [ ( ( "Sequence" ) ) ] ) ) ] ) / ( "armonicity" ) ) ) / ( "I" ( ( "Spline" ) / ( "n" ( ( "dex" ) / ( "te" ( ( "nsity" [ ( ( "Tier" ) ) ] ) / ( "rvalTier" ) ) ) ) ) ) ) / ( "K" ( ( "NN" ) / ( "latt" ( ( "Grid" ) / ( "Table" ) ) ) ) ) / ( "L" ( ( "FCC" ) / ( "PC" ) / ( "abel" ) / ( "egendreSeries" ) / ( "inearRegression" ) / ( "o" ( ( "gisticRegression" ) / ( "ngSound" ) ) ) / ( "tas" ) ) ) / ( "M" ( ( "FCC" ) / ( "Spline" ) / ( "a" ( ( "n" ( ( "Pages" ) / ( "ipulation" ) ) ) / ( "trix" ) ) ) / ( "el" ( ( "Filter" ) / ( "Spectrogram" ) ) ) / ( "ixingMatrix" ) / ( "ovie" ) ) ) / ( "Network" ) / ( "O" ( ( "T" ( ( "Grammar" ) / ( "History" ) / ( "Multi" ) ) ) / ( "bject" ) ) ) / ( "P" ( ( "CA" ) / ( "a" ( ( "irDistribution" ) / ( "ramCurve" ) / ( "ttern" ) ) ) / ( "ermutation" ) / ( "hoto" ) / ( "itch" [ ( ( "Modeler" ) / ( "Tier" ) ) ] ) / ( "o" ( ( "intProcess" ) / ( "ly" ( ( "gon" ) / ( "nomial" ) ) ) / ( "werCepstr" ( ( "ogram" ) / ( "um" ) ) ) ) ) / ( "rocrustes" ) ) ) / ( "R" ( ( "e" ( ( "al" ( ( "Point" ) / ( "Tier" ) ) ) / ( "sultsMFC" ) ) ) / ( "oots" ) ) ) / ( "S" ( ( "PINET" ) / ( "SCP" ) / ( "VD" ) / ( "alience" ) / ( "calarProduct" ) / ( "im" ( ( "ilarity" ) / ( "pleString" ) ) ) / ( "o" ( ( "rtedSetOfString" ) / ( "und" ) ) ) / ( "pe" ( ( "aker" ) / ( "ctr" ( ( "ogram" ) / ( "um" [ ( ( "Tier" ) ) ] ) ) ) / ( "echSynthesizer" ) / ( "llingChecker" ) ) ) / ( "trings" [ ( ( "Index" ) ) ] ) ) ) / ( "T" ( ( "able" [ ( ( "OfReal" ) ) ] ) / ( "ext" ( ( "Grid" ) / ( "Interval" ) / ( "Point" ) / ( "Tier" ) ) ) / ( "ier" ) / ( "ransition" ) ) ) / ( "VocalTract" [ ( ( "Tier" ) ) ] ) / ( "W" ( ( "eight" ) / ( "ordList" ) ) ) )
+  PRAAT_ATTRS_CORE = ( ( "d" ( ( "x" ) / ( "y" ) ) ) / ( "n" ( ( "col" ) / ( "row" ) / ( "x" ) / ( "y" ) ) ) / ( "xm" ( ( "ax" ) / ( "in" ) ) ) / ( "ym" ( ( "ax" ) / ( "in" ) ) ) )
+
+  # ---- numbers ----
+  number_token = ( !< WORD 1*( digit ) [ "." *( digit ) ] [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ] [ "%" ] ) as number_token_cap
+  number_error_char = ( !( %x0A ) ANY ) as number_error_char_cap
+  number_nl_token = ( %x0A ) as number_nl_token_cap
+  number_region = *( number_token / number_error_char ) [ number_nl_token ]
+
+  # ---- operators ----
+  op_char = ( "+" / "/" / "*" / "<" / ">" / "=" / "!" / "-" )
+  op_single = ( op_char [ "=" ] )
+  op_amp = ( ( "&" / "*" / "|" ) [ ( "&" / "*" / "|" ) ] )
+  operator_token = ( op_single / op_amp / "^" / "<>" ) as operator_token_cap
+  op_word_before = ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A !< "." )
+  op_word_after = ( !( %x30-39 / %x41-5A / %x5F / %x61-7A / "." ) )
+  operator_word_token = ( op_word_before ( "and" / "or" / "not" / "div" / "mod" ) op_word_after ) as operator_word_token_cap
+
+  # ---- string interpolation (Literal::String::Interpol) ----
+  interp_first = ( "." / "_" / %x61-7A )
+  interp_rest = ( *( !( "[" / "]" / "'" / %x22 / ":" ) ANY ) )
+  interp_bracket_digits = ( 1*( digit / "," ) )
+  interp_bracket_word = ( 1*( ascii_word / "," ) )
+  interp_bracket = ( "[" ( interp_bracket_digits / ( %x22 interp_bracket_word %x22 ) ) "]" )
+  interp_colon = ( ":" 1*( digit ) )
+  string_interp_token = ( %x27 interp_first interp_rest [ interp_bracket ] [ interp_colon ] %x27 ) as string_interp_token_cap
+
+  # ---- strings ----
+  str_cont_punct = ( %x0A *( ws_char ) "..." ) as str_cont_punct_cap
+  str_dq_close = ( %x22 ) as str_dq_close_cap
+  str_sq_char = ( %x27 ) as str_sq_char_cap
+  str_dq_run = ( 1*( !( %x27 / %x22 / %x0A ) ANY ) ) as str_dq_run_cap
+  str_dq_error = ( !( %x22 ) ANY ) as str_dq_error_cap
+  string_quote_token = ( %x22 ) as string_quote_token_cap
+  string_region = *( str_cont_punct / string_interp_token / str_sq_char / str_dq_run / str_dq_error ) [ str_dq_close ]
+
+  su_ws_token = ( 1*( ws_nonnl ) ) as su_ws_token_cap
+  su_quote_char = ( %x27 ) as su_quote_char_cap
+  su_run = ( 1*( !( %x27 / %x0A ) ANY ) ) as su_run_cap
+  su_nl_token = ( %x0A ) as su_nl_token_cap
+  su_error = ( !( %x27 / %x0A ) ANY ) as su_error_cap
+  string_unquoted_item = str_cont_punct / su_ws_token / string_interp_token / su_quote_char / su_run / su_error
+  string_unquoted_region = *( string_unquoted_item ) [ su_nl_token ]
+
+  # ---- function_call / function ----
+  func_lookahead = &( *( ws_char ) ( ":" / "(" ) )
+  func_suffix = ( "$#" / "##" / "$" / "#" )
+  func_other_ident = ( %x61-7A 1*( ascii_alnum_us_dot ) [ func_suffix ] )
+  fn_builtin_token = ( before_word PRAAT_BUILTIN_FUNC_CORE func_lookahead ) as fn_builtin_token_cap
+  fn_keyword_token = ( before_word PRAAT_KEYWORDS_CORE func_lookahead ) as fn_keyword_token_cap
+  fn_other_token = ( before_word func_other_ident func_lookahead ) as fn_other_token_cap
+  fn_ws_token = ( 1*( ws_char ) ) as fn_ws_token_cap
+  fn_delim_token = ( ":" / "(" ) as fn_delim_token_cap
+  function_region = [ fn_ws_token ] fn_delim_token comma_list_region
+  fn_builtin_item = fn_builtin_token function_region
+  function_call_item = fn_builtin_item / fn_keyword_token / fn_other_token
+
+  # ---- object references ----
+  or_ident_token = ( ( %x61-7A *( ascii_alnum_us ) ) / 1*( digit ) ) as or_ident_token_cap
+  or_attr_token = ( "." PRAAT_ATTRS_CORE after_word ) as or_attr_token_cap
+  or_dollar_token = ( "$" ) as or_dollar_token_cap
+  or_bracket_token = ( "[" ) as or_bracket_token_cap
+  or_error_token = ( !( "." / "[" ) ANY ) as or_error_token_cap
+  object_ref_item = string_interp_token / or_ident_token / or_dollar_token / or_error_token
+  object_ref_stop = or_attr_token / or_bracket_token
+  object_reference_region = *( object_ref_item ) [ object_ref_stop ]
+
+  # ---- variable names ----
+  var_b_guard = ( !( %x30-39 / %x41-5A / %x5F / %x61-7A / "." / "$" / "#" ) )
+  var_a_builtin_token = ( before_word PRAAT_OBJECTS_A_CORE "_" ) as var_a_builtin_token_cap
+  var_a_other_token = ( before_word ( %x41-5A ) 1*( ascii_alnum ) "_" ) as var_a_other_token_cap
+  var_b_suffix_token = ( PRAAT_VARS_SUFFIX_CORE ) as var_b_suffix_token_cap
+  var_b_plain_token = ( PRAAT_VARS_PLAIN_CORE var_b_guard ) as var_b_plain_token_cap
+  var_b_keyword_token = ( PRAAT_KEYWORDS_CORE var_b_guard ) as var_b_keyword_token_cap
+  var_b_suffix = ( "$#" / "##" / "$" / "#" )
+  var_b_other_token = ( [ "." ] %x61-7A *( ascii_alnum_us_dot ) [ var_b_suffix ] ) as var_b_other_token_cap
+  var_c_bracket_token = ( "[" / "]" ) as var_c_bracket_token_cap
+  var_a_builtin_item = var_a_builtin_token object_reference_region
+  var_c_bracket_item = var_c_bracket_token comma_list_region
+  var_name_item = operator_token / operator_word_token / number_token / var_a_builtin_item / var_a_other_token / var_b_suffix_token / var_b_plain_token / var_b_keyword_token / var_b_other_token / var_c_bracket_item / string_interp_token
+
+  # ---- vector_literal and comma_list ----
+  vector_open_token = ( "{" ) as vector_open_token_cap
+  cl_ws_nl_ws = ( *( ws_nonnl ) %x0A *( ws_char ) )
+  cl1_text_token = ( cl_ws_nl_ws ) as cl1_text_token_cap
+  cl1_punct_token = ( "..." ) as cl1_punct_token_cap
+  cl1_item = cl1_text_token cl1_punct_token
+  cl2_bracket_match = ( *( ws_char ) ( "]" / "}" / ")" ) )
+  cl2_newline_match = ( *( ws_nonnl ) %x0A *( ws_char ) )
+  cl2_match = ( cl2_bracket_match / cl2_newline_match )
+  cl2_stop_token = ( cl2_match ) as cl2_stop_token_cap
+  cl3_ws_token = ( 1*( ws_nonnl ) ) as cl3_ws_token_cap
+  cl_paren_token = ( "(" / ")" ) as cl_paren_token_cap
+  cl_comma_token = ( "," ) as cl_comma_token_cap
+  cl_error_token = ( ANY ) as cl_error_token_cap
+  cl_keyword_token = ( before_word ( "endif" / "then" / "else" / "fi" / "if" ) after_word ) as cl_keyword_token_cap
+  cl_string_item = string_quote_token string_region
+  cl_vector_item = vector_open_token comma_list_region
+  comma_list_item = cl1_item / ( !( cl2_match ) ( cl3_ws_token / cl_string_item / cl_keyword_token / function_call_item / var_name_item / cl_vector_item / cl_paren_token / cl_comma_token / cl_error_token ) )
+  comma_list_region = *( comma_list_item ) [ cl2_stop_token ]
+
+  # ---- old_arguments ----
+  oa_nl_token = ( %x0A ) as oa_nl_token_cap
+  oa_other_token = ( !( %x0A ) ANY ) as oa_other_token_cap
+  old_arguments_item = var_name_item / cl_string_item / oa_other_token
+  old_arguments_region = *( old_arguments_item ) [ oa_nl_token ]
+
+  # ---- command ----
+  cmd_char = ( !( ws_char / ":" / "." / %x27 ) ANY )
+  cmd_name_token = ( [ %x20 ] 1*( cmd_char ) [ %x20 ] ) as cmd_name_token_cap
+  cmd_error_token = ( !( ws_char / ":" ) ( ( "." !( ".." ) ) / ( !( "." ) ANY ) ) ) as cmd_error_token_cap
+  cmd_ws_token = ( ws_char ) as cmd_ws_token_cap
+  cmd_ellipsis_token = ( "..." ) as cmd_ellipsis_token_cap
+  cmd_colon_token = ( ":" ) as cmd_colon_token_cap
+  cmd_ellipsis_exit = cmd_ellipsis_token old_arguments_region
+  cmd_colon_exit = cmd_colon_token comma_list_region
+  command_exit = cmd_ellipsis_exit / cmd_colon_exit / cmd_ws_token
+  command_region = *( cmd_name_token / string_interp_token / cmd_error_token ) [ command_exit ]
+
+  # ---- procedure_call ----
+  pc_punct_token = ( ":" / ( *( ws_char ) "(" ) ) as pc_punct_token_cap
+  pc_quote_token = ( %x27 ) as pc_quote_token_cap
+  pc_run_token = ( 1*( !( ":" / "(" / %x27 / ws_char ) ANY ) ) as pc_run_token_cap
+  pc_ws_exit = &( ws_char ) old_arguments_region
+  pc_exit = pc_punct_token / pc_ws_exit
+  procedure_call_region = *( string_interp_token / pc_quote_token / pc_run_token ) [ pc_exit ]
+
+  # ---- procedure_definition ----
+  pd_punct_token = ( ":" / ( *( ws_char ) "(" ) ) as pd_punct_token_cap
+  pd_run_token = ( 1*( !( ":" / "(" / ws_char ) ANY ) ) as pd_run_token_cap
+  pd_ws_token = ( 1*( ws_char ) ) as pd_ws_token_cap
+  pd_exit = pd_punct_token / pd_ws_token
+  procedure_definition_region = *( pd_run_token ) [ pd_exit ]
+
+  # ---- old_form ----
+  opt_label_first = !( ws_char ) ANY
+  opt_label_mid = ( ( ":" &( !( ws_char ) ANY ) ) / !( ws_char / ":" ) ANY )
+  opt_label = ( opt_label_first *( opt_label_mid ) ":" )
+  of_option_label_token = ( 1*( h_tab ) opt_label 1*( h_tab ) ) as of_option_label_token_cap
+  of_word_g2_token = ( 1*( h_tab ) 1*( !( ws_char ) ANY ) *( h_tab ) ) as of_word_g2_token_cap
+  of_word_g3_token = ( 1*( !( ws_char ) ANY ) ) as of_word_g3_token_cap
+  of_word_g4_token = ( 1*( h_tab ) *( !( %x0A ) ANY ) ) as of_word_g4_token_cap
+  of_bool_g2_token = ( 1*( ws_char ) 1*( !( ws_char ) ANY ) *( ws_char ) ) as of_bool_g2_token_cap
+  of_bool_value_token = ( "0" / "1" / ( [ %x22 ] ( "yes" / "no" ) [ %x22 ] ) ) as of_bool_value_token_cap
+  of_real_sign_token = ( "+" / "-" ) as of_real_sign_token_cap
+  of_keyword_optionmenu = ( "optionmenu" / "choice" ) as of_keyword_optionmenu_cap
+  of_keyword_option = ( "option" / "button" ) as of_keyword_option_cap
+  of_keyword_sentence = ( "sentence" / "text" ) as of_keyword_sentence_cap
+  of_keyword_word = ( "word" ) as of_keyword_word_cap
+  of_keyword_boolean = ( "boolean" ) as of_keyword_boolean_cap
+  of_keyword_real = ( "real" / "natural" / "positive" / "integer" ) as of_keyword_real_cap
+  of_keyword_comment = ( "comment" ) as of_keyword_comment_cap
+  of4_ws_token = ( 1*( h_tab ) ) as of4_ws_token_cap
+  of5_g2_token = ( 1*( h_tab ) 1*( !( ws_char ) ANY ) ) as of5_g2_token_cap
+  endform_raw = ( before_word "endform" after_word )
+  endform_token = ( endform_raw ) as endform_token_cap
+  old_form_of1 = spacing_token comment_line_token
+  old_form_of2 = spacing_token
+  old_form_of3 = of_keyword_optionmenu of_option_label_token number_region
+  old_form_of4 = of_keyword_option of4_ws_token string_unquoted_region
+  old_form_of5 = of_keyword_sentence of5_g2_token string_unquoted_region
+  old_form_of6 = of_keyword_word of_word_g2_token [ of_word_g3_token ] [ of_word_g4_token ]
+  old_form_of7 = of_keyword_boolean of_bool_g2_token of_bool_value_token
+  old_form_of8 = of_keyword_real of_word_g2_token [ of_real_sign_token ] number_region
+  old_form_of9 = of_keyword_comment spacing_token string_unquoted_region
+  old_form_error = ( ANY ) as old_form_error_cap
+  old_form_stay_base = old_form_of1 / old_form_of2 / old_form_of3 / old_form_of4 / old_form_of5 / old_form_of6 / old_form_of7 / old_form_of8 / old_form_of9 / old_form_error
+  old_form_stay = !( &( endform_raw ) ) old_form_stay_base
+  old_form_region = *( old_form_stay ) [ endform_token ]
+
+  # ---- root branches ----
+  procedure_keyword = ( before_word "procedure" ) as procedure_keyword_cap
+  procedure_branch = procedure_keyword spacing_token procedure_definition_region
+  call_keyword = ( before_word "call" ) as call_keyword_cap
+  call_branch = call_keyword spacing_token procedure_call_region
+  at_function_token = ( "@" ) as at_function_token_cap
+  at_branch = at_function_token procedure_call_region
+  select_all_token = ( before_word "select all" after_word ) as select_all_token_cap
+  form_keyword = ( before_word "form" after_word ) as form_keyword_cap
+  form_rest_token = ( 1*( !( %x0A ) ANY ) ) as form_rest_token_cap
+  form_branch = form_keyword spacing_token form_rest_token old_form_region
+  print_keyword = ( "printline" / "printtab" / "print" / "echo" / "execute" / "exit" / "asserterror" / "pause" / "sendpraat" / "sendsocket" / "send" / "include" / "system_nocheck" / "system" ) as print_keyword_cap
+  print_branch = print_keyword spacing_token string_unquoted_region
+  goto_keyword = ( "goto" / "label" ) as goto_keyword_cap
+  goto_label_token = ( 1*( ascii_word ) ) as goto_label_token_cap
+  goto_branch = goto_keyword spacing_token goto_label_token
+  vector_branch = vector_open_token comma_list_region
+  string_branch = string_quote_token string_region
+  r17_lookahead = &( 1*( ws_char ) 1*( !( ws_char ) ANY ) %x0A )
+  r17_class_token = ( before_word PRAAT_OBJECTS_R17_CORE r17_lookahead ) as r17_class_token_cap
+  r17_keyword_token = ( before_word ( %x41-5A ) 1*( ascii_alnum ) r17_lookahead ) as r17_keyword_token_cap
+  r17_object_item = r17_class_token string_unquoted_region
+  r17_item = r17_object_item / r17_keyword_token
+  command_item = before_word &( %x41-5A ) command_region
+  punctuation_token = ( "..." / ")" / "(" / "," / "$" ) as punctuation_token_cap
+  az_token = ( 1*( "a" / "_" / "z" ) ) as az_token_cap
+  error_token = ( ANY ) as error_token_cap
+  root_item = root_spacing_comment / root_bol_comment / semicolon_comment / root_spacing / procedure_branch / call_branch / at_branch / function_call_item / select_all_token / form_branch / print_branch / goto_branch / var_name_item / vector_branch / string_branch / r17_item / command_item / punctuation_token / az_token / error_token
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "procedure foo (x)\ncall foo: 1, 2\nend\n"
+    accept "form test\n  sentence s Hello\n  real r 0.5\n  boolean b yes\nendform\n"
+    accept "Draw: 0,0,1,1\nselect all\n"
+    accept "x = 1 + 2\nif x > 0\n  printline hello\nendif\n"
+    accept ""
+  }
+}

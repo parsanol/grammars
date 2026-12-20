@@ -1,0 +1,52 @@
+# Debian sources.list grammar for Semalume.
+# Port of Pygments 2.20.0 SourcesListLexer (pygments/lexers/installers.py).
+
+grammar Sourceslist version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  line_start = ( !< ANY / &< %x0A / &< %x0D )
+  eol = ( &( %x0A ) / !( ANY ) )
+
+  # ---- root state ----
+  sl_ws_root = ( 1*( ws ) ) as sl_ws_root
+  sl_comment_root = ( "#" *( !( %x0A ) ANY ) ) as sl_comment_root
+  sl_deb_keyword = ( "deb-src" / "deb" ) as sl_keyword
+  sl_deb_ws = ( 1*( ws ) ) as sl_deb_ws
+  sl_error = ( ANY ) as sl_error
+  sl_deb_line = line_start sl_deb_keyword sl_deb_ws sl_dist_region
+
+  sl_root_item = sl_ws_root / sl_comment_root / sl_deb_line / sl_error
+  document = *( sl_root_item )
+
+  # ---- distribution state ----
+  sl_dist_var = ( "$(ARCH)" ) as sl_var
+  sl_dist_string = ( 1*( !( ws / "$" / "[" ) ANY ) ) as sl_string
+  sl_dist_dollar = ( "$" ) as sl_string_dollar
+  sl_dist_escaped = sl_escaped_region
+  sl_dist_stay = sl_dist_var / sl_dist_string / sl_dist_escaped / sl_dist_dollar
+  sl_dist_ws = ( 1*( ws ) ) as sl_dist_ws
+  sl_comment_dist = ( "#" *( !( %x0A ) ANY ) ) as sl_comment_dist
+  sl_dist_exit = sl_comment_dist / ( sl_dist_ws sl_comp_region )
+  sl_dist_region = *( !( "#" ) !( ws ) sl_dist_stay ) [ sl_dist_exit ]
+
+  # ---- escaped-distribution state (inside [ ... ]) ----
+  sl_escaped_open = ( "[" ) as sl_str_open
+  sl_escaped_close = ( "]" ) as sl_str_close
+  sl_escaped_var = ( "$(ARCH)" ) as sl_escaped_var
+  sl_escaped_text = ( 1*( !( "]" / "$" ) ANY ) ) as sl_str_text
+  sl_escaped_dollar = ( "$" ) as sl_str_dollar
+  sl_escaped_item = sl_escaped_var / sl_escaped_text / sl_escaped_dollar
+  sl_escaped_region = sl_escaped_open *( sl_escaped_item ) [ sl_escaped_close ]
+
+  # ---- components state ----
+  sl_comp_word = ( 1*( !( ws ) ANY ) ) as sl_pseudo
+  sl_comp_ws = ( 1*( ws ) ) as sl_comp_ws
+  sl_comment_comp = ( "#" *( !( %x0A ) ANY ) ) as sl_comment_comp
+  sl_comp_region = *( !( eol ) !( "#" ) ( sl_comp_ws / sl_comp_word ) ) [ sl_comment_comp ]
+
+  entry main: document
+  test main {
+    accept "deb http://deb.debian.org/debian stable main contrib\n"
+    accept "deb-src [arch=amd64] http://x stable main\n# comment\n"
+    accept ""
+  }
+}

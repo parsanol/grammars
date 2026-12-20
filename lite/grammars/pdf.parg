@@ -1,0 +1,67 @@
+# PDF grammar for Semalume.
+# Port of Rouge::Lexers::Pdf (Rouge 5.1.0).
+# Token-based PDF/COS syntax highlighter matching ISO 32000-2 constructs.
+grammar Pdf version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_no_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  octal_digit = ( %x30-37 )
+  delim = ( "(" / ")" / "<" / ">" / "[" / "]" / "/" / "%" / ws_char )
+  line_start_guard = ( !< ANY / &< %x0A )
+
+  # Start-of-line file header comment (%PDF-x.y / %FDF-x.y).
+  pdf_header = ( line_start_guard "%" ( "P" / "F" ) "DF-" digit "." digit *( !%x0A ANY ) ) as pdf_header
+  # End-of-file marker comment.
+  eof_comment = ( line_start_guard "%%EOF" *( !%x0A ANY ) ) as eof_comment
+  # Single-line comment from % to end of line.
+  line_comment = ( "%" *( !%x0A ANY ) ) as line_comment
+
+  keyword_const = ( "false" / "true" / "null" ) as keyword_const
+  punctuation = ( "<<" / ">>" / "[" / "]" ) as punctuation
+  string_hex = ( "<" *( hex_digit / ws_char ) ">" ) as string_hex
+
+  # PDF literal string state machine (recursive paren nesting).
+  string_open = ( "(" ) as string_open
+  string_escape_open = ( "\\(" ) as string_escape_open
+  string_close = ( ")" ) as string_close
+  string_escape_close = ( "\\)" ) as string_escape_close
+  string_escape = ( ( "\\" 3*( octal_digit ) ) / ( "\\" ( "n" / "r" / "t" / "b" / "f" / "\\" ) ) ) as string_escape
+  string_text = ( 1*( !( "(" / ")" / "\\" ) ANY ) ) as string_text
+  string_error = ( !( ")" / ( "\\" ")" ) ) ANY ) as string_error
+  string_literal = string_open string_body
+  string_body = *( string_item ) [ ( string_close / string_escape_close ) ]
+  string_item = ( string_nested / string_nested_escaped / string_escape / string_text / string_error )
+  string_nested = string_open string_body
+  string_nested_escaped = string_escape_open string_body
+
+  name_object = ( "/" *( !( delim ) ANY ) ) as name_object
+  obj_decl = ( 1*( digit ) ws_char 1*( digit ) ws_char "obj" ) as obj_decl
+  stream_decl = ( "endstream" / "endobj" / "stream" ) as stream_decl
+  xref_decl = ( "startxref" / "trailer" / "xref" ) as xref_decl
+
+  # xref entry: 10 digits, SPACE, 5 digits, SPACE, n|f, then trailing
+  # whitespace up to (not including) the final newline before non-space
+  # text, or through EOF (Ruby \s*$ greedy/backtracking equivalence).
+  xref_ws_step = ( ws_char &( *( ws_no_nl ) ( %x0A / !ANY ) ) )
+  xref_entry = ( line_start_guard 10*( digit ) " " 5*( digit ) " " ( "n" / "f" ) *( xref_ws_step ) &( %x0A / !ANY ) ) as keyword_namespace
+
+  reference = ( 1*( digit ) ws_char 1*( digit ) ws_char "R" &( delim ) ) as reference
+
+  # Ruby float rule order: optional sign then [0-9]+\.? / [0-9]*\.[0-9]+.
+  float_num = ( [ ( "-" / "+" ) ] ( ( 1*( digit ) [ "." ] ) / ( *( digit ) "." 1*( digit ) ) ) ) as float_num
+  integer_num = ( [ ( "-" / "+" ) ] 1*( digit ) ) as integer_num
+  operator_word = ( 1*( !( delim ) ANY ) ) as operator_word
+  whitespace = ( 1*( ws_char ) ) as whitespace
+  error_char = ( ANY ) as error_char
+
+  token = pdf_header / eof_comment / line_comment / keyword_const / punctuation / string_hex / string_literal / name_object / obj_decl / stream_decl / xref_decl / xref_entry / reference / float_num / integer_num / operator_word / whitespace / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
+    accept ""
+    accept "(hello \\(world\\) \\101)\n"
+  }
+}

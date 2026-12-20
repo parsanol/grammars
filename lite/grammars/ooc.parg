@@ -1,0 +1,122 @@
+# OOC grammar for Semalume.
+# Port of Pygments 2.20.0 OocLexer (pygments/lexers/ooc.py).
+
+grammar Ooc version "1.0.0" edition 2 {
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  space_tab = ( " " / %x09 )
+  bnd_before = ( !< WORD )
+  bnd_after = ( !( word ) )
+
+  # ---- keywords (words(..., prefix=r'\b', suffix=r'\b')) ----
+  oc_keyword = ( bnd_before ( ( "fallthrough" bnd_after ) / ( "interface" bnd_after ) / ( "implement" bnd_after ) / ( "operator" bnd_after ) / ( "abstract" bnd_after ) / ( "continue" bnd_after ) / ( "extends" bnd_after ) / ( "version" bnd_after ) / ( "switch" bnd_after ) / ( "static" bnd_after ) / ( "return" bnd_after ) / ( "import" bnd_after ) / ( "extern" bnd_after ) / ( "inline" bnd_after ) / ( "proto" bnd_after ) / ( "break" bnd_after ) / ( "while" bnd_after ) / ( "super" bnd_after ) / ( "const" bnd_after ) / ( "final" bnd_after ) / ( "false" bnd_after ) / ( "class" bnd_after ) / ( "from" bnd_after ) / ( "this" bnd_after ) / ( "case" bnd_after ) / ( "else" bnd_after ) / ( "true" bnd_after ) / ( "null" bnd_after ) / ( "new" bnd_after ) / ( "use" bnd_after ) / ( "for" bnd_after ) / ( "as" bnd_after ) / ( "if" bnd_after ) / ( "do" bnd_after ) / ( "in" bnd_after ) ) ) as oc_keyword
+
+  # include\b -> Keyword, push include state
+  oc_include_kw = ( "include" bnd_after ) as oc_include_kw
+
+  # (cover)([ \t]+)(from)([ \t]+)(\w+[*@]?) -> Keyword, Text, Keyword, Text, Name.Class
+  oc_cover_kw = ( "cover" ) as oc_cover_kw
+  oc_cover_ws1 = ( 1*( space_tab ) ) as oc_cover_ws1
+  oc_cover_from = ( "from" ) as oc_cover_from
+  oc_cover_ws2 = ( 1*( space_tab ) ) as oc_cover_ws2
+  oc_cover_name = ( 1*( word ) [ "*" / "@" ] ) as oc_cover_class
+  oc_cover = oc_cover_kw oc_cover_ws1 oc_cover_from oc_cover_ws2 oc_cover_name
+
+  # (func)((?:[ \t]|\\\n)+)(~[a-z_]\w*) -> Keyword, Text, Name.Function
+  oc_func_kw = ( "func" ) as oc_func_kw
+  oc_func_text = ( 1*( space_tab / ( %x5C %x0A ) ) ) as oc_func_text
+  oc_func_name = ( "~" ( %x61-7A / "_" ) *( word ) ) as oc_func_name
+  oc_func_rule = oc_func_kw oc_func_text oc_func_name
+
+  # \bfunc\b -> Keyword
+  oc_func_keyword = ( bnd_before "func" bnd_after ) as oc_func_keyword
+
+  # comments
+  oc_comment_line = ( "//" *( !( %x0A ) ANY ) ) as oc_comment_line
+  oc_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as oc_comment_block
+
+  # operators, in the upstream alternation order
+  oc_operator = ( ( "==" / "=" ) / ( "+=" / "+" ) / ( "-=" / "->" / "-" ) / ( "*=" / "*" ) / ( "/=" / "/" ) / ":=" / ( "!=" / "!" ) / ( "%=" / "%" ) / "?" / ( ">>>" [ "=" ] / ">>" [ "=" ] / ">" [ "=" ] ) / ( "<<<" [ "=" ] / "<<" [ "=" ] / "<" [ "=" ] ) / ".." / ( "&&" / "&" ) / ( "||" / "|" ) / ( "^=" / "^" ) ) as oc_operator
+
+  # (\.)([ \t]*)([a-z]\w*) -> Operator, Text, Name.Function
+  oc_dot_operator = ( "." ) as oc_dot_operator
+  oc_dot_ws = ( 1*( space_tab ) ) as oc_dot_ws
+  oc_dot_function = ( %x61-7A *( word ) ) as oc_dot_function
+  oc_dot_rule = oc_dot_operator [ oc_dot_ws ] oc_dot_function
+
+  # [A-Z][A-Z0-9_]+ -> Name.Constant
+  oc_constant = ( %x41-5A 1*( %x41-5A / %x30-39 / "_" ) ) as oc_constant
+
+  # [A-Z]\w*([@*]|\[[ \t]*\])? -> Name.Class
+  oc_class_suffix = ( "@" / "*" / ( "[" *( space_tab ) "]" ) )
+  oc_class = ( %x41-5A *( word ) [ oc_class_suffix ] ) as oc_class
+
+  # ([a-z]\w*(?:~[a-z_]\w*)?)((?:[ \t]|\\\n)*)(?=\() -> Name.Function, Text
+  oc_call_core = ( %x61-7A *( word ) )
+  oc_call_tilde = ( "~" ( %x61-7A / "_" ) *( word ) )
+  oc_call_function = ( oc_call_core [ oc_call_tilde ] ) as oc_call_function
+  oc_call_text = ( 1*( space_tab / ( %x5C %x0A ) ) ) as oc_call_text
+  oc_call_rule = oc_call_function [ oc_call_text ] &( "(" )
+
+  # [a-z]\w* -> Name.Variable
+  oc_variable = ( %x61-7A *( word ) ) as oc_variable
+
+  # punctuation :(){}\[\];,
+  oc_punct = ( ":" / "(" / ")" / "{" / "}" / "[" / "]" / ";" / "," ) as oc_punct
+
+  # numbers
+  oc_hex = ( "0x" 1*( hex_digit ) ) as oc_hex
+  oc_oct = ( "0c" 1*( digit ) ) as oc_oct
+  oc_bin = ( "0b" 1*( "0" / "1" ) ) as oc_bin
+
+  # [0-9_]\.[0-9_]*(?!\.) with regex backtracking on the negative lookahead
+  ndch = ( digit / "_" )
+  oc_float_tail = ( ndch oc_float_tail / !( "." ) )
+  oc_float = ( ndch "." oc_float_tail ) as oc_float
+  oc_decimal = ( 1*( ndch ) ) as oc_decimal
+
+  # "(?:\\.|\\[0-7]{1,3}|\\x[a-fA-F0-9]{1,2}|[^\\"])*"
+  oc_string_double = ( %x22 *( ( %x5C !( %x0A ) ANY ) / ( !( %x5C / %x22 ) ANY ) ) %x22 ) as oc_string_double
+
+  # single-quoted char literal with backtracking over the escape alternatives
+  oc_char_plain = ( !( %x5C / %x27 / %x0A ) ANY )
+  oc_char_esc_any = ( %x5C !( %x0A ) ANY )
+  oc_char_d3 = ( %x5C digit digit digit )
+  oc_char_d2 = ( %x5C digit digit )
+  oc_char_x2 = ( %x5C "x" hex_digit hex_digit )
+  oc_char_x1 = ( %x5C "x" hex_digit )
+  oc_string_char = ( %x27 ( oc_char_d3 / oc_char_d2 / oc_char_x2 / oc_char_x1 / oc_char_esc_any / oc_char_plain ) %x27 ) as oc_string_char
+
+  oc_at = ( "@" ) as oc_punct_at
+  oc_dot_punct = ( "." ) as oc_punct_dot
+
+  # \\[ \t\n] -> Text
+  oc_bs_text = ( %x5C ( space_tab / %x0A ) ) as oc_bs_text
+  # [ \t]+ -> Text
+  oc_ws_text = ( 1*( space_tab ) ) as oc_ws_text
+
+  # include state
+  oc_inc_char = ( word / "/" )
+  oc_inc_name = ( 1*( oc_inc_char ) ) as oc_inc_name
+  oc_inc_comma = ( "," ) as oc_inc_comma
+  oc_inc_space = ( 1*( space_tab ) ) as oc_inc_space
+  oc_inc_term = ( ";" / %x0A ) as oc_inc_term
+  oc_inc_error = ( !( ";" / %x0A ) ANY ) as oc_inc_error
+  oc_include_rule = oc_include_kw *( oc_inc_name / oc_inc_comma / oc_inc_space / oc_inc_error ) [ oc_inc_term ]
+
+  # root fallback: newline -> Whitespace; other unmatched char -> Error
+  oc_whitespace_nl = ( %x0A ) as oc_whitespace_nl
+  oc_error = ( !( %x0A ) ANY ) as oc_error
+
+  root_item = oc_keyword / oc_include_rule / oc_cover / oc_func_rule / oc_func_keyword / oc_comment_line / oc_comment_block / oc_operator / oc_dot_rule / oc_constant / oc_class / oc_call_rule / oc_variable / oc_punct / oc_hex / oc_oct / oc_bin / oc_float / oc_decimal / oc_string_double / oc_string_char / oc_at / oc_dot_punct / oc_bs_text / oc_ws_text / oc_whitespace_nl / oc_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "class Foo { x: Int\n  init: func ~init (n: Int) { this x = n } }\n"
+    accept "include foo/bar, baz;\nfunc ~add (a, b: Int) -> Int { a + b }\n"
+    accept "cover from Point@\n// comment\n/* block */\nx = 0x1f + 0c7 + 0b10 + 1.5\n"
+    accept ""
+  }
+}

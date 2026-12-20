@@ -1,0 +1,46 @@
+# Elm programming language grammar for Semalume.
+grammar Elm version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( "--" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  comment_block_open = ( "{-" ) as comment_block_open
+  comment_block_close = ( "-}" ) as comment_block_close
+  comment_block_text = ( 1*( !( "{-" / "-}" ) ANY ) ) as comment_block_text
+  comment_block = comment_block_open *( comment_block / comment_block_text ) comment_block_close
+
+  keyword_word = ( ( "module" / "exposing" / "import" / "type" / "alias" / "then" / "else" / "case" / "let" / "port" / "as" / "if" / "of" / "in" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword_word
+
+  lower_ident = ( ( %x61-7A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as lower_ident
+  underscore = ( "_" ) as underscore
+  upper_type = ( ( %x41-5A ) *( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as upper_type
+
+  operator = ( "->" / "::" / "//" / ".." / "&&" / "||" / "++" / "|>" / "<|" / ">>" / "<<" / "==" / "/=" / "<=" / ">=" / "+" / "-" / "/" / "*" / "%" / "=" / "<" / ">" / "^" / "|" / "!" / "\\\\" / "@" / "#" / "$" / "&" / "~" / "?" ) as operator
+
+  triple_open = ( %x22 %x22 %x22 ) as triple_open
+  triple_close = ( %x22 %x22 %x22 ) as triple_close
+  triple_escape = ( "\\\\" %x22 ) as triple_escape
+  triple_text = ( 1*( !( "\\\\" %x22 ) !%x22 ANY ) ) as triple_text
+  triple_quote = ( %x22 ) as triple_quote
+  string_triple = triple_open *( triple_escape / triple_quote / triple_text ) triple_close
+
+  char_lit = ( %x27 ( ( "\\\\" ANY ) / ANY ) %x27 ) as char_lit
+  quote_open = ( %x22 ) as quote_open
+  quote_close = ( %x22 ) as quote_close
+  quote_escape = ( "\\\\" %x22 ) as quote_escape
+  quote_text = ( 1*( !( "\\\\" / %x22 ) ANY ) ) as quote_text
+  string_double = quote_open *( quote_escape / quote_text ) quote_close
+
+  hex_num = ( "0" ( "x" / "X" ) 1*( %x30-39 / %x41-46 / %x61-66 ) ) as hex_num
+  float_exp = ( 1*( %x30-39 ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ) as float_exp
+  float_num = ( 1*( %x30-39 ) "." 1*( %x30-39 ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( %x30-39 ) ] ) as float_num
+  integer_num = ( 1*( %x30-39 ) ) as integer_num
+  punctuation = ( "[" / "]" / "(" / ")" / "," / ";" / "`" / "{" / "}" / ":" ) as punctuation
+
+  token = spacing / comment_line / comment_block / keyword_word / lower_ident / underscore / upper_type / operator / string_triple / char_lit / string_double / hex_num / float_exp / float_num / integer_num / punctuation
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "module Main exposing (main)\n\nimport Html exposing (text)\n\nmain = text \"hi\"\n"
+    accept ""
+  }
+}

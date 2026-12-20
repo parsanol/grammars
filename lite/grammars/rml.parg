@@ -1,0 +1,120 @@
+# RML (Runtime Verification) grammar for Semalume.
+# Port of Rouge::Lexers::RML (Rouge 5.1.0).
+#
+# Rouge's RegexLexer state machine (root, common_rules, event_type_params,
+# equation_block_expression, exp, data_expression, data_expression_with) is
+# modeled as mutually recursive state-lifetime regions. Push copies of the
+# current state on brackets; pops occur on matching closers or expression
+# terminators.
+grammar Rml version "1.0.0" edition 2 {
+
+  # ---- character classes ----
+  rml_digit = %x30-39
+  rml_id_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  rml_lower_id = ( %x61-7A *( rml_id_char ) )
+  rml_upper_id = ( %x41-5A *( rml_id_char ) )
+  rml_ws_char = ( %x20 / %x09 / %x0D / %x0A )
+  rml_ws = ( 1*( rml_ws_char ) )
+
+  rml_string_raw = %x27 *( ( %x5C %x27 ) / ( %x20 / %x41-5A / %x61-7A / rml_digit / "_" / "." ) ) %x27
+
+  # ---- keyword tables ----
+  rml_kw_core = ( "matches" / "empty" / "false" / "else" / "true" / "with" / "all" / "not" / "if" )
+  rml_data_kw_core = ( "matches" / "empty" / "false" / "else" / "true" / "with" / "abs" / "all" / "cos" / "max" / "min" / "not" / "sin" / "tan" / "if" )
+
+  # ---- shared common_rules mixin ----
+  common_ws = ( rml_ws ) as txt_ws
+  common_comment = ( "//" *( !( %x0A / %x0D ) ANY ) ) as cl_comment
+  common_string = ( rml_string_raw ) as str_string
+  common_float = ( 1*( rml_digit ) "." 1*( rml_digit ) ) as nf_float
+  common_int = ( 1*( rml_digit ) ) as ni_int
+  common_item = common_ws / common_comment / common_string / common_float / common_int
+
+  # ---- event_type_params state ----
+  ev_open_item = ( "(" / "{" / "[" ) as op_ev_open event_region
+  ev_entity_item = ( rml_lower_id ) as ent_ev_name &( ":" )
+  ev_keyword_item = ( ( rml_kw_core ) !( rml_id_char ) ) as kw_ev_kw
+  ev_regex_item = ( rml_lower_id ) as sre_ev_regex
+  ev_ellipsis_item = ( "..." ) as sym_ev_ellipsis
+  ev_op_item = ( "_" / "|" / ";" / "," / ":" ) as op_ev_op
+  ev_error_item = ( !( ")" / "}" / "]" ) ANY ) as er_ev_error
+  ev_item = common_item / ev_open_item / ev_entity_item / ev_keyword_item / ev_regex_item / ev_ellipsis_item / ev_op_item / ev_error_item
+  ev_close_item = ( ")" / "}" / "]" ) as op_ev_close
+  event_region = *( ev_item ) [ ev_close_item ]
+
+  # ---- exp state ----
+  exp_if_item = "if" as kw_exp_if "(" as op_exp_if_open data_expression_region
+  exp_letvar_item = ( "let" / "var" ) as kw_exp_letvar equation_region
+  exp_call_item = ( rml_lower_id ) as fnm_exp_call "(" as op_exp_call_open event_region
+  exp_keyword_item = ( ( rml_kw_core ) !( rml_id_char ) ) as kw_exp_kw
+  exp_func_item = ( rml_lower_id ) as fnm_exp_name
+  exp_class_lt_item = ( rml_upper_id ) as cls_exp_lt_name &( "<" ) data_expression_region
+  exp_class_item = ( rml_upper_id ) as cls_exp_name
+  exp_op_item = ( "=" / "(" / ")" / "{" / "}" / "*" / "+" / "/" / %x5C / "|" / "!" / ">" / "?" ) as op_exp_op
+  exp_error_item = ( !( ";" ) ANY ) as er_exp_error
+  exp_item = common_item / exp_if_item / exp_letvar_item / exp_call_item / exp_keyword_item / exp_func_item / exp_class_lt_item / exp_class_item / exp_op_item / exp_error_item
+  exp_semi_item = ";" as op_exp_semi
+  exp_region = *( exp_item ) [ exp_semi_item ]
+
+  # ---- equation_block_expression state ----
+  eq_ltgt_item = ( "<" / "," / ">" ) as op_eq_ltgt
+  eq_regex_item = ( rml_lower_id ) as sre_eq_regex
+  eq_error_item = ( !( "=" / ";" ) ANY ) as er_eq_error
+  eq_item = common_item / eq_ltgt_item / eq_regex_item / eq_error_item
+  eq_assign_item = "=" as op_eq_assign exp_region
+  eq_semi_item = ";" as op_eq_semi
+  eq_exit_item = eq_assign_item / eq_semi_item
+  equation_region = *( eq_item ) [ eq_exit_item ]
+
+  # ---- data_expression state ----
+  dex_gt_after_pattern = ( 1*( !( %x41-5A / ";" ) ANY ) ( %x41-5A / ";" / ">" ) )
+  dex_gt_pop_start = ( ">" &( dex_gt_after_pattern ) )
+  dex_kw_item = ( ( rml_data_kw_core ) !( rml_id_char ) ) as kw_dex_kw
+  dex_regex_item = ( rml_lower_id ) as sre_dex_regex
+  dex_open_item = "(" as op_dex_open data_expression_region
+  dex_gt_plain_item = !( dex_gt_pop_start ) ( ">" ) as op_dex_gt_plain
+  dex_op_other_item = ( "*" / "^" / "?" / "!" / "%" / "&" / "[" / "]" / "<" / "|" / "+" / "=" / ":" / "," / "." / "/" / %x5C / "_" / "-" ) as op_dex_op
+  dex_error_item = ( !( ")" / ";" / dex_gt_pop_start ) ANY ) as er_dex_error
+  dex_item = common_item / dex_kw_item / dex_regex_item / dex_open_item / dex_gt_plain_item / dex_op_other_item / dex_error_item
+  dex_rparen_item = ")" as op_dex_rparen
+  dex_gt_pop_item = ( ">" ) as op_dex_gt_pop &( dex_gt_after_pattern )
+  dex_semi_item = ";" as op_dex_semi
+  dex_exit_item = dex_rparen_item / dex_gt_pop_item / dex_semi_item
+  data_expression_region = *( dex_item ) [ dex_exit_item ]
+
+  # ---- data_expression_with state ----
+  dew_gt_item = ( ">" ) as op_dew_gt
+  dew_kw_item = ( ( rml_data_kw_core ) !( rml_id_char ) ) as kw_dew_kw
+  dew_regex_item = ( rml_lower_id ) as sre_dew_regex
+  dew_open_item = "(" as op_dew_open data_expression_with_region
+  dew_op_other_item = ( "*" / "^" / "?" / "!" / "%" / "&" / "[" / "]" / "<" / "|" / "+" / "=" / ":" / "," / "." / "/" / %x5C / "_" / "-" ) as op_dew_op
+  dew_error_item = ( !( ")" / ";" ) ANY ) as er_dew_error
+  dew_item = common_item / dew_gt_item / dew_kw_item / dew_regex_item / dew_open_item / dew_op_other_item / dew_error_item
+  dew_rparen_item = ")" as op_dew_rparen
+  dew_semi_item = ";" as op_dew_semi
+  dew_exit_item = dew_rparen_item / dew_semi_item
+  data_expression_with_region = *( dew_item ) [ dew_exit_item ]
+
+  # ---- root state ----
+  root_call_item = ( rml_lower_id ) as fnm_root_call "(" as op_root_call_open event_region
+  root_with_item = ( "with" !( rml_id_char ) ) as kw_root_with data_expression_with_region
+  root_keyword_item = ( ( rml_kw_core ) !( rml_id_char ) ) as kw_root_kw
+  root_func_item = ( rml_lower_id ) as fnm_root_name
+  root_bracket_item = ( "(" / "{" / "[" ) as op_root_bracket event_region
+  root_single_op_item = ( "_" / "|" ) as op_root_single
+  root_class_item = ( rml_upper_id ) as cls_root_name equation_region
+  root_semi_item = ";" as op_root_semi
+  root_error_item = ( ANY ) as er_root_error
+  root_item = common_item / root_call_item / root_with_item / root_keyword_item / root_func_item / root_bracket_item / root_single_op_item / root_class_item / root_semi_item / root_error_item
+
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "event_type = E( x : int ) ;\n"
+    accept "let x = 1 ; Eq( x = 2 ) ;\n"
+    accept "with t > 5 ;\n"
+    accept "if ( x > 3 ) { y } \n"
+    accept "A < B ;\n"
+  }
+}

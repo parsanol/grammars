@@ -1,0 +1,33 @@
+# P4 programming language grammar for Semalume.
+grammar P4 version "1.0.0" edition 2 {
+  spacing = ( 1*( %x20 / %x09 / %x0A / %x0D ) ) as spacing
+  comment_line = ( "//" *( !( %x0A / %x0D ) ANY ) [ ( %x0D.0A / %x0A ) ] ) as comment_line
+  comment_block = ( "/*" *( !"*/" ANY ) "*/" ) as comment_block
+
+  id_start = ( %x41-5A / %x5F / %x61-7A / %x80-10FFFF )
+  id_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x80-10FFFF )
+  id_pattern = ( id_start *( id_cont ) )
+  preproc = ( "#" *( %x20 / %x09 ) ( %x41-5A / %x5F / %x61-7A / %x80-10FFFF ) *( %x30-39 / %x41-5A / %x5F / %x61-7A / %x80-10FFFF ) ) as preproc
+
+  keyword = ( ( "default_action" / "packet_in" / "packet_out" / "transition" / "abstract" / "actions" / "entries" / "typedef" / "action" / "applied" / "default" / "extern" / "return" / "select" / "switch" / "tuple" / "apply" / "const" / "else" / "enum" / "exit" / "inout" / "list" / "package" / "size" / "this" / "type" / "if" / "in" / "key" / "out" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as keyword
+  decl_keyword = ( ( "header_union" / "value_set" / "control" / "header" / "parser" / "struct" / "table" / "state" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as decl_keyword
+  builtin_word = ( ( "match_kind" / "isValid" / "setValid" / "setInvalid" / "extract" / "varbit" / "string" / "verify" / "error" / "bool" / "bit" / "int" / "void" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as builtin_word
+  class_name = ( ( %x41-5A / %x5F / %x61-7A / %x80-10FFFF ) *( !( "_" ( "t" / "h" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A / %x80-10FFFF ) ) ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x80-10FFFF ) ) "_" ( "t" / "h" ) ) as class_name
+
+  operator = ( "|+|" / "|-|" / "&&&" / "<<" / ">>" / "++" / "!=" / "<=" / ">=" / "?" / "&" / "<" / ">" / "*" / "|" / "~" / "^" / "-" / "+" / "/" / "#" / "." / "=" ) as operator
+  punctuation = ( "(" / ")" / "{" / "}" / "[" / "]" / "<" / ">" / "," / ":" / ";" / "." ) as punctuation
+
+  number = ( [ 1*( %x30-39 ) ( "s" / "w" ) ] ( ( "0" ( "o" / "O" ) 1*( %x30-37 / "_" ) ) / ( "0" ( "x" / "X" ) 1*( %x30-39 / %x41-46 / %x61-66 / "_" ) ) / ( "0" ( "b" / "B" ) 1*( %x30-31 / "_" ) ) / ( "0" ( "d" / "D" ) 1*( %x30-39 / "_" ) ) / ( 1*( %x30-39 / "_" ) ) ) ) as number
+  label = ( "@" ( %x41-5A / %x5F / %x61-7A / %x80-10FFFF ) *( %x30-39 / %x41-5A / %x5F / %x61-7A / %x80-10FFFF ) ) as label
+  ident_word = ( ( %x41-5A / %x5F / %x61-7A / %x80-10FFFF ) *( %x30-39 / %x41-5A / %x5F / %x61-7A / %x80-10FFFF ) ) as ident_word
+  string_lit = ( %x22 *( ( "\\\"" ) / !%x22 ANY ) %x22 ) as string_lit
+
+  token = spacing / comment_line / comment_block / preproc / keyword / decl_keyword / builtin_word / class_name / operator / punctuation / number / label / ident_word / string_lit
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "#include <core.p4>\nheader ethernet_t { bit<48> dst; }\nparser P(packet_in p) { state start { transition accept; } }\n"
+    accept ""
+  }
+}

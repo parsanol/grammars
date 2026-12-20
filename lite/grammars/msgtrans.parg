@@ -1,0 +1,23 @@
+# RISC OS MessageTrans messages grammar for Semalume.
+grammar Msgtrans version "1.0.0" edition 2 {
+  nl = ( %x0D.0A / %x0A / %x0D )
+  comment_line = ( "#" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+  name_var = ( 1*( !( %x09 / %x0A / %x0D / %x20 / "," / ")" / ":" / "?" / "/" ) ANY ) ) as name_var
+  op_inline = ( "/" / "?" ) as op_inline
+  root_newline = ( nl ) as root_newline
+  colon = ( ":" ) as colon
+  value_escape = ( "%" [ %x30-33 / "%" ] ) as value_escape
+  value_text = ( 1*( !( "%" / %x0A / %x0D ) ANY ) ) as value_text
+  value_newline = ( nl ) as value_newline
+
+  entry_prefix = 1*( name_var / op_inline )
+  entry_line = entry_prefix ( colon *( value_escape / value_text ) [ value_newline ] / [ root_newline ] )
+  line = comment_line [ root_newline ] / root_newline / entry_line
+  document = *( line )
+
+  entry main: document
+  test main {
+    accept "# comment\nkey:value %1 text\nfoo/bar?\nbaz: %2\n"
+    accept ""
+  }
+}

@@ -1,0 +1,135 @@
+# SARL programming language grammar for Semalume.
+# Port of Pygments 2.20.0 SarlLexer (pygments/lexers/jvm.py).
+#
+# The method-signature rule re-lexes its leading capture with using(this);
+# that capture is restricted to words ([\w.\[\]]) separated by whitespace,
+# so the sub-lex subset of the root rules is modelled with the chunk and
+# state machine rules below (class/import push states carried through a
+# PARG state slot). Right-argument chunk splitting reproduces the lazy
+# (?:word\s+)+? regex.
+
+grammar Sarl version "1.0.0" edition 2 {
+  state mstate: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ws_non_nl = ( %x09 / %x0B-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  line_start = ( !< ANY / &< %x0A )
+
+  glue sarl_sub_chunk_dispatch sarl_sub_after_chunk
+
+  # ---- whitespace and newline ----
+  sarl_ws_non_nl = ( 1*( ws_non_nl ) ) as sarl_ws_non_nl
+  sarl_newline = ( %x0A ) as sarl_newline
+
+  # ---- comments and decorators ----
+  sarl_comment_line = ( "//" *( !( %x0A ) ANY ) ) as sarl_comment_line
+  sarl_comment_single = sarl_comment_line sarl_newline
+  sarl_comment_block = ( "/*" *( !( "*/" ) ANY ) "*/" ) as sarl_comment_block
+  sarl_decorator = ( "@" ( %x41-5A / %x61-7A / "_" ) *( word / "." ) ) as sarl_decorator
+
+  # ---- keyword tables (longer prefix first where alternatives overlap) ----
+  sarl_kw_alt = ( "throws" / "throw" / "as" / "break" / "case" / "catch" / "default" / "do" / "else" / "extends" / "extension" / "finally" / "fires" / "for" / "if" / "implements" / "instanceof" / "new" / "on" / "requires" / "return" / "super" / "switch" / "try" / "typeof" / "uses" / "while" / "with" )
+  sarl_keyword = ( sarl_kw_alt !( word ) ) as sarl_keyword
+
+  sarl_decl_alt = ( "abstract" / "def" / "dispatch" / "final" / "native" / "override" / "private" / "protected" / "public" / "static" / "strictfp" / "synchronized" / "transient" / "val" / "var" / "volatile" )
+  sarl_keyword_decl = ( sarl_decl_alt !( word ) ) as sarl_keyword_decl
+
+  sarl_type_alt = ( "boolean" / "byte" / "char" / "double" / "float" / "int" / "long" / "short" / "void" )
+  sarl_keyword_type = ( sarl_type_alt !( word ) ) as sarl_keyword_type
+
+  sarl_const_alt = ( "false" / "it" / "null" / "occurrence" / "this" / "true" / "void" )
+  sarl_keyword_constant = ( sarl_const_alt !( word ) ) as sarl_keyword_constant
+
+  sarl_package_keyword = ( "package" ) as sarl_package_keyword
+  sarl_kw_ws = ( 1*( ws ) ) as sarl_kw_ws
+
+  sarl_decl_kw_alt = ( "agent" / "annotation" / "artifact" / "behavior" / "capacity" / "class" / "enum" / "event" / "interface" / "skill" / "space" )
+  sarl_decl_keyword = ( sarl_decl_kw_alt ) as sarl_decl_keyword
+
+  sarl_import_keyword = ( "import" ) as sarl_import_keyword
+
+  # ---- strings ----
+  sarl_dq_item = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x22 / %x5C ) ANY ) )
+  sarl_string_double = ( %x22 *( sarl_dq_item ) %x22 ) as sarl_string_double
+  sarl_sq_item = ( ( %x5C %x5C ) / ( %x5C !( %x5C ) ANY ) / ( !( %x27 / %x5C ) ANY ) )
+  sarl_string_single = ( %x27 *( sarl_sq_item ) %x27 ) as sarl_string_single
+
+  # ---- labels, names, operators, numbers ----
+  sarl_label = ( ( %x41-5A / %x61-7A / "_" ) *( word ) ":" ) as sarl_label
+  sarl_name = ( ( %x41-5A / %x61-7A / "_" / "$" ) *( word ) ) as sarl_name
+  sarl_operator = ( "~" / "^" / "*" / "!" / "%" / "&" / "[" / "]" / "(" / ")" / "{" / "}" / "<" / ">" / "|" / "+" / "=" / ":" / ";" / "," / "." / "/" / "?" / "-" ) as sarl_operator
+  sarl_float = ( %x30-39 *( %x30-39 ) "." 1*( %x30-39 ) [ ( "e" / "E" ) 1*( %x30-39 ) ] [ ( "f" / "d" ) ] ) as sarl_float
+  sarl_hex = ( "0x" 1*( %x30-39 / %x41-46 / %x61-66 ) ) as sarl_hex
+  sarl_integer = ( 1*( %x30-39 ) [ "L" ] ) as sarl_integer
+
+  sarl_error = ( ANY ) as sarl_error
+
+  # ---- package rule (no state push) ----
+  sarl_package_rule = sarl_package_keyword sarl_kw_ws
+
+  # ---- class state after (agent|...)(\s+) ----
+  sarl_class_name_raw = ( ( %x41-5A / %x61-7A / "_" ) *( word ) )
+  sarl_class_name = ( sarl_class_name_raw ) as sarl_class_name
+  sarl_class_error = ( !( sarl_class_name_raw ) !( %x0A ) ANY ) as sarl_class_error
+  sarl_class_state = *( sarl_class_error ) ( sarl_class_name / sarl_newline / &( !( ANY ) ) )
+  sarl_decl_construct = sarl_decl_keyword sarl_kw_ws sarl_class_state
+
+  # ---- import state after (import)(\s+) ----
+  sarl_import_name_raw = ( 1*( word / "." ) [ "*" ] )
+  sarl_import_name = ( sarl_import_name_raw ) as sarl_import_name
+  sarl_import_error = ( !( sarl_import_name_raw ) !( %x0A ) ANY ) as sarl_import_error
+  sarl_import_state = *( sarl_import_error ) ( sarl_import_name / sarl_newline / &( !( ANY ) ) )
+  sarl_import_construct = sarl_import_keyword sarl_kw_ws sarl_import_state
+
+  # ---- method signature rule ----
+  sarl_method_name_raw = ( ( %x41-5A / %x61-7A / "_" / "$" ) *( word / "$" ) )
+  sarl_method_name = ( sarl_method_name_raw ) as sarl_method_name
+  sarl_method_ws = ( 1*( ws ) ) as sarl_method_ws
+  sarl_method_lparen = ( "(" ) as sarl_method_lparen
+  sarl_method_split = sarl_method_name_raw *( ws ) "("
+
+  # Sub-lex whitespace run (shares root whitespace captures).
+  sarl_sub_ws_run = 1*( sarl_ws_non_nl / sarl_newline )
+
+  # Sub-lex transitions (set the carried state).
+  sarl_sub_decl_transition = sarl_decl_keyword sarl_kw_ws ( set mstate = "C" )
+  sarl_sub_import_transition = sarl_import_keyword sarl_kw_ws ( set mstate = "I" )
+
+  # Restricted sub-lex token rules: group1's charset is [\w.\[\]] plus
+  # whitespace, so only these forms can occur inside the re-lexed capture.
+  sarl_sub_name = ( ( %x41-5A / %x61-7A / "_" ) *( word ) ) as sarl_sub_name
+  sarl_sub_operator = ( "." / "[" / "]" ) as sarl_sub_operator
+  sarl_sub_error = ( word / "." / "[" / "]" ) as sarl_sub_error
+
+  # Sub-lex root-state token sequence within one chunk (word + ws run).
+  sarl_sub_tail_root = ( sarl_keyword sarl_sub_tail_root ) / ( sarl_keyword_decl sarl_sub_tail_root ) / ( sarl_keyword_type sarl_sub_tail_root ) / ( sarl_package_rule ) / ( sarl_keyword_constant sarl_sub_tail_root ) / ( sarl_sub_decl_transition ) / ( sarl_sub_import_transition ) / ( sarl_sub_name sarl_sub_tail_root ) / ( sarl_sub_operator sarl_sub_tail_root ) / ( sarl_float sarl_sub_tail_root ) / ( sarl_hex sarl_sub_tail_root ) / ( sarl_integer sarl_sub_tail_root ) / ( sarl_sub_ws_run ) / ( sarl_sub_error sarl_sub_tail_root )
+
+  sarl_sub_chunk_root = &( %x41-5A / %x61-7A / "_" ) sarl_sub_tail_root
+  sarl_sub_class_name = sarl_class_name ( set mstate = "" )
+  sarl_sub_chunk_class = &( %x41-5A / %x61-7A / "_" ) sarl_sub_class_name sarl_sub_tail_root
+  sarl_sub_import_name = sarl_import_name ( set mstate = "" )
+  sarl_sub_chunk_import = &( %x41-5A / %x61-7A / "_" ) sarl_sub_import_name sarl_sub_tail_root
+
+  sarl_sub_chunk_dispatch = switch mstate {
+    "C" -> sarl_sub_chunk_class
+    "I" -> sarl_sub_chunk_import
+    _ -> sarl_sub_chunk_root
+  }
+
+  sarl_sub_after_chunk = &( sarl_method_split ) / ( sarl_sub_chunk_dispatch sarl_sub_after_chunk )
+
+  sarl_method = line_start ( set mstate = "" ) [ sarl_sub_ws_run ] sarl_sub_chunk_dispatch sarl_sub_after_chunk sarl_method_name [ sarl_method_ws ] sarl_method_lparen
+
+  # ---- root ----
+  root_item = sarl_method / sarl_ws_non_nl / sarl_comment_single / sarl_comment_block / sarl_decorator / sarl_keyword / sarl_keyword_decl / sarl_keyword_type / sarl_package_rule / sarl_keyword_constant / sarl_decl_construct / sarl_import_construct / sarl_string_double / sarl_string_single / sarl_label / sarl_name / sarl_operator / sarl_float / sarl_hex / sarl_integer / sarl_newline / sarl_error
+
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "public static void main(String[] args) {\n  int x = 42;\n}\n"
+    accept "class Foo {\n  import java.util.*\n  @Override\n  void run() { // hi\n  }\n}\n"
+    accept "\n\nvoid foo()\n"
+    accept ""
+  }
+}

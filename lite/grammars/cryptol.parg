@@ -1,0 +1,181 @@
+# Cryptol grammar for Semalume.
+# Port of Pygments 2.20.0 CryptolLexer (pygments/lexers/haskell.py).
+#
+# Flags: re.MULTILINE (Unicode).  States root, import, module, funclist,
+# comment (nested), character, string, escape are modelled as recursive
+# regions.  A RegexLexer fallback on an unmatched newline yields Whitespace
+# and resets the state stack to root; this is only reachable in the
+# character/escape states and is modelled with the cr_abort state slot.
+# Text after a numeric token can begin with a word character, so the
+# leading \b of the literal keyword rules is gated by a previous-character
+# wordness slot (cr_pw): "B" when the previous character is not a Unicode
+# word character, "W" when it is.
+#
+# Post-processing (CryptolLexer.get_tokens_unprocessed): an exact Name
+# token whose text is in EXTRA_KEYWORDS becomes Name.Builtin.  The only
+# Name sources are the root '?[_a-z][\w']* rule and the import-as group 5.
+
+grammar Cryptol version "1.0.0" edition 2 {
+  state cr_abort: string
+  state cr_pw: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  nd = %p{Nd}
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  quote = %x27
+  line_start = ( !< ANY / &< %x0A )
+  word_quote = ( word / quote )
+  op_char = ( ":" / "!" / "#" / "$" / "%" / "&" / "*" / "+" / "." / "\\" / "/" / "<" / "=" / ">" / "?" / "@" / "^" / "|" / "~" / "-" )
+
+  cr_never = !( ANY ) ANY
+  cr_eof = &( !( ANY ) )
+  cr_stop = ( "" ) as cr_stop
+  cr_abort_clear = ( "" ) as cr_abort_clear set cr_abort = "N"
+
+  # ---- whitespace ----
+  cr_ws = ( ( 1*( ws ) ) as cryptol_ws ) set cr_pw = "B"
+
+  # ---- comments ----
+  cr_line_comment = ( ( "//" *( !( %x0A ) ANY ) ) as cryptol_comment_line ) set cr_pw = "B"
+  cr_cm_text = ( 1*( !( "/" / "*" ) ANY ) )
+  cr_cm_slash = ( "/" !( "*" ) )
+  cr_cm_star = ( "*" !( "/" ) )
+  cr_cm_chunk = ( cr_cm_text / cr_cm_slash / cr_cm_star )
+  cr_cm_inner = *( cr_cm_chunk / ( "/*" cr_cm_inner ) ) [ "*/" ]
+  cr_block_comment = ( ( "/*" cr_cm_inner ) as cryptol_comment_block ) set cr_pw = "B"
+
+  # ---- escape state ----
+  cr_esc_c1 = ( ( "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / quote / "&" / %x5C ) as cryptol_esc_c1 )
+  cr_esc_c2 = ( ( "^" ( "]" / "[" / %x41-5A / "@" / "^" / "_" ) ) as cryptol_esc_c2 )
+  cr_esc_ascii = ( ( "NUL" / "SOH" / "STX" / "ETX" / "EOT" / "ENQ" / "ACK" / "BEL" / "BS" / "HT" / "LF" / "VT" / "FF" / "CR" / "SO" / "SI" / "DLE" / "DC1" / "DC2" / "DC3" / "DC4" / "NAK" / "SYN" / "ETB" / "CAN" / "EM" / "SUB" / "ESC" / "FS" / "GS" / "RS" / "US" / "SP" / "DEL" ) as cryptol_esc_ascii )
+  cr_esc_oct = ( ( "o" 1*( %x30-37 ) ) as cryptol_esc_oct )
+  cr_esc_hex = ( ( "x" 1*( nd / %x41-46 / %x61-66 ) ) as cryptol_esc_hex )
+  cr_esc_dec = ( ( 1*( nd ) ) as cryptol_esc_dec )
+  cr_esc_gap = ( &( 1*( ws ) %x5C ) ( ( 1*( ws ) ) as cryptol_esc_gap_ws ( %x5C ) as cryptol_esc_gap_bs ) )
+  cr_esc_reset = ( ( %x0A ) as cryptol_esc_reset_ws set cr_abort = "R" set cr_pw = "B" )
+  cr_esc_error = ( ANY ) as cryptol_esc_error
+  cr_escape_state = cr_esc_c1 / cr_esc_c2 / cr_esc_ascii / cr_esc_oct / cr_esc_hex / cr_esc_dec / cr_esc_gap / cr_esc_reset / ( cr_esc_error ( cr_escape_state ) as cr_zz_escape_tail ) / cr_eof
+
+  # ---- character state ----
+  cr_char_open = ( quote ) as cryptol_char_open
+  cr_char_pair = ( ( !( %x5C / quote ) ANY quote ) as cryptol_char_pair )
+  cr_char_bs = ( %x5C ) as cryptol_char_escape_open
+  cr_char_quote = ( quote ) as cryptol_char_quote
+  cr_char_reset = ( ( %x0A ) as cryptol_char_reset_ws set cr_abort = "R" set cr_pw = "B" )
+  cr_char_error = ( ANY ) as cryptol_char_error
+  cr_char_step = switch cr_abort { "R" -> cr_stop _ -> cr_char_body }
+  cr_char_body = cr_char_pair / ( cr_char_bs cr_escape_state ( cr_char_step ) as cr_zz_char_tail ) / cr_char_quote / cr_char_reset / ( cr_char_error ( cr_char_step ) as cr_zz_char_tail ) / cr_eof
+  cr_char_construct = ( cr_char_open cr_char_step ) set cr_pw = "B"
+
+  # ---- string state ----
+  cr_string_open = ( %x22 ) as cryptol_string_open
+  cr_string_text = ( ( 1*( !( %x5C / %x22 ) ANY ) ) as cryptol_string_text )
+  cr_string_bs = ( %x5C ) as cryptol_string_escape_open
+  cr_string_close = ( %x22 ) as cryptol_string_close
+  cr_string_step = switch cr_abort { "R" -> cr_stop _ -> cr_string_body }
+  cr_string_body = ( cr_string_text ( cr_string_step ) as cr_zz_string_tail ) / ( cr_string_bs cr_escape_state ( cr_string_step ) as cr_zz_string_tail ) / cr_string_close / cr_eof
+  cr_string_construct = ( cr_string_open cr_string_step ) set cr_pw = "B"
+
+  # ---- funclist state ----
+  cr_fl_ws = ( ( 1*( ws ) ) as cryptol_fl_ws )
+  cr_fl_type = ( ( %x41-5A *( word ) ) as cryptol_fl_type )
+  cr_fl_name = ( ( ( "_" 1*( word_quote ) ) / ( %x61-7A *( word_quote ) ) ) as cryptol_fl_name )
+  cr_fl_comma = ( "," ) as cryptol_fl_punct
+  cr_fl_op = ( ( 1*( op_char ) ) as cryptol_fl_op )
+  cr_fl_open = ( "(" ) as cryptol_fl_open
+  cr_fl_close = ( ")" ) as cryptol_fl_close
+  cr_fl_error = ( ( !( ")" ) ANY ) as cryptol_fl_error )
+  cr_fl_region = *( cr_fl_ws / cr_fl_type / cr_fl_name / cr_fl_comma / cr_fl_op / ( cr_fl_open cr_fl_region ) / cr_fl_error ) [ cr_fl_close ]
+
+  # ---- import state ----
+  cr_import_kw = ( ( "import" !( word ) ) as cryptol_kw_import )
+  cr_import_ws = ( ( 1*( ws ) ) as cryptol_import_ws )
+  cr_import_rparen = ( ")" ) as cryptol_import_rparen
+  cr_import_qualified = ( ( "qualified" !( word ) ) as cryptol_import_qualified )
+  cr_import_ns = ( ( 1*( word / "." ) ) as cryptol_import_ns )
+  cr_import_error = ( ( !( %x0A ) ANY ) as cryptol_import_error )
+  cr_import_as_ns = ( ( %x41-5A *( word / "." ) ) as cryptol_import_as_ns )
+  cr_import_as_ws1 = ( ( 1*( ws ) ) as cryptol_import_as_ws1 )
+  cr_import_as_kw = ( "as" ) as cryptol_import_as_kw
+  cr_import_as_ws2 = ( ( 1*( ws ) ) as cryptol_import_as_ws2 )
+  cr_import_as_name_special = ( ( "ASSERT" !( word / "." ) ) as cryptol_import_as_name_special )
+  cr_import_as_name_general = ( ( %x41-5A *( word / "." ) ) as cryptol_import_as_name_general )
+  cr_import_as_name = cr_import_as_name_special / cr_import_as_name_general
+  cr_import_as = &( %x41-5A *( word / "." ) 1*( ws ) "as" 1*( ws ) %x41-5A *( word / "." ) ) cr_import_as_ns cr_import_as_ws1 cr_import_as_kw cr_import_as_ws2 cr_import_as_name
+  cr_import_hiding_ns = ( ( %x41-5A *( word / "." ) ) as cryptol_import_hiding_ns )
+  cr_import_hiding_ws1 = ( ( 1*( ws ) ) as cryptol_import_hiding_ws1 )
+  cr_import_hiding_kw = ( "hiding" ) as cryptol_import_hiding_kw
+  cr_import_hiding_ws2 = ( ( 1*( ws ) ) as cryptol_import_hiding_ws2 )
+  cr_import_hiding_lparen = ( "(" ) as cryptol_import_hiding_lparen
+  cr_import_hiding = &( %x41-5A *( word / "." ) 1*( ws ) "hiding" 1*( ws ) "(" ) cr_import_hiding_ns cr_import_hiding_ws1 cr_import_hiding_kw cr_import_hiding_ws2 cr_import_hiding_lparen cr_fl_region
+  cr_import_paren_ns = ( ( %x41-5A *( word / "." ) ) as cryptol_import_paren_ns )
+  cr_import_paren_ws = ( ( 1*( ws ) ) as cryptol_import_paren_ws )
+  cr_import_paren_lparen = ( "(" ) as cryptol_import_paren_lparen
+  cr_import_paren = &( %x41-5A *( word / "." ) 1*( ws ) "(" ) cr_import_paren_ns cr_import_paren_ws cr_import_paren_lparen cr_fl_region
+  cr_import_step = switch cr_abort { "R" -> cr_stop _ -> cr_import_body }
+  cr_import_body = ( cr_import_ws ( cr_import_step ) as cr_zz_import_tail ) / ( cr_string_construct ( cr_import_step ) as cr_zz_import_tail ) / cr_import_rparen / ( cr_import_qualified ( cr_import_step ) as cr_zz_import_tail ) / cr_import_as / cr_import_hiding / cr_import_paren / cr_import_ns / ( cr_import_error ( cr_import_step ) as cr_zz_import_tail ) / cr_eof
+  cr_import_item = cr_import_kw cr_import_step set cr_pw = "B"
+
+  # ---- module state ----
+  cr_module_kw = ( ( "module" !( word ) ) as cryptol_kw_module )
+  cr_module_ws = ( ( 1*( ws ) ) as cryptol_module_ws )
+  cr_module_p_ns = ( ( %x41-5A *( word / "." ) ) as cryptol_module_p_ns )
+  cr_module_p_ws = ( ( 1*( ws ) ) as cryptol_module_p_ws )
+  cr_module_p_lparen = ( "(" ) as cryptol_module_p_lparen
+  cr_module_paren = &( %x41-5A *( word / "." ) 1*( ws ) "(" ) cr_module_p_ns cr_module_p_ws cr_module_p_lparen cr_fl_region
+  cr_module_ns = ( ( %x41-5A *( word / "." ) ) as cryptol_module_ns )
+  cr_module_error = ( ( !( %x41-5A ) ANY ) as cryptol_module_error )
+  cr_module_tail = *( cr_module_ws / cr_module_error ) [ cr_module_paren / cr_module_ns ]
+  cr_module_item = cr_module_kw cr_module_tail set cr_pw = "B"
+
+  # ---- gated keyword-derived root rules (leading \b) ----
+  cr_g_import = switch cr_pw { "B" -> cr_import_item _ -> cr_never }
+  cr_g_module = switch cr_pw { "B" -> cr_module_item _ -> cr_never }
+  cr_kw_error = ( ( "error" !( word ) ) as cryptol_error_kw ) set cr_pw = "B"
+  cr_g_error = switch cr_pw { "B" -> cr_kw_error _ -> cr_never }
+  cr_reserved_alt = ( ( "property" !( quote ) !( word ) ) / ( "newtype" !( quote ) !( word ) ) / ( "pragma" !( quote ) !( word ) ) / ( "export" !( quote ) !( word ) ) / ( "extern" !( quote ) !( word ) ) / ( "module" !( quote ) !( word ) ) / ( "width" !( quote ) !( word ) ) / ( "where" !( quote ) !( word ) ) / ( "Arith" !( quote ) !( word ) ) / ( "False" !( quote ) !( word ) ) / ( "Inf" !( quote ) !( word ) ) / ( "True" !( quote ) !( word ) ) / ( "else" !( quote ) !( word ) ) / ( "then" !( quote ) !( word ) ) / ( "type" !( quote ) !( word ) ) / ( "Cmp" !( quote ) !( word ) ) / ( "Bit" !( quote ) !( word ) ) / ( "fin" !( quote ) !( word ) ) / ( "inf" !( quote ) !( word ) ) / ( "lg2" !( quote ) !( word ) ) / ( "max" !( quote ) !( word ) ) / ( "min" !( quote ) !( word ) ) / ( "if" !( quote ) !( word ) ) )
+  cr_reserved_word = ( cr_reserved_alt ) as cryptol_reserved
+  cr_reserved_item = cr_reserved_word set cr_pw = "B"
+  cr_g_reserved = switch cr_pw { "B" -> cr_reserved_item _ -> cr_never }
+
+  # ---- identifiers ----
+  cr_name_function_line = ( line_start ( ( "_" / %x61-7A ) *( word_quote ) ) as cryptol_name_function_line ) set cr_pw = "B"
+  cr_name_extra = ( ( ( "undefined" !( word_quote ) ) / ( "transpose" !( word_quote ) ) / ( "reverse" !( word_quote ) ) / ( "length" !( word_quote ) ) / ( "split" !( word_quote ) ) / ( "trace" !( word_quote ) ) / ( "const" !( word_quote ) ) / ( "width" !( word_quote ) ) / ( "error" !( word_quote ) ) / ( "join" !( word_quote ) ) / ( "tail" !( word_quote ) ) / ( "par" !( word_quote ) ) / ( "seq" !( word_quote ) ) / ( "reg" !( word_quote ) ) ) as cryptol_name_builtin ) set cr_pw = "B"
+  cr_name_general = ( [ quote ] ( "_" / %x61-7A ) *( word_quote ) ) as cryptol_name set cr_pw = "B"
+  cr_type_general = ( [ ( quote quote ) ] %x41-5A *( word_quote ) ) as cryptol_type set cr_pw = "B"
+
+  # ---- operators ----
+  cr_lambda = ( ( "\\" !( op_char ) ) as cryptol_lambda ) set cr_pw = "B"
+  cr_special_op = ( ( "<-" !( op_char ) / "::" !( op_char ) / "->" !( op_char ) / "=>" !( op_char ) / "=" !( op_char ) ) as cryptol_operator_word ) set cr_pw = "B"
+  cr_ctor_op = ( ( ":" *( op_char ) ) as cryptol_ctor_op ) set cr_pw = "B"
+  cr_operator = ( ( 1*( op_char ) ) as cryptol_operator ) set cr_pw = "B"
+
+  # ---- numbers ----
+  cr_num_float_e = ( ( 1*( nd ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( nd ) ) as cryptol_number_float_e ) set cr_pw = "W"
+  cr_num_float_dot = ( ( 1*( nd ) "." 1*( nd ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( nd ) ] ) as cryptol_number_float_dot ) set cr_pw = "W"
+  cr_num_oct = ( ( "0" ( "o" / "O" ) 1*( %x30-37 ) ) as cryptol_number_oct ) set cr_pw = "W"
+  cr_num_hex = ( ( "0" ( "x" / "X" ) 1*( hexd ) ) as cryptol_number_hex ) set cr_pw = "W"
+  cr_num_int = ( ( 1*( nd ) ) as cryptol_number_int ) set cr_pw = "W"
+
+  # ---- structural tokens ----
+  cr_empty_list = ( ( "[" "]" ) as cryptol_empty_list ) set cr_pw = "B"
+  cr_empty_tuple = ( ( "(" ")" ) as cryptol_empty_tuple ) set cr_pw = "B"
+  cr_punct = ( ( "[" / "]" / "(" / ")" / "," / ";" / "`" / "{" / "}" ) as cryptol_punct ) set cr_pw = "B"
+
+  # ---- root fallback ----
+  cr_err_word = ( ( word ) as cryptol_error_word ) set cr_pw = "W"
+  cr_err_other = ( ( !( word ) !( %x0A ) ANY ) as cryptol_error_other ) set cr_pw = "B"
+
+  cr_root_normal = cr_ws / cr_line_comment / cr_block_comment / cr_g_import / cr_g_module / cr_g_error / cr_g_reserved / cr_name_function_line / cr_name_extra / cr_name_general / cr_type_general / cr_lambda / cr_special_op / cr_ctor_op / cr_operator / cr_num_float_e / cr_num_float_dot / cr_num_oct / cr_num_hex / cr_num_int / cr_char_construct / cr_string_construct / cr_empty_list / cr_empty_tuple / cr_punct / cr_err_word / cr_err_other
+  cr_root_after_abort = ( cr_abort_clear cr_root_normal )
+  cr_root_step = switch cr_abort { "R" -> cr_root_after_abort _ -> cr_root_normal }
+  document = ( set cr_abort = "N" ) ( set cr_pw = "B" ) *( cr_root_step )
+
+  entry main: document
+  test main {
+    accept "module M (f, g) where\nf x = x + 1\n"
+    accept "import X as Y\nimport Z hiding (a, B)\n"
+    accept "x = 0x1F + 1.5e3 + 0o17 + '\\n' + \"hi\\t\"\n"
+    accept ""
+  }
+}

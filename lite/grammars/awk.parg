@@ -1,0 +1,128 @@
+# Awk grammar for Semalume.
+# Port of Rouge::Lexers::Awk (Rouge 5.1.0).
+grammar Awk version "1.0.0" edition 2 {
+  # Character classes matching the Ruby regexes in Rouge's Awk lexer.
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ascii_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  id_start = ( %x41-5A / %x5F / %x61-7A )
+  id_cont = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+
+  # Whitespace and comments.
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment_line = ( "#" *( !( %x0A ) ANY ) ) as comment_line
+
+  # Keyword, declaration, reserved, constant and builtin tables generated
+  # from Rouge's Awk sets (longest suffix first, identifier boundary check).
+  keyword_core = ( ( "b" ( "reak" ) ) / ( "c" ( "ontinue" ) ) / ( "d" ( "elete" / "o" ) ) / ( "e" ( "lse" / "xit" ) ) / ( "f" ( "or" ) ) / ( "g" ( "etline" ) ) / ( "i" ( "f" ) ) / ( "n" ( "extfile" / "ext" ) ) / ( "p" ( "rintf" / "rint" ) ) / ( "r" ( "eturn" ) ) / ( "w" ( "hile" ) ) )
+  keyword_word = ( keyword_core !( ascii_cont ) ) as keyword_word
+  declaration_core = ( ( "f" ( "unction" ) ) )
+  declaration_word = ( declaration_core !( ascii_cont ) ) as declaration_word
+  reserved_core = ( ( "B" ( "EGIN" ) ) / ( "E" ( "ND" ) ) )
+  reserved_word = ( reserved_core !( ascii_cont ) ) as reserved_word
+  constant_core = ( ( "A" ( "RGC" / "RGV" ) ) / ( "C" ( "ONVFMT" ) ) / ( "E" ( "NVIRON" ) ) / ( "F" ( "ILENAME" / "NR" / "S" ) ) / ( "N" ( "F" / "R" ) ) / ( "O" ( "FMT" / "FS" / "RS" ) ) / ( "R" ( "S" ) ) / ( "S" ( "UBSEP" ) ) )
+  constant_word = ( constant_core !( ascii_cont ) ) as constant_word
+  builtin_core = ( ( "a" ( "tan2" ) ) / ( "c" ( "os" ) ) / ( "e" ( "xp" ) ) / ( "g" ( "sub" ) ) / ( "i" ( "ndex" / "nt" ) ) / ( "l" ( "ength" / "og" ) ) / ( "m" ( "atch" ) ) / ( "r" ( "and" ) ) / ( "s" ( "printf" / "ubstr" / "ystem" / "plit" / "rand" / "qrt" / "in" / "ub" ) ) / ( "t" ( "olower" / "oupper" ) ) )
+  builtin_word = ( builtin_core !( ascii_cont ) ) as builtin_word
+
+  # Identifiers: [$a-zA-Z_][a-zA-Z0-9_]*; a leading $ makes a variable name.
+  ident_variable = ( "$" *( id_cont ) ) as ident_variable
+  ident_other = ( id_start *( id_cont ) ) as ident_other
+
+  # Numeric literals.
+  float_num = ( 1*( %x30-39 ) "." 1*( %x30-39 ) ) as float_num
+  integer_num = ( 1*( %x30-39 ) ) as integer_num
+
+  # Double-quoted strings: Rouge's /"(\\[\\"]|[^"])*"/ with backtracking
+  # semantics. A quote preceded by an even number of backslashes closes the
+  # string; a quote preceded by an odd number is escaped when another quote
+  # follows later in the input, otherwise it closes (backtracking).
+  string_double = ( %x22 awk_string_even ) as string_double
+  awk_string_even = ( %x22 / ( "\\" awk_string_odd ) / ( !( %x22 / "\\" ) ANY awk_string_even ) )
+  awk_string_odd = ( ( %x22 &( *( !( %x22 ) ANY ) %x22 ) awk_string_even ) / %x22 / ( "\\" awk_string_even ) / ( !( %x22 / "\\" ) ANY awk_string_even ) )
+
+  # Operators. The Ruby alternation is ordered: the character class with an
+  # optional '=' is tried before the word operator and the multi-char forms.
+  operator_char = ( %x2D / %x3C / %x3E / %x2B / %x2A / %x2F / %x25 / %x5E / %x21 / %x3D )
+  operator = ( ( operator_char [ "=" ] ) / ( "in" !( boundary_char ) ) / "++" / "--" / "|" / "&&" / "||" / ( "~" [ "!" ] ) ) as operator
+
+  # Punctuation tokens.
+  punct_open = ( "(" / "[" / "," ) as punct_open
+  punct_semicolon = ( ";" ) as punct_semicolon
+  punct_close = ( ")" / "]" / "." ) as punct_close
+  punct_question = ( "?" ) as punct_question
+  punct_brace = ( "{" / "}" ) as punct_brace
+  punct_colon = ( ":" ) as punct_colon
+
+  # Regex literal state (:regex / :regex_group) modeled as flat loops so
+  # every token is emitted as its own capture. Guards mirror the rule
+  # ordering in Rouge's :regex and :regex_group states ([^/]\n precedes the
+  # single-character rules, slash closes regex outside groups but is an
+  # escape inside groups).
+  regex_open_slash = ( "/" ) as regex_open_slash
+  regex_close_slash = ( "/" ) as regex_close_slash
+  regex_group_open = ( "[^" / ( "[" !( %x0A ) ) ) as regex_group_open
+  regex_escape_pair = ( "\\" !( %x0A ) ANY ) as regex_escape_pair
+  regex_escape_parenq = ( "(" "?" ( ":" / "=" / "<" / "!" ) ) as regex_escape_parenq
+  regex_escape_brace = ( "{" 1*( %x30-39 / "," ) "}" ) as regex_escape_brace
+  regex_escape_punct = ( ( "(" / ")" / "?" ) !( %x0A ) ) as regex_escape_punct
+  regex_other = ( !( "/" / %x0A ) ANY !( %x0A ) ) as regex_other
+  regex_error_pair = ( !( "/" ) ANY %x0A ) as regex_error_pair
+  regex_error_nl = ( %x0A !( %x0A ) ) as regex_error_nl
+  group_slash = ( "/" ) as group_slash
+  group_close = ( "]" !( %x0A ) ) as group_close
+  group_escape_pair = ( "\\" !( %x0A ) ANY ) as group_escape_pair
+  group_other = ( !( "/" / "]" / %x0A ) ANY !( %x0A ) ) as group_other
+
+  group_unit = group_slash / group_escape_pair / group_other / regex_error_nl
+  group_region = regex_group_open *( group_unit ) [ group_close ]
+  regex_unit = group_region / regex_escape_pair / regex_escape_parenq / regex_escape_brace / regex_escape_punct / regex_other
+  regex_terminator = regex_close_slash / regex_error_pair / regex_error_nl
+  regex_run = regex_open_slash *( regex_unit ) [ regex_terminator ]
+
+  # :expr_start tail: whitespace/comments, then a regex literal if a '/' is
+  # the next non-trivia character.
+  expr_start_tail = ( *( spacing / comment_line ) [ regex_run ] )
+
+  # :statement state: braces, whitespace, comments; a regex replaces the
+  # statement state (goto :regex) and ends the region.
+  statement_region = ( *( punct_brace / spacing / comment_line ) [ regex_run ] )
+
+  # :ternary state: root rules plus a ':' that returns to expr_start at the
+  # enclosing level.
+  ternary_colon = punct_colon expr_start_tail
+
+  # Lookbehind guard from :root: a zero-width transition to :expr_start when
+  # the previous character was a newline; the only visible effect is that a
+  # '/' at that position starts a regex literal.
+  line_start_regex = &< %x0A regex_run
+
+  # Constructs that push :expr_start or :statement.
+  operator_expr = operator expr_start_tail
+  punct_open_expr = punct_open expr_start_tail
+  semicolon_stmt = punct_semicolon statement_region
+  punct_brace_stmt = punct_brace statement_region
+  keyword_expr = keyword_word expr_start_tail
+  declaration_expr = declaration_word expr_start_tail
+  question_construct = punct_question expr_start_tail ternary_region
+
+  common_item = spacing / comment_line / line_start_regex / operator_expr / punct_open_expr / semicolon_stmt / punct_close / question_construct / punct_brace_stmt / keyword_expr / declaration_expr / reserved_word / constant_word / builtin_word / ident_variable / ident_other / float_num / integer_num / string_double
+
+  ternary_error_char = ( !( ":" ) ANY ) as ternary_error_char
+  ternary_unit = common_item / ternary_error_char
+  ternary_region = ( *( ternary_unit ) [ ternary_colon ] )
+
+  error_char = ( ANY ) as error_char
+  root_item = common_item / punct_colon / error_char
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "BEGIN { x = 1; print \"hi\", x / 2 }\n"
+    accept "x = /re[0-9]+/; if (x ~ /a\\/b/) print $1; else next\n"
+    accept "{ y = a ? b : c; a ? b ? c : d : e }\n"
+    accept "function f(n) { return n * 2 }\n"
+    accept "# comment\n/re/\n"
+    accept ""
+  }
+}

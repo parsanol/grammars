@@ -1,0 +1,32 @@
+# R console session grammar for Semalume.
+# Port of Pygments 2.20.0 RConsoleLexer (pygments/lexers/r.py).
+# A line starting with '>' or '+' contributes its first two characters as
+# Generic.Prompt and the remainder (including the newline) as code buffered
+# for the delegated S lexer; every other complete line is Generic.Output.
+
+grammar RconsoleSession version "1.0.0" edition 2 {
+  nl = %x0A
+  non_nl = !( nl ) ANY
+
+  # line[:2] is the prompt (including the newline when the prompt is a bare
+  # '>' / '+' followed by the line terminator); the remainder is code.
+  rc_prompt_eol = ( ( ">" / "+" ) nl ) as rc_prompt
+  rc_prompt = ( ( ">" / "+" ) ( !( nl ) ANY ) ) as rc_prompt
+  rc_code = ( *( non_nl ) nl ) as rc_code
+  rc_prompt_line_rest = rc_prompt rc_code
+  rc_prompt_line_eol = rc_prompt_eol
+
+  rc_output = ( *( non_nl ) nl ) as rc_output
+  rc_tail = ( 1*( !( nl ) ANY ) ) as rc_output
+
+  rc_line = rc_prompt_line_rest / rc_prompt_line_eol / rc_output / rc_tail
+  document = *( rc_line )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "> x <- 1\n> y\n[1] 1\n"
+    accept "+ 2\n> print(x)\n"
+    accept ">\n"
+  }
+}

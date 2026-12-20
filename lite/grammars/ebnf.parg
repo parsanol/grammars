@@ -1,0 +1,44 @@
+# EBNF grammar for Semalume.
+# Port of Pygments 2.20.0 EbnfLexer (pygments/lexers/parsers.py).
+
+grammar Ebnf version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  eb_ws_text = ( 1*( ws ) ) as eb_ws_text
+
+  eb_comment_open = ( "(*" ) as eb_comment_open
+  eb_comment_close = ( "*)" ) as eb_comment_close
+  eb_comment_char = ( !( "*)" ) ANY ) as eb_comment_char
+  eb_comment = eb_comment_open *( eb_comment_char ) [ eb_comment_close ]
+
+  eb_ident_first = ( %x41-5A / %x61-7A )
+  eb_ident_rest = ( word / " " / "-" )
+  eb_ident = ( eb_ident_first *( eb_ident_rest ) ) as eb_ident
+
+  eb_eq = ( "=" ) as eb_eq
+  eb_string_double = ( %x22 *( !( %x22 ) ANY ) %x22 ) as eb_string_double
+  eb_string_single = ( %x27 *( !( %x27 ) ANY ) %x27 ) as eb_string_single
+  eb_entity = ( "?" *( !( "?" ) ANY ) "?" ) as eb_entity
+  eb_punct = ( "[" / "]" / "{" / "}" / "(" / ")" / "," / "|" ) as eb_punct
+  eb_dash = ( "-" ) as eb_dash
+  eb_term_semi = ( ";" ) as eb_term_semi
+  eb_term_dot = ( "." ) as eb_term_dot
+
+  eb_error = ( ANY ) as eb_error
+  eb_production_error = ( !( ";" / "." ) ANY ) as eb_error
+
+  eb_production_item = eb_ws_text / eb_comment / eb_ident / eb_string_double / eb_string_single / eb_entity / eb_punct / eb_dash / eb_production_error
+  eb_production_end = eb_term_semi / eb_term_dot
+  eb_production = eb_eq *( eb_production_item ) [ eb_production_end ]
+
+  root_item = eb_ws_text / eb_comment / eb_ident / eb_production / eb_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "expr = term { \"+\" term } ;\n"
+    accept "(* comment *) x = 'a' ?ent? [a] - b .\n"
+    accept ""
+  }
+}

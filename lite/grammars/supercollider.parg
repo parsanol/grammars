@@ -1,0 +1,78 @@
+# SuperCollider programming language grammar for Semalume.
+# Port of Rouge::Lexers::SuperCollider (Rouge 5.1.0).
+#
+# Ordered root rules and nested block comments are transcribed directly.
+# The identifier callback that selects Keyword / Keyword::Constant /
+# Keyword::Reserved / Name is expanded into ordered word tables generated
+# from Rouge's keyword, constant, and reserved lists, with word boundaries.
+# The block comment push state is modeled as a recursive region.
+
+grammar SuperCollider version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  upper_start = ( %x41-5A )
+  lower_start = ( %x61-7A )
+  label_start = ( %x41-5A / %x5F / %x61-7A )
+  alnum = ( %x30-39 / %x41-5A / %x61-7A )
+  upper_digit = ( %x30-39 / %x41-5A )
+
+  # ---- whitespace and comments ----
+  spacing = ( 1*( ws_char ) ) as spacing
+  comment_single = ( "//" *( !( %x0A ) ANY ) ) as comment_single
+  comment_block_open = ( "/*" ) as comment_block_open
+  comment_block_close = ( "*/" ) as comment_block_close
+  comment_block_text = ( 1*( !( "*" / "/" ) ANY ) ) as comment_block_text
+  comment_block_other = ( !( "*/" ) ANY ) as comment_block_other
+  comment_block_body = *( comment_block_open comment_block_body [ comment_block_close ] / comment_block_text / comment_block_other )
+  comment_block = comment_block_open comment_block_body [ comment_block_close ]
+
+  # ---- numbers (ordered as in Rouge) ----
+  sign_opt = [ "-" / "+" ]
+  number_hex = ( [ "-" / "+" ] "0" ( "x" / "X" ) 1*( hex_digit ) ) as number_hex
+  radix_float = ( sign_opt 1*( digit ) "r" *( alnum ) [ "." *( upper_digit ) ] ) as radix_float
+  float_num = ( sign_opt ( 1*( digit ) [ "." 1*( digit ) ] [ ( "e" / "E" ) sign_opt 1*( digit ) ] [ "pi" ] / "pi" ) ) as float_num
+  int_num = ( sign_opt 1*( digit ) ) as int_num
+
+  # ---- character literal ----
+  char_lit = ( "$" ( ( "\\" !( %x0A ) ANY ) / ( !( %x0A ) ANY ) ) ) as char_lit
+
+  # ---- strings and symbols ----
+  string_double_item = ( ( "\\" !( %x0A ) ANY ) / ( !( "\\" / %x22 ) ANY ) )
+  string_double = ( %x22 *( string_double_item ) %x22 ) as string_double
+  string_symbol_item = ( ( "\\" !( %x0A ) ANY ) / ( !( "\\" / %x27 ) ANY ) )
+  string_symbol = ( %x27 *( string_symbol_item ) %x27 ) as string_symbol
+  backslash_symbol = ( "\\" 1*( word_char ) ) as backslash_symbol
+
+  # ---- names, labels, keywords (word tables generated from Rouge lists) ----
+  label = ( label_start *( word_char ) ":" ) as label
+  class_name = ( upper_start *( word_char ) ) as class_name
+  underscore_function = ( "_" 1*( word_char ) ) as underscore_function
+
+  keyword_core = ( "classvar" / "super" / "const" / "this" / "var" / "arg" )
+  keyword_word = ( keyword_core !( word_char ) ) as keyword_word
+  constant_core = ( "currentEnvironment" / "thisFunctionDef" / "topEnvironment" / "thisFunction" / "thisProcess" / "thisMethod" / "thisThread" / "false" / "true" / "nil" / "inf" )
+  constant_word = ( constant_core !( word_char ) ) as constant_word
+  reserved_core = ( "newCopyArgs" / "forBy" / "while" / "case" / "loop" / "new" / "for" / "if" / "do" )
+  reserved_word = ( reserved_core !( word_char ) ) as reserved_word
+  name_ident = ( lower_start *( word_char ) ) as name_ident
+
+  env_var = ( "~" 1*( word_char ) ) as env_var
+
+  # ---- punctuation and operators ----
+  punctuation = ( "{" / "}" / "(" / ")" / "[" / "]" / ";" / "," / "." ) as punctuation
+  operator_run = ( 1*( "+" / "-" / "*" / "/" / "&" / "|" / "%" / "<" / ">" / "=" ) ) as operator_run
+  operator_symbol = ( "^" / ":" / "#" ) as operator_symbol
+  underscore_builtin = ( !< WORD "_" !( word_char ) ) as underscore_builtin
+  error_char = ( ANY ) as error_char
+
+  token = ( spacing / comment_single / comment_block / number_hex / radix_float / float_num / int_num / char_lit / string_double / string_symbol / backslash_symbol / label / class_name / underscore_function / keyword_word / constant_word / reserved_word / name_ident / env_var / punctuation / operator_run / operator_symbol / underscore_builtin / error_char )
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "// line comment\n/* block /* nested */ comment */\nvar x = 1.5e3 + 0xFF;\n~env = \\symbol;\nthisThread: currentEnvironment;\n(\"hello\" ++ 'sym' ++ $_).play;\n"
+    accept ""
+  }
+}

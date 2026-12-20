@@ -1,0 +1,62 @@
+# PostScript grammar for Semalume.
+# Port of Rouge::Lexers::PostScript (Rouge 5.1.0, adapted from Pygments).
+grammar PostScript version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  delimiter = ( "(" / ")" / "<" / ">" / "[" / "]" / "{" / "}" / "/" / "%" / %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  valid_name_char = ( !( delimiter ) ANY )
+  line_start = ( !< ANY / &< %x0A )
+
+  # Comment rules in Rouge order. %%... is Special (and shadows Rouge's
+  # unreachable two-line Multiline rule); %!... is Preproc only at line start
+  # with at least one non-LF character; %... is Single.
+  comment_preproc = ( line_start "%!" 1*( !( %x0A ) ANY ) ) as comment_preproc
+  comment_special = ( "%%" *( !( %x0A ) ANY ) ) as comment_special
+  comment_line = ( "%" *( !( %x0A ) ANY ) ) as comment_line
+
+  # String literal states modelled as recursion:
+  #   stringliteral: [^()\\]+ | \ -> escape | ( -> push | ) -> pop
+  #   escape: [0-8]{3} | n|r|t|b|f|\\|(|) -> pop; otherwise Error, stay in state.
+  string_open = ( "(" ) as string_open
+  string_close = ( ")" ) as string_close
+  string_text = ( 1*( !( "(" / ")" / %x5C ) ANY ) ) as string_text
+  escape_raw = ( ( %x30-38 %x30-38 %x30-38 ) / %x6E / %x72 / %x74 / %x62 / %x66 / %x5C / "(" / ")" )
+  escape_start = ( %x5C ) as escape_start
+  escape_seq = ( escape_raw ) as escape_seq
+  escape_error = ( !( escape_raw ) ANY ) as escape_error
+  escape_tail = *( escape_error ) [ escape_seq ]
+  string_escape = escape_start [ escape_tail ]
+  string_literal = string_open *( string_text / string_literal / string_escape ) [ string_close ]
+
+  reference = ( "/" 1*( valid_name_char ) &( delimiter ) ) as name_variable
+  punctuation = ( "{" / "}" / "<" / ">" / "[" / "]" ) as punctuation
+
+  # Keyword alternations are ordered longest-first so ordered PEG choice
+  # matches Ruby alternation followed by the delimiter lookahead.
+  builtin_word = ( ( "dictstackoverflow" / "undefinedfilename" / "currentlinewidth" / "undefinedresult" / "currentmatrix" / "defaultmatrix" / "concatmatrix" / "currentpoint" / "invertmatrix" / "setlinewidth" / "getinterval" / "identmatrix" / "idtransform" / "setlinejoin" / "setrgbcolor" / "stringwidth" / "syntaxerror" / "dtransform" / "itransform" / "pathforall" / "rangecheck" / "setlinecap" / "strokepath" / "closepath" / "scalefont" / "setmatrix" / "transform" / "translate" / "typecheck" / "undefined" / "charpath" / "findfont" / "grestore" / "pathbbox" / "rcurveto" / "showpage" / "truncate" / "ceiling" / "curveto" / "newpath" / "restore" / "rlineto" / "rmoveto" / "setdash" / "setfont" / "setgray" / "concat" / "length" / "lineto" / "matrix" / "moveto" / "pstack" / "repeat" / "rotate" / "shfill" / "stroke" / "aload" / "array" / "begin" / "floor" / "gsave" / "index" / "print" / "round" / "scale" / "stack" / "arcn" / "atan" / "bind" / "clip" / "copy" / "dict" / "exch" / "exec" / "exit" / "fill" / "idiv" / "load" / "loop" / "quit" / "rand" / "roll" / "save" / "show" / "sqrt" / "abs" / "add" / "arc" / "cos" / "cvi" / "cvs" / "def" / "div" / "dup" / "end" / "exp" / "get" / "log" / "mod" / "mul" / "neg" / "pop" / "put" / "run" / "sin" / "sub" / "ln" ) &( delimiter ) ) as builtin_word
+  conditional_word = ( ( "forall" / "ifelse" / "and" / "for" / "not" / "eq" / "ge" / "gt" / "if" / "le" / "lt" / "ne" / "or" ) &( delimiter ) ) as conditional_word
+  constant_word = ( ( "false" / "true" ) &( delimiter ) ) as constant_word
+
+  # Numbers. Rouge's float rule matches integers as well; the integer and
+  # <hex> rules are dead (integer shadowed by float, <hex> shadowed by the
+  # punctuation rule for '<'). This mirrors the effective behaviour.
+  sign = ( "-" / "+" )
+  exponent = ( ( "e" / "E" ) 1*( digit ) )
+  mantissa = ( ( 1*( digit ) [ "." *( digit ) ] ) / ( "." 1*( digit ) ) )
+  num_base = ( 1*( digit ) "#" [ sign ] mantissa [ exponent ] &( delimiter ) ) as num_oct
+  num_float = ( [ sign ] mantissa [ exponent ] &( delimiter ) ) as num_float
+
+  name_function = ( 1*( valid_name_char ) &( delimiter ) ) as name_function
+  spacing = ( 1*( ws_char ) ) as spacing
+  error_char = ( ANY ) as error_char
+
+  token = comment_preproc / comment_special / comment_line / string_literal / reference / punctuation / builtin_word / conditional_word / constant_word / num_base / num_float / name_function / spacing / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "%!PS-Adobe-3.0\n/Times findfont 12 scalefont setfont\n72 720 moveto (Hello \\(world\\)) show\nshowpage\n"
+    accept "%%BoundingBox: 0 0 100 100\n16#1.5 3.14 -42 1e5\n"
+    accept ""
+  }
+}

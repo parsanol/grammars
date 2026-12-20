@@ -1,0 +1,68 @@
+# Todo.txt grammar for Semalume.
+# Port of Pygments 2.20.0 TodotxtLexer (pygments/lexers/textfmts.py).
+# Root entry rules classify the leading priority/date/context/project and
+# switch into the complete or incomplete task state; each state runs until
+# its newline rule pops back to root.
+
+grammar Todotxt version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %p{Nd} )
+  nonws_run = ( 1*( !( ws ) ANY ) )
+  ws_run = ( 1*( ws ) )
+
+  date = ( digit digit digit digit *( digit ) "-" digit digit "-" digit digit )
+  priority = ( %x28 %x41-5A %x29 )
+
+  entry_context = ( "@" nonws_run ) as todo_ctx_entry
+  entry_project = ( "+" nonws_run ) as todo_prj_entry
+  state_context = ( "@" nonws_run ) as todo_ctx_state
+  state_project = ( "+" nonws_run ) as todo_prj_state
+
+  date_tok_a = ( date ) as todo_date_a
+  date_tok_b = ( date ) as todo_date_b
+  priority_tok = ( priority ) as todo_priority
+
+  # Pygments \s*\n: the greedy whitespace run through its last newline.
+  ws_nl = ( *( !( %x0A ) ws ) %x0A *( ws_nl ) )
+  ws_nl_complete = ( ws_nl ) as todo_ct_nl
+  ws_nl_incomplete = ( ws_nl ) as todo_inc_nl
+
+  # ---- root entry rules ----
+  complete_x = ( "x " ) as todo_ct_x
+  complete_sp = ( " " ) as todo_ct_sp
+  complete_two = complete_x date_tok_a complete_sp date_tok_b
+  complete_one = complete_x date_tok_a
+
+  pr_date_sp = ( " " ) as todo_pr_sp
+  priority_date = priority_tok pr_date_sp date_tok_a
+  priority_only = priority_tok
+
+  root_other = ( nonws_run ) as todo_root_other
+
+  # ---- complete state ----
+  complete_nonws = ( nonws_run ) as todo_ct_nonws
+  complete_ws = ( ws_run ) as todo_ct_ws
+  complete_rest = *( !( ws_nl ) ( state_context / state_project / complete_nonws / complete_ws ) ) [ ws_nl_complete ]
+  complete_construct = ( complete_two / complete_one ) complete_rest
+
+  # ---- incomplete state ----
+  incomplete_nonws = ( nonws_run ) as todo_inc_nonws
+  incomplete_ws = ( ws_run ) as todo_inc_ws
+  incomplete_rest = *( !( ws_nl ) ( state_context / state_project / incomplete_nonws / incomplete_ws ) ) [ ws_nl_incomplete ]
+  incomplete_construct = ( priority_date / priority_only / date_tok_a / entry_context / entry_project / root_other ) incomplete_rest
+
+  # ---- root fallback: newline -> Whitespace, other unmatched -> Error ----
+  root_nl = ( [ %x0D ] %x0A ) as todo_root_nl
+  root_error = ( ANY ) as todo_error
+
+  root_item = complete_construct / incomplete_construct / root_nl / root_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "x 2020-01-01 task @ctx +proj\n"
+    accept "(A) 2020-01-01 task\n"
+    accept "task\nmore\n"
+    accept ""
+  }
+}

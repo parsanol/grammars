@@ -1,0 +1,148 @@
+# F* (FStar) grammar for Semalume.
+# Port of Pygments 2.20.0 FStarLexer (pygments/lexers/ml.py).
+# The RegexLexer states (root, comment, string, dotted, escape-sequence) are
+# modelled declaratively with recursive regions. Regex backtracking for the
+# float rule is reproduced explicitly.
+
+grammar FStar version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  word_char = ( %p{L} / %p{N} / "_" )
+  ap_word = ( word_char / "'" )
+  word_start = ( %p{L} / %p{Nl} / %p{No} / "_" )
+  digit_u = %p{Nd}
+  dus = ( digit_u / "_" )
+  hex_char = ( %x30-39 / %x41-46 / %x61-66 )
+  hexdot_char = ( %x30-39 / %x41-46 / %x61-66 )
+  quote = %x22
+  apos = %x27
+  bt = "`"
+
+  glue ws_char word_char ap_word word_start digit_u dus hex_char hexdot_char quote apos bt
+
+  # word boundary guards: Python \b on \w = [\p{L}\p{N}_'] (apostrophe is NOT \w)
+  fs_word_lead = ( !< %x30-39 !< %x41-5A !< %x5F !< %x61-7A )
+  glue fs_word_lead
+
+  # ---- whitespace ----
+  fs_text = ( 1*( ws_char ) ) as fs_text
+
+  # ---- pseudo literals (no word boundaries in the Pygments regex) ----
+  fs_pseudo = ( "false" / "true" / "False" / "True" / "()" / "[]" ) as fs_name_builtin
+
+  # ---- uppercase names (class / dotted namespace) ----
+  fs_upper_raw = ( %x41-5A *( ap_word ) )
+  fs_namespace_tok = ( fs_upper_raw ) as fs_namespace
+  fs_class_tok = ( fs_upper_raw ) as fs_class
+  glue fs_upper_raw
+
+  fs_dotted_ws = ( 1*( ws_char ) ) as fs_text
+  fs_dotted_dot = ( "." ) as fs_punctuation
+  fs_dotted_ns = ( fs_upper_raw ) as fs_namespace &( *( ws_char ) "." )
+  fs_lower_raw = ( ( %x61-7A / "_" ) *( ap_word ) )
+  glue fs_lower_raw
+  fs_dotted_name = ( fs_lower_raw ) as fs_name
+  fs_dotted_region = *( fs_dotted_ws / fs_dotted_dot / fs_dotted_ns ) [ fs_dotted_class_tok / fs_dotted_name ]
+  fs_dotted_class_tok = ( fs_upper_raw ) as fs_class
+  glue fs_dotted_region fs_dotted_ns fs_dotted_class_tok
+  glue fs_namespace_tok fs_class_tok
+
+  fs_ns_dotted = fs_word_lead fs_namespace_tok &( *( ws_char ) "." ) fs_dotted_region
+  fs_class_name = fs_word_lead fs_class_tok
+  glue fs_ns_dotted fs_class_name
+
+  # ---- comments ----
+  fs_comment_open_root = ( "(*" !( ")" ) ) as fs_comment_open_root_tok
+  fs_comment_close = ( "*)" ) as fs_comment_close
+  fs_comment_open = ( "(*" ) as fs_comment_open_tok
+  fs_comment_text = ( 1*( !( "(" / "*" / ")" ) ANY ) ) as fs_comment_text_tok
+  fs_comment_punct = ( ( "(" / "*" / ")" ) ) as fs_comment_punct_tok
+  fs_comment_nested = fs_comment_open fs_comment_region
+  glue fs_comment_nested
+  fs_comment_region = *( !( "*)" ) ( fs_comment_text / fs_comment_nested / fs_comment_punct ) ) [ fs_comment_close ]
+  glue fs_comment_region
+  fs_comment_root = fs_comment_open_root fs_comment_region
+  glue fs_comment_root
+
+  # //.+$  (at least one non-newline char after //)
+  fs_comment_line = ( "//" 1*( !( %x0A ) ANY ) ) as fs_comment_line_tok
+
+  # ---- keyword tables ----
+  fs_keyword = ( fs_word_lead ( "abstract" !( word_char ) / "attributes" !( word_char ) / "noeq" !( word_char ) / "unopteq" !( word_char ) / "andbegin" !( word_char ) / "by" !( word_char ) / "default" !( word_char ) / "effect" !( word_char ) / "else" !( word_char ) / "end" !( word_char ) / "ensures" !( word_char ) / "exception" !( word_char ) / "exists" !( word_char ) / "false" !( word_char ) / "forall" !( word_char ) / "fun" !( word_char ) / "function" !( word_char ) / "if" !( word_char ) / "in" !( word_char ) / "include" !( word_char ) / "inline" !( word_char ) / "inline_for_extraction" !( word_char ) / "irreducible" !( word_char ) / "logic" !( word_char ) / "match" !( word_char ) / "module" !( word_char ) / "mutable" !( word_char ) / "new" !( word_char ) / "new_effect" !( word_char ) / "noextract" !( word_char ) / "of" !( word_char ) / "open" !( word_char ) / "opaque" !( word_char ) / "private" !( word_char ) / "range_of" !( word_char ) / "reifiable" !( word_char ) / "reify" !( word_char ) / "reflectable" !( word_char ) / "requires" !( word_char ) / "set_range_of" !( word_char ) / "sub_effect" !( word_char ) / "synth" !( word_char ) / "then" !( word_char ) / "total" !( word_char ) / "true" !( word_char ) / "try" !( word_char ) / "type" !( word_char ) / "unfold" !( word_char ) / "unfoldable" !( word_char ) / "val" !( word_char ) / "when" !( word_char ) / "with" !( word_char ) / "not" !( word_char ) ) ) as fs_keyword
+  fs_assume = ( fs_word_lead ( "assume" !( word_char ) / "admit" !( word_char ) / "assert" !( word_char ) / "calc" !( word_char ) ) ) as fs_name_exception
+  fs_decl = ( fs_word_lead ( "let" !( word_char ) / "rec" !( word_char ) ) ) as fs_keyword_decl
+  fs_primitive = ( fs_word_lead ( "unit" !( word_char ) / "int" !( word_char ) / "float" !( word_char ) / "bool" !( word_char ) / "string" !( word_char ) / "char" !( word_char ) / "list" !( word_char ) / "array" !( word_char ) ) ) as fs_keyword_type
+
+  # ---- keyopts (exact Pygments alternation order, reversed list) ----
+  fs_keyopt = ( "$" / "}" / "|" / "{" / "]" / "[|" / "[@" / "[" / "!{" / "%[" / "=" / ";;" / ";" / ":=" / "::" / ":" / ".[|" / ".(|" / ".(" / ".[" / "?." / "?" / "." / "<==>" / "<--" / "<-" / "->" / "~>" / "," / "()" / ")" / "(" / "&" / "u#" / "#" / "<@" / "<:" / "\\/" / "/\\" / "-" / "~" )
+  glue fs_keyopt
+  fs_operator_tok = ( fs_keyopt ) as fs_operator
+
+  # ---- two-char operator rule: ([infix]|[prefix])?[operators] ----
+  fs_op_first = ( %x3D / %x3C / %x3E / %x40 / %x5E / %x7C / %x26 / %x2B / %x2A / %x2F / %x24 / "%" / %x2D / %x21 / %x3F / %x7E )
+  fs_op_char = ( %x21 / %x24 / %x25 / %x26 / %x2A / %x2B / %x2E / %x2F / %x3A / %x3C / %x3D / %x3E / %x3F / %x40 / %x5E / %x7C / %x7E / %x2D )
+  glue fs_op_first fs_op_char
+  fs_operator2 = ( ( fs_op_first fs_op_char ) / fs_op_char ) as fs_operator_two
+
+  # ---- names ----
+  fs_name_tok = ( word_start *( ap_word ) ) as fs_name
+
+  # ---- numbers ----
+  # Float: -?\d[\d_]*(.[\d_]*)?([eE][+\-]?\d[\d_]*)
+  # C (the [\d_]* run) is always maximal in a successful match; the E
+  # positions tried by the regex are (after any-char + greedy digits),
+  # then (directly after the run when the optional D group is skipped).
+  fs_exp = ( ( "e" / "E" ) [ "+" / "-" ] digit_u *( dus ) )
+  fs_float_d = ( ( !( %x0A ) ANY ) *( dus ) )
+  fs_float_prefix = [ "-" ] digit_u *( dus )
+  glue fs_exp fs_float_d fs_float_prefix
+  fs_number_float = ( ( ( fs_float_prefix fs_float_d fs_exp ) / ( fs_float_prefix fs_exp ) ) ) as fs_number_float
+  fs_number_hex = ( "0" ( "x" / "X" ) ( digit_u / %x41-46 / %x61-66 ) *( digit_u / %x41-46 / %x61-66 / "_" ) ) as fs_number_hex
+  fs_number_oct = ( "0" ( "o" / "O" ) ( %x30-37 ) *( %x30-37 / "_" ) ) as fs_number_oct
+  fs_number_bin = ( "0" ( "b" / "B" ) ( %x30-31 ) *( %x30-31 / "_" ) ) as fs_number_bin
+  fs_number_int = ( digit_u *( dus ) ) as fs_number_int
+
+  # ---- character literals ----
+  fs_char_esc_simple = ( "\\" ( %x5C / %x22 / %x27 / "n" / "t" / "b" / "r" / " " ) )
+  fs_char_esc_dec = ( "\\" 3( %x30-39 ) )
+  fs_char_esc_hex = ( "\\x" 2( hex_char ) )
+  glue fs_char_esc_simple fs_char_esc_dec fs_char_esc_hex
+  fs_string_char = ( apos ( fs_char_esc_simple / fs_char_esc_dec / fs_char_esc_hex / ( !( %x0A ) ANY ) ) apos ) as fs_string_char
+
+  # stray quote
+  fs_stray_quote = ( apos ) as fs_keyword_quote
+
+  # ---- backtick operator words ----
+  fs_bt_char = ( word_char / "'" / "." )
+  glue fs_bt_char
+  fs_operator_word = ( bt 1*( fs_bt_char ) bt ) as fs_operator_word
+  fs_stray_bt = ( bt ) as fs_keyword_backtick
+
+  # ---- string region (Double state) ----
+  fs_string_open = ( quote ) as fs_string_open
+  fs_string_text = ( 1*( !( "\\" / quote ) ANY ) ) as fs_string_text
+  fs_string_escape = ( "\\" ( %x5C / %x22 / %x27 / "n" / "t" / "b" / "r" ) ) as fs_string_escape
+  fs_string_escape_dec = ( "\\" 3( %x30-39 ) ) as fs_string_escape
+  fs_string_escape_hex = ( "\\x" 2( hex_char ) ) as fs_string_escape
+  fs_string_cont = ( "\\" %x0A ) as fs_string_cont
+  fs_string_close = ( quote ) as fs_string_close
+  fs_string_error = ( "\\" ) as fs_error
+  glue fs_string_open fs_string_close
+  fs_string_region = fs_string_open *( fs_string_text / fs_string_escape / fs_string_escape_dec / fs_string_escape_hex / fs_string_cont / fs_string_error ) [ fs_string_close ]
+  glue fs_string_region
+
+  # ---- root token stream ----
+  fs_error_char = ( ANY ) as fs_error
+  fs_token = fs_text / fs_pseudo / fs_ns_dotted / fs_class_name / fs_comment_root / fs_comment_line / fs_keyword / fs_assume / fs_decl / fs_operator_tok / fs_operator2 / fs_primitive / fs_name_tok / fs_number_float / fs_number_hex / fs_number_oct / fs_number_bin / fs_number_int / fs_string_char / fs_stray_quote / fs_operator_word / fs_stray_bt / fs_string_region / fs_error_char
+
+  document = *( fs_token )
+
+  entry main: document
+  test main {
+    accept "module A\nlet x : int = 1 + 2\nval f : a:int -> Tot int\nlet f x = if x > 0 then 1 else 2\n"
+    accept "(* nested (* comment *) here *)\n// line\nlet s = \"hi\\n\"\nlet c = 'a'\n"
+    accept "open A.B.C\nlet y = A.B.x\n"
+    accept "let n = 1.5e3\nlet m = 0xFF\n"
+    accept ""
+  }
+}

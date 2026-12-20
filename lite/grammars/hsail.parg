@@ -1,0 +1,65 @@
+# HSAIL assembly grammar for Semalume.
+# Port of Pygments 2.20.0 HsailLexer (pygments/lexers/asm.py).
+
+grammar Hsail version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  nd = %p{Nd}
+  adigit = ( %x30-39 )
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  ident_start = ( %x41-5A / %x61-7A / "_" )
+  word_guard = !( word )
+
+  # ---- Whitespace and comments ----
+  hs_ws = ( 1*( ws ) ) as hs_ws
+  hs_comment_block = ( "/*" *( !( "*/" / %x0A ) ANY ) "*/" ) as hs_comment_block
+  hs_comment_line = ( "//" *( !( %x0A ) ANY ) %x0A ) as hs_comment_line
+
+  # ---- Strings ----
+  hs_string = ( %x22 *( !( %x22 ) ANY ) %x22 ) as hs_string
+
+  # ---- Labels, registers ----
+  hs_label = ( "@" ident_start *( word / "." ) [ ":" ] ) as hs_label
+  hs_register = ( "$" ( "c" / "s" / "d" / "q" ) 1*( adigit ) word_guard ) as hs_register
+
+  # ---- Keyword rules ----
+  hs_datatype_alt = ( "u8x4" / "s8x4" / "u16x2" / "s16x2" / "u8x8" / "s8x8" / "u16x4" / "s16x4" / "u32x2" / "s32x2" / "u8x16" / "s8x16" / "u16x8" / "s16x8" / "u32x4" / "s32x4" / "u64x2" / "s64x2" / "f16x2" / "f16x4" / "f16x8" / "f32x2" / "f32x4" / "f64x2" / "u8" / "s8" / "u16" / "s16" / "u32" / "s32" / "u64" / "s64" / "b128" / "b8" / "b16" / "b32" / "b64" / "b1" / "f16" / "f32" / "f64" / "roimg" / "woimg" / "rwimg" / "samp" / "sig32" / "sig64" )
+  hs_kw_type = ( "kernarg_" hs_datatype_alt ) as hs_kw_type
+  hs_kw_dollar = ( "$" ( "full" / "base" / "small" / "large" / "default" / "zero" / "near" ) ) as hs_kw_dollar
+  hs_kw_words = ( ( "module" word_guard ) / ( "extension" word_guard ) / ( "pragma" word_guard ) / ( "prog" word_guard ) / ( "indirect" word_guard ) / ( "signature" word_guard ) / ( "decl" word_guard ) / ( "kernel" word_guard ) / ( "function" word_guard ) / ( "enablebreakexceptions" word_guard ) / ( "enabledetectexceptions" word_guard ) / ( "maxdynamicgroupsize" word_guard ) / ( "maxflatgridsize" word_guard ) / ( "maxflatworkgroupsize" word_guard ) / ( "requireddim" word_guard ) / ( "requiredgridsize" word_guard ) / ( "requiredworkgroupsize" word_guard ) / ( "requirenopartialworkgroups" word_guard ) ) as hs_kw_words
+  hs_kw_round = ( [ "_ftz" ] ( "_up" / "_down" / "_zero" / "_near" ) ) as hs_kw_round
+  hs_kw_datatype = ( "_" hs_datatype_alt ) as hs_kw_datatype
+  hs_kw_align = ( "_" ( ( "align(" 1*( nd ) ")" ) / ( "width(" ( 1*( nd ) / "all" ) ")" ) ) ) as hs_kw_align
+  hs_kw_kernarg = ( "_kernarg" ) as hs_kw_kernarg
+  hs_kw_nop = ( ( "nop" word_guard ) / ( "imagefence" word_guard ) ) as hs_kw_nop
+  hs_kw_big = ( "currentworkitemflatid" / "currentworkgroupsize" / "packetcompletionsig" / "addqueuewriteindex" / "casqueuewriteindex" / "activelanepermute" / "cleardetectexcept" / "workitemflatabsid" / "ldqueuereadindex" / "stqueuereadindex" / "activelanecount" / "getdetectexcept" / "setdetectexcept" / "activelanemask" / "kernargbaseptr" / "workitemflatid" / "_channelorder" / "workgroupsize" / "workitemabsid" / "_channeltype" / "activelaneid" / "groupbaseptr" / "querysampler" / "_addressing" / "_sdowni_sat" / "_sneari_sat" / "_szeroi_sat" / "releasefbar" / "wavebarrier" / "workgroupid" / "_downi_sat" / "_neari_sat" / "_zeroi_sat" / "arrivefbar" / "bitextract" / "gridgroups" / "workitemid" / "_2dadepth" / "_readonly" / "_supi_sat" / "bitinsert" / "bitselect" / "bytealign" / "debugtrap" / "leavefbar" / "maxwaveid" / "unpackcvt" / "_2ddepth" / "_kernarg" / "_upi_sat" / "_wrapdec" / "_wrapinc" / "bitalign" / "copysign" / "gridsize" / "initfbar" / "joinfbar" / "packetid" / "readonly" / "unpackhi" / "unpacklo" / "waitfbar" / "_filter" / "_global" / "_height" / "_pp_sat" / "_ps_sat" / "_sdowni" / "_sneari" / "_sp_sat" / "_ss_sat" / "_system" / "_szeroi" / "barrier" / "bitmask" / "combine" / "ldimage" / "mad24hi" / "maxcuid" / "mul24hi" / "nullptr" / "packcvt" / "private" / "sementp" / "shuffle" / "stimage" / "_agent" / "_array" / "_coord" / "_depth" / "_downi" / "_neari" / "_p_sat" / "_s_sat" / "_scacq" / "_screl" / "_width" / "_zeroi" / "alloca" / "atomic" / "bitrev" / "borrow" / "expand" / "global" / "laneid" / "nrsqrt" / "unpack" / "waveid" / "_exch" / "_scar" / "_sequ" / "_sgeu" / "_sgtu" / "_sleu" / "_sltu" / "_snan" / "_sneu" / "_snum" / "_supi" / "_wave" / "carry" / "clock" / "floor" / "fract" / "group" / "icall" / "mad24" / "mul24" / "mulhi" / "nexp2" / "nlog2" / "nsqrt" / "scall" / "spill" / "trunc" / "_1da" / "_1db" / "_2da" / "_add" / "_and" / "_cas" / "_equ" / "_geu" / "_gtu" / "_leu" / "_ltu" / "_max" / "_min" / "_nan" / "_neu" / "_num" / "_rlx" / "_seq" / "_sge" / "_sgt" / "_sle" / "_slt" / "_sne" / "_sub" / "_upi" / "_xor" / "call" / "ceil" / "cmov" / "cuid" / "ftos" / "lerp" / "ncos" / "nfma" / "nrcp" / "nsin" / "pack" / "rint" / "sqrt" / "stof" / "_1d" / "_2d" / "_3d" / "_eq" / "_ge" / "_gt" / "_ld" / "_le" / "_lt" / "_ne" / "_or" / "_pp" / "_ps" / "_sp" / "_ss" / "_st" / "_v2" / "_v3" / "_v4" / "_wg" / "abs" / "add" / "and" / "arg" / "cbr" / "cmp" / "cvt" / "dim" / "div" / "fma" / "lda" / "ldf" / "mad" / "max" / "min" / "mov" / "mul" / "neg" / "not" / "rem" / "ret" / "sad" / "sbr" / "shl" / "shr" / "sub" / "xor" / "_p" / "_s" / "br" / "ld" / "or" / "st" ) as hs_kw_big
+  hs_kw_int = ( "i" %x31-39 *( nd ) ) as hs_kw_int
+
+  # ---- Addresses and variables ----
+  hs_var_global = ( "&" ident_start *( word / "." ) ) as hs_var_global
+  hs_var = ( "%" ident_start *( word / "." ) ) as hs_var
+
+  # ---- Numbers ----
+  hs_hexfloat = ( "0" ( "x" / "X" ) ( ( 1*( hexd ) "." *( hexd ) ) / ( *( hexd ) "." 1*( hexd ) ) ) ( "p" / "P" ) [ "+" / "-" ] 1*( nd ) ) as hs_hexfloat
+  hs_num_hex = ( "0" ( "x" / "X" ) 1*( hexd ) ) as hs_num_hex
+  hs_ieeefloat = ( "0" ( ( ( "h" / "H" ) 4*4( hexd ) ) / ( ( "f" / "F" ) 8*8( hexd ) ) / ( ( "d" / "D" ) 16*16( hexd ) ) ) ) as hs_ieeefloat
+  hs_float_exp = ( ( "e" / "E" ) [ "+" / "-" ] 1*( nd ) )
+  hs_float = ( ( ( 1*( nd ) "." ) hs_float_exp ) / ( ( *( nd ) "." 1*( nd ) ) hs_float_exp ) ) as hs_float
+  hs_num_int = ( 1*( nd ) ) as hs_num_int
+
+  # ---- Punctuation ----
+  hs_punct = ( ( "=" / "<" / ">" / "{" / "}" / "[" / "]" / "(" / ")" / "*" / "." / "," / ":" / ";" / "!" ) / ( "x" word_guard ) ) as hs_punct
+
+  # ---- Fallback ----
+  hs_error = ( ANY ) as hs_error
+
+  root_item = hs_ws / hs_comment_block / hs_comment_line / hs_string / hs_label / hs_register / hs_kw_type / hs_kw_dollar / hs_kw_words / hs_kw_round / hs_kw_datatype / hs_kw_align / hs_kw_kernarg / hs_kw_nop / hs_kw_big / hs_kw_int / hs_var_global / hs_var / hs_hexfloat / hs_num_hex / hs_ieeefloat / hs_float / hs_num_int / hs_punct / hs_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "// c\nversion 0 0:1:0\n@__kernel entry: ($s0, %in) {\n  add_u32 $s1, $s0, %in;\n}\n"
+    accept "mov_b32 $s1, 0x3f800000;\n"
+    accept ""
+  }
+}

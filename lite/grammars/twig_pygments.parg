@@ -1,0 +1,114 @@
+# Twig template language grammar for Semalume.
+# Port of Pygments 2.20.0 TwigLexer (pygments/lexers/templates.py).
+
+grammar TwigPygments version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws = ( %x09-0D / %x20 / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / %x5F )
+  nonascii = %x80-10FFFF
+  # _ident_char = r'[\\\w-]|[^\x00-\x7f]'
+  ident_char = ( %x5C / %x2D / %x5F / %x30-39 / %x41-5A / %x61-7A / nonascii )
+  # _ident_begin = r'(?:[\\_a-z]|[^\x00-\x7f])'
+  ident_begin = ( %x5C / %x5F / %x61-7A / nonascii )
+  ident_inner = ident_begin *( ident_char )
+
+  # (-?\s*) and (\s*-?) matched as one text capture when non-empty
+  dash_ws = ( %x2D 1*( ws ) / %x2D / 1*( ws ) )
+  ws_dash = ( 1*( ws ) %x2D / 1*( ws ) / %x2D )
+  lead_pat = ( [ %x2D ] *( ws ) )
+  trail_pat = ( *( ws ) [ %x2D ] )
+
+  # ---- string bodies ----
+  # (\\\\|\\[^\\]|[^"\\])*  with re.DOTALL
+  dq_body_char = ( %x5C %x5C / %x5C !( %x5C ) ANY / !( %x22 / %x5C ) ANY )
+  sq_body_char = ( %x5C %x5C / %x5C !( %x5C ) ANY / !( %x27 / %x5C ) ANY )
+  dq_string = ( [ ":" ] %x22 *( dq_body_char ) %x22 ) as tw_string_double
+  sq_string = ( [ ":" ] %x27 *( sq_body_char ) %x27 ) as tw_string_single
+
+  # ---- varnames rules ----
+  # 1. filter: (\|)(\s*)(_ident_inner)
+  v_filter = ( "|" ) as tw_operator_filter [ ( 1*( ws ) ) as tw_text_filter ] ( ident_inner ) as tw_func_filter
+
+  # 2. is test: (is)(\s+)(not)?(\s*)(_ident_inner)
+  v_is_not = ( "is" ) as tw_keyword_is_not ( 1*( ws ) ) as tw_text_is_not_1 ( "not" ) as tw_keyword_not [ ( 1*( ws ) ) as tw_text_is_not_2 ] ( ident_inner ) as tw_func_is_not
+  v_is_plain = ( "is" ) as tw_keyword_is_plain ( 1*( ws ) ) as tw_text_is_plain ( ident_inner ) as tw_func_is_plain
+
+  # 3. (?i)(true|false|none|null)\b
+  v_pseudo = ( ( %i"true" / %i"false" / %i"none" / %i"null" ) !( word ) ) as tw_pseudo_v
+
+  # 4. keyword list (Pygments source concatenates 'is'+'if', 'import'+'constant',
+  #    'sameas'+'matches' without a pipe; reproduced verbatim).
+  v_keyword = ( ( "in" / "not" / "and" / "b-and" / "or" / "b-or" / "b-xor" / "isif" / "elseif" / "else" / "importconstant" / "defined" / "divisibleby" / "empty" / "even" / "iterable" / "odd" / "sameasmatches" / ( "starts" 1*( ws ) "with" ) / ( "ends" 1*( ws ) "with" ) ) !( word ) ) as tw_keyword_v
+
+  # 5. (loop|block|parent)\b
+  v_builtin = ( ( "loop" / "block" / "parent" ) !( word ) ) as tw_builtin_v
+
+  # 6. _ident_inner
+  v_ident = ( ident_inner ) as tw_variable_v
+  # 7. \._ident_inner
+  v_dot_ident = ( "." ident_inner ) as tw_variable_dot
+  # 8. \.[0-9]+
+  v_dot_number = ( "." 1*( %x30-39 ) ) as tw_number_dot
+
+  # 11. operator rule
+  v_operator = ( ( ".." ) as tw_operator_v / ( "!=" ) as tw_operator_v / ( ( "{" / "}" / "(" / ")" / "[" / "]" / "+" / "-" / "*" / "/" / "," / ":" / "~" / "%" / "?" / ">" / "<" / "=" ) ) as tw_operator_v )
+
+  # 12. number: first alternation branch always matches at a digit.
+  # Pygments' "(eE[+-][0-9])" is a literal "eE", not a character class.
+  v_number = ( ( %x30-39 [ "." *( %x30-39 ) ] [ ( "eE" ) ( "+" / "-" ) %x30-39 ] [ "f" / "l" / "F" / "L" / "d" / "D" ] ) ) as tw_number_v
+
+  varnames_item = v_filter / v_is_not / v_is_plain / v_pseudo / v_keyword / v_builtin / v_ident / v_dot_ident / v_dot_number / dq_string / sq_string / v_operator / v_number
+
+  # ---- var state: {{ ... }} ----
+  var_open = ( "{{" ) as tw_preproc_var_open
+  var_close_pat = ( [ %x2D ] "}}" )
+  var_close = [ ( "-" ) as tw_text_var_close ] ( "}}" ) as tw_preproc_var_close
+  var_item = ( 1*( ws ) ) as tw_text_var_item / varnames_item / ( ANY ) as tw_error_var
+  var_body = *( !( var_close_pat ) var_item ) [ var_close ]
+  var_region = var_open var_body
+
+  # ---- tag state: {% ... %} ----
+  tag_close_pat = ( [ %x2D ] "%}" )
+  tag_close = [ ( "-" ) as tw_text_tag_close ] ( "%}" ) as tw_preproc_tag_close
+  tag_item = ( 1*( ws ) ) as tw_text_tag_item / varnames_item / ( ANY ) as tw_punctuation_tag
+  tag_body = *( !( tag_close_pat ) tag_item ) [ tag_close ]
+
+  filter_open = ( "{%" ) as tw_preproc_filter_open [ ( dash_ws ) as tw_text_filter_lead ] ( "filter" ) as tw_keyword_filter ( 1*( ws ) ) as tw_text_filter_ws ( ident_inner ) as tw_func_filter_open
+  filter_region = filter_open tag_body
+
+  tag_name = ( ( %x41-5A / %x61-7A / %x5F ) *( word ) )
+  tag_open = ( "{%" ) as tw_preproc_tag_open [ ( dash_ws ) as tw_text_tag_lead ] ( tag_name ) as tw_keyword_tag
+  tag_region = tag_open tag_body
+
+  # ---- raw / verbatim blocks ----
+  raw_close_pat = "{%" lead_pat "endraw" trail_pat "%}"
+  raw_open = ( "{%" ) as tw_preproc_raw_open [ ( dash_ws ) as tw_text_raw_open_lead ] ( "raw" ) as tw_keyword_raw [ ( ws_dash ) as tw_text_raw_open_trail ] ( "%}" ) as tw_preproc_raw_open_end
+  raw_close = ( "{%" ) as tw_preproc_raw_close [ ( dash_ws ) as tw_text_raw_close_lead ] ( "endraw" ) as tw_keyword_endraw [ ( ws_dash ) as tw_text_raw_close_trail ] ( "%}" ) as tw_preproc_raw_close_end
+  raw_step = ( ( 1*( !( "{" ) ANY ) ) as tw_other_raw_run / ( "{" ) as tw_other_raw_brace )
+  raw_middle = *( !( raw_close_pat ) raw_step )
+  raw_block = raw_open raw_middle raw_close
+
+  verbatim_close_pat = "{%" lead_pat "endverbatim" trail_pat "%}"
+  verbatim_open = ( "{%" ) as tw_preproc_verbatim_open [ ( dash_ws ) as tw_text_verbatim_open_lead ] ( "verbatim" ) as tw_keyword_verbatim [ ( ws_dash ) as tw_text_verbatim_open_trail ] ( "%}" ) as tw_preproc_verbatim_open_end
+  verbatim_close = ( "{%" ) as tw_preproc_verbatim_close [ ( dash_ws ) as tw_text_verbatim_close_lead ] ( "endverbatim" ) as tw_keyword_endverbatim [ ( ws_dash ) as tw_text_verbatim_close_trail ] ( "%}" ) as tw_preproc_verbatim_close_end
+  verbatim_step = ( ( 1*( !( "{" ) ANY ) ) as tw_other_verbatim_run / ( "{" ) as tw_other_verbatim_brace )
+  verbatim_middle = *( !( verbatim_close_pat ) verbatim_step )
+  verbatim_block = verbatim_open verbatim_middle verbatim_close
+
+  # ---- root ----
+  root_other = ( 1*( !( "{" ) ANY ) ) as tw_other_root
+  root_comment = ( "{#" *( !( "#}" ) ANY ) "#}" ) as tw_comment_root
+  root_brace = ( "{" ) as tw_other_root_brace
+
+  root_item = root_other / var_region / root_comment / raw_block / verbatim_block / filter_region / tag_region / root_brace
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "Hello {{ user.name }}!\n{% if true %}yes{% endif %}\n"
+    accept "{# comment #}{% raw %}{{ x }}{% endraw %}{% verbatim %}y{% endverbatim %}\n"
+    accept "{% filter upper %}x{% endfilter %}\n"
+    accept "{{ foo|default('x') is not defined and b-or c ? 1 : 2 }}\n"
+    accept ""
+  }
+}

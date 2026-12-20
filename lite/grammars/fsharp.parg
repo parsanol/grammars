@@ -1,0 +1,105 @@
+# F# (FSharp) grammar for Semalume.
+# Port of Rouge::Lexers::FSharp (Rouge 5.1.0).
+grammar FSharp version "1.0.0" edition 2 {
+  ws_char = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  non_nl = ( !( %x0A ) ANY )
+
+  # Identifier character classes transcribed from Rouge's id / upper_id.
+  id_tail_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A / %x27 )
+  upper_id_raw = ( %x41-5A *( id_tail_char ) )
+  id_plain = ( ( %x41-5A / %x61-7A ) *( id_tail_char ) )
+  id_bt = ( "``" 1*( !( "`" / %x0A / %x0D / %x09 ) ANY ) "``" )
+  id_raw = ( id_plain / id_bt )
+  digit = ( %x30-39 )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+
+  spacing = ( 1*( ws_char ) ) as fsharp_spacing
+  pseudo = ( "false" / "true" / "()" / "[]" ) as fsharp_pseudo
+
+  # Dotted namespace chain: :dotted continuation after an upper_id "."
+  namespace_upper = ( upper_id_raw &( *( ws_char ) "." ) ) as fsharp_namespace_name
+  dotted_dot = ( "." ) as fsharp_dotted_dot
+  dotted_bracket = ( "[" ) as fsharp_dotted_bracket
+  dotted_class_name = ( upper_id_raw ) as fsharp_dotted_class_name
+  dotted_name = ( id_raw ) as fsharp_dotted_ident
+  dotted_pop = dotted_class_name / dotted_name / dotted_bracket
+  dotted_error = ( !( dotted_pop ) ANY ) as fsharp_dotted_error
+  dotted_stay = spacing / dotted_dot / namespace_upper / dotted_error
+  dotted_tail = *( dotted_stay ) [ dotted_pop ]
+  dotted_region = namespace_upper [ dotted_tail ]
+
+  # Comments: line comments and nested (* ... *) block comments.
+  comment_root_open = ( "(*" !( ")" ) ) as fsharp_comment_root_open
+  comment_nested_open = ( "(*" ) as fsharp_comment_nested_open
+  comment_close = ( "*)" ) as fsharp_comment_close
+  comment_text = ( 1*( !( "(" / "*" / ")" ) ANY ) ) as fsharp_comment_text
+  comment_single_lparen = ( "(" ) as fsharp_comment_single_lparen
+  comment_single_rparen = ( ")" ) as fsharp_comment_single_rparen
+  comment_single_star = ( "*" !( ")" ) ) as fsharp_comment_single_star
+  comment_single = comment_single_lparen / comment_single_rparen / comment_single_star
+  comment_body = comment_text / comment_nested_region / comment_single
+  comment_inner = *( comment_body ) [ comment_close ]
+  comment_nested_region = comment_nested_open comment_inner
+  comment_region = comment_root_open comment_inner
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as fsharp_comment_line
+
+  # Keywords / word operators / primitive types via Rouge's id callback.
+  keyword_core = ( ( ( "a" ( "bstract" / "ssert" / "tomic" / "nd" / "s" ) ) / ( "b" ( "egin" / "reak" / "ase" ) ) / ( "c" ( "onstructor" / "onstraint" / "omponent" / "ontinue" / "hecked" / "lass" / "onst" ) ) / ( "d" ( "elegate" / "owncast" / "efault" / "ownto" / "one" / "o" ) ) / ( "e" ( "xception" / "xternal" / "xtern" / "ager" / "vent" / "lif" / "lse" / "nd" ) ) / ( "f" ( "unction" / "inally" / "unctor" / "alse" / "ixed" / "or" / "un" ) ) / ( "g" ( "lobal" ) ) / ( "i" ( "nterface" / "nternal" / "nclude" / "nherit" / "nline" / "f" / "n" ) ) / ( "l" ( "azy" / "et" ) ) / ( "m" ( "utable" / "ember" / "ethod" / "odule" / "atch" / "ixin" ) ) / ( "n" ( "amespace" / "ull" / "ew" / "ot" ) ) / ( "o" ( "verride" / "bject" / "pen" / "f" / "r" ) ) / ( "p" ( "rotected" / "arallel" / "rivate" / "rocess" / "ublic" / "ure" ) ) / ( "r" ( "eturn" / "ec" ) ) / ( "s" ( "ealed" / "elect" / "tatic" / "truct" / "ig" ) ) / ( "t" ( "ailcall" / "rait" / "hen" / "rue" / "ype" / "ry" / "o" ) ) / ( "u" ( "pcast" / "se" ) ) / ( "v" ( "olatile" / "irtual" / "oid" / "al" ) ) / ( "w" ( "hile" / "hen" / "ith" ) ) / ( "y" ( "ield" ) ) ) )
+  keyword_word = ( keyword_core !( id_tail_char ) ) as fsharp_keyword
+  word_operator_core = ( ( ( "a" ( "nd" / "sr" ) ) / ( "l" ( "and" / "xor" / "or" / "sl" ) ) / ( "m" ( "od" ) ) / ( "o" ( "r" ) ) ) )
+  word_operator = ( word_operator_core !( id_tail_char ) ) as fsharp_operator_word
+  keyword_type_core = ( ( ( "a" ( "rray" ) ) / ( "b" ( "ool" ) ) / ( "c" ( "har" ) ) / ( "f" ( "loat" ) ) / ( "i" ( "nt" ) ) / ( "l" ( "ist" ) ) / ( "s" ( "tring" ) ) / ( "u" ( "nit" ) ) ) )
+  keyword_type_word = ( keyword_type_core !( id_tail_char ) ) as fsharp_keyword_type
+  ident = ( id_raw ) as fsharp_ident
+
+  # Operator symbols: keyopts are Punctuation only when the whole maximal
+  # operator run is exactly that keyopt; otherwise Operator.
+  op_char = ( %x5B / %x5D / %x3B / %x2C / %x7B / %x7D / %x5F / %x28 / %x29 / %x21 / %x24 / %x25 / %x26 / %x2A / %x2B / %x2E / %x2F / %x3A / %x3C / %x3D / %x3E / %x3F / %x40 / %x5E / %x7C / %x7E / %x23 / %x2D )
+  keyopt = ( ( ( "!=" &( !( op_char ) ) ) / ( "&&" &( !( op_char ) ) ) / ( "-." &( !( op_char ) ) ) / ( "->" &( !( op_char ) ) ) / ( ".." &( !( op_char ) ) ) / ( "::" &( !( op_char ) ) ) / ( ":=" &( !( op_char ) ) ) / ( ":>" &( !( op_char ) ) ) / ( ";;" &( !( op_char ) ) ) / ( "<-" &( !( op_char ) ) ) / ( "<>" &( !( op_char ) ) ) / ( "<|" &( !( op_char ) ) ) / ( ">]" &( !( op_char ) ) ) / ( ">}" &( !( op_char ) ) ) / ( "??" &( !( op_char ) ) ) / ( "[<" &( !( op_char ) ) ) / ( "[>" &( !( op_char ) ) ) / ( "[|" &( !( op_char ) ) ) / ( "{<" &( !( op_char ) ) ) / ( "|>" &( !( op_char ) ) ) / ( "|]" &( !( op_char ) ) ) / ( "#" &( !( op_char ) ) ) / ( "&" &( !( op_char ) ) ) / ( "(" &( !( op_char ) ) ) / ( ")" &( !( op_char ) ) ) / ( "*" &( !( op_char ) ) ) / ( "," &( !( op_char ) ) ) / ( "-" &( !( op_char ) ) ) / ( "." &( !( op_char ) ) ) / ( ":" &( !( op_char ) ) ) / ( ";" &( !( op_char ) ) ) / ( "<" &( !( op_char ) ) ) / ( "=" &( !( op_char ) ) ) / ( ">" &( !( op_char ) ) ) / ( "?" &( !( op_char ) ) ) / ( "[" &( !( op_char ) ) ) / ( "]" &( !( op_char ) ) ) / ( "_" &( !( op_char ) ) ) / ( "{" &( !( op_char ) ) ) / ( "|" &( !( op_char ) ) ) / ( "}" &( !( op_char ) ) ) / ( "~" &( !( op_char ) ) ) ) ) as fsharp_keyopt
+  operator = ( 1*( op_char ) ) as fsharp_operator
+
+  # Numbers: float, hex, octal, binary, integer (in Rouge's rule order).
+  num_ud = ( %x30-39 / %x5F )
+  float_prefix = ( [ "-" ] digit *( num_ud ) )
+  float_exp = ( ( "e" / "E" ) [ ( "+" / "-" ) ] digit *( num_ud ) )
+  float_num = ( float_prefix ( ( non_nl *( num_ud ) float_exp ) / float_exp ) ) as fsharp_float
+  hex_num = ( "0" ( "x" / "X" ) hex_digit *( hex_digit / "_" ) ) as fsharp_hex_num
+  oct_num = ( "0" ( "o" / "O" ) ( %x30-37 ) *( %x30-37 / "_" ) ) as fsharp_oct_num
+  bin_num = ( "0" ( "b" / "B" ) ( "0" / "1" ) *( "0" / "1" / "_" ) ) as fsharp_bin_num
+  int_num = ( digit *( digit / "_" ) ) as fsharp_int_num
+
+  # Character literals (only escape forms and '.' are character literals).
+  char_esc_one = ( "\\" ( "\\" / %x22 / "'" / "n" / "t" / "b" / "r" / " " ) )
+  char_esc_dec = ( "\\" digit digit digit )
+  char_esc_hex = ( "\\" "x" hex_digit hex_digit )
+  char_escape = ( "'" ( char_esc_one / char_esc_dec / char_esc_hex ) "'" ) as fsharp_char_escape
+  char_dot = ( "'" "." "'" ) as fsharp_char_dot
+  quote = ( "'" ) as fsharp_quote
+
+  # Double-quoted strings with escape sequences and backslash-newline.
+  string_open = ( %x22 ) as fsharp_string_open
+  string_text = ( 1*( !( "\\" / %x22 ) ANY ) ) as fsharp_string_text
+  string_esc_simple = ( "\\" ( "\\" / %x22 / "'" / "n" / "t" / "b" / "r" ) ) as fsharp_string_esc_simple
+  string_esc_dec = ( "\\" digit digit digit ) as fsharp_string_esc_dec
+  string_esc_hex = ( "\\" "x" hex_digit hex_digit ) as fsharp_string_esc_hex
+  string_esc_nl = ( "\\" %x0A ) as fsharp_string_nl
+  string_bs_error = ( "\\" ) as fsharp_string_bs_error
+  string_close = ( %x22 ) as fsharp_string_close
+  string_region = string_open *( string_text / string_esc_simple / string_esc_dec / string_esc_hex / string_esc_nl / string_bs_error ) [ string_close ]
+
+  # [~?]id variable rule (after the operator rule in Rouge, as in Rouge).
+  variable = ( ( "~" / "?" ) id_raw ) as fsharp_variable
+
+  class_word = ( upper_id_raw ) as fsharp_class_name
+  error_char = ( ANY ) as fsharp_error_char
+
+  token = spacing / pseudo / dotted_region / class_word / comment_region / comment_line / keyword_word / word_operator / keyword_type_word / ident / keyopt / operator / float_num / hex_num / oct_num / bin_num / int_num / char_escape / char_dot / quote / string_region / variable / error_char
+
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "module Demo\nlet x = 42\nlet y = Foo.Bar.Baz\nlet f a = if a then \"hi\\n\" else \"bye\"\n"
+    accept ""
+  }
+}

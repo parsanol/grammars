@@ -1,0 +1,153 @@
+# Smalltalk programming language grammar for Semalume.
+# Port of Rouge::Lexers::Smalltalk (Rouge 5.1.0).
+grammar Smalltalk version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_no_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  alpha_ci = ( %x41-5A / %x61-7A )
+  word_ascii = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  boundary_unicode = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+  op_char = ( "-" / "+" / "*" / "/" / "\\" / "~" / "<" / ">" / "=" / "|" / "&" / "!" / "?" / "," / "@" / "%" )
+
+  # Ruby ^ and $ anchors under StringScanner fixed_anchor semantics.
+  line_start = ( !<ANY / &< %x0A )
+  line_end = &( %x0A / !( ANY ) )
+
+  # <keyword: text> annotation rule (first rule in :root).
+  angle_langle = ( "<" ) as angle_langle
+  angle_keyword = ( 1*( word_ascii ) ":" ) as angle_keyword
+  angle_text = ( 1*( !( ">" / %x0A ) ANY ) ) as angle_text
+  angle_rangle = ( ">" ) as angle_rangle
+  angle_tag = angle_langle angle_keyword [ angle_text ] angle_rangle
+
+  # :whitespaces mixin.
+  chunk_delim = ( "! !" line_end ) as chunk_delim
+  root_space = ( 1*( ws_char ) ) as root_space
+  root_comment = ( %x22 *( !( %x22 ) ANY ) %x22 ) as root_comment
+
+  # :method_definition mixin.
+  method_kw_name = ( alpha_ci *( word_ascii ) ":" ) as method_kw_name
+  method_kw_space = ( 1*( ws_char ) ) as method_kw_space
+  method_kw_value = ( 1*( word_ascii ) ) as method_kw_value
+  method_kw_rule = method_kw_name [ method_kw_space ] method_kw_value
+
+  method_line_function = ( ( alpha_ci *( word_ascii ) ) !( boundary_unicode ) ) as method_line_function
+  method_line_trail = ( 1*( ws_no_nl ) ) as method_line_trail
+  method_line_rule = line_start method_line_function [ method_line_trail ] line_end
+
+  method_op_symbol = ( 1*( op_char ) ) as method_op_symbol
+  method_op_space = ( 1*( ws_char ) ) as method_op_space
+  method_op_word = ( 1*( word_ascii ) ) as method_op_word
+  method_op_trail = ( 1*( ws_no_nl ) ) as method_op_trail
+  method_op_rule = line_start method_op_symbol [ method_op_space ] method_op_word [ method_op_trail ] line_end
+
+  # | variables | rule in :root.
+  vertical_bar_open = ( "|" ) as vertical_bar_open
+  vertical_bar_names = ( 1*( word_ascii / ws_char ) ) as vertical_bar_names
+  vertical_bar_close = ( "|" ) as vertical_bar_close
+  vertical_bar_expr = vertical_bar_open [ vertical_bar_names ] vertical_bar_close
+
+  # :block_variables state, entered after '['.
+  block_lbracket = ( "[" ) as block_lbracket
+  bv_delim = ( "! !" line_end ) as bv_delim
+  bv_space = ( 1*( ws_char ) ) as bv_space
+  bv_comment = ( %x22 *( !( %x22 ) ANY ) %x22 ) as bv_comment
+  bv_colon_op = ( ":" ) as bv_colon_op
+  bv_colon_space = ( 1*( ws_char ) ) as bv_colon_space
+  bv_colon_name = ( 1*( word_ascii ) ) as bv_colon_name
+  bv_colon_arg = bv_colon_op [ bv_colon_space ] bv_colon_name
+  bv_item = bv_delim / bv_space / bv_comment / bv_colon_arg
+  bv_bar = ( "|" ) as bv_bar
+  block_variables = block_lbracket *( bv_item ) [ bv_bar ]
+
+  # :after_object state, shared by every state that pushes it.
+  ao_delim = ( "! !" line_end ) as ao_delim
+  ao_spacing = ( 1*( ws_char ) ) as ao_spacing
+  ao_comment = ( %x22 *( !( %x22 ) ANY ) %x22 ) as ao_comment
+  ao_new = ( "new" !( boundary_unicode / ":" ) ) as ao_new
+  ao_function_word = ( ( alpha_ci *( word_ascii ) ) !( ":" ) ) as ao_function_word
+  ao_semicolon = ( ";" ) as ao_semicolon
+  ao_nonpop = ao_delim / ao_spacing / ao_comment / ao_new / ao_function_word / ao_semicolon
+
+  ao_builtin_colon = ( ( "ifTrue" / "ifFalse" / "whileTrue" / "whileFalse" / "timesRepeat" ) ":" ) as ao_builtin_colon
+  ao_assign_op = ( ":=" / "_" ) as ao_assign_op
+  ao_func_colon = ( alpha_ci *( word_ascii ) ":" ) as ao_func_colon
+  ao_ops = ( 1*( op_char ) ) as ao_ops
+  ao_dot = ( "." ) as ao_dot
+  ao_pop = ao_builtin_colon / ao_assign_op / ao_func_colon / ao_ops / ao_dot
+  after_object_tail = *( ao_nonpop ) [ ao_pop ]
+
+  # :objects mixin.
+  pseudo_builtin = ( ( "self" / "super" / "true" / "false" / "nil" / "thisContext" ) !( boundary_unicode ) ) as pseudo_builtin
+  class_name = ( ( %x41-5A *( word_ascii ) ) !( ":" / boundary_unicode ) ) as class_name
+  var_name = ( ( %x61-7A *( word_ascii ) ) !( ":" / boundary_unicode ) ) as var_name
+
+  string_single = ( %x27 *( !( %x27 ) ANY ) %x27 ) as string_single
+  char_single = ( "$" !( %x0A ) ANY ) as char_single
+
+  digit_run = 1*( digit )
+  frac_part = "." digit_run
+  exp_part = "e" [ "-" ] digit_run
+  number_radix = digit_run "r" [ "-" ] digit_run [ frac_part ] [ exp_part ]
+  number_plain = [ "-" ] digit_run [ frac_part ] [ exp_part ]
+  number_literal = ( number_radix / number_plain ) as number_literal
+
+  symbol_quoted = %x22 *( !( %x22 ) ANY ) %x22
+  op_char_plus = 1*( op_char )
+  wordcolon_plus = 1*( word_ascii / ":" )
+  symbol_literal = ( "#" ( symbol_quoted / op_char_plus / wordcolon_plus ) ) as symbol_literal
+
+  # :parenth / :inner_parenth states for #( ... ) literal arrays.
+  parenth_open = ( "#(" ) as parenth_open
+  parenth_close = ( ")" ) as parenth_close
+  inner_group_open = ( "#(" ) as inner_group_open
+  inner_parenth_close = ( ")" ) as inner_parenth_close
+
+  i_delim = ( "! !" line_end ) as i_delim
+  i_spacing = ( 1*( ws_char ) ) as i_spacing
+  i_comment = ( %x22 *( !( %x22 ) ANY ) %x22 ) as i_comment
+
+  inner_string_single = ( %x27 *( !( %x27 ) ANY ) %x27 ) as inner_string_single
+  inner_char_single = ( "$" !( %x0A ) ANY ) as inner_char_single
+  inner_number_literal = ( number_radix / number_plain ) as inner_number_literal
+  inner_symbol_literal = ( "#" ( symbol_quoted / op_char_plus / wordcolon_plus ) ) as inner_symbol_literal
+  inner_symbol_run = ( 1*( op_char / word_ascii / ":" ) ) as inner_symbol_run
+  inner_error = ( !( ")" ) ANY ) as inner_error
+
+  inner_string_item = inner_string_single after_object_tail
+  inner_char_item = inner_char_single after_object_tail
+  inner_number_item = inner_number_literal after_object_tail
+  inner_symbol_literal_item = inner_symbol_literal after_object_tail
+
+  inner_group = inner_group_open *( inner_content_item ) [ inner_parenth_close ]
+  inner_content_item = inner_group / i_delim / i_spacing / i_comment / inner_string_item / inner_char_item / inner_number_item / inner_symbol_literal_item / inner_symbol_run / inner_error
+  parenth_region = parenth_open *( inner_content_item ) [ parenth_close ]
+
+  # Root token alternatives in Rouge :root rule order.
+  pseudo_after = pseudo_builtin after_object_tail
+  class_after = class_name after_object_tail
+  var_after = var_name after_object_tail
+  string_after = string_single after_object_tail
+  char_after = char_single after_object_tail
+  parenth_after = parenth_region after_object_tail
+  number_after = number_literal after_object_tail
+  symbol_after = symbol_literal after_object_tail
+
+  root_operator = ( "^" / ":=" / "_" ) as root_operator
+  closing_punct = ( ")" / "}" / "]" ) as closing_punct
+  closing_after = closing_punct after_object_tail
+  root_punct = ( "(" / "{" / "[" / "!" ) as root_punct
+  error_char = ( ANY ) as error_char
+
+  token = angle_tag / chunk_delim / root_space / root_comment / method_kw_rule / method_line_rule / method_op_rule / vertical_bar_expr / block_variables / pseudo_after / class_after / var_after / string_after / char_after / parenth_after / number_after / symbol_after / root_operator / closing_after / root_punct / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "quadMultiply: i1 and: i2\n    \"This method multiplies the given numbers by each other\n    and the result by 4.\"\n    | mul |\n    mul := i1 * i2.\n    ^mul * 4\n"
+    accept "Object subclass: #Foo [\n  | x y |\n  bar ^ x\n]\n"
+    accept "a ifTrue: [ b ] ifFalse: [ c ]\n"
+    accept "#(1 2 $a #sym) size\n"
+    accept ""
+  }
+}

@@ -1,0 +1,42 @@
+# JSON with documentation extensions (json-doc): JSON plus // and /* */
+# comments, `...` ellipsis, and unquoted identifier keys.
+grammar JsonDoc version "1.0.0" edition 2 {
+  ws = *( %x20 / %x09 / %x0A / %x0D / line_comment / block_comment )
+
+  line_comment = ( "//" *( !( %x0A / %x0D ) ANY ) ) as line_comment
+  block_comment = ( "/*" *( !"*/" ANY ) "*/" ) as block_comment
+  ellipsis = ( "..." ) as ellipsis
+
+  lbrace = ( "{" ) as lbrace
+  rbrace = ( "}" ) as rbrace
+  lbracket = ( "[" ) as lbracket
+  rbracket = ( "]" ) as rbracket
+  colon = ( ":" ) as colon
+  comma = ( "," ) as comma
+
+  string_quote = ( %x22 ) as string_quote
+  string_content = ( 1*( %x20-21 / %x23-5B / %x5D-10FFFF ) ) as string_content
+  string_escape = ( %x5C ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / ( %x75 4*( %x30-39 / %x41-46 / %x61-66 ) ) ) ) as string_escape
+  string_literal = string_quote *( string_content / string_escape ) string_quote
+
+  key_string = ( %x22 *( %x20-21 / %x23-5B / %x5D-10FFFF / ( %x5C ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / ( %x75 4*( %x30-39 / %x41-46 / %x61-66 ) ) ) ) ) %x22 ) as key_string
+  key_ident = ( 1*( %x24 / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) as key_ident
+
+  number_float = ( [ %x2D ] ( %x30 / ( %x31-39 *( %x30-39 ) ) ) ( ( %x2E 1*( %x30-39 ) ) [ ( %x65 / %x45 ) [ %x2B / %x2D ] 1*( %x30-39 ) ] / ( %x65 / %x45 ) [ %x2B / %x2D ] 1*( %x30-39 ) ) ) as number_float
+  number_integer = ( [ %x2D ] ( %x30 / ( %x31-39 *( %x30-39 ) ) ) ) as number_integer
+  keyword_constant = ( "true" / "false" / "null" ) as keyword_constant
+
+  value = object / array / string_literal / number_float / number_integer / keyword_constant / ellipsis
+
+  object = lbrace ws [ member *( ws comma ws member ) ] ws rbrace
+  member = ( key_string / key_ident ) ws colon ws value
+
+  array = lbracket ws [ value *( ws comma ws value ) ] ws rbracket
+
+  document = ws value ws
+  entry main: document
+  test main {
+    accept "// comment\n{\n  key: [1, true, null, ...],\n  \"str\": \"x\\n\"\n}\n"
+    accept "/* block */ {\"a\": 1}"
+  }
+}

@@ -1,0 +1,68 @@
+# DOT (Graphviz) grammar for Semalume.
+# Port of Rouge::Lexers::Dot (Rouge 5.1.0).
+grammar Dot version "1.0.0" edition 2 {
+  ws_char = ( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D )
+  letter = ( %x41-5A / %x61-7A )
+  digit = ( %x30-39 )
+  id_tail = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+
+  spacing = ( 1*( ws_char ) ) as spacing
+  hash_comment = ( "#" *( !%x0A ANY ) ) as hash_comment
+  slash_comment = ( "//" *( !%x0A ANY ) ) as slash_comment
+  block_comment = ( "/" [ "\\" %x0A ] "*" *( !( "*" [ "\\" %x0A ] "/" ) ANY ) "*" [ "\\" %x0A ] "/" ) as block_comment
+
+  # Case-insensitive keyword table, alternatives sorted longest-first.
+  kw_subgraph = ( ( "s" / "S" ) ( "u" / "U" ) ( "b" / "B" ) ( "g" / "G" ) ( "r" / "R" ) ( "a" / "A" ) ( "p" / "P" ) ( "h" / "H" ) )
+  kw_digraph = ( ( "d" / "D" ) ( "i" / "I" ) ( "g" / "G" ) ( "r" / "R" ) ( "a" / "A" ) ( "p" / "P" ) ( "h" / "H" ) )
+  kw_strict = ( ( "s" / "S" ) ( "t" / "T" ) ( "r" / "R" ) ( "i" / "I" ) ( "c" / "C" ) ( "t" / "T" ) )
+  kw_graph = ( ( "g" / "G" ) ( "r" / "R" ) ( "a" / "A" ) ( "p" / "P" ) ( "h" / "H" ) )
+  kw_edge = ( ( "e" / "E" ) ( "d" / "D" ) ( "g" / "G" ) ( "e" / "E" ) )
+  kw_node = ( ( "n" / "N" ) ( "o" / "O" ) ( "d" / "D" ) ( "e" / "E" ) )
+  keyword_word = ( !< WORD ( kw_subgraph / kw_digraph / kw_strict / kw_graph / kw_edge / kw_node ) !WORD ) as keyword_word
+
+  root_punct = ( "{" / "}" / ";" / ":" / "=" ) as root_punct
+  edge_operator = ( "--" / "->" ) as edge_operator
+  a_list_open = ( "[" ) as a_list_open
+  a_list_close = ( "]" ) as a_list_close
+  alist_punct = ( "=" / ";" / "," ) as alist_punct
+
+  # ID state rules.
+  assign_name = ( letter *( id_tail ) ) as assign_name
+  assign_ws = ( 1*( ws_char ) ) as assign_ws
+  assign_eq = ( "=" ) as assign_eq
+  id_assign = assign_name [ assign_ws ] assign_eq
+  id_ident = ( letter *( id_tail ) ) as id_ident
+  id_float = ( [ 1*( digit ) ] "." 1*( digit ) ) as id_float
+  id_integer = ( 1*( digit ) ) as id_integer
+  # Rouge %r/"(\\"|[^"])*"/ matched with Ruby regex backtracking: a final
+  # escaped quote with no later quote becomes the closing quote instead.
+  string_double = ( %x22 *( ( "\\" %x22 &( *( !%x22 ANY ) %x22 ) ) / !%x22 ANY ) %x22 ) as string_double
+
+  # Embed HTML-delegated :html state (Rouge delegates these chunks to the
+  # HTML lexer, reset on each label opening). The label body is captured as
+  # one leaf and delegated to the HTML grammar; a bare '<' that cannot start
+  # a <...> chunk remains an outer invalid token as in Rouge.
+  html_open = ( "<" ) as html_open
+  html_close = ( ">" ) as html_close
+  html_text_chunk = ( 1*( !( "<" / ">" ) ANY ) )
+  html_lt_chunk = ( "<" ANY *( !( ">" ) ANY ) ">" )
+  html_body_seg = ( 1*( html_lt_chunk / html_text_chunk ) ) as html_body
+  html_error_lt = ( "<" ) as html_error_lt
+  html_region = html_open *( html_body_seg / html_error_lt ) [ html_close ]
+
+  error_char = ( ANY ) as error_char
+  alist_error_char = ( !"]" ANY ) as error_char
+  alist_item = ( spacing / hash_comment / slash_comment / block_comment / id_assign / id_ident / id_float / id_integer / string_double / html_region / alist_punct / alist_error_char )
+  a_list_region = a_list_open *( alist_item ) [ a_list_close ]
+
+  token = root_punct / spacing / hash_comment / slash_comment / block_comment / keyword_word / edge_operator / a_list_region / id_assign / id_ident / id_float / id_integer / string_double / html_region / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "strict digraph G {\n  a -> b;\n  node [shape=box];\n  label=\"x\\\"y\";\n}\n"
+    accept "graph G { }"
+    accept ""
+    accept "label=<<B>bold</B>>"
+  }
+}

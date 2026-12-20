@@ -1,0 +1,189 @@
+# Scala programming language grammar for Semalume.
+# Port of Rouge::Lexers::Scala (Rouge 5.1.0).
+#
+# Rouge's Scala lexer is an ordered regex state machine with root, class,
+# type, typeparam, comment and import states. The ordered root rules are
+# reproduced in exact Rouge order; the push states are modeled as recursive
+# regions. Ruby regex backtracking around greedy repetitions before a suffix
+# (for the symbol and uppercase-class rules) is modeled with explicit
+# ordered alternatives and inline lookahead checks.
+
+grammar Scala version "1.0.0" edition 2 {
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  ws_ascii = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_non_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  ws_unicode = ( ws_ascii / %x85 / %p{Zs} / %x2028 / %x2029 )
+  letter = ( %p{L} / "$" / "_" )
+  upper = ( %p{Lu} / "$" / "_" )
+  paren_char = ( %x28 / %x29 / %x7B / %x7D / %x5B / %x5D )
+  delim_char = ( %x2018 / %x2019 / %x22 / "." / ";" / "," )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x5F / %x200C / %x200D )
+
+  op_char = ( !( ws_unicode / letter / digit / paren_char / delim_char ) ( "-" / "!" / "#" / "%" / "&" / "*" / "/" / ":" / "?" / "@" / "\\" / "^" / %p{Sm} / %p{So} ) )
+  op_run_pattern = ( 1*( op_char ) )
+
+  # idrest = letter (letter|digit)* ((?<=_) op+)?
+  idrest_base = ( letter *( letter / digit ) )
+  idrest_suffix = ( &< "_" op_run_pattern )
+  idrest_pattern = ( idrest_base [ idrest_suffix ] )
+  backtick_pattern = ( %x60 1*( !( %x60 ) ANY ) %x60 )
+
+  # Whitespace and comments.
+  spacing = ( 1*( ws_non_nl ) ) as spacing
+  newline = ( %x0A ) as newline
+  comment_line = ( "//" *( !( %x0A ) ANY ) ) as comment_line
+  comment_nested = ( "/*" comment_seq "*/" )
+  comment_seq = *( comment_nested / ( !( "/*" / "*/" ) ANY ) )
+  comment_closed = ( "/*" comment_seq "*/" )
+  comment_unclosed = ( "/*" *( ANY ) )
+  comment_block = ( comment_closed / comment_unclosed ) as comment_block
+
+  # Keyword tables generated from Rouge's Scala list (longer prefixes first).
+  keyword_core = ( "abstract" / ( "case" / "catch" ) / ( "def" / "do" ) / ( "else" / "extends" ) / ( "finally" / "final" ) / ( "forSome" / "for" ) / ( "if" / "implicit" ) / "lazy" / "match" / "new" / "override" / ( "private" / "protected" ) / ( "requires" / "return" ) / ( "sealed" / "super" ) / ( "this" / "throw" / "try" ) / ( "val" / "var" ) / ( "while" / "with" ) / "yield" )
+  keyword_word_pattern = ( keyword_core !( boundary_char ) )
+  keyword_symbol_nonword = ( ( "<%" / "<:" / "<-" / "=>" / ">:" / "#" / "=" / "@" / %x21D2 / %x2190 ) ( &( boundary_char ) / &( ws_ascii ) / !( ANY ) ) )
+  keyword_underscore = ( "_" !( boundary_char ) )
+  keyword_token = ( ( keyword_word_pattern / keyword_symbol_nonword / keyword_underscore ) ) as keyword_token
+  constant_word = ( ( "true" / "false" / "null" ) !( boundary_char ) ) as constant_word
+
+  # Names and member access (root rules 9-12, 20-22).
+  newline_run = ( 1*( %x0A ) ) as access_newlines
+  dot_operator = ( "." ) as dot_operator
+  dot_attr = dot_operator property_name
+  this_keyword = ( "this" ) as this_keyword
+  property_name = ( idrest_pattern ) as property_name
+  variable_name = ( idrest_pattern ) as variable_name
+  this_access = this_keyword [ newline_run ] dot_operator property_name
+  var_access = variable_name [ newline_run ] dot_operator property_name
+
+  class_name = ( ( ( upper idrest_base idrest_suffix &( boundary_char ) ) / ( upper idrest_base !( boundary_char ) ) ) ) as class_name
+
+  function_call_name = ( idrest_pattern ) as function_call_name
+  function_call_ws = ( 1*( ws_unicode ) ) as function_call_ws
+  function_call_paren = ( "(" ) as function_call_paren
+  function_call = function_call_name [ function_call_ws ] function_call_paren
+
+  # def / val declaration rules.
+  def_keyword = ( "def" ) as def_keyword
+  def_ws = ( 1*( ws_ascii ) ) as def_ws
+  def_name = ( idrest_pattern / op_run_pattern / backtick_pattern ) as def_name
+  def_trailing_ws = ( 1*( ws_ascii ) ) as def_trailing_ws
+  def_region = def_keyword def_ws def_name [ def_trailing_ws ]
+
+  val_keyword = ( "val" ) as val_keyword
+  val_ws = ( 1*( ws_ascii ) ) as val_ws
+  val_name = ( idrest_pattern / op_run_pattern / backtick_pattern ) as val_name
+  val_trailing_ws = ( 1*( ws_ascii ) ) as val_trailing_ws
+  val_region = val_keyword val_ws val_name [ val_trailing_ws ]
+
+  # Symbol literal: 'idrest(?!') with Ruby's greedy-backtracking semantics.
+  symbol_full = ( "'" idrest_pattern !( "'" ) )
+  symbol_suffix_back = ( "'" idrest_base &< "_" *( op_char &( op_char ) ) &( op_char "'" ) )
+  symbol_base_back = ( "'" letter *( ( letter / digit ) &( letter / digit ) ) &( ( letter / digit ) "'" ) )
+  string_symbol = ( ( symbol_full / symbol_suffix_back / symbol_base_back ) ) as string_symbol
+
+  # Decorator.
+  decorator = ( "@" idrest_pattern ) as decorator
+
+  # Strings and characters.
+  string_triple = ( %x22 %x22 %x22 *( !( ( %x22 %x22 %x22 ) !( %x22 ) ) ANY ) %x22 %x22 %x22 !( %x22 ) ) as string_triple
+  string_double = ( %x22 *( ( "\\" ANY ) / ( !( %x22 ) ANY ) ) %x22 ) as string_double
+  char_escaped = ( %x27 "\\" !( %x0A ) ANY %x27 )
+  char_plain = ( %x27 !( "\\" ) ANY %x27 )
+  char_unicode = ( %x27 "\\" "u" 4*( hex_digit ) %x27 )
+  char_lit = ( ( char_escaped / char_plain / char_unicode ) ) as char_lit
+
+  ident_name = ( idrest_pattern ) as ident_name
+  backtick_name = ( backtick_pattern ) as backtick_name
+
+  # Punctuation and operators.
+  lbracket_open = ( "[" ) as lbracket_open
+  punct_operator = ( %x28 / %x29 / %x7B / %x7D / %x3B / %x2C / "." / "#" ) as punct_operator
+  operator_run = ( op_run_pattern ) as operator_run
+
+  # :comment state is captured as one recursive comment_block above.
+  # :typeparam region.
+  typeparam_ws = ( 1*( ( ws_ascii / "," ) ) ) as typeparam_ws
+  typeparam_keyword = ( ( "<%" / "<:" / "<-" / "=>" / ">:" / "#" / "_" / %x21D2 / "forSome" / "type" ) ) as typeparam_keyword
+  typeparam_close = ( ( "]" / ")" / "}" ) ) as typeparam_close
+  typeparam_open = ( ( "(" / "[" / "{" ) ) as typeparam_open
+  typeparam_name = ( ( "." / idrest_pattern / op_run_pattern / backtick_pattern ) ) as typeparam_name
+  typeparam_error_char = ( ANY ) as typeparam_error_char
+  typeparam_region = ( [ typeparam_item ] ) as typeparam_region_stack
+  typeparam_inner = ( [ typeparam_item ] ) as typeparam_inner_stack
+  typeparam_item = ( ( typeparam_ws typeparam_region ) / ( typeparam_keyword typeparam_region ) / typeparam_close / ( typeparam_open typeparam_inner typeparam_region ) / ( typeparam_name typeparam_region ) / ( typeparam_error_char typeparam_region ) )
+  root_typeparam = lbracket_open typeparam_region
+
+  # :type state region.
+  type_ws = ( 1*( ws_ascii ) ) as type_ws
+  type_keyword = ( ( "<%" / "<:" / "<-" / ">:" / "#" / "_" / %x21D2 / "forSome" / "type" ) ) as type_keyword
+  type_pop_op = ( ( "," / ")" / ";" / "}" / "=>" / "=" ) ) as type_pop_op
+  type_pop_ws = ( 1*( ws_ascii ) ) as type_pop_ws
+  type_push_op = ( ( "(" / "{" ) ) as type_push_op
+  typechunk_op_backtick = ( op_run_pattern backtick_pattern )
+  typechunk_pattern = ( idrest_pattern / typechunk_op_backtick )
+  type_name_seq = ( typechunk_pattern *( "." typechunk_pattern ) ) as type_name_seq
+  type_trail_ws = ( 1*( ws_ascii ) ) as type_trail_ws
+  type_trail_ws_nonl = ( 1*( ws_non_nl ) ) as type_trail_ws_nonl
+  type_lbracket = ( "[" ) as type_lbracket
+  type_comment_line = ( "//" *( !( %x0A ) ANY ) ) as type_comment_line
+  type_name_atom = ( ( "." / idrest_pattern / op_run_pattern / backtick_pattern ) ) as type_name_atom
+  type_error_char = ( ANY ) as type_error_char
+
+  type_region = ( [ type_item ] ) as type_region_stack
+  type_inner = ( [ type_item ] ) as type_inner_stack
+  type_item = ( ( type_ws type_region ) / ( type_keyword type_region ) / ( type_pop_op [ type_pop_ws ] ) / ( type_push_op type_inner type_region ) / ( type_name_seq [ type_trail_ws ] type_lbracket typeparam_region ) / ( type_name_seq [ type_trail_ws_nonl ] &( %x0A / !( ANY ) ) ) / type_comment_line / ( type_name_atom type_region ) / ( type_error_char type_region ) )
+
+  colon_keyword = ( ":" !( op_char ) ) as colon_keyword
+  colon_type_region = colon_keyword type_region
+
+  # :import state region.
+  import_keyword = ( ( "import" / "package" ) ) as import_keyword
+  import_intro_ws = ( 1*( ws_ascii ) ) as import_intro_ws
+  import_ns_start = ( letter / "." )
+  import_error_char = ( !( import_ns_start ) ANY ) as import_error_char
+  import_namespace = ( 1*( idrest_pattern / "." ) ) as import_namespace
+  import_region = import_keyword import_intro_ws *( import_error_char ) [ import_namespace ]
+
+  # :class state region.
+  class_keyword = ( ( "class" / "trait" / "object" ) ) as class_keyword
+  class_intro_ws = ( 1*( ws_ascii ) ) as class_intro_ws
+  class_head_name = ( ( idrest_pattern / op_run_pattern / backtick_pattern ) ) as class_head_name
+  class_bracket_ws = ( 1*( ws_ascii ) ) as class_bracket_ws
+  class_bracket_open = ( "[" ) as class_bracket_open
+  class_ws = ( 1*( ws_ascii ) ) as class_ws
+  class_open_brace = ( "{" ) as class_open_brace
+  class_open_paren = ( "(" ) as class_open_paren
+  class_comment_line = ( "//" *( !( %x0A ) ANY ) ) as class_comment_line
+  class_decl_name = ( ( idrest_pattern / op_run_pattern / backtick_pattern ) ) as class_decl_name
+  class_error_char = ( ANY ) as class_error_char
+  class_bracket_rule = class_head_name [ class_bracket_ws ] class_bracket_open
+  class_region = class_keyword class_intro_ws class_cont
+  class_cont = ( [ class_item ] ) as class_cont_stack
+  class_item = ( ( class_bracket_rule typeparam_region class_cont ) / ( class_ws class_cont ) / class_open_brace / class_open_paren / class_comment_line / class_decl_name / ( class_error_char class_cont ) )
+
+  # type keyword push state.
+  type_keyword_start = ( "type" ) as type_keyword_start
+  type_intro_ws = ( 1*( ws_ascii ) ) as type_intro_ws
+  type_intro_region = type_keyword_start type_intro_ws type_region
+
+  # Numeric literals.
+  float_num = ( ( ( 1*( digit ) "." *( digit ) ) / ( "." 1*( digit ) ) ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ] [ ( "f" / "F" / "d" / "D" ) ] ) as float_num
+  float_suffix_num = ( 1*( digit ) ( "f" / "F" / "d" / "D" ) ) as float_suffix_num
+  hex_num = ( "0" "x" 1*( hex_digit ) ) as hex_num
+  int_num = ( 1*( digit ) [ "L" ] ) as int_num
+
+  error_char = ( ANY ) as error_char
+
+  token = class_region / string_symbol / spacing / comment_line / comment_block / decorator / def_region / val_region / this_access / var_access / class_name / function_call / dot_attr / keyword_token / colon_type_region / constant_word / import_region / type_intro_region / string_triple / string_double / char_lit / ident_name / backtick_name / root_typeparam / punct_operator / operator_run / float_num / float_suffix_num / hex_num / int_num / newline / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "object Hello extends App {\n  val x: Int = 42\n  def greet(name: String): String = \"Hello, \" + name\n  class Foo[T](x: T)\n  // comment\n  /* block /* nested */ end */\n  println(greet(\"world\"))\n}\n"
+    accept "case class Point(x: Double, y: Double)\ntrait Shape { def area(): Double }\nimport scala.collection.mutable\n"
+    accept "val s = \"\"\"triple\nline \" quote\"\"\"\nval c = 'a'\nval sym = 'foo\n"
+    accept ""
+  }
+}

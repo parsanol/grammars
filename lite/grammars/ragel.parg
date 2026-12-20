@@ -1,0 +1,73 @@
+# Ragel grammar for Semalume.
+# Port of Pygments 2.20.0 RagelLexer (pygments/lexers/parsers.py).
+
+grammar Ragel version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %x30-39 )
+  hex = ( %x30-39 / %x41-46 / %x61-66 )
+
+  # ---- whitespace / comments / keywords / numbers ----
+  ragel_ws = ( 1*( ws ) ) as ragel_ws
+  ragel_comment = ( "#" *( !( %x0A ) ANY ) ) as ragel_comment
+
+  ragel_keyword = ( ( "access" / "action" / "alphtype" / "getkey" / "write" / "machine" / "include" / "any" / "ascii" / "extend" / "alpha" / "digit" / "alnum" / "lower" / "upper" / "xdigit" / "cntrl" / "graph" / "print" / "punct" / "space" / "zlen" / "empty" ) !( word ) ) as ragel_keyword
+
+  ragel_number_hex = ( "0x" 1*( hex ) ) as ragel_number_hex
+  ragel_number_int = ( [ "+" / "-" ] 1*( digit ) ) as ragel_number_int
+
+  # ---- literals ----
+  ragel_string_dq = ( %x22 *( %x5C ANY / !( %x22 / %x5C ) ANY ) %x22 ) as ragel_string_dq
+  ragel_string_sq = ( %x27 *( %x5C ANY / !( %x27 / %x5C ) ANY ) %x27 ) as ragel_string_sq
+  ragel_string_bracket = ( "[" *( %x5C ANY / !( %x5C / "]" ) ANY ) "]" ) as ragel_string_bracket
+  ragel_string_regex = ( "/" !( "*" ) *( %x5C ANY / !( "/" / %x5C ) ANY ) "/" ) as ragel_string_regex
+
+  # ---- identifiers ----
+  ragel_identifier = ( ( %x41-5A / %x61-7A / "_" ) *( word ) ) as ragel_identifier
+
+  # ---- operators ----
+  ragel_sig_alt = ( "<>" / ">" / "$" / "%" / "<" / "@" )
+  ragel_suffix_eof = ( "/" / ( "eof" !( word ) ) )
+  ragel_suffix_err = ( "!" / ( "err" !( word ) ) )
+  ragel_suffix_lerr = ( "^" / ( "lerr" !( word ) ) )
+  ragel_suffix_to = ( "~" / ( "to" !( word ) ) )
+  ragel_suffix_from = ( "*" / ( "from" !( word ) ) )
+  ragel_op_act = ( ragel_sig_alt ragel_suffix_eof ) / ( ragel_sig_alt ragel_suffix_err ) / ( ragel_sig_alt ragel_suffix_lerr ) / ( ragel_sig_alt ragel_suffix_to ) / ( ragel_sig_alt ragel_suffix_from )
+
+  ragel_op = ( "," / "|" / "&" / "--" / "-" / "." / "<:" / ":>>" / ":>" / ":" / "->" / ragel_op_act / ">" / "@" / "$" / "%" / "*" / "?" / "+" / ( "{" *( digit ) "," *( digit ) "}" ) / "!" / "^" / "(" / ")" ) as ragel_operator
+
+  # ---- host code state (recursive brace region) ----
+  host_excl = ( "{" / "}" / "'" / %x22 / "/" / "#" )
+  ragel_host_a = ( 1*( !( host_excl ) ANY ) )
+  ragel_host_b = ( !( "\\" ) ANY "\\" ( "{" / "}" ) )
+  ragel_host_c = ( %x22 *( %x5C ANY / !( %x22 / %x5C ) ANY ) %x22 )
+  ragel_host_d = ( %x27 *( %x5C ANY / !( %x27 / %x5C ) ANY ) %x27 )
+  ragel_host_e = ( "//" *( !( %x0A ) ANY ) [ %x0A ] )
+  ragel_host_f = ( "/*" *( !( "*/" ) ANY ) "*/" )
+  ragel_host_g = ( "#" *( !( %x0A ) ANY ) [ %x0A ] )
+  ragel_host_h = ( "/" !( "*" ) *( %x5C ANY / !( "/" / %x5C ) ANY ) "/" )
+  ragel_host_i = ( "/" )
+  ragel_host_chunk = ( ragel_host_a / ragel_host_b / ragel_host_c / ragel_host_d / ragel_host_e / ragel_host_f / ragel_host_g / ragel_host_h / ragel_host_i ) as ragel_host_other
+
+  ragel_host_open = ( "{" ) as ragel_punct_open
+  ragel_host_close = ( "}" ) as ragel_punct_close
+  ragel_host_err = ( !( "}" ) ANY ) as ragel_host_err
+
+  ragel_host_region = ragel_host_open *( ragel_host_chunk / ragel_host_region / ragel_host_err ) [ ragel_host_close ]
+
+  # ---- root ----
+  ragel_root_punct_semi = ( ";" ) as ragel_punct_semi
+  ragel_root_eq = ( "=" ) as ragel_root_eq_tok
+  ragel_root_error = ( !( %x0A ) ANY ) as ragel_root_error
+
+  root_item = ragel_string_dq / ragel_string_sq / ragel_string_bracket / ragel_string_regex / ragel_ws / ragel_comment / ragel_keyword / ragel_number_hex / ragel_number_int / ragel_identifier / ragel_op / ragel_host_region / ragel_root_eq / ragel_root_punct_semi / ragel_root_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "machine foo;\nmain := \"abc\" | 'd' -> y;\n"
+    accept "action x { a }\\{b }\n"
+    accept "main := [a-z]+ >/ >eof;\n"
+    accept ""
+  }
+}

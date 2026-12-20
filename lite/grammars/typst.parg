@@ -1,0 +1,167 @@
+# Typst grammar for Semalume.
+# Port of Pygments 2.20.0 TypstLexer (pygments/lexers/typst.py).
+# States (markup/math/code/inline_code) are modeled as recursive regions.
+
+grammar Typst version "1.0.0" edition 2 {
+  ty_ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  ty_word = ( %p{L} / %p{N} / "_" )
+  ty_dgt = ( %x30-39 )
+  ty_line_start = ( !< ANY / &< %x0A / &< %x0D )
+
+  # ---- comments ----
+  ty_comment_line = ( "//" *( !( %x0A ) ANY ) ) as ty_comment_line_cap
+  ty_comment_multi = ( "/*" *( !( "*/" ) ANY ) "*/" ) as ty_comment_multi_cap
+
+  # ---- markup tokens ----
+  ty_markup_ws = ( 1*( " " / %x09 ) [ %x0A ] / %x0A ) as ty_markup_ws_cap
+  ty_heading = ( ty_line_start *( ty_ws_char ) 1*( "=" ) *( !( %x0A ) ANY ) ) as ty_heading_cap
+  ty_strong = ( "*" *( !( "*" ) ANY ) "*" ) as ty_strong_cap
+  ty_emph = ( "_" *( !( "_" ) ANY ) "_" ) as ty_emph_cap
+  ty_inline_code = ( %x60 *( !( %x60 ) ANY ) %x60 ) as ty_inline_code_cap
+
+  ty_list_indent = ( *( ty_ws_char ) ) as ty_list_indent_cap
+  ty_list_dash = ( "-" ) as ty_list_dash_cap
+  ty_list_plus = ( "+" ) as ty_list_plus_cap
+  ty_list_gap = ( 1*( ty_ws_char ) ) as ty_list_gap_cap
+  ty_num_list = ( 1*( ty_dgt ) "." ) as ty_num_list_cap
+  ty_list_dash_item = ty_line_start ty_list_indent ty_list_dash ty_list_gap
+  ty_list_plus_item = ty_line_start ty_list_indent ty_list_plus ty_list_gap
+  ty_num_list_item = ty_line_start ty_list_indent ty_num_list
+  ty_def_slash = ( "/" ) as ty_def_slash_cap
+  ty_def_name = ( 1*( !( ":" ) ANY ) ) as ty_def_name_cap
+  ty_def_colon = ( ":" ) as ty_def_colon_cap
+  ty_def_item = ty_line_start ty_list_indent ty_def_slash ty_list_gap ty_def_name ty_def_colon
+
+  ty_name_lead = ( %x41-5A / %x61-7A / "_" )
+  ty_name_rest = ( %x41-5A / %x61-7A / %x30-39 / "_" / "-" )
+  ty_label = ( "<" ty_name_lead *( ty_name_rest ) ">" ) as ty_label_cap
+  ty_ref = ( "@" ty_name_lead *( ty_name_rest ) ) as ty_ref_cap
+  ty_esc_hash = ( %x5C "#" ) as ty_esc_hash_cap
+
+  # ---- into_code rules ----
+  ty_kw_decl_hash = ( ( "#let" / "#set" / "#show" ) !( ty_word ) ) as ty_kw_decl_hash_cap
+  ty_kw_ns_hash = ( ( "#import" / "#include" ) !( ty_word ) ) as ty_kw_ns_hash_cap
+  ty_kw_res_hash = ( ( "#if" / "#for" / "#while" / "#export" ) !( ty_word ) ) as ty_kw_res_hash_cap
+  ty_hash_lbrace = ( "#" "{" ) as ty_hash_lbrace_cap
+  ty_hash_lparen = ( "#" "(" ) as ty_hash_lparen_cap
+  ty_call_name = ( "#" ty_name_lead *( ty_name_rest ) ) as ty_call_name_cap
+  ty_call_lbrack = ( "[" ) as ty_call_lbrack_cap
+  ty_call_lparen = ( "(" ) as ty_call_lparen_cap
+  ty_hash_const = ( ( "#true" / "#false" / "#none" / "#auto" ) !( ty_word ) ) as ty_hash_const_cap
+  ty_hash_var = ( "#" ty_name_lead *( %x41-5A / %x61-7A / %x30-39 / "_" ) ) as ty_hash_var_cap
+  ty_hash_hex = ( "#0x" 1*( %x30-39 / %x41-46 / %x61-66 ) ) as ty_hash_hex_cap
+  ty_hash_bin = ( "#0b" 1*( "0" / "1" ) ) as ty_hash_bin_cap
+  ty_hash_oct = ( "#0o" 1*( %x30-37 ) ) as ty_hash_oct_cap
+  ty_hash_float = ( "#" 1*( ty_dgt ) ( "." / "e" ) 1*( ty_dgt ) ) as ty_hash_float_cap
+  ty_hash_int = ( "#" 1*( ty_dgt ) ) as ty_hash_int_cap
+
+  ty_into_decl_item = ty_kw_decl_hash ty_inline_region
+  ty_into_ns_item = ty_kw_ns_hash ty_inline_region
+  ty_into_res_item = ty_kw_res_hash ty_inline_region
+  ty_hash_brace_item = ty_hash_lbrace ty_code_region
+  ty_hash_paren_item = ty_hash_lparen ty_code_region
+  ty_call_bracket_item = ty_call_name ty_call_lbrack ty_markup_seq
+  ty_call_paren_item = ty_call_name ty_call_lparen ty_code_region
+
+  ty_into_code = ( ty_into_decl_item / ty_into_ns_item / ty_into_res_item / ty_hash_brace_item / ty_hash_paren_item / ty_call_bracket_item / ty_call_paren_item / ty_hash_const / ty_hash_var / ty_hash_hex / ty_hash_bin / ty_hash_oct / ty_hash_float / ty_hash_int )
+
+  # ---- links / specials / escapes ----
+  ty_link_char = ( %x30-39 / %x41-5A / %x61-7A / "~" / "/" / "%" / "#" / "&" / "=" / %x27 / "," / ";" / "." / "+" / "?" )
+  ty_link = ( "http" [ "s" ] "://" *( ty_link_char ) ) as ty_link_cap
+  ty_special = ( ( "---" / "..." / "--" / %x5C / "~" ) !( ty_word ) ) as ty_special_cap
+  ty_esc_lbrack = ( %x5C "[" ) as ty_esc_lbrack_cap
+  ty_esc_rbrack = ( %x5C "]" ) as ty_esc_rbrack_cap
+
+  # ---- free text ----
+  ty_free_char = ( !( "*" / "_" / "$" / %x60 / "<" / "@" / %x5C / "#" / "]" / " " / %x0A / "http://" / "https://" ) ANY )
+  ty_free_text = ( 1*( ty_free_char ) ) as ty_free_text_cap
+
+  # ---- brackets / markup sequences ----
+  ty_bracket_open = ( "[" ) as ty_bracket_open_cap
+  ty_bracket_close = ( "]" ) as ty_bracket_close_cap
+  ty_bracket_group = ty_bracket_open ty_markup_seq
+  ty_markup_seq_err = ( !( "]" ) ANY ) as ty_markup_seq_err_cap
+  ty_root_err = ( ANY ) as ty_root_err_cap
+
+  # ---- math state ----
+  ty_math_open = ( "$" ) as ty_math_open_cap
+  ty_math_close = ( "$" ) as ty_math_close_cap
+  ty_math_escape = ( %x5C ( "_" / "^" / "&" ) ) as ty_math_escape_cap
+  ty_math_punct = ( "_" / "^" / "&" / ";" ) as ty_math_punct_cap
+  ty_math_operator = ( "<-->" / "<==>" / "-->" / "->>" / "..." / "::=" / "<--" / "<-<" / "<->" / "<<-" / "<<<" / "<==" / "<=>" / "<~~" / "==>" / ">->" / ">>>" / "|->" / "|=>" / "~~>" / "!=" / "->" / ":=" / "<-" / "<<" / "<=" / "<~" / "=:" / "=>" / ">=" / ">>" / "[|" / "|]" / "||" / "~>" / %x27 / "*" / "+" / "-" / "/" / ":" / "<" / "=" / ">" / "|" / "~" ) as ty_math_operator_cap
+  ty_math_backslash = ( %x5C ) as ty_math_backslash_cap
+  ty_math_fn_name = ( ( %x41-5A / %x61-7A ) *( %x41-5A / %x61-7A / %x30-39 / "-" ) ) as ty_math_fn_name_cap
+  ty_math_fn_ws = ( *( ty_ws_char ) ) as ty_math_fn_ws_cap
+  ty_math_fn_lparen = ( "(" ) as ty_math_fn_lparen_cap
+  ty_math_fn_item = ty_math_fn_name ty_math_fn_ws ty_math_fn_lparen
+  ty_math_var_colon_name = ( ( %x41-5A / %x61-7A ) *( %x41-5A / %x61-7A / %x30-39 / "-" ) ) as ty_math_var_colon_name_cap
+  ty_math_var_colon = ( ":" ) as ty_math_var_colon_cap
+  ty_math_var_colon_item = ty_math_var_colon_name ty_math_var_colon
+  ty_math_var = ( ( %x41-5A / %x61-7A ) *( %x41-5A / %x61-7A / %x30-39 / "-" ) ) as ty_math_var_cap
+  ty_math_number = ( 1*( ty_dgt ) [ "." 1*( ty_dgt ) ] ) as ty_math_number_cap
+  ty_math_punct2 = ( "..." / ".." / "." / "(" / ")" / "," / "{" / "}" ) as ty_math_punct2_cap
+  ty_math_string = ( %x22 *( !( %x22 ) ANY ) %x22 ) as ty_math_string_cap
+  ty_math_ws = ( 1*( " " / %x09 / %x0A ) ) as ty_math_ws_cap
+  ty_math_err = ( !( "$" ) ANY ) as ty_math_err_cap
+  ty_math_item = ( ty_comment_line / ty_comment_multi / ty_math_escape / ty_math_punct / ty_math_operator / ty_math_backslash / ty_into_code / ty_math_fn_item / ty_math_var_colon_item / ty_math_var / ty_math_number / ty_math_punct2 / ty_math_string / ty_math_ws / ty_math_err )
+  ty_math_region = *( ty_math_item ) [ ty_math_close ]
+
+  # ---- code state ----
+  ty_code_lbrack = ( "[" ) as ty_code_lbrack_cap
+  ty_code_lbrack_item = ty_code_lbrack ty_markup_seq
+  ty_code_open = ( "(" / "{" ) as ty_code_open_cap
+  ty_code_open_item = ty_code_open ty_code_region
+  ty_code_close = ( ")" / "}" ) as ty_code_close_cap
+  ty_code_string = ( %x22 *( !( %x22 ) ANY ) %x22 ) as ty_code_string_cap
+  ty_code_comma_dot = ( "," / ".." / "." ) as ty_code_comma_dot_cap
+  ty_code_eq = ( "=" ) as ty_code_eq_cap
+  ty_code_opword = ( ( "and" / "not" / "or" ) !( ty_word ) ) as ty_code_opword_cap
+  ty_code_operator = ( "=>" / "<=" / "==" / "!=" / ">=" / ">" / "<" / "-=" / "+=" / "*=" / "/=" / "+" / "-" / %x5C / "*" ) as ty_code_operator_cap
+  ty_code_var_colon_name = ( ty_name_lead *( ty_name_rest ) ) as ty_code_var_colon_name_cap
+  ty_code_var_colon = ( ":" ) as ty_code_var_colon_cap
+  ty_code_var_colon_item = ty_code_var_colon_name ty_code_var_colon
+  ty_code_fn_name = ( ty_name_lead *( ty_name_rest ) ) as ty_code_fn_name_cap
+  ty_code_fn_lparen = ( "(" ) as ty_code_fn_lparen_cap
+  ty_code_fn_item = ty_code_fn_name ty_code_fn_lparen ty_code_region
+  ty_code_kw_res = ( ( "continue" / "export" / "return" / "break" / "while" / "else" / "for" / "as" / "if" / "in" ) !( ty_word ) ) as ty_code_kw_res_cap
+  ty_code_kw_ns = ( ( "include" / "import" ) !( ty_word ) ) as ty_code_kw_ns_cap
+  ty_code_kw_const = ( ( "false" / "auto" / "none" / "true" ) !( ty_word ) ) as ty_code_kw_const_cap
+  ty_code_unit_num = ( 1*( ty_dgt / "." ) ) as ty_code_unit_num_cap
+  ty_code_unit_name = ( "mm" / "pt" / "cm" / "in" / "em" / "fr" / "%" ) as ty_code_unit_name_cap
+  ty_code_unit_item = ty_code_unit_num ty_code_unit_name
+  ty_code_hex = ( "0x" 1*( %x30-39 / %x41-46 / %x61-66 ) ) as ty_code_hex_cap
+  ty_code_bin = ( "0b" 1*( "0" / "1" ) ) as ty_code_bin_cap
+  ty_code_oct = ( "0o" 1*( %x30-37 ) ) as ty_code_oct_cap
+  ty_code_float = ( 1*( ty_dgt ) ( "." / "e" ) 1*( ty_dgt ) ) as ty_code_float_cap
+  ty_code_int = ( 1*( ty_dgt ) ) as ty_code_int_cap
+  ty_code_kw_decl = ( ( "show" / "let" / "set" ) !( ty_word ) ) as ty_code_kw_decl_cap
+  ty_code_var = ( ty_name_lead *( ty_name_rest ) ) as ty_code_var_cap
+  ty_code_ws = ( 1*( " " / %x09 / %x0A ) ) as ty_code_ws_cap
+  ty_code_colon = ( ":" ) as ty_code_colon_cap
+  ty_code_err = ( !( ")" / "}" ) ANY ) as ty_code_err_cap
+  ty_code_item = ( ty_comment_line / ty_comment_multi / ty_code_lbrack_item / ty_code_open_item / ty_code_string / ty_code_comma_dot / ty_code_eq / ty_code_opword / ty_code_operator / ty_code_var_colon_item / ty_code_fn_item / ty_code_kw_res / ty_code_kw_ns / ty_code_kw_const / ty_code_unit_item / ty_code_hex / ty_code_bin / ty_code_oct / ty_code_float / ty_code_int / ty_code_kw_decl / ty_code_var / ty_code_ws / ty_code_colon )
+  ty_code_region = *( ty_code_item / ty_code_err ) [ ty_code_close ]
+
+  # ---- inline_code state ----
+  ty_inline_semi = ( ";" &( ty_word ) ) as ty_inline_semi_cap
+  ty_inline_nl = ( %x0A ) as ty_inline_nl_cap
+  ty_inline_term = ( ty_inline_semi / ty_inline_nl / ty_code_close )
+  ty_inline_ws = ( ( " " / %x09 ) *( " " / %x09 / %x0A ) ) as ty_inline_ws_cap
+  ty_inline_err = ( !( %x0A / ")" / "}" ) !( ";" &( ty_word ) ) ANY ) as ty_inline_err_cap
+  ty_inline_item = ( ty_comment_line / ty_comment_multi / ty_code_lbrack_item / ty_code_open_item / ty_code_string / ty_code_comma_dot / ty_code_eq / ty_code_opword / ty_code_operator / ty_code_var_colon_item / ty_code_fn_item / ty_code_kw_res / ty_code_kw_ns / ty_code_kw_const / ty_code_unit_item / ty_code_hex / ty_code_bin / ty_code_oct / ty_code_float / ty_code_int / ty_code_kw_decl / ty_code_var / ty_inline_ws / ty_code_colon )
+  ty_inline_region = *( ty_inline_item / ty_inline_err ) [ ty_inline_term ]
+
+  # ---- markup item sequence (ordered as Pygments markup rules) ----
+  ty_markup_item = ( ty_comment_line / ty_comment_multi / ty_heading / ty_strong / ty_emph / ( ty_math_open ty_math_region ) / ty_inline_code / ty_list_dash_item / ty_list_plus_item / ty_num_list_item / ty_def_item / ty_label / ty_ref / ty_esc_hash / ty_into_code / ty_link / ty_special / ty_esc_lbrack / ty_esc_rbrack / ty_bracket_group / ty_markup_ws / ty_free_text )
+  ty_markup_seq = *( ty_markup_item / ty_markup_seq_err ) [ ty_bracket_close ]
+  ty_root_seq = *( ty_markup_item / ty_bracket_close / ty_root_err )
+  document = ty_root_seq
+
+  entry main: document
+  test main {
+    accept "#let x = 1\n*bold* _em_ $x+y$ `code`\n"
+    accept "#f(a)[hi]\n// c\n"
+    accept "= Heading\n- item\n  + sub\n1. num\n/ term: def\n"
+    accept ""
+  }
+}

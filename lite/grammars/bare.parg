@@ -1,0 +1,108 @@
+# BARE schema grammar for Semalume.
+# Port of Pygments 2.20.0 BareLexer (pygments/lexers/bare.py).
+
+grammar Bare version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  alnum = ( %x41-5A / %x61-7A / %x30-39 )
+  upper = ( %x41-5A )
+  lower = ( %x61-7A )
+  digit = %x30-39
+  td_chars = ( %x41-5A / %x61-7A / %x30-39 / "-" )
+  e_chars = ( %x41-5A / %x30-39 / "_" )
+
+  # words(keywords): alternation without word boundaries
+  b_keyword = ( "bool" / "data" / "enum" / "f32" / "f64" / "i16" / "i32" / "i64" / "i8" / "int" / "map" / "optional" / "string" / "type" / "u16" / "u32" / "u64" / "u8" / "uint" / "void" )
+
+  # ---- typedef region ----
+  b_td_empty_text = ( "[]" ) as b_td_empty_text
+  b_td_comment = ( "#" *( !( %x0A ) ANY ) ) as b_td_comment
+  b_td_digits_open = ( "[" ) as b_td_digits_open
+  b_td_digits_lit = ( 1*( digit ) ) as b_td_digits_lit
+  b_td_digits_close = ( "]" ) as b_td_digits_close
+  b_td_bracket_digits = b_td_digits_open b_td_digits_lit b_td_digits_close
+  b_td_angle_text = ( "<" / ">" ) as b_td_angle_text
+  b_td_lparen_text = ( "(" ) as b_td_lparen_text
+  b_td_low_open = ( "[" ) as b_td_low_open
+  b_td_low_kw = ( lower 1*( td_chars ) ) as b_td_low_kw
+  b_td_low_close = ( "]" ) as b_td_low_close
+  b_td_bracket_low = b_td_low_open b_td_low_kw b_td_low_close
+  b_td_up_open = ( "[" ) as b_td_up_open
+  b_td_up_class = ( upper 1*( td_chars ) ) as b_td_up_class
+  b_td_up_close = ( "]" ) as b_td_up_close
+  b_td_bracket_up = b_td_up_open b_td_up_class b_td_up_close
+  b_td_class = ( upper 1*( td_chars ) ) as b_td_class
+  b_td_kw = ( b_keyword ) as b_td_kw
+  b_td_newline = ( %x0A ) as b_td_newline
+  b_td_lbrace_text = ( "{" ) as b_td_lbrace_text
+  b_td_ws = ( ( !( %x0A ) ws ) *( ws ) ) as b_td_ws
+  b_td_digits = ( 1*( digit ) ) as b_td_digits
+  b_td_error = ( !( %x0A / "#" ) ANY ) as b_td_error
+
+  # ---- union region ----
+  b_u_close_text = ( ")" ) as b_u_close_text
+  b_u_pipe_ws1 = [ ( 1*( ws ) ) as b_u_pipe_ws1 ]
+  b_u_pipe_text = ( "|" ) as b_u_pipe_text
+  b_u_pipe_ws2 = [ ( 1*( ws ) ) as b_u_pipe_ws2 ]
+  b_u_pipe = b_u_pipe_ws1 b_u_pipe_text b_u_pipe_ws2
+  b_u_class = ( upper 1*( alnum ) ) as b_u_class
+  b_u_kw = ( b_keyword ) as b_u_kw
+  b_u_ws = ( 1*( ws ) ) as b_u_ws
+  b_u_error = ( !( ")" ) ANY ) as b_u_error
+
+  # ---- struct region ----
+  b_s_open_text = ( "{" ) as b_s_open_text
+  b_s_close_text = ( "}" ) as b_s_close_text
+  b_s_attr_name = ( 1*( alnum ) ) as b_s_attr_name
+  b_s_colon_text = ( ":" ) as b_s_colon_text
+  b_s_attr_ws = [ ( 1*( ws ) ) as b_s_attr_ws ]
+  b_s_ws = ( 1*( ws ) ) as b_s_ws
+  b_s_error = ( !( "{" / "}" / ws ) ANY ) as b_s_error
+
+  # ---- enum region ----
+  b_e_open_text = ( "{" ) as b_e_open_text
+  b_e_close_text = ( "}" ) as b_e_close_text
+  b_e_attr = ( upper *( e_chars ) ) as b_e_attr
+  b_e_eq_text = ( *( ws ) "=" *( ws ) ) as b_e_eq_text
+  b_e_num_lit = ( 1*( digit ) ) as b_e_num_lit
+  b_e_attr_plain = ( upper *( e_chars ) ) as b_e_attr_plain
+  b_e_comment = ( "#" *( !( %x0A ) ANY ) ) as b_e_comment
+  b_e_ws = ( 1*( ws ) ) as b_e_ws
+  b_e_error = ( !( "{" / "}" / ws / "#" ) ANY ) as b_e_error
+
+  # ---- state regions (mutually recursive) ----
+  b_union_region = *( b_u_pipe / b_u_class / b_u_kw / b_u_ws / b_u_error ) [ b_u_close_text ]
+  b_struct_region = *( b_s_attr_item / b_s_open_region / b_s_ws / b_s_error ) [ b_s_close_text ]
+  b_s_open_region = b_s_open_text b_struct_region
+  b_s_attr_item = b_s_attr_name b_s_colon_text b_s_attr_ws b_typedef_region
+  b_typedef_region = *( b_td_item ) [ b_td_exit ]
+  b_td_open_union = b_td_lparen_text b_union_region
+  b_td_open_struct = b_td_lbrace_text b_struct_region
+  b_td_exit = b_td_comment / b_td_newline
+  b_td_item = b_td_empty_text / b_td_bracket_digits / b_td_angle_text / b_td_open_union / b_td_bracket_low / b_td_bracket_up / b_td_class / b_td_kw / b_td_open_struct / b_td_ws / b_td_digits / b_td_error
+  b_enum_region = *( b_e_item ) [ b_e_close_text ]
+  b_e_item = b_e_open_region / b_e_enum_assign / b_e_attr_plain / b_e_comment / b_e_ws / b_e_error
+  b_e_open_region = b_e_open_text b_enum_region
+  b_e_enum_assign = b_e_attr b_e_eq_text b_e_num_lit
+
+  # ---- root ----
+  b_root_comment = ( "#" *( !( %x0A ) ANY ) ) as b_root_comment
+  b_root_ws = ( 1*( ws ) ) as b_root_ws
+  b_root_error = ( ANY ) as b_root_invalid
+
+  b_root_type_struct = ( ( "type" ) as b_r1_kw ( 1*( ws ) ) as b_r1_ws1 ( upper 1*( alnum ) ) as b_r1_class ( 1*( ws ) ) as b_r1_ws2 ( "{" ) as b_r1_brace b_struct_region )
+  b_root_type_union = ( ( "type" ) as b_r2_kw ( 1*( ws ) ) as b_r2_ws1 ( upper 1*( alnum ) ) as b_r2_class ( 1*( ws ) ) as b_r2_ws2 ( "(" ) as b_r2_paren b_union_region )
+  b_root_type_typedef = ( ( "type" ) as b_r3_kw ( 1*( ws ) ) as b_r3_ws1 ( upper 1*( alnum ) ) as b_r3_name ( 1*( ws ) ) as b_r3_ws2 b_typedef_region )
+  b_root_enum = ( ( "enum" ) as b_r4_kw ( 1*( ws ) ) as b_r4_ws1 ( upper 1*( alnum ) ) as b_r4_class ( ( 1*( ws ) ( "{" ) ) ) as b_r4_ws2 b_enum_region )
+
+  root_item = b_root_type_struct / b_root_type_union / b_root_type_typedef / b_root_enum / b_root_comment / b_root_ws / b_root_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "type Foo { x: uint y: string }\n"
+    accept "type Bar = map[string]uint\n"
+    accept "enum Color { RED = 1 BLUE }\n"
+    accept "type Baz ( uint | string )\n"
+    accept ""
+  }
+}

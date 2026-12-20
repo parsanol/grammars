@@ -1,0 +1,85 @@
+# S / S-plus / R grammar for Semalume.
+# Port of Pygments 2.20.0 SLexer (pygments/lexers/r.py).
+# The RegexLexer states are modelled as recursive regions. State-rule
+# failures emit one-character Error tokens; an unmatched newline resets the
+# state stack to root and emits Whitespace (the RegexLexer fallback).
+
+grammar SPygments version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  ascii_letter = ( %x41-5A / %x61-7A )
+  digit = %x30-39
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  dot = ( !( %x0A ) ANY )
+
+  # valid_name = `[^`\\]*(?:\\.[^`\\]*)*`|(?:[a-zA-Z]|\.[A-Za-z_.])[\w.]*|\.
+  s_vn_bt = ( "`" *( ( !( "`" / %x5C ) ANY ) / ( %x5C !( %x0A ) ANY ) ) "`" )
+  s_vn_plain = ( ( ascii_letter / ( "." ( ascii_letter / "." / "_" ) ) ) *( word / "." ) )
+  s_valid_name = ( s_vn_bt / s_vn_plain / "." )
+
+  # ---- comments and whitespace ----
+  s_comment_line_tok = ( "#" *( !( %x0A ) ANY ) ) as s_comment_line_tok
+  s_ws_tok = ( 1*( ws ) ) as s_ws_tok
+
+  # ---- single-quoted string state ----
+  s_squote_open_tok = ( "'" ) as s_squote_open_tok
+  s_squote_match_pat = ( *( ( !( "'" / %x5C ) ANY ) / ( %x5C !( %x0A ) ANY ) ) "'" )
+  s_squote_match_tok = ( s_squote_match_pat ) as s_squote_match_tok
+  s_squote_err_step = !( s_squote_match_pat ) ( ( !( %x0A ) ANY ) as s_squote_err_tok )
+  s_squote_nl_tok = ( %x0A ) as s_squote_nl_tok
+  s_squote_state = *( s_squote_err_step ) ( s_squote_match_tok / s_squote_nl_tok / !( ANY ) )
+  s_squote_item = s_squote_open_tok s_squote_state
+
+  # ---- double-quoted string state ----
+  s_dquote_open_tok = ( %x22 ) as s_dquote_open_tok
+  s_dquote_match_pat = ( *( ( !( %x22 / %x5C ) ANY ) / ( %x5C !( %x0A ) ANY ) ) %x22 )
+  s_dquote_match_tok = ( s_dquote_match_pat ) as s_dquote_match_tok
+  s_dquote_err_step = !( s_dquote_match_pat ) ( ( !( %x0A ) ANY ) as s_dquote_err_tok )
+  s_dquote_nl_tok = ( %x0A ) as s_dquote_nl_tok
+  s_dquote_state = *( s_dquote_err_step ) ( s_dquote_match_tok / s_dquote_nl_tok / !( ANY ) )
+  s_dquote_item = s_dquote_open_tok s_dquote_state
+
+  # ---- builtin symbols ----
+  s_na_suffix = ( "_" ( "integer" / "real" / "complex" / "character" ) "_" )
+  s_const_core = ( "NULL" / "NaN" / ( "NA" [ s_na_suffix ] ) / "letters" / "LETTERS" / "Inf" / "TRUE" / "FALSE" / "pi" / ( ".." ( "." / 1*( digit ) ) ) )
+  s_const_tok = ( s_const_core !( word / "." ) ) as s_const_tok
+  s_pseudo_tok = ( ( "T" / "F" ) !( word ) ) as s_pseudo_tok
+
+  # ---- keywords ----
+  s_keyword_core = ( "if" / "else" / "for" / "while" / "repeat" / "in" / "next" / "break" / "return" / "switch" / "function" )
+  s_keyword_tok = ( s_keyword_core !( word / "." ) ) as s_keyword_tok
+
+  # ---- function names: (valid_name)\s*(?=\() ----
+  s_function_tok = ( ( ( s_valid_name *( ws ) ) as s_function_tok ) &( "(" ) )
+
+  # ---- names ----
+  s_valid_name_tok = ( s_valid_name ) as s_valid_name_tok
+
+  # ---- numbers ----
+  s_hex_tok = ( "0" ( "x" / "X" ) 1*( hexd ) [ ( "p" / "P" ) 1*( digit ) ] [ ( "L" / "i" ) ] ) as s_hex_tok
+  s_dec_tok = ( [ "+" / "-" ] ( ( 1*( digit ) [ "." 1*( digit ) ] ) / ( "." 1*( digit ) ) / "." ) [ ( ( "e" / "E" ) [ "+" / "-" ] 1*( digit ) ) ] [ ( "L" / "i" ) ] ) as s_dec_tok
+
+  # ---- punctuation ----
+  s_punct_tok = ( ( "[" [ "[" ] ) / ( "]" [ "]" ] ) / "(" / ")" / ";" / "," ) as s_punct_tok
+  s_brace_tok = ( "{" / "}" ) as s_brace_tok
+
+  # ---- operators ----
+  s_op1_tok = ( ( "<" [ "<" ] "-" ) / ( "-" ">" [ ">" ] ) / "-" / "==" / "<=" / ">=" / "|>" / "<" / ">" / ( "&" [ "&" ] ) / "!=" / ( "|" [ "|" ] ) / "?" ) as s_op1_tok
+  s_op2_tok = ( "*" / "+" / "^" / "/" / "!" / ( "%" *( !( "%" ) ANY ) "%" ) / "=" / "~" / "$" / "@" / 1*3( ":" ) ) as s_op2_tok
+
+  # ---- root fallback Text ----
+  s_text_tok = ( dot ) as s_text_tok
+
+  s_root_item = s_comment_line_tok / s_ws_tok / s_squote_item / s_dquote_item / s_const_tok / s_pseudo_tok / s_keyword_tok / s_function_tok / s_valid_name_tok / s_hex_tok / s_dec_tok / s_punct_tok / s_op1_tok / s_op2_tok / s_brace_tok / s_text_tok
+
+  s_document = *( s_root_item )
+
+  entry main: s_document
+  test main {
+    accept ""
+    accept "x <- 1\nif (TRUE) foo(x, \"a\\\"b\") else NULL\n"
+    accept "`my var` <- function(a) { a[[1]] %in% .5 }\n# comment\n"
+    accept "'unterminated\nval <- 1\n"
+    accept "T F NaN NA_integer_ 0xFFL 1.5e-3L ...\n"
+  }
+}

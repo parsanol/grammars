@@ -1,0 +1,270 @@
+# Robot Framework grammar for Semalume.
+# Port of Pygments 2.20.0 RobotFrameworkLexer (pygments/lexers/robotframework.py),
+# including its RowTokenizer/VariableTokenizer table state machine.
+
+grammar RobotFrameworkPygments version "1.0.0" edition 2 {
+  state rf_table: string
+  state rf_fmt: string
+  state rf_row_heading: string
+  state rf_row_commented: string
+  state rf_cell0_empty: string
+  state rf_mode: string
+  state rf_default_tpl: string
+  state rf_test_tpl: string
+
+  go = &( ANY / !( ANY ) )
+  stop = ( !( ANY ) ANY )
+  rf_noop = &( ANY / !( ANY ) )
+
+  # ---- row end / cell boundaries ----
+  rf_eol = ( %x0D.0A / %x0A / %x0D )
+  rf_end_look = &( rf_eol / !( ANY ) )
+  rf_space_stop = ( "  " / rf_eol )
+  rf_pipe_sep_raw = ( 1*( " " ) "|" ( 1*( " " ) / rf_end_look ) )
+  rf_pipe_boundary_sep = ( ( "|" ( 1*( " " ) / rf_end_look ) ) / rf_pipe_sep_raw )
+  rf_pipe_stop_inner = ( rf_pipe_sep_raw / rf_eol )
+  rf_stop_inner = switch rf_fmt { "pipe" -> rf_pipe_stop_inner "space" -> rf_space_stop _ -> rf_space_stop }
+  rf_pipe_empty_guard = &( rf_pipe_boundary_sep / rf_eol )
+  rf_space_empty_guard = &( rf_space_stop )
+  rf_empty_guard = switch rf_fmt { "pipe" -> rf_pipe_empty_guard "space" -> rf_space_empty_guard _ -> rf_space_empty_guard }
+  rf_at_cell_end = rf_empty_guard
+  rf_cell_ch = !( rf_stop_inner ) ANY
+  rf_cell_content_raw = 1*( rf_cell_ch )
+  rf_cell_ws = *( " " / %x09 )
+  rf_cspace = switch rf_fmt { "pipe" -> rf_cspace_pipe "space" -> rf_cspace_space _ -> rf_cspace_space }
+  rf_cspace_pipe = !( rf_pipe_sep_raw / rf_eol ) " "
+  rf_cspace_space = !( "  " ) " "
+
+  # ---- pipe separator shapes ----
+  rf_pipe_sep_b1 = ( "|" 1*( " " ) )
+  rf_pipe_sep_b2 = ( "|" &( rf_end_look ) )
+  rf_pipe_sep_b3 = ( 1*( " " ) "|" 1*( " " ) )
+  rf_pipe_sep_b4 = ( 1*( " " ) "|" &( rf_end_look ) )
+  rf_pipe_sep_consume = ( rf_pipe_sep_b1 / rf_pipe_sep_b2 / rf_pipe_sep_b3 / rf_pipe_sep_b4 )
+  rf_pipe_lead_tok = ( ( "|" 1*( " " ) ) as rf_sep_punct_cap )
+
+  # ---- state guards / setters ----
+  rf_commented_guard = switch rf_row_commented { "1" -> go _ -> stop }
+  rf_heading_guard = switch rf_row_heading { "1" -> go _ -> stop }
+  rf_cell0_empty_guard = switch rf_cell0_empty { "1" -> go _ -> stop }
+  rf_set_commented1 = ( set rf_row_commented = "1" )
+  rf_set_heading1 = ( set rf_row_heading = "1" )
+  rf_set_cell0_empty0 = ( set rf_cell0_empty = "0" )
+  rf_set_cell0_empty1 = ( set rf_cell0_empty = "1" )
+
+  rf_mode_unk = ( set rf_mode = "unk" )
+  rf_mode_var_arg = ( set rf_mode = "var_arg" )
+  rf_mode_set_arg = ( set rf_mode = "set_arg" )
+  rf_mode_arg = ( set rf_mode = "arg" )
+  rf_mode_kw_call = ( set rf_mode = "kw_call" )
+  rf_mode_kw_args = ( set rf_mode = "kw_args" )
+  rf_mode_kw_noassign_first = ( set rf_mode = "kw_noassign_first" )
+  rf_mode_tpl_first = ( set rf_mode = "tpl_first" )
+  rf_mode_tpl_arg_first = ( set rf_mode = "tpl_arg_first" )
+  rf_mode_import_first = ( set rf_mode = "import_first" )
+  rf_mode_forloop_pre = ( set rf_mode = "forloop_pre" )
+  rf_mode_forloop_post = ( set rf_mode = "forloop_post" )
+  rf_mode_templated = ( set rf_mode = "templated" )
+  rf_set_default0 = ( set rf_default_tpl = "0" )
+  rf_set_default1 = ( set rf_default_tpl = "1" )
+  rf_set_test_tpl_N = ( set rf_test_tpl = "N" )
+  rf_set_test_tpl_F = ( set rf_test_tpl = "F" )
+  rf_set_test_tpl_T = ( set rf_test_tpl = "T" )
+
+  rf_row_init_tc_def = switch rf_default_tpl { "1" -> rf_mode_templated _ -> rf_mode_kw_call }
+  rf_row_init_tc = switch rf_test_tpl { "T" -> rf_mode_templated "F" -> rf_mode_kw_call _ -> rf_row_init_tc_def }
+  rf_row_init_mode = switch rf_table { "unknown" -> rf_mode_unk "settings" -> rf_mode_set_arg "variables" -> rf_mode_var_arg "testcases" -> rf_row_init_tc "keywords" -> rf_mode_kw_call _ -> rf_mode_unk }
+  rf_cont_set_mode = switch rf_table { "testcases" -> rf_mode_kw_args "keywords" -> rf_mode_kw_args "variables" -> rf_mode_var_arg _ -> rf_mode_arg }
+  rf_row_prefix = switch rf_fmt { "pipe" -> rf_pipe_lead_tok _ -> rf_noop }
+  rf_sep_punct_rule = switch rf_fmt { "pipe" -> rf_pipe_sep_punct_rule "space" -> rf_space_sep_punct_rule _ -> rf_space_sep_punct_rule }
+  rf_sep_comment_rule = switch rf_fmt { "pipe" -> rf_pipe_sep_comment_rule "space" -> rf_space_sep_comment_rule _ -> rf_space_sep_comment_rule }
+  rf_sep_tok = switch rf_row_commented { "1" -> rf_sep_comment_rule _ -> rf_sep_punct_rule }
+  rf_pipe_sep_punct_rule = ( ( rf_pipe_sep_consume ) as rf_sep_punct_cap )
+  rf_pipe_sep_comment_rule = ( ( rf_pipe_sep_consume ) as rf_sep_comment_cap )
+  rf_space_sep_punct_rule = ( ( "  " *( " " ) ) as rf_sep_punct_cap )
+  rf_space_sep_comment_rule = ( ( "  " *( " " ) ) as rf_sep_comment_cap )
+  rf_eol_punct = ( ( rf_eol ) as rf_nl_punct_cap )
+  rf_eol_comment = ( ( rf_eol ) as rf_nl_comment_cap )
+  rf_eol_tok = switch rf_row_commented { "1" -> rf_eol_comment _ -> rf_eol_punct }
+
+  # ---- variable tokenization ----
+  rf_var_body_pat = *( !( "}" ) rf_cell_ch )
+  rf_var_index_pat = *( !( "]" ) rf_cell_ch )
+  rf_var_plain_exact = ( "$" "{" rf_var_body_pat "}" )
+  rf_var_list_exact = ( ( "@" / "&" ) "{" rf_var_body_pat "}" [ "[" rf_var_index_pat "]" ] )
+  rf_var_exact_pat = rf_var_plain_exact / rf_var_list_exact
+  rf_assign_pat = ( rf_cell_ws rf_var_exact_pat rf_cell_ws "=" ) / rf_var_exact_pat
+  rf_assign_guard = &( rf_assign_pat rf_at_cell_end )
+
+  rf_v_open_plain = ( ( ( "$" / "%" ) "{" ) as rf_v_open_cap )
+  rf_v_open_list = ( ( ( "@" / "&" ) "{" ) as rf_v_open_cap )
+  rf_v_close_tok = ( ( "}" ) as rf_v_close_cap )
+  rf_v_lbrack_tok = ( ( "[" ) as rf_v_lbrack_cap )
+  rf_v_rbrack_tok = ( ( "]" ) as rf_v_rbrack_cap )
+  rf_var_body_char = ( ( !( "}" ) rf_cell_ch ) as rf_var_cap )
+  rf_var_body = *( rf_variable / rf_var_body_char )
+  rf_var_index_char = ( ( !( "]" ) rf_cell_ch ) as rf_var_cap )
+  rf_var_index_body = *( rf_variable / rf_var_index_char )
+  rf_variable_plain = rf_v_open_plain rf_var_body rf_v_close_tok
+  rf_variable_list = rf_v_open_list rf_var_body rf_v_close_tok [ rf_v_lbrack_tok rf_var_index_body rf_v_rbrack_tok ]
+  rf_variable = rf_variable_plain / rf_variable_list
+  rf_tok_str = *( rf_variable / rf_ch_str )
+  rf_ch_str = ( ( rf_cell_ch ) as rf_str_cap )
+  rf_tok_fn = *( rf_variable / rf_ch_fn )
+  rf_ch_fn = ( ( rf_cell_ch ) as rf_fn_cap )
+  rf_tok_ns = *( rf_variable / rf_ch_ns )
+  rf_ch_ns = ( ( rf_cell_ch ) as rf_ns_cap )
+  rf_tok_sub = *( rf_variable / rf_ch_sub )
+  rf_ch_sub = ( ( rf_cell_ch ) as rf_sub_cap )
+  rf_tok_punct = *( rf_variable / rf_ch_punct )
+  rf_ch_punct = ( ( rf_cell_ch ) as rf_punct_cap )
+  rf_gherkin_fn = ( ( ( ( %i"given" / %i"when" / %i"then" / %i"and" / %i"but" ) " " ) ) as rf_gherkin_cap ) rf_tok_fn / rf_tok_fn
+  rf_gherkin_sub = ( ( ( ( %i"given" / %i"when" / %i"then" / %i"and" / %i"but" ) " " ) ) as rf_gherkin_cap ) rf_tok_sub / rf_tok_sub
+  rf_set_kw_suite_setup = ( ( %i"suite" *( rf_cspace ) %i"setup" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "kw_first" )
+  rf_set_kw_suite_precondition = ( ( %i"suite" *( rf_cspace ) %i"precondition" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "kw_first" )
+  rf_set_kw_suite_teardown = ( ( %i"suite" *( rf_cspace ) %i"teardown" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "kw_first" )
+  rf_set_kw_suite_postcondition = ( ( %i"suite" *( rf_cspace ) %i"postcondition" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "kw_first" )
+  rf_set_kw_test_setup = ( ( %i"test" *( rf_cspace ) %i"setup" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "kw_first" )
+  rf_set_kw_task_setup = ( ( %i"task" *( rf_cspace ) %i"setup" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "kw_first" )
+  rf_set_kw_test_precondition = ( ( %i"test" *( rf_cspace ) %i"precondition" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "kw_first" )
+  rf_set_kw_test_teardown = ( ( %i"test" *( rf_cspace ) %i"teardown" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "kw_first" )
+  rf_set_kw_task_teardown = ( ( %i"task" *( rf_cspace ) %i"teardown" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "kw_first" )
+  rf_set_kw_test_postcondition = ( ( %i"test" *( rf_cspace ) %i"postcondition" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "kw_first" )
+  rf_set_kw_test_template = ( ( %i"test" *( rf_cspace ) %i"template" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "tpl_first" )
+  rf_set_kw_task_template = ( ( %i"task" *( rf_cspace ) %i"template" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "kw_first" )
+  rf_set_imp_library = ( ( %i"library" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "import_first" )
+  rf_set_imp_resource = ( ( %i"resource" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "import_first" )
+  rf_set_imp_variables = ( ( %i"variables" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "import_first" )
+  rf_set_oth_documentation = ( ( %i"documentation" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "arg" )
+  rf_set_oth_metadata = ( ( %i"metadata" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "arg" )
+  rf_set_oth_force_tags = ( ( %i"force" *( rf_cspace ) %i"tags" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "arg" )
+  rf_set_oth_default_tags = ( ( %i"default" *( rf_cspace ) %i"tags" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "arg" )
+  rf_set_oth_test_timeout = ( ( %i"test" *( rf_cspace ) %i"timeout" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "arg" )
+  rf_set_oth_task_timeout = ( ( %i"task" *( rf_cspace ) %i"timeout" ) as rf_kw_ns_cap ) rf_at_cell_end ( set rf_mode = "arg" )
+  rf_tcset_kw_setup = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"setup" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end  ( set rf_mode = "kw_noassign_first" )
+  rf_tcset_kw_precondition = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"precondition" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end  ( set rf_mode = "kw_noassign_first" )
+  rf_tcset_kw_teardown = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"teardown" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end  ( set rf_mode = "kw_noassign_first" )
+  rf_tcset_kw_postcondition = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"postcondition" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end  ( set rf_mode = "kw_noassign_first" )
+  rf_tcset_kw_template = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"template" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end ( set rf_test_tpl = "F" ) ( set rf_mode = "tpl_arg_first" )
+  rf_tcset_oth_documentation = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"documentation" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end  ( set rf_mode = "arg" )
+  rf_tcset_oth_tags = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"tags" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end  ( set rf_mode = "arg" )
+  rf_tcset_oth_timeout = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"timeout" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end  ( set rf_mode = "arg" )
+  rf_kwset_kw_teardown = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"teardown" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end  ( set rf_mode = "kw_noassign_first" )
+  rf_kwset_oth_documentation = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"documentation" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end  ( set rf_mode = "arg" )
+  rf_kwset_oth_arguments = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"arguments" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end  ( set rf_mode = "arg" )
+  rf_kwset_oth_return = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"return" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end  ( set rf_mode = "arg" )
+  rf_kwset_oth_timeout = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"timeout" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end  ( set rf_mode = "arg" )
+  rf_kwset_oth_tags = ( ( "[" ) as rf_punct_l_cap ) ( ( *( rf_cspace ) %i"tags" *( rf_cspace ) ) as rf_kw_ns_cap ) ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end  ( set rf_mode = "arg" )
+  rf_hclass_settings = ( ( *( "*" / rf_cspace ) ( %i"metadata" / %i"settings" / %i"setting" ) *( "*" / rf_cspace ) ) as rf_heading_cap ) rf_at_cell_end ( set rf_table = "settings" ) rf_set_heading1
+  rf_hclass_variables = ( ( *( "*" / rf_cspace ) ( %i"variables" / %i"variable" ) *( "*" / rf_cspace ) ) as rf_heading_cap ) rf_at_cell_end ( set rf_table = "variables" ) rf_set_heading1
+  rf_hclass_testcases = ( ( *( "*" / rf_cspace ) ( %i"test cases" / %i"test case" / %i"testcases" / %i"testcase" / %i"tasks" / %i"task" ) *( "*" / rf_cspace ) ) as rf_heading_cap ) rf_at_cell_end ( set rf_table = "testcases" ) rf_set_heading1
+  rf_hclass_keywords = ( ( *( "*" / rf_cspace ) ( %i"user keywords" / %i"user keyword" / %i"keywords" / %i"keyword" ) *( "*" / rf_cspace ) ) as rf_heading_cap ) rf_at_cell_end ( set rf_table = "keywords" ) rf_set_heading1
+
+  # ---- heading classification ----
+  rf_heading_trigger = &( "*" ) rf_cell0_heading
+  rf_cell0_heading = ( rf_hclass_settings / rf_hclass_variables / rf_hclass_testcases / rf_hclass_keywords / rf_hclass_unknown )
+  rf_hclass_unknown = ( ( rf_cell_content_raw ) as rf_heading_cap ) rf_at_cell_end ( set rf_table = "unknown" ) rf_set_heading1
+
+  # ---- template/forloop guards ----
+  rf_tpl_empty_pat = ( ( %x5C ) / ( %i"none" ) / ( %i"${empty}" ) )
+  rf_tpl_empty_guard = &( rf_tpl_empty_pat rf_at_cell_end )
+  rf_tpl_nonempty_guard = !( rf_tpl_empty_guard )
+  rf_forloop_pat = ( ":" *( ":" / rf_cspace ) %i"for" *( ":" / rf_cspace ) )
+  rf_forloop_guard = &( rf_forloop_pat rf_at_cell_end )
+  rf_forloop_in_guard = &( ( %i"in range" / %i"in" ) rf_at_cell_end )
+
+  # ---- cell0 ----
+  rf_cell0_out = ( rf_cell0 ) as rf_cell0_out_cap
+  rf_cell0 = rf_cell0_empty / rf_cell0_nonempty
+  rf_cell0_empty = rf_empty_guard rf_set_cell0_empty1
+  rf_cell0_nonempty = rf_set_cell0_empty0 rf_cell0_nonempty_body
+  rf_cell0_nonempty_body = rf_cell_comment_start / rf_heading_trigger / rf_cell0_table
+
+  rf_cell0_table = switch rf_table { "unknown" -> rf_cell0_unknown "settings" -> rf_cell0_settings "variables" -> rf_cell0_variables "testcases" -> rf_cell0_testcases "keywords" -> rf_cell0_keywords _ -> rf_cell0_unknown }
+  rf_cell0_unknown = ( ( rf_cell_content_raw ) as rf_comment_cap )
+  rf_cell0_variables = rf_var_assign_cell / ( ( rf_cell_content_raw ) as rf_error_cap )
+  rf_var_assign_cell = rf_assign_guard rf_tok_punct
+  rf_cell0_settings = rf_set_kw_suite_setup / rf_set_kw_suite_precondition / rf_set_kw_suite_teardown / rf_set_kw_suite_postcondition / rf_set_kw_test_setup / rf_set_kw_task_setup / rf_set_kw_test_precondition / rf_set_kw_test_teardown / rf_set_kw_task_teardown / rf_set_kw_test_postcondition / rf_set_kw_test_template / rf_set_kw_task_template / rf_set_imp_library / rf_set_imp_resource / rf_set_imp_variables / rf_set_oth_documentation / rf_set_oth_metadata / rf_set_oth_force_tags / rf_set_oth_default_tags / rf_set_oth_test_timeout / rf_set_oth_task_timeout / rf_cell0_setting_unknown
+  rf_cell0_setting_unknown = ( ( rf_cell_content_raw ) as rf_error_cap ) ( set rf_mode = "arg" )
+  rf_cell0_testcases = rf_gherkin_sub rf_set_test_tpl_N
+  rf_cell0_keywords = rf_gherkin_sub
+
+  # ---- cell index 1 ----
+  rf_cell1_out = ( rf_cell1 ) as rf_cell1_out_cap
+  rf_cell1 = rf_cell1_empty / rf_cell1_nonempty
+  rf_cell1_empty = rf_empty_guard rf_cell1_empty_mode
+  rf_cell1_empty_mode = switch rf_mode { "import_first" -> rf_mode_arg "kw_first" -> rf_mode_arg "tpl_first" -> rf_cell1_empty_tpl_default "kw_noassign_first" -> rf_mode_arg "tpl_arg_first" -> rf_cell1_empty_tpl_arg _ -> rf_noop }
+  rf_cell1_empty_tpl_default = rf_set_default0 rf_mode_arg
+  rf_cell1_empty_tpl_arg = rf_set_test_tpl_F rf_mode_arg
+  rf_cell1_nonempty = rf_cell_comment_start / rf_cell1_commented / rf_cell1_heading / rf_cell1_table
+  rf_cell1_commented = switch rf_row_commented { "1" -> rf_cell_comment_raw _ -> stop }
+  rf_cell1_heading = switch rf_row_heading { "1" -> rf_cell_heading_raw _ -> stop }
+  rf_cell_comment_raw = ( ( rf_cell_content_raw ) as rf_comment_cap )
+  rf_cell_heading_raw = ( ( rf_cell_content_raw ) as rf_heading_cap )
+  rf_cell1_table = switch rf_table { "unknown" -> rf_cell1_unknown "settings" -> rf_cell1_settings "variables" -> rf_cell1_variables "testcases" -> rf_cell1_testcase "keywords" -> rf_cell1_keywordtest _ -> rf_cell1_unknown }
+  rf_cell1_unknown = rf_cell_comment_raw
+  rf_cell1_variables = rf_cont_cell / rf_tok_str
+  rf_cell1_settings = rf_cont_cell / rf_simple_mode_cell
+  rf_cell1_testcase = rf_cont_cell / rf_bracket_tc_cell / rf_forloop_cell / rf_testcase_backslash / rf_simple_mode_cell
+  rf_cell1_keywordtest = rf_cont_cell / rf_bracket_kw_cell / rf_forloop_cell / rf_testcase_backslash / rf_simple_mode_cell
+
+  # ---- cell index >= 2 ----
+  rf_cellrest_out = ( rf_cellrest ) as rf_cellrest_out_cap
+  rf_cellrest = rf_cellrest_empty / rf_cellrest_nonempty
+  rf_cellrest_empty = rf_empty_guard rf_cellrest_empty_mode
+  rf_cellrest_empty_mode = switch rf_mode { "import_first" -> rf_mode_arg "kw_first" -> rf_mode_arg "tpl_first" -> rf_cell1_empty_tpl_default "kw_noassign_first" -> rf_mode_arg "tpl_arg_first" -> rf_cell1_empty_tpl_arg "kw_call" -> rf_mode_kw_args _ -> rf_noop }
+  rf_cellrest_nonempty = rf_cell_comment_start / rf_cellrest_commented / rf_cellrest_heading / rf_cellrest_table
+  rf_cellrest_commented = switch rf_row_commented { "1" -> rf_cell_comment_raw _ -> stop }
+  rf_cellrest_heading = switch rf_row_heading { "1" -> rf_cell_heading_raw _ -> stop }
+  rf_cellrest_table = switch rf_table { "unknown" -> rf_cellrest_unknown "settings" -> rf_cellrest_settings "variables" -> rf_cellrest_variables "testcases" -> rf_cellrest_testcase "keywords" -> rf_cellrest_testcase _ -> rf_cellrest_unknown }
+  rf_cellrest_unknown = rf_cell_comment_raw
+  rf_cellrest_variables = rf_tok_str
+  rf_cellrest_settings = rf_simple_mode_cell
+  rf_cellrest_testcase = rf_simple_mode_cell
+
+  # ---- shared branches ----
+  rf_cell_comment_start = &( "#" ) ( ( rf_cell_content_raw ) as rf_comment_cap ) rf_set_commented1
+
+  rf_cont_cell = rf_cell0_empty_guard ( ( "..." ) as rf_punct_cap ) rf_at_cell_end rf_cont_set_mode
+
+  rf_bracket_tc_cell = ( rf_tcset_kw_setup / rf_tcset_kw_precondition / rf_tcset_kw_teardown / rf_tcset_kw_postcondition / rf_tcset_kw_template / rf_tcset_oth_documentation / rf_tcset_oth_tags / rf_tcset_oth_timeout / rf_bracket_tc_unknown )
+  rf_bracket_tc_unknown = ( ( "[" ) as rf_punct_l_cap ) [ ( ( 1*( !( "]" ) rf_cell_ch ) ) as rf_error_cap ) ] ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end rf_mode_arg
+  rf_bracket_kw_cell = ( rf_kwset_kw_teardown / rf_kwset_oth_documentation / rf_kwset_oth_arguments / rf_kwset_oth_return / rf_kwset_oth_timeout / rf_kwset_oth_tags / rf_bracket_kw_unknown )
+  rf_bracket_kw_unknown = ( ( "[" ) as rf_punct_l_cap ) [ ( ( 1*( !( "]" ) rf_cell_ch ) ) as rf_error_cap ) ] ( ( "]" ) as rf_punct_r_cap ) rf_at_cell_end rf_mode_arg
+
+  rf_forloop_cell = ( ( rf_forloop_pat ) as rf_punct_cap ) rf_at_cell_end rf_mode_forloop_pre
+  rf_testcase_backslash = ( ( %x5C ) as rf_punct_cap ) rf_at_cell_end
+
+  rf_simple_mode_cell = switch rf_mode { "unk" -> rf_cell_comment_raw "var_arg" -> rf_tok_str "set_arg" -> rf_tok_str "arg" -> rf_tok_str "import_first" -> rf_import_first_cell "kw_first" -> rf_kw_first_cell "kw_noassign_first" -> rf_kw_noassign_first_cell "tpl_first" -> rf_tpl_first_cell "tpl_arg_first" -> rf_tpl_arg_first_cell "kw_call" -> rf_kw_call_cell "kw_args" -> rf_tok_str "forloop_pre" -> rf_forloop_pre_cell "forloop_post" -> rf_tok_str "templated" -> rf_tok_str _ -> rf_cell_comment_raw }
+
+  rf_import_first_cell = rf_tok_ns rf_mode_arg
+  rf_kw_first_cell = rf_tok_fn rf_mode_arg
+  rf_kw_noassign_first_cell = rf_tok_fn rf_mode_arg
+  rf_tpl_first_cell = rf_tpl_first_empty / rf_tpl_first_nonempty
+  rf_tpl_first_empty = rf_tpl_empty_guard rf_tok_fn rf_set_default0 rf_mode_arg
+  rf_tpl_first_nonempty = rf_tpl_nonempty_guard rf_tok_fn rf_set_default1 rf_mode_arg
+  rf_tpl_arg_first_cell = rf_tpl_arg_empty / rf_tpl_arg_nonempty
+  rf_tpl_arg_empty = rf_tpl_empty_guard rf_tok_fn rf_set_test_tpl_F rf_mode_arg
+  rf_tpl_arg_nonempty = rf_tpl_nonempty_guard rf_tok_fn rf_set_test_tpl_T rf_mode_arg
+  rf_kw_call_cell = rf_assign_guard rf_tok_punct / ( rf_gherkin_fn rf_mode_kw_args )
+  rf_forloop_pre_cell = rf_forloop_pre_in / rf_forloop_pre_other
+  rf_forloop_pre_in = rf_forloop_in_guard rf_tok_punct rf_mode_forloop_post
+  rf_forloop_pre_other = !( rf_forloop_in_guard ) rf_tok_punct
+
+  # ---- row skeleton ----
+  rf_row = rf_row_pipe / rf_row_space
+  rf_row_pipe = &( "| " ) ( set rf_fmt = "pipe" ) ( set rf_row_heading = "0" ) ( set rf_row_commented = "0" ) ( set rf_cell0_empty = "0" ) rf_row_init_mode rf_row_skeleton
+  rf_row_space = &( !( "| " ) ) ( set rf_fmt = "space" ) ( set rf_row_heading = "0" ) ( set rf_row_commented = "0" ) ( set rf_cell0_empty = "0" ) rf_row_init_mode rf_row_skeleton
+  rf_row_skeleton = rf_row_prefix rf_cell0_out [ ( rf_sep_tok rf_cell1_out ) *( rf_sep_tok rf_cellrest_out ) ] rf_eol_tok
+
+  rf_init = ( set rf_table = "unknown" ) ( set rf_fmt = "space" ) ( set rf_row_heading = "0" ) ( set rf_row_commented = "0" ) ( set rf_cell0_empty = "0" ) ( set rf_mode = "unk" ) ( set rf_default_tpl = "0" ) ( set rf_test_tpl = "N" )
+  document = rf_init *( rf_row )
+
+  entry main: document
+  test main {
+    accept ""
+    accept "*** Settings ***\nLibrary    Collections\n"
+    accept "*** Test Cases ***\nMy Test\n    Log    hi\n"
+    accept "| *** Test Cases *** |\n| T1 |\n| | Log | hi |\n"
+  }
+}

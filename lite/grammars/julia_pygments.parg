@@ -1,0 +1,306 @@
+# Julia grammar for Semalume.
+# Port of Pygments 2.20.0 JuliaLexer (pygments/lexers/julia.py).
+# RegexLexer states (blockcomment, curly, tqrawstring, rawstring, interp,
+# in-intp, string, tqstring, regex, tqregex, command, tqcommand) use
+# recursive regions; Python regex backtracking is encoded with ordered
+# alternatives and lookahead/boundary guards.
+grammar JuliaPygments version "1.0.0" edition 2 {
+  # ---- shared character classes ----
+  ju_ws = ( %x09-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  ju_ws_nonl = ( %x09 / %x0B-0D / %x1C-1F / %x20 / %x85 / %p{Z} )
+  ju_pyword = ( %p{L} / %p{N} / "_" )
+  ju_nd = %p{Nd}
+  ju_hex = ( %x30-39 / %x41-46 / %x61-66 )
+  ju_oct = %x30-37
+  ju_bin = %x30-31
+  ju_ascii_digit = %x30-39
+  ju_opsuffix = ( %xB2-B3 / %xB9 / %x2B0 / %x2B2-2B3 / %x2B7-2B8 / %x2E1-2E3 / %x1D2C / %x1D2E / %x1D30-1D31 / %x1D33-1D3A / %x1D3C / %x1D3E-1D43 / %x1D47-1D49 / %x1D4D / %x1D4F-1D50 / %x1D52 / %x1D56-1D58 / %x1D5B / %x1D5D-1D6A / %x1D9C / %x1DA0 / %x1DA5-1DA6 / %x1DAB / %x1DB0 / %x1DB8 / %x1DBB / %x1DBF / %x2032-2037 / %x2057 / %x2070-2071 / %x2074-208E / %x2090-2093 / %x2095-209C / %x2C7C-2C7D )
+
+  # allowed_variable = [a-zA-Z_\u00A1-\U0010ffff][a-zA-Z_0-9!\u00A1-\U0010ffff]*
+  ju_av_start = ( %x41-5A / %x61-7A / %x5F / %x00A1-10FFFF )
+  ju_av_cont = ( %x30-39 / %x41-5A / %x61-7A / "!" / %x5F / %x00A1-10FFFF )
+  ju_av = ( ju_av_start *( ju_av_cont ) )
+
+  # Python word/non-word partitions of allowed_variable chars
+  ju_av_start_w = ( %x41-5A / %x61-7A / %x5F / ( &( %x00A1-10FFFF ) ( %p{L} / %p{N} ) ) )
+  ju_av_start_nw = ( &( %x00A1-10FFFF ) !( %p{L} / %p{N} ) )
+  ju_av_cont_w = ( %x30-39 / %x41-5A / %x61-7A / %x5F / ( &( %x00A1-10FFFF ) ( %p{L} / %p{N} ) ) )
+  ju_av_cont_nw = ( "!" / ( &( %x00A1-10FFFF ) !( %p{L} / %p{N} ) ) )
+  ju_av_b_tail = ( *( ju_av_cont_nw ) ju_av_cont_w )
+  # allowed_variable\b with Python greedy-backtracking (match ends in a word char)
+  ju_av_b = ( ( ju_av_start_w *( ju_av_b_tail ) ) / ( ju_av_start_nw 1*( ju_av_b_tail ) ) )
+  # leading \b(allowed_variable)
+  ju_av_bstart = ( ( !< ( %p{L} / %p{N} / "_" ) ju_av_start_w *( ju_av_cont ) ) / ( &< ( %p{L} / %p{N} / "_" ) ju_av_start_nw *( ju_av_cont ) ) )
+
+  # ---- general helpers ----
+  ju_ws_run = ( 1*( ju_ws ) )
+  ju_ws_nonl_run = ( 1*( ju_ws_nonl ) )
+  ju_any_error = ( ANY ) as ju_error
+
+  # ---- root token rules ----
+  ju_newline = ( %x0A ) as ju_newline
+  ju_whitespace = ( ju_ws_nonl_run ) as ju_whitespace
+  ju_comment = ( "#" *( !( %x0A ) ANY ) ) as ju_comment
+  ju_punct_char = ( "[" / "]" / "(" / ")" / "," / ";" ) as ju_punct_char
+
+  # range expression: (av)(\s*)(:)(av)
+  ju_range_a = ( ju_av ) as ju_range_name_a
+  ju_range_colon = ( ":" ) as ju_range_op
+  ju_range_b = ( ju_av ) as ju_range_name_b
+  ju_range_expr = ju_range_a [ ( ju_ws_run ) as ju_range_ws ] ju_range_colon ju_range_b
+
+  # symbol (?<![\]):<>\d.])(:av)
+  ju_symbol = ( !< ( "]" / ")" / ":" / "<" / ">" / %p{Nd} / "." ) ( ":" ju_av ) ) as ju_string_symbol
+
+  # type assertion (?<=::)(\s*)(av)\b(?![(\[])
+  ju_ta_name = ( ju_av_b ) as ju_ta_type
+  ju_type_assert = &< "::" [ ( ju_ws_run ) as ju_ta_ws ] ju_ta_name !( "(" / "[" )
+
+  # type comparison MyType <: A
+  ju_tc1_a = ( ju_av ) as ju_tc1_type_a
+  ju_tc1_op = ( ( "<:" / ">:" ) ) as ju_tc1_op
+  ju_tc1_b = ( ju_av_b ) as ju_tc1_type_b
+  ju_tc1 = ju_tc1_a [ ( ju_ws_run ) as ju_tc1_ws_a ] ju_tc1_op [ ( ju_ws_run ) as ju_tc1_ws_b ] ju_tc1_b !( "(" / "[" )
+  # - <: B
+  ju_tc2_op = ( ( "<:" / ">:" ) ) as ju_tc2_op
+  ju_tc2_b = ( ju_av_b ) as ju_tc2_type_b
+  ju_tc2 = ju_tc2_op [ ( ju_ws_run ) as ju_tc2_ws ] ju_tc2_b !( "(" / "[" )
+  # - A <:
+  ju_tc3_a = ( ju_av_bstart ) as ju_tc3_type_a
+  ju_tc3_op = ( ( "<:" / ">:" ) ) as ju_tc3_op
+  ju_tc3 = ju_tc3_a [ ( ju_ws_run ) as ju_tc3_ws ] ju_tc3_op
+
+  # operators
+  ju_operator_alt = ( "<-->" / ">>>=" / "!==" / "-->" / "//=" / "<--" / "<<=" / "===" / ">>=" / ">>>" / "!=" / "$=" / "%=" / "&&" / "&=" / "*=" / "++" / "+=" / "-=" / "->" / "//" / "/=" / "::" / ":=" / "<:" / "<<" / "<=" / "<|" / "==" / "=>" / ">:" / ">=" / ">>" / "\\=" / "^=" / "|=" / "|>" / "||" / "÷=" / "≕'" / "⊻=" / "!" / "$" / "%" / "&" / "*" / "+" / "-" / "/" / ":" / "<" / "=" / ">" / "?" / "\\" / "^" / "|" / "~" / "¦" / "¬" / "±" / "×" / "÷" / "…" / "⁝" / "⅋" / "↑" / "→" / "↓" / "↔" / "↚" / "↛" / "↜" / "↝" / "↞" / "↠" / "↢" / "↣" / "↤" / "↦" / "↩" / "↪" / "↫" / "↬" / "↮" / "↶" / "↷" / "↺" / "↻" / "↼" / "↽" / "⇀" / "⇁" / "⇄" / "⇆" / "⇇" / "⇉" / "⇋" / "⇌" / "⇍" / "⇎" / "⇏" / "⇐" / "⇒" / "⇔" / "⇚" / "⇛" / "⇜" / "⇝" / "⇠" / "⇢" / "⇴" / "⇵" / "⇶" / "⇷" / "⇸" / "⇹" / "⇺" / "⇻" / "⇼" / "⇽" / "⇾" / "⇿" / "∈" / "∉" / "∊" / "∋" / "∌" / "∍" / "∓" / "∔" / "∗" / "∘" / "∙" / "√" / "∛" / "∜" / "∝" / "∤" / "∥" / "∦" / "∧" / "∨" / "∩" / "∪" / "∷" / "∸" / "∺" / "∻" / "∽" / "∾" / "≀" / "≁" / "≂" / "≃" / "≄" / "≅" / "≆" / "≇" / "≈" / "≉" / "≊" / "≋" / "≌" / "≍" / "≎" / "≏" / "≐" / "≑" / "≒" / "≓" / "≔" / "≖" / "≗" / "≘" / "≙" / "≚" / "≛" / "≜" / "≝" / "≞" / "≟" / "≠" / "≡" / "≢" / "≣" / "≤" / "≥" / "≦" / "≧" / "≨" / "≩" / "≪" / "≫" / "≬" / "≭" / "≮" / "≯" / "≰" / "≱" / "≲" / "≳" / "≴" / "≵" / "≶" / "≷" / "≸" / "≹" / "≺" / "≻" / "≼" / "≽" / "≾" / "≿" / "⊀" / "⊁" / "⊂" / "⊃" / "⊄" / "⊅" / "⊆" / "⊇" / "⊈" / "⊉" / "⊊" / "⊋" / "⊍" / "⊎" / "⊏" / "⊐" / "⊑" / "⊒" / "⊓" / "⊔" / "⊕" / "⊖" / "⊗" / "⊘" / "⊙" / "⊚" / "⊛" / "⊜" / "⊞" / "⊟" / "⊠" / "⊡" / "⊢" / "⊣" / "⊩" / "⊬" / "⊮" / "⊰" / "⊱" / "⊲" / "⊳" / "⊴" / "⊵" / "⊶" / "⊷" / "⊻" / "⊼" / "⊽" / "⋄" / "⋅" / "⋆" / "⋇" / "⋉" / "⋊" / "⋋" / "⋌" / "⋍" / "⋎" / "⋏" / "⋐" / "⋑" / "⋒" / "⋓" / "⋕" / "⋖" / "⋗" / "⋘" / "⋙" / "⋚" / "⋛" / "⋜" / "⋝" / "⋞" / "⋟" / "⋠" / "⋡" / "⋢" / "⋣" / "⋤" / "⋥" / "⋦" / "⋧" / "⋨" / "⋩" / "⋪" / "⋫" / "⋬" / "⋭" / "⋮" / "⋯" / "⋰" / "⋱" / "⋲" / "⋳" / "⋴" / "⋵" / "⋶" / "⋷" / "⋸" / "⋹" / "⋺" / "⋻" / "⋼" / "⋽" / "⋾" / "⋿" / "⌿" / "▷" / "⟂" / "⟈" / "⟉" / "⟑" / "⟒" / "⟕" / "⟖" / "⟗" / "⟰" / "⟱" / "⟵" / "⟶" / "⟷" / "⟹" / "⟺" / "⟻" / "⟼" / "⟽" / "⟾" / "⟿" / "⤀" / "⤁" / "⤂" / "⤃" / "⤄" / "⤅" / "⤆" / "⤇" / "⤈" / "⤉" / "⤊" / "⤋" / "⤌" / "⤍" / "⤎" / "⤏" / "⤐" / "⤑" / "⤒" / "⤓" / "⤔" / "⤕" / "⤖" / "⤗" / "⤘" / "⤝" / "⤞" / "⤟" / "⤠" / "⥄" / "⥅" / "⥆" / "⥇" / "⥈" / "⥉" / "⥊" / "⥋" / "⥌" / "⥍" / "⥎" / "⥏" / "⥐" / "⥑" / "⥒" / "⥓" / "⥔" / "⥕" / "⥖" / "⥗" / "⥘" / "⥙" / "⥚" / "⥛" / "⥜" / "⥝" / "⥞" / "⥟" / "⥠" / "⥡" / "⥢" / "⥣" / "⥤" / "⥥" / "⥦" / "⥧" / "⥨" / "⥩" / "⥪" / "⥫" / "⥬" / "⥭" / "⥮" / "⥯" / "⥰" / "⦷" / "⦸" / "⦼" / "⦾" / "⦿" / "⧀" / "⧁" / "⧡" / "⧣" / "⧤" / "⧥" / "⧴" / "⧶" / "⧷" / "⧺" / "⧻" / "⨇" / "⨈" / "⨝" / "⨟" / "⨢" / "⨣" / "⨤" / "⨥" / "⨦" / "⨧" / "⨨" / "⨩" / "⨪" / "⨫" / "⨬" / "⨭" / "⨮" / "⨰" / "⨱" / "⨲" / "⨳" / "⨴" / "⨵" / "⨶" / "⨷" / "⨸" / "⨹" / "⨺" / "⨻" / "⨼" / "⨽" / "⩀" / "⩁" / "⩂" / "⩃" / "⩄" / "⩅" / "⩊" / "⩋" / "⩌" / "⩍" / "⩎" / "⩏" / "⩐" / "⩑" / "⩒" / "⩓" / "⩔" / "⩕" / "⩖" / "⩗" / "⩘" / "⩚" / "⩛" / "⩜" / "⩝" / "⩞" / "⩟" / "⩠" / "⩡" / "⩢" / "⩣" / "⩦" / "⩧" / "⩪" / "⩫" / "⩬" / "⩭" / "⩮" / "⩯" / "⩰" / "⩱" / "⩲" / "⩳" / "⩴" / "⩵" / "⩶" / "⩷" / "⩸" / "⩹" / "⩺" / "⩻" / "⩼" / "⩽" / "⩾" / "⩿" / "⪀" / "⪁" / "⪂" / "⪃" / "⪄" / "⪅" / "⪆" / "⪇" / "⪈" / "⪉" / "⪊" / "⪋" / "⪌" / "⪍" / "⪎" / "⪏" / "⪐" / "⪑" / "⪒" / "⪓" / "⪔" / "⪕" / "⪖" / "⪗" / "⪘" / "⪙" / "⪚" / "⪛" / "⪜" / "⪝" / "⪞" / "⪟" / "⪠" / "⪡" / "⪢" / "⪣" / "⪤" / "⪥" / "⪦" / "⪧" / "⪨" / "⪩" / "⪪" / "⪫" / "⪬" / "⪭" / "⪮" / "⪯" / "⪰" / "⪱" / "⪲" / "⪳" / "⪴" / "⪵" / "⪶" / "⪷" / "⪸" / "⪹" / "⪺" / "⪻" / "⪼" / "⪽" / "⪾" / "⪿" / "⫀" / "⫁" / "⫂" / "⫃" / "⫄" / "⫅" / "⫆" / "⫇" / "⫈" / "⫉" / "⫊" / "⫋" / "⫌" / "⫍" / "⫎" / "⫏" / "⫐" / "⫑" / "⫒" / "⫓" / "⫔" / "⫕" / "⫖" / "⫗" / "⫘" / "⫙" / "⫛" / "⫷" / "⫸" / "⫹" / "⫺" / "⬰" / "⬱" / "⬲" / "⬳" / "⬴" / "⬵" / "⬶" / "⬷" / "⬸" / "⬹" / "⬺" / "⬻" / "⬼" / "⬽" / "⬾" / "⬿" / "⭀" / "⭁" / "⭂" / "⭃" / "⭄" / "⭇" / "⭈" / "⭉" / "⭊" / "⭋" / "⭌" / "￩" / "￪" / "￫" / "￬" )
+  ju_operator_word = ( ju_operator_alt *( ju_opsuffix ) ) as ju_operator
+  ju_operator_dot = ( ( ".<-->" / ".>>>=" / ".!==" / ".-->" / ".//=" / ".<--" / ".<<=" / ".===" / ".>>=" / ".>>>" / ".!=" / ".%=" / ".&=" / ".*=" / ".++" / ".+=" / ".-=" / ".//" / "./=" / ".<:" / ".<<" / ".<=" / ".<|" / ".==" / ".=>" / ".>:" / ".>=" / ".>>" / ".\\=" / ".^=" / ".|=" / ".|>" / ".÷=" / ".≕'" / ".⊻=" / ".!" / ".%" / ".&" / ".*" / ".+" / ".-" / "./" / ".<" / ".=" / ".>" / ".\\" / ".^" / ".|" / ".~" / ".¦" / ".¬" / ".±" / ".×" / ".÷" / ".…" / ".⁝" / ".⅋" / ".↑" / ".→" / ".↓" / ".↔" / ".↚" / ".↛" / ".↜" / ".↝" / ".↞" / ".↠" / ".↢" / ".↣" / ".↤" / ".↦" / ".↩" / ".↪" / ".↫" / ".↬" / ".↮" / ".↶" / ".↷" / ".↺" / ".↻" / ".↼" / ".↽" / ".⇀" / ".⇁" / ".⇄" / ".⇆" / ".⇇" / ".⇉" / ".⇋" / ".⇌" / ".⇍" / ".⇎" / ".⇏" / ".⇐" / ".⇒" / ".⇔" / ".⇚" / ".⇛" / ".⇜" / ".⇝" / ".⇠" / ".⇢" / ".⇴" / ".⇵" / ".⇶" / ".⇷" / ".⇸" / ".⇹" / ".⇺" / ".⇻" / ".⇼" / ".⇽" / ".⇾" / ".⇿" / ".∈" / ".∉" / ".∊" / ".∋" / ".∌" / ".∍" / ".∓" / ".∔" / ".∗" / ".∘" / ".∙" / ".√" / ".∛" / ".∜" / ".∝" / ".∤" / ".∥" / ".∦" / ".∧" / ".∨" / ".∩" / ".∪" / ".∷" / ".∸" / ".∺" / ".∻" / ".∽" / ".∾" / ".≀" / ".≁" / ".≂" / ".≃" / ".≄" / ".≅" / ".≆" / ".≇" / ".≈" / ".≉" / ".≊" / ".≋" / ".≌" / ".≍" / ".≎" / ".≏" / ".≐" / ".≑" / ".≒" / ".≓" / ".≔" / ".≖" / ".≗" / ".≘" / ".≙" / ".≚" / ".≛" / ".≜" / ".≝" / ".≞" / ".≟" / ".≠" / ".≡" / ".≢" / ".≣" / ".≤" / ".≥" / ".≦" / ".≧" / ".≨" / ".≩" / ".≪" / ".≫" / ".≬" / ".≭" / ".≮" / ".≯" / ".≰" / ".≱" / ".≲" / ".≳" / ".≴" / ".≵" / ".≶" / ".≷" / ".≸" / ".≹" / ".≺" / ".≻" / ".≼" / ".≽" / ".≾" / ".≿" / ".⊀" / ".⊁" / ".⊂" / ".⊃" / ".⊄" / ".⊅" / ".⊆" / ".⊇" / ".⊈" / ".⊉" / ".⊊" / ".⊋" / ".⊍" / ".⊎" / ".⊏" / ".⊐" / ".⊑" / ".⊒" / ".⊓" / ".⊔" / ".⊕" / ".⊖" / ".⊗" / ".⊘" / ".⊙" / ".⊚" / ".⊛" / ".⊜" / ".⊞" / ".⊟" / ".⊠" / ".⊡" / ".⊢" / ".⊣" / ".⊩" / ".⊬" / ".⊮" / ".⊰" / ".⊱" / ".⊲" / ".⊳" / ".⊴" / ".⊵" / ".⊶" / ".⊷" / ".⊻" / ".⊼" / ".⊽" / ".⋄" / ".⋅" / ".⋆" / ".⋇" / ".⋉" / ".⋊" / ".⋋" / ".⋌" / ".⋍" / ".⋎" / ".⋏" / ".⋐" / ".⋑" / ".⋒" / ".⋓" / ".⋕" / ".⋖" / ".⋗" / ".⋘" / ".⋙" / ".⋚" / ".⋛" / ".⋜" / ".⋝" / ".⋞" / ".⋟" / ".⋠" / ".⋡" / ".⋢" / ".⋣" / ".⋤" / ".⋥" / ".⋦" / ".⋧" / ".⋨" / ".⋩" / ".⋪" / ".⋫" / ".⋬" / ".⋭" / ".⋮" / ".⋯" / ".⋰" / ".⋱" / ".⋲" / ".⋳" / ".⋴" / ".⋵" / ".⋶" / ".⋷" / ".⋸" / ".⋹" / ".⋺" / ".⋻" / ".⋼" / ".⋽" / ".⋾" / ".⋿" / ".⌿" / ".▷" / ".⟂" / ".⟈" / ".⟉" / ".⟑" / ".⟒" / ".⟕" / ".⟖" / ".⟗" / ".⟰" / ".⟱" / ".⟵" / ".⟶" / ".⟷" / ".⟹" / ".⟺" / ".⟻" / ".⟼" / ".⟽" / ".⟾" / ".⟿" / ".⤀" / ".⤁" / ".⤂" / ".⤃" / ".⤄" / ".⤅" / ".⤆" / ".⤇" / ".⤈" / ".⤉" / ".⤊" / ".⤋" / ".⤌" / ".⤍" / ".⤎" / ".⤏" / ".⤐" / ".⤑" / ".⤒" / ".⤓" / ".⤔" / ".⤕" / ".⤖" / ".⤗" / ".⤘" / ".⤝" / ".⤞" / ".⤟" / ".⤠" / ".⥄" / ".⥅" / ".⥆" / ".⥇" / ".⥈" / ".⥉" / ".⥊" / ".⥋" / ".⥌" / ".⥍" / ".⥎" / ".⥏" / ".⥐" / ".⥑" / ".⥒" / ".⥓" / ".⥔" / ".⥕" / ".⥖" / ".⥗" / ".⥘" / ".⥙" / ".⥚" / ".⥛" / ".⥜" / ".⥝" / ".⥞" / ".⥟" / ".⥠" / ".⥡" / ".⥢" / ".⥣" / ".⥤" / ".⥥" / ".⥦" / ".⥧" / ".⥨" / ".⥩" / ".⥪" / ".⥫" / ".⥬" / ".⥭" / ".⥮" / ".⥯" / ".⥰" / ".⦷" / ".⦸" / ".⦼" / ".⦾" / ".⦿" / ".⧀" / ".⧁" / ".⧡" / ".⧣" / ".⧤" / ".⧥" / ".⧴" / ".⧶" / ".⧷" / ".⧺" / ".⧻" / ".⨇" / ".⨈" / ".⨝" / ".⨟" / ".⨢" / ".⨣" / ".⨤" / ".⨥" / ".⨦" / ".⨧" / ".⨨" / ".⨩" / ".⨪" / ".⨫" / ".⨬" / ".⨭" / ".⨮" / ".⨰" / ".⨱" / ".⨲" / ".⨳" / ".⨴" / ".⨵" / ".⨶" / ".⨷" / ".⨸" / ".⨹" / ".⨺" / ".⨻" / ".⨼" / ".⨽" / ".⩀" / ".⩁" / ".⩂" / ".⩃" / ".⩄" / ".⩅" / ".⩊" / ".⩋" / ".⩌" / ".⩍" / ".⩎" / ".⩏" / ".⩐" / ".⩑" / ".⩒" / ".⩓" / ".⩔" / ".⩕" / ".⩖" / ".⩗" / ".⩘" / ".⩚" / ".⩛" / ".⩜" / ".⩝" / ".⩞" / ".⩟" / ".⩠" / ".⩡" / ".⩢" / ".⩣" / ".⩦" / ".⩧" / ".⩪" / ".⩫" / ".⩬" / ".⩭" / ".⩮" / ".⩯" / ".⩰" / ".⩱" / ".⩲" / ".⩳" / ".⩴" / ".⩵" / ".⩶" / ".⩷" / ".⩸" / ".⩹" / ".⩺" / ".⩻" / ".⩼" / ".⩽" / ".⩾" / ".⩿" / ".⪀" / ".⪁" / ".⪂" / ".⪃" / ".⪄" / ".⪅" / ".⪆" / ".⪇" / ".⪈" / ".⪉" / ".⪊" / ".⪋" / ".⪌" / ".⪍" / ".⪎" / ".⪏" / ".⪐" / ".⪑" / ".⪒" / ".⪓" / ".⪔" / ".⪕" / ".⪖" / ".⪗" / ".⪘" / ".⪙" / ".⪚" / ".⪛" / ".⪜" / ".⪝" / ".⪞" / ".⪟" / ".⪠" / ".⪡" / ".⪢" / ".⪣" / ".⪤" / ".⪥" / ".⪦" / ".⪧" / ".⪨" / ".⪩" / ".⪪" / ".⪫" / ".⪬" / ".⪭" / ".⪮" / ".⪯" / ".⪰" / ".⪱" / ".⪲" / ".⪳" / ".⪴" / ".⪵" / ".⪶" / ".⪷" / ".⪸" / ".⪹" / ".⪺" / ".⪻" / ".⪼" / ".⪽" / ".⪾" / ".⪿" / ".⫀" / ".⫁" / ".⫂" / ".⫃" / ".⫄" / ".⫅" / ".⫆" / ".⫇" / ".⫈" / ".⫉" / ".⫊" / ".⫋" / ".⫌" / ".⫍" / ".⫎" / ".⫏" / ".⫐" / ".⫑" / ".⫒" / ".⫓" / ".⫔" / ".⫕" / ".⫖" / ".⫗" / ".⫘" / ".⫙" / ".⫛" / ".⫷" / ".⫸" / ".⫹" / ".⫺" / ".⬰" / ".⬱" / ".⬲" / ".⬳" / ".⬴" / ".⬵" / ".⬶" / ".⬷" / ".⬸" / ".⬹" / ".⬺" / ".⬻" / ".⬼" / ".⬽" / ".⬾" / ".⬿" / ".⭀" / ".⭁" / ".⭂" / ".⭃" / ".⭄" / ".⭇" / ".⭈" / ".⭉" / ".⭊" / ".⭋" / ".⭌" / ".￩" / ".￪" / ".￫" / ".￬" ) *( ju_opsuffix ) ) as ju_operator
+  ju_operator_ellipsis = ( "..." / ".." ) as ju_operator
+  ju_operator_dot_single = ( "." ) as ju_operator
+
+  # char literal: '(alt)'
+  ju_ch_plain = ( !( %x5C / %x27 / %x0A ) ANY )
+  ju_ch_dot_esc = ( %x5C !( %x0A ) ANY )
+  ju_ch_alt_dot = ( ju_ch_dot_esc &( %x27 ) )
+  ju_ch_alt_oct3 = ( %x5C ju_oct ju_oct ju_oct &( %x27 ) )
+  ju_ch_alt_oct2 = ( %x5C ju_oct ju_oct &( %x27 ) )
+  ju_ch_alt_oct1 = ( %x5C ju_oct &( %x27 ) )
+  ju_ch_alt_x3 = ( %x5C "x" ju_hex ju_hex ju_hex &( %x27 ) )
+  ju_ch_alt_x2 = ( %x5C "x" ju_hex ju_hex &( %x27 ) )
+  ju_ch_alt_x1 = ( %x5C "x" ju_hex &( %x27 ) )
+  ju_ch_alt_u4 = ( %x5C "u" ju_hex ju_hex ju_hex ju_hex &( %x27 ) )
+  ju_ch_alt_u3 = ( %x5C "u" ju_hex ju_hex ju_hex &( %x27 ) )
+  ju_ch_alt_u2 = ( %x5C "u" ju_hex ju_hex &( %x27 ) )
+  ju_ch_alt_u1 = ( %x5C "u" ju_hex &( %x27 ) )
+  ju_ch_alt_U6 = ( %x5C "U" ju_hex ju_hex ju_hex ju_hex ju_hex ju_hex &( %x27 ) )
+  ju_ch_alt_U5 = ( %x5C "U" ju_hex ju_hex ju_hex ju_hex ju_hex &( %x27 ) )
+  ju_ch_alt_U4 = ( %x5C "U" ju_hex ju_hex ju_hex ju_hex &( %x27 ) )
+  ju_ch_alt_U3 = ( %x5C "U" ju_hex ju_hex ju_hex &( %x27 ) )
+  ju_ch_alt_U2 = ( %x5C "U" ju_hex ju_hex &( %x27 ) )
+  ju_ch_alt_U1 = ( %x5C "U" ju_hex &( %x27 ) )
+  ju_ch_alt_plain = ( ju_ch_plain &( %x27 ) )
+  ju_ch_alt = ( ju_ch_alt_dot / ju_ch_alt_oct3 / ju_ch_alt_oct2 / ju_ch_alt_oct1 / ju_ch_alt_x3 / ju_ch_alt_x2 / ju_ch_alt_x1 / ju_ch_alt_u4 / ju_ch_alt_u3 / ju_ch_alt_u2 / ju_ch_alt_u1 / ju_ch_alt_U6 / ju_ch_alt_U5 / ju_ch_alt_U4 / ju_ch_alt_U3 / ju_ch_alt_U2 / ju_ch_alt_U1 / ju_ch_alt_plain )
+  ju_char_literal = ( %x27 ju_ch_alt %x27 ) as ju_string_char
+
+  # transpose (?<=[.\w)\]])(\'suffix)+
+  ju_trans_guard = &< ( "." / %p{L} / %p{N} / "_" / ")" / "]" )
+  ju_transpose = ( ju_trans_guard 1*( ( %x27 ) *( ju_opsuffix ) ) ) as ju_operator_transpose
+
+  # ---- block comment ----
+  ju_block_open = ( "#=" ) as ju_block_open_cap
+  ju_block_close = ( "=#" ) as ju_block_close_cap
+  ju_block_char = ( ( !( "#=" / "=#" ) ( "=" / "#" / ( !( "=" / "#" ) ANY ) ) ) ) as ju_block_char_cap
+  ju_block_nested = ju_block_open ju_block_tail
+  ju_block_item = ( ju_block_nested / ju_block_char )
+  ju_block_tail = *( ju_block_item ) [ ju_block_close ]
+  ju_block_comment = ju_block_open ju_block_tail
+
+  # ---- string state helpers ----
+  # in-interpolation region (state in-intp)
+  ju_in_intp_open = ( "(" ) as ju_intp_open_cap
+  ju_in_intp_close_tok = ( ")" ) as ju_intp_close_cap
+  ju_in_intp_nested = ju_in_intp_open ju_in_intp_tail
+  ju_in_intp_content = !( ")" ) ( ju_in_intp_nested / ju_root_item )
+  ju_in_intp_tail = *( ju_in_intp_content ) [ ju_in_intp_close_tok ]
+  ju_in_intp_region = ju_in_intp_open ju_in_intp_tail
+
+  # interp include: $name or $(...)
+  ju_interp_name = ( "$" ju_av ) as ju_interp_name_cap
+  ju_interp_dollar = ( "$" ) as ju_interp_dollar_cap
+  ju_interp_item = ju_interp_name / ( ju_interp_dollar ju_in_intp_region )
+
+  ju_string_close_suffix = ( ( ju_av / 1*( ju_nd ) ) ) as ju_close_affix_cap
+
+  # ---- tqrawstring ----
+  ju_tqraw_open_tok = ( %x22 %x22 %x22 ) as ju_tqraw_open_cap
+  ju_tqraw_close_tok = ( %x22 %x22 %x22 ) as ju_tqraw_close_cap
+  ju_tqraw_unit = ( !( %x22 ) ANY ) / ( %x22 !( %x22 ) ANY !( %x22 ) ANY )
+  ju_tqraw_run = ( 1*( ju_tqraw_unit ) ) as ju_tqraw_text_cap
+  ju_tqraw_body_content = ( ju_tqraw_run / ( !( %x22 %x22 %x22 ) ju_any_error ) )
+  ju_tqraw_tail = *( !( %x22 %x22 %x22 ) ju_tqraw_body_content ) [ ju_tqraw_close_tok ]
+  ju_tqraw_region = ju_tqraw_open_tok ju_tqraw_tail
+
+  # ---- rawstring ----
+  ju_raw_open_tok = ( %x22 ) as ju_raw_open_cap
+  ju_raw_close_tok = ( %x22 ) as ju_raw_close_cap
+  ju_raw_escape_tok = ( %x5C %x22 ) as ju_raw_escape_cap
+  ju_raw_unit = ( !( %x22 / %x5C ) ANY ) / ( %x5C !( %x22 ) ANY )
+  ju_raw_run = ( 1*( ju_raw_unit ) ) as ju_raw_text_cap
+  ju_raw_content = ( ju_raw_escape_tok / ju_raw_run / ( !( %x22 ) ju_any_error ) )
+  ju_raw_tail = *( !( %x22 ) ju_raw_content ) [ ju_raw_close_tok ]
+  ju_raw_region = ju_raw_open_tok ju_raw_tail
+
+  # ---- regex / tqregex ----
+  ju_regex_open_tok = ( %x22 ) as ju_regex_open_cap
+  ju_regex_close_q = ( %x22 ) as ju_regex_close_cap
+  ju_regex_close_flags = ( 1*( "i" / "m" / "s" / "x" / "a" ) ) as ju_regex_flags_cap
+  ju_regex_close_tok = ju_regex_close_q [ ju_regex_close_flags ]
+  ju_regex_escape_tok = ( %x5C %x22 ) as ju_regex_escape_cap
+  ju_regex_run = ( 1*( !( %x5C / %x22 ) ANY ) ) as ju_regex_text_cap
+  ju_regex_content = ( ju_regex_escape_tok / ju_regex_run / ( !( %x22 ) ju_any_error ) )
+  ju_regex_tail = *( !( %x22 ) ju_regex_content ) [ ju_regex_close_tok ]
+  ju_regex_region = ju_regex_open_tok ju_regex_tail
+
+  ju_tqregex_open_tok = ( %x22 %x22 %x22 ) as ju_tqregex_open_cap
+  ju_tqregex_close_q = ( %x22 %x22 %x22 ) as ju_tqregex_close_cap
+  ju_tqregex_close_flags = ( 1*( "i" / "m" / "s" / "x" / "a" ) ) as ju_tqregex_flags_cap
+  ju_tqregex_close_tok = ju_tqregex_close_q [ ju_tqregex_close_flags ]
+  ju_tqregex_run = ( 1*( !( %x22 ) ANY ) ) as ju_tqregex_text_cap
+  ju_tqregex_content = ( ju_tqregex_run / ju_any_error )
+  ju_tqregex_tail = *( !( %x22 %x22 %x22 ) ju_tqregex_content ) [ ju_tqregex_close_tok ]
+  ju_tqregex_region = ju_tqregex_open_tok ju_tqregex_tail
+
+  # ---- string ----
+  ju_string_open_tok = ( %x22 ) as ju_string_open_cap
+  ju_string_close_q = ( %x22 ) as ju_string_close_cap
+  ju_string_close_tok = ju_string_close_q [ ju_string_close_suffix ]
+  ju_string_escape_plain = ( %x5C ( %x5C / %x22 / %x27 / "$" / "n" / "r" / "b" / "t" / "f" / "a" / "v" ) )
+  ju_string_escape_x = ( %x5C ( "x" / "u" / "U" ) 1*( ju_hex ) )
+  ju_string_escape_d = ( %x5C 1*( ju_nd ) )
+  ju_string_escape_tok = ( ju_string_escape_plain / ju_string_escape_x / ju_string_escape_d ) as ju_string_escape_cap
+  ju_fmt_flag = ( "-" / "#" / "0" / " " / "+" )
+  ju_fmt_num = ( 1*( ju_ascii_digit ) / "*" )
+  ju_fmt_conv = ( "E" / "F" / "G" / "X" / "c" / "d" / "e" / "f" / "g" / "i" / "o" / "r" / "s" / "u" / "x" / "%" )
+  ju_string_format_tok = ( "%" *( ju_fmt_flag ) [ ju_fmt_num ] [ ( "." ju_fmt_num ) ] [ ( "h" / "l" / "L" ) ] ju_fmt_conv ) as ju_string_format_cap
+  ju_string_run = ( 1*( !( %x22 / "$" / "%" / %x5C ) ANY ) ) as ju_string_text_cap
+  ju_string_any_tok = ( !( %x0A ) ANY ) as ju_string_any_cap
+  ju_string_content = ( ju_string_escape_tok / ju_interp_item / ju_string_format_tok / ju_string_run / ju_string_any_tok )
+  ju_string_tail = *( !( %x22 ) ju_string_content ) [ ju_string_close_tok ]
+  ju_string_region = ju_string_open_tok ju_string_tail
+
+  # ---- tqstring ----
+  ju_tqstring_open_tok = ( %x22 %x22 %x22 ) as ju_tqstring_open_cap
+  ju_tqstring_close_q = ( %x22 %x22 %x22 ) as ju_tqstring_close_cap
+  ju_tqstring_close_tok = ju_tqstring_close_q [ ju_string_close_suffix ]
+  ju_tqstring_run = ( 1*( !( %x22 / "$" / "%" / %x5C ) ANY ) ) as ju_tqstring_text_cap
+  ju_tqstring_any_tok = ( !( %x0A ) ANY ) as ju_tqstring_any_cap
+  ju_tqstring_content = ( ju_string_escape_tok / ju_interp_item / ju_tqstring_run / ju_tqstring_any_tok )
+  ju_tqstring_tail = *( !( %x22 %x22 %x22 ) ju_tqstring_content ) [ ju_tqstring_close_tok ]
+  ju_tqstring_region = ju_tqstring_open_tok ju_tqstring_tail
+
+  # ---- command / tqcommand ----
+  ju_command_open_tok = ( "`" ) as ju_command_open_cap
+  ju_command_close_q = ( "`" ) as ju_command_close_cap
+  ju_command_close_tok = ju_command_close_q [ ju_string_close_suffix ]
+  ju_command_escape_tok = ( %x5C ( "`" / "$" ) ) as ju_command_escape_cap
+  ju_command_run = ( 1*( !( %x5C / "`" / "$" ) ANY ) ) as ju_command_text_cap
+  ju_command_any_tok = ( !( %x0A ) ANY ) as ju_command_any_cap
+  ju_command_content = ( ju_command_escape_tok / ju_interp_item / ju_command_run / ju_command_any_tok )
+  ju_command_tail = *( !( "`" ) ju_command_content ) [ ju_command_close_tok ]
+  ju_command_region = ju_command_open_tok ju_command_tail
+
+  ju_tqcommand_open_tok = ( "```" ) as ju_tqcommand_open_cap
+  ju_tqcommand_close_q = ( "```" ) as ju_tqcommand_close_cap
+  ju_tqcommand_close_tok = ju_tqcommand_close_q [ ju_string_close_suffix ]
+  ju_tqcommand_escape_tok = ( %x5C "$" ) as ju_tqcommand_escape_cap
+  ju_tqcommand_run = ( 1*( !( %x5C / "`" / "$" ) ANY ) ) as ju_tqcommand_text_cap
+  ju_tqcommand_any_tok = ( !( %x0A ) ANY ) as ju_tqcommand_any_cap
+  ju_tqcommand_content = ( ju_tqcommand_escape_tok / ju_interp_item / ju_tqcommand_run / ju_tqcommand_any_tok )
+  ju_tqcommand_tail = *( !( "```" ) ju_tqcommand_content ) [ ju_tqcommand_close_tok ]
+  ju_tqcommand_region = ju_tqcommand_open_tok ju_tqcommand_tail
+
+  # ---- string opener root rules ----
+  ju_raw_tq_open = ( "raw" ) as ju_raw_tq_affix_cap ju_tqraw_region
+  ju_raw_s_open = ( "raw" ) as ju_raw_s_affix_cap ju_raw_region
+  ju_r_tq_open = ( "r" ) as ju_r_tq_affix_cap ju_tqregex_region
+  ju_r_s_open = ( "r" ) as ju_r_s_affix_cap ju_regex_region
+  ju_gen_tq_affix = ( ju_av ) as ju_gen_tq_affix_cap
+  ju_gen_s_affix = ( ju_av ) as ju_gen_s_affix_cap
+  ju_gen_tq_open = ( ju_gen_tq_affix ju_tqstring_region ) / ju_tqstring_region
+  ju_gen_s_open = ( ju_gen_s_affix ju_string_region ) / ju_string_region
+  ju_gen_tqc_affix = ( ju_av ) as ju_gen_tqc_affix_cap
+  ju_gen_c_affix = ( ju_av ) as ju_gen_c_affix_cap
+  ju_gen_tqc_open = ( ju_gen_tqc_affix ju_tqcommand_region ) / ju_tqcommand_region
+  ju_gen_c_open = ( ju_gen_c_affix ju_command_region ) / ju_command_region
+
+  # ---- curly region ----
+  ju_curly_nested = ( "{" ) as ju_curly_nested_open_cap ju_curly_tail
+  ju_curly_close = ( "}" ) as ju_curly_close_cap
+  ju_curly_type_name = ( ju_av ) as ju_curly_type_cap
+  ju_curly_content = !( "}" ) ( ju_curly_nested / ju_curly_type_name / ju_root_item )
+  ju_curly_tail = *( ju_curly_content ) [ ju_curly_close ]
+  ju_curly_prefixed = ( ju_av ) as ju_curly_prefixed_type_cap ( "{" ) as ju_curly_prefixed_open_cap ju_curly_tail
+  ju_curly_open = ( "{" ) as ju_curly_open_cap ju_curly_tail
+
+  # ---- where / type declarations ----
+  ju_where_kw = ( "where" ) as ju_where_kw
+  ju_where_ws = ( ju_ws_run ) as ju_where_ws
+  ju_where_type = ( ju_av ) as ju_where_type
+  ju_where_rule = ju_where_kw ju_where_ws ju_where_type
+
+  ju_abstract_kw1 = ( "abstract" / "primitive" ) as ju_decl_kw1
+  ju_abstract_ws1 = ( 1*( %x20 / %x09 ) ) as ju_decl_ws1
+  ju_abstract_type_kw = ( "type" !( ju_pyword ) ) as ju_decl_kw2
+  ju_abstract_gap = ( 1*( ju_ws / "(" / ")" ) ) as ju_decl_text
+  ju_abstract_name = ( ju_av ) as ju_decl_type
+  ju_abstract_rule = ju_abstract_kw1 ju_abstract_ws1 ju_abstract_type_kw ju_abstract_gap ju_abstract_name
+
+  ju_mutable_opt = [ ( "mutable" &( %x20 / %x09 ) ) as ju_decl_kw1 ]
+  ju_struct_ws_opt = [ ( 1*( %x20 / %x09 ) ) as ju_decl_ws1 ]
+  ju_struct_kw = ( "struct" !( ju_pyword ) ) as ju_decl_kw2
+  ju_struct_gap = ( 1*( ju_ws / "(" / ")" ) ) as ju_decl_text
+  ju_struct_name = ( ju_av ) as ju_decl_type
+  ju_struct_rule = ju_mutable_opt ju_struct_ws_opt ju_struct_kw ju_struct_gap ju_struct_name
+
+  # ---- decorators / keyword tables ----
+  ju_macro_name = ( "@" ju_av ) as ju_decorator
+  ju_macro_op_alt = ( "<-->" / ">>>=" / "!==" / "-->" / "//=" / "<--" / "<<=" / "===" / ">>=" / ">>>" / "!=" / "$=" / "%=" / "&&" / "&=" / "*=" / "++" / "+=" / "-=" / "->" / ".." / "//" / "/=" / "::" / ":=" / "<:" / "<<" / "<=" / "<|" / "==" / "=>" / ">:" / ">=" / ">>" / "\\=" / "^=" / "|=" / "|>" / "||" / "÷=" / "≕'" / "⊻=" / "!" / "$" / "%" / "&" / "*" / "+" / "-" / "." / "/" / ":" / "<" / "=" / ">" / "?" / "\\" / "^" / "|" / "~" / "¦" / "¬" / "±" / "×" / "÷" / "…" / "⁝" / "⅋" / "↑" / "→" / "↓" / "↔" / "↚" / "↛" / "↜" / "↝" / "↞" / "↠" / "↢" / "↣" / "↤" / "↦" / "↩" / "↪" / "↫" / "↬" / "↮" / "↶" / "↷" / "↺" / "↻" / "↼" / "↽" / "⇀" / "⇁" / "⇄" / "⇆" / "⇇" / "⇉" / "⇋" / "⇌" / "⇍" / "⇎" / "⇏" / "⇐" / "⇒" / "⇔" / "⇚" / "⇛" / "⇜" / "⇝" / "⇠" / "⇢" / "⇴" / "⇵" / "⇶" / "⇷" / "⇸" / "⇹" / "⇺" / "⇻" / "⇼" / "⇽" / "⇾" / "⇿" / "∈" / "∉" / "∊" / "∋" / "∌" / "∍" / "∓" / "∔" / "∗" / "∘" / "∙" / "√" / "∛" / "∜" / "∝" / "∤" / "∥" / "∦" / "∧" / "∨" / "∩" / "∪" / "∷" / "∸" / "∺" / "∻" / "∽" / "∾" / "≀" / "≁" / "≂" / "≃" / "≄" / "≅" / "≆" / "≇" / "≈" / "≉" / "≊" / "≋" / "≌" / "≍" / "≎" / "≏" / "≐" / "≑" / "≒" / "≓" / "≔" / "≖" / "≗" / "≘" / "≙" / "≚" / "≛" / "≜" / "≝" / "≞" / "≟" / "≠" / "≡" / "≢" / "≣" / "≤" / "≥" / "≦" / "≧" / "≨" / "≩" / "≪" / "≫" / "≬" / "≭" / "≮" / "≯" / "≰" / "≱" / "≲" / "≳" / "≴" / "≵" / "≶" / "≷" / "≸" / "≹" / "≺" / "≻" / "≼" / "≽" / "≾" / "≿" / "⊀" / "⊁" / "⊂" / "⊃" / "⊄" / "⊅" / "⊆" / "⊇" / "⊈" / "⊉" / "⊊" / "⊋" / "⊍" / "⊎" / "⊏" / "⊐" / "⊑" / "⊒" / "⊓" / "⊔" / "⊕" / "⊖" / "⊗" / "⊘" / "⊙" / "⊚" / "⊛" / "⊜" / "⊞" / "⊟" / "⊠" / "⊡" / "⊢" / "⊣" / "⊩" / "⊬" / "⊮" / "⊰" / "⊱" / "⊲" / "⊳" / "⊴" / "⊵" / "⊶" / "⊷" / "⊻" / "⊼" / "⊽" / "⋄" / "⋅" / "⋆" / "⋇" / "⋉" / "⋊" / "⋋" / "⋌" / "⋍" / "⋎" / "⋏" / "⋐" / "⋑" / "⋒" / "⋓" / "⋕" / "⋖" / "⋗" / "⋘" / "⋙" / "⋚" / "⋛" / "⋜" / "⋝" / "⋞" / "⋟" / "⋠" / "⋡" / "⋢" / "⋣" / "⋤" / "⋥" / "⋦" / "⋧" / "⋨" / "⋩" / "⋪" / "⋫" / "⋬" / "⋭" / "⋮" / "⋯" / "⋰" / "⋱" / "⋲" / "⋳" / "⋴" / "⋵" / "⋶" / "⋷" / "⋸" / "⋹" / "⋺" / "⋻" / "⋼" / "⋽" / "⋾" / "⋿" / "⌿" / "▷" / "⟂" / "⟈" / "⟉" / "⟑" / "⟒" / "⟕" / "⟖" / "⟗" / "⟰" / "⟱" / "⟵" / "⟶" / "⟷" / "⟹" / "⟺" / "⟻" / "⟼" / "⟽" / "⟾" / "⟿" / "⤀" / "⤁" / "⤂" / "⤃" / "⤄" / "⤅" / "⤆" / "⤇" / "⤈" / "⤉" / "⤊" / "⤋" / "⤌" / "⤍" / "⤎" / "⤏" / "⤐" / "⤑" / "⤒" / "⤓" / "⤔" / "⤕" / "⤖" / "⤗" / "⤘" / "⤝" / "⤞" / "⤟" / "⤠" / "⥄" / "⥅" / "⥆" / "⥇" / "⥈" / "⥉" / "⥊" / "⥋" / "⥌" / "⥍" / "⥎" / "⥏" / "⥐" / "⥑" / "⥒" / "⥓" / "⥔" / "⥕" / "⥖" / "⥗" / "⥘" / "⥙" / "⥚" / "⥛" / "⥜" / "⥝" / "⥞" / "⥟" / "⥠" / "⥡" / "⥢" / "⥣" / "⥤" / "⥥" / "⥦" / "⥧" / "⥨" / "⥩" / "⥪" / "⥫" / "⥬" / "⥭" / "⥮" / "⥯" / "⥰" / "⦷" / "⦸" / "⦼" / "⦾" / "⦿" / "⧀" / "⧁" / "⧡" / "⧣" / "⧤" / "⧥" / "⧴" / "⧶" / "⧷" / "⧺" / "⧻" / "⨇" / "⨈" / "⨝" / "⨟" / "⨢" / "⨣" / "⨤" / "⨥" / "⨦" / "⨧" / "⨨" / "⨩" / "⨪" / "⨫" / "⨬" / "⨭" / "⨮" / "⨰" / "⨱" / "⨲" / "⨳" / "⨴" / "⨵" / "⨶" / "⨷" / "⨸" / "⨹" / "⨺" / "⨻" / "⨼" / "⨽" / "⩀" / "⩁" / "⩂" / "⩃" / "⩄" / "⩅" / "⩊" / "⩋" / "⩌" / "⩍" / "⩎" / "⩏" / "⩐" / "⩑" / "⩒" / "⩓" / "⩔" / "⩕" / "⩖" / "⩗" / "⩘" / "⩚" / "⩛" / "⩜" / "⩝" / "⩞" / "⩟" / "⩠" / "⩡" / "⩢" / "⩣" / "⩦" / "⩧" / "⩪" / "⩫" / "⩬" / "⩭" / "⩮" / "⩯" / "⩰" / "⩱" / "⩲" / "⩳" / "⩴" / "⩵" / "⩶" / "⩷" / "⩸" / "⩹" / "⩺" / "⩻" / "⩼" / "⩽" / "⩾" / "⩿" / "⪀" / "⪁" / "⪂" / "⪃" / "⪄" / "⪅" / "⪆" / "⪇" / "⪈" / "⪉" / "⪊" / "⪋" / "⪌" / "⪍" / "⪎" / "⪏" / "⪐" / "⪑" / "⪒" / "⪓" / "⪔" / "⪕" / "⪖" / "⪗" / "⪘" / "⪙" / "⪚" / "⪛" / "⪜" / "⪝" / "⪞" / "⪟" / "⪠" / "⪡" / "⪢" / "⪣" / "⪤" / "⪥" / "⪦" / "⪧" / "⪨" / "⪩" / "⪪" / "⪫" / "⪬" / "⪭" / "⪮" / "⪯" / "⪰" / "⪱" / "⪲" / "⪳" / "⪴" / "⪵" / "⪶" / "⪷" / "⪸" / "⪹" / "⪺" / "⪻" / "⪼" / "⪽" / "⪾" / "⪿" / "⫀" / "⫁" / "⫂" / "⫃" / "⫄" / "⫅" / "⫆" / "⫇" / "⫈" / "⫉" / "⫊" / "⫋" / "⫌" / "⫍" / "⫎" / "⫏" / "⫐" / "⫑" / "⫒" / "⫓" / "⫔" / "⫕" / "⫖" / "⫗" / "⫘" / "⫙" / "⫛" / "⫷" / "⫸" / "⫹" / "⫺" / "⬰" / "⬱" / "⬲" / "⬳" / "⬴" / "⬵" / "⬶" / "⬷" / "⬸" / "⬹" / "⬺" / "⬻" / "⬼" / "⬽" / "⬾" / "⬿" / "⭀" / "⭁" / "⭂" / "⭃" / "⭄" / "⭇" / "⭈" / "⭉" / "⭊" / "⭋" / "⭌" / "￩" / "￪" / "￫" / "￬" )
+  ju_macro_op = ( "@" ju_macro_op_alt *( ju_opsuffix ) ) as ju_decorator
+  ju_keyword_alt = ( "baremodule" / "continue" / "function" / "finally" / "elseif" / "export" / "global" / "import" / "module" / "return" / "begin" / "break" / "catch" / "ccall" / "const" / "local" / "macro" / "quote" / "using" / "where" / "while" / "else" / "end" / "for" / "isa" / "let" / "try" / "do" / "if" / "in" )
+  ju_keyword = ( ju_keyword_alt !( ju_pyword ) ) as ju_keyword
+  ju_builtin_alt = ( "ProcessFailedException" / "InvalidStateException" / "ReadOnlyMemoryError" / "TaskFailedException" / "AbstractIrrational" / "CompositeException" / "ExponentialBackOff" / "InterruptException" / "StackOverflowError" / "SubstitutionString" / "AbstractUnitRange" / "CapturedException" / "DimensionMismatch" / "PermutedDimsArray" / "SegmentationFault" / "UndefKeywordError" / "AbstractVecOrMat" / "CartesianIndices" / "ComposedFunction" / "MissingException" / "OutOfMemoryError" / "PartialQuickSort" / "StringIndexError" / "UndefInitializer" / "AbstractChannel" / "AbstractDisplay" / "AbstractPattern" / "StridedVecOrMat" / "AbstractMatrix" / "AbstractString" / "AbstractVector" / "AssertionError" / "CartesianIndex" / "ErrorException" / "IndexCartesian" / "LineNumberNode" / "AbstractArray" / "AbstractFloat" / "AbstractMatch" / "AbstractRange" / "ArgumentError" / "DenseVecOrMat" / "LinearIndices" / "OverflowError" / "ReentrantLock" / "StridedMatrix" / "StridedVector" / "UndefRefError" / "UndefVarError" / "VersionNumber" / "AbstractChar" / "AbstractDict" / "InexactError" / "OrdinalRange" / "RoundingMode" / "StepRangeLen" / "StridedArray" / "AbstractSet" / "BoundsError" / "DenseMatrix" / "DenseVector" / "DivideError" / "DomainError" / "IndexLinear" / "MethodError" / "SystemError" / "TextDisplay" / "WeakKeyDict" / "ComplexF16" / "ComplexF32" / "ComplexF64" / "Cptrdiff_t" / "Cuintmax_t" / "Culonglong" / "DenseArray" / "IndexStyle" / "Irrational" / "NamedTuple" / "RegexMatch" / "VecElement" / "BitMatrix" / "BitVector" / "Cintmax_t" / "Clonglong" / "Condition" / "Exception" / "GlobalRef" / "IOContext" / "InitError" / "LoadError" / "QuoteNode" / "StepRange" / "SubString" / "TypeError" / "UnitRange" / "BigFloat" / "BitArray" / "Cssize_t" / "Cwchar_t" / "Cwstring" / "DataType" / "EOFError" / "Function" / "IOBuffer" / "IOStream" / "KeyError" / "LinRange" / "Rational" / "SubArray" / "UnionAll" / "Unsigned" / "VecOrMat" / "Cdouble" / "Channel" / "Complex" / "Csize_t" / "Cstring" / "Cushort" / "Float16" / "Float32" / "Float64" / "Integer" / "Missing" / "Nothing" / "TypeVar" / "UInt128" / "WeakRef" / "BigInt" / "BitSet" / "Cfloat" / "Cshort" / "Cuchar" / "Culong" / "IdDict" / "Int128" / "Matrix" / "Method" / "Module" / "NTuple" / "Number" / "Signed" / "String" / "Symbol" / "UInt16" / "UInt32" / "UInt64" / "Vararg" / "Vector" / "Array" / "Cchar" / "Clong" / "Colon" / "Cuint" / "Cvoid" / "Int16" / "Int32" / "Int64" / "RawFD" / "Regex" / "Timer" / "Tuple" / "UInt8" / "Union" / "Bool" / "Char" / "Cint" / "Dict" / "Dims" / "Enum" / "Expr" / "HTML" / "Int8" / "MIME" / "Pair" / "Pipe" / "Real" / "Some" / "Task" / "Text" / "Type" / "UInt" / "Any" / "Cmd" / "Int" / "Ptr" / "Ref" / "Set" / "Val" / "IO" )
+  ju_builtin_type = ( ju_builtin_alt !( ju_pyword ) ) as ju_builtin_type
+  ju_literal_alt = ( "RoundNearestTiesAway" / "RoundNearestTiesUp" / "InsertionSort" / "RoundFromZero" / "PROGRAM_FILE" / "RoundNearest" / "RoundToZero" / "DEPOT_PATH" / "ENDIAN_BOM" / "LOAD_PATH" / "MergeSort" / "QuickSort" / "RoundDown" / "RoundUp" / "VERSION" / "devnull" / "missing" / "nothing" / "C_NULL" / "stderr" / "stdout" / "Inf16" / "Inf32" / "Inf64" / "NaN16" / "NaN32" / "NaN64" / "false" / "stdin" / "undef" / "ARGS" / "true" / "ENV" / "Inf" / "NaN" / "im" / "pi" / "π" / "ℯ" )
+  ju_literal = ( ju_literal_alt !( ju_pyword ) ) as ju_builtin_literal
+  ju_name = ( ju_av ) as ju_name
+
+  # ---- numbers ----
+  ju_digits = 1*( ju_nd )
+  ju_und_digits = *( "_" 1*( ju_nd ) )
+  ju_exp_ascii = [ ( "e" / "E" / "f" ) [ ( "+" / "-" ) ] 1*( ju_ascii_digit ) ]
+  ju_frac_digits = ( ju_digits ju_und_digits )
+  ju_float1_int = ju_digits ju_und_digits
+  ju_float1_a = ju_float1_int "." !( "." ) [ ju_frac_digits ] ju_exp_ascii
+  ju_float1_b = "." ju_frac_digits ju_exp_ascii
+  ju_float1 = ( ju_float1_a / ju_float1_b ) as ju_number_float
+  ju_float2 = ( ju_digits ju_und_digits ( "e" / "E" / "f" ) [ ( "+" / "-" ) ] 1*( ju_ascii_digit ) ) as ju_number_float
+  ju_hex_und = *( "_" 1*( ju_hex ) )
+  ju_hexfloat = ( "0x" 1*( ju_hex ) ju_hex_und [ ( "." [ ( 1*( ju_hex ) ju_hex_und ) ] ) ] "p" [ ( "+" / "-" ) ] 1*( ju_nd ) ) as ju_number_float
+  ju_bin_lit = ( "0b" 1*( ju_bin ) *( "_" 1*( ju_bin ) ) ) as ju_number_bin
+  ju_oct_lit = ( "0o" 1*( ju_oct ) *( "_" 1*( ju_oct ) ) ) as ju_number_oct
+  ju_hex_lit = ( "0x" 1*( ju_hex ) *( "_" 1*( ju_hex ) ) ) as ju_number_hex
+  ju_int_lit = ( ju_digits ju_und_digits ) as ju_number_integer
+
+  ju_root_item = ju_newline / ju_whitespace / ju_block_comment / ju_comment / ju_punct_char / ju_range_expr / ju_symbol / ju_type_assert / ju_tc1 / ju_tc2 / ju_tc3 / ju_operator_word / ju_operator_dot / ju_operator_ellipsis / ju_char_literal / ju_transpose / ju_raw_tq_open / ju_raw_s_open / ju_r_tq_open / ju_r_s_open / ju_gen_tq_open / ju_gen_s_open / ju_gen_tqc_open / ju_gen_c_open / ju_curly_prefixed / ju_where_rule / ju_curly_open / ju_abstract_rule / ju_struct_rule / ju_macro_name / ju_macro_op / ju_keyword / ju_builtin_type / ju_literal / ju_name / ju_float1 / ju_float2 / ju_hexfloat / ju_bin_lit / ju_oct_lit / ju_hex_lit / ju_int_lit / ju_operator_dot_single / ju_any_error
+
+  document = *( ju_root_item )
+
+  entry main: document
+  test main {
+    accept "function greet(name::String)\n    println(\"Hello, $name!\")\nend\n"
+    accept "mutable struct Point{T}\n    x::T\nend\n"
+    accept "x = 0x1f + 0b101 + 0o17 + 1.5e3\n# comment\n#= nested #= inner =# block =#\n"
+    accept "xs = [1, 2]'; y = @time π + ℯ\n"
+    accept "s = raw\"a\" * r\"x[ims]\" * \"\"\"doc\"\"\" * `cmd`\n"
+    accept ""
+  }
+}

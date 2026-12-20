@@ -1,0 +1,98 @@
+# Newspeak grammar for Semalume.
+# Port of Pygments 2.20.0 NewspeakLexer (pygments/lexers/smalltalk.py).
+
+grammar Newspeak version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  ndigit = %p{Nd}
+  bnd_before = ( !< WORD )
+  bnd_after = ( !( word ) )
+  ascii_alpha_u = ( %x41-5A / %x61-7A / "_" )
+
+  # \b(Newsqueak2)\b -> Keyword.Declaration
+  ns_keyword_declaration = ( bnd_before "Newsqueak2" bnd_after ) as ns_keyword_declaration
+
+  # '[^']*' -> String
+  ns_string_single = ( %x27 *( !( %x27 ) ANY ) %x27 ) as ns_string_single
+
+  # \b(class)(\s+)(\w+)(\s*) -> Keyword.Declaration, Text, Name.Class, Text
+  ns_class_kw = ( bnd_before "class" ) as ns_class_kw
+  ns_text_class1 = ( 1*( ws ) ) as ns_text_class1
+  ns_class_name = ( 1*( word ) ) as ns_class_name
+  ns_text_class2 = ( 1*( ws ) ) as ns_text_class2
+  ns_class_rule = ns_class_kw ns_text_class1 ns_class_name [ ns_text_class2 ]
+
+  # \b(mixin|self|super|private|public|protected|nil|true|false)\b -> Keyword
+  ns_keyword = ( bnd_before ( ( "protected" bnd_after ) / ( "private" bnd_after ) / ( "public" bnd_after ) / ( "false" bnd_after ) / ( "super" bnd_after ) / ( "mixin" bnd_after ) / ( "self" bnd_after ) / ( "true" bnd_after ) / ( "nil" bnd_after ) ) ) as ns_keyword
+
+  # (\w+\:)(\s*)([a-zA-Z_]\w+) -> Name.Function, Text, Name.Variable
+  ns_selector_fn = ( 1*( word ) ":" ) as ns_selector_fn
+  ns_selector_ws = ( 1*( ws ) ) as ns_selector_ws
+  ns_selector_var = ( ascii_alpha_u 1*( word ) ) as ns_selector_var
+  ns_selector_rule = ns_selector_fn [ ns_selector_ws ] ns_selector_var
+
+  # (\w+)(\s*)(=) -> Name.Attribute, Text, Operator
+  ns_attribute = ( 1*( word ) ) as ns_attribute
+  ns_attribute_ws = ( 1*( ws ) ) as ns_attribute_ws
+  ns_operator_assign = ( "=" ) as ns_operator_assign
+  ns_attribute_rule = ns_attribute [ ns_attribute_ws ] ns_operator_assign
+
+  # <\w+> -> Comment.Special
+  ns_comment_special = ( "<" 1*( word ) ">" ) as ns_comment_special
+
+  # numbers
+  ns_float_core = ( ( 1*( ndigit ) "." *( ndigit ) ) / ( "." 1*( ndigit ) ) / ( 1*( ndigit ) ( "f" / "F" ) ) )
+  ns_number_float = ( ns_float_core [ "f" / "F" ] ) as ns_number_float
+  ns_number_integer = ( 1*( ndigit ) ) as ns_number_integer
+
+  # :\w+ -> Name.Variable
+  ns_colon_variable = ( ":" 1*( word ) ) as ns_colon_variable
+
+  # (\w+)(::) -> Name.Variable, Operator
+  ns_dcolon_variable = ( 1*( word ) ) as ns_dcolon_variable
+  ns_operator_dcolon = ( "::" ) as ns_operator_dcolon
+  ns_dcolon_rule = ns_dcolon_variable ns_operator_dcolon
+
+  # \w+: -> Name.Function
+  ns_function_colon = ( 1*( word ) ":" ) as ns_function_colon
+
+  # \w+ -> Name.Variable
+  ns_variable = ( 1*( word ) ) as ns_variable
+
+  # punctuation
+  ns_punct_paren = ( "(" / ")" ) as ns_punct_paren
+  ns_punct_bracket = ( "[" / "]" ) as ns_punct_bracket
+  ns_punct_brace = ( "{" / "}" ) as ns_punct_brace
+
+  # operators
+  ns_operator = ( "^" / "+" / "/" / "~" / "*" / "<" / ">" / "=" / "@" / "%" / "|" / "&" / "?" / "!" / "," / "-" / ":" ) as ns_operator
+
+  # \.|; -> Punctuation
+  ns_punct_dot = ( "." / ";" ) as ns_punct_dot
+
+  # whitespace include: \s+ -> Text; "[^"]*" -> Comment
+  ns_text_ws = ( 1*( ws ) ) as ns_text_ws
+  ns_comment_double = ( %x22 *( !( %x22 ) ANY ) %x22 ) as ns_comment_double
+
+  # literals include: \$. -> String
+  ns_string_dollar = ( "$" !( %x0A ) ANY ) as ns_string_dollar
+
+  # #'[^']*' | #\w+:? | #(\+|\/|~|\*|<|>|=|@|%|\||&|\?|!|,|-)+ -> String.Symbol
+  ns_string_symbol_quoted = ( "#" %x27 *( !( %x27 ) ANY ) %x27 ) as ns_string_symbol_quoted
+  ns_string_symbol_word = ( "#" 1*( word ) [ ":" ] ) as ns_string_symbol_word
+  ns_string_symbol_ops = ( "#" 1*( ( "+" / "/" / "~" / "*" / "<" / ">" / "=" / "@" / "%" / "|" / "&" / "?" / "!" / "," / "-" ) ) ) as ns_string_symbol_ops
+
+  # root fallback (newlines are matched by \s+)
+  ns_error = ( !( %x0A ) ANY ) as ns_error
+
+  root_item = ns_keyword_declaration / ns_string_single / ns_class_rule / ns_keyword / ns_selector_rule / ns_attribute_rule / ns_comment_special / ns_number_float / ns_number_integer / ns_colon_variable / ns_dcolon_rule / ns_function_colon / ns_variable / ns_punct_paren / ns_punct_bracket / ns_punct_brace / ns_operator / ns_punct_dot / ns_text_ws / ns_comment_double / ns_string_dollar / ns_string_symbol_quoted / ns_string_symbol_word / ns_string_symbol_ops / ns_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "class Point extends Object (\n  x: Object = nil\n)\n"
+    accept "'hello' #sym #foo: #+/- $x\n"
+    accept "at:put: value <note>\n"
+    accept ""
+  }
+}

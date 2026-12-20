@@ -1,0 +1,125 @@
+# MCSchema grammar for Semalume.
+# Port of Pygments 2.20.0 MCSchemaLexer (pygments/lexers/minecraft.py).
+#
+# RegexLexer states root, slashstartsregex, badregex, singlestring and
+# doublestring are modelled as recursive region constructs. Python's \s, \w
+# and \d are the Unicode classes (%x09-0D / %x1C-1F / %x85 / %p{Z},
+# %p{L} / %p{N} / "_", %p{Nd}). The lone `(?<=: )opt` lookbehind is folded
+# into a combined `: opt` rule (Pygments consumes the colon as an Operator
+# token, the space as Whitespace inside slashstartsregex, then `opt` as
+# Operator.Word from root).
+grammar Mcschema version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = %p{Nd}
+  alnum = ( %p{L} / %p{N} )
+
+  mc_ws_behind = ( &< %x09-0D / &< %x1C-1F / &< %x20 / &< %x85 / &< %xA0 / &< %x1680 / &< %x2000-200A / &< %x2028 / &< %x2029 / &< %x202F / &< %x205F / &< %x3000 )
+
+  # commentsandwhitespace (state rules, also used as stay rules)
+  mc_ws_tok = ( 1*( ws ) ) as mc_ws_tok
+  mc_comment_line_tok = ( "//" *( !( %x0A ) ANY ) ) as mc_comment_line_tok
+  mc_comment_block_tok = ( "/*" *( !( "*/" / %x0A ) ANY ) "*/" ) as mc_comment_block_tok
+
+  # (?<=\s)[\w-]*(?=(\s+"|\n)) -> Keyword.Declaration
+  mc_kwdecl_look = &( ( 1*( ws ) %x22 ) / %x0A )
+  mc_kwdecl = ( mc_ws_behind ( 1*( word / "-" ) ) mc_kwdecl_look ) as mc_kwdecl
+
+  # numeric literals
+  mc_number_bin_tok = ( "0" ( "b" / "B" ) 1*( "0" / "1" ) ) as mc_number_bin_tok
+  mc_number_oct_tok = ( "0" [ ( "o" / "O" ) ] 1*( %x30-37 ) ) as mc_number_oct_tok
+  mc_number_hex_tok = ( "0" ( "x" / "X" ) 1*( %x30-39 / %x41-46 / %x61-66 ) ) as mc_number_hex_tok
+  mc_number_int_tok = ( 1*( digit ) ) as mc_number_int_tok
+  mc_number_float_tok = ( "." 1*( digit ) [ ( "e" / "E" ) [ ( "-" / "+" ) ] 1*( digit ) ] ) as mc_number_float_tok
+
+  # atomic punctuation and operators
+  mc_punct_arrow_tok = ( "..." / "=>" ) as mc_punct_arrow_tok
+  mc_operator_tok = ( "++" / "--" / "~" / "??=" / "??" / "?" / ":" / ( %x5C &( %x0A ) ) / "<<" [ "=" ] / ">>>" [ "=" ] / ">>" [ "=" ] / "==" [ "=" ] / "!=" [ "=" ] / "!" / "**" [ "=" ] / "||" [ "=" ] / "&&" [ "=" ] / "<" [ "=" ] / ">" [ "=" ] / "*" [ "=" ] / "|" [ "=" ] / "&" [ "=" ] / "-" [ "=" ] / "+" [ "=" ] / "%" [ "=" ] / "^" [ "=" ] / "/" [ "=" ] / "=" ) as mc_operator_tok
+  mc_punct_open_tok = ( "{" / "(" / "[" / ";" / "," ) as mc_punct_open_tok
+  mc_punct_close_tok = ( "}" / ")" / "]" / "." ) as mc_punct_close_tok
+
+  # singlestring state
+  mc_sq_open_tok = ( %x27 ) as mc_sq_open_tok
+  mc_sq_escape_tok = ( %x5C !( %x0A ) ANY ) as mc_sq_escape_tok
+  mc_sq_content_tok = ( 1*( !( %x5C / %x27 ) ANY ) ) as mc_sq_content_tok
+  mc_sq_bad_tok = ( %x5C ) as mc_sq_bad_tok
+  mc_sq_close_tok = ( %x27 ) as mc_sq_close_tok
+  mc_sq_region = *( mc_sq_escape_tok / mc_sq_content_tok / mc_sq_bad_tok ) [ mc_sq_close_tok ]
+  mc_single_string = mc_sq_open_tok mc_sq_region
+
+  # doublestring state
+  mc_dq_open_tok = ( %x22 ) as mc_dq_open_tok
+  mc_dq_escape_tok = ( %x5C !( %x0A ) ANY ) as mc_dq_escape_tok
+  mc_dq_content_tok = ( 1*( !( %x5C / %x22 ) ANY ) ) as mc_dq_content_tok
+  mc_dq_bad_tok = ( %x5C ) as mc_dq_bad_tok
+  mc_dq_close_tok = ( %x22 ) as mc_dq_close_tok
+  mc_dq_region = *( mc_dq_escape_tok / mc_dq_content_tok / mc_dq_bad_tok ) [ mc_dq_close_tok ]
+  mc_double_string = mc_dq_open_tok mc_dq_region
+
+  # slashstartsregex: regex literal rule
+  mc_re_escape = ( %x5C !( %x0A ) ANY )
+  mc_re_plain = ( !( "[" / "/" / %x5C / %x0A ) ANY )
+  mc_re_bgroup = ( "[" *( ( %x5C !( %x0A ) ANY ) / ( !( "]" / %x5C / %x0A ) ANY ) ) "]" )
+  mc_re_body = ( 1*( mc_re_escape / mc_re_plain / mc_re_bgroup ) )
+  mc_re_flags = ( ( 1*( "g" / "i" / "m" / "u" / "y" / "s" / "d" ) !( word ) ) / ( !( word ) ) )
+  mc_regex_tok = ( "/" mc_re_body "/" mc_re_flags ) as mc_regex_tok
+
+  # badregex state
+  mc_bad_error_tok = ( !( %x0A ) ANY ) as mc_bad_error_tok
+  mc_bad_nl_tok = ( %x0A ) as mc_bad_nl_tok
+  mc_bad_region = *( mc_bad_error_tok ) [ mc_bad_nl_tok ]
+
+  # slashstartsregex region (stay rules then one terminal or default pop)
+  mc_slash_stay = mc_ws_tok / mc_comment_line_tok / mc_comment_block_tok
+  mc_slash_bad = ( &( "/" ) mc_bad_region )
+  mc_slash_region = *( mc_slash_stay ) [ ( mc_regex_tok / mc_slash_bad ) ]
+
+  # root rule 1: ^(?=\s|/|<!--) -> Text, push slashstartsregex
+  mc_line_start = ( !< ANY / &< %x0A / &< %x0D )
+  mc_line_trig = ( mc_line_start &( ws / "/" ) )
+  mc_line_step = mc_line_trig mc_slash_region
+
+  # root rule 3: (?<=: )opt -> Operator.Word (colon/space consumed elsewhere)
+  mc_opt_colon_tok = ( ":" ) as mc_opt_colon_tok
+  mc_opt_space_tok = ( " " ) as mc_opt_space_tok
+  mc_opt_word_tok = ( "opt" ) as mc_opt_word_tok
+  mc_opt_step = mc_opt_colon_tok mc_opt_space_tok mc_opt_word_tok
+
+  # title line without version
+  mc_string_symbol_tok = ( 1*( word / "-" ) &( ":" [ "{" ] %x0A ) ) as mc_string_symbol_tok
+
+  # version title line (bygroups)
+  mc_v_symbol_tok = ( 1*( word / "-" ) ) as mc_v_symbol_tok
+  mc_v_op_colon_tok = ( ":" ) as mc_v_op_colon_tok
+  mc_v_num1_tok = ( 1*( digit ) ) as mc_v_num1_tok
+  mc_v_op_dot1_tok = ( "." ) as mc_v_op_dot1_tok
+  mc_v_num2_tok = ( 1*( digit ) ) as mc_v_num2_tok
+  mc_v_op_dot2_tok = ( "." ) as mc_v_op_dot2_tok
+  mc_v_num3_tok = ( 1*( digit ) ) as mc_v_num3_tok
+  mc_v_op_dash_tok = ( "-" ) as mc_v_op_dash_tok
+  mc_v_pre_tok = ( 1*( alnum / "-" / "." ) ) as mc_v_pre_tok
+  mc_v_op_plus_tok = ( "+" ) as mc_v_op_plus_tok
+  mc_v_build_seg = ( 1*( alnum / "-" ) )
+  mc_v_build_tok = ( mc_v_build_seg *( "." mc_v_build_seg ) ) as mc_v_build_tok
+  mc_v_look = &( ":" [ "{" ] %x0A )
+  mc_version_title = mc_v_symbol_tok mc_v_op_colon_tok mc_v_num1_tok [ mc_v_op_dot1_tok mc_v_num2_tok [ mc_v_op_dot2_tok mc_v_num3_tok [ mc_v_op_dash_tok [ mc_v_pre_tok ] ] [ mc_v_op_plus_tok mc_v_build_tok ] ] ] mc_v_look
+
+  # root rule 18 and fallback
+  mc_text_tok = ( *( !( %x0A ) ANY ) %x0A ) as mc_text_tok
+  mc_error_tok = ( !( %x0A ) ANY ) as mc_error_tok
+
+  mc_operator_step = mc_opt_step / ( mc_operator_tok mc_slash_region )
+  mc_punct_open_step = mc_punct_open_tok mc_slash_region
+
+  root_item = mc_line_step / mc_ws_tok / mc_comment_line_tok / mc_comment_block_tok / mc_kwdecl / mc_number_bin_tok / mc_number_oct_tok / mc_number_hex_tok / mc_number_int_tok / mc_number_float_tok / mc_punct_arrow_tok / mc_operator_step / mc_punct_open_step / mc_punct_close_tok / mc_single_string / mc_double_string / mc_string_symbol_tok / mc_version_title / mc_text_tok / mc_error_tok
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept " foo:1.2.3-alpha.1+build.2:\n"
+    accept " =0b101 + 0o17 + 0x1F\n"
+    accept " = /ab+c/gi\n"
+    accept "  'a\\nb' \"c\\td\"\n"
+    accept ""
+  }
+}

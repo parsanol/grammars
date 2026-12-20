@@ -1,0 +1,119 @@
+# dg grammar for Semalume.
+# Port of Pygments 2.20.0 DgLexer (pygments/lexers/python.py).
+#
+# Notes on the port:
+#  * Pygments' leading lookbehinds (?<!\.) and (?<![\w.]) and \b depend on
+#    the preceding character.  A grammar state slot (dg_mode) tracks the
+#    class of the previous character: "W" word, "D" dot, "O" other/start.
+#    Each token branch updates it according to the last character it emits.
+#  * Combined string states (stringescape + closing state + string) are
+#    modelled as one recursive region whose alternatives follow the
+#    combined rule order.
+#  * Number, builtin, exception, type and name word lists are ordered
+#    longest-first where a trailing rule (such as "(" or a guard) may have
+#    to be retried, matching regex backtracking.
+#  * Pygments \s is Unicode whitespace and \w is Unicode letters, numbers
+#    and underscore.
+
+grammar Dg version "1.0.0" edition 2 {
+  state dg_mode: string
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %x30-39 )
+  hexd = ( %x30-39 / %x41-46 / %x61-66 )
+  octd = ( %x30-37 )
+  word = ( %p{L} / %p{N} / "_" )
+
+  # ---- whitespace and comments ----
+  dg_ws = ( 1*( ws ) ) as dg_ws ( set dg_mode = "O" )
+  dg_comment = ( "#" *( !( %x0A ) ANY ) ) as dg_comment ( set dg_mode = "O" )
+
+  # ---- numbers ----
+  dg_num_bin = ( %i"0b" 1*( "0" / "1" ) ) as dg_num_bin ( set dg_mode = "W" )
+  dg_num_oct = ( %i"0o" 1*( octd ) ) as dg_num_oct ( set dg_mode = "W" )
+  dg_num_hex = ( %i"0x" 1*( hexd ) ) as dg_num_hex ( set dg_mode = "W" )
+  dg_num_float1 = ( [ ( "+" / "-" ) ] 1*( digit ) "." 1*( digit ) [ ( %i"e" [ ( "+" / "-" ) ] 1*( digit ) ) ] [ %i"j" ] ) as dg_num_float1 ( set dg_mode = "W" )
+  dg_num_float2 = ( [ ( "+" / "-" ) ] 1*( digit ) %i"e" [ ( "+" / "-" ) ] 1*( digit ) [ %i"j" ] ) as dg_num_float2 ( set dg_mode = "W" )
+  dg_num_int = ( [ ( "+" / "-" ) ] 1*( digit ) [ %i"j" ] ) as dg_num_int ( set dg_mode = "W" )
+
+  # ---- string escapes and common string pieces ----
+  dg_str_escape = ( %x5C ( ( %x5C / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 ) / %x0A / ( "N{" *( !( "}" / %x0A ) ANY ) "}" ) / ( "u" 4( hexd ) ) / ( "U" 8( hexd ) ) / ( "x" 2( hexd ) ) / ( octd octd octd / octd octd / octd ) ) ) as dg_str_escape
+  dg_str_interp = ( "%" [ ( "(" 1*( word ) ")" ) ] *( "-" / "#" / "0" / " " / "+" ) [ ( 1*( digit ) / "*" ) ] [ ( "." ( 1*( digit ) / "*" ) ) ] [ ( "h" / "l" / "L" ) ] ( "E" / "F" / "G" / "X" / "c" / "d" / "e" / "f" / "g" / "i" / "o" / "r" / "s" / "u" / "x" / "%" ) ) as dg_str_interp
+  dg_str_text = ( 1*( !( %x5C / %x27 / %x22 / "%" / %x0A ) ANY ) ) as dg_str_text
+  dg_str_quote = ( %x27 / %x22 / %x5C ) as dg_str_quote
+  dg_str_pct = ( "%" ) as dg_str_pct
+  dg_str_nl = ( %x0A ) as dg_str_nl
+
+  # ---- string delimiters and regions ----
+  dg_open_prefix = [ %i"br" / %i"rb" / %i"r" / %i"b" ]
+  dg_open_ts = ( dg_open_prefix "'''" ) as dg_open_ts
+  dg_open_td = ( dg_open_prefix %x22 %x22 %x22 ) as dg_open_td
+  dg_open_s = ( dg_open_prefix %x27 ) as dg_open_s
+  dg_open_d = ( dg_open_prefix %x22 ) as dg_open_d
+  dg_close_ts = ( "'''" ) as dg_close_ts
+  dg_close_td = ( %x22 %x22 %x22 ) as dg_close_td
+  dg_close_s = ( %x27 ) as dg_close_s
+  dg_close_d = ( %x22 ) as dg_close_d
+  dg_region_ts = *( !( dg_close_ts ) ( dg_str_escape / dg_str_interp / dg_str_text / dg_str_quote / dg_str_pct / dg_str_nl ) ) [ dg_close_ts ]
+  dg_region_td = *( !( dg_close_td ) ( dg_str_escape / dg_str_interp / dg_str_text / dg_str_quote / dg_str_pct / dg_str_nl ) ) [ dg_close_td ]
+  dg_region_s = *( !( dg_close_s ) ( dg_str_escape / dg_str_interp / dg_str_text / dg_str_quote / dg_str_pct / dg_str_nl ) ) [ dg_close_s ]
+  dg_region_d = *( !( dg_close_d ) ( dg_str_escape / dg_str_interp / dg_str_text / dg_str_quote / dg_str_pct / dg_str_nl ) ) [ dg_close_d ]
+  dg_string_ts = dg_open_ts dg_region_ts ( set dg_mode = "O" )
+  dg_string_td = dg_open_td dg_region_td ( set dg_mode = "O" )
+  dg_string_s = dg_open_s dg_region_s ( set dg_mode = "O" )
+  dg_string_d = dg_open_d dg_region_d ( set dg_mode = "O" )
+
+  # ---- backtick operator, operator words and operators ----
+  dg_backtick = ( "`" 1*( word ) *( "'" ) "`" ) as dg_backtick ( set dg_mode = "O" )
+  dg_opword = ( ( "where" / "and" / "in" / "is" / "or" ) !( word ) ) as dg_opword ( set dg_mode = "W" )
+  dg_op_dot = ( "." ) as dg_op_dot ( set dg_mode = "D" )
+  dg_op_other = ( "!" / "$" / "%" / "&" / "*" / "+" / "," / "-" / "/" / ":" / ";" / "<" / "=" / ">" / "?" / "@" / %x5C / "^" / "|" / "~" ) as dg_op_other ( set dg_mode = "O" )
+  dg_operator_run = 1*( dg_op_dot / dg_op_other )
+
+  # ---- builtin tables (longest-first) ----
+  dg_builtin1_other = ( ( "tuple'" / "dict'" / "list'" / "set'" ) !( "'" / word ) ) as dg_builtin1_other ( set dg_mode = "O" )
+  dg_builtin1_word = ( ( "staticmethod" / "classmethod" / "memoryview" / "bytearray" / "frozenset" / "property" / "complex" / "object" / "bytes" / "float" / "range" / "slice" / "super" / "tuple" / "bool" / "dict" / "list" / "type" / "int" / "set" / "str" ) !( "'" / word ) ) as dg_builtin1_word ( set dg_mode = "W" )
+  dg_builtin2_other = ( ( "foldl1?" / "scanl1?" ) !( "'" / word ) ) as dg_builtin2_other ( set dg_mode = "O" )
+  dg_builtin2_word = ( ( "__import__" / "isinstance" / "issubclass" / "dropwhile" / "enumerate" / "takewhile" / "reversed" / "compile" / "complex" / "delattr" / "exhaust" / "getattr" / "globals" / "hasattr" / "iterate" / "setattr" / "divmod" / "filter" / "format" / "locals" / "sorted" / "input" / "print" / "round" / "bind" / "drop" / "eval" / "flip" / "hash" / "head" / "init" / "iter" / "last" / "next" / "open" / "repr" / "tail" / "take" / "vars" / "abs" / "all" / "any" / "bin" / "chr" / "cmp" / "dir" / "fst" / "hex" / "len" / "map" / "max" / "min" / "oct" / "ord" / "pow" / "snd" / "sum" / "zip" / "id" ) !( "'" / word ) ) as dg_builtin2_word ( set dg_mode = "W" )
+
+  # ---- pseudo builtins, exceptions, keywords ----
+  dg_pseudo = ( ( "NotImplemented" / "Ellipsis" / "False" / "None" / "True" / "self" ) !( "'" / word ) ) as dg_pseudo ( set dg_mode = "W" )
+  dg_exc_tail_apos = ( ( "Exception" / "Warning" / "Error" ) 1*( "'" ) !( "'" / word ) )
+  dg_exc_tail_plain = ( ( "Exception" / "Warning" / "Error" ) !( "'" / word ) )
+  dg_exc_apos = ( %x41-5A *( !( dg_exc_tail_apos ) word ) dg_exc_tail_apos ) as dg_exc_apos ( set dg_mode = "O" )
+  dg_exc_plain = ( %x41-5A *( !( dg_exc_tail_plain ) word ) dg_exc_tail_plain ) as dg_exc_plain ( set dg_mode = "W" )
+  dg_exc2 = ( ( "KeyboardInterrupt" / "GeneratorExit" / "StopIteration" / "SystemExit" / "Exception" ) !( "'" / word ) ) as dg_exc2 ( set dg_mode = "W" )
+  dg_keyword = ( ( "otherwise" / "subclass" / "finally" / "except" / "import" / "raise" / "while" / "yield" / "with" / "for" / "not" / "if" ) !( "'" / word ) ) as dg_keyword ( set dg_mode = "W" )
+
+  # ---- names, types and uppercase names ----
+  dg_upper_other = ( 1*( %x41-5A / "_" ) 1*( "'" ) !( "'" / word ) ) as dg_upper_other ( set dg_mode = "O" )
+  dg_upper_word = ( 1*( %x41-5A / "_" ) !( "'" / word ) ) as dg_upper_word ( set dg_mode = "W" )
+  dg_type_other = ( %x41-5A 1*( word ) 1*( "'" ) !( "'" / word ) ) as dg_type_other ( set dg_mode = "O" )
+  dg_type_word = ( %x41-5A 1*( word ) !( "'" / word ) ) as dg_type_word ( set dg_mode = "W" )
+  dg_name_other = ( 1*( word ) 1*( "'" ) ) as dg_name_other ( set dg_mode = "O" )
+  dg_name_word = ( 1*( word ) ) as dg_name_word ( set dg_mode = "W" )
+
+  # ---- punctuation and fallback error ----
+  dg_punct = ( "(" / ")" ) as dg_punct ( set dg_mode = "O" )
+  dg_err_word = ( word ) as dg_err_word ( set dg_mode = "W" )
+  dg_err_dot = ( "." ) as dg_err_dot ( set dg_mode = "D" )
+  dg_err_other = ( !( word / "." / %x0A ) ANY ) as dg_err_other ( set dg_mode = "O" )
+
+  # ---- mode-dependent dispatch ----
+  dg_common1 = dg_ws / dg_comment / dg_num_bin / dg_num_oct / dg_num_hex / dg_num_float1 / dg_num_float2 / dg_num_int / dg_string_ts / dg_string_td / dg_string_s / dg_string_d / dg_backtick
+  dg_common2 = dg_operator_run
+  dg_common3 = dg_upper_other / dg_upper_word / dg_type_other / dg_type_word / dg_name_other / dg_name_word / dg_punct / dg_err_word / dg_err_dot / dg_err_other
+  dg_sens_wo = dg_builtin1_other / dg_builtin1_word / dg_builtin2_other / dg_builtin2_word / dg_pseudo / dg_exc_apos / dg_exc_plain / dg_exc2
+  dg_step_w = dg_common1 / dg_common2 / dg_sens_wo / dg_common3
+  dg_step_d = dg_common1 / dg_opword / dg_common2 / dg_common3
+  dg_step_o = dg_common1 / dg_opword / dg_common2 / dg_sens_wo / dg_keyword / dg_common3
+  dg_dispatch = switch dg_mode { "W" -> dg_step_w "D" -> dg_step_d _ -> dg_step_o }
+  document = ( set dg_mode = "O" ) *( dg_dispatch )
+
+  entry main: document
+  test main {
+    accept "x = 1 + 2.5\nf(x) # comment\n"
+    accept "s = \"a\\nb\" + '''x'''\n"
+    accept "class FooError: pass\n"
+    accept ""
+  }
+}

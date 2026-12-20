@@ -1,0 +1,107 @@
+# IDL (Interactive Data Language) grammar for Semalume.
+# Port of Rouge::Lexers::IDLang (Rouge 5.1.0).
+# All reachable states (root, funcname, string_single, string_double) are
+# modeled. Rouge's :format_spec state is unreachable (the root rule that
+# would push it is commented out in Rouge) and is omitted.
+grammar IDLang version "1.0.0" edition 2 {
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  name_start = ( "_" / %x41-5A / %x61-7A )
+  name = ( name_start *( word_char ) )
+  digits = ( 1*( digit ) )
+  kind_param = ( digits / name )
+  exponent = ( ( "d" / "D" / "e" / "E" ) ( "+" / "-" ) digits )
+
+  # ---- whitespace, comments, errors ----
+  spacing = ( 1*( ws_char ) ) as ws_token
+  comment_single = ( ";" *( !( %x0A ) ANY ) ) as comment_single
+  comma_error_raw = ( "," *( ws_char ) "," )
+  comma_error = ( comma_error_raw ) as error_comma
+
+  # ---- globals and punctuation ----
+  global_var = ( "!" name ) as global_var
+  punctuation = ( "(" / ")" / "," / ":" / "&" / "$" ) as punctuation
+
+  # ---- numbers ----
+  float_body = ( ( ( digits "." *( digit ) ) / ( "." digits ) ) [ exponent ] / ( digits exponent ) )
+  float_token = ( [ ( "+" / "-" ) ] float_body [ "_" kind_param ] ) as float_token
+  int_suffix = ( %i"b" / %i"s" / %i"u" / %i"ll" / %i"l" )
+  int_token = ( digits [ int_suffix ] ) as int_token
+  oct_digit = ( %x30-37 )
+  oct_suffix = ( %i"b" / %i"o" / %i"u" / %i"ll" / %i"l" )
+  oct_token = ( %x22 1*( oct_digit ) [ oct_suffix ] ) as oct_token
+  hex_suffix = ( %i"b" / %i"s" / %i"us" / %i"ull" / %i"ul" / %i"u" / %i"ll" / %i"l" )
+  hex_token = ( %x27 1*( hex_digit ) %x27 %i"x" [ hex_suffix ] ) as hex_token
+
+  # ---- strings ----
+  # kind prefix: Rouge's (#{kind_param}_) before a quote. Matched as a word
+  # run that ends in an underscore (Rouge's greedy \w* backtracks to leave
+  # the final underscore for the prefix).
+  kind_prefix = ( ( name_start / digit ) 1*( word_char ) &< "_" )
+  str_single_open = ( [ kind_prefix ] %x27 ) as str_single_open
+  str_single_escape = ( %x27 %x27 ) as str_single_escape
+  str_single_text = ( 1*( !( %x27 ) ANY ) ) as str_single_text
+  str_single_close = ( %x27 ) as str_single_close
+  str_single_region = ( *( str_single_escape / str_single_text ) [ str_single_close ] )
+  str_single_construct = str_single_open str_single_region
+
+  str_double_open = ( [ kind_prefix ] %x22 ) as str_double_open
+  str_double_text = ( 1*( !( %x22 ) ANY ) ) as str_double_text
+  str_double_close = ( %x22 ) as str_double_close
+  str_double_region = ( *( str_double_text ) [ str_double_close ] )
+  str_double_construct = str_double_open str_double_region
+
+  # ---- operators ----
+  operator_char = ( %x2D / %x2B / %x2A / %x2F / %x3C / %x3D / %x7E / %x5E / %x7B / %x7D )
+  operator_token = ( "##" / "#" / "&&" / "||" / "/=" / "<=" / ">=" / "->" / "@" / "?" / operator_char ) as operator_token
+
+  # ---- structure member access ----
+  struct_name1 = ( name ) as struct_name1
+  struct_dot = ( "." ) as struct_dot
+  struct_name2 = ( 1*( !( ws_char / "," ) ANY ) ) as struct_name2
+  struct_access = struct_name1 struct_dot [ struct_name2 ]
+
+  # ---- function/procedure header state (funcname) ----
+  func_keyword = ( %i"function" / %i"pro" ) as func_keyword
+  func_ws = ( 1*( ws_char / ( "$" ws_char ) ) ) as func_ws
+  funcname_name = ( name ) as funcname_name
+  funcname_ws = ( 1*( ws_char ) ) as funcname_ws
+  funcname_colon = ( 1*( ":" ) ) as funcname_op
+  funcname_dollar = ( "$" ) as funcname_op2
+  funcname_comment = ( ";" *( !( %x0A ) ANY ) ) as funcname_comment
+  funcname_comma = ( "," ) as funcname_comma
+  funcname_error = ( !( "," ) ANY ) as error_funcname
+  funcname_item = funcname_name / funcname_ws / funcname_colon / funcname_dollar / funcname_comment / funcname_error
+  funcname_region = *( funcname_item ) [ funcname_comma ]
+  function_construct = func_keyword func_ws funcname_region
+
+  # ---- keyword tables (from Rouge IDLang sets, case-insensitive) ----
+  keyword_core = ( %i"and" / %i"b" ( %i"egin" / %i"reak" ) / %i"c" ( %i"ase" / %i"ontinue" ) / %i"do" / %i"e" ( %i"lse" / %i"nd" [ ( %i"case" / %i"else" / %i"for" [ ( %i"each" ) ] / %i"if" / %i"rep" / %i"switch" / %i"while" ) ] / %i"q" ) / %i"for" [ ( %i"each" ) ] / %i"g" ( %i"e" / %i"oto" / %i"t" ) / %i"i" ( %i"f" / %i"nherits" ) / %i"l" ( %i"e" / %i"t" ) / %i"mod" / %i"n" ( %i"e" / %i"ot" ) / %i"o" ( %i"f" / %i"r" ) / %i"re" ( %i"peat" / %i"turn" ) / %i"s" ( %i"truct" / %i"witch" ) / %i"then" / %i"until" / %i"while" / %i"xor" )
+  decorator_core = ( %i"compile_opt" )
+  reserved_core = ( %i"common" / %i"forward_function" )
+  builtin_core = ( %i"a" ( %i"_correlate" / %i"bs" / %i"cos" / %i"dapt_hist_equal" / %i"log" [ ( %i"10" ) ] / %i"moeba" / %i"nnotate" / %i"r" ( %i"g_present" / %i"r" ( %i"ay_" ( %i"equal" / %i"indices" ) / %i"ow" ) ) / %i"s" ( %i"cii_template" / %i"in" / %i"soc" ) / %i"tan" / %i"xis" ) / %i"b" ( %i"ar_plot" / %i"e" ( %i"sel" ( %i"i" / %i"j" / %i"k" / %i"y" ) / %i"ta" ) / %i"i" ( %i"linear" / %i"n" ( %i"_date" / %i"ary_template" / %i"dgen" / %i"omial" ) ) / %i"l" ( %i"as_axpy" / %i"k_con" ) / %i"ox_cursor" / %i"r" ( %i"eak" [ ( %i"point" ) ] / %i"oyden" ) / %i"yt" ( %i"arr" / %i"e" [ ( %i"order" ) ] / %i"scl" ) ) / %i"c" ( %i"_correlate" / %i"a" ( %i"l" ( %i"dat" / %i"endar" / %i"l_" ( %i"external" / %i"function" / %i"method" / %i"procedure" ) ) / %i"tch" ) / %i"d" / %i"eil" / %i"h" ( %i"e" ( %i"byshev" / %i"ck_math" ) / %i"isqr_" ( %i"cvf" / %i"pdf" ) / %i"ol" ( %i"dc" / %i"sol" ) ) / %i"i" ( %i"ndgen" / %i"r_3pnt" ) / %i"l" ( %i"ose" / %i"ust" ( %i"_wts" / %i"er" ) ) / %i"o" ( %i"lor" ( %i"_" ( %i"convert" / %i"quan" ) / %i"map_applicable" ) / %i"m" ( %i"fit" / %i"p" ( %i"lex" [ ( %i"arr" / %i"round" ) ] / %i"ute_mesh_normals" ) ) / %i"n" ( %i"d" / %i"grid" / %i"j" / %i"strained_min" / %i"tour" / %i"v" ( %i"ert_coord" / %i"ol" ) ) / %i"ord2to3" / %i"rrelate" / %i"s" [ ( %i"h" ) ] ) / %i"r" ( %i"amer" / %i"eate_" ( %i"struct" / %i"view" ) / %i"ossp" / %i"vlength" ) / %i"t" ( %i"_luminance" / %i"i_test" ) / %i"ur" ( %i"sor" / %i"vefit" ) / %i"v" ( %i"_coord" / %i"ttobm" ) / %i"w_" ( %i"a" ( %i"nimate" [ ( %i"_" ( %i"getp" / %i"load" / %i"run" ) ) ] / %i"rcball" ) / %i"bgroup" / %i"c" ( %i"lr_index" / %i"olorsel" ) / %i"defroi" / %i"f" ( %i"i" ( %i"eld" / %i"lesel" ) / %i"orm" / %i"slider" ) / %i"light_editor" [ ( %i"_" ( %i"get" / %i"set" ) ) ] / %i"orient" / %i"p" ( %i"alette_editor" [ ( %i"_" ( %i"get" / %i"set" ) ) ] / %i"dmenu" ) / %i"rgbslider" / %i"tmpl" / %i"zoom" ) ) / %i"d" ( %i"blarr" / %i"c" ( %i"indgen" / %i"omplex" [ ( %i"arr" ) ] ) / %i"e" ( %i"f" ( %i"ine_key" / %i"roi" / %i"sysv" ) / %i"l" ( %i"ete_symbol" / %i"log" / %i"var" ) / %i"riv" [ ( %i"sig" ) ] / %i"term" / %i"vice" ) / %i"fpmin" / %i"i" ( %i"alog_" ( %i"message" / %i"p" ( %i"ickfile" / %i"rint" ( %i"ersetup" / %i"job" ) ) / %i"read_image" / %i"write_image" ) / %i"ctionary" / %i"gital_filter" / %i"late" / %i"ndgen" / %i"s" ( %i"solve" / %i"t" ) ) / %i"lm_" ( %i"load" / %i"register" ) / %i"o" ( %i"_apple_script" / %i"c_library" / %i"uble" ) / %i"raw_roi" ) / %i"e" ( %i"font" / %i"igen" ( %i"ql" / %i"vec" ) / %i"lmhes" / %i"mpty" / %i"nable_sysrtn" / %i"of" / %i"r" ( %i"ase" / %i"ode" / %i"r" ( %i"orf" / %i"plot" ) ) / %i"x" ( %i"ecute" / %i"it" / %i"p" [ ( %i"and" [ ( %i"_path" ) ] / %i"int" ) ] / %i"trac" [ ( %i"t_slice" ) ] ) ) / %i"f" ( %i"_" ( %i"cvf" / %i"pdf" ) / %i"actorial" / %i"ft" / %i"i" ( %i"le" ( %i"_" ( %i"basename" / %i"c" ( %i"hmod" / %i"opy" ) / %i"d" ( %i"elete" / %i"irname" ) / %i"expand_path" / %i"info" / %i"link" / %i"m" ( %i"kdir" / %i"ove" ) / %i"poll_input" / %i"search" / %i"test" / %i"which" ) / %i"path" ) / %i"n" ( %i"d" ( %i"file" / %i"gen" ) / %i"ite" ) / %i"x" ) / %i"l" ( %i"ick" / %i"o" ( %i"at" / %i"or" / %i"w3" ) / %i"tarr" / %i"ush" ) / %i"or" ( %i"mat_axis_values" / %i"ward_function" ) / %i"ree_lun" / %i"stat" / %i"u" ( %i"lstr" / %i"nct" ) / %i"v_test" / %i"x_root" / %i"z_roots" ) / %i"g" ( %i"a" ( %i"mma" [ ( %i"_ct" ) ] / %i"uss" ( %i"2dfit" / %i"_" ( %i"cvf" / %i"pdf" ) / %i"fit" / %i"int" ) ) / %i"et" ( %i"_" ( %i"drive_list" / %i"kbrd" / %i"lun" / %i"s" ( %i"creen_size" / %i"ymbol" ) ) / %i"env" ) / %i"oto" / %i"r" ( %i"eg2jul" / %i"id" ( %i"3" / %i"_tps" ) ) / %i"s_iter" ) / %i"h" ( %i"_eq_" ( %i"ct" / %i"int" ) / %i"a" ( %i"nning" / %i"sh" ) / %i"e" ( %i"ap_gc" / %i"lp" ) / %i"i" ( %i"lbert" / %i"st" ( %i"_" ( %i"2d" / %i"equal" ) / %i"ogram" ) ) / %i"ls" / %i"ough" / %i"qr" / %i"sv" ) / %i"i" ( %i"beta" / %i"d" ( %i"entity" / %i"l" ( %i"_container" / %i"anroi" [ ( %i"group" ) ] / %i"ff" ( %i"d" ( %i"icom" / %i"xf" ) / %i"languagecat" / %i"shape" ) / %i"gr" ( %i"axis" / %i"buffer" / %i"c" ( %i"lipboard" / %i"o" ( %i"lorbar" / %i"ntour" ) ) / %i"font" / %i"image" / %i"l" ( %i"egend" / %i"ight" ) / %i"m" ( %i"odel" / %i"peg" ) / %i"p" ( %i"a" ( %i"lette" / %i"ttern" ) / %i"lot" / %i"oly" ( %i"gon" / %i"line" ) / %i"rinter" ) / %i"roi" [ ( %i"group" ) ] / %i"s" ( %i"cene" / %i"urface" / %i"ymbol" ) / %i"te" ( %i"ssellator" / %i"xt" ) / %i"v" ( %i"iew" [ ( %i"group" ) ] / %i"olume" / %i"rml" ) / %i"window" ) ) ) / %i"gamma" / %i"mag" ( %i"e_" ( %i"cont" / %i"statistics" ) / %i"inary" ) / %i"n" ( %i"dgen" / %i"t" ( %i"_" ( %i"2d" / %i"3d" / %i"tabulated" ) / %i"arr" / %i"erpol" [ ( %i"ate" ) ] ) / %i"vert" ) / %i"octl" / %i"s" ( %i"a" / %i"hft" / %i"o" ( %i"contour" / %i"surface" ) ) ) / %i"j" ( %i"ournal" / %i"ul" ( %i"2greg" / %i"day" ) ) / %i"k" ( %i"eyword_set" / %i"rig2d" / %i"urtosis" / %i"w_test" ) / %i"l" ( %i"64indgen" / %i"a" ( %i"bel_" ( %i"date" / %i"region" ) / %i"dfit" / %i"guerre" ) / %i"e" ( %i"efilt" / %i"gendre" ) / %i"i" ( %i"n" ( %i"bcg" / %i"dgen" / %i"fit" / %i"kimage" ) / %i"st" / %i"ve_" ( %i"cont" ( %i"our" / %i"rol" ) / %i"destroy" / %i"export" / %i"i" ( %i"mage" / %i"nfo" ) / %i"l" ( %i"ine" / %i"oad" ) / %i"oplot" / %i"p" ( %i"lot" / %i"rint" ) / %i"rect" / %i"s" ( %i"tyle" / %i"urface" ) / %i"text" ) ) / %i"jlct" / %i"l_arc_distance" / %i"m" ( %i"fit" / %i"gr" ) / %i"n" ( %i"gamma" / %i"p_test" ) / %i"o" ( %i"adct" / %i"cale_get" / %i"n" ( %i"64arr" / %i"arr" / %i"g" [ ( %i"64" ) ] ) ) / %i"sode" / %i"u" ( %i"_complex" / %i"dc" / %i"mprove" / %i"sol" ) ) / %i"m" ( %i"_correlate" / %i"a" ( %i"char" / %i"ke_" ( %i"array" / %i"dll" ) / %i"p_" ( %i"2points" / %i"continents" / %i"grid" / %i"image" / %i"p" ( %i"atch" / %i"roj_info" ) / %i"set" ) / %i"trix_multiply" / %i"x" ) / %i"d_test" / %i"e" ( %i"an" [ ( %i"absdev" ) ] / %i"dian" / %i"mory" / %i"s" ( %i"h_" ( %i"clip" / %i"decimate" / %i"issolid" / %i"merge" / %i"numtriangles" / %i"obj" / %i"s" ( %i"mooth" / %i"urfacearea" ) / %i"v" ( %i"alidate" / %i"olume" ) ) / %i"sage" ) ) / %i"in" [ ( %i"_curve_surf" ) ] / %i"k_html_help" / %i"o" ( %i"difyct" / %i"ment" / %i"rph_" ( %i"close" / %i"distance" / %i"gradient" / %i"hitormiss" / %i"open" / %i"t" ( %i"hin" / %i"ophat" ) ) ) / %i"peg_" ( %i"close" / %i"open" / %i"put" / %i"save" ) / %i"sg_cat_" ( %i"c" ( %i"lose" / %i"ompile" ) / %i"open" ) / %i"ulti" ) / %i"n" ( %i"_" ( %i"elements" / %i"params" / %i"tags" ) / %i"ewton" / %i"orm" ) / %i"o" ( %i"bj" ( %i"_" ( %i"class" / %i"destroy" / %i"isa" / %i"new" / %i"valid" ) / %i"arr" ) / %i"n" ( %i"_" ( %i"error" / %i"ioerror" ) / %i"line_help" ) / %i"p" ( %i"en" [ ( %i"r" / %i"u" / %i"w" ) ] / %i"lot" [ ( %i"err" ) ] ) / %i"rderedhash" ) / %i"p" ( %i"_correlate" / %i"a" ( %i"rticle_trace" / %i"th_sep" ) / %i"comp" / %i"lot" [ ( %i"_" ( %i"3dbox" / %i"field" ) / %i"err" / %i"s" ) ] / %i"nt_line" / %i"o" ( %i"int_lun" / %i"l" ( %i"ar_" ( %i"contour" / %i"surface" ) / %i"y" [ ( %i"_" ( %i"2d" / %i"area" / %i"fit" ) / %i"fill" [ ( %i"v" ) ] / %i"shade" / %i"warp" ) ] ) / %i"pd" / %i"well" ) / %i"r" ( %i"i" ( %i"mes" / %i"nt" [ ( %i"d" / %i"f" ) ] ) / %i"o" ( %i"duct" / %i"file" [ ( %i"r" / %i"s" ) ] / %i"ject_vol" ) ) / %i"s" ( %i"_show_fonts" / %i"afm" / %i"eudo" ) / %i"tr" ( %i"_" ( %i"free" / %i"new" / %i"valid" ) / %i"arr" ) / %i"ushd" ) / %i"q" ( %i"rom" ( %i"b" / %i"o" ) / %i"simp" / %i"uery_csv" ) / %i"r" ( %i"_" ( %i"correlate" / %i"test" ) / %i"a" ( %i"don" / %i"n" ( %i"dom" ( %i"n" / %i"u" ) / %i"ks" ) ) / %i"dpix" / %i"e" ( %i"ad" [ ( %i"_" ( %i"ascii" / %i"b" ( %i"inary" / %i"mp" ) / %i"csv" / %i"dicom" / %i"i" ( %i"mage" / %i"nterfile" ) / %i"jpeg" / %i"p" ( %i"ict" / %i"ng" / %i"pm" ) / %i"s" ( %i"pr" / %i"rf" / %i"ylk" ) / %i"tiff" / %i"wav" [ ( %i"e" ) ] / %i"x" ( %i"11_bitmap" / %i"wd" ) ) / %i"f" / %i"s" / %i"u" ) ] / %i"bin" / %i"c" ( %i"all_commands" / %i"on3" ) / %i"duce_colors" / %i"form" / %i"gress" / %i"plicate" [ ( %i"_inplace" ) ] / %i"s" ( %i"olve_" ( %i"all" / %i"routine" ) / %i"tore" ) / %i"tall" / %i"verse" / %i"wind" ) / %i"k4" / %i"o" ( %i"berts" / %i"t" [ ( %i"ate" ) ] / %i"u" ( %i"nd" / %i"tine_info" ) ) / %i"s_test" ) / %i"s" ( %i"_test" / %i"av" ( %i"e" / %i"gol" ) / %i"c" ( %i"ale3" [ ( %i"d" ) ] / %i"ope_" ( %i"level" / %i"traceback" / %i"var" ( %i"fetch" / %i"name" ) ) ) / %i"e" ( %i"arch" ( %i"2d" / %i"3d" ) / %i"t" ( %i"_" ( %i"plot" / %i"s" ( %i"hading" / %i"ymbol" ) ) / %i"env" / %i"log" / %i"up_keys" ) ) / %i"fit" / %i"h" ( %i"ade_" ( %i"surf" [ ( %i"_irr" ) ] / %i"volume" ) / %i"ift" / %i"ow" ( %i"3" / %i"font" ) ) / %i"i" ( %i"gnum" / %i"n" [ ( %i"dgen" / %i"h" ) ] / %i"ze" ) / %i"k" ( %i"ewness" / %i"ipf" ) / %i"li" ( %i"cer3" / %i"de_image" ) / %i"mooth" / %i"o" ( %i"bel" / %i"cket" / %i"rt" ) / %i"p" ( %i"awn" / %i"h" ( %i"_" ( %i"4pnt" / %i"scat" ) / %i"er_harm" ) / %i"l" ( %i"_in" ( %i"it" / %i"terp" ) / %i"ine" [ ( %i"_p" ) ] ) / %i"rs" ( %i"a" ( %i"b" / %i"x" ) / %i"in" / %i"tp" ) ) / %i"qrt" / %i"t" ( %i"andardize" / %i"ddev" / %i"op" / %i"r" ( %i"arr" / %i"c" ( %i"mp" / %i"ompress" ) / %i"e" ( %i"amline" / %i"gex" / %i"tch" ) / %i"ing" / %i"join" / %i"l" ( %i"en" / %i"owcase" ) / %i"m" ( %i"atch" / %i"essage" / %i"id" ) / %i"p" ( %i"os" / %i"ut" ) / %i"split" / %i"trim" / %i"u" ( %i"ct_" ( %i"assign" / %i"hide" ) / %i"pcase" ) ) ) / %i"urf" ( %i"ace" / %i"r" ) / %i"v" ( %i"d" ( %i"c" / %i"fit" ) / %i"sol" ) / %i"w" ( %i"ap_endian" / %i"itch" ) / %i"ystime" ) / %i"t" ( %i"3d" / %i"_" ( %i"cvf" / %i"pdf" ) / %i"a" ( %i"g_names" / %i"n" [ ( %i"h" ) ] / %i"p" ( %i"rd" / %i"wrt" ) ) / %i"e" ( %i"k_color" / %i"mporary" / %i"tra_" ( %i"clip" / %i"surface" / %i"volume" ) ) / %i"h" ( %i"in" / %i"reed" ) / %i"ime" ( %i"_test2" / %i"gen" ) / %i"m_test" / %i"otal" / %i"r" ( %i"a" ( %i"ce" / %i"nspose" ) / %i"i" ( %i"_surf" / %i"angulate" / %i"grid" / %i"ql" / %i"red" / %i"sol" ) / %i"nlog" ) / %i"s_" ( %i"coef" / %i"diff" / %i"fcast" / %i"smooth" ) / %i"v" [ ( %i"crs" / %i"lct" / %i"rd" / %i"scl" ) ] / %i"ypename" ) / %i"u" ( %i"in" ( %i"dgen" / %i"t" [ ( %i"arr" ) ] ) / %i"l" ( %i"64indgen" / %i"indgen" / %i"on" ( %i"64arr" / %i"arr" / %i"g" [ ( %i"64" ) ] ) ) / %i"niq" / %i"sersym" ) / %i"v" ( %i"a" ( %i"lue_locate" / %i"riance" / %i"x_float" ) / %i"e" ( %i"ctor_field" / %i"l" [ ( %i"ovect" ) ] / %i"rt_t3d" ) / %i"o" ( %i"igt" / %i"ronoi" / %i"xel_proj" ) ) / %i"w" ( %i"a" ( %i"it" / %i"rp_tri" / %i"tershed" ) / %i"delete" / %i"eof" / %i"f_draw" / %i"here" / %i"i" ( %i"dget_" ( %i"b" ( %i"ase" / %i"utton" ) / %i"control" / %i"dr" ( %i"aw" / %i"oplist" ) / %i"event" / %i"info" / %i"l" ( %i"abel" / %i"ist" ) / %i"slider" / %i"t" ( %i"able" / %i"ext" ) ) / %i"ndow" ) / %i"rite" ( %i"_" ( %i"bmp" / %i"csv" / %i"image" / %i"jpeg" / %i"nrif" / %i"p" ( %i"ict" / %i"ng" / %i"pm" ) / %i"s" ( %i"pr" / %i"rf" / %i"ylk" ) / %i"tiff" / %i"wav" [ ( %i"e" ) ] ) / %i"u" ) / %i"s" ( %i"et" / %i"how" ) / %i"tn" / %i"v_" ( %i"applet" / %i"cw" ( %i"_wavelet" / %i"t" ) / %i"d" ( %i"enoise" / %i"wt" ) / %i"fn_" ( %i"coiflet" / %i"daubechies" / %i"gaussian" / %i"haar" / %i"morlet" / %i"paul" / %i"symlet" ) / %i"import_" ( %i"data" / %i"wavelet" ) / %i"p" ( %i"lot" ( %i"3d_wps" / %i"_multires" ) / %i"wt" ) / %i"tool_denoise" ) ) / %i"x" ( %i"bm_edit" / %i"d" ( %i"isplayfile" / %i"xf" ) / %i"font" / %i"interanimate" / %i"loadct" / %i"m" ( %i"anager" / %i"ng_tmpl" / %i"tool" ) / %i"objview" / %i"p" ( %i"alette" / %i"color" / %i"lot3d" ) / %i"r" ( %i"egistered" / %i"oi" ) / %i"s" ( %i"q_test" / %i"urface" ) / %i"v" ( %i"aredit" / %i"olume" [ ( %i"_" ( %i"rotate" / %i"write_image" ) ) ] ) / %i"youts" ) / %i"zoom" [ ( %i"_24" ) ] )
+  keyword_word = ( keyword_core !( word_char ) ) as keyword_token
+  decorator_word = ( decorator_core !( word_char ) ) as decorator_token
+  reserved_word = ( reserved_core !( word_char ) ) as reserved_token
+  builtin_word = ( builtin_core !( word_char ) ) as builtin_token
+  name_token = ( name ) as name_token
+
+  # ---- errors ----
+  error_char = ( ANY ) as error_char
+
+  # ---- root ----
+  root_item = spacing / comment_single / comma_error / global_var / punctuation / float_token / int_token / oct_token / hex_token / str_single_construct / str_double_construct / operator_token / struct_access / function_construct / keyword_word / decorator_word / reserved_word / builtin_word / name_token / error_char
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "function foo, x = 1\n"
+    accept "pro bar\ny = a.b.c + 1.5d+2_foo ;; c\n"
+    accept "x = 'a''b' + \"str\" + \"077\"\n"
+    accept "123US 123ULL 12_foo'abc''d' !glob\n"
+    accept ""
+  }
+}

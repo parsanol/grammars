@@ -1,0 +1,35 @@
+# XML grammar for Semalume.
+grammar Xml version "1.0.0" edition 2 {
+  name_char_start = ( %x3A / %x41-5A / %x5F / %x61-7A / %x80-10FFFF )
+  name_char = ( %x2D-2E / %x30-39 / %x3A / %x41-5A / %x5F / %x61-7A / %x80-10FFFF )
+  ws = %x20 / %x09 / %x0A / %x0D
+
+  text_run = ( 1*( !( "<" / "&" ) ANY ) ) as text_run
+  entity = ( "&" *( !( ";" / %x20 / %x09 / %x0A / %x0D ) ANY ) ";" ) as entity
+  comment_block = ( "<!--" *( !"-->" ANY ) "-->" ) as comment_block
+  cdata = ( "<![CDATA[" *( !"]]>" ANY ) "]]>" ) as cdata
+  processing_instruction = ( "<?" *( !"?>" ANY ) "?>" ) as processing_instruction
+  doctype = ( "<!" *( !">" ANY ) ">" ) as doctype
+
+  open_tag = ( "<" *( ws ) name_char_start *( name_char ) ) as open_tag
+  close_tag = ( "<" *( ws ) "/" *( ws ) name_char_start *( name_char ) *( ws ) ">" ) as close_tag
+  end_tag = ( [ "/" ] *( ws ) ">" ) as end_tag
+  tag_ws = ( 1*( ws ) ) as tag_ws
+  attribute = ( name_char_start *( name_char ) *( ws ) "=" ) as attribute
+  value_double = ( %x22 *( !%x22 ANY ) %x22 ) as value_double
+  value_single = ( %x27 *( !%x27 ANY ) %x27 ) as value_single
+  value_unquoted = ( 1*( !( ws / ">" ) ANY ) ) as value_unquoted
+  attribute_value = value_double / value_single / value_unquoted
+  attribute_line = attribute [ tag_ws ] attribute_value
+
+  element_start = open_tag *( tag_ws / attribute_line ) end_tag
+
+  token = text_run / entity / comment_block / cdata / processing_instruction / doctype / close_tag / element_start
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "<?xml version=\"1.0\"?>\n<root attr=\"v\">text &amp;</root>\n"
+    accept "<!-- c --><a/><b x='y'></b>"
+  }
+}

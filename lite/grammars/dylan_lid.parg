@@ -1,0 +1,49 @@
+# Dylan LID (Library Interchange Definition) grammar for Semalume.
+# Port of Pygments 2.20.0 DylanLidLexer (pygments/lexers/dylan.py).
+#
+# The three root-state regex rules are modeled with exact PEG equivalents:
+# - \s+ Whitespace (Unicode whitespace, greedy, includes newlines);
+# - (//.*?)(\n) Comment.Single + Whitespace (requires the newline);
+# - (.*?)(:)([ \t]*)(.*(?:\n[ \t].+)*) Name.Attribute, Operator,
+#   Whitespace, String; the lazy prefix stops at the first colon on the
+#   current line, and continuation lines include the leading newline and
+#   whitespace in the String token.
+
+grammar Dylan_lid version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  non_nl = ( !( %x0A / %x0D ) ANY )
+  newline = ( %x0D %x0A / %x0D / %x0A )
+  space_tab = ( " " / %x09 )
+
+  # ---- whitespace (root rule 1) ----
+  dl_whitespace = ( 1*( ws ) ) as dl_whitespace
+
+  # ---- single-line comment (root rule 2) ----
+  dl_comment = ( "//" *( !( %x0A / %x0D ) ANY ) ) as dl_comment
+  dl_comment_ws = ( newline ) as dl_comment_ws
+  dl_comment_line = dl_comment dl_comment_ws
+
+  # ---- lid header (root rule 3) ----
+  dl_attr = ( 1*( !( ":" ) !( %x0A / %x0D ) ANY ) ) as dl_attr
+  dl_operator = ( ":" ) as dl_operator
+  dl_field_ws = ( 1*( space_tab ) ) as dl_field_ws
+  dl_continuation = ( newline space_tab 1*( non_nl ) )
+  dl_rest = ( ( 1*( non_nl ) *( dl_continuation ) ) / ( 1*( dl_continuation ) ) )
+  dl_string = ( dl_rest ) as dl_string
+
+  dl_header = [ dl_attr ] dl_operator [ dl_field_ws ] [ dl_string ]
+
+  # ---- error fallback (one char at a time) ----
+  dl_error = ( ANY ) as dl_error
+
+  root_item = dl_whitespace / dl_comment_line / dl_header / dl_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "Module: dylan\n   foo\n   bar\n// comment\n"
+    accept "a:b:c\n:\n"
+    accept "// comment without newline"
+    accept ""
+  }
+}

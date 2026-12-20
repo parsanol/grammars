@@ -1,0 +1,35 @@
+# PEG grammar for Semalume.
+# Port of Pygments 2.20.0 PegLexer (pygments/lexers/grammar_notation.py).
+
+grammar Peg version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+
+  peg_comment = ( "#" *( !( %x0A ) ANY ) ) as peg_comment
+  peg_operator = ( "<-" / %x2190 / ":" / "=" / "/" / "|" / "&" / "!" / "?" / "*" / "+" / "^" / %x2191 / "~" ) as peg_operator
+  peg_punct = ( "(" / ")" ) as peg_punct
+  peg_dot_kw = ( "." ) as peg_dot_kw
+
+  peg_cs_lb = ( "[" ) as peg_cs_lb
+  peg_cs_str_rule = ( 1*( !( "]" ) ANY ) ) as peg_cs_str
+  peg_cs_rb = ( "]" ) as peg_cs_rb
+  peg_cs_rule = peg_cs_lb [ peg_cs_str_rule ] peg_cs_rb
+
+  peg_dq_item = ( ( %x5C !( %x0A ) ANY ) / ( !( %x22 / %x5C ) ANY ) )
+  peg_dq = ( [ %x61-7A ] %x22 *( peg_dq_item ) %x22 *( %x61-7A ) ) as peg_dq
+  peg_sq_item = ( ( %x5C !( %x0A ) ANY ) / ( !( %x27 / %x5C ) ANY ) )
+  peg_sq = ( [ %x61-7A ] %x27 *( peg_sq_item ) %x27 *( %x61-7A ) ) as peg_sq
+
+  peg_nonterm = ( 1*( !( ws / "<" / %x2190 / ":" / "=" / "/" / "|" / "&" / "!" / "?" / "*" / "+" / "^" / %x2191 / "~" / "(" / ")" / "[" / "]" / %x22 / %x27 / "#" ) ANY ) ) as peg_class
+  peg_text = ( !( %x0A ) ANY ) as peg_text
+  peg_nl = ( %x0A ) as peg_ws
+
+  root_item = peg_comment / peg_operator / peg_punct / peg_dot_kw / peg_cs_rule / peg_dq / peg_sq / peg_nonterm / peg_text / peg_nl
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "rule <- \"abc\"i [a-z] 'x' r\"y\" & ! . # c\n"
+    accept "expr = term (\"+\" term)*\n"
+    accept ""
+  }
+}

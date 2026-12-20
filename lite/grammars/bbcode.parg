@@ -1,0 +1,40 @@
+# BBCode grammar for Semalume.
+# Port of Pygments 2.20.0 BBCodeLexer (pygments/lexers/markup.py).
+
+grammar Bbcode version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+
+  bb_root_text = ( 1*( !( "[" ) ANY ) ) as bb_root_text
+
+  bb_tag_open = ( "[" [ "/" ] 1*( word ) ) as bb_keyword_open
+  bb_tag_close = ( "]" ) as bb_keyword_close
+  bb_tag_ws = ( 1*( ws ) ) as bb_tag_ws
+
+  bb_attr_name = ( 1*( word ) ) as bb_attr
+  bb_attr_eq = ( "=" ) as bb_op1
+  bb_attr_val = ( [ %x22 ] 1*( !( ws / %x22 / "]" ) ANY ) [ %x22 ] ) as bb_string1
+  bb_attr = bb_attr_name bb_attr_eq bb_attr_val
+
+  bb_bare_eq = ( "=" ) as bb_op2
+  bb_bare_val = ( [ %x22 ] 1*( !( ws / %x22 / "]" ) ANY ) [ %x22 ] ) as bb_string2
+  bb_bare = bb_bare_eq bb_bare_val
+
+  bb_error = ( ANY ) as bb_error
+
+  bb_tag_body = *( !( "]" ) ( bb_tag_ws / bb_attr / bb_bare / bb_error ) ) [ bb_tag_close ]
+  bb_tag_construct = bb_tag_open bb_tag_body
+
+  bb_stray = ( "[" ) as bb_bracket_text
+
+  root_item = bb_root_text / bb_tag_construct / bb_stray
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "[b]bold[/b] text\n"
+    accept "[url=http://x]y[/url]\n"
+    accept "[tag a b]\n"
+    accept "x[broken\n"
+  }
+}

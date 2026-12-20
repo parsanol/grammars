@@ -1,0 +1,77 @@
+# COMAL-80 grammar for Semalume.
+# Port of Pygments 2.20.0 Comal80Lexer (pygments/lexers/comal.py).
+#
+# Flags: re.IGNORECASE only. The _suffix boundary is \b(?!['\[\]←£\\]).
+# Words ending in '$' need the opposite \b branch (next char must be a word
+# character); per-word alternatives carry the guard so prefix words such as
+# 'unit'/'unit$' keep Pygments' longest-match behaviour.
+
+grammar Comal version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  digit = ( %p{Nd} )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  # [a-z] compiled with re.IGNORECASE (incl. Python's case-fold extras)
+  ident_start = ( %x41-5A / %x61-7A / %x130 / %x131 / %x17F / %x212A )
+  # ['\[\]←£\\\w]
+  ident_cont = ( %x27 / "[" / "]" / %x2190 / %xA3 / %x5C / word )
+
+  # _suffix = \b(?!['\[\]←£\\]); word/literal endings use the
+  # word-char branch, '$' endings the non-word branch.
+  comal_suffix_word = ( !( word ) !( %x27 ) !( "[" ) !( "]" ) !( %x2190 ) !( %xA3 ) !( "\\" ) )
+  comal_suffix_nonword = ( &( word ) )
+
+  # rule 1: //.*\n -> Comment.Single (requires the newline)
+  comal_comment_line = ( "//" *( !( %x0A ) ANY ) %x0A ) as comal_comment_line
+  # rule 2: \s+ -> Whitespace
+  comal_ws = ( 1*( ws ) ) as comal_ws
+  # rule 3: :[=+-]|<>|[-+*/^↑<>=] -> Operator
+  comal_operator = ( ( ":" ( "=" / "+" / "-" ) ) / "<>" / ( "-" / "+" / "*" / "/" / "^" / %x2191 / "<" / ">" / "=" ) ) as comal_operator
+  # rule 4: (and +then|or +else) + _suffix -> Operator.Word
+  comal_word_op_special = ( ( ( %i"and" 1*( " " ) %i"then" ) / ( %i"or" 1*( " " ) %i"else" ) ) comal_suffix_word ) as comal_word_op_special
+  # rule 5: word operators + _suffix -> Operator.Word
+  comal_word_op = ( ( %i"bitand" comal_suffix_word ) / ( %i"bitxor" comal_suffix_word ) / ( %i"bitor" comal_suffix_word ) / ( %i"and" comal_suffix_word ) / ( %i"div" comal_suffix_word ) / ( %i"mod" comal_suffix_word ) / ( %i"not" comal_suffix_word ) / ( %i"in" comal_suffix_word ) / ( %i"or" comal_suffix_word ) ) as comal_word_op
+  # rule 6: reserved keywords + _suffix -> Keyword.Reserved
+  comal_keyword = ( ( %i"otherwise" comal_suffix_word ) / ( %i"endwhile" comal_suffix_word ) / ( %i"endcase" comal_suffix_word ) / ( %i"endloop" comal_suffix_word ) / ( %i"endtrap" comal_suffix_word ) / ( %i"handler" comal_suffix_word ) / ( %i"restore" comal_suffix_word ) / ( %i"append" comal_suffix_word ) / ( %i"create" comal_suffix_word ) / ( %i"cursor" comal_suffix_word ) / ( %i"delete" comal_suffix_word ) / ( %i"endfor" comal_suffix_word ) / ( %i"output" comal_suffix_word ) / ( %i"random" comal_suffix_word ) / ( %i"rename" comal_suffix_word ) / ( %i"repeat" comal_suffix_word ) / ( %i"report" comal_suffix_word ) / ( %i"return" comal_suffix_word ) / ( %i"select" comal_suffix_word ) / ( %i"chain" comal_suffix_word ) / ( %i"close" comal_suffix_word ) / ( %i"endif" comal_suffix_word ) / ( %i"input" comal_suffix_word ) / ( %i"mount" comal_suffix_word ) / ( %i"print" comal_suffix_word ) / ( %i"unit$" comal_suffix_nonword ) / ( %i"until" comal_suffix_word ) / ( %i"using" comal_suffix_word ) / ( %i"while" comal_suffix_word ) / ( %i"write" comal_suffix_word ) / ( %i"case" comal_suffix_word ) / ( %i"copy" comal_suffix_word ) / ( %i"data" comal_suffix_word ) / ( %i"elif" comal_suffix_word ) / ( %i"else" comal_suffix_word ) / ( %i"exec" comal_suffix_word ) / ( %i"exit" comal_suffix_word ) / ( %i"file" comal_suffix_word ) / ( %i"goto" comal_suffix_word ) / ( %i"loop" comal_suffix_word ) / ( %i"null" comal_suffix_word ) / ( %i"open" comal_suffix_word ) / ( %i"page" comal_suffix_word ) / ( %i"pass" comal_suffix_word ) / ( %i"poke" comal_suffix_word ) / ( %i"read" comal_suffix_word ) / ( %i"step" comal_suffix_word ) / ( %i"stop" comal_suffix_word ) / ( %i"then" comal_suffix_word ) / ( %i"trap" comal_suffix_word ) / ( %i"unit" comal_suffix_word ) / ( %i"when" comal_suffix_word ) / ( %i"zone" comal_suffix_word ) / ( %i"dir" comal_suffix_word ) / ( %i"end" comal_suffix_word ) / ( %i"for" comal_suffix_word ) / ( %i"let" comal_suffix_word ) / ( %i"sys" comal_suffix_word ) / ( %i"at" comal_suffix_word ) / ( %i"do" comal_suffix_word ) / ( %i"if" comal_suffix_word ) / ( %i"of" comal_suffix_word ) / ( %i"to" comal_suffix_word ) ) as comal_keyword
+  # rule 7: declaration keywords + _suffix -> Keyword.Declaration
+  comal_decl = ( ( %i"external" comal_suffix_word ) / ( %i"endfunc" comal_suffix_word ) / ( %i"endproc" comal_suffix_word ) / ( %i"closed" comal_suffix_word ) / ( %i"import" comal_suffix_word ) / ( %i"func" comal_suffix_word ) / ( %i"proc" comal_suffix_word ) / ( %i"dim" comal_suffix_word ) / ( %i"ref" comal_suffix_word ) / ( %i"use" comal_suffix_word ) ) as comal_decl
+  # rule 8: builtins + _suffix -> Name.Builtin
+  comal_builtin = ( ( %i"randomize" comal_suffix_word ) / ( %i"errfile" comal_suffix_word ) / ( %i"errtext" comal_suffix_word ) / ( %i"status$" comal_suffix_nonword ) / ( %i"chr$" comal_suffix_nonword ) / ( %i"key$" comal_suffix_nonword ) / ( %i"peek" comal_suffix_word ) / ( %i"spc$" comal_suffix_nonword ) / ( %i"str$" comal_suffix_nonword ) / ( %i"time" comal_suffix_word ) / ( %i"abs" comal_suffix_word ) / ( %i"atn" comal_suffix_word ) / ( %i"cos" comal_suffix_word ) / ( %i"eod" comal_suffix_word ) / ( %i"eof" comal_suffix_word ) / ( %i"err" comal_suffix_word ) / ( %i"esc" comal_suffix_word ) / ( %i"exp" comal_suffix_word ) / ( %i"int" comal_suffix_word ) / ( %i"len" comal_suffix_word ) / ( %i"log" comal_suffix_word ) / ( %i"ord" comal_suffix_word ) / ( %i"rnd" comal_suffix_word ) / ( %i"sgn" comal_suffix_word ) / ( %i"sin" comal_suffix_word ) / ( %i"sqr" comal_suffix_word ) / ( %i"tab" comal_suffix_word ) / ( %i"tan" comal_suffix_word ) / ( %i"val" comal_suffix_word ) ) as comal_builtin
+  # rule 9: constants + _suffix -> Keyword.Constant
+  comal_constant = ( ( %i"false" comal_suffix_word ) / ( %i"true" comal_suffix_word ) / ( %i"pi" comal_suffix_word ) ) as comal_constant
+
+  # rule 10: string state (" opens; [^"]+, "[0-9]*", " pops)
+  comal_string_open = ( %x22 ) as comal_string_open
+  comal_string_text = ( 1*( !( %x22 ) ANY ) ) as comal_string_text
+  comal_string_escape = ( %x22 *( %x30-39 ) %x22 ) as comal_string_escape
+  comal_string_close = ( %x22 ) as comal_string_close
+  comal_string_region = comal_string_open *( comal_string_text / comal_string_escape ) [ comal_string_close ]
+
+  # rule 11: _identifier + ":" + (?=[ \n/]) -> Name.Label
+  comal_label = ( ( ident_start *( ident_cont ) ) ":" &( " " / %x0A / "/" ) ) as comal_label
+  # rule 12: _identifier + [$#]? -> Name
+  comal_name = ( ( ident_start *( ident_cont ) ) [ "$" / "#" ] ) as comal_name
+  # rule 13: %[01]+ -> Number.Bin
+  comal_number_bin = ( "%" 1*( "0" / "1" ) ) as comal_number_bin
+  # rule 14: \$[0-9a-f]+ (IGNORECASE) -> Number.Hex
+  comal_number_hex = ( "$" 1*( hex_digit ) ) as comal_number_hex
+  # rule 15: \d*\.\d*(e[-+]?\d+)? (IGNORECASE) -> Number.Float
+  comal_number_float = ( *( digit ) "." *( digit ) [ ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) ] ) as comal_number_float
+  # rule 16: \d+ -> Number.Integer
+  comal_number_integer = ( 1*( digit ) ) as comal_number_integer
+  # rule 17: [(),:;] -> Punctuation
+  comal_punct = ( ( "(" / ")" / "," / ":" / ";" ) ) as comal_punct
+  # RegexLexer fallback: unmatched non-newline char -> Error
+  comal_error = ( ANY ) as comal_error
+
+  comal_root_item = comal_comment_line / comal_ws / comal_operator / comal_word_op_special / comal_word_op / comal_keyword / comal_decl / comal_builtin / comal_constant / comal_string_region / comal_label / comal_name / comal_number_bin / comal_number_hex / comal_number_float / comal_number_integer / comal_punct / comal_error
+  document = *( comal_root_item )
+
+  entry main: document
+  test main {
+    accept "PROC foo\n  PRINT \"hi\"\nENDPROC\n"
+    accept "FOR i := 1 TO 10 DO\n  WRITE i\nENDFOR\n"
+    accept "x := (a + b) / 2\n"
+    accept ""
+  }
+}

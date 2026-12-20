@@ -1,0 +1,212 @@
+# GDScript grammar for Semalume.
+# Port of Rouge::Lexers::GDScript (Rouge 5.1.0).
+#
+# Rouge's GDScript lexer is a RegexLexer with root, keywords, builtins,
+# numbers, name, funcname, classname and the string / escape states. The
+# keyword/builtin lookups use Ruby \b (Unicode-aware) boundaries; the
+# previous-character word-boundary context is carried through the document
+# with a PARG state slot (ctx = B/N). The string states are modeled as
+# bounded recursive regions (unterminated strings extend to EOF).
+grammar GDScript version "1.0.0" edition 2 {
+  state ctx: string
+  # ---- character classes ----
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_no_nl_char = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  boundary_char = ( %p{L} / %p{N} / %p{M} / %p{Pc} / %x200C / %x200D )
+  digit = %x30-39
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  oct_digit = %x30-37
+  ascii_word = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  ident_start = ( %x41-5A / %x5F / %x61-7A )
+
+  # ---- root whitespace, comments, punctuation, operators ----
+  newline_token = ( %x0A ) as newline_token set ctx = "N"
+  ws_run_token = ( 1*( ws_no_nl_char ) ) as ws_run_token set ctx = "N"
+  comment_line_token = ( "#" *( !( %x0A ) ANY ) ) as comment_line_token set ctx = "N"
+  punctuation_token = ( "[" / "]" / "{" / "}" / ":" / "(" / ")" / "," / ";" ) as punctuation_token set ctx = "N"
+  continuation_token = ( "\\" %x0A ) as continuation_token set ctx = "N"
+  operator_word_token = ( ( "in" / "and" / "or" / "not" ) !( boundary_char ) ) as operator_word_token set ctx = "B"
+  operator_token = ( "!=" / "==" / "<<" / ">>" / "&&" / "+=" / "-=" / "*=" / "/=" / "%=" / "&=" / "|=" / "||" / "-" / "~" / "+" / "/" / "*" / "%" / "=" / "<" / ">" / "&" / "^" / "." / "!" / "|" / "$" ) as operator_token set ctx = "N"
+
+  # ---- func / class name capture states ----
+  func_keyword_token = ( "func" ) as func_keyword_token set ctx = "B"
+  func_ws_token = ( 1*( ws_char / "\\" ) ) as func_ws_token set ctx = "N"
+  function_name_token = ( ident_start *( ascii_word ) ) as function_name_token set ctx = "B"
+  funcname_error_token = ( !( ident_start ) ANY ) as funcname_error_token set ctx = "N"
+  funcname_region = *( funcname_error_token ) [ function_name_token ]
+  func_rule = ( func_keyword_token func_ws_token funcname_region )
+
+  class_keyword_token = ( "class" ) as class_keyword_token set ctx = "B"
+  class_ws_token = ( 1*( ws_char / "\\" ) ) as class_ws_token set ctx = "N"
+  class_name_token = ( ident_start *( ascii_word ) ) as class_name_token set ctx = "B"
+  classname_error_token = ( !( ident_start ) ANY ) as classname_error_token set ctx = "N"
+  classname_region = *( classname_error_token ) [ class_name_token ]
+  class_rule = ( class_keyword_token class_ws_token classname_region )
+
+  # ---- keyword / builtin tables (boundary-requiring, leading \b via ctx) ----
+  keyword_word_alt_g0 = ( "and" !( boundary_char ) / "as" !( boundary_char ) )
+  keyword_word_alt_g1 = ( "breakpoint" !( boundary_char ) / "break" !( boundary_char ) )
+  keyword_word_alt_g2 = ( "class_name" !( boundary_char ) / "continue" !( boundary_char ) / "class" !( boundary_char ) / "const" !( boundary_char ) )
+  keyword_word_alt_g3 = ( "extends" !( boundary_char ) / "export" !( boundary_char ) / "elif" !( boundary_char ) / "else" !( boundary_char ) / "enum" !( boundary_char ) )
+  keyword_word_alt_g4 = ( "func" !( boundary_char ) / "for" !( boundary_char ) )
+  keyword_word_alt_g5 = ( "if" !( boundary_char ) / "in" !( boundary_char ) / "is" !( boundary_char ) )
+  keyword_word_alt_g6 = ( "mastersync" !( boundary_char ) / "master" !( boundary_char ) / "match" !( boundary_char ) )
+  keyword_word_alt_g7 = ( "not" !( boundary_char ) )
+  keyword_word_alt_g8 = ( "onready" !( boundary_char ) / "or" !( boundary_char ) )
+  keyword_word_alt_g9 = ( "puppetsync" !( boundary_char ) / "puppet" !( boundary_char ) / "pass" !( boundary_char ) )
+  keyword_word_alt_g10 = ( "remotesync" !( boundary_char ) / "remote" !( boundary_char ) / "return" !( boundary_char ) )
+  keyword_word_alt_g11 = ( "setget" !( boundary_char ) / "signal" !( boundary_char ) / "static" !( boundary_char ) )
+  keyword_word_alt_g12 = ( "tool" !( boundary_char ) )
+  keyword_word_alt_g13 = ( "var" !( boundary_char ) )
+  keyword_word_alt_g14 = ( "while" !( boundary_char ) )
+  keyword_word_alt = ( keyword_word_alt_g0 / keyword_word_alt_g1 / keyword_word_alt_g2 / keyword_word_alt_g3 / keyword_word_alt_g4 / keyword_word_alt_g5 / keyword_word_alt_g6 / keyword_word_alt_g7 / keyword_word_alt_g8 / keyword_word_alt_g9 / keyword_word_alt_g10 / keyword_word_alt_g11 / keyword_word_alt_g12 / keyword_word_alt_g13 / keyword_word_alt_g14 )
+  keyword_word_token = ( keyword_word_alt ) as keyword_word_token set ctx = "B"
+  keyword_reserved_alt_g0 = ( "case" !( boundary_char ) )
+  keyword_reserved_alt_g1 = ( "do" !( boundary_char ) )
+  keyword_reserved_alt_g2 = ( "switch" !( boundary_char ) )
+  keyword_reserved_alt = ( keyword_reserved_alt_g0 / keyword_reserved_alt_g1 / keyword_reserved_alt_g2 )
+  keyword_reserved_token = ( keyword_reserved_alt ) as keyword_reserved_token set ctx = "B"
+  builtin_word_alt_g0 = ( "assert" !( boundary_char ) / "atan2" !( boundary_char ) / "acos" !( boundary_char ) / "asin" !( boundary_char ) / "atan" !( boundary_char ) / "abs" !( boundary_char ) )
+  builtin_word_alt_g1 = ( "bytes2var" !( boundary_char ) )
+  builtin_word_alt_g2 = ( "convert" !( boundary_char ) / "clamp" !( boundary_char ) / "ceil" !( boundary_char ) / "char" !( boundary_char ) / "cosh" !( boundary_char ) / "cos" !( boundary_char ) )
+  builtin_word_alt_g3 = ( "db2linear" !( boundary_char ) / "dict2inst" !( boundary_char ) / "decimals" !( boundary_char ) / "dectime" !( boundary_char ) / "deg2rad" !( boundary_char ) )
+  builtin_word_alt_g4 = ( "ease" !( boundary_char ) / "exp" !( boundary_char ) )
+  builtin_word_alt_g5 = ( "fposmod" !( boundary_char ) / "funcref" !( boundary_char ) / "floor" !( boundary_char ) / "fmod" !( boundary_char ) )
+  builtin_word_alt_g6 = ( "hash" !( boundary_char ) )
+  builtin_word_alt_g7 = ( "instance_from_id" !( boundary_char ) / "inst2dict" !( boundary_char ) / "is_inf" !( boundary_char ) / "is_nan" !( boundary_char ) )
+  builtin_word_alt_g8 = ( "linear2db" !( boundary_char ) / "lerp" !( boundary_char ) / "load" !( boundary_char ) / "log" !( boundary_char ) )
+  builtin_word_alt_g9 = ( "max" !( boundary_char ) / "min" !( boundary_char ) )
+  builtin_word_alt_g10 = ( "nearest_po2" !( boundary_char ) )
+  builtin_word_alt_g11 = ( "print_stack" !( boundary_char ) / "printerr" !( boundary_char ) / "printraw" !( boundary_char ) / "preload" !( boundary_char ) / "prints" !( boundary_char ) / "printt" !( boundary_char ) / "print" !( boundary_char ) / "pow" !( boundary_char ) )
+  builtin_word_alt_g12 = ( "rand_range" !( boundary_char ) / "rand_seed" !( boundary_char ) / "randomize" !( boundary_char ) / "rad2deg" !( boundary_char ) / "randf" !( boundary_char ) / "randi" !( boundary_char ) / "range" !( boundary_char ) / "round" !( boundary_char ) )
+  builtin_word_alt_g13 = ( "stepify" !( boundary_char ) / "str2var" !( boundary_char ) / "seed" !( boundary_char ) / "sign" !( boundary_char ) / "sinh" !( boundary_char ) / "sqrt" !( boundary_char ) / "sin" !( boundary_char ) / "str" !( boundary_char ) )
+  builtin_word_alt_g14 = ( "type_exist" !( boundary_char ) / "typeof" !( boundary_char ) / "tanh" !( boundary_char ) / "tan" !( boundary_char ) / "tan" !( boundary_char ) )
+  builtin_word_alt_g15 = ( "var2bytes" !( boundary_char ) / "var2str" !( boundary_char ) )
+  builtin_word_alt_g16 = ( "weakref" !( boundary_char ) )
+  builtin_word_alt_g17 = ( "yield" !( boundary_char ) )
+  builtin_word_alt_g18 = ( "Color8" !( boundary_char ) / "ColorN" !( boundary_char ) )
+  builtin_word_alt = ( builtin_word_alt_g0 / builtin_word_alt_g1 / builtin_word_alt_g2 / builtin_word_alt_g3 / builtin_word_alt_g4 / builtin_word_alt_g5 / builtin_word_alt_g6 / builtin_word_alt_g7 / builtin_word_alt_g8 / builtin_word_alt_g9 / builtin_word_alt_g10 / builtin_word_alt_g11 / builtin_word_alt_g12 / builtin_word_alt_g13 / builtin_word_alt_g14 / builtin_word_alt_g15 / builtin_word_alt_g16 / builtin_word_alt_g17 / builtin_word_alt_g18 )
+  builtin_word_token = ( builtin_word_alt ) as builtin_word_token set ctx = "B"
+  pseudo_word_alt_g0 = ( "false" !( boundary_char ) )
+  pseudo_word_alt_g1 = ( "self" !( boundary_char ) )
+  pseudo_word_alt_g2 = ( "true" !( boundary_char ) )
+  pseudo_word_alt_g3 = ( "INF" !( boundary_char ) )
+  pseudo_word_alt_g4 = ( "NAN" !( boundary_char ) )
+  pseudo_word_alt_g5 = ( "PI" !( boundary_char ) )
+  pseudo_word_alt_g6 = ( "TAU" !( boundary_char ) )
+  pseudo_word_alt = ( pseudo_word_alt_g0 / pseudo_word_alt_g1 / pseudo_word_alt_g2 / pseudo_word_alt_g3 / pseudo_word_alt_g4 / pseudo_word_alt_g5 / pseudo_word_alt_g6 )
+  pseudo_word_token = ( pseudo_word_alt ) as pseudo_word_token set ctx = "B"
+  builtin_type_word_alt_g0 = ( "bool" !( boundary_char ) )
+  builtin_type_word_alt_g1 = ( "float" !( boundary_char ) )
+  builtin_type_word_alt_g2 = ( "int" !( boundary_char ) )
+  builtin_type_word_alt_g3 = ( "null" !( boundary_char ) )
+  builtin_type_word_alt_g4 = ( "Array" !( boundary_char ) / "AABB" !( boundary_char ) )
+  builtin_type_word_alt_g5 = ( "Basis" !( boundary_char ) )
+  builtin_type_word_alt_g6 = ( "Color" !( boundary_char ) )
+  builtin_type_word_alt_g7 = ( "Dictionary" !( boundary_char ) )
+  builtin_type_word_alt_g8 = ( "NodePath" !( boundary_char ) )
+  builtin_type_word_alt_g9 = ( "Object" !( boundary_char ) )
+  builtin_type_word_alt_g10 = ( "PoolVector2Array" !( boundary_char ) / "PoolVector3Array" !( boundary_char ) / "PoolStringArray" !( boundary_char ) / "PoolColorArray" !( boundary_char ) / "PoolByteArray" !( boundary_char ) / "PoolRealArray" !( boundary_char ) / "PoolIntArray" !( boundary_char ) / "Plane" !( boundary_char ) )
+  builtin_type_word_alt_g11 = ( "Quat" !( boundary_char ) )
+  builtin_type_word_alt_g12 = ( "Rect2" !( boundary_char ) / "RID" !( boundary_char ) )
+  builtin_type_word_alt_g13 = ( "String" !( boundary_char ) )
+  builtin_type_word_alt_g14 = ( "Transform2D" !( boundary_char ) / "Transform" !( boundary_char ) )
+  builtin_type_word_alt_g15 = ( "Vector2" !( boundary_char ) / "Vector3" !( boundary_char ) )
+  builtin_type_word_alt = ( builtin_type_word_alt_g0 / builtin_type_word_alt_g1 / builtin_type_word_alt_g2 / builtin_type_word_alt_g3 / builtin_type_word_alt_g4 / builtin_type_word_alt_g5 / builtin_type_word_alt_g6 / builtin_type_word_alt_g7 / builtin_type_word_alt_g8 / builtin_type_word_alt_g9 / builtin_type_word_alt_g10 / builtin_type_word_alt_g11 / builtin_type_word_alt_g12 / builtin_type_word_alt_g13 / builtin_type_word_alt_g14 / builtin_type_word_alt_g15 )
+  builtin_type_word_token = ( builtin_type_word_alt ) as builtin_type_word_token set ctx = "B"
+
+  # ---- string escapes and format interpolation (shared) ----
+  escape_nbrace = ( "N{" *( !( "}" / %x0A ) ANY ) "}" )
+  escape_u = ( "u" 4( hex_digit ) )
+  escape_U = ( "U" 8( hex_digit ) )
+  escape_x = ( "x" 2( hex_digit ) )
+  escape_octal = ( oct_digit [ oct_digit [ oct_digit ] ] )
+  string_escape_token = ( "\\" ( "\\" / "a" / "b" / "f" / "n" / "r" / "t" / "v" / %x22 / %x27 / %x0A / escape_nbrace / escape_u / escape_U / escape_x / escape_octal ) ) as string_escape_token
+
+  interp_flag_char = ( "-" / "#" / "0" / " " / "+" )
+  interp_conv = ( %x45-47 / "X" / %x63-67 / "i" / "o" / "r" / "s" / "u" / "x" / "%" )
+  interpol_token = ( "%" [ ( "(" 1*( ascii_word ) ")" ) ] *( interp_flag_char ) [ ( 1*( digit ) / "*" ) ] [ ( "." ( 1*( digit ) / "*" ) ) ] [ ( "h" / "l" / "L" ) ] interp_conv ) as interpol_token
+
+  # ---- double-quoted string ----
+  dqs_open_token = ( "\"" ) as dqs_open_token set ctx = "N"
+  dqs_close_token = ( "\"" ) as dqs_close_token set ctx = "N"
+  dqs_esc2_token = ( "\\\\" / "\\\"" / ( "\\" %x0A ) ) as dqs_esc2_token
+  dqs_text_token = ( 1*( !( "\\" / "\"" / "%" / %x0A ) ANY ) ) as dqs_text_token
+  dqs_squote_token = ( "'" / "\\" ) as dqs_squote_token
+  dqs_percent_token = ( "%" ) as dqs_percent_token
+  dqs_newline_error_token = ( %x0A ) as dqs_newline_error_token
+  dqs_item = ( string_escape_token / dqs_esc2_token / interpol_token / dqs_text_token / dqs_squote_token / dqs_percent_token / dqs_newline_error_token )
+  dqs_body = *( dqs_item ) [ dqs_close_token ]
+  dqs_region = ( dqs_open_token dqs_body )
+
+  # ---- single-quoted string ----
+  sqs_open_token = ( "'" ) as sqs_open_token set ctx = "N"
+  sqs_close_token = ( "'" ) as sqs_close_token set ctx = "N"
+  sqs_esc2_token = ( "\\\\" / "\\'" / ( "\\" %x0A ) ) as sqs_esc2_token
+  sqs_text_token = ( 1*( !( "\\" / "'" / "%" / %x0A ) ANY ) ) as sqs_text_token
+  sqs_dquote_token = ( "\"" / "\\" ) as sqs_dquote_token
+  sqs_percent_token = ( "%" ) as sqs_percent_token
+  sqs_newline_error_token = ( %x0A ) as sqs_newline_error_token
+  sqs_item = ( string_escape_token / sqs_esc2_token / interpol_token / sqs_text_token / sqs_dquote_token / sqs_percent_token / sqs_newline_error_token )
+  sqs_body = *( sqs_item ) [ sqs_close_token ]
+  sqs_region = ( sqs_open_token sqs_body )
+
+  # ---- triple double-quoted string ----
+  tdqs_open_token = ( "\"\"\"" ) as tdqs_open_token set ctx = "N"
+  tdqs_close_token = ( "\"\"\"" ) as tdqs_close_token set ctx = "N"
+  tdqs_text_token = ( 1*( !( "\\" / "\"" / "%" / %x0A ) ANY ) ) as tdqs_text_token
+  tdqs_squote_token = ( "'" / "\\" ) as tdqs_squote_token
+  tdqs_percent_token = ( "%" ) as tdqs_percent_token
+  tdqs_newline_token = ( %x0A ) as tdqs_newline_token
+  tdqs_error_quote_token = ( "\"" !( "\"" "\"" ) ) as tdqs_error_quote_token
+  tdqs_item = ( string_escape_token / interpol_token / tdqs_text_token / tdqs_squote_token / tdqs_percent_token / tdqs_newline_token / tdqs_error_quote_token )
+  tdqs_body = *( tdqs_item ) [ tdqs_close_token ]
+  tdqs_region = ( tdqs_open_token tdqs_body )
+
+  # ---- triple single-quoted string ----
+  tsqs_open_token = ( "'''" ) as tsqs_open_token set ctx = "N"
+  tsqs_close_token = ( "'''" ) as tsqs_close_token set ctx = "N"
+  tsqs_text_token = ( 1*( !( "\\" / "'" / "%" / %x0A ) ANY ) ) as tsqs_text_token
+  tsqs_dquote_token = ( "\"" / "\\" ) as tsqs_dquote_token
+  tsqs_percent_token = ( "%" ) as tsqs_percent_token
+  tsqs_newline_token = ( %x0A ) as tsqs_newline_token
+  tsqs_error_quote_token = ( "'" !( "'" "'" ) ) as tsqs_error_quote_token
+  tsqs_item = ( string_escape_token / interpol_token / tsqs_text_token / tsqs_dquote_token / tsqs_percent_token / tsqs_newline_token / tsqs_error_quote_token )
+  tsqs_body = *( tsqs_item ) [ tsqs_close_token ]
+  tsqs_region = ( tsqs_open_token tsqs_body )
+
+  # ---- names and numbers ----
+  name_token = ( ident_start *( ascii_word ) ) as name_token set ctx = "B"
+  float_exp_tail = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) )
+  float_token = ( 1*( digit ) "." 1*( digit ) [ float_exp_tail ] [ "j" ] ) as float_token set ctx = "B"
+  float_b_token = ( *( digit ) "." 1*( digit ) [ float_exp_tail ] [ "j" ] ) as float_b_token set ctx = "B"
+  float_suffix_token = ( 1*( digit ) "." ( float_exp_tail [ "j" ] / "j" ) ) as float_suffix_token set ctx = "B"
+  float_dot_token = ( 1*( digit ) "." ) as float_dot_token set ctx = "N"
+  float_exp_token = ( 1*( digit ) ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) [ "j" ] ) as float_exp_token set ctx = "B"
+  hex_token = ( "0" ( "x" / "X" ) 1*( hex_digit ) ) as hex_token set ctx = "B"
+  int_token = ( 1*( digit ) [ "j" ] ) as int_token set ctx = "B"
+
+  # ---- error fallback ----
+  error_boundary_token = ( boundary_char ) as error_boundary_token set ctx = "B"
+  error_nonboundary_token = ( !( boundary_char ) ANY ) as error_nonboundary_token set ctx = "N"
+
+  # ---- context-aware root dispatch ----
+  normal_token_list = ( newline_token / ws_run_token / comment_line_token / punctuation_token / continuation_token / operator_word_token / operator_token / func_rule / class_rule / keyword_word_token / keyword_reserved_token / builtin_word_token / pseudo_word_token / builtin_type_word_token / tdqs_region / tsqs_region / dqs_region / sqs_region / name_token / float_token / float_b_token / float_suffix_token / float_dot_token / float_exp_token / hex_token / int_token / error_boundary_token / error_nonboundary_token )
+  after_token_list = ( newline_token / ws_run_token / comment_line_token / punctuation_token / continuation_token / operator_word_token / operator_token / func_rule / class_rule / tdqs_region / tsqs_region / dqs_region / sqs_region / name_token / float_token / float_b_token / float_suffix_token / float_dot_token / float_exp_token / hex_token / int_token / error_boundary_token / error_nonboundary_token )
+  normal_target = ( normal_token_list ) as normal_target
+  after_target = ( after_token_list ) as after_target
+  token_dispatch = switch ctx {
+    "B" -> after_target
+    _ -> normal_target
+  }
+  keep_alive = ( !( ANY ) after_target ) / ( !( ANY ) normal_target )
+  document = ( set ctx = "N" ) *( token_dispatch ) [ keep_alive ]
+
+  entry main: document
+  test main {
+    accept "extends Node\nclass_name Foo\nfunc _ready():\n\tprint(\"hi\", 1 + 2)\n"
+    accept "var x = 3.5\nconst Y = 0xFF\nif x >= 1 and not false:\n\tpass\n"
+    accept "\"\"\"doc\"\"\"\n'''doc'''\n'%s' % 1\n"
+    accept ""
+  }
+}

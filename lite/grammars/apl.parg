@@ -1,0 +1,71 @@
+# APL grammar for Semalume.
+# Port of Pygments 2.20.0 APLLexer (pygments/lexers/apl.py).
+# Pygments default flags include re.MULTILINE.
+# The single/double quoted string rules use right-recursive tails so that
+# greedy regex backtracking over doubled-quote escapes is reproduced exactly.
+
+grammar Apl version "1.0.0" edition 2 {
+  ws_char = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  digit = ( %x30-39 )
+  apl_letter = ( %x41-5A / %x61-7A / %x394 / %x2206 / %x2359 )
+  apl_var_cont = ( apl_letter / %x5F / %xAF / %x30-39 )
+
+  apl_ws = ( 1*( ws_char ) ) as apl_ws
+
+  # [⍝#].*$  (comment line; MULTILINE $)
+  apl_comment = ( ( %x235D / "#" ) *( !( %x0A ) ANY ) ) as apl_comment
+
+  # single-quoted string: '(('')|[^'])*'
+  apl_sq_pair = ( "''" )
+  apl_sq_nonquote = ( 1*( !( "'" ) ANY ) )
+  apl_sq_tail = ( ( apl_sq_pair apl_sq_tail ) / ( apl_sq_nonquote apl_sq_tail ) / "'" )
+  apl_string_single = ( "'" apl_sq_tail ) as apl_string_single
+
+  # double-quoted string: "(("")|[^"])*"
+  apl_dq_pair = ( %x22 %x22 )
+  apl_dq_nonquote = ( 1*( !( %x22 ) ANY ) )
+  apl_dq_tail = ( ( apl_dq_pair apl_dq_tail ) / ( apl_dq_nonquote apl_dq_tail ) / %x22 )
+  apl_string_double = ( %x22 apl_dq_tail ) as apl_string_double
+
+  apl_punct = ( %x28 / %x29 / %x22C4 / %x25C7 ) as apl_punct
+  apl_index = ( %x3B / %x5B / %x5D ) as apl_index
+
+  # ⎕[A-Za-zΔ∆⍙][A-Za-zΔ∆⍙_¯0-9]*
+  apl_sys_fn = ( %x2395 apl_letter *( apl_var_cont ) ) as apl_sys_fn
+  # [A-Za-zΔ∆⍙_][A-Za-zΔ∆⍙_¯0-9]*
+  apl_variable = ( ( apl_letter / %x5F ) *( apl_var_cont ) ) as apl_variable
+
+  # number: ¯?(0[Xx][0-9A-Fa-f]+|[0-9]*\.?[0-9]+([Ee][+¯]?[0-9]+)?|¯|∞)
+  #         ([Jj]¯?(...))?
+  apl_hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  apl_hex = ( "0" ( "X" / "x" ) 1*( apl_hex_digit ) )
+  apl_dec_frac = ( *( digit ) "." 1*( digit ) )
+  apl_dec_int = ( 1*( digit ) )
+  apl_decimal = ( ( apl_dec_frac / apl_dec_int ) [ ( ( "E" / "e" ) [ ( "+" / %xAF ) ] 1*( digit ) ) ] )
+  apl_unsigned = ( apl_hex / apl_decimal / %xAF / %x221E )
+  apl_signed = ( ( %xAF apl_hex ) / ( %xAF apl_decimal ) / ( %xAF %xAF ) / ( %xAF %x221E ) )
+  apl_num_core = ( apl_signed / apl_unsigned )
+  apl_complex = ( ( "J" / "j" ) ( apl_signed / apl_unsigned ) )
+  apl_number = ( apl_num_core [ apl_complex ] ) as apl_number
+
+  apl_attribute = ( %x26 / %x2E / %x2F / %x40 / %x5C / %xA8 / %x2218 / %x2336 / %x2338 / %x233A / %x233F / %x2340 / %x235B / %x2360 / %x2362 / %x2363 / %x2364 / %x2365 / %x2368 ) as apl_attribute
+  apl_operator = ( %x21 / %x2A / %x2B / %x2C / %x2D / %x3C / %x3D / %x3E / %x3F / %x7C / %x7E / %xD7 / %xF7 / %x2026 / %x2191 / %x2193 / %x2197 / %x220A / %x221A / %x2223 / %x2227 / %x2228 / %x2229 / %x222A / %x2248 / %x2260 / %x2261 / %x2262 / %x2264 / %x2265 / %x2282 / %x2283 / %x2286 / %x2287 / %x2296 / %x22A2 / %x22A3 / %x22A4 / %x22A5 / %x2308 / %x230A / %x2337 / %x2338 / %x2339 / %x233D / %x233E / %x2341 / %x2342 / %x2349 / %x234B / %x234E / %x2352 / %x2355 / %x235F / %x236A / %x236E / %x236F / %x2371 / %x2372 / %x2373 / %x2374 / %x2377 / %x2378 / %x25CB ) as apl_operator
+  apl_constant = ( %x236C ) as apl_constant
+  apl_global = ( %x235E / %x2395 ) as apl_global
+  apl_arrow = ( %x2190 / %x2192 ) as apl_arrow
+  apl_pseudo = ( %x3A / %x2207 / %x2375 / %x2376 / %x2379 / %x237A ) as apl_pseudo
+  apl_kw_type = ( %x7B / %x7D ) as apl_kw_type
+
+  apl_error = ( ANY ) as apl_error
+
+  root_item = apl_ws / apl_comment / apl_string_single / apl_string_double / apl_punct / apl_index / apl_sys_fn / apl_variable / apl_number / apl_attribute / apl_operator / apl_constant / apl_global / apl_arrow / apl_pseudo / apl_kw_type / apl_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "⍝ comment\n'' 'a''b' \"x\" 1.5E3J2 ¯∞\n"
+    accept "⎕IO←0 ⋄ A[1]; 2×3\n"
+    accept "⍺⍵ ∇ : {} #\n"
+    accept ""
+  }
+}

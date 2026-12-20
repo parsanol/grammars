@@ -1,0 +1,38 @@
+# Roboconf instances grammar for Semalume.
+# Port of Pygments 2.20.0 RoboconfInstancesLexer (pygments/lexers/roboconf.py).
+
+grammar Roboconfinstances version "1.0.0" edition 2 {
+  ws = ( %x09-0D / %x1C-1F / %x85 / %p{Z} )
+  word = ( %p{L} / %p{N} / "_" )
+  word_behind = ( !< %x30-39 !< %x41-5A !< %x61-7A !< "_" )
+
+  rci_ws_text = ( 1*( ws ) ) as rci_ws_text
+
+  rci_kw_word = ( %i"instance of" / %i"import" )
+  rci_kw_trail_ws = ( 1*( ws ) &( word ) )
+  rci_keyword = ( word_behind ( ( rci_kw_word rci_kw_trail_ws ) / ( rci_kw_word !( word ) ) ) ) as rci_keyword
+
+  rci_name_word = ( %i"name" / %i"count" )
+  rci_name_suffix = ( *( "s" / "S" ) [ ":" ] )
+  rci_name = ( word_behind rci_name_word rci_name_suffix ) as rci_name
+
+  rci_attr_lead = ( *( ws ) )
+  rci_attr_core = ( 1*( word / "." / "-" ) )
+  rci_attr_tail = ( *( ws ) )
+  rci_attr = ( rci_attr_lead rci_attr_core rci_attr_tail ":" ) as rci_attr
+
+  rci_comment = ( "#" *( !( %x0A ) ANY ) %x0A ) as rci_comment
+  rci_text_char = ( !( "#" ) ANY ) as rci_text_char
+  rci_text_line = ( *( !( %x0A ) ANY ) %x0A ) as rci_text_line
+  rci_error = ( ANY ) as rci_error
+
+  root_item = rci_ws_text / rci_keyword / rci_name / rci_attr / rci_comment / rci_text_char / rci_text_line / rci_error
+  document = *( root_item )
+
+  entry main: document
+  test main {
+    accept "instance of foo\nname: bar\ncount: 2\n"
+    accept "# comment\n"
+    accept ""
+  }
+}

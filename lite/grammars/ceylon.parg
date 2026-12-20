@@ -1,0 +1,148 @@
+# Ceylon programming language grammar for Semalume.
+# Port of Rouge::Lexers::Ceylon (Rouge 5.1.0).
+#
+# Rouge's root state is an ordered regex rule list with a whitespace mixin
+# and two push states (:class and :import). The ordered rules are
+# reproduced as ordered PARG alternatives; :class and :import are modeled
+# as recursive/bounded regions that consume the state until its popping
+# rule matches. The trailing newline+indent alternatives in Rouge's keyword
+# regexes are literal regex source (not x-flag formatting), so they are
+# transcribed exactly as "\n" + ten spaces + keyword; this reproduces
+# Rouge's actual tokenization (e.g. standalone "if" is a Name, while
+# "\n          if" is a Keyword). Every leaf token carries an explicit
+# capture.
+
+grammar Ceylon version "1.0.0" edition 2 {
+  ws_char = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  ws_non_nl = ( %x09 / %x0B / %x0C / %x0D / %x20 )
+  digit = ( %x30-39 )
+  word_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  bin_digit = ( %x30-31 )
+  keyword_boundary = !( word_char )
+
+  # ---- :whitespace mixin (first rules of :root and :class) ----
+  text_space = ( 1*( ws_non_nl ) ) as text_space
+  comment_line = ( "//" *( !( %x0A ) ANY ) %x0A ) as comment_line
+  comment_block_open = ( "/*" ) as comment_block_open
+  newline = ( %x0A ) as newline
+
+  # ---- Keyword rules (with Rouge's literal newline+10-space quirks) ----
+  # Decorator keywords: standalone words plus "\n" + 10 spaces + late/annotation.
+  decorator_core = ( "shared" / "abstract" / "formal" / "default" / "actual" / "variable" / "deprecated" / "small" / ( %x0A "          late" ) / "literal" / "doc" / "by" / "see" / "throws" / "optional" / "license" / "tagged" / "final" / "native" / ( %x0A "          annotation" ) / "sealed" )
+  decorator_keyword = ( decorator_core keyword_boundary ) as decorator_keyword
+
+  # Control keywords: standalone words plus "\n" + 10 spaces + if/nonempty.
+  control_core = ( "break" / "case" / "catch" / "continue" / "else" / "finally" / "for" / "in" / ( %x0A "          if" ) / "return" / "switch" / "this" / "throw" / "try" / "while" / "is" / "exists" / "dynamic" / ( %x0A "          nonempty" ) / "then" / "outer" / "assert" / "let" )
+  control_keyword = ( control_core keyword_boundary ) as control_keyword
+
+  declaration_core = ( "abstracts" / "extends" / "satisfies" / "super" / "given" / "of" / "out" / "assign" )
+  declaration_keyword = ( declaration_core keyword_boundary ) as declaration_keyword
+
+  type_core = ( "function" / "value" / "void" / "new" )
+  type_keyword = ( type_core keyword_boundary ) as type_keyword
+
+  constant_core = ( "true" / "false" / "null" )
+  constant_keyword = ( constant_core keyword_boundary ) as constant_keyword
+
+  # ---- Namespace/class/import keyword group rules (push states) ----
+  namespace_core = ( "assembly" / "module" / "package" )
+  namespace_keyword = ( namespace_core ) as namespace_keyword
+  namespace_space = ( 1*( ws_char ) ) as namespace_space
+
+  class_core = ( "class" / "interface" / "object" / "alias" )
+  class_keyword = ( class_core ) as class_keyword
+  class_space = ( 1*( ws_char ) ) as class_space
+
+  import_keyword = ( "import" ) as import_keyword
+  import_space = ( 1*( ws_char ) ) as import_space
+
+  # ---- Strings, char literals, interpolated strings ----
+  # Rouge string: "(\\\\|\\"|[^"])*
+  string_double_pattern = ( %x22 *( ( %x5C %x5C ) / ( %x5C %x22 ) / ( !%x22 ANY ) ) %x22 )
+  string_double = ( string_double_pattern ) as string_double
+
+  # Rouge char: '\\.' | '[^\\]' | '\\\{#[0-9a-fA-F]{4}\}'
+  char_escaped = ( %x27 %x5C ( !( %x0A ) ANY ) %x27 )
+  char_plain = ( %x27 !( %x5C ) ANY %x27 )
+  char_unicode = ( %x27 %x5C "{" "#" 4*( hex_digit ) "}" %x27 )
+  char_lit = ( char_escaped / char_plain / char_unicode ) as char_lit
+
+  # Rouge interpolated string: "[^`]*``[^`]*``[^`]*"
+  # In Rouge this rule is ordered after the plain string rule and is
+  # shadowed by it for every input (any double-quoted match ends at the
+  # first unescaped quote), but it is modeled for completeness.
+  interp_segment = ( *( !( %x60 / %x22 ) ANY ) )
+  interpol_string = ( %x22 interp_segment "``" interp_segment "``" interp_segment %x22 ) as interpol_string
+
+  # ---- Dotted attribute, label, decorator, name ----
+  dot_operator = ( "." ) as dot_operator
+  attribute_name = ( ( %x61-7A / %x5F ) *( word_char ) ) as attribute_name
+  dot_attr = dot_operator attribute_name
+
+  label = ( ( %x41-5A / %x61-7A / %x5F ) *( word_char ) ":" ) as label
+
+  upper_decorator = ( ( ( %x5C "I" %x61-7A ) / ( %x41-5A ) ) *( word_char ) ) as upper_decorator
+
+  name = ( ( %x41-5A / %x61-7A / %x5F ) *( word_char ) ) as name
+
+  operator = ( %x7E / %x5E / %x2A / %x21 / %x25 / %x26 / %x5B / %x5D / %x28 / %x29 / %x7B / %x7D / %x3C / %x3E / %x7C / %x2B / %x3D / %x3A / %x3B / %x2C / %x2E / %x2F / %x3F / %x60 / %x2D ) as operator
+
+  # ---- Numbers (ordered as in Rouge) ----
+  float_suffix = ( %x6B / %x4D / %x47 / %x54 / %x50 / %x6D / %x75 / %x6E / %x70 / %x66 )
+  int_suffix = ( %x6B / %x4D / %x47 / %x54 / %x50 )
+  exponent_part = ( ( "e" / "E" ) [ ( "+" / "-" ) ] 1*( digit ) )
+
+  # \d{1,3}(_\d{3})+\.\d{1,3}(_\d{3})+[kMGTPmunpf]?
+  float_num_1 = ( 1*3( digit ) 1*( ( "_" 3*( digit ) ) ) "." 1*3( digit ) 1*( ( "_" 3*( digit ) ) ) [ float_suffix ] ) as float_num
+  # \d{1,3}(_\d{3})+\.[0-9]+([eE][+-]?[0-9]+)?[kMGTPmunpf]?
+  float_num_2 = ( 1*3( digit ) 1*( ( "_" 3*( digit ) ) ) "." 1*( digit ) [ exponent_part ] [ float_suffix ] ) as float_num
+  # [0-9][0-9]*\.\d{1,3}(_\d{3})+[kMGTPmunpf]?
+  float_num_3 = ( 1*( digit ) "." 1*3( digit ) 1*( ( "_" 3*( digit ) ) ) [ float_suffix ] ) as float_num
+  # [0-9][0-9]*\.[0-9]+([eE][+-]?[0-9]+)?[kMGTPmunpf]?
+  float_num_4 = ( 1*( digit ) "." 1*( digit ) [ exponent_part ] [ float_suffix ] ) as float_num
+
+  # #([0-9a-fA-F]{4})(_[0-9a-fA-F]{4})+
+  hex_num_1 = ( "#" 4*( hex_digit ) 1*( ( "_" 4*( hex_digit ) ) ) ) as hex_num
+  # #[0-9a-fA-F]+
+  hex_num_2 = ( "#" 1*( hex_digit ) ) as hex_num
+
+  # \$([01]{4})(_[01]{4})+
+  bin_num_1 = ( "$" 4*( bin_digit ) 1*( ( "_" 4*( bin_digit ) ) ) ) as bin_num
+  # \$[01]+
+  bin_num_2 = ( "$" 1*( bin_digit ) ) as bin_num
+
+  # \d{1,3}(_\d{3})+[kMGTP]?
+  int_num_1 = ( 1*3( digit ) 1*( ( "_" 3*( digit ) ) ) [ int_suffix ] ) as int_num
+  # [0-9]+[kMGTP]?
+  int_num_2 = ( 1*( digit ) [ int_suffix ] ) as int_num
+
+  # ---- :import state (pops on namespace or string) ----
+  import_namespace_pattern = ( %x61-7A *( word_char / "." ) )
+  import_namespace = ( import_namespace_pattern ) as import_namespace
+  import_item_pattern = ( import_namespace_pattern / string_double_pattern )
+  import_item = ( import_namespace / string_double )
+  import_state = *( !( import_item_pattern ) error_char ) [ import_item ]
+
+  namespace_decl = namespace_keyword namespace_space import_state
+  import_decl = import_keyword import_space import_state
+
+  # ---- :class state (whitespace mixin, class name pops) ----
+  class_name_pattern = ( ( %x41-5A / %x61-7A / %x5F ) *( word_char ) )
+  class_name = ( class_name_pattern ) as class_name
+  class_state_item = text_space / comment_line / comment_block_open / error_char
+  class_state = *( !( class_name_pattern ) class_state_item ) [ class_name ]
+  class_decl = class_keyword class_space class_state
+
+  # Any character that Rouge leaves to Error.
+  error_char = ( ANY ) as error_char
+
+  token = text_space / comment_line / comment_block_open / decorator_keyword / control_keyword / declaration_keyword / type_keyword / namespace_decl / constant_keyword / class_decl / import_decl / string_double / char_lit / interpol_string / dot_attr / label / upper_decorator / name / operator / float_num_1 / float_num_2 / float_num_3 / float_num_4 / hex_num_1 / hex_num_2 / bin_num_1 / bin_num_2 / int_num_1 / int_num_2 / newline / error_char
+  document = *( token )
+
+  entry main: document
+  test main {
+    accept "shared class Hello(String name) {\n  import ceylon.collection { HashMap }\n  void run() { value x = 1_000.5k; print(\"hi\\n\"); }\n}\n"
+    accept ""
+  }
+}
