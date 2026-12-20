@@ -202,15 +202,83 @@ def _read_cs_char(body, i):
     return ord(e), i + 1
 
 
+# PARG general-category codes (%p{...}) and the long category names ANTLR
+# grammars spell out; the named classes (%c{...}) PARG defines.
+_PARG_GC = set(
+    "L Lu Ll Lt Lm Lo M Mn Mc Me N Nd Nl No P Pc Pd Ps Pe Pi Pf Po "
+    "S Sm Sc Sk So Z Zs Zl Zp C Cc Cf Co Cn".split())
+_GC_LONG = {
+    "Letter": "L", "Uppercase_Letter": "Lu", "Lowercase_Letter": "Ll",
+    "Titlecase_Letter": "Lt", "Modifier_Letter": "Lm", "Other_Letter": "Lo",
+    "Mark": "M", "Nonspacing_Mark": "Mn", "Spacing_Mark": "Mc",
+    "Enclosing_Mark": "Me",
+    "Number": "N", "Decimal_Number": "Nd", "Letter_Number": "Nl",
+    "Other_Number": "No",
+    "Punctuation": "P", "Connector_Punctuation": "Pc",
+    "Dash_Punctuation": "Pd", "Open_Punctuation": "Ps",
+    "Close_Punctuation": "Pe", "Initial_Punctuation": "Pi",
+    "Final_Punctuation": "Pf", "Other_Punctuation": "Po",
+    "Symbol": "S", "Math_Symbol": "Sm", "Currency_Symbol": "Sc",
+    "Modifier_Symbol": "Sk", "Other_Symbol": "So",
+    "Separator": "Z", "Space_Separator": "Zs", "Line_Separator": "Zl",
+    "Paragraph_Separator": "Zp",
+    "Other": "C", "Control": "Cc", "Format": "Cf", "Surrogate": "Cs",
+    "Private_Use": "Co", "Unassigned": "Cn",
+}
+_NAMED_PROP_CLASS = {
+    "Alpha": "alpha", "Alphabetic": "alpha",
+    "White_Space": "space",
+}
+
+
+def unicode_prop_class(name):
+    """Map an ANTLR \\p{Name} property to a PARG class string or None."""
+    nm_ = name.strip()
+    if "=" in nm_:
+        key, val = nm_.split("=", 1)
+        if key == "General_Category":
+            nm_ = val
+        else:
+            return None
+    if nm_ in _PARG_GC:
+        return "%%p{%s}" % nm_
+    if nm_ in _GC_LONG:
+        return "%%p{%s}" % _GC_LONG[nm_]
+    if nm_ in _NAMED_PROP_CLASS:
+        return "%%c{%s}" % _NAMED_PROP_CLASS[nm_]
+    return None
+
+
 def parse_charset(text):
-    """Parse an ANTLR LEXER_CHAR_SET `[...]` into inclusive codepoint ranges."""
+    """Parse an ANTLR LEXER_CHAR_SET `[...]`.
+
+    Returns (ranges, props, unsupported): inclusive codepoint ranges,
+    PARG class strings for the \\p{...} elements (%p{...} / %c{...}), and
+    the property names PARG cannot express (reported, never silently
+    folded into the range set). Returns None when `text` is not a set."""
     if not (text.startswith("[") and text.endswith("]")):
         return None
     body = text[1:-1]
     items = []
+    props = []
+    unsupported = []
     i = 0
     n = len(body)
     while i < n:
+        if body.startswith("\\p{", i) or body.startswith("\\P{", i):
+            j = body.find("}", i)
+            if j < 0:
+                return None
+            name = body[i + 3:j]
+            negated = body[i + 1] == "P"
+            cls = None if negated else unicode_prop_class(name)
+            if cls:
+                if cls not in props:
+                    props.append(cls)
+            else:
+                unsupported.append("\\%s{%s}" % ("P" if negated else "p", name))
+            i = j + 1
+            continue
         lo, i2 = _read_cs_char(body, i)
         if i2 < n and body[i2] == "-" and i2 + 1 < n:
             hi, i3 = _read_cs_char(body, i2 + 1)
@@ -219,7 +287,7 @@ def parse_charset(text):
         else:
             items.append((lo, lo))
             i = i2
-    return merge_ranges(items)
+    return merge_ranges(items), props, unsupported
 
 
 def merge_ranges(ranges):
@@ -466,23 +534,41 @@ class Conv:
             return self.conv_notset(ns)
         cs = atom.LEXER_CHAR_SET()
         if cs is not None:
-            rng = parse_charset(cs.getText())
-            if rng is None:
+            parsed = parse_charset(cs.getText())
+            if parsed is None:
                 return None
-            return ("class", rng)
+            return self._charset_expr(parsed)
         if atom.wildcard() is not None:
             return ("any",)
         return None
 
-    def _set_element_ranges(self, se):
-        """SetElementContext -> ranges list, or None when not class-expressible."""
+    def _charset_expr(self, parsed):
+        """parse_charset result -> class expression (ranges + \\p classes)."""
+        ranges, props, unsupported = parsed
+        for u in unsupported:
+            self.counts["charset_properties"] = self.counts.get("charset_properties", 0) + 1
+            self.warn("charset-property",
+                      "unsupported Unicode property %s in a char set dropped" % u)
+        parts = []
+        if ranges:
+            parts.append(("class", ranges))
+        for c in props:
+            parts.append(("prop", c))
+        if not parts:
+            return ("class", []) if unsupported else None
+        if len(parts) == 1:
+            return parts[0]
+        return ("alt", parts)
+
+    def _set_element_parts(self, se):
+        """SetElementContext -> (ranges, props), or None when not expressible."""
         if se is None:
             return None
         lit = se.STRING_LITERAL()
         if lit is not None:
             s = decode_antlr_literal(lit.getText())
             if len(s) == 1:
-                return [(ord(s), ord(s))]
+                return [(ord(s), ord(s))], []
             return None
         cr = se.characterRange()
         if cr is not None:
@@ -491,10 +577,18 @@ class Conv:
                 lo = decode_antlr_literal(lits[0].getText())
                 hi = decode_antlr_literal(lits[1].getText())
                 if lo and hi:
-                    return [(ord(lo[0]), ord(hi[0]))]
+                    return [(ord(lo[0]), ord(hi[0]))], []
         cs = se.LEXER_CHAR_SET()
         if cs is not None:
-            return parse_charset(cs.getText())
+            parsed = parse_charset(cs.getText())
+            if parsed is None:
+                return None
+            ranges, props, unsupported = parsed
+            for u in unsupported:
+                self.counts["charset_properties"] = self.counts.get("charset_properties", 0) + 1
+                self.warn("charset-property",
+                          "unsupported Unicode property %s in a ~ set dropped" % u)
+            return ranges, props
         return None
 
     def conv_notset(self, ns):
@@ -507,11 +601,16 @@ class Conv:
         elif bset is not None:
             items = bset.setElement()
         ranges = []
+        props = []
         nonrange = []
         for se in items:
-            r = self._set_element_ranges(se)
+            r = self._set_element_parts(se)
             if r is not None:
-                ranges.extend(r)
+                rr, pp = r
+                ranges.extend(rr)
+                for p in pp:
+                    if p not in props:
+                        props.append(p)
             else:
                 # token-level exclusion (parser ~TOKEN) or non-single literal
                 nonrange.append(se.getText())
@@ -523,6 +622,14 @@ class Conv:
                 return ("tokset", nonrange[0])
             exprs = [("tokset", t) for t in nonrange]
             return ("alt", exprs)
+        if props:
+            parts = []
+            if ranges:
+                parts.append(("class", ranges))
+            for c in props:
+                parts.append(("prop", c))
+            inner = parts[0] if len(parts) == 1 else ("alt", parts)
+            return ("negchar", inner)
         if not ranges:
             return None
         return ("class", complement_ranges(ranges))
@@ -743,6 +850,10 @@ def render(expr):
         return "( %x00-D7FF / %xE000-10FFFF )"
     if k == "class":
         return ranges_expr(expr[1], fold=IGNORE_CASE)
+    if k == "prop":
+        return expr[1]
+    if k == "negchar":
+        return "( !( %s ) ( %%x00-D7FF / %%xE000-10FFFF ) )" % render(expr[1])
     if k == "tokset":
         return "( !( %s ) ( %%x00-D7FF / %%xE000-10FFFF ) )" % expr[1]
     if k == "pretrue":
@@ -964,7 +1075,7 @@ class Emitter:
             k = e[0]
             if k == "lit":
                 return e[1] == ""
-            if k in ("class", "any", "eof", "tokset", "pretrue"):
+            if k in ("class", "prop", "negchar", "any", "eof", "tokset", "pretrue"):
                 return False
             if k == "ref":
                 nm_ = e[1]
@@ -1020,8 +1131,10 @@ class Emitter:
             k = e[0]
             if k == "ref":
                 return ("ref", nm(e[1]))
-            if k in ("lit", "class", "any", "eof", "tokset"):
+            if k in ("lit", "class", "prop", "any", "eof", "tokset"):
                 return e
+            if k == "negchar":
+                return ("negchar", rename(e[1]))
             if k in ("seq", "alt"):
                 return (k, [rename(x) for x in e[1]])
             if k in ("opt", "opt_lazy", "star", "star_lazy", "plus", "plus_lazy"):
