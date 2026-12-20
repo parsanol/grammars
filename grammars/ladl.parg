@@ -75,11 +75,14 @@ grammar Ladl version "1.0.0" edition 2 {
 
   ## prose = free text with balanced braces (definition blocks,
   ## bullet lists); nests so {key} tokens cannot terminate the block.
-  prose_block = ( "{" prose sp "}" ) as prose
+  ## The body between the braces is captured as definition_text; the
+  ## braces stay literal terminals (token captures for the lite tier).
+  prose_block = ( "{" [ ( prose ) as definition_text ] sp "}" ) as prose
   ## prose = free text with balanced braces (definition bodies).
   prose = *( prose_nested / ( !"{" !"}" %x20-10FFFF / %x09 / %x0D / %x0A ) )
   ## prose_nested = a brace-nested span inside prose ({key} tokens cannot close a block).
-  prose_nested = "{" prose sp "}"
+  ## Hex atoms (not literal braces) keep the nested span inside definition_text.
+  prose_nested = %x7B prose sp %x7D
 
   ## key = an attribute name.
   key = ( 1*name_char ) as key
@@ -94,7 +97,8 @@ grammar Ladl version "1.0.0" edition 2 {
   ## symbol = a bare reference to a sibling instance or a built-in sequence.
   symbol = ( 1*name_char ) as symbol
   ## integer = a bare integer (condition thresholds, negative increments).
-  integer = ( [ "-" ] 1*%x30-39 ) as integer
+  ## The minus is a hex atom so the whole integer stays one capture.
+  integer = ( [ %x2D ] 1*%x30-39 ) as integer
 
   ## string = a single-line double-quoted string with backslash escapes.
   string = ( %x22 string_body %x22 ) as string
@@ -103,7 +107,9 @@ grammar Ladl version "1.0.0" edition 2 {
   string_body = *( %x20-21 / %x23-5B / %x5D-10FFFF / %x5C ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / ( %x75 4*( %x30-39 / %x41-46 / %x61-66 ) ) ) )
 
   ## comment = // to end of line, consuming the terminator.
-  comment = "//" *( %x20-10FFFF ) [ %x0A ]
+  ## The whole comment (without the newline) is captured as comment_line;
+  ## the hex atoms keep the prefix out of the literal-terminal captures.
+  comment = ( %x2F.2F *( %x20-10FFFF ) ) as comment_line [ %x0A ]
 
   ## name_char = the shared identifier class: A-Z a-z 0-9 _.
   name_char = %x41-5A / %x61-7A / %x30-39 / %x5F
