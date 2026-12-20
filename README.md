@@ -40,6 +40,10 @@ collection (pinned at `7f7aa9e10e45596fd3620718409fc998b3664ec7`,
 - `tools/antlr/oracle/run_oracle.py` runs the real ANTLR 4 tool over
   the same examples for reference comparison.
 
+Two units are upstream-invalid and not shipped (`bcpl_ignore_bcpl`,
+`bcpl_ignore_bcpl_2` — ANTLR rejects them as mutually left-recursive);
+the ledger records them as tracked gaps.
+
 The conversion rules and the tool usage live in
 [`tools/antlr/README.md`](tools/antlr/README.md).
 
