@@ -3,10 +3,10 @@
 grammar PostScriptParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  program = * ( object ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  object = INTEGER / REAL / RADIX / STRING / HEXSTRING / BASE85STRING / LITERAL_NAME / IMMEDIATE_NAME / EXECUTABLE_NAME / procedure / array
-  procedure = LBRACE * ( object ) RBRACE
-  array = LBRACKET * ( object ) RBRACKET
+  program = [ trivia ] ( * ( ( [ trivia ] object ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  object = [ trivia ] INTEGER / [ trivia ] REAL / [ trivia ] RADIX / [ trivia ] STRING / [ trivia ] HEXSTRING / [ trivia ] BASE85STRING / [ trivia ] LITERAL_NAME / [ trivia ] IMMEDIATE_NAME / [ trivia ] EXECUTABLE_NAME / [ trivia ] procedure / [ trivia ] array
+  procedure = [ trivia ] ( LBRACE * ( ( [ trivia ] object ) ) RBRACE )
+  array = [ trivia ] ( LBRACKET * ( ( [ trivia ] object ) ) RBRACKET )
   atomic LBRACE = "{"
   atomic RBRACE = "}"
   atomic LBRACKET = "["
@@ -29,7 +29,8 @@ grammar PostScriptParser version "1.0.0" edition 2 {
   atomic WS = 1* ( ( %x00 / %x09-0A / %x0C-0D / %x20 ) )
   entry main: program
   test {
-    reject "%!PS-Adobe-3.0\n% \"repeat\" runs a procedure a fixed number of times.\n\n/count 0 def\n10 {\n    /count count 1 add def\n} repeat\ncount\npop\n"
-    reject "%!PS-Adobe-3.0\n% Array literals, indexing (\"get\"), and \"length\".\n\n/colors [ (red) (green) (blue) ] def\ncolors 0 get\ncolors length\npop pop\n"
+    accept "%!PS-Adobe-3.0\n% \"repeat\" runs a procedure a fixed number of times.\n\n/count 0 def\n10 {\n    /count count 1 add def\n} repeat\ncount\npop\n"
+    accept "%!PS-Adobe-3.0\n% Array literals, indexing (\"get\"), and \"length\".\n\n/colors [ (red) (green) (blue) ] def\ncolors 0 get\ncolors length\npop pop\n"
+    accept "%!PS-Adobe-3.0\n% Defining and calling procedures with \"def\".\n\n/square { dup mul } def\n/cube { dup dup mul mul } def\n\n5 square\n3 cube\npop pop\n"
   }
 }

@@ -3,74 +3,74 @@
 grammar hume version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( BLOCKCOMMENT / LINECOMMENT / WS )
-  program = decls [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  module = "module" modid "where" decls
-  decls = 1* ( ( decl ";" ) )
-  decl = "import" modid [ idlist ] / "export" idlist / "exception" exnid "::" type / "data" typeid varids "=" constrs / "type" typeid varids "=" type / "constant" varid "=" cexpr / "stream" iodes / "port" iodes / "memory" iodes / "interrupt" iodes / "fifo" iodes / foreigndecl / "operation" boxid "as" STRINGCONST "::" type / "expression" expr / boxdecl / wiringdecl / fundecl
-  constrs = 1* ( ( conid 1* ( type ) ) )
-  iodes = ioid ( "from" / "to" ) STRINGCONST [ ( ( "timeout" / "within" ) TIMECONST [ ( "raise" exnid ) ] ) ]
-  fundecl = varid "::" type / varid args "=" expr / patt op patt "=" expr
-  args = 1* ( patt )
-  vardecl = varid "::" type / varid "=" expr
-  vardecls = vardecl * ( ( ";" vardecl ) )
-  foreigndecl = "foreign" "import" callconv [ safety ] [ STRINGCONST ] id "::" type
-  safety = "safe" / "unsafe"
-  callconv = "ccall" / "stdcall" / "cplusplus" / "jvm" / "dotnet"
-  type = basetype / "vector" NATCONST "of" type / "()" / "(" type 1* ( ( "," type ) ) ")" / "[" types_ "]" / typeid * ( type ) / type "->" type !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / "(" type ")"
-  types_ = type 1* ( ( "," type ) )
-  basetype = "int" size / "nat" size / "bool" / "char" / "string" [ NATCONST ] / "word" size / "float" size
-  size = NATCONST
-  expr = constant / varid / expr op expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / varid 1* ( expr ) / conid * ( expr ) / "[" exprs_ "]" / "()" / "(" expr 1* ( ( "," expr ) ) ")" / "<<" exprs_ ">>" / "case" expr "of" matches / "if" expr "then" expr "else" expr / "let" vardecls "in" expr / expr "::" type !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr "as" type !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / "raise" exnid expr / expr "within" constraint * ( ( "raise" exnid ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / "profile" expr / "verify" expr / "trace" expr expr / "(" expr ")" / "{" expr "}" / "*"
-  constraint = cexpr [ ( "," cexpr [ ( "(" cexpr ")" ) ] ) ]
-  cexpr = expr
-  exprs_ = expr * ( ( "," expr ) )
-  matches = match_ * ( ( "|" match_ ) )
-  match_ = patt "->" expr
-  constant = intconst / FLOATCONST / BOOLCONST / CHARCONST / STRINGCONST / WORDCONST
-  patt = constant / varid / "()" / "[" patts_ "]" / "<<" patts_ ">>" / "_*" / "(" patt * ( ( "," patt ) ) ")" / conid / conid 1* ( patt ) / "(" patt ")" / "_" / "*" / varid "@" patt
-  patts_ = patt * ( ( "," patt ) )
-  boxdecl = prelude body
-  prelude = "box" boxid "in" inoutlist "out" inoutlist [ ( "handles" exnidlist ) ] [ ( "within" TIMECONST ) ]
-  inoutlist = "(" inout * ( ( "," inout ) ) ")"
-  inout = varid * ( ( "," varid ) ) "::" type
-  body = ( "match" / "fair" ) boxmatches [ ( "handle" handlers ) ]
-  handlers = handler * ( ( "|" handler ) )
-  boxmatches = matches
-  handler = hpatt "->" cexpr
-  hpatt = exnid 1* ( patt )
-  wiringdecl = "replicate" wireid "as" wireid [ ( "*" NATCONST ) ] / "instantiate" wireid "as" boxid [ ( "*" NATCONST ) ] / "initial" wireid inits / templatedecl / wiredecl / "for" id "=" expr "to" expr [ ( "except" excepts ) ] wiringdecl
-  inits = "(" init * ( ( "," init ) ) ")"
-  init = wireid "=" expr
-  templatedecl = "template" templateid prelude body
-  excepts = "(" expr * ( ( "," expr ) ) ")" / id
-  wiredecl = "wire" wireid sources dests / "wire" wireid idlist "=" wireid sources dests / "wire" link "to" link
-  sources = "(" link * ( ( "," link ) ) ")"
-  dests = "(" link * ( ( "," link ) ) ")"
-  link = linkspec linkprops
-  linkspec = connection / ioid
-  connection = LOCALID "." varid
-  linkprops = * ( linkprop )
-  linkprop = "initially" expr / "trace" / "within" TIMECONST / "timeout" TIMECONST
-  id = [ ( modid "." ) ] LOCALID
-  idlist = "(" id * ( ( "," id ) ) ")"
-  varids = * ( varid )
-  exnidlist = exnid * ( ( "," exnid ) )
-  boxid = id
-  exnid = id
-  templateid = id
-  varid = id
-  conid = id
-  typeid = id
-  modid = LOCALID
-  streamid = id
-  portid = id
-  intid = id
-  fifoid = id
-  memid = id
-  ioid = streamid / portid / intid / fifoid / memid
-  wireid = id / id "{" expr "}" / "{" id "}"
-  op = OP
-  intconst = NATCONST / "(-" NATCONST ")"
+  program = [ trivia ] ( decls [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  module = [ trivia ] ( "module" modid "where" decls )
+  decls = [ trivia ] 1* ( ( [ trivia ] ( decl ";" ) ) )
+  decl = [ trivia ] ( "import" modid [ ( [ trivia ] idlist ) ] ) / [ trivia ] ( "export" idlist ) / [ trivia ] ( "exception" exnid "::" type ) / [ trivia ] ( "data" typeid varids "=" constrs ) / [ trivia ] ( "type" typeid varids "=" type ) / [ trivia ] ( "constant" varid "=" cexpr ) / [ trivia ] ( "stream" iodes ) / [ trivia ] ( "port" iodes ) / [ trivia ] ( "memory" iodes ) / [ trivia ] ( "interrupt" iodes ) / [ trivia ] ( "fifo" iodes ) / [ trivia ] foreigndecl / [ trivia ] ( "operation" boxid "as" STRINGCONST "::" type ) / [ trivia ] ( "expression" expr ) / [ trivia ] boxdecl / [ trivia ] wiringdecl / [ trivia ] fundecl
+  constrs = [ trivia ] 1* ( ( [ trivia ] ( conid 1* ( ( [ trivia ] type ) ) ) ) )
+  iodes = [ trivia ] ( ioid ( "from" / "to" ) STRINGCONST [ ( [ trivia ] ( ( "timeout" / "within" ) TIMECONST [ ( [ trivia ] ( "raise" exnid ) ) ] ) ) ] )
+  fundecl = [ trivia ] ( varid "::" type ) / [ trivia ] ( varid args "=" expr ) / [ trivia ] ( patt op patt "=" expr )
+  args = [ trivia ] 1* ( ( [ trivia ] patt ) )
+  vardecl = [ trivia ] ( varid "::" type ) / [ trivia ] ( varid "=" expr )
+  vardecls = [ trivia ] ( vardecl * ( ( [ trivia ] ( ";" vardecl ) ) ) )
+  foreigndecl = [ trivia ] ( "foreign" "import" callconv [ ( [ trivia ] safety ) ] [ ( [ trivia ] STRINGCONST ) ] id "::" type )
+  safety = [ trivia ] "safe" / [ trivia ] "unsafe"
+  callconv = [ trivia ] "ccall" / [ trivia ] "stdcall" / [ trivia ] "cplusplus" / [ trivia ] "jvm" / [ trivia ] "dotnet"
+  type = [ trivia ] basetype / [ trivia ] ( "vector" NATCONST "of" type ) / [ trivia ] "()" / [ trivia ] ( "(" type 1* ( ( [ trivia ] ( "," type ) ) ) ")" ) / [ trivia ] ( "[" types_ "]" ) / [ trivia ] ( typeid * ( ( [ trivia ] type ) ) ) / type [ trivia ] "->" type !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( "(" type ")" )
+  types_ = [ trivia ] ( type 1* ( ( [ trivia ] ( "," type ) ) ) )
+  basetype = [ trivia ] ( "int" size ) / [ trivia ] ( "nat" size ) / [ trivia ] "bool" / [ trivia ] "char" / [ trivia ] ( "string" [ ( [ trivia ] NATCONST ) ] ) / [ trivia ] ( "word" size ) / [ trivia ] ( "float" size )
+  size = [ trivia ] NATCONST
+  expr = [ trivia ] constant / [ trivia ] ( varid 1* ( ( [ trivia ] expr ) ) ) / expr [ trivia ] op expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] varid / [ trivia ] ( conid * ( ( [ trivia ] expr ) ) ) / [ trivia ] ( "[" exprs_ "]" ) / [ trivia ] "()" / [ trivia ] ( "(" expr 1* ( ( [ trivia ] ( "," expr ) ) ) ")" ) / [ trivia ] ( "<<" exprs_ ">>" ) / [ trivia ] ( "case" expr "of" matches ) / [ trivia ] ( "if" expr "then" expr "else" expr ) / [ trivia ] ( "let" vardecls "in" expr ) / expr [ trivia ] "::" type !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] "as" type !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( "raise" exnid expr ) / expr [ trivia ] "within" constraint * ( ( [ trivia ] ( "raise" exnid ) ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( "profile" expr ) / [ trivia ] ( "verify" expr ) / [ trivia ] ( "trace" expr expr ) / [ trivia ] ( "(" expr ")" ) / [ trivia ] ( "{" expr "}" ) / [ trivia ] "*"
+  constraint = [ trivia ] ( cexpr [ ( [ trivia ] ( "," cexpr [ ( [ trivia ] ( "(" cexpr ")" ) ) ] ) ) ] )
+  cexpr = [ trivia ] expr
+  exprs_ = [ trivia ] ( expr * ( ( [ trivia ] ( "," expr ) ) ) )
+  matches = [ trivia ] ( match_ * ( ( [ trivia ] ( "|" match_ ) ) ) )
+  match_ = [ trivia ] ( patt "->" expr )
+  constant = [ trivia ] intconst / [ trivia ] FLOATCONST / [ trivia ] BOOLCONST / [ trivia ] CHARCONST / [ trivia ] STRINGCONST / [ trivia ] WORDCONST
+  patt = [ trivia ] constant / [ trivia ] ( varid "@" patt ) / [ trivia ] "()" / [ trivia ] ( "[" patts_ "]" ) / [ trivia ] ( "<<" patts_ ">>" ) / [ trivia ] "_*" / [ trivia ] ( "(" patt * ( ( [ trivia ] ( "," patt ) ) ) ")" ) / [ trivia ] ( conid 1* ( ( [ trivia ] patt ) ) ) / [ trivia ] conid / [ trivia ] ( "(" patt ")" ) / [ trivia ] "_" / [ trivia ] "*" / [ trivia ] varid
+  patts_ = [ trivia ] ( patt * ( ( [ trivia ] ( "," patt ) ) ) )
+  boxdecl = [ trivia ] ( prelude body )
+  prelude = [ trivia ] ( "box" boxid "in" inoutlist "out" inoutlist [ ( [ trivia ] ( "handles" exnidlist ) ) ] [ ( [ trivia ] ( "within" TIMECONST ) ) ] )
+  inoutlist = [ trivia ] ( "(" inout * ( ( [ trivia ] ( "," inout ) ) ) ")" )
+  inout = [ trivia ] ( varid * ( ( [ trivia ] ( "," varid ) ) ) "::" type )
+  body = [ trivia ] ( ( "match" / "fair" ) boxmatches [ ( [ trivia ] ( "handle" handlers ) ) ] )
+  handlers = [ trivia ] ( handler * ( ( [ trivia ] ( "|" handler ) ) ) )
+  boxmatches = [ trivia ] matches
+  handler = [ trivia ] ( hpatt "->" cexpr )
+  hpatt = [ trivia ] ( exnid 1* ( ( [ trivia ] patt ) ) )
+  wiringdecl = [ trivia ] ( "replicate" wireid "as" wireid [ ( [ trivia ] ( "*" NATCONST ) ) ] ) / [ trivia ] ( "instantiate" wireid "as" boxid [ ( [ trivia ] ( "*" NATCONST ) ) ] ) / [ trivia ] ( "initial" wireid inits ) / [ trivia ] templatedecl / [ trivia ] wiredecl / [ trivia ] ( "for" id "=" expr "to" expr [ ( [ trivia ] ( "except" excepts ) ) ] wiringdecl )
+  inits = [ trivia ] ( "(" init * ( ( [ trivia ] ( "," init ) ) ) ")" )
+  init = [ trivia ] ( wireid "=" expr )
+  templatedecl = [ trivia ] ( "template" templateid prelude body )
+  excepts = [ trivia ] ( "(" expr * ( ( [ trivia ] ( "," expr ) ) ) ")" ) / [ trivia ] id
+  wiredecl = [ trivia ] ( "wire" wireid sources dests ) / [ trivia ] ( "wire" wireid idlist "=" wireid sources dests ) / [ trivia ] ( "wire" link "to" link )
+  sources = [ trivia ] ( "(" link * ( ( [ trivia ] ( "," link ) ) ) ")" )
+  dests = [ trivia ] ( "(" link * ( ( [ trivia ] ( "," link ) ) ) ")" )
+  link = [ trivia ] ( linkspec linkprops )
+  linkspec = [ trivia ] connection / [ trivia ] ioid
+  connection = [ trivia ] ( LOCALID "." varid )
+  linkprops = [ trivia ] * ( ( [ trivia ] linkprop ) )
+  linkprop = [ trivia ] ( "initially" expr ) / [ trivia ] "trace" / [ trivia ] ( "within" TIMECONST ) / [ trivia ] ( "timeout" TIMECONST )
+  id = [ trivia ] ( [ ( [ trivia ] ( modid "." ) ) ] LOCALID )
+  idlist = [ trivia ] ( "(" id * ( ( [ trivia ] ( "," id ) ) ) ")" )
+  varids = [ trivia ] * ( ( [ trivia ] varid ) )
+  exnidlist = [ trivia ] ( exnid * ( ( [ trivia ] ( "," exnid ) ) ) )
+  boxid = [ trivia ] id
+  exnid = [ trivia ] id
+  templateid = [ trivia ] id
+  varid = [ trivia ] id
+  conid = [ trivia ] id
+  typeid = [ trivia ] id
+  modid = [ trivia ] LOCALID
+  streamid = [ trivia ] id
+  portid = [ trivia ] id
+  intid = [ trivia ] id
+  fifoid = [ trivia ] id
+  memid = [ trivia ] id
+  ioid = [ trivia ] streamid / [ trivia ] portid / [ trivia ] intid / [ trivia ] fifoid / [ trivia ] memid
+  wireid = [ trivia ] ( id "{" expr "}" ) / [ trivia ] id / [ trivia ] ( "{" id "}" )
+  op = [ trivia ] OP
+  intconst = [ trivia ] NATCONST / [ trivia ] ( "(-" NATCONST ")" )
   atomic OP = ( 1* ( ( "+" / "-" / "*" / "/" / "=" / "!" / "<" / ">" / "^" / "~" ) ) / "div" / "mod" )
   atomic LOCALID = ( ( "_" / LETTER ) * ( ( LETTER / DIGIT ) ) )
   atomic NATCONST = 1* ( DIGIT )

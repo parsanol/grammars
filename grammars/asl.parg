@@ -3,112 +3,112 @@
 grammar ASL version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( NATIVE_LANGUAGE / CONTINUATION / WHITESPACE / COMMENT )
-  asl = 1* ( statement ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  statement = ( simple_statement / sequential_logic_statement / native_language_section ) 1* ( NEWLINE )
-  simple_statement = assignment_statement / create_statement / delete_statement / find_statement / relationship_navigation / associative_relationship_navigation / relationship_link / relationship_unlink / event_generation / operation_invocation / timer_operation / set_operation / struct_statement
-  sequential_logic_statement = switch_statement / if_statement / for_loop / loop_statement
-  assignment_statement = constant_assignment / date_time_assignment / variable_assignment / object_attribute_assignment / arithmetic_assignment
-  constant_assignment = ( variable / object_attribute ) "=" ( constant / UNDEFINED )
-  date_time_assignment = ( variable / object_attribute ) "=" ( CURRENT_DATE / CURRENT_TIME )
-  variable_assignment = ( variable / object_attribute ) "=" ( variable / THIS )
-  object_attribute_assignment = ( variable / object_attribute ) "=" object_attribute
-  arithmetic_assignment = ( variable / object_attribute ) "=" arithmetic_expression
-  arithmetic_expression = arithmetic_component ARITHMETIC_OPERATOR ( arithmetic_component / arithmetic_expression ) / "(" arithmetic_component ARITHMETIC_OPERATOR ( arithmetic_component / arithmetic_expression ) ")" / countof_function
-  arithmetic_component = variable / object_attribute / constant / countof_function
-  countof_function = COUNTOF ( set_variable / ( ( variable / THIS ) "->" relationship_spec ) )
-  create_statement = ( variable / THIS ) "=" CREATE [ UNIQUE ] object_name [ ( WITH attribute_assignments ) ]
-  attribute_assignments = attribute_assignment * ( ( "&" attribute_assignment ) )
-  attribute_assignment = attribute "=" ( constant / variable / object_attribute / arithmetic_expression / CURRENT_DATE / CURRENT_TIME / UNDEFINED )
-  delete_statement = DELETE ( variable / THIS )
-  find_statement = find_instance_statement / find_set_statement
-  find_instance_statement = variable "=" ( FIND_ONE / FIND_ONLY ) ( object_name / set_variable ) [ ( WHERE object_condition ) ]
-  find_set_statement = set_variable "=" ( ( ( ( FIND object_name ) / ( [ FIND ] set_variable ) ) WHERE object_condition ) / ( FIND_ALL object_name ) ) [ ( ( ORDERED_BY / REVERSE_ORDERED_BY ) attribute ) ]
-  object_condition = attribute logical_operator ( variable / object_attribute / constant / UNDEFINED ) * ( ( ( "&" / "|" ) object_condition ) ) / "(" attribute logical_operator ( variable / constant / UNDEFINED ) ")" * ( ( ( "&" / "|" ) object_condition ) )
-  equality_operator = EQ / NEQ / EQUALS / NOT_EQUALS
-  logical_operator = equality_operator / LT / GT / LTE / GTE / LESS_THAN / GREATER_THAN
-  relationship_navigation = ( variable / set_variable ) "=" ( variable / set_variable / THIS ) 1* ( ( "->" relationship_spec ) ) [ ( WHERE object_condition ) ] [ ( ( ORDERED_BY / REVERSE_ORDERED_BY ) attribute ) ]
-  associative_relationship_navigation = variable "=" ( variable / THIS ) AND ( variable / THIS ) "->" ( qualified_relationship / relationship_role )
-  relationship_link = LINK ( variable / THIS ) relationship_spec variable [ ( USING variable ) ] / LINK variable relationship_spec THIS [ ( USING variable ) ]
-  relationship_unlink = UNLINK ( variable / THIS ) relationship_spec variable / UNLINK variable relationship_spec THIS
-  relationship_spec = R_NUMBER / qualified_relationship / relationship_role
-  qualified_relationship = R_NUMBER DOT object_name
-  relationship_role = R_NUMBER DOT LOWERCASE_TEXT
-  event_generation = internal_event_generation / external_event_generation
-  internal_event_generation = GENERATE event_specification "(" [ event_parameters ] ")" ";" [ ( TO ( variable / THIS ) ) ]
-  external_event_generation = GENERATE external_event_specification "(" [ event_parameters ] ")" ";"
-  event_specification = UPPERCASE_NUMBER_ID ":" LEADING_UPPERCASE_ID
-  external_event_specification = UPPERCASE_NUMBER_ID ":" LEADING_UPPERCASE_ID
-  event_parameters = event_parameter * ( ( "," event_parameter ) )
-  event_parameter = variable / constant / THIS / object_attribute / structure_field / UNDEFINED
-  operation_invocation = object_operation / domain_operation / bridge_operation
-  object_operation = "[" [ output_parameter_list ] "]" "=" oo_specification "[" [ input_parameter_list ] "]"
-  domain_operation = "[" [ output_parameter_list ] "]" "=" do_specification "[" [ input_parameter_list ] "]"
-  bridge_operation = "[" [ output_parameter_list ] "]" "=" bo_specification "[" [ input_parameter_list ] "]"
-  oo_specification = UPPERCASE_NUMBER_ID ":" LEADING_UPPERCASE_ID
-  do_specification = UPPERCASE_NUMBER_ID ":" LEADING_UPPERCASE_ID
-  bo_specification = UPPERCASE_NUMBER_ID ":" LEADING_UPPERCASE_ID
-  output_parameter_list = output_parameter * ( ( "," output_parameter ) )
-  output_parameter = variable / set_variable / object_attribute
-  input_parameter_list = input_parameter * ( ( "," input_parameter ) )
-  input_parameter = variable / set_variable / constant / object_attribute
-  timer_operation = timer_creation / timer_deletion / set_relative_timer / set_absolute_timer / set_recurring_timer / timer_reset
-  timer_creation = "[" timer_id "]" "=" CREATE_TIMER "[" "]"
-  timer_deletion = "[" "]" "=" DELETE_TIMER "[" timer_id "]"
-  set_relative_timer = GENERATE TIM1 "(" time_to_fire "," return_event "," target_instance ")" ";" TO timer_id
-  set_absolute_timer = GENERATE TIM10 "(" fire_year "," fire_month "," fire_date "," fire_hour "," fire_minute "," fire_second "," return_event "," target_instance ")" ";" TO timer_id
-  set_recurring_timer = GENERATE TIM3 "(" start_time "," period "," return_event "," target_instance ")" ";" TO timer_id
-  timer_reset = GENERATE TIM2 "(" ")" ";" TO timer_id
-  timer_id = variable / object_attribute
-  time_to_fire = variable / object_attribute / INTEGER_VALUE
-  return_event = UPPERCASE_NUMBER_ID
-  target_instance = variable / THIS
-  fire_year = variable / object_attribute / INTEGER_VALUE
-  fire_month = variable / object_attribute / INTEGER_VALUE
-  fire_date = variable / object_attribute / INTEGER_VALUE
-  fire_hour = variable / object_attribute / INTEGER_VALUE
-  fire_minute = variable / object_attribute / INTEGER_VALUE
-  fire_second = variable / object_attribute / INTEGER_VALUE
-  start_time = variable / object_attribute / INTEGER_VALUE
-  period = variable / object_attribute / INTEGER_VALUE
-  set_operation = unique_set / set_combination / set_difference
-  unique_set = set_variable "=" UNIQUE set_variable
-  set_combination = set_variable "=" ( UNION_OF / DISUNION_OF / INTERSECTION_OF ) set_variable AND set_variable
-  set_difference = set_variable "=" set_variable NOT_IN set_variable
-  struct_statement = struct_definition / struct_instantiation / struct_assembly / struct_for_loop / order_struct / struct_subset
-  struct_definition = DEFINE STRUCTURE struct_type NEWLINE 1* ( ( member_name member_type NEWLINE ) ) ENDDEFINE
-  member_name = LOWERCASE_ID / LOWERCASE_NUMBER_ID
-  member_type = INTEGER / REAL / BOOLEAN / TEXT / DATE / TIME / struct_type / user_defined_type
-  struct_instantiation = struct_ IS struct_type
-  struct_assembly = APPEND "[" value_list "]" TO struct_ [ ( ( ORDERED_BY / REVERSE_ORDERED_BY ) member_name ) ]
-  struct_for_loop = FOR "[" variable_list "]" IN struct_ DO NEWLINE * ( statement ) [ ( break_statement * ( statement ) ) ] ENDFOR
-  order_struct = struct_ "=" struct_ ( ORDERED_BY / REVERSE_ORDERED_BY ) member_name
-  struct_subset = struct_ "=" struct_ WHERE struct_condition
-  struct_condition = member_name logical_operator component * ( ( ( AND / OR / "&" / "|" ) struct_condition ) )
-  struct_ = "{" ( LOWERCASE_ID / LOWERCASE_NUMBER_ID ) "}"
-  struct_type = LOWERCASE_ID / LOWERCASE_NUMBER_ID / LEADING_FIRST_UPPERCASE_ID "." LOWERCASE_ID
-  value_list = struct_value * ( ( "," struct_value ) )
-  struct_value = variable / set_variable / constant / object_attribute / struct_
-  variable_list = ( variable / struct_ ) * ( ( "," ( variable / struct_ ) ) )
-  switch_statement = SWITCH ( variable / object_attribute ) NEWLINE 1* ( ( CASE constant NEWLINE * ( statement ) ) ) [ ( DEFAULT NEWLINE 1* ( statement ) ) ] ENDSWITCH
-  if_statement = IF ( logical_condition / ( L_PAREN logical_condition R_PAREN ) ) THEN NEWLINE 1* ( statement ) [ ( ELSE NEWLINE 1* ( statement ) ) ] ENDIF
-  logical_condition = [ ( "!" / NOT ) ] compound_logical_condition * ( ( ( AND / OR / "&" / "|" ) [ ( "!" / NOT ) ] compound_logical_condition ) )
-  compound_logical_condition = [ ( "!" / NOT ) ] simple_logical_condition * ( ( ( AND / OR / "&" / "|" ) [ ( "!" / NOT ) ] simple_logical_condition ) ) / L_PAREN [ ( "!" / NOT ) ] simple_logical_condition * ( ( ( AND / OR / "&" / "|" ) [ ( "!" / NOT ) ] simple_logical_condition ) ) R_PAREN
-  simple_logical_condition = [ L_PAREN ] ( variable / ( component logical_operator component ) / ( component equality_operator UNDEFINED ) ) [ R_PAREN ]
-  component = variable / object_attribute / constant / COUNTOF set_variable / arithmetic_expression / THIS
-  for_loop = FOR variable IN set_variable DO NEWLINE * ( statement ) [ ( break_statement * ( statement ) ) ] ENDFOR
-  break_statement = ( BREAK / ( BREAKIF logical_condition ) ) NEWLINE
-  loop_statement = LOOP NEWLINE * ( statement ) break_statement * ( ( break_statement / statement ) ) ENDLOOP
-  native_language_section = INLINE NEWLINE *? ( ( %x00-D7FF / %xE000-10FFFF ) ) END_INLINE
-  set_variable = "{" variable "}"
-  variable = LOWERCASE_ID / LOWERCASE_NUMBER_ID
-  object_name = UPPERCASE_ID
-  attribute = LEADING_FIRST_UPPERCASE_ID / LEADING_UPPERCASE_ID / UPPERCASE_ID / INSTANCE_ID
-  object_attribute = ( variable / THIS ) "." attribute
-  constant = INTEGER_VALUE / REAL_VALUE / BOOLEAN_VALUE / text_string / enum_value / DATE_VALUE / TIME_VALUE
-  text_string = LOWERCASE_TEXT / OTHER_TEXT / QUOTE QUOTE
-  enum_value = UPPERCASE_ID / UPPERCASE_OR_NUMBER_ID
-  structure_field = variable "." LOWERCASE_ID
-  user_defined_type = UPPERCASE_ID "." LEADING_FIRST_UPPERCASE_ID
+  asl = [ trivia ] ( 1* ( ( [ trivia ] statement ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  statement = [ trivia ] ( ( simple_statement / sequential_logic_statement / native_language_section ) 1* ( ( [ trivia ] NEWLINE ) ) )
+  simple_statement = [ trivia ] assignment_statement / [ trivia ] create_statement / [ trivia ] delete_statement / [ trivia ] find_statement / [ trivia ] relationship_navigation / [ trivia ] associative_relationship_navigation / [ trivia ] relationship_link / [ trivia ] relationship_unlink / [ trivia ] event_generation / [ trivia ] operation_invocation / [ trivia ] timer_operation / [ trivia ] set_operation / [ trivia ] struct_statement
+  sequential_logic_statement = [ trivia ] switch_statement / [ trivia ] if_statement / [ trivia ] for_loop / [ trivia ] loop_statement
+  assignment_statement = [ trivia ] constant_assignment / [ trivia ] date_time_assignment / [ trivia ] variable_assignment / [ trivia ] object_attribute_assignment / [ trivia ] arithmetic_assignment
+  constant_assignment = [ trivia ] ( ( variable / object_attribute ) "=" ( constant / UNDEFINED ) )
+  date_time_assignment = [ trivia ] ( ( variable / object_attribute ) "=" ( CURRENT_DATE / CURRENT_TIME ) )
+  variable_assignment = [ trivia ] ( ( variable / object_attribute ) "=" ( variable / THIS ) )
+  object_attribute_assignment = [ trivia ] ( ( variable / object_attribute ) "=" object_attribute )
+  arithmetic_assignment = [ trivia ] ( ( variable / object_attribute ) "=" arithmetic_expression )
+  arithmetic_expression = [ trivia ] ( arithmetic_component ARITHMETIC_OPERATOR ( arithmetic_component / arithmetic_expression ) ) / [ trivia ] ( "(" arithmetic_component ARITHMETIC_OPERATOR ( arithmetic_component / arithmetic_expression ) ")" ) / [ trivia ] countof_function
+  arithmetic_component = [ trivia ] variable / [ trivia ] object_attribute / [ trivia ] constant / [ trivia ] countof_function
+  countof_function = [ trivia ] ( COUNTOF ( set_variable / ( ( variable / THIS ) "->" relationship_spec ) ) )
+  create_statement = [ trivia ] ( ( variable / THIS ) "=" CREATE [ ( [ trivia ] UNIQUE ) ] object_name [ ( [ trivia ] ( WITH attribute_assignments ) ) ] )
+  attribute_assignments = [ trivia ] ( attribute_assignment * ( ( [ trivia ] ( "&" attribute_assignment ) ) ) )
+  attribute_assignment = [ trivia ] ( attribute "=" ( constant / variable / object_attribute / arithmetic_expression / CURRENT_DATE / CURRENT_TIME / UNDEFINED ) )
+  delete_statement = [ trivia ] ( DELETE ( variable / THIS ) )
+  find_statement = [ trivia ] find_instance_statement / [ trivia ] find_set_statement
+  find_instance_statement = [ trivia ] ( variable "=" ( FIND_ONE / FIND_ONLY ) ( object_name / set_variable ) [ ( [ trivia ] ( WHERE object_condition ) ) ] )
+  find_set_statement = [ trivia ] ( set_variable "=" ( ( ( ( FIND object_name ) / ( [ ( [ trivia ] FIND ) ] set_variable ) ) WHERE object_condition ) / ( FIND_ALL object_name ) ) [ ( [ trivia ] ( ( ORDERED_BY / REVERSE_ORDERED_BY ) attribute ) ) ] )
+  object_condition = [ trivia ] ( attribute logical_operator ( variable / object_attribute / constant / UNDEFINED ) * ( ( [ trivia ] ( ( "&" / "|" ) object_condition ) ) ) ) / [ trivia ] ( "(" attribute logical_operator ( variable / constant / UNDEFINED ) ")" * ( ( [ trivia ] ( ( "&" / "|" ) object_condition ) ) ) )
+  equality_operator = [ trivia ] EQ / [ trivia ] NEQ / [ trivia ] EQUALS / [ trivia ] NOT_EQUALS
+  logical_operator = [ trivia ] equality_operator / [ trivia ] LT / [ trivia ] GT / [ trivia ] LTE / [ trivia ] GTE / [ trivia ] LESS_THAN / [ trivia ] GREATER_THAN
+  relationship_navigation = [ trivia ] ( ( variable / set_variable ) "=" ( variable / set_variable / THIS ) 1* ( ( [ trivia ] ( "->" relationship_spec ) ) ) [ ( [ trivia ] ( WHERE object_condition ) ) ] [ ( [ trivia ] ( ( ORDERED_BY / REVERSE_ORDERED_BY ) attribute ) ) ] )
+  associative_relationship_navigation = [ trivia ] ( variable "=" ( variable / THIS ) AND ( variable / THIS ) "->" ( qualified_relationship / relationship_role ) )
+  relationship_link = [ trivia ] ( LINK ( variable / THIS ) relationship_spec variable [ ( [ trivia ] ( USING variable ) ) ] ) / [ trivia ] ( LINK variable relationship_spec THIS [ ( [ trivia ] ( USING variable ) ) ] )
+  relationship_unlink = [ trivia ] ( UNLINK ( variable / THIS ) relationship_spec variable ) / [ trivia ] ( UNLINK variable relationship_spec THIS )
+  relationship_spec = [ trivia ] R_NUMBER / [ trivia ] qualified_relationship / [ trivia ] relationship_role
+  qualified_relationship = [ trivia ] ( R_NUMBER DOT object_name )
+  relationship_role = [ trivia ] ( R_NUMBER DOT LOWERCASE_TEXT )
+  event_generation = [ trivia ] internal_event_generation / [ trivia ] external_event_generation
+  internal_event_generation = [ trivia ] ( GENERATE event_specification "(" [ ( [ trivia ] event_parameters ) ] ")" ";" [ ( [ trivia ] ( TO ( variable / THIS ) ) ) ] )
+  external_event_generation = [ trivia ] ( GENERATE external_event_specification "(" [ ( [ trivia ] event_parameters ) ] ")" ";" )
+  event_specification = [ trivia ] ( UPPERCASE_NUMBER_ID ":" LEADING_UPPERCASE_ID )
+  external_event_specification = [ trivia ] ( UPPERCASE_NUMBER_ID ":" LEADING_UPPERCASE_ID )
+  event_parameters = [ trivia ] ( event_parameter * ( ( [ trivia ] ( "," event_parameter ) ) ) )
+  event_parameter = [ trivia ] variable / [ trivia ] constant / [ trivia ] THIS / [ trivia ] object_attribute / [ trivia ] structure_field / [ trivia ] UNDEFINED
+  operation_invocation = [ trivia ] object_operation / [ trivia ] domain_operation / [ trivia ] bridge_operation
+  object_operation = [ trivia ] ( "[" [ ( [ trivia ] output_parameter_list ) ] "]" "=" oo_specification "[" [ ( [ trivia ] input_parameter_list ) ] "]" )
+  domain_operation = [ trivia ] ( "[" [ ( [ trivia ] output_parameter_list ) ] "]" "=" do_specification "[" [ ( [ trivia ] input_parameter_list ) ] "]" )
+  bridge_operation = [ trivia ] ( "[" [ ( [ trivia ] output_parameter_list ) ] "]" "=" bo_specification "[" [ ( [ trivia ] input_parameter_list ) ] "]" )
+  oo_specification = [ trivia ] ( UPPERCASE_NUMBER_ID ":" LEADING_UPPERCASE_ID )
+  do_specification = [ trivia ] ( UPPERCASE_NUMBER_ID ":" LEADING_UPPERCASE_ID )
+  bo_specification = [ trivia ] ( UPPERCASE_NUMBER_ID ":" LEADING_UPPERCASE_ID )
+  output_parameter_list = [ trivia ] ( output_parameter * ( ( [ trivia ] ( "," output_parameter ) ) ) )
+  output_parameter = [ trivia ] variable / [ trivia ] set_variable / [ trivia ] object_attribute
+  input_parameter_list = [ trivia ] ( input_parameter * ( ( [ trivia ] ( "," input_parameter ) ) ) )
+  input_parameter = [ trivia ] variable / [ trivia ] set_variable / [ trivia ] constant / [ trivia ] object_attribute
+  timer_operation = [ trivia ] timer_creation / [ trivia ] timer_deletion / [ trivia ] set_relative_timer / [ trivia ] set_absolute_timer / [ trivia ] set_recurring_timer / [ trivia ] timer_reset
+  timer_creation = [ trivia ] ( "[" timer_id "]" "=" CREATE_TIMER "[" "]" )
+  timer_deletion = [ trivia ] ( "[" "]" "=" DELETE_TIMER "[" timer_id "]" )
+  set_relative_timer = [ trivia ] ( GENERATE TIM1 "(" time_to_fire "," return_event "," target_instance ")" ";" TO timer_id )
+  set_absolute_timer = [ trivia ] ( GENERATE TIM10 "(" fire_year "," fire_month "," fire_date "," fire_hour "," fire_minute "," fire_second "," return_event "," target_instance ")" ";" TO timer_id )
+  set_recurring_timer = [ trivia ] ( GENERATE TIM3 "(" start_time "," period "," return_event "," target_instance ")" ";" TO timer_id )
+  timer_reset = [ trivia ] ( GENERATE TIM2 "(" ")" ";" TO timer_id )
+  timer_id = [ trivia ] variable / [ trivia ] object_attribute
+  time_to_fire = [ trivia ] variable / [ trivia ] object_attribute / [ trivia ] INTEGER_VALUE
+  return_event = [ trivia ] UPPERCASE_NUMBER_ID
+  target_instance = [ trivia ] variable / [ trivia ] THIS
+  fire_year = [ trivia ] variable / [ trivia ] object_attribute / [ trivia ] INTEGER_VALUE
+  fire_month = [ trivia ] variable / [ trivia ] object_attribute / [ trivia ] INTEGER_VALUE
+  fire_date = [ trivia ] variable / [ trivia ] object_attribute / [ trivia ] INTEGER_VALUE
+  fire_hour = [ trivia ] variable / [ trivia ] object_attribute / [ trivia ] INTEGER_VALUE
+  fire_minute = [ trivia ] variable / [ trivia ] object_attribute / [ trivia ] INTEGER_VALUE
+  fire_second = [ trivia ] variable / [ trivia ] object_attribute / [ trivia ] INTEGER_VALUE
+  start_time = [ trivia ] variable / [ trivia ] object_attribute / [ trivia ] INTEGER_VALUE
+  period = [ trivia ] variable / [ trivia ] object_attribute / [ trivia ] INTEGER_VALUE
+  set_operation = [ trivia ] unique_set / [ trivia ] set_combination / [ trivia ] set_difference
+  unique_set = [ trivia ] ( set_variable "=" UNIQUE set_variable )
+  set_combination = [ trivia ] ( set_variable "=" ( UNION_OF / DISUNION_OF / INTERSECTION_OF ) set_variable AND set_variable )
+  set_difference = [ trivia ] ( set_variable "=" set_variable NOT_IN set_variable )
+  struct_statement = [ trivia ] struct_definition / [ trivia ] struct_instantiation / [ trivia ] struct_assembly / [ trivia ] struct_for_loop / [ trivia ] order_struct / [ trivia ] struct_subset
+  struct_definition = [ trivia ] ( DEFINE STRUCTURE struct_type NEWLINE 1* ( ( [ trivia ] ( member_name member_type NEWLINE ) ) ) ENDDEFINE )
+  member_name = [ trivia ] LOWERCASE_ID / [ trivia ] LOWERCASE_NUMBER_ID
+  member_type = [ trivia ] INTEGER / [ trivia ] REAL / [ trivia ] BOOLEAN / [ trivia ] TEXT / [ trivia ] DATE / [ trivia ] TIME / [ trivia ] struct_type / [ trivia ] user_defined_type
+  struct_instantiation = [ trivia ] ( struct_ IS struct_type )
+  struct_assembly = [ trivia ] ( APPEND "[" value_list "]" TO struct_ [ ( [ trivia ] ( ( ORDERED_BY / REVERSE_ORDERED_BY ) member_name ) ) ] )
+  struct_for_loop = [ trivia ] ( FOR "[" variable_list "]" IN struct_ DO NEWLINE * ( ( [ trivia ] statement ) ) [ ( [ trivia ] ( break_statement * ( ( [ trivia ] statement ) ) ) ) ] ENDFOR )
+  order_struct = [ trivia ] ( struct_ "=" struct_ ( ORDERED_BY / REVERSE_ORDERED_BY ) member_name )
+  struct_subset = [ trivia ] ( struct_ "=" struct_ WHERE struct_condition )
+  struct_condition = [ trivia ] ( member_name logical_operator component * ( ( [ trivia ] ( ( AND / OR / "&" / "|" ) struct_condition ) ) ) )
+  struct_ = [ trivia ] ( "{" ( LOWERCASE_ID / LOWERCASE_NUMBER_ID ) "}" )
+  struct_type = [ trivia ] LOWERCASE_ID / [ trivia ] LOWERCASE_NUMBER_ID / [ trivia ] ( LEADING_FIRST_UPPERCASE_ID "." LOWERCASE_ID )
+  value_list = [ trivia ] ( struct_value * ( ( [ trivia ] ( "," struct_value ) ) ) )
+  struct_value = [ trivia ] variable / [ trivia ] set_variable / [ trivia ] constant / [ trivia ] object_attribute / [ trivia ] struct_
+  variable_list = [ trivia ] ( ( variable / struct_ ) * ( ( [ trivia ] ( "," ( variable / struct_ ) ) ) ) )
+  switch_statement = [ trivia ] ( SWITCH ( variable / object_attribute ) NEWLINE 1* ( ( [ trivia ] ( CASE constant NEWLINE * ( ( [ trivia ] statement ) ) ) ) ) [ ( [ trivia ] ( DEFAULT NEWLINE 1* ( ( [ trivia ] statement ) ) ) ) ] ENDSWITCH )
+  if_statement = [ trivia ] ( IF ( logical_condition / ( L_PAREN logical_condition R_PAREN ) ) THEN NEWLINE 1* ( ( [ trivia ] statement ) ) [ ( [ trivia ] ( ELSE NEWLINE 1* ( ( [ trivia ] statement ) ) ) ) ] ENDIF )
+  logical_condition = [ trivia ] ( [ ( [ trivia ] ( "!" / NOT ) ) ] compound_logical_condition * ( ( [ trivia ] ( ( AND / OR / "&" / "|" ) [ ( [ trivia ] ( "!" / NOT ) ) ] compound_logical_condition ) ) ) )
+  compound_logical_condition = [ trivia ] ( [ ( [ trivia ] ( "!" / NOT ) ) ] simple_logical_condition * ( ( [ trivia ] ( ( AND / OR / "&" / "|" ) [ ( [ trivia ] ( "!" / NOT ) ) ] simple_logical_condition ) ) ) ) / [ trivia ] ( L_PAREN [ ( [ trivia ] ( "!" / NOT ) ) ] simple_logical_condition * ( ( [ trivia ] ( ( AND / OR / "&" / "|" ) [ ( [ trivia ] ( "!" / NOT ) ) ] simple_logical_condition ) ) ) R_PAREN )
+  simple_logical_condition = [ trivia ] ( [ ( [ trivia ] L_PAREN ) ] ( variable / ( component logical_operator component ) / ( component equality_operator UNDEFINED ) ) [ ( [ trivia ] R_PAREN ) ] )
+  component = [ trivia ] variable / [ trivia ] object_attribute / [ trivia ] constant / [ trivia ] ( COUNTOF set_variable ) / [ trivia ] arithmetic_expression / [ trivia ] THIS
+  for_loop = [ trivia ] ( FOR variable IN set_variable DO NEWLINE * ( ( [ trivia ] statement ) ) [ ( [ trivia ] ( break_statement * ( ( [ trivia ] statement ) ) ) ) ] ENDFOR )
+  break_statement = [ trivia ] ( ( BREAK / ( BREAKIF logical_condition ) ) NEWLINE )
+  loop_statement = [ trivia ] ( LOOP NEWLINE * ( ( [ trivia ] statement ) ) break_statement * ( ( [ trivia ] ( break_statement / statement ) ) ) ENDLOOP )
+  native_language_section = [ trivia ] ( INLINE NEWLINE *? ( ( [ trivia ] ( %x00-D7FF / %xE000-10FFFF ) ) ) END_INLINE )
+  set_variable = [ trivia ] ( "{" variable "}" )
+  variable = [ trivia ] LOWERCASE_ID / [ trivia ] LOWERCASE_NUMBER_ID
+  object_name = [ trivia ] UPPERCASE_ID
+  attribute = [ trivia ] LEADING_FIRST_UPPERCASE_ID / [ trivia ] LEADING_UPPERCASE_ID / [ trivia ] UPPERCASE_ID / [ trivia ] INSTANCE_ID
+  object_attribute = [ trivia ] ( ( variable / THIS ) "." attribute )
+  constant = [ trivia ] INTEGER_VALUE / [ trivia ] REAL_VALUE / [ trivia ] BOOLEAN_VALUE / [ trivia ] text_string / [ trivia ] enum_value / [ trivia ] DATE_VALUE / [ trivia ] TIME_VALUE
+  text_string = [ trivia ] LOWERCASE_TEXT / [ trivia ] OTHER_TEXT / [ trivia ] ( QUOTE QUOTE )
+  enum_value = [ trivia ] UPPERCASE_ID / [ trivia ] UPPERCASE_OR_NUMBER_ID
+  structure_field = [ trivia ] ( variable "." LOWERCASE_ID )
+  user_defined_type = [ trivia ] ( UPPERCASE_ID "." LEADING_FIRST_UPPERCASE_ID )
   atomic LOWERCASE = %x61-7A
   atomic UPPERCASE = %x41-5A
   atomic DIGIT = %x30-39

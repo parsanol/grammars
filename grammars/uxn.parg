@@ -3,28 +3,28 @@
 grammar uxn version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS )
-  program = * ( statement ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  statement = opcode / parentLabel / childLabel / padRel / padAbs / literalHex / rawString / immJmi / immJci / literalZep / literalRel / literalAbs / rawZep / rawRel / rawAbs / ignore / comment / macroDef / anonLabel / immJsi
-  opcode = OPCODE
-  parentLabel = PARENT_LABEL
-  childLabel = CHILD_LABEL
-  padRel = PAD_REL
-  padAbs = PAD_ABS
-  literalHex = HEX_LIT
-  rawString = STRING
-  immJsi = NAME
-  immJmi = JMI
-  immJci = JCI
-  literalZep = LIT_ZEP
-  literalRel = LIT_REL
-  literalAbs = LIT_ABS
-  rawZep = RAW_ZEP
-  rawRel = RAW_REL
-  rawAbs = RAW_ABS
-  ignore = IGNORE
-  comment = COMMENT
-  anonLabel = LBRACE * ( statement ) RBRACE [ NAME ]
-  macroDef = MACRO_START NAME [ comment ] LBRACE * ( statement ) RBRACE
+  program = [ trivia ] ( * ( ( [ trivia ] statement ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  statement = [ trivia ] opcode / [ trivia ] parentLabel / [ trivia ] childLabel / [ trivia ] padRel / [ trivia ] padAbs / [ trivia ] literalHex / [ trivia ] rawString / [ trivia ] immJmi / [ trivia ] immJci / [ trivia ] literalZep / [ trivia ] literalRel / [ trivia ] literalAbs / [ trivia ] rawZep / [ trivia ] rawRel / [ trivia ] rawAbs / [ trivia ] ignore / [ trivia ] comment / [ trivia ] macroDef / [ trivia ] anonLabel / [ trivia ] immJsi
+  opcode = [ trivia ] OPCODE
+  parentLabel = [ trivia ] PARENT_LABEL
+  childLabel = [ trivia ] CHILD_LABEL
+  padRel = [ trivia ] PAD_REL
+  padAbs = [ trivia ] PAD_ABS
+  literalHex = [ trivia ] HEX_LIT
+  rawString = [ trivia ] STRING
+  immJsi = [ trivia ] NAME
+  immJmi = [ trivia ] JMI
+  immJci = [ trivia ] JCI
+  literalZep = [ trivia ] LIT_ZEP
+  literalRel = [ trivia ] LIT_REL
+  literalAbs = [ trivia ] LIT_ABS
+  rawZep = [ trivia ] RAW_ZEP
+  rawRel = [ trivia ] RAW_REL
+  rawAbs = [ trivia ] RAW_ABS
+  ignore = [ trivia ] IGNORE
+  comment = [ trivia ] COMMENT
+  anonLabel = [ trivia ] ( LBRACE * ( ( [ trivia ] statement ) ) RBRACE [ ( [ trivia ] NAME ) ] )
+  macroDef = [ trivia ] ( MACRO_START NAME [ ( [ trivia ] comment ) ] LBRACE * ( ( [ trivia ] statement ) ) RBRACE )
   atomic COMMENT = ( "(" *? ( ( COMMENT / ( %x00-27 / %x2A-D7FF / %xE000-10FFFF ) ) ) ")" )
   atomic MACRO_START = "%"
   atomic LBRACE = "{"
@@ -54,7 +54,8 @@ grammar uxn version "1.0.0" edition 2 {
   atomic WORDCHAR = ( %x00-08 / %x0B-0C / %x0E-1F / %x21-27 / %x2A-5A / %x5C / %x5E-7A / %x7C / %x7E-D7FF / %xE000-10FFFF )
   entry main: program
   test {
-    reject "( All six addressing runes applied to the same label. )\n\n@target 00\n\n.target\n-target\n,target\n_target\n;target\n=target\n"
-    reject "( A plain comment. )\n( ( A nested comment. ) )\n( 1+2*(4/3) )\n(doc\n\tA named, outermost docstring comment. )\n(\n@|Group )\n\nBRK\n"
+    accept "( All six addressing runes applied to the same label. )\n\n@target 00\n\n.target\n-target\n,target\n_target\n;target\n=target\n"
+    accept "( A plain comment. )\n( ( A nested comment. ) )\n( 1+2*(4/3) )\n(doc\n\tA named, outermost docstring comment. )\n(\n@|Group )\n\nBRK\n"
+    accept "( Absolute and relative padding, anchoring code to fixed addresses. )\n\n|0100\n\n@init\n\tBRK\n\n$10\n\n@later\n\tBRK\n\n|0200\n\n@fixed\n\tBRK\n"
   }
 }

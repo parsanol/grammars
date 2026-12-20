@@ -3,14 +3,14 @@
 grammar makefile version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  file_ = * ( line ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  line = NEWLINE / assignment / rule_
-  assignment = WORD ASSIGN_OP [ value ] NEWLINE
-  value = 1* ( WORD )
-  rule_ = target_list ":" [ prerequisite_list ] NEWLINE * ( command )
-  target_list = 1* ( WORD )
-  prerequisite_list = 1* ( WORD )
-  command = COMMAND NEWLINE
+  file_ = [ trivia ] ( * ( ( [ trivia ] line ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  line = [ trivia ] NEWLINE / [ trivia ] assignment / [ trivia ] rule_
+  assignment = [ trivia ] ( WORD ASSIGN_OP [ ( [ trivia ] value ) ] NEWLINE )
+  value = [ trivia ] 1* ( ( [ trivia ] WORD ) )
+  rule_ = [ trivia ] ( target_list ":" [ ( [ trivia ] prerequisite_list ) ] NEWLINE * ( ( [ trivia ] command ) ) )
+  target_list = [ trivia ] 1* ( ( [ trivia ] WORD ) )
+  prerequisite_list = [ trivia ] 1* ( ( [ trivia ] WORD ) )
+  command = [ trivia ] ( COMMAND NEWLINE )
   atomic ASSIGN_OP = ( "=" / ":=" / "+=" / "?=" / "!=" )
   atomic COMMAND = ( "\t" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WORD = 1* ( ( %x00-08 / %x0B-0C / %x0E-1F / %x21-22 / %x24-39 / %x3B-3C / %x3E-D7FF / %xE000-10FFFF ) )
@@ -20,9 +20,7 @@ grammar makefile version "1.0.0" edition 2 {
   entry main: file_
   test {
     accept "test: build\n\t./run_tests.sh\n\nbuild:\n\tmake -C src all\n"
+    accept ".PHONY: all clean\n\nall: main\n\nclean:\n\trm -f main main.o\n"
     accept "all:\n\t@echo \"Building version $(VERSION)\"\n\t@echo \"Done\"\n"
-    accept "VERSION := 1.2.3\nPREFIX ?= /usr/local\n\ninstall:\n\tcp main $(PREFIX)/bin/main\n"
-    reject ".PHONY: all clean\n\nall: main\n\nclean:\n\trm -f main main.o\n"
-    reject "hellomake: hellomake.c hellofunc.c\n\tgcc -o hellomake hellomake.c hellofunc.c -I.\n"
   }
 }

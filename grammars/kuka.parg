@@ -3,69 +3,69 @@
 grammar krl version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( HEADERLINE / WS / LINE_COMMENT )
-  module = ( moduleData / moduleRoutines ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  moduleRoutines = mainRoutine * ( ( subRoutine / NEWLINE ) )
-  mainRoutine = procedureDefinition / functionDefinition
-  subRoutine = procedureDefinition / functionDefinition
-  procedureDefinition = [ GLOBAL ] DEF procedureName formalParameters NEWLINE routineBody END
-  procedureName = IDENTIFIER
-  functionDefinition = [ GLOBAL ] DEFFCT type_ functionName formalParameters NEWLINE routineBody ENDFCT
-  functionName = IDENTIFIER
-  moduleData = DEFDAT moduleName [ PUBLIC ] NEWLINE dataList ENDDAT * ( NEWLINE )
-  moduleName = IDENTIFIER
-  dataList = * ( ( NEWLINE / ( forwardDeclaration NEWLINE ) / ( typeDeclaration NEWLINE ) / ( variableDeclarationInDataList NEWLINE ) / ( arrayInitialisation NEWLINE ) / ( importStatement NEWLINE ) ) )
-  arrayInitialisation = IDENTIFIER arrayVariableSuffix "=" unaryPlusMinuxExpression
-  typeDeclaration = structureDefinition / enumDefinition
-  structureDefinition = [ GLOBAL ] STRUC typeName type_ variableName variableListRest * ( ( "," type_ variableName variableListRest ) )
-  enumDefinition = [ GLOBAL ] ENUM typeName enumValue * ( ( "," enumValue ) )
-  enumValue = IDENTIFIER
-  variableDeclaration = [ DECL ] ( ( type_ variableName variableListRest ) / signalDeclaration )
-  signalDeclaration = SIGNAL IDENTIFIER primary [ ( TO primary ) ]
-  variableDeclarationInDataList = [ DECL ] [ GLOBAL ] [ CONST ] ( ( type_ variableName ( variableInitialisation / variableListRest ) ) / signalDeclaration )
-  variableListRest = * ( ( "," variableName ) )
-  variableInitialisation = "=" unaryPlusMinuxExpression
-  structLiteral = "{" [ ( typeName ":" ) ] structElementList "}"
-  structElementList = structElement * ( ( "," structElement ) )
-  structElement = variableName unaryPlusMinuxExpression
-  formalParameters = "(" [ ( parameter * ( ( "," parameter ) ) ) ] ")"
-  parameter = variableName [ parameterCallType ]
-  routineBody = routineDataSection routineImplementationSection
-  routineDataSection = * ( ( ( forwardDeclaration NEWLINE ) / ( variableDeclaration NEWLINE ) / ( NEWLINE NEWLINE ) / ( importStatement NEWLINE ) ) )
-  forwardDeclaration = EXT procedureName formalParametersWithType / EXTFCT type_ functionName formalParametersWithType
-  formalParametersWithType = "(" [ ( parameterWithType * ( ( "," parameterWithType ) ) ) ] ")"
-  parameterWithType = type_ [ parameterCallType ]
-  parameterCallType = ":" IDENTIFIER
-  importStatement = IMPORT type_ variableName IS "/R1/" moduleName ".." variableName
-  variableName = IDENTIFIER [ arrayVariableSuffix ]
-  arrayVariableSuffix = "[" [ ( expression [ ( "," [ ( expression [ ( "," [ expression ] ) ] ) ] ) ] ) ] "]"
-  routineImplementationSection = statementList
-  statementList = * ( statement )
-  statement = CONTINUE NEWLINE / EXIT NEWLINE / FOR IDENTIFIER "=" expression TO expression [ ( IDENTIFIER expression ) ] NEWLINE statementList ENDFOR / GOTO IDENTIFIER NEWLINE / HALT NEWLINE / IF expression THEN NEWLINE statementList [ ( ELSE NEWLINE statementList ) ] ENDIF NEWLINE / LOOP NEWLINE statementList ENDLOOP NEWLINE / REPEAT NEWLINE statementList UNTIL expression NEWLINE / SWITCH expression NEWLINE switchBlockStatementGroups ENDSWITCH NEWLINE / WAIT FOR expression NEWLINE / WAIT SEC expression NEWLINE / WHILE expression NEWLINE statementList ENDWHILE NEWLINE / RETURN [ assignmentExpression ] NEWLINE / BRAKE [ IDENTIFIER ] NEWLINE / assignmentExpression NEWLINE / IDENTIFIER ":" NEWLINE / NEWLINE / [ GLOBAL ] INTERRUPT DECL primary WHEN expression DO assignmentExpression NEWLINE / INTERRUPT IDENTIFIER [ primary ] NEWLINE / ( PTP / PTP_REL ) geometricExpression [ ( C_PTP [ ( C_DIS / C_ORI / C_VEL ) ] ) ] NEWLINE / LIN geometricExpression [ ( C_DIS / C_ORI / C_VEL ) ] NEWLINE / LIN_REL geometricExpression [ ( C_DIS / C_ORI / C_VEL ) ] [ enumElement ] NEWLINE / ( CIRC / CIRC_REL ) geometricExpression "," geometricExpression [ ( "," IDENTIFIER primary ) ] [ ( C_DIS / C_ORI / C_VEL ) ] NEWLINE / TRIGGER WHEN IDENTIFIER "=" expression DELAY "=" expression DO assignmentExpression [ ( PRIO "=" expression ) ] NEWLINE / analogInputStatement NEWLINE / analogOutputStatement NEWLINE
-  analogOutputStatement = ANOUT ( ( IDENTIFIER assignmentExpression * ( ( IDENTIFIER "=" literal ) ) ) / ( IDENTIFIER IDENTIFIER ) )
-  analogInputStatement = ANIN ( ( IDENTIFIER assignmentExpression ) / ( IDENTIFIER IDENTIFIER ) )
-  switchBlockStatementGroups = * ( NEWLINE ) 1* ( ( caseLabel statementList ) ) [ ( defaultLabel statementList ) ]
-  caseLabel = CASE expression * ( ( "," expression ) ) NEWLINE
-  defaultLabel = DEFAULT NEWLINE
-  expressionList = assignmentExpression * ( ( "," assignmentExpression ) )
-  assignmentExpression = expression * ( ( "=" expression ) )
-  expression = conditionalOrExpression * ( ( relationalOp conditionalOrExpression ) )
-  relationalOp = "==" / "<>" / "<=" / ">=" / "<" / ">"
-  conditionalOrExpression = exclusiveOrExpression * ( ( ( OR / B_OR ) exclusiveOrExpression ) )
-  exclusiveOrExpression = conditionalAndExpression * ( ( ( EXOR / B_EXOR ) conditionalAndExpression ) )
-  conditionalAndExpression = additiveExpression * ( ( ( AND / B_AND ) additiveExpression ) )
-  additiveExpression = multiplicativeExpression * ( ( ( "+" / "-" ) multiplicativeExpression ) )
-  multiplicativeExpression = geometricExpression * ( ( ( "*" / "/" ) geometricExpression ) )
-  geometricExpression = unaryNotExpression * ( ( ":" unaryNotExpression ) )
-  unaryNotExpression = NOT unaryNotExpression / B_NOT unaryNotExpression / unaryPlusMinuxExpression
-  unaryPlusMinuxExpression = "+" unaryPlusMinuxExpression / "-" unaryPlusMinuxExpression / primary
-  primary = parExpression / variableName * ( ( "." variableName ) ) [ arguments ] / literal
-  parExpression = "(" assignmentExpression ")"
-  type_ = primitiveType [ ( "[" [ INTLITERAL ] "]" ) ] / typeName [ ( "[" [ INTLITERAL ] "]" ) ]
-  typeName = IDENTIFIER
-  primitiveType = BOOL / CHAR / INT / REAL
-  arguments = "(" [ expressionList ] ")"
-  literal = INTLITERAL / FLOATLITERAL / CHARLITERAL / STRINGLITERAL / structLiteral / TRUE / FALSE / enumElement
-  enumElement = "#" IDENTIFIER
+  module = [ trivia ] ( ( moduleData / moduleRoutines ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  moduleRoutines = [ trivia ] ( mainRoutine * ( ( [ trivia ] ( subRoutine / NEWLINE ) ) ) )
+  mainRoutine = [ trivia ] procedureDefinition / [ trivia ] functionDefinition
+  subRoutine = [ trivia ] procedureDefinition / [ trivia ] functionDefinition
+  procedureDefinition = [ trivia ] ( [ ( [ trivia ] GLOBAL ) ] DEF procedureName formalParameters NEWLINE routineBody END )
+  procedureName = [ trivia ] IDENTIFIER
+  functionDefinition = [ trivia ] ( [ ( [ trivia ] GLOBAL ) ] DEFFCT type_ functionName formalParameters NEWLINE routineBody ENDFCT )
+  functionName = [ trivia ] IDENTIFIER
+  moduleData = [ trivia ] ( DEFDAT moduleName [ ( [ trivia ] PUBLIC ) ] NEWLINE dataList ENDDAT * ( ( [ trivia ] NEWLINE ) ) )
+  moduleName = [ trivia ] IDENTIFIER
+  dataList = [ trivia ] * ( ( [ trivia ] ( NEWLINE / ( forwardDeclaration NEWLINE ) / ( typeDeclaration NEWLINE ) / ( variableDeclarationInDataList NEWLINE ) / ( arrayInitialisation NEWLINE ) / ( importStatement NEWLINE ) ) ) )
+  arrayInitialisation = [ trivia ] ( IDENTIFIER arrayVariableSuffix "=" unaryPlusMinuxExpression )
+  typeDeclaration = [ trivia ] structureDefinition / [ trivia ] enumDefinition
+  structureDefinition = [ trivia ] ( [ ( [ trivia ] GLOBAL ) ] STRUC typeName type_ variableName variableListRest * ( ( [ trivia ] ( "," type_ variableName variableListRest ) ) ) )
+  enumDefinition = [ trivia ] ( [ ( [ trivia ] GLOBAL ) ] ENUM typeName enumValue * ( ( [ trivia ] ( "," enumValue ) ) ) )
+  enumValue = [ trivia ] IDENTIFIER
+  variableDeclaration = [ trivia ] ( [ ( [ trivia ] DECL ) ] ( ( type_ variableName variableListRest ) / signalDeclaration ) )
+  signalDeclaration = [ trivia ] ( SIGNAL IDENTIFIER primary [ ( [ trivia ] ( TO primary ) ) ] )
+  variableDeclarationInDataList = [ trivia ] ( [ ( [ trivia ] DECL ) ] [ ( [ trivia ] GLOBAL ) ] [ ( [ trivia ] CONST ) ] ( ( type_ variableName ( variableInitialisation / variableListRest ) ) / signalDeclaration ) )
+  variableListRest = [ trivia ] * ( ( [ trivia ] ( "," variableName ) ) )
+  variableInitialisation = [ trivia ] ( "=" unaryPlusMinuxExpression )
+  structLiteral = [ trivia ] ( "{" [ ( [ trivia ] ( typeName ":" ) ) ] structElementList "}" )
+  structElementList = [ trivia ] ( structElement * ( ( [ trivia ] ( "," structElement ) ) ) )
+  structElement = [ trivia ] ( variableName unaryPlusMinuxExpression )
+  formalParameters = [ trivia ] ( "(" [ ( [ trivia ] ( parameter * ( ( [ trivia ] ( "," parameter ) ) ) ) ) ] ")" )
+  parameter = [ trivia ] ( variableName [ ( [ trivia ] parameterCallType ) ] )
+  routineBody = [ trivia ] ( routineDataSection routineImplementationSection )
+  routineDataSection = [ trivia ] * ( ( [ trivia ] ( ( forwardDeclaration NEWLINE ) / ( variableDeclaration NEWLINE ) / ( NEWLINE NEWLINE ) / ( importStatement NEWLINE ) ) ) )
+  forwardDeclaration = [ trivia ] ( EXT procedureName formalParametersWithType ) / [ trivia ] ( EXTFCT type_ functionName formalParametersWithType )
+  formalParametersWithType = [ trivia ] ( "(" [ ( [ trivia ] ( parameterWithType * ( ( [ trivia ] ( "," parameterWithType ) ) ) ) ) ] ")" )
+  parameterWithType = [ trivia ] ( type_ [ ( [ trivia ] parameterCallType ) ] )
+  parameterCallType = [ trivia ] ( ":" IDENTIFIER )
+  importStatement = [ trivia ] ( IMPORT type_ variableName IS "/R1/" moduleName ".." variableName )
+  variableName = [ trivia ] ( IDENTIFIER [ ( [ trivia ] arrayVariableSuffix ) ] )
+  arrayVariableSuffix = [ trivia ] ( "[" [ ( [ trivia ] ( expression [ ( [ trivia ] ( "," [ ( [ trivia ] ( expression [ ( [ trivia ] ( "," [ ( [ trivia ] expression ) ] ) ) ] ) ) ] ) ) ] ) ) ] "]" )
+  routineImplementationSection = [ trivia ] statementList
+  statementList = [ trivia ] * ( ( [ trivia ] statement ) )
+  statement = [ trivia ] ( CONTINUE NEWLINE ) / [ trivia ] ( EXIT NEWLINE ) / [ trivia ] ( FOR IDENTIFIER "=" expression TO expression [ ( [ trivia ] ( IDENTIFIER expression ) ) ] NEWLINE statementList ENDFOR ) / [ trivia ] ( GOTO IDENTIFIER NEWLINE ) / [ trivia ] ( HALT NEWLINE ) / [ trivia ] ( IF expression THEN NEWLINE statementList [ ( [ trivia ] ( ELSE NEWLINE statementList ) ) ] ENDIF NEWLINE ) / [ trivia ] ( LOOP NEWLINE statementList ENDLOOP NEWLINE ) / [ trivia ] ( REPEAT NEWLINE statementList UNTIL expression NEWLINE ) / [ trivia ] ( SWITCH expression NEWLINE switchBlockStatementGroups ENDSWITCH NEWLINE ) / [ trivia ] ( WAIT FOR expression NEWLINE ) / [ trivia ] ( WAIT SEC expression NEWLINE ) / [ trivia ] ( WHILE expression NEWLINE statementList ENDWHILE NEWLINE ) / [ trivia ] ( RETURN [ ( [ trivia ] assignmentExpression ) ] NEWLINE ) / [ trivia ] ( BRAKE [ ( [ trivia ] IDENTIFIER ) ] NEWLINE ) / [ trivia ] ( assignmentExpression NEWLINE ) / [ trivia ] ( IDENTIFIER ":" NEWLINE ) / [ trivia ] NEWLINE / [ trivia ] ( [ ( [ trivia ] GLOBAL ) ] INTERRUPT DECL primary WHEN expression DO assignmentExpression NEWLINE ) / [ trivia ] ( INTERRUPT IDENTIFIER [ ( [ trivia ] primary ) ] NEWLINE ) / [ trivia ] ( ( PTP / PTP_REL ) geometricExpression [ ( [ trivia ] ( C_PTP [ ( [ trivia ] ( C_DIS / C_ORI / C_VEL ) ) ] ) ) ] NEWLINE ) / [ trivia ] ( LIN geometricExpression [ ( [ trivia ] ( C_DIS / C_ORI / C_VEL ) ) ] NEWLINE ) / [ trivia ] ( LIN_REL geometricExpression [ ( [ trivia ] ( C_DIS / C_ORI / C_VEL ) ) ] [ ( [ trivia ] enumElement ) ] NEWLINE ) / [ trivia ] ( ( CIRC / CIRC_REL ) geometricExpression "," geometricExpression [ ( [ trivia ] ( "," IDENTIFIER primary ) ) ] [ ( [ trivia ] ( C_DIS / C_ORI / C_VEL ) ) ] NEWLINE ) / [ trivia ] ( TRIGGER WHEN IDENTIFIER "=" expression DELAY "=" expression DO assignmentExpression [ ( [ trivia ] ( PRIO "=" expression ) ) ] NEWLINE ) / [ trivia ] ( analogInputStatement NEWLINE ) / [ trivia ] ( analogOutputStatement NEWLINE )
+  analogOutputStatement = [ trivia ] ( ANOUT ( ( IDENTIFIER assignmentExpression * ( ( [ trivia ] ( IDENTIFIER "=" literal ) ) ) ) / ( IDENTIFIER IDENTIFIER ) ) )
+  analogInputStatement = [ trivia ] ( ANIN ( ( IDENTIFIER assignmentExpression ) / ( IDENTIFIER IDENTIFIER ) ) )
+  switchBlockStatementGroups = [ trivia ] ( * ( ( [ trivia ] NEWLINE ) ) 1* ( ( [ trivia ] ( caseLabel statementList ) ) ) [ ( [ trivia ] ( defaultLabel statementList ) ) ] )
+  caseLabel = [ trivia ] ( CASE expression * ( ( [ trivia ] ( "," expression ) ) ) NEWLINE )
+  defaultLabel = [ trivia ] ( DEFAULT NEWLINE )
+  expressionList = [ trivia ] ( assignmentExpression * ( ( [ trivia ] ( "," assignmentExpression ) ) ) )
+  assignmentExpression = [ trivia ] ( expression * ( ( [ trivia ] ( "=" expression ) ) ) )
+  expression = [ trivia ] ( conditionalOrExpression * ( ( [ trivia ] ( relationalOp conditionalOrExpression ) ) ) )
+  relationalOp = [ trivia ] "==" / [ trivia ] "<>" / [ trivia ] "<=" / [ trivia ] ">=" / [ trivia ] "<" / [ trivia ] ">"
+  conditionalOrExpression = [ trivia ] ( exclusiveOrExpression * ( ( [ trivia ] ( ( OR / B_OR ) exclusiveOrExpression ) ) ) )
+  exclusiveOrExpression = [ trivia ] ( conditionalAndExpression * ( ( [ trivia ] ( ( EXOR / B_EXOR ) conditionalAndExpression ) ) ) )
+  conditionalAndExpression = [ trivia ] ( additiveExpression * ( ( [ trivia ] ( ( AND / B_AND ) additiveExpression ) ) ) )
+  additiveExpression = [ trivia ] ( multiplicativeExpression * ( ( [ trivia ] ( ( "+" / "-" ) multiplicativeExpression ) ) ) )
+  multiplicativeExpression = [ trivia ] ( geometricExpression * ( ( [ trivia ] ( ( "*" / "/" ) geometricExpression ) ) ) )
+  geometricExpression = [ trivia ] ( unaryNotExpression * ( ( [ trivia ] ( ":" unaryNotExpression ) ) ) )
+  unaryNotExpression = [ trivia ] ( NOT unaryNotExpression ) / [ trivia ] ( B_NOT unaryNotExpression ) / [ trivia ] unaryPlusMinuxExpression
+  unaryPlusMinuxExpression = [ trivia ] ( "+" unaryPlusMinuxExpression ) / [ trivia ] ( "-" unaryPlusMinuxExpression ) / [ trivia ] primary
+  primary = [ trivia ] parExpression / [ trivia ] ( variableName * ( ( [ trivia ] ( "." variableName ) ) ) [ ( [ trivia ] arguments ) ] ) / [ trivia ] literal
+  parExpression = [ trivia ] ( "(" assignmentExpression ")" )
+  type_ = [ trivia ] ( primitiveType [ ( [ trivia ] ( "[" [ ( [ trivia ] INTLITERAL ) ] "]" ) ) ] ) / [ trivia ] ( typeName [ ( [ trivia ] ( "[" [ ( [ trivia ] INTLITERAL ) ] "]" ) ) ] )
+  typeName = [ trivia ] IDENTIFIER
+  primitiveType = [ trivia ] BOOL / [ trivia ] CHAR / [ trivia ] INT / [ trivia ] REAL
+  arguments = [ trivia ] ( "(" [ ( [ trivia ] expressionList ) ] ")" )
+  literal = [ trivia ] INTLITERAL / [ trivia ] FLOATLITERAL / [ trivia ] CHARLITERAL / [ trivia ] STRINGLITERAL / [ trivia ] structLiteral / [ trivia ] TRUE / [ trivia ] FALSE / [ trivia ] enumElement
+  enumElement = [ trivia ] ( "#" IDENTIFIER )
   atomic AND = ( A N D )
   atomic ANIN = ( A N I N )
   atomic ANOUT = ( A N O U T )

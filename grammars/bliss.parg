@@ -3,75 +3,75 @@
 grammar bliss version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT1 / COMMENT2 / WS )
-  module_ = "MODULE" name "(" [ parameters ] ")" "=" e "ELUDOM" [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  parameters = parameter / parameter "," parameters
-  parameter = name / name "=" e
-  block = "BEGIN" blockbody "END" / blockbody
-  compoundexpression = "BEGIN" expressionsequence "END" / "(" expressionsequence ")"
-  blockbody = declarations [ ( ( ";" expressionsequence ) / ";" ) ]
-  declarations = declaration / declaration ";" declarations
-  expressionsequence = e * ( ( ";" e ) )
-  literal = number / quotedstring
-  number = DECIMAL / OCTAL / FLOATING
-  quotedstring = LEFTADJUSTEDSTRING / RIGHTADJUSTEDSTRING
-  e = simpleexpression / controlexpression
-  simpleexpression = pl1 "=" e / pl1
-  pl1 = pl0 / pl1 "XOR" pl0 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / pl1 "EQV" pl0 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  pl0 = p9 / pl0 "OR" p9 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  p9 = p8 / p9 "AND" p8 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  p8 = p7 / "NOT" p7
-  p7 = p6 / p6 relation p6
-  p6 = p5 / "-" p5 / p6 "+" p5 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / p6 "-" p5 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  p5 = p4 / p5 "*" p4 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / p5 "/" p4 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / p5 "MOD" p4 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  p4 = p3 / p4 "t" p3 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  p3 = p2 / "." p3 / "@" p3 / "\\" p3
-  p2 = p1 / p1 "<" pointerparameters ">"
-  p1 = literal / name / name "[" elist "]" / p1 "(" elist ")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / p1 "(" ")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / block / compoundexpression
-  relation = "EQL" / "NEQ" / "LSS" / "LEQ" / "GTR" / "GEQ"
-  pointerparameters = [ position ] "," size [ modification ]
-  modification = "," index / "," index "," indirect
-  position = e
-  size = e
-  index = e
-  indirect = e
-  controlexpression = conditionalexpression / loopexpression / choiceexpression / escapeexpression / coroutineexpression
-  conditionalexpression = "IF" e "THEN" e / "IF" e "THEN" e "ELSE" e
-  loopexpression = "WHILE" e "DO" e / "UNTIL" e "DO" e / "DO" e "WHILE" e / "DO" e "UNTIL" e / "INCR" name "FROM" e "TO" e "BY" e "DO" e / "DECR" name "FROM" e "TO" e "BY" e "DO" e
-  escapeexpression = environment level escapevalue / "RETURN" escapevalue
-  environment = "EXITCONDITIONAL" "EXITCASE" / "EXITCOMPOUND" / "EXITSELECT" / "EXITBLOCK" / "EXITLOOP" / "EXITSET" / "EXIT"
-  level = [ ( "[" e "]" ) ]
-  escapevalue = [ e ]
-  choiceexpression = "CASE" elist "OF" "SET" expressionset "TES" / "SELECT" elist "OF" "NSET" nexpressionset "TESN"
-  elist = e / elist "," e !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  expressionset = e / ";" expressionset / e ";" expressionset
-  nexpressionset = ne / ne ";" nexpressionset
-  ne = e ":" e
-  coroutineexpression = "CREATE" e "(" elist ")" "AT" e "LENGTH" e "THEN" e / "EXCHJ" "(" e "," e ")"
-  declaration = functiondeclaration / structuredeclaration / binddeclaration / macrodeclaration / allocationdeclaration / mapdeclaration / "MACHOP" mlist / "ALLMACHOP" / "SWITCHES" switchlist
-  allocationdeclaration = allocatetype msidlist
-  allocatetype = "GLOBAL" / "REGISTER" / "OWN" / "LOCAL" / "EXTERNAL"
-  msidlist = msidelement / msidelement "," msidlist
-  msidelement = structure sizedchunks
-  structure = [ name ]
-  sizedchunks = sizedchunk / sizedchunk ":" sizedchunks
-  sizedchunk = idchunk / idchunk "[" elist "]"
-  idchunk = name / name ":" idchunk
-  mapdeclaration = "MAP" msidlist
-  binddeclaration = "BIND" equivalencelist
-  equivalencelist = equivalence / equivalence "," equivalencelist
-  equivalence = msidelement "=" e
-  structuredeclaration = "STRUCTURE" name structureformallist "=" structuresize
-  structureformallist = [ ( "[" namelist "]" ) ]
-  structuresize = [ ( "[" e "]" ) ]
-  functiondeclaration = "FUNCTION" name "(" namelist ")" "=" e / "FUNCTION" name "=" e / "ROUTINE" name "(" namelist ")" "=" e / "ROUTINE" name "=" e / "GLOBAL" "ROUTINE" name "(" namelist ")" "=" e / "GLOBAL" "ROUTINE" name "=" e / "EXTERNAL" "ROUTINE" namelist / "FORWARD" "ROUTINE" namelist
-  namelist = name / namelist "," name !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  macrodeclaration = "MACRO" definitionlist
-  definitionlist = definition / definitionlist "," definition !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  definition = name "(" namelist ")" "=" e / name "=" e
-  mlist = name "=" e / mlist "," name "=" e !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  switchlist = switch_r / switch_r "," switchlist
-  switch_r = name / name "=" e
-  name = NAME
+  module_ = [ trivia ] ( "MODULE" name "(" [ ( [ trivia ] parameters ) ] ")" "=" e "ELUDOM" [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  parameters = [ trivia ] ( parameter "," parameters ) / [ trivia ] parameter
+  parameter = [ trivia ] ( name "=" e ) / [ trivia ] name
+  block = [ trivia ] ( "BEGIN" blockbody "END" ) / [ trivia ] blockbody
+  compoundexpression = [ trivia ] ( "BEGIN" expressionsequence "END" ) / [ trivia ] ( "(" expressionsequence ")" )
+  blockbody = [ trivia ] ( declarations [ ( [ trivia ] ( ( ";" expressionsequence ) / ";" ) ) ] )
+  declarations = [ trivia ] ( declaration ";" declarations ) / [ trivia ] declaration
+  expressionsequence = [ trivia ] ( e * ( ( [ trivia ] ( ";" e ) ) ) )
+  literal = [ trivia ] number / [ trivia ] quotedstring
+  number = [ trivia ] DECIMAL / [ trivia ] OCTAL / [ trivia ] FLOATING
+  quotedstring = [ trivia ] LEFTADJUSTEDSTRING / [ trivia ] RIGHTADJUSTEDSTRING
+  e = [ trivia ] simpleexpression / [ trivia ] controlexpression
+  simpleexpression = [ trivia ] ( pl1 "=" e ) / [ trivia ] pl1
+  pl1 = [ trivia ] pl0 / pl1 [ trivia ] "XOR" pl0 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / pl1 [ trivia ] "EQV" pl0 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  pl0 = [ trivia ] p9 / pl0 [ trivia ] "OR" p9 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  p9 = [ trivia ] p8 / p9 [ trivia ] "AND" p8 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  p8 = [ trivia ] p7 / [ trivia ] ( "NOT" p7 )
+  p7 = [ trivia ] ( p6 relation p6 ) / [ trivia ] p6
+  p6 = [ trivia ] p5 / [ trivia ] ( "-" p5 ) / p6 [ trivia ] "+" p5 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / p6 [ trivia ] "-" p5 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  p5 = [ trivia ] p4 / p5 [ trivia ] "*" p4 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / p5 [ trivia ] "/" p4 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / p5 [ trivia ] "MOD" p4 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  p4 = [ trivia ] p3 / p4 [ trivia ] "t" p3 !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  p3 = [ trivia ] p2 / [ trivia ] ( "." p3 ) / [ trivia ] ( "@" p3 ) / [ trivia ] ( "\\" p3 )
+  p2 = [ trivia ] ( p1 "<" pointerparameters ">" ) / [ trivia ] p1
+  p1 = [ trivia ] literal / [ trivia ] ( name "[" elist "]" ) / [ trivia ] name / p1 [ trivia ] "(" elist ")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / p1 [ trivia ] "(" ")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] block / [ trivia ] compoundexpression
+  relation = [ trivia ] "EQL" / [ trivia ] "NEQ" / [ trivia ] "LSS" / [ trivia ] "LEQ" / [ trivia ] "GTR" / [ trivia ] "GEQ"
+  pointerparameters = [ trivia ] ( [ ( [ trivia ] position ) ] "," size [ ( [ trivia ] modification ) ] )
+  modification = [ trivia ] ( "," index "," indirect ) / [ trivia ] ( "," index )
+  position = [ trivia ] e
+  size = [ trivia ] e
+  index = [ trivia ] e
+  indirect = [ trivia ] e
+  controlexpression = [ trivia ] conditionalexpression / [ trivia ] loopexpression / [ trivia ] choiceexpression / [ trivia ] escapeexpression / [ trivia ] coroutineexpression
+  conditionalexpression = [ trivia ] ( "IF" e "THEN" e "ELSE" e ) / [ trivia ] ( "IF" e "THEN" e )
+  loopexpression = [ trivia ] ( "WHILE" e "DO" e ) / [ trivia ] ( "UNTIL" e "DO" e ) / [ trivia ] ( "DO" e "WHILE" e ) / [ trivia ] ( "DO" e "UNTIL" e ) / [ trivia ] ( "INCR" name "FROM" e "TO" e "BY" e "DO" e ) / [ trivia ] ( "DECR" name "FROM" e "TO" e "BY" e "DO" e )
+  escapeexpression = [ trivia ] ( environment level escapevalue ) / [ trivia ] ( "RETURN" escapevalue )
+  environment = [ trivia ] ( "EXITCONDITIONAL" "EXITCASE" ) / [ trivia ] "EXITCOMPOUND" / [ trivia ] "EXITSELECT" / [ trivia ] "EXITBLOCK" / [ trivia ] "EXITLOOP" / [ trivia ] "EXITSET" / [ trivia ] "EXIT"
+  level = [ trivia ] [ ( [ trivia ] ( "[" e "]" ) ) ]
+  escapevalue = [ trivia ] [ ( [ trivia ] e ) ]
+  choiceexpression = [ trivia ] ( "CASE" elist "OF" "SET" expressionset "TES" ) / [ trivia ] ( "SELECT" elist "OF" "NSET" nexpressionset "TESN" )
+  elist = [ trivia ] e / elist [ trivia ] "," e !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  expressionset = [ trivia ] ( e ";" expressionset ) / [ trivia ] ( ";" expressionset ) / [ trivia ] e
+  nexpressionset = [ trivia ] ( ne ";" nexpressionset ) / [ trivia ] ne
+  ne = [ trivia ] ( e ":" e )
+  coroutineexpression = [ trivia ] ( "CREATE" e "(" elist ")" "AT" e "LENGTH" e "THEN" e ) / [ trivia ] ( "EXCHJ" "(" e "," e ")" )
+  declaration = [ trivia ] functiondeclaration / [ trivia ] structuredeclaration / [ trivia ] binddeclaration / [ trivia ] macrodeclaration / [ trivia ] allocationdeclaration / [ trivia ] mapdeclaration / [ trivia ] ( "MACHOP" mlist ) / [ trivia ] "ALLMACHOP" / [ trivia ] ( "SWITCHES" switchlist )
+  allocationdeclaration = [ trivia ] ( allocatetype msidlist )
+  allocatetype = [ trivia ] "GLOBAL" / [ trivia ] "REGISTER" / [ trivia ] "OWN" / [ trivia ] "LOCAL" / [ trivia ] "EXTERNAL"
+  msidlist = [ trivia ] ( msidelement "," msidlist ) / [ trivia ] msidelement
+  msidelement = [ trivia ] ( structure sizedchunks )
+  structure = [ trivia ] [ ( [ trivia ] name ) ]
+  sizedchunks = [ trivia ] ( sizedchunk ":" sizedchunks ) / [ trivia ] sizedchunk
+  sizedchunk = [ trivia ] ( idchunk "[" elist "]" ) / [ trivia ] idchunk
+  idchunk = [ trivia ] ( name ":" idchunk ) / [ trivia ] name
+  mapdeclaration = [ trivia ] ( "MAP" msidlist )
+  binddeclaration = [ trivia ] ( "BIND" equivalencelist )
+  equivalencelist = [ trivia ] ( equivalence "," equivalencelist ) / [ trivia ] equivalence
+  equivalence = [ trivia ] ( msidelement "=" e )
+  structuredeclaration = [ trivia ] ( "STRUCTURE" name structureformallist "=" structuresize )
+  structureformallist = [ trivia ] [ ( [ trivia ] ( "[" namelist "]" ) ) ]
+  structuresize = [ trivia ] [ ( [ trivia ] ( "[" e "]" ) ) ]
+  functiondeclaration = [ trivia ] ( "FUNCTION" name "(" namelist ")" "=" e ) / [ trivia ] ( "FUNCTION" name "=" e ) / [ trivia ] ( "ROUTINE" name "(" namelist ")" "=" e ) / [ trivia ] ( "ROUTINE" name "=" e ) / [ trivia ] ( "GLOBAL" "ROUTINE" name "(" namelist ")" "=" e ) / [ trivia ] ( "GLOBAL" "ROUTINE" name "=" e ) / [ trivia ] ( "EXTERNAL" "ROUTINE" namelist ) / [ trivia ] ( "FORWARD" "ROUTINE" namelist )
+  namelist = [ trivia ] name / namelist [ trivia ] "," name !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  macrodeclaration = [ trivia ] ( "MACRO" definitionlist )
+  definitionlist = [ trivia ] definition / definitionlist [ trivia ] "," definition !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  definition = [ trivia ] ( name "(" namelist ")" "=" e ) / [ trivia ] ( name "=" e )
+  mlist = [ trivia ] ( name "=" e ) / mlist [ trivia ] "," name "=" e !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  switchlist = [ trivia ] ( switch_r "," switchlist ) / [ trivia ] switch_r
+  switch_r = [ trivia ] ( name "=" e ) / [ trivia ] name
+  name = [ trivia ] NAME
   atomic COMMENT1 = ( "!" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic COMMENT2 = ( "%" * ( ( %x00-24 / %x26-D7FF / %xE000-10FFFF ) ) "%" )
   atomic DECIMAL = 1* ( DIGIT )

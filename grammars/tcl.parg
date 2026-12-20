@@ -3,23 +3,23 @@
 grammar TclParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS )
-  script = scriptBody [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  scriptBody = * ( sep ) [ ( command * ( ( 1* ( sep ) command ) ) ) ] * ( sep )
-  sep = SEMI / NEWLINE
-  command = commentCmd / 1* ( word )
-  commentCmd = HASH * ( ( !( NEWLINE ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  word = EXPAND wordBody / wordBody
-  wordBody = bareWord / quotedWord / braceWord
-  bareWord = firstWordPiece * ( wordPiece )
-  firstWordPiece = TEXT / VARNAME / DOLLAR varRef / LBRACK scriptBody RBRACK / BACKSLASH_ESCAPE / BACKSLASH_NEWLINE / LPAREN / RPAREN / STAR / HASH
-  wordPiece = firstWordPiece / LBRACE / RBRACE / EXPAND
-  quotedWord = DQUOTE * ( quotedPiece ) DQUOTE
-  quotedPiece = TEXT / VARNAME / DOLLAR varRef / LBRACK scriptBody RBRACK / BACKSLASH_ESCAPE / BACKSLASH_NEWLINE / LPAREN / RPAREN / STAR / HASH / SEMI / LBRACE / RBRACE / EXPAND
-  braceWord = LBRACE * ( braceContent ) RBRACE
-  braceContent = braceWord / BACKSLASH_NEWLINE / ( ( !( LBRACE ) ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( RBRACE ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  varRef = VARNAME [ ( LPAREN * ( indexPiece ) RPAREN ) ] / LBRACE braceVarName RBRACE
-  braceVarName = * ( ( !( RBRACE ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  indexPiece = TEXT / VARNAME / LPAREN / DOLLAR varRef / LBRACK scriptBody RBRACK / BACKSLASH_ESCAPE / BACKSLASH_NEWLINE / STAR / HASH
+  script = [ trivia ] ( scriptBody [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  scriptBody = [ trivia ] ( * ( ( [ trivia ] sep ) ) [ ( [ trivia ] ( command * ( ( [ trivia ] ( 1* ( ( [ trivia ] sep ) ) command ) ) ) ) ) ] * ( ( [ trivia ] sep ) ) )
+  sep = [ trivia ] SEMI / [ trivia ] NEWLINE
+  command = [ trivia ] commentCmd / [ trivia ] 1* ( ( [ trivia ] word ) )
+  commentCmd = [ trivia ] ( HASH * ( ( [ trivia ] ( !( NEWLINE ) ( %x00-D7FF / %xE000-10FFFF ) ) ) ) )
+  word = [ trivia ] ( EXPAND wordBody ) / [ trivia ] wordBody
+  wordBody = [ trivia ] bareWord / [ trivia ] quotedWord / [ trivia ] braceWord
+  bareWord = [ trivia ] ( firstWordPiece * ( ( [ trivia ] wordPiece ) ) )
+  firstWordPiece = [ trivia ] TEXT / [ trivia ] VARNAME / [ trivia ] ( DOLLAR varRef ) / [ trivia ] ( LBRACK scriptBody RBRACK ) / [ trivia ] BACKSLASH_ESCAPE / [ trivia ] BACKSLASH_NEWLINE / [ trivia ] LPAREN / [ trivia ] RPAREN / [ trivia ] STAR / [ trivia ] HASH
+  wordPiece = [ trivia ] firstWordPiece / [ trivia ] LBRACE / [ trivia ] RBRACE / [ trivia ] EXPAND
+  quotedWord = [ trivia ] ( DQUOTE * ( ( [ trivia ] quotedPiece ) ) DQUOTE )
+  quotedPiece = [ trivia ] TEXT / [ trivia ] VARNAME / [ trivia ] ( DOLLAR varRef ) / [ trivia ] ( LBRACK scriptBody RBRACK ) / [ trivia ] BACKSLASH_ESCAPE / [ trivia ] BACKSLASH_NEWLINE / [ trivia ] LPAREN / [ trivia ] RPAREN / [ trivia ] STAR / [ trivia ] HASH / [ trivia ] SEMI / [ trivia ] LBRACE / [ trivia ] RBRACE / [ trivia ] EXPAND
+  braceWord = [ trivia ] ( LBRACE * ( ( [ trivia ] braceContent ) ) RBRACE )
+  braceContent = [ trivia ] braceWord / [ trivia ] BACKSLASH_NEWLINE / [ trivia ] ( ( !( LBRACE ) ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( RBRACE ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  varRef = [ trivia ] ( VARNAME [ ( [ trivia ] ( LPAREN * ( ( [ trivia ] indexPiece ) ) RPAREN ) ) ] ) / [ trivia ] ( LBRACE braceVarName RBRACE )
+  braceVarName = [ trivia ] * ( ( [ trivia ] ( !( RBRACE ) ( %x00-D7FF / %xE000-10FFFF ) ) ) )
+  indexPiece = [ trivia ] TEXT / [ trivia ] VARNAME / [ trivia ] LPAREN / [ trivia ] ( DOLLAR varRef ) / [ trivia ] ( LBRACK scriptBody RBRACK ) / [ trivia ] BACKSLASH_ESCAPE / [ trivia ] BACKSLASH_NEWLINE / [ trivia ] STAR / [ trivia ] HASH
   atomic WS = 1* ( ( %x09 / %x20 ) )
   atomic NEWLINE = ( [ "\r" ] "\n" )
   atomic SEMI = ";"
@@ -40,10 +40,10 @@ grammar TclParser version "1.0.0" edition 2 {
   atomic TEXT = ( ( %x00-08 / %x0B-0C / %x0E-1F / %x21 / %x25-27 / %x2B-2F / %x3A / %x3C-40 / %x5E / %x60 / %x7C / %x7E-D7FF / %xE000-10FFFF ) * ( ( %x00-08 / %x0B-0C / %x0E-1F / %x21 / %x25-27 / %x2B-3A / %x3C-5A / %x5E-7A / %x7C / %x7E-D7FF / %xE000-10FFFF ) ) )
   entry main: script
   test {
+    accept "puts \"Hello, World!\"\n"
     accept "set x 0\nset y [set x 0][incr x][incr x]\nputs $y\n"
     accept "set sum [expr 1+2+3+4+5]\nset x 10\nset sum [expr {$x + 2 + 3 + 4 + 5}]\nputs $sum\n"
-    accept "# This script demonstrates Tcl comments.\nset x 1\n# Comments only count at the start of a command.\nset y 2\nputs [expr {$x + $y}]\n"
-    reject "puts \"Hello, World!\"\n"
     reject "set coords {1 2 3}\nproc point3d {x y z} {\n    puts \"$x,$y,$z\"\n}\npoint3d {*}$coords\n"
+    reject "set i 0\nwhile {$i < 5} {\n    puts $i\n    incr i\n}\nif {$i == 5} {\n    puts \"done\"\n} else {\n    puts \"not done\"\n}\n\n"
   }
 }

@@ -3,66 +3,66 @@
 grammar argus version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  file_ = module [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  module = * ( equate ) equates_ / * ( equate ) guardian / * ( equate ) procedure / * ( equate ) iterator / * ( equate ) cluster
-  equates_ = idn "=" "equates" [ ( parms [ where ] ) ] * ( equate ) "end" idn
-  guardian = idn "=" "guardian" [ parms ] "is" idn * ( ( "," idn ) ) [ ( "handles" idn * ( ( "," idn ) ) ) ] [ where ] * ( equate ) * ( state_decl ) [ ( "recover" body "end" ) ] [ ( "background" body "end" ) ] * ( operation ) creator * ( operation ) "end" idn
-  cluster = idn "=" "cluster" [ parms ] "is" opidn *? ( ( "," opidn ) ) [ where ] * ( equate ) "rep" "=" type_spec * ( equate ) * ( own_var ) routine * ( routine ) "end" idn
-  operation = creator / handler / routine
-  routine = procedure / iterator
-  procedure = idn "=" "proc" [ parms ] args [ returnz ] [ signals ] [ where ] routine_body "end" idn
-  iterator = idn "=" "iter" [ parms ] args [ yields ] [ signals ] [ where ] routine_body "end" idn
-  creator = idn "=" "creator" args [ returnz ] [ signals ] routine_body "end" idn
-  handler = idn "=" "handler" args [ returnz ] [ signals ] routine_body "end" idn
-  routine_body = * ( equate ) * ( own_var ) * ( statement )
-  parms = parm * ( ( "," parm ) )
-  parm = idn * ( ( "," idn ) ) ":" "type" / idn * ( ( "," idn ) ) ":" type_spec
-  args = "(" * ( ( decl * ( ( "," decl ) ) ) ) ")"
-  decl = idn * ( ( "," idn ) ) ":" type_spec
-  returnz = "returns" "(" type_spec * ( ( "," type_spec ) ) ")"
-  yields = "yields" "(" type_spec * ( ( "," type_spec ) ) ")"
-  signals = "signals" "(" exception_ * ( ( "," exception_ ) ) ")"
-  exception_ = name [ ( type_spec * ( ( "," type_spec ) ) ) ]
-  opidn = idn / "transmit"
-  where = "where" restriction * ( ( "," restriction ) )
-  restriction = idn "has" oper_decl * ( ( "," oper_decl ) ) / idn "in" type_set
-  type_set = idn / reference "$" name / * ( ( idn / ( idn "has" oper_decl * ( ( "," oper_decl ) ) * ( equate ) ) ) )
-  oper_decl = name * ( ( "," name ) ) ":" type_spec / "transmit"
-  constant = expression / type_spec
-  state_decl = [ "stable" ] decl / [ "stable" ] idn ":" type_spec ":=" expression / [ "stable" ] decl * ( ( "," decl ) ) ":=" call
-  equate = idn "=" constant / idn "=" type_set / idn "=" reference
-  own_var = "own" decl / "own" idn ":" type_spec ":=" expression / "own" decl * ( ( "," decl ) ) ":=" call [ ( "@" primaries ) ]
-  statement = decl / idn ":" type_spec ":=" expression / decl * ( ( "," decl ) ) ":=" call [ ( "@" primaries ) ] / idn * ( ( "," idn ) ) ":=" call [ ( "@" primaries ) ] / idn * ( ( "," idn ) ) ":=" expression * ( ( "," expression ) ) / primaries "." name ":=" expression / primaries [ expression ] ":=" expression / call [ ( "@" primaries ) ] / "fork" call / "seize" expression "do" body "end" / "pause" / "terminate" / enter_stmt / "coenter" coarm * ( coarm ) "end" / [ "abort" ] "leave" / "while" expression "do" body "end" / for_stmt / if_stmt / tagcase_stmt / tagtest_stmt / tagwait_stmt / [ "abort" ] "return" [ ( expression * ( ( "," expression ) ) ) ] / "yield" [ ( expression * ( ( "," expression ) ) ) ] / [ "abort" ] "signal" name [ ( expression * ( ( "," expression ) ) ) ] / [ "abort" ] "exit" name [ ( expression * ( ( "," expression ) ) ) ] / [ "abort" ] "break" / [ "abort" ] "continue" / "begin" body "end" / statement [ "abort" ] "resignal" name * ( ( "," name ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / statement "except" * ( when_handler ) [ others_handler ] "end" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  enter_stmt = "enter" "topaction" body "end" / "enter" "action" body "end"
-  coarm = armtag * ( ( "foreach" decl * ( ( "," decl ) ) "in" call ) ) body
-  armtag = "action" / "topaction" / "process"
-  for_stmt = "for" decl * ( ( "," decl ) ) "in" call "do" body "end" / "for" idn * ( ( "," idn ) ) "in" call "do" body "end"
-  if_stmt = "if" expression "then" body * ( ( "elseif" expression "then" body ) ) [ ( "else" body ) ] "end"
-  tagcase_stmt = "tagcase" expression tag_arm * ( tag_arm ) [ ( "others" ":" body ) ] "end"
-  tagtest_stmt = "tagtest" expression atag_arm * ( atag_arm ) [ ( "others" ":" body ) ] "end"
-  tagwait_stmt = "tagwait" expression atag_arm * ( atag_arm ) "end"
-  tag_arm = "tag" name * ( ( "," name ) ) [ ( idn ":" type_spec ) ] ":" body
-  atag_arm = tag_kind name * ( ( "," name ) ) * ( ( idn ":" type_spec ) ) ":" body
-  tag_kind = "tag" / "wtag"
-  when_handler = "when" name * ( ( "," name ) ) * ( ( decl * ( ( "," decl ) ) ) ) ":" body / "when" name * ( ( "," name ) ) "(" "*" ")" ":" body
-  others_handler = "others" * ( ( idn ":" type_spec ) ) ":" body
-  body = * ( equate ) * ( statement )
-  type_spec = "null" / "node" / "bool" / "int" / "real" / "char" / "string" / "any" / "image" / "rep" / "cvt" / "sequence" "[" type_actual "]" / "array" "[" type_actual "]" / "atomic_array" "[" type_actual "]" / "struct" "[" field_spec * ( ( "," field_spec ) ) "]" / "record" "[" field_spec * ( ( "," field_spec ) ) "]" / "atomic_record" "[" field_spec * ( ( "," field_spec ) ) "]" / "oneof" "[" field_spec * ( ( "," field_spec ) ) "]" / "variant" "[" field_spec * ( ( "," field_spec ) ) "]" / "atomic_variant" "[" field_spec * ( ( "," field_spec ) ) "]" / "proctype" [ ( type_spec * ( ( "," type_spec ) ) ) ] [ returnz ] [ signals ] / "itertype" [ ( type_spec * ( ( "," type_spec ) ) ) ] [ yields ] [ signals ] / "creatortype" [ ( type_spec * ( ( "," type_spec ) ) ) ] [ returnz ] [ signals ] / "handlertype" [ ( type_spec * ( ( "," type_spec ) ) ) ] [ returnz ] [ signals ] / "mutex" "[" type_actual "]" / reference
-  field_spec = name * ( ( "," name ) ) ":" type_actual
-  reference = idn / idn [ ( actual_parm * ( ( "," actual_parm ) ) ) ] / reference "$" name !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  actual_parm = constant / type_actual
-  type_actual = type_spec [ ( "with" [ ( opbinding * ( ( "," opbinding ) ) ) ] ) ]
-  opbinding = name * ( ( "," name ) ) ":" primaries
-  expression = primaries / call "@" primaries / "(" expression ")" / "~" expression / "−" expression / expression "**" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "//" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "/" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "*" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "||" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "+" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "−" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "<" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "<=" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "=" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression ">=" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression ">" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "~<" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "~<=" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "~=" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "~>=" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "~>" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "&" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "cand" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "|" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression "cor" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  primaries = primary * ( ( ( "." name ) / ( expression * ( ( "," expression ) ) ) ) )
-  primary = entities
-  call = primaries "(" [ ( expression * ( ( "," expression ) ) ) ] ")"
-  entities = entity * ( ( ( "." name ) / expression ) )
-  entity = "nil" / "true" / "false" / INT_LITERAL / REAL_LITERAL / CHAR_LITERAL / STRING_LITERAL / "self" / reference / "bind" entities [ ( bind_arg * ( ( "," bind_arg ) ) ) ] / type_spec "$" * ( ( field * ( ( "," field ) ) ) ) / type_spec "$" [ ( expression ":" ) ] [ ( expression * ( ( "," expression ) ) ) ] / type_spec "$" name [ ( actual_parm * ( ( "," actual_parm ) ) ) ] / "up" "(" expression ")" / "down" "(" expression ")"
-  field = name * ( ( "," name ) ) ":" expression
-  bind_arg = "*" / expression
-  name = IDENTIFIER
-  idn = IDENTIFIER
+  file_ = [ trivia ] ( module [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  module = [ trivia ] ( * ( ( [ trivia ] equate ) ) equates_ ) / [ trivia ] ( * ( ( [ trivia ] equate ) ) guardian ) / [ trivia ] ( * ( ( [ trivia ] equate ) ) procedure ) / [ trivia ] ( * ( ( [ trivia ] equate ) ) iterator ) / [ trivia ] ( * ( ( [ trivia ] equate ) ) cluster )
+  equates_ = [ trivia ] ( idn "=" "equates" [ ( [ trivia ] ( parms [ ( [ trivia ] where ) ] ) ) ] * ( ( [ trivia ] equate ) ) "end" idn )
+  guardian = [ trivia ] ( idn "=" "guardian" [ ( [ trivia ] parms ) ] "is" idn * ( ( [ trivia ] ( "," idn ) ) ) [ ( [ trivia ] ( "handles" idn * ( ( [ trivia ] ( "," idn ) ) ) ) ) ] [ ( [ trivia ] where ) ] * ( ( [ trivia ] equate ) ) * ( ( [ trivia ] state_decl ) ) [ ( [ trivia ] ( "recover" body "end" ) ) ] [ ( [ trivia ] ( "background" body "end" ) ) ] * ( ( [ trivia ] operation ) ) creator * ( ( [ trivia ] operation ) ) "end" idn )
+  cluster = [ trivia ] ( idn "=" "cluster" [ ( [ trivia ] parms ) ] "is" opidn *? ( ( [ trivia ] ( "," opidn ) ) ) [ ( [ trivia ] where ) ] * ( ( [ trivia ] equate ) ) "rep" "=" type_spec * ( ( [ trivia ] equate ) ) * ( ( [ trivia ] own_var ) ) routine * ( ( [ trivia ] routine ) ) "end" idn )
+  operation = [ trivia ] creator / [ trivia ] handler / [ trivia ] routine
+  routine = [ trivia ] procedure / [ trivia ] iterator
+  procedure = [ trivia ] ( idn "=" "proc" [ ( [ trivia ] parms ) ] args [ ( [ trivia ] returnz ) ] [ ( [ trivia ] signals ) ] [ ( [ trivia ] where ) ] routine_body "end" idn )
+  iterator = [ trivia ] ( idn "=" "iter" [ ( [ trivia ] parms ) ] args [ ( [ trivia ] yields ) ] [ ( [ trivia ] signals ) ] [ ( [ trivia ] where ) ] routine_body "end" idn )
+  creator = [ trivia ] ( idn "=" "creator" args [ ( [ trivia ] returnz ) ] [ ( [ trivia ] signals ) ] routine_body "end" idn )
+  handler = [ trivia ] ( idn "=" "handler" args [ ( [ trivia ] returnz ) ] [ ( [ trivia ] signals ) ] routine_body "end" idn )
+  routine_body = [ trivia ] ( * ( ( [ trivia ] equate ) ) * ( ( [ trivia ] own_var ) ) * ( ( [ trivia ] statement ) ) )
+  parms = [ trivia ] ( parm * ( ( [ trivia ] ( "," parm ) ) ) )
+  parm = [ trivia ] ( idn * ( ( [ trivia ] ( "," idn ) ) ) ":" "type" ) / [ trivia ] ( idn * ( ( [ trivia ] ( "," idn ) ) ) ":" type_spec )
+  args = [ trivia ] ( "(" * ( ( [ trivia ] ( decl * ( ( [ trivia ] ( "," decl ) ) ) ) ) ) ")" )
+  decl = [ trivia ] ( idn * ( ( [ trivia ] ( "," idn ) ) ) ":" type_spec )
+  returnz = [ trivia ] ( "returns" "(" type_spec * ( ( [ trivia ] ( "," type_spec ) ) ) ")" )
+  yields = [ trivia ] ( "yields" "(" type_spec * ( ( [ trivia ] ( "," type_spec ) ) ) ")" )
+  signals = [ trivia ] ( "signals" "(" exception_ * ( ( [ trivia ] ( "," exception_ ) ) ) ")" )
+  exception_ = [ trivia ] ( name [ ( [ trivia ] ( type_spec * ( ( [ trivia ] ( "," type_spec ) ) ) ) ) ] )
+  opidn = [ trivia ] idn / [ trivia ] "transmit"
+  where = [ trivia ] ( "where" restriction * ( ( [ trivia ] ( "," restriction ) ) ) )
+  restriction = [ trivia ] ( idn "has" oper_decl * ( ( [ trivia ] ( "," oper_decl ) ) ) ) / [ trivia ] ( idn "in" type_set )
+  type_set = [ trivia ] idn / [ trivia ] ( reference "$" name ) / [ trivia ] * ( ( [ trivia ] ( ( idn "has" oper_decl * ( ( [ trivia ] ( "," oper_decl ) ) ) * ( ( [ trivia ] equate ) ) ) / idn ) ) )
+  oper_decl = [ trivia ] ( name * ( ( [ trivia ] ( "," name ) ) ) ":" type_spec ) / [ trivia ] "transmit"
+  constant = [ trivia ] expression / [ trivia ] type_spec
+  state_decl = [ trivia ] ( [ ( [ trivia ] "stable" ) ] decl * ( ( [ trivia ] ( "," decl ) ) ) ":=" call ) / [ trivia ] ( [ ( [ trivia ] "stable" ) ] idn ":" type_spec ":=" expression ) / [ trivia ] ( [ ( [ trivia ] "stable" ) ] decl )
+  equate = [ trivia ] ( idn "=" constant ) / [ trivia ] ( idn "=" type_set ) / [ trivia ] ( idn "=" reference )
+  own_var = [ trivia ] ( "own" decl * ( ( [ trivia ] ( "," decl ) ) ) ":=" call [ ( [ trivia ] ( "@" primaries ) ) ] ) / [ trivia ] ( "own" idn ":" type_spec ":=" expression ) / [ trivia ] ( "own" decl )
+  statement = [ trivia ] ( decl * ( ( [ trivia ] ( "," decl ) ) ) ":=" call [ ( [ trivia ] ( "@" primaries ) ) ] ) / [ trivia ] ( idn ":" type_spec ":=" expression ) / [ trivia ] decl / [ trivia ] ( idn * ( ( [ trivia ] ( "," idn ) ) ) ":=" call [ ( [ trivia ] ( "@" primaries ) ) ] ) / [ trivia ] ( idn * ( ( [ trivia ] ( "," idn ) ) ) ":=" expression * ( ( [ trivia ] ( "," expression ) ) ) ) / [ trivia ] ( primaries "." name ":=" expression ) / [ trivia ] ( primaries [ ( [ trivia ] expression ) ] ":=" expression ) / [ trivia ] ( call [ ( [ trivia ] ( "@" primaries ) ) ] ) / [ trivia ] ( "fork" call ) / [ trivia ] ( "seize" expression "do" body "end" ) / [ trivia ] "pause" / [ trivia ] "terminate" / [ trivia ] enter_stmt / [ trivia ] ( "coenter" coarm * ( ( [ trivia ] coarm ) ) "end" ) / [ trivia ] ( [ ( [ trivia ] "abort" ) ] "leave" ) / [ trivia ] ( "while" expression "do" body "end" ) / [ trivia ] for_stmt / [ trivia ] if_stmt / [ trivia ] tagcase_stmt / [ trivia ] tagtest_stmt / [ trivia ] tagwait_stmt / [ trivia ] ( [ ( [ trivia ] "abort" ) ] "return" [ ( [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ] ) / [ trivia ] ( "yield" [ ( [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ] ) / [ trivia ] ( [ ( [ trivia ] "abort" ) ] "signal" name [ ( [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ] ) / [ trivia ] ( [ ( [ trivia ] "abort" ) ] "exit" name [ ( [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ] ) / [ trivia ] ( [ ( [ trivia ] "abort" ) ] "break" ) / [ trivia ] ( [ ( [ trivia ] "abort" ) ] "continue" ) / [ trivia ] ( "begin" body "end" ) / statement [ trivia ] [ ( [ trivia ] "abort" ) ] "resignal" name * ( ( [ trivia ] ( "," name ) ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / statement [ trivia ] "except" * ( ( [ trivia ] when_handler ) ) [ ( [ trivia ] others_handler ) ] "end" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  enter_stmt = [ trivia ] ( "enter" "topaction" body "end" ) / [ trivia ] ( "enter" "action" body "end" )
+  coarm = [ trivia ] ( armtag * ( ( [ trivia ] ( "foreach" decl * ( ( [ trivia ] ( "," decl ) ) ) "in" call ) ) ) body )
+  armtag = [ trivia ] "action" / [ trivia ] "topaction" / [ trivia ] "process"
+  for_stmt = [ trivia ] ( "for" decl * ( ( [ trivia ] ( "," decl ) ) ) "in" call "do" body "end" ) / [ trivia ] ( "for" idn * ( ( [ trivia ] ( "," idn ) ) ) "in" call "do" body "end" )
+  if_stmt = [ trivia ] ( "if" expression "then" body * ( ( [ trivia ] ( "elseif" expression "then" body ) ) ) [ ( [ trivia ] ( "else" body ) ) ] "end" )
+  tagcase_stmt = [ trivia ] ( "tagcase" expression tag_arm * ( ( [ trivia ] tag_arm ) ) [ ( [ trivia ] ( "others" ":" body ) ) ] "end" )
+  tagtest_stmt = [ trivia ] ( "tagtest" expression atag_arm * ( ( [ trivia ] atag_arm ) ) [ ( [ trivia ] ( "others" ":" body ) ) ] "end" )
+  tagwait_stmt = [ trivia ] ( "tagwait" expression atag_arm * ( ( [ trivia ] atag_arm ) ) "end" )
+  tag_arm = [ trivia ] ( "tag" name * ( ( [ trivia ] ( "," name ) ) ) [ ( [ trivia ] ( idn ":" type_spec ) ) ] ":" body )
+  atag_arm = [ trivia ] ( tag_kind name * ( ( [ trivia ] ( "," name ) ) ) * ( ( [ trivia ] ( idn ":" type_spec ) ) ) ":" body )
+  tag_kind = [ trivia ] "tag" / [ trivia ] "wtag"
+  when_handler = [ trivia ] ( "when" name * ( ( [ trivia ] ( "," name ) ) ) * ( ( [ trivia ] ( decl * ( ( [ trivia ] ( "," decl ) ) ) ) ) ) ":" body ) / [ trivia ] ( "when" name * ( ( [ trivia ] ( "," name ) ) ) "(" "*" ")" ":" body )
+  others_handler = [ trivia ] ( "others" * ( ( [ trivia ] ( idn ":" type_spec ) ) ) ":" body )
+  body = [ trivia ] ( * ( ( [ trivia ] equate ) ) * ( ( [ trivia ] statement ) ) )
+  type_spec = [ trivia ] "null" / [ trivia ] "node" / [ trivia ] "bool" / [ trivia ] "int" / [ trivia ] "real" / [ trivia ] "char" / [ trivia ] "string" / [ trivia ] "any" / [ trivia ] "image" / [ trivia ] "rep" / [ trivia ] "cvt" / [ trivia ] ( "sequence" "[" type_actual "]" ) / [ trivia ] ( "array" "[" type_actual "]" ) / [ trivia ] ( "atomic_array" "[" type_actual "]" ) / [ trivia ] ( "struct" "[" field_spec * ( ( [ trivia ] ( "," field_spec ) ) ) "]" ) / [ trivia ] ( "record" "[" field_spec * ( ( [ trivia ] ( "," field_spec ) ) ) "]" ) / [ trivia ] ( "atomic_record" "[" field_spec * ( ( [ trivia ] ( "," field_spec ) ) ) "]" ) / [ trivia ] ( "oneof" "[" field_spec * ( ( [ trivia ] ( "," field_spec ) ) ) "]" ) / [ trivia ] ( "variant" "[" field_spec * ( ( [ trivia ] ( "," field_spec ) ) ) "]" ) / [ trivia ] ( "atomic_variant" "[" field_spec * ( ( [ trivia ] ( "," field_spec ) ) ) "]" ) / [ trivia ] ( "proctype" [ ( [ trivia ] ( type_spec * ( ( [ trivia ] ( "," type_spec ) ) ) ) ) ] [ ( [ trivia ] returnz ) ] [ ( [ trivia ] signals ) ] ) / [ trivia ] ( "itertype" [ ( [ trivia ] ( type_spec * ( ( [ trivia ] ( "," type_spec ) ) ) ) ) ] [ ( [ trivia ] yields ) ] [ ( [ trivia ] signals ) ] ) / [ trivia ] ( "creatortype" [ ( [ trivia ] ( type_spec * ( ( [ trivia ] ( "," type_spec ) ) ) ) ) ] [ ( [ trivia ] returnz ) ] [ ( [ trivia ] signals ) ] ) / [ trivia ] ( "handlertype" [ ( [ trivia ] ( type_spec * ( ( [ trivia ] ( "," type_spec ) ) ) ) ) ] [ ( [ trivia ] returnz ) ] [ ( [ trivia ] signals ) ] ) / [ trivia ] ( "mutex" "[" type_actual "]" ) / [ trivia ] reference
+  field_spec = [ trivia ] ( name * ( ( [ trivia ] ( "," name ) ) ) ":" type_actual )
+  reference = [ trivia ] ( idn [ ( [ trivia ] ( actual_parm * ( ( [ trivia ] ( "," actual_parm ) ) ) ) ) ] ) / [ trivia ] idn / reference [ trivia ] "$" name !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  actual_parm = [ trivia ] constant / [ trivia ] type_actual
+  type_actual = [ trivia ] ( type_spec [ ( [ trivia ] ( "with" [ ( [ trivia ] ( opbinding * ( ( [ trivia ] ( "," opbinding ) ) ) ) ) ] ) ) ] )
+  opbinding = [ trivia ] ( name * ( ( [ trivia ] ( "," name ) ) ) ":" primaries )
+  expression = [ trivia ] primaries / [ trivia ] ( call "@" primaries ) / [ trivia ] ( "(" expression ")" ) / [ trivia ] ( "~" expression ) / [ trivia ] ( "−" expression ) / expression [ trivia ] "**" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "//" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "/" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "*" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "||" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "+" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "−" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "<" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "<=" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "=" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ">=" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ">" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "~<" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "~<=" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "~=" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "~>=" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "~>" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "&" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "cand" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "|" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "cor" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  primaries = [ trivia ] ( primary * ( ( [ trivia ] ( ( "." name ) / ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ) ) )
+  primary = [ trivia ] entities
+  call = [ trivia ] ( primaries "(" [ ( [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ] ")" )
+  entities = [ trivia ] ( entity * ( ( [ trivia ] ( ( "." name ) / expression ) ) ) )
+  entity = [ trivia ] "nil" / [ trivia ] "true" / [ trivia ] "false" / [ trivia ] INT_LITERAL / [ trivia ] REAL_LITERAL / [ trivia ] CHAR_LITERAL / [ trivia ] STRING_LITERAL / [ trivia ] "self" / [ trivia ] reference / [ trivia ] ( "bind" entities [ ( [ trivia ] ( bind_arg * ( ( [ trivia ] ( "," bind_arg ) ) ) ) ) ] ) / [ trivia ] ( type_spec "$" * ( ( [ trivia ] ( field * ( ( [ trivia ] ( "," field ) ) ) ) ) ) ) / [ trivia ] ( type_spec "$" [ ( [ trivia ] ( expression ":" ) ) ] [ ( [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ] ) / [ trivia ] ( type_spec "$" name [ ( [ trivia ] ( actual_parm * ( ( [ trivia ] ( "," actual_parm ) ) ) ) ) ] ) / [ trivia ] ( "up" "(" expression ")" ) / [ trivia ] ( "down" "(" expression ")" )
+  field = [ trivia ] ( name * ( ( [ trivia ] ( "," name ) ) ) ":" expression )
+  bind_arg = [ trivia ] "*" / [ trivia ] expression
+  name = [ trivia ] IDENTIFIER
+  idn = [ trivia ] IDENTIFIER
   atomic INT_LITERAL = 1* ( DIGIT )
   atomic REAL_LITERAL = ( 1* ( DIGIT ) "." 1* ( DIGIT ) )
   atomic CHAR_LITERAL = ( "'" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "'" )
