@@ -15,6 +15,26 @@ if HERE not in sys.path:
 import antlr_to_parg as A  # noqa: E402
 
 
+def convert_g4(g4, captures="none"):
+    """Convert one .g4 source string through batch.convert_unit."""
+    import batch
+    with tempfile.TemporaryDirectory() as td:
+        with open(os.path.join(td, "T.g4"), "w") as fh:
+            fh.write(g4)
+        units = batch.discover_units(td)
+        if len(units) != 1:
+            raise AssertionError("expected 1 unit, got %r" % (units,))
+        return batch.convert_unit(td, units[0], captures=captures)
+
+
+def rule_line(text, name):
+    for prefix in ("  %s = " % name, "  atomic %s = " % name):
+        for line in text.splitlines():
+            if line.startswith(prefix):
+                return line
+    raise AssertionError("rule %s not found in:\n%s" % (name, text))
+
+
 class CharsetPropertyTest(unittest.TestCase):
     def test_general_categories_become_parg_classes(self):
         ranges, props, unsupported = A.parse_charset(r"[\p{L}\p{Nd}_]")
@@ -52,14 +72,7 @@ class CharsetPropertyTest(unittest.TestCase):
 
 class ConversionTest(unittest.TestCase):
     def _convert(self, g4):
-        import batch
-        with tempfile.TemporaryDirectory() as td:
-            with open(os.path.join(td, "T.g4"), "w") as fh:
-                fh.write(g4)
-            units = batch.discover_units(td)
-            self.assertEqual(len(units), 1)
-            text, report = batch.convert_unit(td, units[0])
-        return text, report
+        return convert_g4(g4)
 
     def test_lexer_charset_with_unicode_properties(self):
         text, report = self._convert(
@@ -91,6 +104,167 @@ class ConversionTest(unittest.TestCase):
         self.assertIn("%p{L}", text)
         self.assertIn("!( ", text)
         self.assertNotIn("\\p{", text)
+
+
+class CaptureProfileTest(unittest.TestCase):
+    G4 = (
+        "grammar T;\n"
+        "main : STRING NUMBER ;\n"
+        "STRING : '\"' CHARS* '\"' ;\n"
+        "NUMBER : DIGIT+ ;\n"
+        "WS : [ \\t\\r\\n]+ -> skip ;\n"
+        "fragment DIGIT : [0-9] ;\n"
+        "fragment CHARS : ~[\"] ;\n"
+    )
+
+    def test_semalume_captures_token_rules_but_not_fragments(self):
+        text, report = convert_g4(self.G4, captures="semalume")
+        for tok in ("STRING", "NUMBER", "WS"):
+            line = rule_line(text, tok)
+            self.assertIn(") as %s" % tok, line)
+        # fragments/helpers stay uncaptured
+        for frag in ("DIGIT", "CHARS"):
+            line = rule_line(text, frag)
+            self.assertNotIn("as %s" % frag, line)
+        self.assertEqual(report["captures"], "semalume")
+        self.assertEqual(report["synthetic_tokens"], 0)
+        self.assertEqual(report["literal_token_refs"], 0)
+
+    def test_default_profile_unchanged(self):
+        text, report = convert_g4(self.G4)
+        self.assertNotIn(" as ", text)
+        self.assertNotIn("allow duplicate-captures", text)
+        self.assertEqual(report["captures"], "none")
+
+    def test_duplicate_capture_lint_opt_out(self):
+        text, _ = convert_g4(self.G4, captures="semalume")
+        self.assertIn("# parg-lint: allow duplicate-captures", text)
+        self.assertIn("# Capture profile: semalume", text)
+
+    def test_parser_literal_maps_to_matching_lexer_token(self):
+        g4 = (
+            "grammar T;\n"
+            "main : 'def' NAME 'if' ;\n"
+            "DEF : 'def' ;\n"
+            "IF : 'if' ;\n"
+            "NAME : [a-z]+ ;\n"
+        )
+        text, report = convert_g4(g4, captures="semalume")
+        main = rule_line(text, "main")
+        self.assertNotIn('"def"', main)
+        self.assertNotIn('"if"', main)
+        self.assertIn("DEF", main)
+        self.assertIn("IF", main)
+        self.assertIn("NAME", main)
+        self.assertIn(") as DEF", rule_line(text, "DEF"))
+        self.assertIn(") as IF", rule_line(text, "IF"))
+        self.assertIn(") as NAME", rule_line(text, "NAME"))
+        self.assertEqual(report["literal_token_refs"], 2)
+        self.assertEqual(report["synthetic_tokens"], 0)
+
+    def test_unmatched_parser_literal_creates_synthetic_token_rule(self):
+        g4 = (
+            "grammar T;\n"
+            "main : '{' NAME '}' 'true' ;\n"
+            "NAME : [a-z]+ ;\n"
+        )
+        text, report = convert_g4(g4, captures="semalume")
+        main = rule_line(text, "main")
+        self.assertNotIn('"{"', main)
+        self.assertNotIn('"true"', main)
+        self.assertIn("lbrace", main)
+        self.assertIn("rbrace", main)
+        self.assertIn("keyword_true", main)
+        self.assertIn('atomic lbrace = ( "{" ) as lbrace', text)
+        self.assertIn('atomic rbrace = ( "}" ) as rbrace', text)
+        self.assertIn('atomic keyword_true = ( "true" ) as keyword_true', text)
+        self.assertEqual(report["synthetic_tokens"], 3)
+        # synthetic rules are emitted after the source lexer rules
+        self.assertLess(text.index("atomic NAME ="),
+                        text.index("## Synthetic literal tokens"))
+
+    def test_synthetic_token_name_avoids_rule_collisions(self):
+        g4 = (
+            "grammar T;\n"
+            "main : lbrace '{' ;\n"
+            "lbrace : NAME ;\n"
+            "NAME : [a-z]+ ;\n"
+        )
+        text, _ = convert_g4(g4, captures="semalume")
+        main = rule_line(text, "main")
+        self.assertIn("lbrace lbrace_2", main)
+        self.assertIn('atomic lbrace_2 = ( "{" ) as lbrace_2', text)
+
+    def test_literal_prefix_order_survives_rewrite(self):
+        g4 = "grammar T;\nmain : 'a' | 'ab' ;\n"
+        base, _ = convert_g4(g4)
+        self.assertIn('main = "ab" / "a"', base)
+        text, _ = convert_g4(g4, captures="semalume")
+        main = rule_line(text, "main")
+        self.assertIn("keyword_ab / keyword_a", main)
+
+    def test_case_insensitive_grammar_matches_literal_case_insensitively(self):
+        g4 = (
+            "grammar T;\n"
+            "options { caseInsensitive = true; }\n"
+            "main : 'def' ;\n"
+            "DEF : 'DEF' ;\n"
+        )
+        text, report = convert_g4(g4, captures="semalume")
+        self.assertIn("main = DEF", rule_line(text, "main"))
+        self.assertIn('( %i"DEF" ) as DEF', rule_line(text, "DEF"))
+        self.assertEqual(report["synthetic_tokens"], 0)
+
+    def test_case_sensitive_grammar_does_not_fold_literal_case(self):
+        g4 = (
+            "grammar T;\n"
+            "main : 'DEF' ;\n"
+            "DEF : 'def' ;\n"
+        )
+        text, report = convert_g4(g4, captures="semalume")
+        # 'DEF' != 'def' case-sensitively: a synthetic token keeps the
+        # parser literal's exact spelling (DEF stays a separate rule)
+        self.assertIn("main = keyword_DEF", rule_line(text, "main"))
+        self.assertIn('atomic keyword_DEF = ( "DEF" ) as keyword_DEF', text)
+        self.assertEqual(report["synthetic_tokens"], 1)
+
+    def test_semalume_cst_captures_parser_rules(self):
+        g4 = (
+            "grammar T;\n"
+            "pair : STRING ':' NAME ;\n"
+            "STRING : '\"' [a-z]* '\"' ;\n"
+            "NAME : [a-z]+ ;\n"
+        )
+        text, report = convert_g4(g4, captures="semalume-cst")
+        self.assertIn(") as pair", rule_line(text, "pair"))
+        self.assertEqual(report["captures"], "semalume-cst")
+
+    def test_semalume_cst_left_recursive_rule_captures_anchor_branch(self):
+        g4 = (
+            "grammar T;\n"
+            "expr : expr '+' term | term ;\n"
+            "term : INT ;\n"
+            "INT : [0-9]+ ;\n"
+        )
+        text, _ = convert_g4(g4, captures="semalume-cst")
+        expr = rule_line(text, "expr")
+        # the recursive alternative keeps a bare leading self-reference
+        self.assertTrue(expr.startswith("  expr = expr "))
+        # the non-recursive anchor branch carries the capture instead
+        self.assertIn("( term ) as expr", expr)
+        self.assertIn(") as term", rule_line(text, "term"))
+        self.assertIn(") as INT", rule_line(text, "INT"))
+
+    def test_synth_token_names(self):
+        self.assertEqual(A.synth_token_name("true"), "keyword_true")
+        self.assertEqual(A.synth_token_name("False"), "keyword_False")
+        self.assertEqual(A.synth_token_name("{"), "lbrace")
+        self.assertEqual(A.synth_token_name("->"), "minus_gt")
+        self.assertEqual(A.synth_token_name("\n"), "lit_a")
+
+    def test_unknown_capture_profile_rejected(self):
+        with self.assertRaises(ValueError):
+            A.Emitter("x", "T", captures="bogus")
 
 
 if __name__ == "__main__":
