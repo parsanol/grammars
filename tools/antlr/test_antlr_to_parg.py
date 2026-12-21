@@ -106,6 +106,43 @@ class ConversionTest(unittest.TestCase):
         self.assertNotIn("\\p{", text)
 
 
+class GuardLoopsTest(unittest.TestCase):
+    """guard_loops must not insert `!( Y )` when Y reaches the enclosing
+    rule: the lookahead closes a ref cycle the compiler rejects as left
+    recursion (parsanol/grammars#43)."""
+
+    WS = "WS : [ \\t\\r\\n]+ -> skip ;\n"
+
+    def test_guard_skipped_for_direct_self_reference(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "expr : atom | ('+' | '-')+ expr ;\n"
+            "atom : INT ;\n"
+            "INT : [0-9]+ ;\n" + self.WS)
+        expr = rule_line(text, "expr")
+        self.assertNotIn("!( expr )", expr)
+        self.assertIn("1* (", expr)
+
+    def test_guard_skipped_for_transitive_self_reference(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "expr : atom | ('+' | '-')+ wrapper ;\n"
+            "wrapper : expr ;\n"
+            "atom : INT ;\n"
+            "INT : [0-9]+ ;\n" + self.WS)
+        expr = rule_line(text, "expr")
+        self.assertNotIn("!( wrapper )", expr)
+        self.assertIn("1* (", expr)
+
+    def test_guard_kept_for_unrelated_follow_item(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "block : '>' NAME+ '<' ;\n"
+            "NAME : [a-z]+ ;\n" + self.WS)
+        block = rule_line(text, "block")
+        self.assertIn('!( "<" )', block)
+
+
 class CaptureProfileTest(unittest.TestCase):
     G4 = (
         "grammar T;\n"

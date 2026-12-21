@@ -1680,11 +1680,40 @@ class Emitter:
                                           with_trivia(b)]))
                 exprs = repaired
 
+                def refs_enclosing_rule(e, visiting=frozenset()):
+                    """True when e references the enclosing rule `name`,
+                    directly or transitively through rules_map.  A guard
+                    `!( Y )` over such a Y closes a reference cycle inside
+                    the rule, which the compiler's left-recursion detector
+                    rejects."""
+                    if e is None:
+                        return False
+                    k = e[0]
+                    if k == "ref":
+                        if e[1] == name:
+                            return True
+                        if e[1] in visiting or e[1] not in rules_map:
+                            return False
+                        return refs_enclosing_rule(rules_map[e[1]],
+                                                   visiting | {e[1]})
+                    if k in ("seq", "alt"):
+                        return any(refs_enclosing_rule(x, visiting)
+                                   for x in e[1])
+                    if k in ("opt", "opt_lazy", "star", "star_lazy",
+                             "plus", "plus_lazy", "notlook", "negchar"):
+                        return refs_enclosing_rule(e[1], visiting)
+                    if k == "label":
+                        return refs_enclosing_rule(e[2], visiting)
+                    return False
+
                 def guard_loops(e):
                     """Guard a repetition with `!next` when a non-nullable item
                     follows it in a sequence: ANTLR adaptive prediction stops
                     X* where the following element starts, but PEG's
-                    repetition is possessive and would swallow it."""
+                    repetition is possessive and would swallow it.  Skip the
+                    guard when `next` can reach the enclosing rule: the
+                    lookahead would make the rule self-referential and the
+                    compiler rejects the cycle as left recursion."""
                     if e is None:
                         return None
                     k = e[0]
@@ -1696,7 +1725,8 @@ class Emitter:
                                     and x[0] in ("star", "star_lazy",
                                                  "plus", "plus_lazy")
                                     and items[i + 1] is not None
-                                    and not expr_nullable(items[i + 1], rules_map)):
+                                    and not expr_nullable(items[i + 1], rules_map)
+                                    and not refs_enclosing_rule(items[i + 1])):
                                 y = items[i + 1]
                                 body = x[1]
                                 if body is not None and body[0] == "seq":
