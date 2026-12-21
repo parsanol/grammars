@@ -15,7 +15,7 @@ roles; the lite tokenizer is the filtered projection of the same pair.
 
 - `lite/grammars/<id>.parg` — PARG edition-2 tokenizer grammar, including
   its embedded `test main { ... }` test section.
-- `lite/semantics/<id>.smls` — Semalume appearance bindings (Sema DSL:
+- `lite/semantics/<id>.smls` — Semalume appearance bindings (SMLS semantics DSL:
   capture/path selectors → semantic roles, plus `embed` for embedded
   languages and `delegate` / `literate` composition for Pygments
   DelegatingLexer / LiterateLexer wrappers).
