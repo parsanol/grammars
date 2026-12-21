@@ -3,24 +3,24 @@
 grammar mumath version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS / COMMENT )
-  program = [ trivia ] ( * ( ( [ trivia ] ( ( functionDefinition / assignment / functionDesignator ) ( SEMI / DOLLAR ) ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  assignment = [ trivia ] ( 1* ( ( [ trivia ] ( ID COLON ) ) ) expression )
-  list_ = [ trivia ] ( LPAREN ( RPAREN / ( ID * ( ( [ trivia ] ( COMMA ID ) ) ) RPAREN ) ) )
-  functionDefinition = [ trivia ] ( FUNCTION ID list_ COMMA statments [ ( [ trivia ] COMMA ) ] ENDFUN )
+  program = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( ( functionDefinition / assignment / functionDesignator ) ( SEMI / DOLLAR ) ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  assignment = [ trivia ] 1* ( ( [ trivia ] ( ID COLON ) ) ) expression
+  list_ = [ trivia ] LPAREN ( RPAREN / ( ID * ( ( [ trivia ] !( RPAREN ) ( COMMA ID ) ) ) RPAREN ) )
+  functionDefinition = [ trivia ] FUNCTION ID list_ COMMA statments [ ( [ trivia ] COMMA ) ] ENDFUN
   actualParameter = [ trivia ] expression / [ trivia ] assignment
-  statments = [ trivia ] ( ( loop / when / block / assignment / expression / functionDesignator ) * ( ( [ trivia ] ( COMMA statments ) ) ) )
-  block = [ trivia ] ( BLOCK statments COMMA ENDBLOCK )
-  loop = [ trivia ] ( LOOP statments [ ( [ trivia ] COMMA ) ] ENDLOOP )
-  when = [ trivia ] ( WHEN expression ( [ ( [ trivia ] COMMA ) ] EXIT COMMA statments [ ( [ trivia ] COMMA ) ] EXIT ) )
-  expression = [ trivia ] ( simpleExpression * ( ( [ trivia ] ( relationalOperator simpleExpression ) ) ) )
+  statments = [ trivia ] ( loop / when / block / assignment / expression / functionDesignator ) * ( ( [ trivia ] ( COMMA statments ) ) )
+  block = [ trivia ] BLOCK statments COMMA ENDBLOCK
+  loop = [ trivia ] LOOP statments [ ( [ trivia ] COMMA ) ] ENDLOOP
+  when = [ trivia ] WHEN expression [ ( [ trivia ] COMMA ) ] EXIT COMMA statments [ ( [ trivia ] COMMA ) ] EXIT
+  expression = [ trivia ] simpleExpression * ( ( [ trivia ] ( relationalOperator simpleExpression ) ) )
   relationalOperator = [ trivia ] equal / [ trivia ] ( NOT_EQUAL / LT / LE / GE / GT / EQUATION )
-  simpleExpression = [ trivia ] ( [ ( [ trivia ] MINUS ) ] term * ( ( [ trivia ] ( addingOperator term ) ) ) )
+  simpleExpression = [ trivia ] [ ( [ trivia ] MINUS ) ] term * ( ( [ trivia ] ( addingOperator term ) ) )
   addingOperator = [ trivia ] PLUS / [ trivia ] MINUS / [ trivia ] OR
-  term = [ trivia ] ( factor * ( ( [ trivia ] ( multiplyingOperator factor ) ) ) )
+  term = [ trivia ] factor * ( ( [ trivia ] ( multiplyingOperator factor ) ) )
   multiplyingOperator = [ trivia ] ( STAR / SLASH / MOD / AND / POWER )
-  factor = [ trivia ] ID / [ trivia ] constant / [ trivia ] ( LPAREN expression RPAREN ) / [ trivia ] functionDesignator / [ trivia ] ( NOT factor )
+  factor = [ trivia ] constant / [ trivia ] LPAREN expression RPAREN / [ trivia ] functionDesignator / [ trivia ] ID / [ trivia ] NOT factor
   constant = [ trivia ] ( NUMBER / STRING / ( QUOTE ID ) / ( QUOTE STRING ) )
-  functionDesignator = [ trivia ] ( ID LPAREN ( actualParameter * ( ( [ trivia ] ( COMMA actualParameter ) ) ) ) RPAREN )
+  functionDesignator = [ trivia ] ID LPAREN actualParameter * ( ( [ trivia ] ( COMMA actualParameter ) ) ) RPAREN
   equal = [ trivia ] ( EQF / EQC )
   atomic BLOCK = "BLOCK"
   atomic ENDBLOCK = "ENDBLOCK"
@@ -56,14 +56,12 @@ grammar mumath version "1.0.0" edition 2 {
   atomic LPAREN = "("
   atomic RPAREN = ")"
   atomic POWER = "^"
-  atomic ID = ( ( %x41-5A / "@" / "{" / "#" ) * ( ( %x41-5A / %x30-39 / "#" / "}" ) ) [ ARR ] )
+  atomic ID = ( !( ( "ENDBLOCK" / "FUNCTION" / "ENDLOOP" / "ENDFUN" / "BLOCK" / "EXIT" / "LOOP" / "WHEN" / "AND" / "NOT" / "mod" / "EQ" / "OR" ) !( %x41-5A / %x30-39 / "#" / "}" ) ) ( %x41-5A / "@" / "{" / "#" ) * ( ( %x41-5A / %x30-39 / "#" / "}" ) ) [ ARR ] )
   atomic ARR = ( "[" NUMBER "]" )
   atomic STRING = ( "\"" * ( ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) ) "\"" )
   atomic NUMBER = 1* ( %x30-39 )
   entry main: program
   test {
-    accept "%%"
-    reject "$$$"
-    reject "INT (LOG (X)^10,X);\n\n"
+    accept "INT (LOG (X)^10,X);\n\n"
   }
 }

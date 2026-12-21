@@ -3,33 +3,33 @@
 grammar Pop11Parser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( LINE_COMMENT / WS )
-  program = [ trivia ] ( [ ( [ trivia ] stmtList ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  stmtList = [ trivia ] ( stmt * ( ( [ trivia ] ( SEMI stmt ) ) ) [ ( [ trivia ] SEMI ) ] )
+  program = [ trivia ] [ ( [ trivia ] stmtList ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  stmtList = [ trivia ] stmt * ( ( [ trivia ] ( SEMI stmt ) ) ) [ ( [ trivia ] SEMI ) ]
   stmt = [ trivia ] varsDecl / [ trivia ] functionDecl / [ trivia ] printStmt / [ trivia ] assignment / [ trivia ] expr
-  varsDecl = [ trivia ] ( ( VARS / LVARS ) 1* ( ( [ trivia ] IDENTIFIER ) ) )
-  functionDecl = [ trivia ] ( ( DEFINE / PROCEDURE ) IDENTIFIER LPAREN paramList RPAREN [ ( [ trivia ] ( ARROW IDENTIFIER ) ) ] SEMI stmtList ( ENDDEFINE / ENDPROCEDURE ) )
-  paramList = [ trivia ] [ ( [ trivia ] ( IDENTIFIER * ( ( [ trivia ] ( COMMA IDENTIFIER ) ) ) ) ) ]
-  printStmt = [ trivia ] ( expr PRINTARROW )
-  assignment = [ trivia ] ( expr ARROW destination )
-  destination = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( LPAREN exprList RPAREN ) ) ] )
-  exprList = [ trivia ] ( expr * ( ( [ trivia ] ( COMMA expr ) ) ) )
+  varsDecl = [ trivia ] ( VARS / LVARS ) 1* ( ( [ trivia ] IDENTIFIER ) )
+  functionDecl = [ trivia ] ( DEFINE / PROCEDURE ) IDENTIFIER LPAREN paramList RPAREN [ ( [ trivia ] ARROW IDENTIFIER ) ] SEMI stmtList ( ENDDEFINE / ENDPROCEDURE )
+  paramList = [ trivia ] [ ( [ trivia ] IDENTIFIER * ( ( [ trivia ] ( COMMA IDENTIFIER ) ) ) ) ]
+  printStmt = [ trivia ] expr PRINTARROW
+  assignment = [ trivia ] expr ARROW destination
+  destination = [ trivia ] IDENTIFIER [ ( [ trivia ] LPAREN exprList RPAREN ) ]
+  exprList = [ trivia ] expr * ( ( [ trivia ] ( COMMA expr ) ) )
   expr = [ trivia ] orExpr
   orExpr = orExpr [ trivia ] OR andExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] andExpr
   andExpr = andExpr [ trivia ] AND notExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] notExpr
-  notExpr = [ trivia ] ( NOT notExpr ) / [ trivia ] relExpr
-  relExpr = [ trivia ] ( addExpr [ ( [ trivia ] ( ( EQ / LT / GT / LE / GE ) addExpr ) ) ] )
+  notExpr = [ trivia ] NOT notExpr / [ trivia ] relExpr
+  relExpr = [ trivia ] addExpr [ ( [ trivia ] ( EQ / LT / GT / LE / GE ) addExpr ) ]
   addExpr = addExpr [ trivia ] ( PLUS / MINUS ) mulExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] mulExpr
   mulExpr = mulExpr [ trivia ] ( STAR / SLASH ) unaryExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] unaryExpr
-  unaryExpr = [ trivia ] ( ( PLUS / MINUS ) unaryExpr ) / [ trivia ] postfixExpr
-  postfixExpr = [ trivia ] ( primary * ( ( [ trivia ] ( LPAREN [ ( [ trivia ] exprList ) ] RPAREN ) ) ) )
-  primary = [ trivia ] ( LPAREN expr RPAREN ) / [ trivia ] ifExpr / [ trivia ] unlessExpr / [ trivia ] whileLoop / [ trivia ] forLoop / [ trivia ] repeatLoop / [ trivia ] functionDecl / [ trivia ] listLiteral / [ trivia ] IDENTIFIER / [ trivia ] INT_LIT / [ trivia ] REAL_LIT / [ trivia ] WORD_LIT / [ trivia ] STRING_LIT
-  ifExpr = [ trivia ] ( IF expr THEN stmtList * ( ( [ trivia ] ( ELSEIF expr THEN stmtList ) ) ) [ ( [ trivia ] ( ELSE stmtList ) ) ] ENDIF )
-  unlessExpr = [ trivia ] ( UNLESS expr THEN stmtList [ ( [ trivia ] ( ELSE stmtList ) ) ] ENDUNLESS )
-  whileLoop = [ trivia ] ( WHILE expr DO stmtList ENDWHILE )
-  forLoop = [ trivia ] ( FOR IDENTIFIER IN expr DO stmtList ENDFOR )
-  repeatLoop = [ trivia ] ( REPEAT stmtList UNTIL expr ENDREPEAT )
-  listLiteral = [ trivia ] ( LBRACK * ( ( [ trivia ] listElem ) ) RBRACK )
-  listElem = [ trivia ] ( CARET postfixExpr ) / [ trivia ] INT_LIT / [ trivia ] REAL_LIT / [ trivia ] STRING_LIT / [ trivia ] IDENTIFIER / [ trivia ] listLiteral
+  unaryExpr = [ trivia ] ( PLUS / MINUS ) unaryExpr / [ trivia ] postfixExpr
+  postfixExpr = [ trivia ] primary * ( ( [ trivia ] ( LPAREN [ ( [ trivia ] exprList ) ] RPAREN ) ) )
+  primary = [ trivia ] LPAREN expr RPAREN / [ trivia ] ifExpr / [ trivia ] unlessExpr / [ trivia ] whileLoop / [ trivia ] forLoop / [ trivia ] repeatLoop / [ trivia ] functionDecl / [ trivia ] listLiteral / [ trivia ] IDENTIFIER / [ trivia ] INT_LIT / [ trivia ] REAL_LIT / [ trivia ] WORD_LIT / [ trivia ] STRING_LIT
+  ifExpr = [ trivia ] IF expr THEN stmtList * ( ( [ trivia ] ( ELSEIF expr THEN stmtList ) ) ) [ ( [ trivia ] ELSE stmtList ) ] ENDIF
+  unlessExpr = [ trivia ] UNLESS expr THEN stmtList [ ( [ trivia ] ELSE stmtList ) ] ENDUNLESS
+  whileLoop = [ trivia ] WHILE expr DO stmtList ENDWHILE
+  forLoop = [ trivia ] FOR IDENTIFIER IN expr DO stmtList ENDFOR
+  repeatLoop = [ trivia ] REPEAT stmtList UNTIL expr ENDREPEAT
+  listLiteral = [ trivia ] LBRACK * ( ( [ trivia ] !( RBRACK ) listElem ) ) RBRACK
+  listElem = [ trivia ] CARET postfixExpr / [ trivia ] INT_LIT / [ trivia ] REAL_LIT / [ trivia ] STRING_LIT / [ trivia ] IDENTIFIER / [ trivia ] listLiteral
   atomic DEFINE = "define"
   atomic ENDDEFINE = "enddefine"
   atomic PROCEDURE = "procedure"
@@ -55,7 +55,7 @@ grammar Pop11Parser version "1.0.0" edition 2 {
   atomic AND = "and"
   atomic OR = "or"
   atomic NOT = "not"
-  atomic IDENTIFIER = ( ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
+  atomic IDENTIFIER = ( !( ( "endprocedure" / "enddefine" / "endrepeat" / "endunless" / "procedure" / "endwhile" / "define" / "elseif" / "endfor" / "repeat" / "unless" / "endif" / "lvars" / "until" / "while" / "else" / "then" / "vars" / "and" / "for" / "not" / "do" / "if" / "in" / "or" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic INT_LIT = ( ( "8:" 1* ( OCTALDIGIT ) ) / ( "2:" 1* ( BINARYDIGIT ) ) / 1* ( DIGIT ) )
   atomic OCTALDIGIT = %x30-37
   atomic BINARYDIGIT = %x30-31
@@ -85,8 +85,9 @@ grammar Pop11Parser version "1.0.0" edition 2 {
   atomic WS = 1* ( ( %x09-0A / %x0C-0D / %x20 ) )
   entry main: program
   test {
-    accept "vars thing mylist;\n\"box\" -> thing;\n[the thing is called ^thing] -> mylist;\nmylist ==>\n"
-    accept ";;; this program demonstrates comments and the print arrow\nvars greeting;\n'hello pop-11' -> greeting;\ngreeting ==>\n"
+    accept "vars x result;\n5 -> x;\nunless x = 0 then\n    1/x -> result;\nendunless;\n"
+    accept "procedure Square(N) -> Result;\n    N*N -> Result;\nendprocedure;\n\nSquare(7) ==>\n"
+    accept "define Double(Source) -> Result;\n    Source*2 -> Result;\nenddefine;\n\nDouble(123) ==>\n"
     reject "vars a b c;\n8:17 -> a;\n2:1010 -> b;\n1.5 -> c;\na+b+c ==>\n"
     reject "vars i;\n0 -> i;\nrepeat\n    i + 1 -> i;\nuntil i >= 5\nendrepeat;\ni ==>\n"
   }

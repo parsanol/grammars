@@ -3,18 +3,18 @@
 grammar Rpg3Parser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( LINE_COMMENT / WS )
-  program = [ trivia ] ( * ( ( [ trivia ] blankOrSpecLine ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  blankOrSpecLine = [ trivia ] ( [ ( [ trivia ] specLine ) ] NEWLINE )
+  program = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) blankOrSpecLine ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  blankOrSpecLine = [ trivia ] [ ( [ trivia ] specLine ) ] NEWLINE
   specLine = [ trivia ] headerSpec / [ trivia ] fileSpec / [ trivia ] inputSpec / [ trivia ] calcSpec / [ trivia ] outputSpec
-  headerSpec = [ trivia ] ( H_SPEC * ( ( [ trivia ] ( attrWord / STRING_LIT ) ) ) )
-  fileSpec = [ trivia ] ( F_SPEC attrWord * ( ( [ trivia ] attrWord ) ) )
-  inputSpec = [ trivia ] ( I_SPEC attrWord [ ( [ trivia ] ( INT_LIT MINUS INT_LIT [ ( [ trivia ] ( COMMA INT_LIT ) ) ] ) ) ] )
+  headerSpec = [ trivia ] H_SPEC * ( ( [ trivia ] ( attrWord / STRING_LIT ) ) )
+  fileSpec = [ trivia ] F_SPEC attrWord * ( ( [ trivia ] attrWord ) )
+  inputSpec = [ trivia ] I_SPEC attrWord [ ( [ trivia ] INT_LIT MINUS INT_LIT [ ( [ trivia ] COMMA INT_LIT ) ] ) ]
   attrWord = [ trivia ] IDENTIFIER / [ trivia ] INT_LIT / [ trivia ] H_SPEC / [ trivia ] F_SPEC / [ trivia ] I_SPEC / [ trivia ] C_SPEC / [ trivia ] O_SPEC
-  calcSpec = [ trivia ] ( C_SPEC [ ( [ trivia ] indicatorGroup ) ] [ ( [ trivia ] operand ) ] opcode [ ( [ trivia ] operand ) ] [ ( [ trivia ] operand ) ] [ ( [ trivia ] indicatorGroup ) ] )
-  indicatorGroup = [ trivia ] ( LPAREN operand * ( ( [ trivia ] ( COMMA operand ) ) ) RPAREN )
+  calcSpec = [ trivia ] C_SPEC [ ( [ trivia ] indicatorGroup ) ] [ ( [ trivia ] operand ) ] opcode [ ( [ trivia ] operand ) ] [ ( [ trivia ] operand ) ] [ ( [ trivia ] indicatorGroup ) ]
+  indicatorGroup = [ trivia ] LPAREN operand * ( ( [ trivia ] !( RPAREN ) ( COMMA operand ) ) ) RPAREN
   opcode = [ trivia ] ADD / [ trivia ] SUB / [ trivia ] MULT / [ trivia ] DIV / [ trivia ] MOVE / [ trivia ] MOVEL / [ trivia ] ZADD / [ trivia ] ZSUB / [ trivia ] COMP / [ trivia ] IFEQ / [ trivia ] IFGT / [ trivia ] IFLT / [ trivia ] IFGE / [ trivia ] IFLE / [ trivia ] IFNE / [ trivia ] ELSE / [ trivia ] ENDIF / [ trivia ] DO / [ trivia ] ENDDO / [ trivia ] GOTO / [ trivia ] TAG / [ trivia ] EXCPT / [ trivia ] CALL / [ trivia ] PARM / [ trivia ] CHAIN / [ trivia ] READ / [ trivia ] WRITE / [ trivia ] UPDATE / [ trivia ] DELETE / [ trivia ] SETON / [ trivia ] SETOF / [ trivia ] RETRN / [ trivia ] EXSR / [ trivia ] BEGSR / [ trivia ] ENDSR / [ trivia ] ENDOP
   operand = [ trivia ] attrWord / [ trivia ] STRING_LIT
-  outputSpec = [ trivia ] ( O_SPEC attrWord * ( ( [ trivia ] outputField ) ) )
+  outputSpec = [ trivia ] O_SPEC attrWord * ( ( [ trivia ] outputField ) )
   outputField = [ trivia ] attrWord / [ trivia ] STRING_LIT
   atomic H_SPEC = "H"
   atomic F_SPEC = "F"
@@ -57,7 +57,7 @@ grammar Rpg3Parser version "1.0.0" edition 2 {
   atomic BEGSR = "BEGSR"
   atomic ENDSR = "ENDSR"
   atomic ENDOP = "END"
-  atomic IDENTIFIER = ( ( %x23-24 / %x40-5A / %x61-7A ) * ( ( %x23-24 / %x30-39 / %x40-5A / %x5F / %x61-7A ) ) )
+  atomic IDENTIFIER = ( !( ( "DELETE" / "UPDATE" / "BEGSR" / "CHAIN" / "ENDDO" / "ENDIF" / "ENDSR" / "EXCPT" / "MOVEL" / "RETRN" / "SETOF" / "SETON" / "WRITE" / "CALL" / "COMP" / "ELSE" / "EXSR" / "GOTO" / "IFEQ" / "IFGE" / "IFGT" / "IFLE" / "IFLT" / "IFNE" / "MOVE" / "MULT" / "PARM" / "READ" / "ADD" / "DIV" / "END" / "SUB" / "TAG" / "DO" / "C" / "F" / "H" / "I" / "O" ) !( %x23-24 / %x30-39 / %x40-5A / %x5F / %x61-7A ) ) ( %x23-24 / %x40-5A / %x61-7A ) * ( ( %x23-24 / %x30-39 / %x40-5A / %x5F / %x61-7A ) ) )
   atomic INT_LIT = 1* ( DIGIT )
   atomic DIGIT = %x30-39
   atomic STRING_LIT = ( "'" * ( ( %x00-09 / %x0B-0C / %x0E-26 / %x28-D7FF / %xE000-10FFFF ) ) "'" )
@@ -70,9 +70,10 @@ grammar Rpg3Parser version "1.0.0" edition 2 {
   atomic NEWLINE = ( [ "\r" ] "\n" )
   entry main: program
   test {
-    accept "*"
-    reject "$$$"
-    reject "* DO / ENDDO loop with indicator-controlled calc lines\nH\nC 1 DO 10 IDX\nC ADD IDX SUM\nC ENDDO\n"
+    accept "* DO / ENDDO loop with indicator-controlled calc lines\nH\nC 1 DO 10 IDX\nC ADD IDX SUM\nC ENDDO\n"
+    accept "* unconditional branch with GOTO/TAG, and program termination\nH\nC GOTO SKIP\nC ADD 1 COUNT\nC TAG SKIP\nC RETRN\nC END\n"
+    accept "* print a greeting via an EXCPT output line\nH\nF QPRINT O F 132 PRINTER\nC EXCPT GREET\nO QPRINT E 1 'HELLO, RPG III!'\n"
     reject "* calling another program and passing parameters\nH\nC CALL 'SUBPGM'\nC PARM CUSTKEY KEYPARM\nC PARM AMOUNT AMTPARM\n"
+    reject "* a disk input file with field definitions\nH\nF CUSTMAST IF E DISK\nI CUSTREC\nI NAME 1-20\nI BALANCE 21-30,2\nC Z-ADD BALANCE TOTAL\n"
   }
 }

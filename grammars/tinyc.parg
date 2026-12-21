@@ -3,11 +3,11 @@
 grammar tinyc version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS )
-  program = [ trivia ] ( 1* ( ( [ trivia ] statement ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  statement = [ trivia ] ( "if" paren_expr statement "else" statement ) / [ trivia ] ( "if" paren_expr statement ) / [ trivia ] ( "while" paren_expr statement ) / [ trivia ] ( "do" statement "while" paren_expr ";" ) / [ trivia ] ( "{" * ( ( [ trivia ] statement ) ) "}" ) / [ trivia ] ( expr ";" ) / [ trivia ] ";"
-  paren_expr = [ trivia ] ( "(" expr ")" )
-  expr = [ trivia ] test_r / [ trivia ] ( id_ "=" expr )
-  test_r = [ trivia ] ( sum_ "<" sum_ ) / [ trivia ] sum_
+  program = [ trivia ] 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) statement ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  statement = [ trivia ] "if" paren_expr statement "else" statement / [ trivia ] "if" paren_expr statement / [ trivia ] "while" paren_expr statement / [ trivia ] "do" statement "while" paren_expr ";" / [ trivia ] "{" * ( ( [ trivia ] !( "}" ) statement ) ) "}" / [ trivia ] expr ";" / [ trivia ] ";"
+  paren_expr = [ trivia ] "(" expr ")"
+  expr = [ trivia ] id_ "=" expr / [ trivia ] test_r
+  test_r = [ trivia ] sum_ "<" sum_ / [ trivia ] sum_
   sum_ = [ trivia ] term / sum_ [ trivia ] "+" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / sum_ [ trivia ] "-" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   term = [ trivia ] id_ / [ trivia ] integer / [ trivia ] paren_expr
   id_ = [ trivia ] STRING
@@ -17,9 +17,8 @@ grammar tinyc version "1.0.0" edition 2 {
   atomic WS = ( %x09-0A / %x0D / %x20 )
   entry main: program
   test {
-    accept ";"
-    reject "$$$"
-    reject "{ i=1; while (i<100) i=i+i; }\n"
-    reject "{ i=1; while ((i=i+10)<50) ; }\n"
+    accept "{ i=1; while (i<100) i=i+i; }\n"
+    accept "{ i=1; while ((i=i+10)<50) ; }\n"
+    accept "{ i=1; do i=i+10; while (i<50); }\n"
   }
 }

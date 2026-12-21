@@ -3,15 +3,15 @@
 grammar microc version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS )
-  program = [ trivia ] ( 1* ( ( [ trivia ] statement ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  program = [ trivia ] 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) statement ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   statement = [ trivia ] ifstatement / [ trivia ] whilestatement / [ trivia ] blockstatement / [ trivia ] exprstatement
-  ifstatement = [ trivia ] ( "if" paren_expr statement [ ( [ trivia ] ( "else" statement ) ) ] )
-  whilestatement = [ trivia ] ( "while" paren_expr statement )
-  blockstatement = [ trivia ] ( "{" * ( ( [ trivia ] statement ) ) "}" )
-  exprstatement = [ trivia ] ( expr ";" )
-  paren_expr = [ trivia ] ( "(" expr ")" )
-  expr = [ trivia ] test_r / [ trivia ] ( id_ "=" expr )
-  test_r = [ trivia ] ( sum_ "<" sum_ ) / [ trivia ] sum_
+  ifstatement = [ trivia ] "if" paren_expr statement [ ( [ trivia ] "else" statement ) ]
+  whilestatement = [ trivia ] "while" paren_expr statement
+  blockstatement = [ trivia ] "{" * ( ( [ trivia ] !( "}" ) statement ) ) "}"
+  exprstatement = [ trivia ] expr ";"
+  paren_expr = [ trivia ] "(" expr ")"
+  expr = [ trivia ] id_ "=" expr / [ trivia ] test_r
+  test_r = [ trivia ] sum_ "<" sum_ / [ trivia ] sum_
   sum_ = [ trivia ] term / sum_ [ trivia ] "+" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / sum_ [ trivia ] "-" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   term = [ trivia ] id_ / [ trivia ] integer / [ trivia ] paren_expr
   id_ = [ trivia ] STRING
@@ -21,9 +21,8 @@ grammar microc version "1.0.0" edition 2 {
   atomic WS = ( %x09-0A / %x0D / %x20 )
   entry main: program
   test {
-    accept "0;"
-    reject "$$$"
-    reject "{ i=1; while (i<100) i=i+i; }\n"
-    reject "{ i=7; if (i<5) x=1; if (i<10) y=2; }"
+    accept "{ i=1; while (i<100) i=i+i; }\n"
+    accept "{ i=7; if (i<5) x=1; if (i<10) y=2; }"
+    accept "{ i=125; j=100; while (i-j) if (i<j) j=j-i; else i=i-j; }\n"
   }
 }

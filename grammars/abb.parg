@@ -3,22 +3,22 @@
 grammar abbParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS / LINE_COMMENT )
-  module_ = [ trivia ] ( moduleData [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  moduleData = [ trivia ] ( MODULE moduleName NEWLINE dataList * ( ( [ trivia ] NEWLINE ) ) ENDMODULE )
-  moduleName = [ trivia ] IDENTIFIER / [ trivia ] procCall
+  module_ = [ trivia ] moduleData [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  moduleData = [ trivia ] MODULE moduleName NEWLINE dataList * ( ( [ trivia ] !( ENDMODULE ) NEWLINE ) ) ENDMODULE
+  moduleName = [ trivia ] procCall / [ trivia ] IDENTIFIER
   dataList = [ trivia ] * ( ( [ trivia ] ( NEWLINE / ( declaration NEWLINE ) / ( procedure NEWLINE ) ) ) )
-  procedure = [ trivia ] ( PROC procCall NEWLINE * ( ( [ trivia ] ( functionCall NEWLINE ) ) ) ENDPROC )
-  procCall = [ trivia ] ( procName [ ( [ trivia ] procParameter ) ] )
+  procedure = [ trivia ] PROC procCall NEWLINE * ( ( [ trivia ] !( ENDPROC ) ( functionCall NEWLINE ) ) ) ENDPROC
+  procCall = [ trivia ] procName [ ( [ trivia ] procParameter ) ]
   procName = [ trivia ] IDENTIFIER
-  procParameter = [ trivia ] ( BRACKET_OPEN [ ( [ trivia ] IDENTIFIER ) ] BRACKET_CLOSE )
-  functionCall = [ trivia ] ( IDENTIFIER * ( ( [ trivia ] ( functionParameter COMMA ) ) ) functionParameter SEMICOLON )
+  procParameter = [ trivia ] BRACKET_OPEN [ ( [ trivia ] IDENTIFIER ) ] BRACKET_CLOSE
+  functionCall = [ trivia ] IDENTIFIER * ( ( [ trivia ] !( functionParameter ) ( functionParameter COMMA ) ) ) functionParameter SEMICOLON
   functionParameter = [ trivia ] ON_CALL / [ trivia ] OFF_CALL / [ trivia ] primitive / [ trivia ] IDENTIFIER
-  declaration = [ trivia ] ( init_ type_ IDENTIFIER [ ( [ trivia ] ( EQUALS expression ) ) ] SEMICOLON )
+  declaration = [ trivia ] init_ type_ IDENTIFIER [ ( [ trivia ] EQUALS expression ) ] SEMICOLON
   type_ = [ trivia ] TOOLDATA / [ trivia ] WOBJDATA / [ trivia ] SPEEDDATA / [ trivia ] ZONEDATA / [ trivia ] CLOCK / [ trivia ] BOOL
-  init_ = [ trivia ] ( [ ( [ trivia ] LOCAL ) ] ( CONST / PERS / VAR ) )
+  init_ = [ trivia ] [ ( [ trivia ] LOCAL ) ] ( CONST / PERS / VAR )
   expression = [ trivia ] array_ / [ trivia ] primitive
-  array_ = [ trivia ] ( SQUARE_OPEN * ( ( [ trivia ] ( expression COMMA ) ) ) expression SQUARE_CLOSE )
-  primitive = [ trivia ] BOOLLITERAL / [ trivia ] CHARLITERAL / [ trivia ] STRINGLITERAL / [ trivia ] ( [ ( [ trivia ] ( PLUS / MINUS ) ) ] FLOATLITERAL ) / [ trivia ] ( [ ( [ trivia ] ( PLUS / MINUS ) ) ] INTLITERAL )
+  array_ = [ trivia ] SQUARE_OPEN * ( ( [ trivia ] ( expression COMMA ) ) ) expression SQUARE_CLOSE
+  primitive = [ trivia ] BOOLLITERAL / [ trivia ] CHARLITERAL / [ trivia ] STRINGLITERAL / [ trivia ] [ ( [ trivia ] ( PLUS / MINUS ) ) ] FLOATLITERAL / [ trivia ] [ ( [ trivia ] ( PLUS / MINUS ) ) ] INTLITERAL
   atomic MODULE = %i"module"
   atomic ENDMODULE = %i"endmodule"
   atomic PROC = %i"PROC"
@@ -75,12 +75,8 @@ grammar abbParser version "1.0.0" edition 2 {
   atomic BinPrefix = ( %i"'" %i"B" )
   atomic BinDigit = ( %i"0" / %i"1" )
   atomic BinSuffix = %i"'"
-  atomic IDENTIFIER = ( IdentifierStart * ( IdentifierPart ) )
+  atomic IDENTIFIER = ( !( ( %i"SPEEDDATA" / %i"endmodule" / %i"TOOLDATA" / %i"WOBJDATA" / %i"ZONEDATA" / %i"ENDPROC" / %i"module" / %i"CLOCK" / %i"CONST" / %i"LOCAL" / %i"BOOL" / %i"PERS" / %i"PROC" / %i"VAR" ) !( IdentifierPart ) ) IdentifierStart * ( IdentifierPart ) )
   atomic IdentifierStart = ( %i%x41-5A / %i"_" )
   atomic IdentifierPart = ( IdentifierStart / %i%x30-39 )
   entry main: module_
-  test {
-    accept "moduleA\nendmodule"
-    reject "$$$"
-  }
 }

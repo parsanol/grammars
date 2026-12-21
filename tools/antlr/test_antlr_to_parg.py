@@ -429,5 +429,97 @@ class LexerModeTriviaTest(unittest.TestCase):
         self.assertEqual(report["counts"]["modes"], 1)
 
 
+
+class WrapperPrefixReorderTest(unittest.TestCase):
+    """ANTLR adaptive prediction prefers a longer alternative when a
+    shorter one is its prefix.  Grammars route the longer form through a
+    wrapper rule (`extendedAttribute : NoArgs | ArgList ;` where the
+    wrapper body starts with the shorter branch's tokens); unfold head
+    references to parser rules when comparing branches (grammars#9)."""
+
+    def test_single_branch_wrapper_prefix_moves_longer_first(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "item : Singleton | range_ ;\n"
+            "range_ : Singleton '.' Singleton ;\n"
+            "Singleton : \"'\" . \"'\" ;\n")
+        self.assertEqual(rule_line(text, "item"),
+                         "  item = range_ / Singleton")
+
+    def test_identifier_branch_prefix_moves_assignment_first(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "expr : sum_ | id_ '=' expr ;\n"
+            "sum_ : id_ '+' id_ | id_ ;\n"
+            "id_ : ID ;\n"
+            "ID : [a-z]+ ;\n")
+        self.assertEqual(rule_line(text, "expr"),
+                         '  expr = id_ "=" expr / sum_')
+
+    def test_left_recursive_rule_not_reordered(self):
+        # PARG's LR rewrite relies on the non-recursive alternatives
+        # coming first.
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "type : basetype | '(' type ')' | type '->' type ;\n"
+            "basetype : 'int' | 'bool' ;\n")
+        line = rule_line(text, "type")
+        self.assertTrue(line.startswith("  type = basetype / "), line)
+
+
+class FlattenedSequenceTest(unittest.TestCase):
+    """PARG's skip injection loses the trivia between tokens of a seq
+    nested inside an optional/repetition body.  Flatten nested seqs so
+    `inheritance : ':' ID | /* empty */ ;` still skips the space after
+    the colon (grammars#9)."""
+
+    def test_empty_alternative_branch_is_flattened(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "inheritance : ':' ID\n"
+            "    | /* empty */\n"
+            "    ;\n"
+            "ID : [a-z]+ ;\n"
+            "WS : [ \\t]+ -> skip ;\n")
+        self.assertEqual(rule_line(text, "inheritance"),
+                         '  inheritance = [ [ trivia ] ":" ID ]')
+
+    def test_repetition_body_nesting_kept(self):
+        # a repetition body stays nested: flattening exposes its rule
+        # references to PARG's per-iteration skip injection, which then
+        # swallowed the EOL terminal (clf/log grammar).
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "log : (line? EOL)+ ;\n"
+            "line : 'x' ;\n"
+            "EOL : '\\n' ;\n"
+            "WS : [ \\t]+ -> skip ;\n")
+        line = rule_line(text, "log")
+        self.assertIn("1* ( ( [ trivia ] ( ", line)
+
+
+class KeywordLiteralBoundaryTest(unittest.TestCase):
+    """ANTLR implicit literal tokens compete with the identifier token
+    rule by longest match: `namespace` does not tokenize from
+    `namespaceURI`.  A PARG parser literal matches raw characters and
+    would shadow the identifier alternative (grammars#9)."""
+
+    def test_word_literal_guarded_against_identifier_continuation(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "argumentName : 'namespace' | IDENTIFIER ;\n"
+            "IDENTIFIER : [A-Za-z] [A-Za-z0-9_]* ;\n")
+        self.assertEqual(
+            rule_line(text, "argumentName"),
+            '  argumentName = "namespace" !( ( %x30-39 / %x41-5A / %x5F '
+            '/ %x61-7A ) ) / IDENTIFIER')
+
+    def test_no_guard_without_identifier_token_rule(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : 'namespace' 'x' ;\n")
+        self.assertEqual(rule_line(text, "main"),
+                         '  main = "namespace" "x"')
+
 if __name__ == "__main__":
     unittest.main()

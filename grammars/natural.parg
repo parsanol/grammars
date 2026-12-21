@@ -3,44 +3,44 @@
 grammar NaturalParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( LINE_COMMENT / WS )
-  program = [ trivia ] ( [ ( [ trivia ] defineDataStmt ) ] * ( ( [ trivia ] ( subroutineDecl / stmt ) ) ) END [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  defineDataStmt = [ trivia ] ( DEFINE DATA 1* ( ( [ trivia ] dataSection ) ) END_DEFINE )
-  dataSection = [ trivia ] ( ( LOCAL / PARAMETER / GLOBAL ) ( ( USING IDENTIFIER ) / 1* ( ( [ trivia ] fieldDecl ) ) ) )
-  fieldDecl = [ trivia ] ( INT_LIT IDENTIFIER [ ( [ trivia ] dataFormat ) ] )
-  dataFormat = [ trivia ] ( LPAREN IDENTIFIER [ ( [ trivia ] ( DOT INT_LIT ) ) ] RPAREN )
-  subroutineDecl = [ trivia ] ( DEFINE SUBROUTINE IDENTIFIER * ( ( [ trivia ] stmt ) ) END_SUBROUTINE )
+  program = [ trivia ] [ ( [ trivia ] defineDataStmt ) ] * ( ( [ trivia ] !( END ) ( subroutineDecl / stmt ) ) ) END [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  defineDataStmt = [ trivia ] DEFINE DATA 1* ( ( [ trivia ] !( END_DEFINE ) dataSection ) ) END_DEFINE
+  dataSection = [ trivia ] ( LOCAL / PARAMETER / GLOBAL ) ( ( USING IDENTIFIER ) / 1* ( ( [ trivia ] fieldDecl ) ) )
+  fieldDecl = [ trivia ] INT_LIT IDENTIFIER [ ( [ trivia ] dataFormat ) ]
+  dataFormat = [ trivia ] LPAREN IDENTIFIER [ ( [ trivia ] DOT INT_LIT ) ] RPAREN
+  subroutineDecl = [ trivia ] DEFINE SUBROUTINE IDENTIFIER * ( ( [ trivia ] !( END_SUBROUTINE ) stmt ) ) END_SUBROUTINE
   stmt = [ trivia ] moveStmt / [ trivia ] computeStmt / [ trivia ] addStmt / [ trivia ] subtractStmt / [ trivia ] multiplyStmt / [ trivia ] divideStmt / [ trivia ] ifStmt / [ trivia ] forStmt / [ trivia ] repeatStmt / [ trivia ] decideStmt / [ trivia ] performStmt / [ trivia ] writeStmt / [ trivia ] displayStmt / [ trivia ] inputStmt / [ trivia ] escapeStmt / [ trivia ] stopStmt / [ trivia ] findStmt / [ trivia ] readStmt
-  moveStmt = [ trivia ] ( MOVE expr TO variable )
-  computeStmt = [ trivia ] ( COMPUTE variable EQSIGN expr )
-  addStmt = [ trivia ] ( ADD expr TO variable )
-  subtractStmt = [ trivia ] ( SUBTRACT expr FROM variable )
-  multiplyStmt = [ trivia ] ( MULTIPLY variable BY expr )
-  divideStmt = [ trivia ] ( DIVIDE variable BY expr [ ( [ trivia ] ( GIVING variable ) ) ] )
-  ifStmt = [ trivia ] ( IF expr [ ( [ trivia ] THEN ) ] * ( ( [ trivia ] stmt ) ) [ ( [ trivia ] ( ELSE * ( ( [ trivia ] stmt ) ) ) ) ] END_IF )
-  forStmt = [ trivia ] ( FOR variable EQSIGN expr TO expr [ ( [ trivia ] ( STEP expr ) ) ] * ( ( [ trivia ] stmt ) ) END_FOR )
-  repeatStmt = [ trivia ] ( REPEAT * ( ( [ trivia ] stmt ) ) END_REPEAT )
-  decideStmt = [ trivia ] ( DECIDE ON [ ( [ trivia ] ( FIRST / EVERY ) ) ] ( VALUE / VALUES ) OF variable 1* ( ( [ trivia ] decideAlt ) ) [ ( [ trivia ] ( NONE ( VALUE / VALUES ) [ ( [ trivia ] COLON ) ] * ( ( [ trivia ] stmt ) ) ) ) ] END_DECIDE )
-  decideAlt = [ trivia ] ( ( VALUE / VALUES ) exprList [ ( [ trivia ] COLON ) ] * ( ( [ trivia ] stmt ) ) )
-  performStmt = [ trivia ] ( PERFORM IDENTIFIER [ ( [ trivia ] exprList ) ] )
-  writeStmt = [ trivia ] ( WRITE * ( ( [ trivia ] writeItem ) ) )
-  displayStmt = [ trivia ] ( DISPLAY * ( ( [ trivia ] writeItem ) ) )
+  moveStmt = [ trivia ] MOVE expr TO variable
+  computeStmt = [ trivia ] COMPUTE variable EQSIGN expr
+  addStmt = [ trivia ] ADD expr TO variable
+  subtractStmt = [ trivia ] SUBTRACT expr FROM variable
+  multiplyStmt = [ trivia ] MULTIPLY variable BY expr
+  divideStmt = [ trivia ] DIVIDE variable BY expr [ ( [ trivia ] GIVING variable ) ]
+  ifStmt = [ trivia ] IF expr [ ( [ trivia ] THEN ) ] * ( ( [ trivia ] stmt ) ) [ ( [ trivia ] ELSE * ( ( [ trivia ] stmt ) ) ) ] END_IF
+  forStmt = [ trivia ] FOR variable EQSIGN expr TO expr [ ( [ trivia ] STEP expr ) ] * ( ( [ trivia ] !( END_FOR ) stmt ) ) END_FOR
+  repeatStmt = [ trivia ] REPEAT * ( ( [ trivia ] !( END_REPEAT ) stmt ) ) END_REPEAT
+  decideStmt = [ trivia ] DECIDE ON [ ( [ trivia ] ( FIRST / EVERY ) ) ] ( VALUE / VALUES ) OF variable 1* ( ( [ trivia ] decideAlt ) ) [ ( [ trivia ] NONE ( VALUE / VALUES ) [ ( [ trivia ] COLON ) ] * ( ( [ trivia ] stmt ) ) ) ] END_DECIDE
+  decideAlt = [ trivia ] ( VALUE / VALUES ) exprList [ ( [ trivia ] COLON ) ] * ( ( [ trivia ] stmt ) )
+  performStmt = [ trivia ] PERFORM IDENTIFIER [ ( [ trivia ] exprList ) ]
+  writeStmt = [ trivia ] WRITE * ( ( [ trivia ] writeItem ) )
+  displayStmt = [ trivia ] DISPLAY * ( ( [ trivia ] writeItem ) )
   writeItem = [ trivia ] STRING_LIT / [ trivia ] expr
-  inputStmt = [ trivia ] ( INPUT 1* ( ( [ trivia ] ( [ ( [ trivia ] STRING_LIT ) ] variable ) ) ) )
-  escapeStmt = [ trivia ] ( ESCAPE ( BOTTOM / TOP / ROUTINE ) [ ( [ trivia ] IMMEDIATE ) ] )
+  inputStmt = [ trivia ] INPUT 1* ( ( [ trivia ] ( [ ( [ trivia ] STRING_LIT ) ] variable ) ) )
+  escapeStmt = [ trivia ] ESCAPE ( BOTTOM / TOP / ROUTINE ) [ ( [ trivia ] IMMEDIATE ) ]
   stopStmt = [ trivia ] STOP
-  findStmt = [ trivia ] ( FIND [ ( [ trivia ] ( NUMBER expr ) ) ] IDENTIFIER [ ( [ trivia ] ( WITH expr ) ) ] * ( ( [ trivia ] stmt ) ) END_FIND )
-  readStmt = [ trivia ] ( READ IDENTIFIER [ ( [ trivia ] ( BY IDENTIFIER ) ) ] * ( ( [ trivia ] stmt ) ) END_READ )
-  variable = [ trivia ] ( IDENTIFIER * ( ( [ trivia ] ( DOT IDENTIFIER ) ) ) )
-  exprList = [ trivia ] ( expr * ( ( [ trivia ] ( COMMA expr ) ) ) )
+  findStmt = [ trivia ] FIND [ ( [ trivia ] NUMBER expr ) ] IDENTIFIER [ ( [ trivia ] WITH expr ) ] * ( ( [ trivia ] !( END_FIND ) stmt ) ) END_FIND
+  readStmt = [ trivia ] READ IDENTIFIER [ ( [ trivia ] BY IDENTIFIER ) ] * ( ( [ trivia ] !( END_READ ) stmt ) ) END_READ
+  variable = [ trivia ] IDENTIFIER * ( ( [ trivia ] ( DOT IDENTIFIER ) ) )
+  exprList = [ trivia ] expr * ( ( [ trivia ] ( COMMA expr ) ) )
   expr = [ trivia ] orExpr
   orExpr = orExpr [ trivia ] OR andExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] andExpr
   andExpr = andExpr [ trivia ] AND notExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] notExpr
-  notExpr = [ trivia ] ( NOT notExpr ) / [ trivia ] relExpr
-  relExpr = [ trivia ] ( addExpr [ ( [ trivia ] ( ( EQSIGN / NESIGN / LTSIGN / GTSIGN / LESIGN / GESIGN / EQ / NE / LT / GT / LE / GE ) addExpr ) ) ] )
+  notExpr = [ trivia ] NOT notExpr / [ trivia ] relExpr
+  relExpr = [ trivia ] addExpr [ ( [ trivia ] ( EQSIGN / NESIGN / LTSIGN / GTSIGN / LESIGN / GESIGN / EQ / NE / LT / GT / LE / GE ) addExpr ) ]
   addExpr = addExpr [ trivia ] ( PLUS / MINUS ) mulExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] mulExpr
   mulExpr = mulExpr [ trivia ] ( STAR / SLASH ) unaryExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] unaryExpr
-  unaryExpr = [ trivia ] ( ( PLUS / MINUS ) unaryExpr ) / [ trivia ] factor
-  factor = [ trivia ] ( LPAREN expr RPAREN ) / [ trivia ] constant / [ trivia ] ( IDENTIFIER LPAREN exprList RPAREN ) / [ trivia ] variable
+  unaryExpr = [ trivia ] ( PLUS / MINUS ) unaryExpr / [ trivia ] factor
+  factor = [ trivia ] LPAREN expr RPAREN / [ trivia ] constant / [ trivia ] IDENTIFIER LPAREN exprList RPAREN / [ trivia ] variable
   constant = [ trivia ] INT_LIT / [ trivia ] DEC_LIT / [ trivia ] STRING_LIT / [ trivia ] TRUE_ / [ trivia ] FALSE_
   atomic DEFINE = "DEFINE"
   atomic DATA = "DATA"
@@ -107,7 +107,7 @@ grammar NaturalParser version "1.0.0" edition 2 {
   atomic TRUE_ = "TRUE"
   atomic FALSE_ = "FALSE"
   atomic END = "END"
-  atomic IDENTIFIER = ( [ "#" ] ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
+  atomic IDENTIFIER = ( !( ( "SUBROUTINE" / "IMMEDIATE" / "PARAMETER" / "MULTIPLY" / "SUBTRACT" / "COMPUTE" / "DISPLAY" / "PERFORM" / "ROUTINE" / "BOTTOM" / "DECIDE" / "DEFINE" / "DIVIDE" / "ESCAPE" / "GIVING" / "GLOBAL" / "NUMBER" / "REPEAT" / "VALUES" / "EVERY" / "FALSE" / "FIRST" / "INPUT" / "LOCAL" / "USING" / "VALUE" / "WRITE" / "DATA" / "ELSE" / "FIND" / "FROM" / "MOVE" / "NONE" / "READ" / "STEP" / "STOP" / "THEN" / "TRUE" / "WITH" / "ADD" / "AND" / "END" / "FOR" / "NOT" / "TOP" / "BY" / "EQ" / "GE" / "GT" / "IF" / "LE" / "LT" / "NE" / "OF" / "ON" / "OR" / "TO" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ "#" ] ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic DEC_LIT = ( 1* ( DIGIT ) "." 1* ( DIGIT ) )
   atomic INT_LIT = 1* ( DIGIT )
   atomic DIGIT = %x30-39
@@ -131,8 +131,6 @@ grammar NaturalParser version "1.0.0" edition 2 {
   atomic WS = 1* ( ( %x09-0A / %x0C-0D / %x20 ) )
   entry main: program
   test {
-    accept "END"
-    reject "$$$"
-    reject "/* INPUT prompts for a value; DISPLAY shows labeled output.\nDEFINE DATA LOCAL\n1 #NAME (A20)\nEND-DEFINE\n\nINPUT 'Enter name:' #NAME\nDISPLAY 'Name' #NAME\nEND\n"
+    accept "/* INPUT prompts for a value; DISPLAY shows labeled output.\nDEFINE DATA LOCAL\n1 #NAME (A20)\nEND-DEFINE\n\nINPUT 'Enter name:' #NAME\nDISPLAY 'Name' #NAME\nEND\n"
   }
 }

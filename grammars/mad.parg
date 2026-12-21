@@ -3,43 +3,43 @@
 grammar MadParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( LINE_COMMENT / WS )
-  program = [ trivia ] ( * ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] line ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  line = [ trivia ] ( [ ( [ trivia ] IDENTIFIER ) ] [ ( [ trivia ] statement ) ] 1* ( ( [ trivia ] NEWLINE ) ) )
+  program = [ trivia ] * ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) line ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  line = [ trivia ] [ ( [ trivia ] IDENTIFIER ) ] [ ( [ trivia ] statement ) ] 1* ( ( [ trivia ] NEWLINE ) )
   statement = [ trivia ] assignmentStmt / [ trivia ] wheneverBlockStmt / [ trivia ] wheneverOneLineStmt / [ trivia ] throughStmt / [ trivia ] transferStmt / [ trivia ] continueStmt / [ trivia ] declStmt / [ trivia ] vectorValuesStmt / [ trivia ] printStmt / [ trivia ] readStmt / [ trivia ] functionDefStmt / [ trivia ] functionReturnStmt / [ trivia ] entryToStmt / [ trivia ] executeStmt / [ trivia ] normalModeStmt / [ trivia ] endOfProgramStmt
-  assignmentStmt = [ trivia ] ( IDENTIFIER [ ( [ trivia ] subscript ) ] EQUALS expr )
-  subscript = [ trivia ] ( LPAREN expr * ( ( [ trivia ] ( COMMA expr ) ) ) RPAREN )
-  wheneverOneLineStmt = [ trivia ] ( WHENEVER expr COMMA statement )
-  wheneverBlockStmt = [ trivia ] ( WHENEVER expr 1* ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] line ) ) * ( ( [ trivia ] ( OR WHENEVER expr 1* ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] line ) ) ) ) ) [ ( [ trivia ] ( OTHERWISE 1* ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] line ) ) ) ) ] END OF CONDITIONAL )
-  throughStmt = [ trivia ] ( THROUGH IDENTIFIER COMMA FOR VALUES OF IDENTIFIER EQUALS expr COMMA expr COMMA expr )
-  transferStmt = [ trivia ] ( TRANSFER TO IDENTIFIER )
+  assignmentStmt = [ trivia ] IDENTIFIER [ ( [ trivia ] subscript ) ] EQUALS expr
+  subscript = [ trivia ] LPAREN expr * ( ( [ trivia ] !( RPAREN ) ( COMMA expr ) ) ) RPAREN
+  wheneverOneLineStmt = [ trivia ] WHENEVER expr COMMA statement
+  wheneverBlockStmt = [ trivia ] WHENEVER expr 1* ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] line ) ) * ( ( [ trivia ] ( OR WHENEVER expr 1* ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] line ) ) ) ) ) [ ( [ trivia ] OTHERWISE 1* ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] line ) ) ) ] END OF CONDITIONAL
+  throughStmt = [ trivia ] THROUGH IDENTIFIER COMMA FOR VALUES OF IDENTIFIER EQUALS expr COMMA expr COMMA expr
+  transferStmt = [ trivia ] TRANSFER TO IDENTIFIER
   continueStmt = [ trivia ] CONTINUE
-  declStmt = [ trivia ] ( INTEGER identList ) / [ trivia ] ( FLOATING POINT identList ) / [ trivia ] ( BOOLEAN identList ) / [ trivia ] ( FUNCTION NAME identList ) / [ trivia ] ( STATEMENT LABEL identList ) / [ trivia ] ( MODE NUMBER_KW NUMBER COMMA identList ) / [ trivia ] ( DIMENSION dimItem * ( ( [ trivia ] ( COMMA dimItem ) ) ) )
-  identList = [ trivia ] ( identItem * ( ( [ trivia ] ( COMMA identItem ) ) ) )
-  identItem = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( LPAREN expr * ( ( [ trivia ] ( COMMA expr ) ) ) RPAREN ) ) ] )
-  dimItem = [ trivia ] ( IDENTIFIER LPAREN dimBound * ( ( [ trivia ] ( COMMA dimBound ) ) ) RPAREN )
-  dimBound = [ trivia ] ( expr [ ( [ trivia ] ( DOT DOT DOT expr ) ) ] )
-  vectorValuesStmt = [ trivia ] ( VECTOR VALUES IDENTIFIER [ ( [ trivia ] subscript ) ] [ ( [ trivia ] ( DOT DOT DOT IDENTIFIER [ ( [ trivia ] subscript ) ] ) ) ] EQUALS expr * ( ( [ trivia ] ( COMMA expr ) ) ) )
-  printStmt = [ trivia ] ( PRINT FORMAT IDENTIFIER [ ( [ trivia ] ( COMMA identList ) ) ] ) / [ trivia ] ( PRINT COMMENT STRING ) / [ trivia ] ( PRINT RESULTS identList )
-  readStmt = [ trivia ] ( READ DATA readItem * ( ( [ trivia ] ( COMMA readItem ) ) ) ) / [ trivia ] ( READ FORMAT IDENTIFIER COMMA identList )
-  readItem = [ trivia ] ( IDENTIFIER EQUALS expr )
-  functionDefStmt = [ trivia ] ( INTERNAL FUNCTION IDENTIFIER DOT LPAREN [ ( [ trivia ] identList ) ] RPAREN EQUALS expr ) / [ trivia ] ( INTERNAL FUNCTION IDENTIFIER DOT LPAREN [ ( [ trivia ] identList ) ] RPAREN 1* ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] line ) ) END OF FUNCTION ) / [ trivia ] ( EXTERNAL FUNCTION IDENTIFIER DOT LPAREN [ ( [ trivia ] identList ) ] RPAREN )
-  functionReturnStmt = [ trivia ] ( FUNCTION RETURN [ ( [ trivia ] expr ) ] )
-  entryToStmt = [ trivia ] ( ENTRY TO NAME IDENTIFIER DOT )
-  executeStmt = [ trivia ] ( EXECUTE IDENTIFIER DOT LPAREN [ ( [ trivia ] expr ) ] * ( ( [ trivia ] ( COMMA expr ) ) ) RPAREN )
-  normalModeStmt = [ trivia ] ( NORMAL MODE IS ( INTEGER / BOOLEAN / ( FLOATING POINT ) / ( STATEMENT LABEL ) / ( FUNCTION NAME ) / ( MODE NUMBER_KW NUMBER ) ) )
-  endOfProgramStmt = [ trivia ] ( END OF PROGRAM )
+  declStmt = [ trivia ] INTEGER identList / [ trivia ] FLOATING POINT identList / [ trivia ] BOOLEAN identList / [ trivia ] FUNCTION NAME identList / [ trivia ] STATEMENT LABEL identList / [ trivia ] MODE NUMBER_KW NUMBER COMMA identList / [ trivia ] DIMENSION dimItem * ( ( [ trivia ] ( COMMA dimItem ) ) )
+  identList = [ trivia ] identItem * ( ( [ trivia ] ( COMMA identItem ) ) )
+  identItem = [ trivia ] IDENTIFIER [ ( [ trivia ] LPAREN expr * ( ( [ trivia ] !( RPAREN ) ( COMMA expr ) ) ) RPAREN ) ]
+  dimItem = [ trivia ] IDENTIFIER LPAREN dimBound * ( ( [ trivia ] !( RPAREN ) ( COMMA dimBound ) ) ) RPAREN
+  dimBound = [ trivia ] expr [ ( [ trivia ] DOT DOT DOT expr ) ]
+  vectorValuesStmt = [ trivia ] VECTOR VALUES IDENTIFIER [ ( [ trivia ] subscript ) ] [ ( [ trivia ] DOT DOT DOT IDENTIFIER [ ( [ trivia ] subscript ) ] ) ] EQUALS expr * ( ( [ trivia ] ( COMMA expr ) ) )
+  printStmt = [ trivia ] PRINT FORMAT IDENTIFIER [ ( [ trivia ] COMMA identList ) ] / [ trivia ] PRINT COMMENT STRING / [ trivia ] PRINT RESULTS identList
+  readStmt = [ trivia ] READ DATA readItem * ( ( [ trivia ] ( COMMA readItem ) ) ) / [ trivia ] READ FORMAT IDENTIFIER COMMA identList
+  readItem = [ trivia ] IDENTIFIER EQUALS expr
+  functionDefStmt = [ trivia ] INTERNAL FUNCTION IDENTIFIER DOT LPAREN [ ( [ trivia ] identList ) ] RPAREN EQUALS expr / [ trivia ] INTERNAL FUNCTION IDENTIFIER DOT LPAREN [ ( [ trivia ] identList ) ] RPAREN 1* ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] !( END ) line ) ) END OF FUNCTION / [ trivia ] EXTERNAL FUNCTION IDENTIFIER DOT LPAREN [ ( [ trivia ] identList ) ] RPAREN
+  functionReturnStmt = [ trivia ] FUNCTION RETURN [ ( [ trivia ] expr ) ]
+  entryToStmt = [ trivia ] ENTRY TO NAME IDENTIFIER DOT
+  executeStmt = [ trivia ] EXECUTE IDENTIFIER DOT LPAREN [ ( [ trivia ] expr ) ] * ( ( [ trivia ] !( RPAREN ) ( COMMA expr ) ) ) RPAREN
+  normalModeStmt = [ trivia ] NORMAL MODE IS ( INTEGER / BOOLEAN / ( FLOATING POINT ) / ( STATEMENT LABEL ) / ( FUNCTION NAME ) / ( MODE NUMBER_KW NUMBER ) )
+  endOfProgramStmt = [ trivia ] END OF PROGRAM
   expr = [ trivia ] orExpr
-  orExpr = [ trivia ] ( andExpr * ( ( [ trivia ] ( ( DOTOR / DOTEXOR / DOTEQV / DOTTHEN ) andExpr ) ) ) )
-  andExpr = [ trivia ] ( notExpr * ( ( [ trivia ] ( DOTAND notExpr ) ) ) )
-  notExpr = [ trivia ] ( DOTNOT notExpr ) / [ trivia ] relExpr
-  relExpr = [ trivia ] ( addExpr [ ( [ trivia ] ( ( DOTLT / DOTLE / DOTEQ / DOTNE / DOTGT / DOTGE ) addExpr ) ) ] )
-  addExpr = [ trivia ] ( mulExpr * ( ( [ trivia ] ( ( PLUS / MINUS ) mulExpr ) ) ) )
-  mulExpr = [ trivia ] ( bitExpr * ( ( [ trivia ] ( ( STAR / SLASH ) bitExpr ) ) ) )
-  bitExpr = [ trivia ] ( powExpr * ( ( [ trivia ] ( ( DOTBAND / DOTBOR / DOTBXOR / DOTLSHIFT / DOTRSHIFT ) powExpr ) ) ) )
-  powExpr = [ trivia ] ( unaryExpr [ ( [ trivia ] ( DOTPOW powExpr ) ) ] )
-  unaryExpr = [ trivia ] ( ( PLUS / MINUS / DOTABS / DOTBNOT ) unaryExpr ) / [ trivia ] primary
-  primary = [ trivia ] NUMBER / [ trivia ] BOOL_LIT / [ trivia ] STRING / [ trivia ] functionCall / [ trivia ] ( IDENTIFIER [ ( [ trivia ] subscript ) ] ) / [ trivia ] ( LPAREN expr RPAREN )
-  functionCall = [ trivia ] ( IDENTIFIER DOT LPAREN [ ( [ trivia ] expr ) ] * ( ( [ trivia ] ( COMMA expr ) ) ) RPAREN )
+  orExpr = [ trivia ] andExpr * ( ( [ trivia ] ( ( DOTOR / DOTEXOR / DOTEQV / DOTTHEN ) andExpr ) ) )
+  andExpr = [ trivia ] notExpr * ( ( [ trivia ] ( DOTAND notExpr ) ) )
+  notExpr = [ trivia ] DOTNOT notExpr / [ trivia ] relExpr
+  relExpr = [ trivia ] addExpr [ ( [ trivia ] ( DOTLT / DOTLE / DOTEQ / DOTNE / DOTGT / DOTGE ) addExpr ) ]
+  addExpr = [ trivia ] mulExpr * ( ( [ trivia ] ( ( PLUS / MINUS ) mulExpr ) ) )
+  mulExpr = [ trivia ] bitExpr * ( ( [ trivia ] ( ( STAR / SLASH ) bitExpr ) ) )
+  bitExpr = [ trivia ] powExpr * ( ( [ trivia ] ( ( DOTBAND / DOTBOR / DOTBXOR / DOTLSHIFT / DOTRSHIFT ) powExpr ) ) )
+  powExpr = [ trivia ] unaryExpr [ ( [ trivia ] DOTPOW powExpr ) ]
+  unaryExpr = [ trivia ] ( PLUS / MINUS / DOTABS / DOTBNOT ) unaryExpr / [ trivia ] primary
+  primary = [ trivia ] NUMBER / [ trivia ] BOOL_LIT / [ trivia ] STRING / [ trivia ] functionCall / [ trivia ] IDENTIFIER [ ( [ trivia ] subscript ) ] / [ trivia ] LPAREN expr RPAREN
+  functionCall = [ trivia ] IDENTIFIER DOT LPAREN [ ( [ trivia ] expr ) ] * ( ( [ trivia ] !( RPAREN ) ( COMMA expr ) ) ) RPAREN
   atomic LINE_COMMENT = ( ";" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic NEWLINE = 1* ( ( [ "\r" ] "\n" ) )
   atomic WS = 1* ( ( %x09 / %x20 ) )
@@ -114,11 +114,11 @@ grammar MadParser version "1.0.0" edition 2 {
   atomic NUMBER = ( ( ( 1* ( DIGIT ) [ ( "." 1* ( DIGIT ) ) ] ) / ( "." 1* ( DIGIT ) ) ) [ ( ( %x45 / %x65 ) [ ( %x2B / %x2D ) ] 1* ( DIGIT ) ) ] [ ( "K" * ( DIGIT ) ) ] )
   atomic DIGIT = %x30-39
   atomic STRING = ( "$" * ( ( "$$" / ( %x00-09 / %x0B-0C / %x0E-23 / %x25-D7FF / %xE000-10FFFF ) ) ) "$" )
-  atomic IDENTIFIER = ( ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
+  atomic IDENTIFIER = ( !( ( "CONDITIONAL" / "DIMENSION" / "OTHERWISE" / "STATEMENT" / "CONTINUE" / "EXTERNAL" / "FLOATING" / "FUNCTION" / "INTERNAL" / "TRANSFER" / "WHENEVER" / "BOOLEAN" / "COMMENT" / "EXECUTE" / "INTEGER" / "PROGRAM" / "RESULTS" / "THROUGH" / "FORMAT" / "NORMAL" / "NUMBER" / "RETURN" / "VALUES" / "VECTOR" / "ENTRY" / "LABEL" / "POINT" / "PRINT" / "DATA" / "MODE" / "NAME" / "READ" / "END" / "FOR" / "IS" / "OF" / "OR" / "TO" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   entry main: program
   test {
-    accept ";"
-    reject "$$$"
+    accept "INTEGER A, B\nFLOATING POINT RATE\nREAD DATA A=1, B=2, RATE=0.05\nPRINT RESULTS A, B, RATE\nEND OF PROGRAM\n"
+    accept "; THE CLASSIC MAD HELLO WORLD PROGRAM\nPRINT FORMAT HELLOW\nVECTOR VALUES HELLOW=$13H0HELLO, WORLD*$\nEND OF PROGRAM\n"
     reject "INTEGER X\nEXTERNAL FUNCTION REPORT.(X)\nX=42\nEXECUTE REPORT.(X)\nEND OF PROGRAM\n"
     reject "PRINT COMMENT $0START OF RUN*$\nINTEGER N\nN=7\nPRINT COMMENT $0END OF RUN*$\nEND OF PROGRAM\n"
   }

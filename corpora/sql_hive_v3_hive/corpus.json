@@ -1,22 +1,38 @@
 {
  "grammar": "sql_hive_v3_hive",
- "artifact_checksum": "sha256:cb7577555d1ed843867b373a25d2b130849feca9a529210a88078544635d95c2",
+ "artifact_checksum": "sha256:4842614d9dbb365401382ea41b608d760b657413eae7c1a262d7ccb22899e2ce",
  "cases": [
   {
+   "input": "WITH A AS (SELECT * FROM TB) SELECT A,B,C FROM A\n",
+   "kind": "accept"
+  },
+  {
    "input": "CREATE TABLE A(ID STRING COMMENT 'ID',NAME STRING COMMENT 'NAME')\n",
-   "kind": "reject"
+   "kind": "accept"
+  },
+  {
+   "input": "SELECT A + - B * C ^ D + E | F OR G AND H || I - (SELECT COUNT(*) FROM DB.TB) OR J BETWEEN K AND L OR M IS TRUE FROM DB.TB1\n",
+   "kind": "accept"
+  },
+  {
+   "input": "FROM (\n  FROM pv_users\n  MAP pv_users.userid, pv_users.date1\n  USING 'map_script'\n  CLUSTER BY key) map_output\nINSERT OVERWRITE TABLE pv_users_reduced\n  REDUCE map_output.key, map_output.value\n  USING 'reduce_script'\n  AS date1, count\n",
+   "kind": "accept"
+  },
+  {
+   "input": "FROM (\n  FROM pv_users\n  MAP pv_users.userid, pv_users.date1\n  USING 'map_script'\n  AS dt, uid\n  CLUSTER BY dt) map_output\nINSERT OVERWRITE TABLE pv_users_reduced\n  REDUCE map_output.dt, map_output.uid\n  USING 'reduce_script'\n  AS date1, count\n",
+   "kind": "accept"
   },
   {
    "input": "SELECT TRANSFORM(*) USING 'cat' AS (col ARRAY<BIGINT>) FROM transform1_t1\n",
    "kind": "reject"
   },
   {
-   "input": "SELECT A + - B * C ^ D + E | F OR G AND H || I - (SELECT COUNT(*) FROM DB.TB) OR J BETWEEN K AND L OR M IS TRUE FROM DB.TB1\n",
+   "input": "FROM (\n  FROM pv_users\n  SELECT TRANSFORM(pv_users.userid, pv_users.date1)\n  USING 'map_script'\n  AS dt, uid\n  CLUSTER BY dt) map_output\nINSERT OVERWRITE TABLE pv_users_reduced\n  SELECT TRANSFORM(map_output.dt, map_output.uid)\n  USING 'reduce_script'\n  AS date1, count\n",
    "kind": "reject"
   },
   {
-   "input": "--",
-   "kind": "accept"
+   "input": "FROM (\n  FROM pv_users\n  SELECT TRANSFORM(pv_users.userid, pv_users.date1)\n  USING 'map_script'\n  AS dt, uid\n  CLUSTER BY dt) map_output\nINSERT OVERWRITE TABLE pv_users_reduced\n  SELECT TRANSFORM(map_output.dt, map_output.uid)\n  USING 'reduce_script'\n  AS (date1 INT, count INT)\n",
+   "kind": "reject"
   }
  ]
 }

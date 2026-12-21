@@ -3,68 +3,68 @@
 grammar falcon version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( SHEBANG / LINE_COMMENT / BLOCK_COMMENT / WS )
-  program_ = [ trivia ] ( * ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] ( module_level_statement / statement ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  program_ = [ trivia ] * ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( module_level_statement / statement ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   module_level_statement = [ trivia ] load_statement / [ trivia ] import_statement / [ trivia ] export_statement / [ trivia ] compiler_directive / [ trivia ] declaration_statement
-  statement = [ trivia ] ( assignment_statement terminator ) / [ trivia ] return_statement / [ trivia ] ( expression terminator ) / [ trivia ] if_statement / [ trivia ] while_statement / [ trivia ] forto_statement / [ trivia ] forin_statement / [ trivia ] loop_statement / [ trivia ] switch_statement / [ trivia ] select_statement / [ trivia ] try_statement / [ trivia ] const_statement / [ trivia ] def_statement / [ trivia ] declaration_statement / [ trivia ] empty
+  statement = [ trivia ] assignment_statement terminator / [ trivia ] return_statement / [ trivia ] expression terminator / [ trivia ] if_statement / [ trivia ] while_statement / [ trivia ] forto_statement / [ trivia ] forin_statement / [ trivia ] loop_statement / [ trivia ] switch_statement / [ trivia ] select_statement / [ trivia ] try_statement / [ trivia ] const_statement / [ trivia ] def_statement / [ trivia ] declaration_statement / [ trivia ] empty
   empty = [ trivia ] terminator
   terminator = [ trivia ] ";" / [ trivia ] 1* ( ( [ trivia ] NEWLINE ) )
-  load_statement = [ trivia ] ( "load" ( module_name / module_path ) terminator )
-  import_statement = [ trivia ] ( "import" name_list terminator ) / [ trivia ] ( "import" name_list "from" ( module_name / module_path ) [ ( [ trivia ] ( "in" ( "self" / NAME ) ) ) ] terminator ) / [ trivia ] ( "import" NAME "from" ( module_name / module_path ) [ ( [ trivia ] ( "as" NAME ) ) ] terminator )
-  module_name = [ trivia ] ( [ ( [ trivia ] ( ( "self" "." ) / "." ) ) ] NAME * ( ( [ trivia ] ( "." NAME ) ) ) )
+  load_statement = [ trivia ] "load" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( module_name / module_path ) terminator
+  import_statement = [ trivia ] "import" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) name_list terminator / [ trivia ] "import" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) name_list "from" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( module_name / module_path ) [ ( [ trivia ] "in" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( ( "self" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / NAME ) ) ] terminator / [ trivia ] "import" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) NAME "from" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( module_name / module_path ) [ ( [ trivia ] "as" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) NAME ) ] terminator
+  module_name = [ trivia ] [ ( [ trivia ] ( ( "self" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "." ) / "." ) ) ] NAME * ( ( [ trivia ] ( "." NAME ) ) )
   module_path = [ trivia ] STRING
-  export_statement = [ trivia ] ( "export" name_list terminator )
-  compiler_directive = [ trivia ] ( "directive" * ( ( [ trivia ] ( ( "lang" "=" language_code ) / ( "strict" "=" ( "on" / "off" ) ) / ( "version" "=" NUMBER ) ) ) ) terminator )
-  name_list = [ trivia ] ( NAME * ( ( [ trivia ] ( "," NAME ) ) ) )
+  export_statement = [ trivia ] "export" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) name_list terminator
+  compiler_directive = [ trivia ] "directive" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) * ( ( [ trivia ] !( terminator ) ( ( ( "lang" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) "=" language_code ) / ( ( "strict" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) "=" ( ( "on" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "off" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) ) / ( ( "version" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) "=" NUMBER ) ) ) ) terminator
+  name_list = [ trivia ] NAME * ( ( [ trivia ] ( "," NAME ) ) )
   language_code = [ trivia ] NAME
-  assignment_statement = [ trivia ] ( lvalue_list ":" expression_list ) / [ trivia ] ( lvalue ( "+=" / "-=" / "*=" / "/=" / "**=" / "%=" / ">>=" / "<<=" / "^&=" / "^|=" / "^^=" / "^=" ) expression )
-  lvalue = [ trivia ] ( ( NAME / "self" / "fself" ) * ( ( [ trivia ] ( ( "." NAME ) / ( "[" expression "]" ) ) ) ) )
-  lvalue_list = [ trivia ] ( lvalue * ( ( [ trivia ] ( "," lvalue ) ) ) )
-  expression = expression [ trivia ] "." NAME !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "[" expression "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "(" expression_list ")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "++" / "--" ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( ( "++" / "--" ) expression ) / [ trivia ] ( "-" expression ) / [ trivia ] ( "^~" expression ) / [ trivia ] ( ( "^?" / "^+" / "^-" / "^%" ) expression ) / [ trivia ] ( "@" expression ) / [ trivia ] ( "#" expression ) / [ trivia ] ( "^*" expression ) / [ trivia ] ( "not" expression ) / [ trivia ] ( "$" expression ) / [ trivia ] ( "&" NAME ) / expression [ trivia ] "**" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "*" / "/" / "%" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "+" / "-" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( ">>" / "<<" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "^&" / "^|" / "^^" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "==" / "!=" / ">=" / "<=" / ">" / "<" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "and" / "or" / "in" / "notin" / "provides" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "?" expression ":" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] immediate / [ trivia ] NAME / [ trivia ] array_declaration / [ trivia ] dictionary_declaration / [ trivia ] anonymous_function_declaration / [ trivia ] ( "(" expression ")" )
-  expression_list = [ trivia ] [ ( [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ]
+  assignment_statement = [ trivia ] lvalue_list ":" expression_list / [ trivia ] lvalue ( "+=" / "-=" / "*=" / "/=" / "**=" / "%=" / ">>=" / "<<=" / "^&=" / "^|=" / "^^=" / "^=" ) expression
+  lvalue = [ trivia ] ( NAME / ( "self" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "fself" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) * ( ( [ trivia ] ( ( "." NAME ) / ( "[" expression "]" ) ) ) )
+  lvalue_list = [ trivia ] lvalue * ( ( [ trivia ] ( "," lvalue ) ) )
+  expression = expression [ trivia ] "." NAME !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "[" expression "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "(" expression_list ")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "++" / "--" ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( "++" / "--" ) expression / [ trivia ] "-" expression / [ trivia ] "^~" expression / [ trivia ] ( "^?" / "^+" / "^-" / "^%" ) expression / [ trivia ] "@" expression / [ trivia ] "#" expression / [ trivia ] "^*" expression / [ trivia ] "not" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression / [ trivia ] "$" expression / [ trivia ] "&" NAME / expression [ trivia ] "**" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "*" / "/" / "%" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "+" / "-" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( ">>" / "<<" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "^&" / "^|" / "^^" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "==" / "!=" / ">=" / "<=" / ">" / "<" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( ( "and" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "or" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "in" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "notin" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "provides" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] "?" expression ":" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] immediate / [ trivia ] NAME / [ trivia ] array_declaration / [ trivia ] dictionary_declaration / [ trivia ] anonymous_function_declaration / [ trivia ] "(" expression ")"
+  expression_list = [ trivia ] [ ( [ trivia ] expression * ( ( [ trivia ] ( "," expression ) ) ) ) ]
   immediate = [ trivia ] NUMBER / [ trivia ] STRING / [ trivia ] value_token
-  value_token = [ trivia ] "nil" / [ trivia ] "true" / [ trivia ] "false" / [ trivia ] "self" / [ trivia ] "fself"
-  array_declaration = [ trivia ] ( "[" expression_list "]" ) / [ trivia ] ( ".[" expression_sequence "]" )
+  value_token = [ trivia ] "nil" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "true" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "false" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "self" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "fself" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  array_declaration = [ trivia ] "[" expression_list "]" / [ trivia ] ".[" expression_sequence "]"
   expression_sequence = [ trivia ] * ( ( [ trivia ] expression ) )
-  dictionary_declaration = [ trivia ] ( ( "[" / "^[" / ".[" / "^.[" ) "=>" "]" ) / [ trivia ] ( ( "[" / "^[" ) expression_pair_list "]" ) / [ trivia ] ( ( ".[" / "^.[" ) expression_pair_sequence "]" )
-  expression_pair_list = [ trivia ] ( expression_pair * ( ( [ trivia ] ( "," expression_pair ) ) ) )
+  dictionary_declaration = [ trivia ] ( "[" / "^[" / ".[" / "^.[" ) "=>" "]" / [ trivia ] ( "[" / "^[" ) expression_pair_list "]" / [ trivia ] ( ".[" / "^.[" ) expression_pair_sequence "]"
+  expression_pair_list = [ trivia ] expression_pair * ( ( [ trivia ] ( "," expression_pair ) ) )
   expression_pair_sequence = [ trivia ] 1* ( ( [ trivia ] expression_pair ) )
-  expression_pair = [ trivia ] ( expression "=>" expression )
-  anonymous_function_declaration = [ trivia ] ( "function" "(" [ ( [ trivia ] name_list ) ] ")" terminator * ( ( [ trivia ] statement ) ) "end" ) / [ trivia ] ( "{" [ ( [ trivia ] name_list ) ] "=>" expression "}" ) / [ trivia ] ( "{" [ ( [ trivia ] name_list ) ] "=>" * ( ( [ trivia ] statement ) ) "}" )
+  expression_pair = [ trivia ] expression "=>" expression
+  anonymous_function_declaration = [ trivia ] "function" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "(" [ ( [ trivia ] name_list ) ] ")" terminator * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) statement ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "{" [ ( [ trivia ] name_list ) ] "=>" expression "}" / [ trivia ] "{" [ ( [ trivia ] name_list ) ] "=>" * ( ( [ trivia ] !( "}" ) statement ) ) "}"
   declaration_statement = [ trivia ] function_declaration / [ trivia ] class_declaration / [ trivia ] enum_declaration / [ trivia ] object_declaration
-  function_declaration = [ trivia ] ( "function" NAME "(" [ ( [ trivia ] name_list ) ] ")" terminator * ( ( [ trivia ] statement ) ) "end" terminator ) / [ trivia ] ( "function" NAME "(" [ ( [ trivia ] name_list ) ] ")" ":" statement )
-  enum_declaration = [ trivia ] ( "enum" NAME terminator enum_entry_list terminator "end" terminator )
-  enum_entry_list = [ trivia ] ( enum_entry * ( ( [ trivia ] ( "," [ ( [ trivia ] terminator ) ] enum_entry ) ) ) )
-  enum_entry = [ trivia ] ( NAME [ ( [ trivia ] ( "=" immediate ) ) ] )
-  class_declaration = [ trivia ] ( "class" NAME [ ( [ trivia ] ( "(" [ ( [ trivia ] name_list ) ] ")" ) ) ] [ ( [ trivia ] from_clause ) ] terminator * ( ( [ trivia ] class_element_declaration ) ) "end" terminator )
-  from_clause = [ trivia ] ( "from" namespaced_name [ ( [ trivia ] ( "(" expression_list ")" ) ) ] * ( ( [ trivia ] ( "," namespaced_name [ ( [ trivia ] ( "(" expression_list ")" ) ) ] ) ) ) )
-  namespaced_name = [ trivia ] ( NAME * ( ( [ trivia ] ( "." NAME ) ) ) )
+  function_declaration = [ trivia ] "function" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) NAME "(" [ ( [ trivia ] name_list ) ] ")" terminator * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) statement ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator / [ trivia ] "function" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) NAME "(" [ ( [ trivia ] name_list ) ] ")" ":" statement
+  enum_declaration = [ trivia ] "enum" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) NAME terminator enum_entry_list terminator "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  enum_entry_list = [ trivia ] enum_entry * ( ( [ trivia ] ( "," [ ( [ trivia ] terminator ) ] enum_entry ) ) )
+  enum_entry = [ trivia ] NAME [ ( [ trivia ] "=" immediate ) ]
+  class_declaration = [ trivia ] "class" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) NAME [ ( [ trivia ] "(" [ ( [ trivia ] name_list ) ] ")" ) ] [ ( [ trivia ] from_clause ) ] terminator * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) class_element_declaration ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  from_clause = [ trivia ] "from" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) namespaced_name [ ( [ trivia ] "(" expression_list ")" ) ] * ( ( [ trivia ] ( "," namespaced_name [ ( [ trivia ] ( "(" expression_list ")" ) ) ] ) ) )
+  namespaced_name = [ trivia ] NAME * ( ( [ trivia ] ( "." NAME ) ) )
   class_element_declaration = [ trivia ] init_declaration / [ trivia ] property_declaration / [ trivia ] function_declaration / [ trivia ] state_declaration
-  init_declaration = [ trivia ] ( "init" terminator * ( ( [ trivia ] statement ) ) "end" terminator ) / [ trivia ] ( "init" ":" statement )
-  property_declaration = [ trivia ] ( NAME "=" expression terminator )
-  state_declaration = [ trivia ] ( "[" NAME "]" terminator * ( ( [ trivia ] function_declaration ) ) "end" terminator )
-  object_declaration = [ trivia ] ( "object" NAME [ ( [ trivia ] from_clause ) ] terminator * ( ( [ trivia ] class_element_declaration ) ) "end" terminator )
-  if_statement = [ trivia ] ( "if" expression ":" statement ) / [ trivia ] ( "if" expression terminator * ( ( [ trivia ] statement ) ) * ( ( [ trivia ] ( "elif" expression terminator * ( ( [ trivia ] statement ) ) ) ) ) [ ( [ trivia ] ( "else" terminator * ( ( [ trivia ] statement ) ) ) ) ] "end" terminator )
-  while_statement = [ trivia ] ( "while" expression ":" statement ) / [ trivia ] ( "while" expression terminator * ( ( [ trivia ] statement_in_loop ) ) "end" terminator )
-  forto_statement = [ trivia ] ( forto_heading ":" statement ) / [ trivia ] ( forto_heading terminator * ( ( [ trivia ] statement_in_for ) ) "end" terminator )
-  forto_heading = [ trivia ] ( "for" NAME "=" NUMBER "to" NUMBER [ ( [ trivia ] ( "step" NUMBER ) ) ] )
-  forin_statement = [ trivia ] ( "for" name_list "in" expression ":" statement ) / [ trivia ] ( "for" name_list "in" expression terminator * ( ( [ trivia ] statement_in_for ) ) "end" terminator )
-  loop_statement = [ trivia ] ( "loop" terminator * ( ( [ trivia ] statement_in_loop ) ) "end" [ ( [ trivia ] expression ) ] terminator )
-  statement_in_loop = [ trivia ] statement / [ trivia ] ( "continue" terminator ) / [ trivia ] ( "break" terminator )
+  init_declaration = [ trivia ] "init" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) statement ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator / [ trivia ] "init" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ":" statement
+  property_declaration = [ trivia ] NAME "=" expression terminator
+  state_declaration = [ trivia ] "[" NAME "]" terminator * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) function_declaration ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  object_declaration = [ trivia ] "object" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) NAME [ ( [ trivia ] from_clause ) ] terminator * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) class_element_declaration ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  if_statement = [ trivia ] "if" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression ":" statement / [ trivia ] "if" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression terminator * ( ( [ trivia ] statement ) ) * ( ( [ trivia ] ( ( "elif" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) expression terminator * ( ( [ trivia ] statement ) ) ) ) ) [ ( [ trivia ] "else" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator * ( ( [ trivia ] statement ) ) ) ] "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  while_statement = [ trivia ] "while" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression ":" statement / [ trivia ] "while" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression terminator * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) statement_in_loop ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  forto_statement = [ trivia ] forto_heading ":" statement / [ trivia ] forto_heading terminator * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) statement_in_for ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  forto_heading = [ trivia ] "for" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) NAME "=" NUMBER "to" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) NUMBER [ ( [ trivia ] "step" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) NUMBER ) ]
+  forin_statement = [ trivia ] "for" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) name_list "in" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression ":" statement / [ trivia ] "for" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) name_list "in" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression terminator * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) statement_in_for ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  loop_statement = [ trivia ] "loop" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) statement_in_loop ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ ( [ trivia ] expression ) ] terminator
+  statement_in_loop = [ trivia ] statement / [ trivia ] "continue" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator / [ trivia ] "break" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
   statement_in_for = [ trivia ] forfirst_block / [ trivia ] formiddle_block / [ trivia ] forlast_block / [ trivia ] statement_in_loop
-  forfirst_block = [ trivia ] ( "forfirst" ":" statement_in_loop ) / [ trivia ] ( "forfirst" terminator * ( ( [ trivia ] statement_in_loop ) ) "end" terminator )
-  formiddle_block = [ trivia ] ( "formiddle" ":" statement_in_loop ) / [ trivia ] ( "formiddle" terminator * ( ( [ trivia ] statement_in_loop ) ) "end" terminator )
-  forlast_block = [ trivia ] ( "forlast" ":" statement_in_loop ) / [ trivia ] ( "forlast" terminator * ( ( [ trivia ] statement_in_loop ) ) "end" terminator )
-  switch_statement = [ trivia ] ( "switch" expression terminator * ( ( [ trivia ] case_statement ) ) [ ( [ trivia ] default_statement ) ] "end" terminator )
-  select_statement = [ trivia ] ( "select" expression terminator * ( ( [ trivia ] case_statement ) ) [ ( [ trivia ] default_statement ) ] "end" terminator )
-  case_statement = [ trivia ] ( "case" case_limits ":" statement ) / [ trivia ] ( "case" case_limits terminator * ( ( [ trivia ] statement ) ) )
-  default_statement = [ trivia ] ( "default" ":" statement ) / [ trivia ] ( "default" terminator * ( ( [ trivia ] statement ) ) )
-  case_limits = [ trivia ] ( case_limit * ( ( [ trivia ] ( "," case_limit ) ) ) )
-  case_limit = [ trivia ] ( expression [ ( [ trivia ] ( "to" expression ) ) ] )
-  try_statement = [ trivia ] ( "try" terminator * ( ( [ trivia ] statement ) ) * ( ( [ trivia ] ( "catch" [ ( [ trivia ] NAME ) ] [ ( [ trivia ] ( "in" NAME ) ) ] terminator * ( ( [ trivia ] statement ) ) ) ) ) "end" terminator )
-  const_statement = [ trivia ] ( "const" multiple_assignment terminator )
-  def_statement = [ trivia ] ( "def" multiple_assignment terminator )
-  return_statement = [ trivia ] ( "return" [ ( [ trivia ] expression ) ] terminator )
-  multiple_assignment = [ trivia ] ( NAME "=" expression * ( ( [ trivia ] ( "," NAME "=" expression ) ) ) )
+  forfirst_block = [ trivia ] "forfirst" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ":" statement_in_loop / [ trivia ] "forfirst" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) statement_in_loop ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  formiddle_block = [ trivia ] "formiddle" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ":" statement_in_loop / [ trivia ] "formiddle" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) statement_in_loop ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  forlast_block = [ trivia ] "forlast" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ":" statement_in_loop / [ trivia ] "forlast" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) statement_in_loop ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  switch_statement = [ trivia ] "switch" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression terminator * ( ( [ trivia ] case_statement ) ) [ ( [ trivia ] default_statement ) ] "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  select_statement = [ trivia ] "select" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression terminator * ( ( [ trivia ] case_statement ) ) [ ( [ trivia ] default_statement ) ] "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  case_statement = [ trivia ] "case" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) case_limits ":" statement / [ trivia ] "case" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) case_limits terminator * ( ( [ trivia ] statement ) )
+  default_statement = [ trivia ] "default" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ":" statement / [ trivia ] "default" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator * ( ( [ trivia ] statement ) )
+  case_limits = [ trivia ] case_limit * ( ( [ trivia ] ( "," case_limit ) ) )
+  case_limit = [ trivia ] expression [ ( [ trivia ] "to" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression ) ]
+  try_statement = [ trivia ] "try" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator * ( ( [ trivia ] statement ) ) * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) ( ( "catch" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) [ ( [ trivia ] NAME ) ] [ ( [ trivia ] ( ( "in" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) NAME ) ) ] terminator * ( ( [ trivia ] statement ) ) ) ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) terminator
+  const_statement = [ trivia ] "const" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) multiple_assignment terminator
+  def_statement = [ trivia ] "def" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) multiple_assignment terminator
+  return_statement = [ trivia ] "return" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ ( [ trivia ] expression ) ] terminator
+  multiple_assignment = [ trivia ] NAME "=" expression * ( ( [ trivia ] ( "," NAME "=" expression ) ) )
   atomic NAME = ( ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic NUMBER = ( ( "0x" HEXDIGIT * ( ( [ "_" ] HEXDIGIT ) ) ) / ( "0o" OCTDIGIT * ( ( [ "_" ] OCTDIGIT ) ) ) / ( "0b" BINDIGIT * ( ( [ "_" ] BINDIGIT ) ) ) / ( DIGIT * ( ( [ "_" ] DIGIT ) ) [ ( "." DIGIT * ( ( [ "_" ] DIGIT ) ) ) ] [ ( ( %x45 / %x65 ) [ ( %x2B / %x2D ) ] 1* ( DIGIT ) ) ] ) )
   atomic STRING = ( ( "\"" * ( ( ESC / ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "\"" ) / ( "'" * ( ( ESC / ( %x00-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "'" ) )
@@ -81,8 +81,9 @@ grammar falcon version "1.0.0" edition 2 {
   entry main: program_
   test {
     accept "x : 1\ny : 2\nz : x + y\n"
-    accept "enum Color\n    RED = 1,\n    GREEN = 2,\n    BLUE = 3\nend\n"
-    reject "while x < 10\n    x += 1\nend\n"
+    accept "while x < 10\n    x += 1\nend\n"
+    accept "for i = 1 to 10 step 2\n    total += i\nend\n"
     reject "function add(a, b)\n    return a + b\nend\n"
+    reject "if x > 10\n    y : 1\nelif x > 5\n    y : 2\nelse\n    y : 3\nend\n"
   }
 }
