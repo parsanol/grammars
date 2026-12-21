@@ -42,6 +42,68 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   `mode()` commands, token-level `~` sets and rule arguments are
   recorded in the per-unit report, never silently dropped.
 
+## Capture profile (Semalume)
+
+PARG edition 2's implicit `Named` wrap only names rules whose body
+produces no capture (leaf-most rules), so the default conversion leaves
+token rules and parser rules with inner captures uncaptured
+(`Semalume::PargSource.capture_names` misses e.g. `STRING`, `NUMBER`,
+`WS` in `json_antlr` or `ID`, `WS` in `abnf`). The converter's opt-in
+capture profile emits explicit captures (`--captures`; the default
+`none` keeps the classic output byte-identical):
+
+- `semalume` — every non-fragment lexer token rule body gets
+  `( ... ) as <RULE_NAME>` (fragments/helpers stay uncaptured: PARG's
+  `captured_reachable?` leaves them unwrapped); every parser-rule string
+  literal is rewritten to a reference to the lexer token rule whose
+  whole body is that literal (exact match, case-folded when the grammar
+  declares `caseInsensitive`), or to a synthetic `atomic` token rule for
+  the literal when no such rule exists. Synthetic token names are
+  lowercase and deterministic: word-like literals become
+  `keyword_<text>`, punctuation composes single-character names
+  (`lbrace`, `rbrace`, `colon`, `comma`, `lbracket`, `lparen`, `equals`,
+  `slash`, `star`, `minus_gt`, ...), others fall back to
+  `lit_<codepoints>`; a collision with a grammar rule gets a `_2`, `_3`
+  suffix. The generated file carries `# parg-lint: allow duplicate-captures`
+  (a token rule referenced twice in one sequence is ordinary structure —
+  the same opt-out the hand-written flavor grammars use).
+- `semalume-cst` — `semalume` plus an explicit capture on every parser
+  rule (`( body ) as <rule_name>`) for Semalume path selectors. A
+  left-recursive rule cannot wrap its whole body (PARG rejects a capture
+  around the recursive alternative), so its non-recursive branches are
+  captured instead.
+
+```sh
+# converter CLI
+python3 tools/antlr/antlr_to_parg.py --file X.g4 --out X.parg --captures semalume
+# batch
+python3 tools/antlr/batch.py --gv4 /path/to/grammars-v4 --out-dir /tmp/out/grammars \
+  --captures semalume
+```
+
+Pilot results (compiled with parsanol 1.8.18.3; `capture_names("main")`
+before -> after with `semalume`):
+
+- `json_antlr`: `[EXP, HEX, INT, SAFECODEPOINT]` (4) ->
+  `[NUMBER, STRING, WS, colon, comma, keyword_false, keyword_null,
+  keyword_true, lbrace, lbracket, rbrace, rbracket]` (12);
+- `abnf`: `[BIT, COMMENT, DIGIT, HEX_DIGIT, INT, LETTER, ProseValue,
+  STRING]` (8) -> `[COMMENT, ID, INT, NumberValue, ProseValue, STRING,
+  WS, equals, lbracket, lparen, rbracket, rparen, slash, star]` (14);
+- `python_python3`: 19 fragment captures -> 101 token captures (including
+  `DEF`, `CLASS`, `IF`, `STRING`, `NUMBER`, `NAME`, `NEWLINE` and the
+  operator tokens; parser literals map to the existing lexer keyword /
+  operator rules), and 215 with `semalume-cst` (adds the parser rule
+  names such as `funcdef`, `classdef`, `pair`). (The current default
+  converter output for this unit hits a pre-existing `guard_loops`
+  self-reference compile error on 1.8.18.3 — the committed grammar
+  predates that converter change; dropping that one `!( expr )` guard
+  compiles and does not affect the capture names.)
+
+Regenerating the 554 committed units with the profile is a separate
+re-bake (the shipped grammars, artifacts and corpora are still on the
+default profile).
+
 ## Usage
 
 ```sh

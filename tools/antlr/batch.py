@@ -175,7 +175,7 @@ def unit_grammar_name(unit, gv4_root):
     return name
 
 
-def convert_unit(gv4_root, unit):
+def convert_unit(gv4_root, unit, captures="none"):
     files = [A.extract_file(os.path.join(gv4_root, unit["dir"], f))
              for f in unit["files"]]
     # imports first, main file last so its rules win on name collisions
@@ -190,7 +190,7 @@ def convert_unit(gv4_root, unit):
     if main_file and main_file[0]["parser_rules"]:
         preferred = main_file[0]["parser_rules"][0]["name"]
     e = A.Emitter(unit["id"], unit_grammar_name(unit, gv4_root),
-                  preferred_entry=preferred)
+                  preferred_entry=preferred, captures=captures)
     text, report = e.emit(files)
     report["id"] = unit["id"]
     report["dir"] = unit["dir"]
@@ -207,6 +207,10 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--jobs", type=int, default=0)
     ap.add_argument("--ids-file", default=None)
+    ap.add_argument("--captures", choices=A.CAPTURE_PROFILES, default="none",
+                    help="capture profile: none (classic), semalume (lexer token "
+                         "captures + parser literals as token refs), semalume-cst "
+                         "(also captures every parser rule)")
     args = ap.parse_args()
     if args.jobs:
         os.environ["ANTLR_JOBS"] = str(args.jobs)
@@ -221,7 +225,7 @@ def main():
 
     def work(unit):
         try:
-            text, report = convert_unit(args.gv4, unit)
+            text, report = convert_unit(args.gv4, unit, captures=args.captures)
             with open(os.path.join(args.out_dir, unit["id"] + ".parg"), "w") as fh:
                 fh.write(text)
             return report

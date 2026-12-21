@@ -18,6 +18,31 @@ Unsupported / approximated constructs are recorded in the report, never
 silently dropped: semantic predicates, embedded actions, lexer modes,
 element options, `more`/`type()`/`mode()` commands, token-level `~`
 sets, rule arguments.
+
+Capture profiles (`--captures`, default `none` keeps the classic output):
+
+  * `semalume` -- the Semalume/CST capture profile:
+      - every non-fragment lexer token rule body is wrapped in
+        `( ... ) as <RULE_NAME>` so `Semalume::PargSource.capture_names`
+        lists every token (fragments/helpers stay uncaptured: PARG's
+        `captured_reachable?` leaves them unwrapped);
+      - every parser-rule string literal is replaced by a reference to a
+        lexer token rule whose whole body is that literal (exact match,
+        case-folded when the grammar declares `caseInsensitive`), or to a
+        synthetic `atomic` token rule created for the literal
+        (`keyword_true`, `lbrace`, `colon`, ...) when no token rule
+        matches -- so keywords, operators and punctuation are captured;
+      - the file opts out of the duplicate-captures lint (a token rule
+        referenced twice in one sequence is ordinary structure, its
+        explicit capture merges right-biased, exactly as the hand-written
+        flavor grammars do);
+      - literals still feed the alternation normalizer through their
+        token rules, so literal prefix/shadow ordering is unchanged.
+  * `semalume-cst` -- `semalume` plus explicit captures on every parser
+    rule (`( body ) as <rule_name>`) for path selectors. Left-recursive
+    rules cannot be wrapped whole (PARG rejects a capture around the
+    recursive alternative), so their non-recursive alternatives are
+    captured instead.
 """
 
 import argparse
@@ -49,6 +74,24 @@ MAX_CP = 0x10FFFF
 EOF_EXPR = "!( %x00-D7FF / %xE000-10FFFF )"
 IGNORE_CASE = False
 EPS_EXPR = "[ ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ]"
+
+CAPTURE_PROFILES = ("none", "semalume", "semalume-cst")
+
+# Names the emitter introduces itself (never collide with a synthetic token).
+IMPLICIT_RULE_NAMES = {"trivia"}
+
+# Single-character names for synthetic literal token rules (the hand-authored
+# flavor grammars' convention: lbrace, colon, lt, equals, ...).
+_SYNTH_PUNCT_NAMES = {
+    "{": "lbrace", "}": "rbrace", "[": "lbracket", "]": "rbracket",
+    "(": "lparen", ")": "rparen", "<": "lt", ">": "gt",
+    "=": "equals", ":": "colon", ";": "semicolon", ",": "comma",
+    ".": "dot", "+": "plus", "-": "minus", "*": "star", "/": "slash",
+    "\\": "backslash", "|": "pipe", "&": "amp", "^": "caret",
+    "%": "percent", "@": "at", "#": "hash", "$": "dollar",
+    "?": "question", "!": "bang", "~": "tilde", "`": "backtick",
+    "'": "squote", '"': "dquote", "_": "underscore", " ": "space",
+}
 
 
 # --------------------------------------------------------------------------
@@ -905,12 +948,196 @@ def safe_name(name, used):
     return cand
 
 
+# --------------------------------------------------------------------------
+# Semalume/CST capture profile
+# --------------------------------------------------------------------------
+
+def pure_literal(expr):
+    """Return the literal string an expression tuple denotes, or None.
+
+    Only `lit` and sequences of `lit` count: a lexer rule whose whole body
+    is one literal can stand in for that literal in parser rules."""
+    if expr is None:
+        return None
+    k = expr[0]
+    if k == "lit":
+        return expr[1]
+    if k == "seq":
+        parts = []
+        for x in expr[1]:
+            v = pure_literal(x)
+            if v is None:
+                return None
+            parts.append(v)
+        return "".join(parts)
+    return None
+
+
+def synth_token_name(literal):
+    """Deterministic lowercase token-rule name derived from a literal.
+
+    Word-like literals become `keyword_<text>`, punctuation composes the
+    single-character names (`lbrace`, `minus_gt`), anything else falls
+    back to `lit_<codepoints>`."""
+    if re.match(r"^[A-Za-z][A-Za-z0-9_]*$", literal):
+        return "keyword_" + literal
+    if literal and all(ch in _SYNTH_PUNCT_NAMES for ch in literal):
+        return "_".join(_SYNTH_PUNCT_NAMES[ch] for ch in literal)
+    parts = []
+    for ch in literal:
+        if ch.isalnum() and ord(ch) < 128:
+            parts.append(ch)
+        elif ch in _SYNTH_PUNCT_NAMES:
+            parts.append(_SYNTH_PUNCT_NAMES[ch])
+        else:
+            parts.append("%x" % ord(ch))
+    return "lit_" + "_".join(parts) if parts else "lit_empty"
+
+
+def unique_token_name(base, taken):
+    """Reserve a unique, non-reserved PARG rule name."""
+    name = base
+    n = 2
+    while name in taken or name in RESERVED or name in IMPLICIT_RULE_NAMES:
+        name = "%s_%d" % (base, n)
+        n += 1
+    taken.add(name)
+    return name
+
+
+def _expr_refs(e, acc):
+    if e is None:
+        return
+    k = e[0]
+    if k == "ref":
+        acc.add(e[1])
+    elif k in ("seq", "alt"):
+        for x in e[1]:
+            _expr_refs(x, acc)
+    elif k in ("opt", "opt_lazy", "star", "star_lazy", "plus", "plus_lazy"):
+        _expr_refs(e[1], acc)
+    elif k == "label":
+        _expr_refs(e[2], acc)
+
+
+def _collect_literals(e, out, seen):
+    if e is None:
+        return
+    k = e[0]
+    if k == "lit":
+        s = e[1]
+        if s != "" and s not in seen:
+            seen.add(s)
+            out.append(s)
+    elif k in ("seq", "alt"):
+        for x in e[1]:
+            _collect_literals(x, out, seen)
+    elif k in ("opt", "opt_lazy", "star", "star_lazy", "plus", "plus_lazy"):
+        _collect_literals(e[1], out, seen)
+    elif k == "label":
+        _collect_literals(e[2], out, seen)
+
+
+def _replace_literals(e, subst):
+    if e is None:
+        return None
+    k = e[0]
+    if k == "lit":
+        target = subst.get(e[1])
+        if target is not None and e[1] != "":
+            return ("ref", target)
+        return e
+    if k in ("seq", "alt"):
+        return (k, [_replace_literals(x, subst) for x in e[1]])
+    if k in ("opt", "opt_lazy", "star", "star_lazy", "plus", "plus_lazy"):
+        return (k, _replace_literals(e[1], subst))
+    if k == "negchar":
+        return ("negchar", _replace_literals(e[1], subst))
+    if k == "notlook":
+        return ("notlook", _replace_literals(e[1], subst))
+    if k == "label":
+        return ("label", e[1], _replace_literals(e[2], subst))
+    return e
+
+
+def _is_trivia_rule(r):
+    for alt in r.get("alts") or []:
+        for cname_, cexpr in alt.get("commands") or []:
+            if cname_ == "skip":
+                return True
+            if cname_ == "channel" and (cexpr or "").upper() != "DEFAULT":
+                return True
+    return False
+
+
+def apply_capture_profile(parser_rules, lexer_rules, ignore_case=False):
+    """Semalume capture profile preprocessing.
+
+    Rewrites parser-rule string literals into references to lexer token
+    rules (the exact literal match, case-folded when `ignore_case`) and
+    appends synthetic `atomic` token rules for literals no lexer token
+    rule defines. Returns (parser_rules, lexer_rules, subst); inputs are
+    not mutated."""
+    taken = set()
+    for r in parser_rules + lexer_rules:
+        taken.add(r["name"])
+        for a in r.get("alts") or []:
+            _expr_refs(a.get("expr"), taken)
+
+    lit_to_rule = {}
+    for r in lexer_rules:
+        if r.get("fragment") or _is_trivia_rule(r):
+            continue
+        alts = r.get("alts") or []
+        if len(alts) != 1:
+            continue
+        lit = pure_literal(alts[0].get("expr"))
+        if lit is None or lit == "":
+            continue
+        key = lit.lower() if ignore_case else lit
+        if key not in lit_to_rule:
+            lit_to_rule[key] = r["name"]
+
+    literals = []
+    seen = set()
+    for r in parser_rules:
+        for a in r.get("alts") or []:
+            _collect_literals(a.get("expr"), literals, seen)
+
+    subst = {}
+    synthetic = []
+    for s in sorted(literals):
+        key = s.lower() if ignore_case else s
+        target = lit_to_rule.get(key)
+        if target is None:
+            target = unique_token_name(synth_token_name(s), taken)
+            synthetic.append({
+                "kind": "lexer", "name": target, "fragment": False,
+                "alts": [{"expr": ("lit", s), "commands": []}],
+                "synthetic": True,
+            })
+        subst[s] = target
+
+    new_parser = []
+    for r in parser_rules:
+        nr = dict(r)
+        nr["alts"] = [dict(a, expr=_replace_literals(a.get("expr"), subst))
+                      for a in r.get("alts") or []]
+        new_parser.append(nr)
+    return new_parser, list(lexer_rules) + synthetic, subst
+
+
 class Emitter:
-    def __init__(self, grammar_id, grammar_name, doc=None, preferred_entry=None):
+    def __init__(self, grammar_id, grammar_name, doc=None,
+                 preferred_entry=None, captures="none"):
+        if captures not in CAPTURE_PROFILES:
+            raise ValueError("unknown capture profile %r (choices: %s)"
+                             % (captures, ", ".join(CAPTURE_PROFILES)))
         self.grammar_id = grammar_id
         self.grammar_name = grammar_name
         self.doc = doc
         self.preferred_entry = preferred_entry
+        self.captures = captures
 
     def emit(self, files):
         """files: list of extract_file dicts (main last wins)."""
@@ -951,7 +1178,19 @@ class Emitter:
         parser_rules = dedupe(parser_rules)
         lexer_rules = dedupe(lexer_rules)
 
+        profile_subst = {}
+        # Semalume/CST capture profile: token rules gain explicit captures
+        # (emitted below) and parser literals become token-rule references
+        # (with synthetic token rules for literals no lexer rule defines).
+        if self.captures != "none":
+            parser_rules, lexer_rules, profile_subst = apply_capture_profile(
+                parser_rules, lexer_rules, ignore_case=IGNORE_CASE)
+
         # ---- expression helpers (operate on expr tuples) -------------------
+
+        # emitted token rule name -> the literal it spells, for literal
+        # alternation analysis after literals were rewritten to references
+        token_literals = {}
 
         def all_refs(e, acc=None):
             if acc is None:
@@ -976,6 +1215,8 @@ class Emitter:
             k = e[0]
             if k == "lit":
                 return e[1]
+            if k == "ref":
+                return token_literals.get(e[1])
             if k == "seq":
                 parts = []
                 for x in e[1]:
@@ -1183,6 +1424,16 @@ class Emitter:
         def nm(x):
             return name_map.get(x, x)
 
+        if self.captures != "none":
+            # Teach the literal normalizer the literal each token rule
+            # spells: parser literals are now references, and the shadow /
+            # prefix ordering analysis must still see their text.
+            for r in lexer_rules:
+                alts = r.get("alts") or []
+                lit = pure_literal(alts[0].get("expr")) if len(alts) == 1 else None
+                if lit:
+                    token_literals[nm(r["name"])] = lit
+
         # pre-normalized rule bodies keyed by raw name (for nullability)
         def raw_alt_of(r):
             exprs = []
@@ -1306,6 +1557,15 @@ class Emitter:
         lines = []
         lines.append("# ANTLR4 grammar port (antlr/grammars-v4 -> PARG).")
         lines.append("# Generated by tools/antlr/antlr_to_parg.py -- edit the converter, not this file.")
+        if self.captures != "none":
+            lines.append("# Capture profile: %s (lexer token captures%s; parser literals -> token rules)."
+                         % (self.captures,
+                            " + parser rule captures" if self.captures == "semalume-cst" else ""))
+            # A token rule referenced twice in one sequence is ordinary
+            # structure, not an author-declared capture collision; its
+            # explicit capture merges right-biased (the hand-written
+            # flavor grammars carry the same opt-out).
+            lines.append("# parg-lint: allow duplicate-captures")
         lines.append('grammar %s version "1.0.0" edition 2 {' % self.grammar_name)
 
         # skip / trivia
@@ -1456,27 +1716,52 @@ class Emitter:
                     return e
 
                 exprs = [guard_loops(b) for b in exprs]
+            capture_parser = self.captures == "semalume-cst"
+
+            def render_branch(b):
+                txt = render_top(b)
+                # a left-recursive rule cannot wrap its whole body (PARG
+                # rejects a capture around the recursive alternative), so
+                # capture each non-recursive alternative instead
+                if capture_parser and is_lr and not leftmost_ref(b, name, rules_map):
+                    return "( %s ) as %s" % (txt, name)
+                return txt
+
             if not exprs:
                 body = EPS_EXPR
             elif has_empty and not is_lr:
                 rendered = [render_top(b) for b in exprs]
                 body = "[ " + " / ".join(rendered) + " ]"
             elif has_empty:
-                rendered = [render_top(b) for b in exprs]
+                rendered = [render_branch(b) for b in exprs]
                 rendered.append(EPS_EXPR)
                 body = rendered[0] if len(rendered) == 1 else " / ".join(rendered)
             else:
-                rendered = [render_top(b) for b in exprs]
+                rendered = [render_branch(b) for b in exprs]
                 body = rendered[0] if len(rendered) == 1 else " / ".join(rendered)
+            if capture_parser and not is_lr:
+                body = "( %s ) as %s" % (body, name)
             lines.append("  %s = %s" % (name, body))
 
         # lexer rules: atomic, skip-injection off inside the token
         EOF_EXPR = LEXER_EOF
+        capture_tokens = self.captures != "none"
+        synthetic_comment_done = False
         for r in lexer_rules:
+            if r.get("synthetic") and not synthetic_comment_done:
+                lines.append("  ## Synthetic literal tokens (capture profile).")
+                synthetic_comment_done = True
             name = nm(r["name"])
             exprs0, _e = lexer_branches[r["name"]]
             exprs = [render(b) for b in exprs0]
-            if not exprs:
+            if capture_tokens and not r.get("fragment"):
+                if len(exprs0) == 1:
+                    body = "( %s ) as %s" % (render_top(exprs0[0]), name)
+                elif exprs:
+                    body = "( %s ) as %s" % (" / ".join(exprs), name)
+                else:
+                    body = "( %s ) as %s" % (EPS_EXPR, name)
+            elif not exprs:
                 body = EPS_EXPR
             elif len(exprs) == 1:
                 body = exprs[0]
@@ -1514,6 +1799,9 @@ class Emitter:
             "lexer_rules": len(lexer_rules),
             "entry": entry,
             "placeholders": len(missing),
+            "captures": self.captures,
+            "literal_token_refs": len(profile_subst),
+            "synthetic_tokens": sum(1 for r in lexer_rules if r.get("synthetic")),
             "counts": conv.counts,
             "warnings": warnings[:200],
             "warning_count": len(warnings),
@@ -1523,9 +1811,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--file", help="single .g4 file")
     ap.add_argument("--out", help="output .parg path")
+    ap.add_argument("--captures", choices=CAPTURE_PROFILES, default="none",
+                    help="capture profile: none (classic), semalume (lexer token "
+                         "captures + parser literals as token refs), semalume-cst "
+                         "(also captures every parser rule)")
     args = ap.parse_args()
     f = extract_file(args.file)
-    out, report = Emitter("x", f["header"]["name"] or "G").emit([f])
+    out, report = Emitter("x", f["header"]["name"] or "G",
+                          captures=args.captures).emit([f])
     print(json.dumps(report, indent=1)[:2000])
     if args.out:
         open(args.out, "w").write(out)
