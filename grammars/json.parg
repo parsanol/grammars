@@ -9,34 +9,57 @@
 # structural tokens. The true/false/null faces are exact: the value
 # grammar's ordered choice plus the document-end anchor make "truex" a
 # reject without a trailing guard.
+#
+# Captures mark lexical token leaves for Semalume appearance bindings:
+# structural delimiters, string quotes/content/escapes, object keys,
+# float/integer numbers and literal constants each carry their own capture
+# so the tailored lite projection matches the token stream byte-for-byte.
 
+# parg-lint: allow duplicate-captures
 grammar Json version "1.0.0" edition 2 {
   ws = *( %x20 / %x09 / %x0A / %x0D )
+
+  ## Structural delimiters.
+  lbrace = ( "{" ) as lbrace
+  rbrace = ( "}" ) as rbrace
+  lbracket = ( "[" ) as lbracket
+  rbracket = ( "]" ) as rbracket
+  colon = ( ":" ) as colon
+  comma = ( "," ) as comma
 
   ## A JSON text is a serialized value (RFC 8259 section 2: "a JSON
   ## text is a serialized value"); parsers accept the value with
   ## optional surrounding whitespace.
   json = ws value ws
 
-  value = object / array / string / number / %i"true" / %i"false" / %i"null"
+  value = object / array / string_literal / number_float / number_integer / keyword_constant
 
-  object = ( "{" ws [ member *( ws "," ws member ) ] ws "}" ) as object
-  member = ( string as key ws ":" ws value ) as member
+  object = lbrace ws [ member *( ws comma ws member ) ] ws rbrace
+  member = key_string ws colon ws ( value ) as member_value
 
-  array = ( "[" ws [ value *( ws "," ws value ) ] ws "]" ) as array
+  array = lbracket ws [ ( value ) as array_value *( ws comma ws ( value ) as array_value ) ] ws rbracket
 
   ## Strings (RFC 8259 section 7): the unescaped class excludes quote
   ## and backslash; the escape set is the nine two-char forms including
   ## the u-hexquad.
-  string = ( %x22 *( %x20-21 / %x23-5B / %x5D-10FFFF / %x5C ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / ( %x75 4*( %x30-39 / %x41-46 / %x61-66 ) ) ) ) %x22 ) as string
+  string_open = ( %x22 ) as string_open
+  string_close = ( %x22 ) as string_close
+  string_content = ( 1*( %x20-21 / %x23-5B / %x5D-10FFFF ) ) as string_content
+  string_escape = ( %x5C ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / ( %x75 4*( %x30-39 / %x41-46 / %x61-66 ) ) ) ) as string_escape
+  string_literal = string_open *( string_content / string_escape ) string_close
+
+  ## Object member name: a string in the key position. Captured whole
+  ## (quotes included) because keys carry the property/label role.
+  key_string = ( %x22 *( %x20-21 / %x23-5B / %x5D-10FFFF / ( %x5C ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / ( %x75 4*( %x30-39 / %x41-46 / %x61-66 ) ) ) ) ) %x22 ) as key_string
 
   ## Numbers (RFC 8259 section 6): minus optional, int is zero or a
-  ## nonzero-leading digit run, frac and exp optional.
-  number = ( [ %x2D ] int [ frac ] [ exp ] ) as number
-  int = %x30 / ( %x31-39 *digit )
-  frac = %x2E 1*digit
-  exp = ( %x65 / %x45 ) [ %x2B / %x2D ] 1*digit
-  digit = %x30-39
+  ## nonzero-leading digit run, frac and exp optional. Float is tried
+  ## before integer so 1.5 and 1e3 classify as floats.
+  number_float = ( [ %x2D ] ( %x30 / ( %x31-39 *( %x30-39 ) ) ) ( ( %x2E 1*( %x30-39 ) ) [ ( %x65 / %x45 ) [ %x2B / %x2D ] 1*( %x30-39 ) ] / ( %x65 / %x45 ) [ %x2B / %x2D ] 1*( %x30-39 ) ) ) as number_float
+  number_integer = ( [ %x2D ] ( %x30 / ( %x31-39 *( %x30-39 ) ) ) ) as number_integer
+
+  ## Literal constants.
+  keyword_constant = ( %i"true" / %i"false" / %i"null" ) as keyword_constant
 
   ## Recovery (R2 declared resync): a corrupted value or member skips
   ## a deterministic junk run — every byte except the structural
