@@ -46,7 +46,11 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   dropped (ANTLR labels are not tree nodes);
 - semantic predicates, embedded actions, lexer modes, `more`/`type()`/
   `mode()` commands, token-level `~` sets and rule arguments are
-  recorded in the per-unit report, never silently dropped.
+  recorded in the per-unit report, never silently dropped. A
+  multi-element token-level `~` set is the complement of the union:
+  every excluded element gets its own negative lookahead before any
+  char (`!( A ) !( B ) ... ( any )`); a single-element set keeps the
+  older `( !( A ) any )` form.
 
 ## Capture profile (Semalume)
 
