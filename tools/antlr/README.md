@@ -9,11 +9,11 @@ across 422 language groups).
 |---|---|
 | `antlr_to_parg.py` | the converter: reads a `.g4` through the ANTLR4 meta-grammar (`meta/ANTLRv4Parser.g4`, generated Python target) and emits a PARG grammar source + a report |
 | `batch.py` | discovers the grammar units in a grammars-v4 checkout (combined / parser+lexer / import families) and converts them into `grammars/<id>.parg` + `report.json` |
-| `oracle/run_oracle.py` | the ANTLR4 reference harness: runs the real ANTLR 4 tool (4.13.2, Python3 target) on the unit's `examples/` and records accept/reject/token counts |
-| `run_examples.rb` | runs example inputs through a compiled PARG artifact (accept/reject/timeout) |
-| `audit_examples.py` | runs the oracle's example set (plus eligible examples of oracle-unavailable units) through the sealed artifacts and records per-unit accept/reject/timeout, oracle agreement and zero-accept units |
-| `build_corpora.py` | builds `corpora/<id>/corpus.json`, embeds a small `test { ... }` block where possible, and recompiles the artifact |
-| `ledger.py` | rebuilds `coverage/ledger.json` + `coverage/ANTLR-UPSTREAM.json` + `coverage/ledger.md`; `--audit` adds the fidelity acceptance fields, totals and gap causes |
+| `oracle/run_oracle.py` | the ANTLR4 reference harness: runs the real ANTLR 4 tool (4.13.2, Python3 target) on the unit's `examples/` and records accept/reject/token counts (example files are read with `newline=""`, preserving CRLF verbatim as the Java tool does) |
+| `run_examples.rb` | runs example inputs through a compiled PARG artifact (accept/reject/timeout); a `SystemStackError` is recorded as `skip` for that example |
+| `audit_examples.py` | runs the oracle's example set (plus eligible examples of oracle-unavailable units) through the sealed artifacts and records per-unit accept/reject/timeout, oracle agreement and zero-accept units; raises the runner's Ruby thread stack to 16 MiB (`RUBY_THREAD_VM_STACK_SIZE`) for deep parses |
+| `build_corpora.py` | builds `corpora/<id>/corpus.json`, embeds a small `test { ... }` block where possible, and recompiles the artifact (same 16 MiB runner stack) |
+| `ledger.py` | rebuilds `coverage/ledger.json` + `coverage/ANTLR-UPSTREAM.json` + `coverage/ledger.md`; `--audit` adds the fidelity acceptance fields, totals and gap causes; explicit per-unit `fidelity_gap_explicit` notes explain known remaining gaps |
 | `closure.py` | rebuilds `coverage/closure.json` + `coverage/closure.md`: closure of the Semalume lite tier (`lite/manifests/`) against the ledger's `semalume_language` matching — deep languages, tracked gaps and multi-unit (duplicate) languages |
 
 ## Unit ids
@@ -32,7 +32,11 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   nullable? check never mistakes a recursive suffix for a nullable one);
 - lexer token rules -> `atomic` PARG rules (skip injection off inside a
   token); `-> skip` / `-> channel(HIDDEN)` rules become the PARG
-  `skip = trivia` declaration;
+  `skip = trivia` declaration. Rules declared inside a lexer
+  `mode ...;` block are excluded from `skip = trivia`: they are only
+  active after a mode switch (not simulated), and folding them into the
+  always-on skip lets a catch-all mode token (e.g. Verilog's
+  `SOURCE_TEXT`) swallow arbitrary input;
 - character sets -> `%x` range alternations (surrogate code points
   stripped: Ruby's Regexp rejects them);
 - keyword/identifier precedence: ANTLR's implicit literal tokens beat

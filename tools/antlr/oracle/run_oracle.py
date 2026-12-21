@@ -542,7 +542,11 @@ def evaluate_unit(unit, unit_dir, jar_path, gen_timeout=GEN_TIMEOUT):
         for rel in collect_examples(unit_dir):
             full = os.path.join(unit_dir, rel)
             try:
-                with open(full, "r", encoding="utf-8") as fh:
+                # newline="" keeps CRLF byte-for-byte: Python's default
+                # universal-newline translation would turn \r\n into \n
+                # and make ANTLR reject CRLF-only grammars (e.g. gopher's
+                # `'\r\n'` terminals) that the Java oracle reads verbatim.
+                with open(full, "r", encoding="utf-8", newline="") as fh:
                     text = fh.read()
             except (OSError, UnicodeDecodeError):
                 continue

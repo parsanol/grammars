@@ -3,21 +3,21 @@
 grammar vba_cc version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS )
-  startRule = [ trivia ] ( ( proceduralModuleHeader / classFileHeader ) conditionalModuleBody * ( ( [ trivia ] NEWLINE ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  startRule = [ trivia ] ( ( proceduralModuleHeader / classFileHeader ) conditionalModuleBody * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) NEWLINE ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
   proceduralModuleHeader = [ trivia ] ( %i"ATTRIBUTE VB_NAME = " STRINGLITERAL )
   classFileHeader = [ trivia ] ( %i"VERSION" FLOATLITERAL [ ( [ trivia ] %i"CLASS" ) ] )
-  logicalLine = [ trivia ] ( NEWLINE [ ( [ trivia ] WS ) ] [ ( [ trivia ] ( ( ( !( CONST ) ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( IF ) ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( ELSEIF ) ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( ELSE ) ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( NEWLINE ) ( %x00-D7FF / %xE000-10FFFF ) ) ) * ( ( [ trivia ] ( !( NEWLINE ) ( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ] )
+  logicalLine = [ trivia ] ( NEWLINE [ ( [ trivia ] WS ) ] [ ( [ trivia ] ( ( !( CONST ) !( IF ) !( ELSEIF ) !( ELSE ) !( NEWLINE ) ( %x00-D7FF / %xE000-10FFFF ) ) * ( ( [ trivia ] ( !( NEWLINE ) ( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ] )
   conditionalModuleBody = [ trivia ] ccBlock
   ccBlock = [ trivia ] 1* ( ( [ trivia ] ( ccConst / ccIfBlock / logicalLine ) ) )
   ccConst = [ trivia ] ( NEWLINE CONST ccVarLhs %i"=" ccExpression [ ( [ trivia ] COMMENT ) ] )
   ccVarLhs = [ trivia ] name
   ccIfBlock = [ trivia ] ( ccIf [ ( [ trivia ] ccBlock ) ] * ( ( [ trivia ] ccElseifBlock ) ) [ ( [ trivia ] ccElseBlock ) ] ccEndif )
-  ccIf = [ trivia ] ( 1* ( ( [ trivia ] NEWLINE ) ) IF ccExpression THEN [ ( [ trivia ] COMMENT ) ] )
+  ccIf = [ trivia ] ( 1* ( ( [ trivia ] !( IF ) NEWLINE ) ) IF ccExpression THEN [ ( [ trivia ] COMMENT ) ] )
   ccElseifBlock = [ trivia ] ( ccElseif [ ( [ trivia ] ccBlock ) ] )
-  ccElseif = [ trivia ] ( 1* ( ( [ trivia ] NEWLINE ) ) ELSEIF ccExpression THEN [ ( [ trivia ] COMMENT ) ] )
+  ccElseif = [ trivia ] ( 1* ( ( [ trivia ] !( ELSEIF ) NEWLINE ) ) ELSEIF ccExpression THEN [ ( [ trivia ] COMMENT ) ] )
   ccElseBlock = [ trivia ] ( ccElse [ ( [ trivia ] ccBlock ) ] )
-  ccElse = [ trivia ] ( 1* ( ( [ trivia ] NEWLINE ) ) ELSE [ ( [ trivia ] COMMENT ) ] )
-  ccEndif = [ trivia ] ( 1* ( ( [ trivia ] NEWLINE ) ) ENDIF [ ( [ trivia ] COMMENT ) ] )
+  ccElse = [ trivia ] ( 1* ( ( [ trivia ] !( ELSE ) NEWLINE ) ) ELSE [ ( [ trivia ] COMMENT ) ] )
+  ccEndif = [ trivia ] ( 1* ( ( [ trivia ] !( ENDIF ) NEWLINE ) ) ENDIF [ ( [ trivia ] COMMENT ) ] )
   name = [ trivia ] untypedName / [ trivia ] typedName
   untypedName = [ trivia ] IDENTIFIER / [ trivia ] FOREIGN_NAME
   typedName = [ trivia ] ( IDENTIFIER typeSuffix )
@@ -71,8 +71,8 @@ grammar vba_cc version "1.0.0" edition 2 {
   atomic TIMESEPARATOR = ( [ WS ] ( %i":" / %i"." ) [ WS ] )
   atomic AMPM = ( [ WS ] ( %i"AM" / %i"PM" / %i"A" / %i"P" ) )
   atomic DIGIT = %i%x30-39
-  atomic IDENTIFIER = ( %i%x41-5A * ( ( %i%x30-39 / %i%x41-5A / %i%x5F ) ) )
-  atomic FOREIGN_NAME = ( %i"[" * ( ( %i%x00-09 / %i%x0B-0C / %i%x0E-2027 / %i%x202A-D7FF / %i%xE000-10FFFF ) ) %i"]" )
+  atomic IDENTIFIER = ( !( ( %i"NOTHING" / %i"EMPTY" / %i"WIN16" / %i"WIN32" / %i"WIN64" / %i"LIKE" / %i"NULL" / %i"THEN" / %i"VBA6" / %i"VBA7" / %i"MAC" ) !( %i%x30-39 / %i%x41-5A / %i%x5F ) ) %i%x41-5A * ( ( %i%x30-39 / %i%x41-5A / %i%x5F ) ) )
+  atomic FOREIGN_NAME = ( !( ( %i"NOTHING" / %i"EMPTY" / %i"WIN16" / %i"WIN32" / %i"WIN64" / %i"LIKE" / %i"NULL" / %i"THEN" / %i"VBA6" / %i"VBA7" / %i"MAC" ) !( %i%x00-09 / %i%x0B-0C / %i%x0E-2027 / %i%x202A-D7FF / %i%xE000-10FFFF ) ) %i"[" * ( ( %i%x00-09 / %i%x0B-0C / %i%x0E-2027 / %i%x202A-D7FF / %i%xE000-10FFFF ) ) %i"]" )
   atomic COMMENT = ( SINGLEQUOTE * ( ( %i%x00-09 / %i%x0B-0C / %i%x0E-2027 / %i%x202A-D7FF / %i%xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %i%x09 / %i%x20 ) )
   entry main: startRule

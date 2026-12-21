@@ -46,6 +46,42 @@ TIER_BOUNDS = (
 # suffix (see README.md).
 COLLIDING_ARTIFACTS = {"json", "csv", "toml", "lua"}
 
+VERILOG_MODE_NOTE = (
+    "lexer modes are not simulated: mode-scoped hidden/DIRECTIVES-channel "
+    "tokens are no longer folded into `skip = trivia` (they swallowed "
+    "arbitrary code), so ordinary source rejects like ANTLR; the oracle-"
+    "accepted example examples/unicode_macros.v passes in ANTLR only "
+    "because every token lands on a non-default channel (the parser sees "
+    "EOF)")
+
+# Explicit, reasoned notes for remaining fidelity gaps whose mechanism is
+# not fully captured by the generic cause classes (the offending example
+# and the PEG-vs-ANTLR reason).  Recorded per unit as
+# `fidelity_gap_explicit` in ledger.json and listed in ledger.md.
+EXPLICIT_GAP_NOTES = {
+    "css3": "the only ANTLR-rejected example is examples/at-rule.css.tree — "
+            "a grammars-v4 parse-tree dump (expected-output artifact, not "
+            "CSS source); PARG's ordered-choice grammar accepts its text",
+    "edn": "lexer rule-order precedence: examples/depds.edn contains "
+           "`:1.10.1`; ANTLR's earlier FractionalPart lexer rule wins the "
+           "equal-length tie against Symbol/Name for the trailing `.1` (a "
+           "token type `value` does not accept), while PARG has no token "
+           "layer and Symbol matches `.1`",
+    "sql_mysql_Positive-Technologies": "the only ANTLR-rejected example is "
+            "examples/expressions.sql.tree — a grammars-v4 parse-tree dump "
+            "(expected-output artifact, not SQL source); PARG's "
+            "ordered-choice grammar accepts its text",
+    "vba_vba_cc": "PEG loop/optional ambiguity exposed by the corrected "
+            "token-level ~ lowering: logicalLine no longer swallows "
+            "`#If`/`#Elseif`/`#Endif` lines, and ccIfBlock's `ccBlock?` / "
+            "ccBlock loop matches a bare NEWLINE (logicalLine's optional "
+            "tail) that ccElseif/ccEndif need as their leading NEWLINE+ "
+            "(ANTLR adaptive prediction backtracks the optional; the PEG "
+            "possessive optional/loop steals it)",
+    "verilog_verilog_verilog": VERILOG_MODE_NOTE,
+    "verilog_verilog_verilogpre": VERILOG_MODE_NOTE,
+}
+
 # Conversion-report counters that mark a feature the converter dropped.
 DROPPED_FEATURES = (
     ("predicates_dropped", "predicates"),
@@ -420,6 +456,8 @@ def render_markdown(ledger, upstream_file_count):
     lines.append("- `_scripts/templates` — not a language (a grammars-v4 tooling template directory); not ported.")
     lines.append("- `bcpl_ignore_bcpl` / `bcpl_ignore_bcpl_2` — upstream ANTLR rejects the grammar (`error(119): mutually left-recursive`); PARG likewise refuses indirect left recursion — tracked gap.")
     lines.append("- `csharp_v6_CSharp` — case-insensitive id collision with `csharp_v6_csharp` and an action-only preprocessor grammar (every rule is a semantic-action call) — tracked gap.")
+    for uid in sorted(EXPLICIT_GAP_NOTES):
+        lines.append("- `%s` — %s." % (uid, EXPLICIT_GAP_NOTES[uid]))
     lines.append("- Fidelity: the port is a PEG grammar over ANTLR token-stream grammars. PEG ordered choice replaces ANTLR adaptive prediction; semantic predicates, embedded actions, lexer modes and token-level `~` sets are dropped (token-level `~` sets are approximated as a negative lookahead on every excluded element before any char; each flagged per unit in the conversion report); `caseInsensitive = true` is honoured (`%i` folds); `-> skip` / `-> channel(HIDDEN)` become the PARG `skip = trivia` declaration. The ANTLR oracle (tools/antlr/oracle) records the reference accept/reject on the same examples.")
     lines.append("")
     return "\n".join(lines)
@@ -533,6 +571,9 @@ def main():
             cause, detail = classify_fidelity_gap(rec, rep)
             entry["fidelity_gap_cause"] = cause
             entry["fidelity_gap"] = detail
+            note = EXPLICIT_GAP_NOTES.get(unit["id"])
+            if note and cause:
+                entry["fidelity_gap_explicit"] = note
             if rec.get("runner_error"):
                 entry["fidelity_runner_error"] = rec["runner_error"]
         ledger_units.append(entry)

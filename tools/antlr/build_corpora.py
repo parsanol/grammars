@@ -26,6 +26,13 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(HERE, "run_examples.rb")
 
+# Deep but legitimate parses recurse on the Ruby stack (see
+# audit_examples.py): give the runner process a 16 MiB Ruby thread stack.
+RUBY_STACK_ENV = {
+    "RUBY_THREAD_VM_STACK_SIZE": str(16 * 1024 * 1024),
+    "RUBY_THREAD_MACHINE_STACK_SIZE": str(16 * 1024 * 1024),
+}
+
 
 def parg_test_literal(s):
     """Return a PARG string literal for s, or None when not embeddable."""
@@ -135,9 +142,12 @@ def main():
             mf = os.path.join(td, "manifest.json")
             of = os.path.join(td, "out.json")
             json.dump(manifest, open(mf, "w"))
+            env = dict(os.environ)
+            env.update(RUBY_STACK_ENV)
             try:
                 r = subprocess.run(["ruby", RUNNER, apath, "main", mf, of],
-                                   capture_output=True, text=True, timeout=900)
+                                   capture_output=True, text=True, timeout=900,
+                                   env=env)
                 if r.returncode != 0:
                     rec["runner_error"] = (r.stderr or r.stdout).strip()[-300:]
                     report.append(rec)

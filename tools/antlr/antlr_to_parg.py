@@ -866,7 +866,11 @@ def extract_file(path):
             conv.counts["modes"] += 1
             for inner in kids(ch):
                 if cname(inner) == "LexerRuleSpec":
-                    lexer_rules.append(conv.conv_lexer_rule(inner))
+                    rule = conv.conv_lexer_rule(inner)
+                    # remember the defining mode: a mode-scoped rule is only
+                    # active after a lexer mode switch, which is not simulated
+                    rule["mode"] = modes[-1]
+                    lexer_rules.append(rule)
             conv.warn("mode", "lexer mode %s not simulated" % modes[-1])
 
     return {
@@ -1588,6 +1592,14 @@ class Emitter:
         # skip / trivia
         trivia_refs = []
         for r in lexer_rules:
+            # Rules declared inside a `mode ...;` block are only active after
+            # a lexer mode switch, which the port does not simulate.  Folding
+            # them into the always-on skip lets catch-all mode tokens (e.g.
+            # Verilog's SOURCE_TEXT = ASCII_NO_SLASH_GRAVE_ACCENT+ in
+            # SOURCE_TEXT_MODE) swallow arbitrary input as trivia and
+            # over-accept every example.
+            if r.get("mode"):
+                continue
             for alt in r["alts"]:
                 for cname_, cexpr in alt["commands"]:
                     if cname_ == "skip":
@@ -1626,6 +1638,35 @@ class Emitter:
         if trivia_refs:
             lines.append("  skip = trivia")
             lines.append("  trivia = 1*( %s )" % " / ".join(trivia_refs))
+
+        # rule-reference graph over rules_map, for refs_enclosing_rule
+        # below: walking the rule graph recursively per guard is
+        # exponential on dense grammars (SystemVerilog's 746-rule parser
+        # stalled for minutes), so collect direct references once and
+        # answer reachability by a reverse BFS per enclosing rule.
+        def direct_refs(e, acc):
+            if e is None:
+                return
+            k = e[0]
+            if k == "ref":
+                acc.add(e[1])
+            elif k in ("seq", "alt"):
+                for x in e[1]:
+                    direct_refs(x, acc)
+            elif k in ("opt", "opt_lazy", "star", "star_lazy",
+                       "plus", "plus_lazy", "notlook", "negchar"):
+                direct_refs(e[1], acc)
+            elif k == "label":
+                direct_refs(e[2], acc)
+
+        reverse_refs = {}
+        for rn_, body_ in rules_map.items():
+            refs_ = set()
+            direct_refs(body_, refs_)
+            for ref_ in refs_:
+                if ref_ in rules_map:
+                    reverse_refs.setdefault(ref_, set()).add(rn_)
+        reaches_cache = {}
 
         # parser rules
         EOF_EXPR = PARSER_EOF
@@ -1690,7 +1731,21 @@ class Emitter:
                                           with_trivia(b)]))
                 exprs = repaired
 
-                def refs_enclosing_rule(e, visiting=frozenset()):
+                reaches = reaches_cache.get(name)
+                if reaches is None:
+                    # every rule that can reference `name` directly or
+                    # transitively in the static rule-reference graph
+                    reaches = {name}
+                    stack = [name]
+                    while stack:
+                        cur = stack.pop()
+                        for prev in reverse_refs.get(cur, ()):
+                            if prev not in reaches:
+                                reaches.add(prev)
+                                stack.append(prev)
+                    reaches_cache[name] = reaches
+
+                def refs_enclosing_rule(e):
                     """True when e references the enclosing rule `name`,
                     directly or transitively through rules_map.  A guard
                     `!( Y )` over such a Y closes a reference cycle inside
@@ -1700,20 +1755,14 @@ class Emitter:
                         return False
                     k = e[0]
                     if k == "ref":
-                        if e[1] == name:
-                            return True
-                        if e[1] in visiting or e[1] not in rules_map:
-                            return False
-                        return refs_enclosing_rule(rules_map[e[1]],
-                                                   visiting | {e[1]})
+                        return e[1] in reaches
                     if k in ("seq", "alt"):
-                        return any(refs_enclosing_rule(x, visiting)
-                                   for x in e[1])
+                        return any(refs_enclosing_rule(x) for x in e[1])
                     if k in ("opt", "opt_lazy", "star", "star_lazy",
                              "plus", "plus_lazy", "notlook", "negchar"):
-                        return refs_enclosing_rule(e[1], visiting)
+                        return refs_enclosing_rule(e[1])
                     if k == "label":
-                        return refs_enclosing_rule(e[2], visiting)
+                        return refs_enclosing_rule(e[2])
                     return False
 
                 def guard_loops(e):

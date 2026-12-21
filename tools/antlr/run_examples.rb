@@ -32,6 +32,12 @@ out = manifest.map do |item|
       { "file" => id, "status" => "reject", "reason" => e.class.name }
     rescue Timeout::Error
       { "file" => id, "status" => "timeout" }
+    rescue SystemStackError
+      # SystemStackError is an Exception, not a StandardError: without an
+      # explicit rescue it kills the whole runner process.  The callers
+      # raise RUBY_THREAD_VM_STACK_SIZE for deep parses; if one still
+      # overflows, record it for this example only.
+      { "file" => id, "status" => "skip", "reason" => "SystemStackError" }
     end
   rescue StandardError => e
     { "file" => id, "status" => "skip",

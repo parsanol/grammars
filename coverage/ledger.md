@@ -1,6 +1,6 @@
 # ANTLR grammars-v4 coverage ledger
 
-- Generated: 2026-12-21T16:34:57+00:00
+- Generated: 2026-12-21T17:18:05+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Pinned grammar files: 755 (sha256 in `coverage/ANTLR-UPSTREAM.json`)
 
@@ -17,7 +17,7 @@
 
 ## Fidelity (ANTLR oracle vs PARG artifacts)
 
-Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.18.3`, run 2026-12-21T16:33:00+00:00).
+Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.18.3`, run 2026-12-21T17:17:52+00:00).
 
 | metric | count |
 |---|---:|
@@ -26,13 +26,13 @@ Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py;
 | oracle-compared units | 418 |
 | examples checked | 4589 |
 | oracle-compared examples | 3510 |
-| ANTLR accepted / rejected | 2960 / 550 |
-| PARG accepted / rejected / timeout / skip | 1994 / 2579 / 0 / 0 |
-| accept/reject agreement (oracle-compared) | 2148 |
-| mismatches (oracle-only / PARG-only) | 1362 (1287 / 75) |
-| units accepting >= 1 upstream example | 332 |
-| units accepting >= 1 ANTLR-accepted example | 296 |
-| units accepting zero upstream examples | 168 |
+| ANTLR accepted / rejected | 2970 / 540 |
+| PARG accepted / rejected / timeout / skip | 1947 / 2642 / 0 / 0 |
+| accept/reject agreement (oracle-compared) | 2215 |
+| mismatches (oracle-only / PARG-only) | 1295 (1290 / 5) |
+| units accepting >= 1 upstream example | 328 |
+| units accepting >= 1 ANTLR-accepted example | 294 |
+| units accepting zero upstream examples | 172 |
 
 PARG rows cover every checked example, including those of oracle-unavailable units; ANTLR comparison and agreement rows cover only the oracle-compared examples.
 
@@ -46,10 +46,9 @@ Per-unit `fidelity_gap_cause` + `fidelity_gap` in `ledger.json` record each unit
 | ordered-choice | 83 | abb, alf, algol60, alloy, amigae, asm_asm8080, asm_asm8086, asm_asmMASM, ... |
 | oracle-unavailable | 50 | ada_ada2012, ada_ada2022, antlr_antlr2, antlr_antlr3, antlr_antlr4, asn_asn_3gpp, awk, bcpl, ... |
 | converter-dropped-partial | 17 | abc, autocode, basic_minimalbasic, gerber, gherkin, plantUML, properties, r, ... |
-| converter-dropped | 10 | arden, asm_ptx_ptx-isa-1.0, ixml, lil, mermaid, swift-fin, tinyos_nesc, toml, ... |
-| parg-only-accepts | 8 | css3, edn, gopher, sql_mysql_Positive-Technologies, verilog_systemverilog_systemverilog, verilog_systemverilog_systemverilogpre, verilog_verilog_verilog, verilog_verilog_verilogpre |
+| converter-dropped | 13 | arden, asm_ptx_ptx-isa-1.0, ixml, lil, mermaid, swift-fin, tinyos_nesc, toml, ... |
 | no-artifact | 3 | _scripts_templates, bcpl_ignore_bcpl, bcpl_ignore_bcpl_2 |
-| runner-error | 1 | logo_ucb-logo |
+| parg-only-accepts | 3 | css3, edn, sql_mysql_Positive-Technologies |
 
 ## Tier distribution (parser rules)
 
@@ -244,5 +243,11 @@ Per-unit `semalume_language` in `ledger.json` records the matched Semalume langu
 - `_scripts/templates` — not a language (a grammars-v4 tooling template directory); not ported.
 - `bcpl_ignore_bcpl` / `bcpl_ignore_bcpl_2` — upstream ANTLR rejects the grammar (`error(119): mutually left-recursive`); PARG likewise refuses indirect left recursion — tracked gap.
 - `csharp_v6_CSharp` — case-insensitive id collision with `csharp_v6_csharp` and an action-only preprocessor grammar (every rule is a semantic-action call) — tracked gap.
+- `css3` — the only ANTLR-rejected example is examples/at-rule.css.tree — a grammars-v4 parse-tree dump (expected-output artifact, not CSS source); PARG's ordered-choice grammar accepts its text.
+- `edn` — lexer rule-order precedence: examples/depds.edn contains `:1.10.1`; ANTLR's earlier FractionalPart lexer rule wins the equal-length tie against Symbol/Name for the trailing `.1` (a token type `value` does not accept), while PARG has no token layer and Symbol matches `.1`.
+- `sql_mysql_Positive-Technologies` — the only ANTLR-rejected example is examples/expressions.sql.tree — a grammars-v4 parse-tree dump (expected-output artifact, not SQL source); PARG's ordered-choice grammar accepts its text.
+- `vba_vba_cc` — PEG loop/optional ambiguity exposed by the corrected token-level ~ lowering: logicalLine no longer swallows `#If`/`#Elseif`/`#Endif` lines, and ccIfBlock's `ccBlock?` / ccBlock loop matches a bare NEWLINE (logicalLine's optional tail) that ccElseif/ccEndif need as their leading NEWLINE+ (ANTLR adaptive prediction backtracks the optional; the PEG possessive optional/loop steals it).
+- `verilog_verilog_verilog` — lexer modes are not simulated: mode-scoped hidden/DIRECTIVES-channel tokens are no longer folded into `skip = trivia` (they swallowed arbitrary code), so ordinary source rejects like ANTLR; the oracle-accepted example examples/unicode_macros.v passes in ANTLR only because every token lands on a non-default channel (the parser sees EOF).
+- `verilog_verilog_verilogpre` — lexer modes are not simulated: mode-scoped hidden/DIRECTIVES-channel tokens are no longer folded into `skip = trivia` (they swallowed arbitrary code), so ordinary source rejects like ANTLR; the oracle-accepted example examples/unicode_macros.v passes in ANTLR only because every token lands on a non-default channel (the parser sees EOF).
 - Fidelity: the port is a PEG grammar over ANTLR token-stream grammars. PEG ordered choice replaces ANTLR adaptive prediction; semantic predicates, embedded actions, lexer modes and token-level `~` sets are dropped (token-level `~` sets are approximated as a negative lookahead on every excluded element before any char; each flagged per unit in the conversion report); `caseInsensitive = true` is honoured (`%i` folds); `-> skip` / `-> channel(HIDDEN)` become the PARG `skip = trivia` declaration. The ANTLR oracle (tools/antlr/oracle) records the reference accept/reject on the same examples.
 
