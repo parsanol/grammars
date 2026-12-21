@@ -1784,14 +1784,19 @@ class Emitter:
         EOF_EXPR = LEXER_EOF
         capture_tokens = self.captures != "none"
         keyword_lits = []
-        if capture_tokens:
-            for rk in lexer_rules:
-                if rk.get("fragment"):
-                    continue
-                ek, _ = lexer_branches[rk["name"]]
-                if len(ek) == 1 and ek[0] and ek[0][0] == "lit":
-                    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", ek[0][1] or ""):
-                        keyword_lits.append(ek[0][1])
+        for rk in lexer_rules:
+            if rk.get("fragment"):
+                continue
+            ek, _ = lexer_branches[rk["name"]]
+            if len(ek) == 1 and ek[0] and ek[0][0] == "lit":
+                if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", ek[0][1] or ""):
+                    keyword_lits.append(ek[0][1])
+
+        def is_identifier_token_name(name):
+            low = name.lower()
+            return (low in ("id", "ident", "identifier", "name")
+                    or "ident" in low
+                    or low.endswith("_id") or low.endswith("_name"))
 
         def strip_outer_parens(text):
             text = text.strip()
@@ -1810,6 +1815,25 @@ class Emitter:
                     break
                 text = text[1:-1].strip()
             return text
+
+        def repeat_boundary(text):
+            """Return the operand of the last `* ( X )` / `1* ( X )`
+            repetition in `text`, or None."""
+            best = None
+            for m in re.finditer(r"(?:1\*|\*)\??\s*\(", text):
+                start = m.end() - 1
+                depth = 0
+                for i in range(start, len(text)):
+                    if text[i] == "(":
+                        depth += 1
+                    elif text[i] == ")":
+                        depth -= 1
+                        if depth == 0:
+                            best = text[start + 1:i].strip()
+                            break
+            if not best:
+                return None
+            return strip_outer_parens(best) or None
 
         synthetic_comment_done = False
         for r in lexer_rules:
@@ -1843,6 +1867,22 @@ class Emitter:
                 body = exprs[0]
             else:
                 body = "( " + " / ".join(exprs) + " )"
+            if (not capture_tokens and keyword_lits
+                    and not r.get("fragment")
+                    and is_identifier_token_name(name)):
+                # ANTLR's implicit literal tokens beat identifier rules;
+                # PARG has no implicit token layer, so exclude keyword
+                # literals from identifier token rules (unless they are
+                # followed by an identifier continuation character).
+                inner = strip_outer_parens(body)
+                boundary = repeat_boundary(inner)
+                if boundary:
+                    kw_alt = " / ".join(
+                        render(("lit", lit)) for lit in
+                        sorted(keyword_lits,
+                               key=lambda s: (-len(s), s)))
+                    body = "( !( ( %s ) !( %s ) ) %s )" % (
+                        kw_alt, boundary, inner)
             lines.append("  atomic %s = %s" % (name, body))
 
         # never-match placeholders for referenced-but-undefined names

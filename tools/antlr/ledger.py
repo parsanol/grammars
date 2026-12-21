@@ -12,7 +12,8 @@ Usage:
   python3 tools/antlr/ledger.py [--gv4 /tmp/gv4-plain] \
       [--report /tmp/antlr-out/report.json] \
       [--compile-results /tmp/compile_results.json] \
-      [--semalume /Users/mulgogi/src/semalume/grammars/languages]
+      [--semalume /Users/mulgogi/src/semalume/grammars/languages] \
+      [--audit audit-results.json]
 """
 
 import argparse
@@ -39,6 +40,34 @@ TIER_BOUNDS = (
     ("C", 500),
     ("D", None),
 )
+
+# The four grammars-v4 unit ids that collide with this repo's own
+# hand-written flavors; the ported grammar/artifact carries the _antlr
+# suffix (see README.md).
+COLLIDING_ARTIFACTS = {"json", "csv", "toml", "lua"}
+
+# Conversion-report counters that mark a feature the converter dropped.
+DROPPED_FEATURES = (
+    ("predicates_dropped", "predicates"),
+    ("actions_dropped", "actions"),
+    ("modes", "lexer-modes"),
+    ("unsupported_commands", "lexer-commands"),
+    ("token_sets", "token-sets"),
+    ("rule_args", "rule-args"),
+)
+
+
+def artifact_id(unit_id):
+    return unit_id + "_antlr" if unit_id in COLLIDING_ARTIFACTS else unit_id
+
+
+def dropped_features(report):
+    counts = (report or {}).get("counts") or {}
+    return [label for key, label in DROPPED_FEATURES if counts.get(key)]
+
+
+def oracle_reason_category(reason):
+    return (reason or "").split(":", 1)[0].strip()
 
 
 def load_json(path):
@@ -160,6 +189,57 @@ def compile_status(status):
     return "unknown"
 
 
+def classify_fidelity_gap(rec, report):
+    """Return (cause, detail) for a unit's fidelity gap, else (None, None).
+
+    A gap is a unit whose compiled artifact accepts zero upstream examples,
+    or accepts fewer than ANTLR does (oracle-only accepts). Units with no
+    artifact, no examples, or no oracle data get an explicit cause too.
+    """
+    if not rec:
+        return None, None
+    if not rec.get("has_artifact"):
+        return "no-artifact", "compile failed/unknown; no sealed artifact"
+    if rec.get("runner_error"):
+        return "runner-error", str(rec["runner_error"])[:200]
+    if rec.get("examples", 0) == 0:
+        return None, None
+    oracle_only = rec.get("oracle_only", 0)
+    zero = not rec.get("accepts_upstream")
+    if not zero and oracle_only == 0:
+        if rec.get("parg_only", 0) > 0:
+            return ("parg-only-accepts",
+                    "PARG accepts %d ANTLR-rejected example(s)"
+                    % rec["parg_only"])
+        return None, None
+    if (zero and rec.get("oracle_available")
+            and rec.get("oracle_accepted", 0) == 0):
+        # ANTLR rejects every example as well: zero-accept is agreement,
+        # not a fidelity gap.
+        return None, None
+    feats = dropped_features(report)
+    if zero:
+        if not rec.get("oracle_available"):
+            reason = (rec.get("oracle_reason") or "").strip()
+            cat = oracle_reason_category(reason)
+            detail = (cat + ": " + reason.split(":", 1)[1].strip()
+                      if ":" in reason else reason)[:200]
+            if feats:
+                detail += "; dropped: " + ", ".join(feats)
+            return "oracle-unavailable", detail
+        if feats:
+            return "converter-dropped", "dropped: " + ", ".join(feats)
+        return ("ordered-choice",
+                "no converter-dropped feature; PEG ordered choice / token "
+                "precedence vs ANTLR adaptive prediction")
+    # partial: some examples accepted, but some ANTLR-accepted ones rejected
+    detail = "oracle-only %d" % oracle_only
+    if feats:
+        return "converter-dropped-partial", detail + "; dropped: " + \
+            ", ".join(feats)
+    return "ordered-choice-partial", detail
+
+
 def render_markdown(ledger, upstream_file_count):
     totals = ledger["totals"]
     up = ledger["upstream"]
@@ -184,6 +264,75 @@ def render_markdown(ledger, upstream_file_count):
     lines.append("| compile failed | %d |" % totals["compile_failed"])
     lines.append("| compile unknown | %d |" % totals["compile_unknown"])
     lines.append("")
+
+    if "examples_checked" in totals:
+        frun = ledger.get("fidelity_run") or {}
+        lines.append("## Fidelity (ANTLR oracle vs PARG artifacts)")
+        lines.append("")
+        if frun:
+            lines.append("Oracle examples run through the sealed artifacts "
+                         "(tools/antlr/audit_examples.py; parsanol `%s`, "
+                         "run %s)." % (frun.get("parsanol_version", "?"),
+                                       frun.get("generated_at", "?")))
+            lines.append("")
+        lines.append("| metric | count |")
+        lines.append("|---|---:|")
+        lines.append("| oracle-available units | %d |"
+                     % totals["oracle_available_units"])
+        lines.append("| units with examples checked | %d |"
+                     % totals["oracle_example_units"])
+        lines.append("| oracle-compared units | %d |"
+                     % totals.get("oracle_compared_units", 0))
+        lines.append("| examples checked | %d |"
+                     % totals["examples_checked"])
+        lines.append("| oracle-compared examples | %d |"
+                     % totals.get("oracle_compared_examples", 0))
+        lines.append("| ANTLR accepted / rejected | %d / %d |"
+                     % (totals["oracle_accepted"],
+                        totals["oracle_rejected"]))
+        lines.append("| PARG accepted / rejected / timeout / skip | "
+                     "%d / %d / %d / %d |"
+                     % (totals["parg_accepted"], totals["parg_rejected"],
+                        totals["parg_timeout"], totals["parg_skip"]))
+        lines.append("| accept/reject agreement (oracle-compared) | %d |"
+                     % totals["agree"])
+        lines.append("| mismatches (oracle-only / PARG-only) | %d (%d / %d) |"
+                     % (totals["mismatches"], totals["oracle_only"],
+                        totals["parg_only"]))
+        lines.append("| units accepting >= 1 upstream example | %d |"
+                     % totals["units_accepting_upstream_example"])
+        lines.append("| units accepting >= 1 ANTLR-accepted example | %d |"
+                     % totals["units_accepting_oracle_accepted"])
+        lines.append("| units accepting zero upstream examples | %d |"
+                     % totals["units_zero_accept"])
+        lines.append("")
+        lines.append("PARG rows cover every checked example, including those "
+                     "of oracle-unavailable units; ANTLR comparison and "
+                     "agreement rows cover only the oracle-compared examples.")
+        lines.append("")
+        causes = totals.get("fidelity_gap_causes") or {}
+        if causes:
+            lines.append("### Fidelity gaps by cause")
+            lines.append("")
+            lines.append("Per-unit `fidelity_gap_cause` + `fidelity_gap` in "
+                         "`ledger.json` record each unit that accepts zero "
+                         "upstream examples or fewer than ANTLR.")
+            lines.append("")
+            lines.append("| cause | units | sample units |")
+            lines.append("|---|---:|---|")
+            cause_ids = {}
+            for u in ledger["units"]:
+                c = u.get("fidelity_gap_cause")
+                if c:
+                    cause_ids.setdefault(c, []).append(u["id"])
+            for cause in sorted(causes, key=lambda c: (-causes[c], c)):
+                ids = sorted(cause_ids.get(cause, []))
+                sample = ", ".join(ids[:8])
+                if len(ids) > 8:
+                    sample += ", ..."
+                lines.append("| %s | %d | %s |"
+                             % (cause, causes[cause], sample))
+            lines.append("")
 
     lines.append("## Tier distribution (parser rules)")
     lines.append("")
@@ -286,6 +435,9 @@ def main():
                          "a sibling semalume/grammars/languages checkout, or "
                          "~/src/semalume/grammars/languages)")
     ap.add_argument("--out-dir", default=os.path.join(ROOT, "coverage"))
+    ap.add_argument("--audit", default=None,
+                    help="tools/antlr/audit_examples.py results JSON; adds "
+                         "per-unit oracle/PARG acceptance fields and totals")
     args = ap.parse_args()
 
     units = discover_units(args.gv4)
@@ -311,6 +463,22 @@ def main():
     lite_keys = load_lite_languages(semalume_dir)
     commit, commit_date = git_upstream(args.gv4)
 
+    audit = load_json(args.audit)
+    audit_units = {}
+    fidelity_run = None
+    if isinstance(audit, dict):
+        audit_units = {r["id"]: r for r in audit.get("units", [])
+                       if r.get("id")}
+        fidelity_run = {
+            "generated_at": audit.get("generated_at"),
+            "parsanol_version": audit.get("parsanol_version"),
+        }
+    existing = load_json(os.path.join(args.out_dir, "ledger.json"))
+    existing_by_id = {}
+    if isinstance(existing, dict):
+        existing_by_id = {u.get("id"): u for u in existing.get("units", [])
+                          if u.get("id")}
+
     ledger_units = []
     upstream_files = {}
     for unit in sorted(units, key=lambda u: u["id"]):
@@ -318,14 +486,20 @@ def main():
         parser_rules = rep.get("parser_rules")
         lexer_rules = rep.get("lexer_rules")
         examples = count_examples(args.gv4, unit["dir"])
-        compile_ok = compile_by_id.get(unit["id"])
+        aid = artifact_id(unit["id"])
+        compile_ok = compile_by_id.get(aid)
+        if compile_ok is None:
+            compile_ok = compile_by_id.get(unit["id"])
+        if compile_ok is None and unit["id"] in existing_by_id:
+            compile_ok = existing_by_id[unit["id"]].get("compile_ok")
         lite_lang = semalume_language_for(unit, lite_keys)
-        ledger_units.append({
+        entry = {
             "id": unit["id"],
             "dir": unit["dir"],
             "name": unit["name"],
             "kind": unit["kind"],
             "files": list(unit["files"]),
+            "artifact_id": aid,
             "parser_rules": parser_rules,
             "lexer_rules": lexer_rules,
             "tier": tier_for(parser_rules),
@@ -334,7 +508,34 @@ def main():
             "lite": lite_lang is not None,
             "semalume_language": lite_lang,
             "grammar_profile": grammar_profile(unit),
-        })
+        }
+        rec = audit_units.get(unit["id"]) if audit_units else None
+        if rec is not None:
+            entry.update({
+                "oracle_available": bool(rec.get("oracle_available")),
+                "oracle_reason": rec.get("oracle_reason") or None,
+                "examples_checked": (rec.get("examples", 0)
+                                     if rec.get("has_artifact") else 0),
+                "oracle_accepted": rec.get("oracle_accepted", 0),
+                "oracle_rejected": rec.get("oracle_rejected", 0),
+                "parg_accepted": rec.get("parg_accepted", 0),
+                "parg_rejected": rec.get("parg_rejected", 0),
+                "parg_timeout": rec.get("parg_timeout", 0),
+                "parg_skip": rec.get("parg_skip", 0),
+                "agree": rec.get("agree", 0),
+                "mismatches": rec.get("mismatches", 0),
+                "oracle_only": rec.get("oracle_only", 0),
+                "parg_only": rec.get("parg_only", 0),
+                "accepts_upstream": bool(rec.get("accepts_upstream")),
+                "accepts_oracle_accepted": bool(
+                    rec.get("accepts_oracle_accepted")),
+            })
+            cause, detail = classify_fidelity_gap(rec, rep)
+            entry["fidelity_gap_cause"] = cause
+            entry["fidelity_gap"] = detail
+            if rec.get("runner_error"):
+                entry["fidelity_runner_error"] = rec["runner_error"]
+        ledger_units.append(entry)
         for fname in unit["files"]:
             rel = os.path.join(unit["dir"], fname).replace(os.sep, "/")
             full = os.path.join(args.gv4, rel)
@@ -370,6 +571,47 @@ def main():
         "examples_present": sum(1 for u in ledger_units if u["examples"] > 0),
     }
 
+    if audit_units:
+        have = [u for u in ledger_units if "examples_checked" in u]
+        checked = [u for u in have if u["examples_checked"] > 0]
+        gap_causes = {}
+        for u in have:
+            c = u.get("fidelity_gap_cause")
+            if c:
+                gap_causes[c] = gap_causes.get(c, 0) + 1
+        totals.update({
+            "oracle_available_units": sum(
+                1 for u in have if u["oracle_available"]),
+            "oracle_example_units": len(checked),
+            "oracle_compared_units": sum(
+                1 for u in checked
+                if u["oracle_accepted"] + u["oracle_rejected"] > 0),
+            "examples_checked": sum(
+                u["examples_checked"] for u in checked),
+            "oracle_compared_examples": sum(
+                u["oracle_accepted"] + u["oracle_rejected"]
+                for u in checked),
+            "oracle_accepted": sum(u["oracle_accepted"] for u in checked),
+            "oracle_rejected": sum(u["oracle_rejected"] for u in checked),
+            "parg_accepted": sum(u["parg_accepted"] for u in checked),
+            "parg_rejected": sum(u["parg_rejected"] for u in checked),
+            "parg_timeout": sum(u["parg_timeout"] for u in checked),
+            "parg_skip": sum(u["parg_skip"] for u in checked),
+            "agree": sum(u["agree"] for u in checked),
+            "mismatches": sum(u["mismatches"] for u in checked),
+            "oracle_only": sum(u["oracle_only"] for u in checked),
+            "parg_only": sum(u["parg_only"] for u in checked),
+            "units_accepting_upstream_example": sum(
+                1 for u in have if u["accepts_upstream"]),
+            "units_accepting_oracle_accepted": sum(
+                1 for u in have if u["accepts_oracle_accepted"]),
+            "units_zero_accept": sum(
+                1 for u in have
+                if u["examples_checked"] > 0 and not u["accepts_upstream"]),
+            "fidelity_gap_causes": dict(sorted(
+                gap_causes.items(), key=lambda kv: (-kv[1], kv[0]))),
+        })
+
     ledger = {
         "generated_at": datetime.now(timezone.utc).replace(
             microsecond=0).isoformat(),
@@ -382,6 +624,8 @@ def main():
         "totals": totals,
         "units": ledger_units,
     }
+    if fidelity_run:
+        ledger["fidelity_run"] = fidelity_run
 
     upstream = {
         "repo": REPO,
@@ -412,6 +656,16 @@ def main():
         totals["compile_unknown"]))
     print("lite matched:", totals["lite_matched"])
     print("examples present:", totals["examples_present"])
+    if "examples_checked" in totals:
+        print("fidelity: examples %d, agree %d, mismatches %d "
+              "(oracle-only %d, parg-only %d), units accepting upstream %d, "
+              "zero-accept %d" % (
+                  totals["examples_checked"], totals["agree"],
+                  totals["mismatches"], totals["oracle_only"],
+                  totals["parg_only"],
+                  totals["units_accepting_upstream_example"],
+                  totals["units_zero_accept"]))
+        print("fidelity gap causes:", totals["fidelity_gap_causes"])
     print("upstream files:", len(upstream_files))
     print("wrote:", args.out_dir)
 

@@ -1,6 +1,6 @@
 # ANTLR grammars-v4 coverage ledger
 
-- Generated: 2026-12-21T03:00:05+00:00
+- Generated: 2026-12-21T15:31:22+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Pinned grammar files: 755 (sha256 in `coverage/ANTLR-UPSTREAM.json`)
 
@@ -14,6 +14,42 @@
 | compile ok | 552 |
 | compile failed | 2 |
 | compile unknown | 2 |
+
+## Fidelity (ANTLR oracle vs PARG artifacts)
+
+Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.18.3`, run 2026-12-21T15:09:36+00:00).
+
+| metric | count |
+|---|---:|
+| oracle-available units | 455 |
+| units with examples checked | 500 |
+| oracle-compared units | 418 |
+| examples checked | 4589 |
+| oracle-compared examples | 3510 |
+| ANTLR accepted / rejected | 2960 / 550 |
+| PARG accepted / rejected / timeout / skip | 1983 / 2590 / 0 / 0 |
+| accept/reject agreement (oracle-compared) | 2137 |
+| mismatches (oracle-only / PARG-only) | 1373 (1298 / 75) |
+| units accepting >= 1 upstream example | 331 |
+| units accepting >= 1 ANTLR-accepted example | 295 |
+| units accepting zero upstream examples | 169 |
+
+PARG rows cover every checked example, including those of oracle-unavailable units; ANTLR comparison and agreement rows cover only the oracle-compared examples.
+
+### Fidelity gaps by cause
+
+Per-unit `fidelity_gap_cause` + `fidelity_gap` in `ledger.json` record each unit that accepts zero upstream examples or fewer than ANTLR.
+
+| cause | units | sample units |
+|---|---:|---|
+| ordered-choice-partial | 134 | abnf, acme, action, agc, alm, alpherd, amazon-states-language-intrinsic-functions, apl, ... |
+| ordered-choice | 83 | abb, alf, algol60, alloy, amigae, asm_asm8080, asm_asm8086, asm_asmMASM, ... |
+| oracle-unavailable | 50 | ada_ada2012, ada_ada2022, antlr_antlr2, antlr_antlr3, antlr_antlr4, asn_asn_3gpp, awk, bcpl, ... |
+| converter-dropped-partial | 18 | abc, autocode, basic_minimalbasic, gerber, gherkin, pilot, plantUML, properties, ... |
+| converter-dropped | 11 | arden, asm_ptx_ptx-isa-1.0, icalendar, ixml, lil, mermaid, swift-fin, tinyos_nesc, ... |
+| parg-only-accepts | 8 | css3, edn, gopher, sql_mysql_Positive-Technologies, verilog_systemverilog_systemverilog, verilog_systemverilog_systemverilogpre, verilog_verilog_verilog, verilog_verilog_verilogpre |
+| no-artifact | 3 | _scripts_templates, bcpl_ignore_bcpl, bcpl_ignore_bcpl_2 |
+| runner-error | 1 | logo_ucb-logo |
 
 ## Tier distribution (parser rules)
 
