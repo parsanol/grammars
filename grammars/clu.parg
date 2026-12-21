@@ -3,7 +3,7 @@
 grammar clu version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  module = [ trivia ] ( * ( ( [ trivia ] equate ) ) ( procedure / iterator / cluster ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  module = [ trivia ] ( * ( ( [ trivia ] !( ( procedure / iterator / cluster ) ) equate ) ) ( procedure / iterator / cluster ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
   procedure = [ trivia ] ( idn "=" "proc" [ ( [ trivia ] parms ) ] args [ ( [ trivia ] returnz ) ] [ ( [ trivia ] signals ) ] [ ( [ trivia ] where_ ) ] routine_body "end" idn )
   iterator = [ trivia ] ( idn "=" "iter" [ ( [ trivia ] parms ) ] args [ ( [ trivia ] yields ) ] [ ( [ trivia ] signals ) ] [ ( [ trivia ] where_ ) ] routine_body "end" idn )
   cluster = [ trivia ] ( idn "=" "cluster" [ ( [ trivia ] parms ) ] "is" idn_list [ ( [ trivia ] where_ ) ] cluster_body "end" idn )
@@ -14,7 +14,7 @@ grammar clu version "1.0.0" edition 2 {
   decl = [ trivia ] ( idn_list ":" type_spec )
   returnz = [ trivia ] ( "returns" "(" type_spec_list ")" )
   yields = [ trivia ] ( "yields" "(" type_spec_list ")" )
-  signals = [ trivia ] ( "signals" "(" exception_ * ( ( [ trivia ] ( "," exception_ ) ) ) ")" )
+  signals = [ trivia ] ( "signals" "(" exception_ * ( ( [ trivia ] !( ")" ) ( "," exception_ ) ) ) ")" )
   exception_ = [ trivia ] ( name [ ( [ trivia ] type_spec_list ) ] )
   type_spec_list = [ trivia ] ( type_spec * ( ( [ trivia ] ( "," type_spec ) ) ) )
   where_ = [ trivia ] ( "where" restriction * ( ( [ trivia ] ( "," restriction ) ) ) )
@@ -27,7 +27,7 @@ grammar clu version "1.0.0" edition 2 {
   constant_list = [ trivia ] ( constant * ( ( [ trivia ] ( "," constant ) ) ) )
   constant = [ trivia ] expression / [ trivia ] type_spec
   routine_body = [ trivia ] ( * ( ( [ trivia ] equate ) ) * ( ( [ trivia ] own_var ) ) * ( ( [ trivia ] statement ) ) )
-  cluster_body = [ trivia ] ( * ( ( [ trivia ] equate ) ) "rep" "=" type_spec * ( ( [ trivia ] equate ) ) * ( ( [ trivia ] own_var ) ) "routine" * ( ( [ trivia ] routine ) ) )
+  cluster_body = [ trivia ] ( * ( ( [ trivia ] !( "rep" ) equate ) ) "rep" "=" type_spec * ( ( [ trivia ] equate ) ) * ( ( [ trivia ] !( "routine" ) own_var ) ) "routine" * ( ( [ trivia ] routine ) ) )
   routine = [ trivia ] procedure / [ trivia ] iterator
   equate = [ trivia ] ( idn "=" ( constant / type_set ) )
   own_var = [ trivia ] ( "own" ( decl / ( idn ":" type_spec ":=" expression ) / ( decl_list ":=" invocation ) ) )
@@ -60,6 +60,8 @@ grammar clu version "1.0.0" edition 2 {
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
   entry main: module
   test {
+    accept "A=iter()endA"
+    reject "$$$"
     reject "start_up = proc ()\n stressam$putl (po, \"Hello, World!\")\n end start_up"
   }
 }

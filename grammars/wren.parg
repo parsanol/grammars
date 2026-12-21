@@ -3,7 +3,7 @@
 grammar WrenParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS / COMMENT / LINE_COMMENT / ERRCHAR )
-  script = [ trivia ] ( 1* ( ( [ trivia ] fileAtom ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  script = [ trivia ] ( 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) fileAtom ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
   fileAtom = [ trivia ] classDefinition / [ trivia ] function / [ trivia ] importModule / [ trivia ] statement / [ trivia ] block
   assignment = [ trivia ] ( [ ( [ trivia ] VAR_T ) ] expression assignOp ( expression / 1* ( ( [ trivia ] assignment ) ) ) )
   assignmentNull = [ trivia ] ( VAR_T id )
@@ -16,7 +16,7 @@ grammar WrenParser version "1.0.0" edition 2 {
   forSt = [ trivia ] ( FOR_T LPAREN id IN expression RPAREN statement )
   statement = [ trivia ] expression / [ trivia ] assignment / [ trivia ] assignmentNull / [ trivia ] ifSt / [ trivia ] whileSt / [ trivia ] forSt / [ trivia ] block / [ trivia ] returnSt
   lambdaParameters = [ trivia ] ( BITOR ( id * ( ( [ trivia ] ( COMMA id ) ) ) ) BITOR )
-  block = [ trivia ] ( LBRACE [ ( [ trivia ] lambdaParameters ) ] * ( ( [ trivia ] statement ) ) RBRACE )
+  block = [ trivia ] ( LBRACE [ ( [ trivia ] lambdaParameters ) ] * ( ( [ trivia ] !( RBRACE ) statement ) ) RBRACE )
   returnSt = [ trivia ] ( RETURN_T expression )
   classDefinition = [ trivia ] ( [ ( [ trivia ] attributes ) ] [ ( [ trivia ] FOREIGN_T ) ] CLASS_T id [ ( [ trivia ] inheritance ) ] LBRACE classBody RBRACE )
   inheritance = [ trivia ] ( IS id )
@@ -24,7 +24,7 @@ grammar WrenParser version "1.0.0" edition 2 {
   attributes = [ trivia ] 1* ( ( [ trivia ] attribute ) )
   attributeValue = [ trivia ] ( id [ ( [ trivia ] ( ASSIGN atomExpression ) ) ] )
   simpleAttribute = [ trivia ] ( HASH [ ( [ trivia ] BANG ) ] attributeValue )
-  groupAttribute = [ trivia ] ( HASH [ ( [ trivia ] BANG ) ] id LPAREN attributeValue * ( ( [ trivia ] ( COMMA attributeValue ) ) ) RPAREN )
+  groupAttribute = [ trivia ] ( HASH [ ( [ trivia ] BANG ) ] id LPAREN attributeValue * ( ( [ trivia ] !( RPAREN ) ( COMMA attributeValue ) ) ) RPAREN )
   classBody = [ trivia ] * ( ( [ trivia ] ( [ ( [ trivia ] attributes ) ] [ ( [ trivia ] classBodyTpe ) ] classStatement ) ) )
   classBodyTpe = [ trivia ] ( FOREIGN_T STATIC_T ) / [ trivia ] ( STATIC_T FOREIGN_T ) / [ trivia ] STATIC_T / [ trivia ] FOREIGN_T
   classStatement = [ trivia ] function / [ trivia ] classOpGetter / [ trivia ] classSetter / [ trivia ] classSubscriptGet / [ trivia ] classSubscriptSet / [ trivia ] classOpSetter / [ trivia ] classConstructor

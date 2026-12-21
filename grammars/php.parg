@@ -3,20 +3,20 @@
 grammar PhpParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( SeaWhitespace / PHPStart / HtmlComment / Error / PHPStartInside / HtmlSpace / ErrorInside / PHPStartInsideQuoteString / ErrorHtmlQuote / PHPStartDoubleQuoteString / ErrorHtmlDoubleQuote / PHPStartInsideScript / Whitespace / MultiLineComment / SingleLineComment / ShellStyleComment / ErrorPhp / CurlyDollar / Comment / CommentQuestionMark / CommentEnd )
-  htmlDocument = [ trivia ] ( [ ( [ trivia ] Shebang ) ] * ( ( [ trivia ] ( inlineHtml / phpBlock ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  htmlDocument = [ trivia ] ( [ ( [ trivia ] Shebang ) ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( inlineHtml / phpBlock ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
   inlineHtml = [ trivia ] 1* ( ( [ trivia ] htmlElement ) ) / [ trivia ] scriptText
-  htmlElement = [ trivia ] HtmlDtd / [ trivia ] HtmlClose / [ trivia ] HtmlStyleOpen / [ trivia ] HtmlOpen / [ trivia ] HtmlName / [ trivia ] HtmlSlashClose / [ trivia ] HtmlSlash / [ trivia ] HtmlText / [ trivia ] HtmlEquals / [ trivia ] HtmlStartQuoteString / [ trivia ] HtmlEndQuoteString / [ trivia ] HtmlStartDoubleQuoteString / [ trivia ] HtmlEndDoubleQuoteString / [ trivia ] HtmlHex / [ trivia ] HtmlDecimal / [ trivia ] HtmlQuoteString / [ trivia ] HtmlDoubleQuoteString / [ trivia ] StyleBody / [ trivia ] HtmlScriptOpen / [ trivia ] HtmlScriptClose / [ trivia ] ( XmlStart * ( ( [ trivia ] XmlText ) ) XmlClose )
+  htmlElement = [ trivia ] HtmlDtd / [ trivia ] HtmlClose / [ trivia ] HtmlStyleOpen / [ trivia ] HtmlOpen / [ trivia ] HtmlName / [ trivia ] HtmlSlashClose / [ trivia ] HtmlSlash / [ trivia ] HtmlText / [ trivia ] HtmlEquals / [ trivia ] HtmlStartQuoteString / [ trivia ] HtmlEndQuoteString / [ trivia ] HtmlStartDoubleQuoteString / [ trivia ] HtmlEndDoubleQuoteString / [ trivia ] HtmlHex / [ trivia ] HtmlDecimal / [ trivia ] HtmlQuoteString / [ trivia ] HtmlDoubleQuoteString / [ trivia ] StyleBody / [ trivia ] HtmlScriptOpen / [ trivia ] HtmlScriptClose / [ trivia ] ( XmlStart * ( ( [ trivia ] !( XmlClose ) XmlText ) ) XmlClose )
   scriptText = [ trivia ] 1* ( ( [ trivia ] ScriptText ) )
-  phpBlock = [ trivia ] ( * ( ( [ trivia ] importStatement ) ) 1* ( ( [ trivia ] topStatement ) ) )
+  phpBlock = [ trivia ] ( * ( ( [ trivia ] !( 1* ( ( [ trivia ] topStatement ) ) ) importStatement ) ) 1* ( ( [ trivia ] topStatement ) ) )
   importStatement = [ trivia ] ( Import Namespace namespaceNameList SemiColon )
   topStatement = [ trivia ] statement / [ trivia ] useDeclaration / [ trivia ] namespaceDeclaration / [ trivia ] functionDeclaration / [ trivia ] classDeclaration / [ trivia ] globalConstantDeclaration / [ trivia ] enumDeclaration
   useDeclaration = [ trivia ] ( Use [ ( [ trivia ] ( Function_ / Const ) ) ] useDeclarationContentList SemiColon )
   useDeclarationContentList = [ trivia ] ( [ ( [ trivia ] %i"\\" ) ] useDeclarationContent * ( ( [ trivia ] ( %i"," [ ( [ trivia ] %i"\\" ) ] useDeclarationContent ) ) ) )
   useDeclarationContent = [ trivia ] namespaceNameList
-  namespaceDeclaration = [ trivia ] ( Namespace ( ( [ ( [ trivia ] namespaceNameList ) ] OpenCurlyBracket * ( ( [ trivia ] namespaceStatement ) ) CloseCurlyBracket ) / ( namespaceNameList SemiColon ) ) )
+  namespaceDeclaration = [ trivia ] ( Namespace ( ( [ ( [ trivia ] namespaceNameList ) ] OpenCurlyBracket * ( ( [ trivia ] !( CloseCurlyBracket ) namespaceStatement ) ) CloseCurlyBracket ) / ( namespaceNameList SemiColon ) ) )
   namespaceStatement = [ trivia ] statement / [ trivia ] useDeclaration / [ trivia ] functionDeclaration / [ trivia ] classDeclaration / [ trivia ] globalConstantDeclaration
   functionDeclaration = [ trivia ] ( [ ( [ trivia ] attributes ) ] Function_ [ ( [ trivia ] %i"&" ) ] identifier [ ( [ trivia ] typeParameterListInBrackets ) ] %i"(" formalParameterList %i")" [ ( [ trivia ] ( %i":" [ ( [ trivia ] QuestionMark ) ] typeHint ) ) ] blockStatement )
-  classDeclaration = [ trivia ] ( [ ( [ trivia ] attributes ) ] [ ( [ trivia ] Private ) ] [ ( [ trivia ] modifier ) ] [ ( [ trivia ] Partial ) ] ( ( classEntryType identifier [ ( [ trivia ] typeParameterListInBrackets ) ] [ ( [ trivia ] ( Extends qualifiedStaticTypeRef ) ) ] [ ( [ trivia ] ( Implements interfaceList ) ) ] ) / ( Interface identifier [ ( [ trivia ] typeParameterListInBrackets ) ] [ ( [ trivia ] ( Extends interfaceList ) ) ] ) ) OpenCurlyBracket * ( ( [ trivia ] classStatement ) ) CloseCurlyBracket )
+  classDeclaration = [ trivia ] ( [ ( [ trivia ] attributes ) ] [ ( [ trivia ] Private ) ] [ ( [ trivia ] modifier ) ] [ ( [ trivia ] Partial ) ] ( ( classEntryType identifier [ ( [ trivia ] typeParameterListInBrackets ) ] [ ( [ trivia ] ( Extends qualifiedStaticTypeRef ) ) ] [ ( [ trivia ] ( Implements interfaceList ) ) ] ) / ( Interface identifier [ ( [ trivia ] typeParameterListInBrackets ) ] [ ( [ trivia ] ( Extends interfaceList ) ) ] ) ) OpenCurlyBracket * ( ( [ trivia ] !( CloseCurlyBracket ) classStatement ) ) CloseCurlyBracket )
   classEntryType = [ trivia ] Class / [ trivia ] Trait
   interfaceList = [ trivia ] ( qualifiedStaticTypeRef * ( ( [ trivia ] ( %i"," qualifiedStaticTypeRef ) ) ) )
   typeParameterListInBrackets = [ trivia ] ( %i"<:" typeParameterList %i":>" ) / [ trivia ] ( %i"<:" typeParameterWithDefaultsList %i":>" ) / [ trivia ] ( %i"<:" typeParameterList %i"," typeParameterWithDefaultsList %i":>" )
@@ -24,9 +24,9 @@ grammar PhpParser version "1.0.0" edition 2 {
   typeParameterWithDefaultsList = [ trivia ] ( typeParameterWithDefaultDecl * ( ( [ trivia ] ( %i"," typeParameterWithDefaultDecl ) ) ) )
   typeParameterDecl = [ trivia ] ( [ ( [ trivia ] attributes ) ] identifier )
   typeParameterWithDefaultDecl = [ trivia ] ( [ ( [ trivia ] attributes ) ] identifier Eq ( qualifiedStaticTypeRef / primitiveType ) )
-  genericDynamicArgs = [ trivia ] ( %i"<:" typeRef * ( ( [ trivia ] ( %i"," typeRef ) ) ) %i":>" )
+  genericDynamicArgs = [ trivia ] ( %i"<:" typeRef * ( ( [ trivia ] !( %i":>" ) ( %i"," typeRef ) ) ) %i":>" )
   attributes = [ trivia ] 1* ( ( [ trivia ] attributeGroup ) )
-  attributeGroup = [ trivia ] ( AttributeStart [ ( [ trivia ] ( identifier %i":" ) ) ] attribute * ( ( [ trivia ] ( %i"," attribute ) ) ) %i"]" )
+  attributeGroup = [ trivia ] ( AttributeStart [ ( [ trivia ] ( identifier %i":" ) ) ] attribute * ( ( [ trivia ] !( %i"]" ) ( %i"," attribute ) ) ) %i"]" )
   attribute = [ trivia ] ( qualifiedNamespaceName [ ( [ trivia ] arguments ) ] )
   innerStatementList = [ trivia ] * ( ( [ trivia ] innerStatement ) )
   innerStatement = [ trivia ] statement / [ trivia ] functionDeclaration / [ trivia ] classDeclaration
@@ -43,7 +43,7 @@ grammar PhpParser version "1.0.0" edition 2 {
   forStatement = [ trivia ] ( For %i"(" [ ( [ trivia ] forInit ) ] SemiColon [ ( [ trivia ] expressionList ) ] SemiColon [ ( [ trivia ] forUpdate ) ] %i")" ( statement / ( %i":" innerStatementList EndFor SemiColon ) ) )
   forInit = [ trivia ] expressionList
   forUpdate = [ trivia ] expressionList
-  switchStatement = [ trivia ] ( Switch parentheses ( ( OpenCurlyBracket [ ( [ trivia ] SemiColon ) ] * ( ( [ trivia ] switchBlock ) ) CloseCurlyBracket ) / ( %i":" [ ( [ trivia ] SemiColon ) ] * ( ( [ trivia ] switchBlock ) ) EndSwitch SemiColon ) ) )
+  switchStatement = [ trivia ] ( Switch parentheses ( ( OpenCurlyBracket [ ( [ trivia ] SemiColon ) ] * ( ( [ trivia ] !( CloseCurlyBracket ) switchBlock ) ) CloseCurlyBracket ) / ( %i":" [ ( [ trivia ] SemiColon ) ] * ( ( [ trivia ] !( EndSwitch ) switchBlock ) ) EndSwitch SemiColon ) ) )
   switchBlock = [ trivia ] ( 1* ( ( [ trivia ] ( ( ( Case expression ) / Default ) ( %i":" / SemiColon ) ) ) ) innerStatementList )
   breakStatement = [ trivia ] ( Break [ ( [ trivia ] expression ) ] SemiColon )
   continueStatement = [ trivia ] ( Continue [ ( [ trivia ] expression ) ] SemiColon )
@@ -51,7 +51,7 @@ grammar PhpParser version "1.0.0" edition 2 {
   expressionStatement = [ trivia ] ( expression SemiColon )
   unsetStatement = [ trivia ] ( Unset %i"(" chainList %i")" SemiColon )
   foreachStatement = [ trivia ] ( Foreach ( ( %i"(" expression As arrayDestructuring %i")" ) / ( %i"(" chain As [ ( [ trivia ] %i"&" ) ] assignable [ ( [ trivia ] ( %i"=>" [ ( [ trivia ] %i"&" ) ] chain ) ) ] %i")" ) / ( %i"(" expression As assignable [ ( [ trivia ] ( %i"=>" [ ( [ trivia ] %i"&" ) ] chain ) ) ] %i")" ) / ( %i"(" chain As List %i"(" assignmentList %i")" %i")" ) ) ( statement / ( %i":" innerStatementList EndForeach SemiColon ) ) )
-  tryCatchFinally = [ trivia ] ( Try blockStatement ( ( 1* ( ( [ trivia ] catchClause ) ) [ ( [ trivia ] finallyStatement ) ] ) / ( * ( ( [ trivia ] catchClause ) ) finallyStatement ) ) )
+  tryCatchFinally = [ trivia ] ( Try blockStatement ( ( 1* ( ( [ trivia ] catchClause ) ) [ ( [ trivia ] finallyStatement ) ] ) / ( * ( ( [ trivia ] !( finallyStatement ) catchClause ) ) finallyStatement ) ) )
   catchClause = [ trivia ] ( Catch %i"(" qualifiedStaticTypeRef * ( ( [ trivia ] ( %i"|" qualifiedStaticTypeRef ) ) ) [ ( [ trivia ] VarName ) ] %i")" blockStatement )
   finallyStatement = [ trivia ] ( Finally blockStatement )
   throwStatement = [ trivia ] ( Throw expression SemiColon )
@@ -63,12 +63,12 @@ grammar PhpParser version "1.0.0" edition 2 {
   formalParameterList = [ trivia ] ( [ ( [ trivia ] formalParameter ) ] * ( ( [ trivia ] ( %i"," formalParameter ) ) ) [ ( [ trivia ] %i"," ) ] )
   formalParameter = [ trivia ] ( [ ( [ trivia ] attributes ) ] * ( ( [ trivia ] memberModifier ) ) [ ( [ trivia ] QuestionMark ) ] [ ( [ trivia ] typeHint ) ] [ ( [ trivia ] %i"&" ) ] [ ( [ trivia ] %i"..." ) ] variableInitializer )
   typeHint = [ trivia ] qualifiedStaticTypeRef / [ trivia ] Callable / [ trivia ] primitiveType / typeHint [ trivia ] %i"|" typeHint !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  globalStatement = [ trivia ] ( Global globalVar * ( ( [ trivia ] ( %i"," globalVar ) ) ) SemiColon )
+  globalStatement = [ trivia ] ( Global globalVar * ( ( [ trivia ] !( SemiColon ) ( %i"," globalVar ) ) ) SemiColon )
   globalVar = [ trivia ] VarName / [ trivia ] ( Dollar chain ) / [ trivia ] ( Dollar OpenCurlyBracket expression CloseCurlyBracket )
   echoStatement = [ trivia ] ( Echo expressionList SemiColon )
-  staticVariableStatement = [ trivia ] ( Static variableInitializer * ( ( [ trivia ] ( %i"," variableInitializer ) ) ) SemiColon )
-  classStatement = [ trivia ] ( [ ( [ trivia ] attributes ) ] ( ( propertyModifiers [ ( [ trivia ] typeHint ) ] variableInitializer * ( ( [ trivia ] ( %i"," variableInitializer ) ) ) SemiColon ) / ( [ ( [ trivia ] memberModifiers ) ] ( ( Const [ ( [ trivia ] typeHint ) ] identifierInitializer * ( ( [ trivia ] ( %i"," identifierInitializer ) ) ) SemiColon ) / ( Function_ [ ( [ trivia ] %i"&" ) ] identifier [ ( [ trivia ] typeParameterListInBrackets ) ] %i"(" formalParameterList %i")" [ ( [ trivia ] ( baseCtorCall / returnTypeDecl ) ) ] methodBody ) ) ) ) ) / [ trivia ] ( Use qualifiedNamespaceNameList traitAdaptations )
-  traitAdaptations = [ trivia ] SemiColon / [ trivia ] ( OpenCurlyBracket * ( ( [ trivia ] traitAdaptationStatement ) ) CloseCurlyBracket )
+  staticVariableStatement = [ trivia ] ( Static variableInitializer * ( ( [ trivia ] !( SemiColon ) ( %i"," variableInitializer ) ) ) SemiColon )
+  classStatement = [ trivia ] ( [ ( [ trivia ] attributes ) ] ( ( propertyModifiers [ ( [ trivia ] typeHint ) ] variableInitializer * ( ( [ trivia ] !( SemiColon ) ( %i"," variableInitializer ) ) ) SemiColon ) / ( [ ( [ trivia ] memberModifiers ) ] ( ( Const [ ( [ trivia ] typeHint ) ] identifierInitializer * ( ( [ trivia ] !( SemiColon ) ( %i"," identifierInitializer ) ) ) SemiColon ) / ( Function_ [ ( [ trivia ] %i"&" ) ] identifier [ ( [ trivia ] typeParameterListInBrackets ) ] %i"(" formalParameterList %i")" [ ( [ trivia ] ( baseCtorCall / returnTypeDecl ) ) ] methodBody ) ) ) ) ) / [ trivia ] ( Use qualifiedNamespaceNameList traitAdaptations )
+  traitAdaptations = [ trivia ] SemiColon / [ trivia ] ( OpenCurlyBracket * ( ( [ trivia ] !( CloseCurlyBracket ) traitAdaptationStatement ) ) CloseCurlyBracket )
   traitAdaptationStatement = [ trivia ] traitPrecedence / [ trivia ] traitAlias
   traitPrecedence = [ trivia ] ( qualifiedNamespaceName %i"::" identifier InsteadOf qualifiedNamespaceNameList SemiColon )
   traitAlias = [ trivia ] ( traitMethodReference As ( memberModifier / ( [ ( [ trivia ] memberModifier ) ] identifier ) ) SemiColon )
@@ -80,30 +80,30 @@ grammar PhpParser version "1.0.0" edition 2 {
   memberModifiers = [ trivia ] 1* ( ( [ trivia ] memberModifier ) )
   variableInitializer = [ trivia ] ( VarName [ ( [ trivia ] ( Eq constantInitializer ) ) ] )
   identifierInitializer = [ trivia ] ( identifier Eq constantInitializer )
-  globalConstantDeclaration = [ trivia ] ( [ ( [ trivia ] attributes ) ] Const identifierInitializer * ( ( [ trivia ] ( %i"," identifierInitializer ) ) ) SemiColon )
-  enumDeclaration = [ trivia ] ( Enum_ identifier [ ( [ trivia ] ( Colon ( IntType / StringType ) ) ) ] [ ( [ trivia ] ( Implements interfaceList ) ) ] OpenCurlyBracket * ( ( [ trivia ] enumItem ) ) CloseCurlyBracket )
+  globalConstantDeclaration = [ trivia ] ( [ ( [ trivia ] attributes ) ] Const identifierInitializer * ( ( [ trivia ] !( SemiColon ) ( %i"," identifierInitializer ) ) ) SemiColon )
+  enumDeclaration = [ trivia ] ( Enum_ identifier [ ( [ trivia ] ( Colon ( IntType / StringType ) ) ) ] [ ( [ trivia ] ( Implements interfaceList ) ) ] OpenCurlyBracket * ( ( [ trivia ] !( CloseCurlyBracket ) enumItem ) ) CloseCurlyBracket )
   enumItem = [ trivia ] ( Case identifier [ ( [ trivia ] ( Eq expression ) ) ] SemiColon ) / [ trivia ] ( [ ( [ trivia ] memberModifiers ) ] functionDeclaration ) / [ trivia ] ( Use qualifiedNamespaceNameList traitAdaptations )
   expressionList = [ trivia ] ( expression * ( ( [ trivia ] ( %i"," expression ) ) ) )
   parentheses = [ trivia ] ( %i"(" ( expression / yieldExpression ) %i")" )
   expression = [ trivia ] ( Clone expression ) / [ trivia ] newExpr / [ trivia ] ( stringConstant %i"[" expression %i"]" ) / [ trivia ] ( %i"(" castOperation %i")" expression ) / [ trivia ] ( ( %i"~" / %i"@" ) expression ) / [ trivia ] ( ( %i"!" / %i"+" / %i"-" ) expression ) / [ trivia ] ( ( %i"++" / %i"--" ) chain ) / [ trivia ] ( chain ( %i"++" / %i"--" ) ) / [ trivia ] ( Print expression ) / [ trivia ] arrayCreation / [ trivia ] chain / [ trivia ] constant / [ trivia ] string / [ trivia ] Label / [ trivia ] BackQuoteString / [ trivia ] parentheses / [ trivia ] Yield / [ trivia ] ( List %i"(" assignmentList %i")" Eq expression ) / [ trivia ] ( IsSet %i"(" chainList %i")" ) / [ trivia ] ( Empty %i"(" chain %i")" ) / [ trivia ] ( Eval %i"(" expression %i")" ) / [ trivia ] ( Exit [ ( [ trivia ] ( ( %i"(" %i")" ) / parentheses ) ) ] ) / [ trivia ] lambdaFunctionExpr / [ trivia ] matchExpr / expression [ trivia ] %i"**" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] InstanceOf typeRef !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( %i"*" / Divide / %i"%" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( %i"+" / %i"-" / %i"." ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( %i"<<" / %i">>" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( Less / %i"<=" / Greater / %i">=" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( %i"===" / %i"!==" / %i"==" / IsNotEq ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] %i"&" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] %i"^" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] %i"|" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] %i"&&" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] %i"||" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] QuestionMark [ ( [ trivia ] expression ) ] %i":" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] %i"??" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] %i"<=>" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( ( Include / IncludeOnce ) expression ) / [ trivia ] ( ( Require / RequireOnce ) expression ) / [ trivia ] ( Throw expression ) / [ trivia ] ( arrayDestructuring Eq expression ) / [ trivia ] ( assignable assignmentOperator [ ( [ trivia ] attributes ) ] expression ) / [ trivia ] ( assignable Eq [ ( [ trivia ] attributes ) ] %i"&" ( chain / newExpr ) ) / expression [ trivia ] LogicalAnd expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] LogicalXor expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] LogicalOr expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   assignable = [ trivia ] chain / [ trivia ] arrayCreation
   arrayCreation = [ trivia ] ( ( ( Array %i"(" [ ( [ trivia ] arrayItemList ) ] %i")" ) / ( %i"[" [ ( [ trivia ] arrayItemList ) ] %i"]" ) ) [ ( [ trivia ] ( %i"[" expression %i"]" ) ) ] )
-  arrayDestructuring = [ trivia ] ( %i"[" * ( ( [ trivia ] %i"," ) ) indexedDestructItem * ( ( [ trivia ] ( 1* ( ( [ trivia ] %i"," ) ) indexedDestructItem ) ) ) * ( ( [ trivia ] %i"," ) ) %i"]" ) / [ trivia ] ( %i"[" keyedDestructItem * ( ( [ trivia ] ( 1* ( ( [ trivia ] %i"," ) ) keyedDestructItem ) ) ) [ ( [ trivia ] %i"," ) ] %i"]" )
+  arrayDestructuring = [ trivia ] ( %i"[" * ( ( [ trivia ] !( indexedDestructItem ) %i"," ) ) indexedDestructItem * ( ( [ trivia ] ( 1* ( ( [ trivia ] !( indexedDestructItem ) %i"," ) ) indexedDestructItem ) ) ) * ( ( [ trivia ] !( %i"]" ) %i"," ) ) %i"]" ) / [ trivia ] ( %i"[" keyedDestructItem * ( ( [ trivia ] ( 1* ( ( [ trivia ] !( keyedDestructItem ) %i"," ) ) keyedDestructItem ) ) ) [ ( [ trivia ] %i"," ) ] %i"]" )
   indexedDestructItem = [ trivia ] ( [ ( [ trivia ] %i"&" ) ] chain )
   keyedDestructItem = [ trivia ] ( [ ( [ trivia ] ( expression %i"=>" ) ) ] [ ( [ trivia ] %i"&" ) ] chain )
   lambdaFunctionExpr = [ trivia ] ( [ ( [ trivia ] Static ) ] Function_ [ ( [ trivia ] %i"&" ) ] %i"(" formalParameterList %i")" [ ( [ trivia ] lambdaFunctionUseVars ) ] [ ( [ trivia ] ( %i":" typeHint ) ) ] blockStatement ) / [ trivia ] ( LambdaFn %i"(" formalParameterList %i")" %i"=>" expression )
   matchExpr = [ trivia ] ( Match_ %i"(" expression %i")" OpenCurlyBracket matchItem * ( ( [ trivia ] ( %i"," matchItem ) ) ) [ ( [ trivia ] %i"," ) ] CloseCurlyBracket )
-  matchItem = [ trivia ] ( expression * ( ( [ trivia ] ( %i"," expression ) ) ) %i"=>" expression )
+  matchItem = [ trivia ] ( expression * ( ( [ trivia ] !( %i"=>" ) ( %i"," expression ) ) ) %i"=>" expression )
   newExpr = [ trivia ] ( New typeRef [ ( [ trivia ] arguments ) ] )
   assignmentOperator = [ trivia ] Eq / [ trivia ] %i"+=" / [ trivia ] %i"-=" / [ trivia ] %i"*=" / [ trivia ] %i"**=" / [ trivia ] %i"/=" / [ trivia ] %i".=" / [ trivia ] %i"%=" / [ trivia ] %i"&=" / [ trivia ] %i"|=" / [ trivia ] %i"^=" / [ trivia ] %i"<<=" / [ trivia ] %i">>=" / [ trivia ] %i"??="
   yieldExpression = [ trivia ] ( Yield ( ( expression [ ( [ trivia ] ( %i"=>" expression ) ) ] ) / ( From expression ) ) )
   arrayItemList = [ trivia ] ( arrayItem * ( ( [ trivia ] ( %i"," arrayItem ) ) ) [ ( [ trivia ] %i"," ) ] )
   arrayItem = [ trivia ] ( expression [ ( [ trivia ] ( %i"=>" expression ) ) ] ) / [ trivia ] ( [ ( [ trivia ] ( expression %i"=>" ) ) ] %i"&" chain )
-  lambdaFunctionUseVars = [ trivia ] ( Use %i"(" lambdaFunctionUseVar * ( ( [ trivia ] ( %i"," lambdaFunctionUseVar ) ) ) %i")" )
+  lambdaFunctionUseVars = [ trivia ] ( Use %i"(" lambdaFunctionUseVar * ( ( [ trivia ] !( %i")" ) ( %i"," lambdaFunctionUseVar ) ) ) %i")" )
   lambdaFunctionUseVar = [ trivia ] ( [ ( [ trivia ] %i"&" ) ] VarName )
   qualifiedStaticTypeRef = [ trivia ] ( qualifiedNamespaceName [ ( [ trivia ] genericDynamicArgs ) ] ) / [ trivia ] Static
   typeRef = [ trivia ] ( ( qualifiedNamespaceName / indirectTypeRef ) [ ( [ trivia ] genericDynamicArgs ) ] ) / [ trivia ] primitiveType / [ trivia ] Static / [ trivia ] anonymousClass
-  anonymousClass = [ trivia ] ( [ ( [ trivia ] attributes ) ] [ ( [ trivia ] Private ) ] [ ( [ trivia ] modifier ) ] [ ( [ trivia ] Partial ) ] ( ( classEntryType [ ( [ trivia ] typeParameterListInBrackets ) ] [ ( [ trivia ] ( Extends qualifiedStaticTypeRef ) ) ] [ ( [ trivia ] ( Implements interfaceList ) ) ] ) / ( Interface identifier [ ( [ trivia ] typeParameterListInBrackets ) ] [ ( [ trivia ] ( Extends interfaceList ) ) ] ) ) OpenCurlyBracket * ( ( [ trivia ] classStatement ) ) CloseCurlyBracket )
+  anonymousClass = [ trivia ] ( [ ( [ trivia ] attributes ) ] [ ( [ trivia ] Private ) ] [ ( [ trivia ] modifier ) ] [ ( [ trivia ] Partial ) ] ( ( classEntryType [ ( [ trivia ] typeParameterListInBrackets ) ] [ ( [ trivia ] ( Extends qualifiedStaticTypeRef ) ) ] [ ( [ trivia ] ( Implements interfaceList ) ) ] ) / ( Interface identifier [ ( [ trivia ] typeParameterListInBrackets ) ] [ ( [ trivia ] ( Extends interfaceList ) ) ] ) ) OpenCurlyBracket * ( ( [ trivia ] !( CloseCurlyBracket ) classStatement ) ) CloseCurlyBracket )
   indirectTypeRef = [ trivia ] ( chainBase * ( ( [ trivia ] ( %i"->" keyedFieldName ) ) ) )
   qualifiedNamespaceName = [ trivia ] ( [ ( [ trivia ] Namespace ) ] [ ( [ trivia ] %i"\\" ) ] namespaceNameList )
   namespaceNameList = [ trivia ] ( identifier * ( ( [ trivia ] ( %i"\\" identifier ) ) ) [ ( [ trivia ] ( %i"\\" namespaceNameTail ) ) ] ) / [ trivia ] identifier
@@ -118,7 +118,7 @@ grammar PhpParser version "1.0.0" edition 2 {
   numericConstant = [ trivia ] Octal / [ trivia ] Decimal / [ trivia ] Hex / [ trivia ] Binary
   classConstant = [ trivia ] ( ( Class / Parent_ ) %i"::" ( identifier / Constructor / Get / Set ) ) / [ trivia ] ( ( qualifiedStaticTypeRef / keyedVariable / string ) %i"::" ( identifier / keyedVariable ) )
   stringConstant = [ trivia ] Label
-  string = [ trivia ] ( StartHereDoc 1* ( ( [ trivia ] HereDocText ) ) ) / [ trivia ] ( StartNowDoc 1* ( ( [ trivia ] HereDocText ) ) ) / [ trivia ] SingleQuoteString / [ trivia ] ( DoubleQuote * ( ( [ trivia ] interpolatedStringPart ) ) DoubleQuote )
+  string = [ trivia ] ( StartHereDoc 1* ( ( [ trivia ] HereDocText ) ) ) / [ trivia ] ( StartNowDoc 1* ( ( [ trivia ] HereDocText ) ) ) / [ trivia ] SingleQuoteString / [ trivia ] ( DoubleQuote * ( ( [ trivia ] !( DoubleQuote ) interpolatedStringPart ) ) DoubleQuote )
   interpolatedStringPart = [ trivia ] StringPart / [ trivia ] UnicodeEscape / [ trivia ] chain
   chainList = [ trivia ] ( chain * ( ( [ trivia ] ( %i"," chain ) ) ) )
   chain = [ trivia ] ( chainOrigin * ( ( [ trivia ] memberAccess ) ) )
@@ -130,7 +130,7 @@ grammar PhpParser version "1.0.0" edition 2 {
   chainBase = [ trivia ] ( keyedVariable [ ( [ trivia ] ( %i"::" keyedVariable ) ) ] ) / [ trivia ] ( qualifiedStaticTypeRef %i"::" keyedVariable )
   keyedFieldName = [ trivia ] keyedSimpleFieldName / [ trivia ] keyedVariable
   keyedSimpleFieldName = [ trivia ] ( ( identifier / ( OpenCurlyBracket expression CloseCurlyBracket ) ) * ( ( [ trivia ] squareCurlyExpression ) ) )
-  keyedVariable = [ trivia ] ( * ( ( [ trivia ] Dollar ) ) ( VarName / ( Dollar OpenCurlyBracket expression CloseCurlyBracket ) ) * ( ( [ trivia ] squareCurlyExpression ) ) )
+  keyedVariable = [ trivia ] ( * ( ( [ trivia ] !( ( VarName / ( Dollar OpenCurlyBracket expression CloseCurlyBracket ) ) ) Dollar ) ) ( VarName / ( Dollar OpenCurlyBracket expression CloseCurlyBracket ) ) * ( ( [ trivia ] squareCurlyExpression ) ) )
   squareCurlyExpression = [ trivia ] ( %i"[" [ ( [ trivia ] expression ) ] %i"]" ) / [ trivia ] ( OpenCurlyBracket expression CloseCurlyBracket )
   assignmentList = [ trivia ] ( [ ( [ trivia ] assignmentListElement ) ] * ( ( [ trivia ] ( %i"," [ ( [ trivia ] assignmentListElement ) ] ) ) ) )
   assignmentListElement = [ trivia ] chain / [ trivia ] ( List %i"(" assignmentList %i")" ) / [ trivia ] arrayItem
@@ -409,4 +409,9 @@ grammar PhpParser version "1.0.0" edition 2 {
   atomic OctalDigit = %i%x30-37
   atomic HexDigit = ( %i%x30-39 / %i%x61-66 )
   entry main: htmlDocument
+  test {
+    accept "<?\n$x=0;\n?>\n"
+    accept "<?php\nfunc1(1,2);\nfunc1(1,);"
+    accept "<?\necho '<p>Hello World</p>';\n?>"
+  }
 }

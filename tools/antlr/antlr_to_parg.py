@@ -854,6 +854,8 @@ def render(expr):
         return expr[1]
     if k == "negchar":
         return "( !( %s ) ( %%x00-D7FF / %%xE000-10FFFF ) )" % render(expr[1])
+    if k == "notlook":
+        return "!( %s )" % render(expr[1])
     if k == "tokset":
         return "( !( %s ) ( %%x00-D7FF / %%xE000-10FFFF ) )" % expr[1]
     if k == "pretrue":
@@ -1075,7 +1077,8 @@ class Emitter:
             k = e[0]
             if k == "lit":
                 return e[1] == ""
-            if k in ("class", "prop", "negchar", "any", "eof", "tokset", "pretrue"):
+            if k in ("class", "prop", "negchar", "notlook", "any", "eof",
+                     "tokset", "pretrue"):
                 return False
             if k == "ref":
                 nm_ = e[1]
@@ -1135,6 +1138,8 @@ class Emitter:
                 return e
             if k == "negchar":
                 return ("negchar", rename(e[1]))
+            if k == "notlook":
+                return ("notlook", rename(e[1]))
             if k in ("seq", "alt"):
                 return (k, [rename(x) for x in e[1]])
             if k in ("opt", "opt_lazy", "star", "star_lazy", "plus", "plus_lazy"):
@@ -1225,6 +1230,41 @@ class Emitter:
 
         rules_map = rule_body_map()
 
+        def always_succeeds(e, visiting=frozenset()):
+            """True when e matches at every position (opt / star / ...).
+
+            In PEG ordered choice such a branch commits the choice, so
+            every later branch is dead — and the VM's shadowed-alternative
+            validation rejects a nullable branch that is not the last."""
+            if e is None:
+                return False
+            k = e[0]
+            if k in ("opt", "opt_lazy", "star", "star_lazy"):
+                return True
+            if k == "seq":
+                return all(always_succeeds(x, visiting) for x in e[1])
+            if k == "alt":
+                return any(always_succeeds(x, visiting) for x in e[1])
+            if k == "ref":
+                nm_ = e[1]
+                if nm_ in visiting or nm_ not in rules_map:
+                    return False
+                return always_succeeds(rules_map[nm_], visiting | {nm_})
+            if k == "label":
+                return always_succeeds(e[2], visiting)
+            if k in ("plus", "plus_lazy"):
+                return always_succeeds(e[1], visiting)
+            return False
+
+        def drop_dead_tail(branches):
+            """Drop branches after the first branch that always succeeds."""
+            kept = []
+            for b in branches:
+                kept.append(b)
+                if always_succeeds(b):
+                    break
+            return kept
+
         def move_nullable_last(branches_map):
             for rname, (exprs, has_empty) in list(branches_map.items()):
                 if len(exprs) < 2:
@@ -1232,7 +1272,9 @@ class Emitter:
                 nonnull = [b for b in exprs if not expr_nullable(b, rules_map)]
                 null_ = [b for b in exprs if expr_nullable(b, rules_map)]
                 if null_ and len(nonnull) >= 1:
-                    branches_map[rname] = (nonnull + null_, has_empty)
+                    exprs = nonnull + null_
+                exprs = drop_dead_tail(exprs)
+                branches_map[rname] = (exprs, has_empty)
 
         move_nullable_last(parser_branches)
         move_nullable_last(lexer_branches)
@@ -1248,6 +1290,7 @@ class Emitter:
                 null_ = [b for b in ch if expr_nullable(b, rules_map)]
                 if nonnull and null_:
                     ch = nonnull + null_
+                ch = drop_dead_tail(ch)
                 return ("alt", ch)
             if k == "seq":
                 return ("seq", [fix_nullable_alts(x) for x in e[1]])
@@ -1369,6 +1412,50 @@ class Emitter:
                                          [("opt", ("ref", "trivia")),
                                           with_trivia(b)]))
                 exprs = repaired
+
+                def guard_loops(e):
+                    """Guard a repetition with `!next` when a non-nullable item
+                    follows it in a sequence: ANTLR adaptive prediction stops
+                    X* where the following element starts, but PEG's
+                    repetition is possessive and would swallow it."""
+                    if e is None:
+                        return None
+                    k = e[0]
+                    if k == "seq":
+                        items = [guard_loops(x) for x in e[1]]
+                        out = []
+                        for i, x in enumerate(items):
+                            if (i + 1 < len(items) and x is not None
+                                    and x[0] in ("star", "star_lazy",
+                                                 "plus", "plus_lazy")
+                                    and items[i + 1] is not None
+                                    and not expr_nullable(items[i + 1], rules_map)):
+                                y = items[i + 1]
+                                body = x[1]
+                                if body is not None and body[0] == "seq":
+                                    bp = list(body[1])
+                                    if (bp and bp[0][0] == "opt"
+                                            and bp[0][1] == ("ref", "trivia")):
+                                        body = ("seq", [bp[0], ("notlook", y)]
+                                                + bp[1:])
+                                    else:
+                                        body = ("seq", [("notlook", y)] + bp)
+                                else:
+                                    body = ("seq", [("notlook", y), body])
+                                out.append((x[0], body))
+                            else:
+                                out.append(x)
+                        return ("seq", out)
+                    if k == "alt":
+                        return ("alt", [guard_loops(x) for x in e[1]])
+                    if k in ("opt", "opt_lazy", "star", "star_lazy",
+                             "plus", "plus_lazy"):
+                        return (k, guard_loops(e[1]))
+                    if k == "label":
+                        return ("label", e[1], guard_loops(e[2]))
+                    return e
+
+                exprs = [guard_loops(b) for b in exprs]
             if not exprs:
                 body = EPS_EXPR
             elif has_empty and not is_lr:
