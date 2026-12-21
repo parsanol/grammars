@@ -1858,12 +1858,168 @@ class Emitter:
             kept.append(t)
         trivia_refs = kept
 
+        # ---- skip trivia precedence ---------------------------------------
+        # ANTLR's lexer picks the longest match and breaks ties by rule
+        # order; a skip / hidden-channel rule only fires when it wins that
+        # contest.  PARG's `trivia` is a greedy `1*( ... )` attempt before
+        # every token, so a single-character trivia member (`WS : [ \t\r\n]`,
+        # the catch-all `WS : . -> skip`, `ERRCHAR : . -> channel(HIDDEN)`)
+        # swallows characters an earlier token rule wins in ANTLR (an EOL /
+        # NL token declared before WS; `(` before a catch-all skip).  Guard
+        # such a member with a negative lookahead on every earlier token
+        # rule whose first-character set overlaps: for a single-character
+        # member any earlier rule that matches at all wins (longer match or
+        # rule-order tie), so the guard is exact.  Multi-character skip
+        # rules (comments vs `/`) win the longest match and stay unguarded.
+        _FULL_CP = [(0, 0xD7FF), (0xE000, MAX_CP)]
+
+        def _first_chars(e, visiting=frozenset()):
+            """(ranges, exact) first-character set of an expr tuple.
+
+            exact=False when a charset property / negated set / unknown
+            reference prevents an exact range computation (no guard then)."""
+            if e is None:
+                return ([], True)
+            k = e[0]
+            if k == "lit":
+                s = e[1] or ""
+                return ([(ord(s[0]), ord(s[0]))] if s else [], True)
+            if k == "class":
+                return (merge_ranges(e[1]), True)
+            if k == "any":
+                return (_FULL_CP, True)
+            if k == "negchar":
+                r, ok = _first_chars(e[1], visiting)
+                if not ok:
+                    return ([], False)
+                return (complement_ranges(r), True)
+            if k == "ref":
+                name = e[1]
+                if name in visiting or name not in rules_map:
+                    return ([], False)
+                body = rules_map[name]
+                if body is None:
+                    return ([], False)
+                return _first_chars(body, visiting | {name})
+            if k in ("prop", "tokset"):
+                return ([], False)
+            if k in ("notlook", "eof", "pretrue"):
+                return ([], True)
+            if k in ("opt", "opt_lazy", "star", "star_lazy",
+                     "plus", "plus_lazy"):
+                return _first_chars(e[1], visiting)
+            if k == "seq":
+                out = []
+                for x in e[1]:
+                    r, ok = _first_chars(x, visiting)
+                    if not ok:
+                        return ([], False)
+                    out.extend(r)
+                    if not expr_nullable(x, rules_map, visiting):
+                        break
+                return (merge_ranges(out), True)
+            if k == "alt":
+                out = []
+                for x in e[1]:
+                    r, ok = _first_chars(x, visiting)
+                    if not ok:
+                        return ([], False)
+                    out.extend(r)
+                return (merge_ranges(out), True)
+            if k == "label":
+                return _first_chars(e[2], visiting)
+            return ([], False)
+
+        def _single_char(e, visiting=frozenset()):
+            """True when the language of e is exactly one character."""
+            if e is None:
+                return False
+            k = e[0]
+            if k == "class":
+                return bool(merge_ranges(e[1]))
+            if k in ("any", "prop", "negchar"):
+                return True
+            if k == "lit":
+                return len(e[1] or "") == 1
+            if k == "alt":
+                return bool(e[1]) and all(
+                    _single_char(x, visiting) for x in e[1])
+            if k == "label":
+                return _single_char(e[2], visiting)
+            if k == "ref":
+                if e[1] in visiting or e[1] not in rules_map:
+                    return False
+                body = rules_map[e[1]]
+                if body is None:
+                    return False
+                return _single_char(body, visiting | {e[1]})
+            if k == "seq":
+                items = [x for x in e[1]
+                         if x[0] not in ("notlook", "eof", "pretrue")]
+                return len(items) == 1 and _single_char(items[0], visiting)
+            return False
+
+        def _rule_body(raw_name):
+            """The emitted token body of one lexer rule (None when empty)."""
+            ex_, he_ = lexer_branches[raw_name]
+            if not ex_:
+                return None
+            if len(ex_) == 1:
+                return ex_[0]
+            return ("alt", list(ex_))
+
+        def _overlap(a, b):
+            return any(lo <= h2 and l2 <= hi
+                       for lo, hi in a for l2, h2 in b)
+
+        if trivia_refs:
+            trivia_set = set(trivia_refs)
+            earlier_tokens = []
+            trivia_guards = {}
+            for r in lexer_rules:
+                if r.get("fragment") or r.get("mode"):
+                    continue
+                rname = nm(r["name"])
+                body = _rule_body(r["name"])
+                nullable = lexer_branches[r["name"]][1] or (
+                    body is not None
+                    and expr_nullable(body, rules_map))
+                if rname in trivia_set:
+                    if body is not None and not nullable \
+                            and _single_char(body):
+                        sm, sok = _first_chars(body)
+                        if sok and sm:
+                            guards = []
+                            for tname, tbody in earlier_tokens:
+                                tf, tok = _first_chars(tbody)
+                                if tok and tf and _overlap(sm, tf) \
+                                        and tname not in guards:
+                                    guards.append(tname)
+                            if guards:
+                                trivia_guards[rname] = guards
+                    continue
+                if body is not None and not nullable:
+                    earlier_tokens.append((rname, body))
+
+            members = []
+            for t in trivia_refs:
+                g = trivia_guards.get(t)
+                if g:
+                    alt = g[0] if len(g) == 1 else (
+                        "( %s )" % " / ".join(g))
+                    members.append("( !( %s ) %s )" % (alt, t))
+                else:
+                    members.append(t)
+            trivia_src = " / ".join(members)
+        else:
+            trivia_src = None
+
         PARSER_EOF = "[ trivia ] !( %x00-D7FF / %xE000-10FFFF )" if trivia_refs else "!( %x00-D7FF / %xE000-10FFFF )"
         LEXER_EOF = "!( %x00-D7FF / %xE000-10FFFF )"
 
         if trivia_refs:
             lines.append("  skip = trivia")
-            lines.append("  trivia = 1*( %s )" % " / ".join(trivia_refs))
+            lines.append("  trivia = 1*( %s )" % trivia_src)
 
         # rule-reference graph over rules_map, for refs_enclosing_rule
         # below: walking the rule graph recursively per guard is
@@ -2056,7 +2212,7 @@ class Emitter:
                     if e[0] in ("opt", "opt_lazy"):
                         return (e[0], flatten_seq(e[1]))
                     if e[0] in ("star", "star_lazy", "plus", "plus_lazy"):
-                        return e
+                        return (e[0], flatten_seq(e[1]))
                     if e[0] == "label":
                         return ("label", e[1], flatten_seq(e[2]))
                     return e
@@ -2100,6 +2256,34 @@ class Emitter:
             if len(ek) == 1 and ek[0] and ek[0][0] == "lit":
                 if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", ek[0][1] or ""):
                     keyword_lits.append(ek[0][1])
+        # Parser-rule word literals are implicit ANTLR tokens too: they beat
+        # identifier token rules even when no lexer rule spells them (janus
+        # `'PROCEDURE'` vs IDENT, squeak `'proc'` vs ID).  Add them to the
+        # keyword set the identifier-token exclusion guards against.
+        _WORD_LIT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+        def _collect_word_literals(e, acc):
+            if e is None:
+                return
+            k = e[0]
+            if k == "lit":
+                if e[1] and _WORD_LIT_RE.match(e[1]):
+                    acc.add(e[1])
+            elif k in ("seq", "alt"):
+                for x in e[1]:
+                    _collect_word_literals(x, acc)
+            elif k in ("opt", "opt_lazy", "star", "star_lazy",
+                       "plus", "plus_lazy", "notlook", "negchar"):
+                _collect_word_literals(e[1], acc)
+            elif k == "label":
+                _collect_word_literals(e[2], acc)
+
+        parser_word_lits = set()
+        for rk in parser_rules:
+            for a in rk.get("alts") or []:
+                _collect_word_literals(a.get("expr"), parser_word_lits)
+        keyword_lits = sorted(set(keyword_lits) | parser_word_lits,
+                              key=lambda s: (-len(s), s))
 
         synthetic_comment_done = False
         for r in lexer_rules:

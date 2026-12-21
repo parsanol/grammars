@@ -3,45 +3,43 @@
 grammar alloy version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  alloyModule = [ trivia ] ( [ ( [ trivia ] moduleDecl ) ] * ( ( [ trivia ] import_ ) ) 1* ( ( [ trivia ] paragraph ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  moduleDecl = [ trivia ] ( "module" qualName name * ( ( [ trivia ] ( "," name ) ) ) )
-  import_ = [ trivia ] ( "open" qualName * ( ( [ trivia ] ( "," qualName ) ) ) [ ( [ trivia ] ( "as" name ) ) ] )
+  alloyModule = [ trivia ] [ ( [ trivia ] moduleDecl ) ] * ( ( [ trivia ] !( 1* ( ( [ trivia ] paragraph ) ) ) import_ ) ) 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) paragraph ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  moduleDecl = [ trivia ] "module" qualName name * ( ( [ trivia ] "," name ) )
+  import_ = [ trivia ] "open" qualName * ( ( [ trivia ] "," qualName ) ) [ ( [ trivia ] "as" name ) ]
   paragraph = [ trivia ] sigDecl / [ trivia ] factDecl / [ trivia ] predDecl / [ trivia ] funDecl / [ trivia ] assertDecl / [ trivia ] cmdDecl
-  sigDecl = [ trivia ] ( [ ( [ trivia ] "abstract" ) ] [ ( [ trivia ] mult ) ] "sig" name * ( ( [ trivia ] ( "," name ) ) ) [ ( [ trivia ] sigExt ) ] "{" [ ( [ trivia ] ( decl * ( ( [ trivia ] ( "," decl ) ) ) ) ) ] "}" [ ( [ trivia ] block ) ] )
-  sigExt = [ trivia ] ( "extends" qualName ) / [ trivia ] ( "in" qualName * ( ( [ trivia ] ( "+" qualName ) ) ) )
+  sigDecl = [ trivia ] [ ( [ trivia ] "abstract" ) ] [ ( [ trivia ] mult ) ] "sig" name * ( ( [ trivia ] "," name ) ) [ ( [ trivia ] sigExt ) ] "{" [ ( [ trivia ] decl * ( ( [ trivia ] "," decl ) ) ) ] "}" [ ( [ trivia ] block ) ]
+  sigExt = [ trivia ] "extends" qualName / [ trivia ] "in" qualName * ( ( [ trivia ] "+" qualName ) )
   mult = [ trivia ] "lone" / [ trivia ] "some" / [ trivia ] "one"
-  decl = [ trivia ] ( [ ( [ trivia ] "disj" ) ] name * ( ( [ trivia ] ( "," name ) ) ) ":" [ ( [ trivia ] "disj" ) ] expr )
-  factDecl = [ trivia ] ( "fact" [ ( [ trivia ] name ) ] block )
-  predDecl = [ trivia ] ( "pred" [ ( [ trivia ] ( qualName "." ) ) ] name [ ( [ trivia ] paraDecls ) ] block )
-  funDecl = [ trivia ] ( "fun" [ ( [ trivia ] ( qualName "." ) ) ] name [ ( [ trivia ] paraDecls ) ] ":" expr "{" expr "}" )
-  paraDecls = [ trivia ] ( "(" decl * ( ( [ trivia ] ( "," decl ) ) ) ")" ) / [ trivia ] ( "[" decl * ( ( [ trivia ] ( "," decl ) ) ) "]" )
-  assertDecl = [ trivia ] ( "assert" [ ( [ trivia ] name ) ] block )
-  cmdDecl = [ trivia ] ( [ ( [ trivia ] ( name ":" ) ) ] [ ( [ trivia ] ( "run" / "check" ) ) ] ( qualName / block ) [ ( [ trivia ] scope ) ] )
-  scope = [ trivia ] ( "for" number [ ( [ trivia ] ( "but" typescope * ( ( [ trivia ] ( "," typescope ) ) ) ) ) ] ) / [ trivia ] ( "for" typescope * ( ( [ trivia ] ( "," typescope ) ) ) )
-  typescope = [ trivia ] ( [ ( [ trivia ] "exactly" ) ] number qualName )
-  expr = [ trivia ] const_ / [ trivia ] qualName / [ trivia ] ( "@" name ) / [ trivia ] "this" / [ trivia ] ( unOp expr ) / expr [ trivia ] binOp expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] arrowOp expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] "[" 1* ( ( [ trivia ] ( "," expr ) ) ) "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] [ ( [ trivia ] ( "!" / "not" ) ) ] compareOp expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] [ ( [ trivia ] ( "=>" / "implies" ) ) ] expr "else" expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( "let" letDecl * ( ( [ trivia ] ( "," letDecl ) ) ) blockOrBar ) / [ trivia ] ( quant decl * ( ( [ trivia ] ( "," decl ) ) ) blockOrBar ) / [ trivia ] ( "{" decl * ( ( [ trivia ] ( "," decl ) ) ) blockOrBar "}" ) / [ trivia ] ( "(" expr ")" ) / [ trivia ] block
-  const_ = [ trivia ] ( [ ( [ trivia ] "-" ) ] number ) / [ trivia ] "none" / [ trivia ] "univ" / [ trivia ] "iden"
+  decl = [ trivia ] [ ( [ trivia ] "disj" ) ] name * ( ( [ trivia ] !( ":" ) "," name ) ) ":" [ ( [ trivia ] "disj" ) ] expr
+  factDecl = [ trivia ] "fact" [ ( [ trivia ] name ) ] block
+  predDecl = [ trivia ] "pred" [ ( [ trivia ] qualName "." ) ] name [ ( [ trivia ] paraDecls ) ] block
+  funDecl = [ trivia ] "fun" [ ( [ trivia ] qualName "." ) ] name [ ( [ trivia ] paraDecls ) ] ":" expr "{" expr "}"
+  paraDecls = [ trivia ] "(" decl * ( ( [ trivia ] !( ")" ) "," decl ) ) ")" / [ trivia ] "[" decl * ( ( [ trivia ] !( "]" ) "," decl ) ) "]"
+  assertDecl = [ trivia ] "assert" [ ( [ trivia ] name ) ] block
+  cmdDecl = [ trivia ] [ ( [ trivia ] name ":" ) ] [ ( [ trivia ] ( "run" / "check" ) ) ] ( qualName / block ) [ ( [ trivia ] scope ) ]
+  scope = [ trivia ] "for" number [ ( [ trivia ] "but" typescope * ( ( [ trivia ] "," typescope ) ) ) ] / [ trivia ] "for" typescope * ( ( [ trivia ] "," typescope ) )
+  typescope = [ trivia ] [ ( [ trivia ] "exactly" ) ] number qualName
+  expr = [ trivia ] const_ / [ trivia ] qualName / [ trivia ] "@" name / [ trivia ] "this" / [ trivia ] unOp expr / expr [ trivia ] binOp expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] arrowOp expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] "[" 1* ( ( [ trivia ] !( "]" ) "," expr ) ) "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] [ ( [ trivia ] ( "!" / "not" ) ) ] compareOp expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] [ ( [ trivia ] ( "=>" / "implies" ) ) ] expr "else" expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] "let" letDecl * ( ( [ trivia ] "," letDecl ) ) blockOrBar / [ trivia ] quant decl * ( ( [ trivia ] "," decl ) ) blockOrBar / [ trivia ] "{" decl * ( ( [ trivia ] "," decl ) ) blockOrBar "}" / [ trivia ] "(" expr ")" / [ trivia ] block
+  const_ = [ trivia ] [ ( [ trivia ] "-" ) ] number / [ trivia ] "none" / [ trivia ] "univ" / [ trivia ] "iden"
   unOp = [ trivia ] "!" / [ trivia ] "not" / [ trivia ] "no" / [ trivia ] mult / [ trivia ] "set" / [ trivia ] "#" / [ trivia ] "~" / [ trivia ] "*" / [ trivia ] "^"
   binOp = [ trivia ] "implies" / [ trivia ] "and" / [ trivia ] "<=>" / [ trivia ] "iff" / [ trivia ] "||" / [ trivia ] "or" / [ trivia ] "&&" / [ trivia ] "=>" / [ trivia ] "++" / [ trivia ] "<:" / [ trivia ] ":>" / [ trivia ] "&" / [ trivia ] "+" / [ trivia ] "-" / [ trivia ] "."
-  arrowOp = [ trivia ] ( [ ( [ trivia ] ( mult / "set" ) ) ] "->" [ ( [ trivia ] ( mult / "set" ) ) ] )
+  arrowOp = [ trivia ] [ ( [ trivia ] ( mult / "set" ) ) ] "->" [ ( [ trivia ] ( mult / "set" ) ) ]
   compareOp = [ trivia ] "in" / [ trivia ] "=<" / [ trivia ] ">=" / [ trivia ] "=" / [ trivia ] "<" / [ trivia ] ">"
-  letDecl = [ trivia ] ( name "=" expr )
-  block = [ trivia ] ( "{" * ( ( [ trivia ] expr ) ) "}" )
-  blockOrBar = [ trivia ] block / [ trivia ] ( BAR expr )
+  letDecl = [ trivia ] name "=" expr
+  block = [ trivia ] "{" * ( ( [ trivia ] !( "}" ) expr ) ) "}"
+  blockOrBar = [ trivia ] block / [ trivia ] BAR expr
   quant = [ trivia ] "all" / [ trivia ] "no" / [ trivia ] "sum" / [ trivia ] mult
-  qualName = [ trivia ] ( [ ( [ trivia ] "this/" ) ] * ( ( [ trivia ] ( name "/" ) ) ) name )
+  qualName = [ trivia ] [ ( [ trivia ] "this/" ) ] * ( ( [ trivia ] !( name ) name "/" ) ) name
   name = [ trivia ] IDENTIFIER
   number = [ trivia ] 1* ( ( [ trivia ] DIGIT ) )
   atomic BAR = "|"
   atomic DIGIT = %x30-39
-  atomic IDENTIFIER = ( ( %x61-7A / %x41-5A ) * ( ( %x61-7A / %x41-5A / %x30-39 / "_" ) ) )
+  atomic IDENTIFIER = ( !( ( "abstract" / "exactly" / "extends" / "implies" / "assert" / "module" / "check" / "disj" / "else" / "fact" / "iden" / "lone" / "none" / "open" / "pred" / "some" / "this" / "univ" / "all" / "and" / "but" / "for" / "fun" / "iff" / "let" / "not" / "one" / "run" / "set" / "sig" / "sum" / "as" / "in" / "no" / "or" ) !( %x61-7A / %x41-5A / %x30-39 / "_" ) ) ( %x61-7A / %x41-5A ) * ( ( %x61-7A / %x41-5A / %x30-39 / "_" ) ) )
   atomic COMMENT = ( "//" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = ( %x09-0A / %x0D / %x20 )
   entry main: alloyModule
   test {
-    accept "A"
-    reject "$$$"
-    reject "sig FSObject { parent: lone Dir }"
-    reject "fact { all d: Dir, o: d.contents | o.parent = d }\n"
+    accept "sig FSObject { parent: lone Dir }"
+    accept "fact { all d: Dir, o: d.contents | o.parent = d }\n"
   }
 }

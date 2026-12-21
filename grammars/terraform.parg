@@ -3,40 +3,40 @@
 grammar terraform version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / BLOCKCOMMENT / WS )
-  file_ = [ trivia ] ( 1* ( ( [ trivia ] ( local / module / output / provider / variable / data / resource / terraform ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  terraform = [ trivia ] ( "terraform" blockbody )
-  resource = [ trivia ] ( "resource" resourcetype name blockbody )
-  data = [ trivia ] ( "data" resourcetype name blockbody )
-  provider = [ trivia ] ( PROVIDER resourcetype blockbody )
-  output = [ trivia ] ( "output" name blockbody )
-  local = [ trivia ] ( "locals" blockbody )
-  module = [ trivia ] ( "module" name blockbody )
-  variable = [ trivia ] ( VARIABLE name blockbody )
-  block = [ trivia ] ( blocktype * ( ( [ trivia ] label ) ) blockbody )
+  file_ = [ trivia ] 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( local / module / output / provider / variable / data / resource / terraform ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  terraform = [ trivia ] "terraform" !( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) blockbody
+  resource = [ trivia ] "resource" !( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) resourcetype name blockbody
+  data = [ trivia ] "data" !( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) resourcetype name blockbody
+  provider = [ trivia ] PROVIDER resourcetype blockbody
+  output = [ trivia ] "output" !( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) name blockbody
+  local = [ trivia ] "locals" !( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) blockbody
+  module = [ trivia ] "module" !( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) name blockbody
+  variable = [ trivia ] VARIABLE name blockbody
+  block = [ trivia ] blocktype * ( ( [ trivia ] label ) ) blockbody
   blocktype = [ trivia ] IDENTIFIER
   resourcetype = [ trivia ] STRING
   name = [ trivia ] STRING
   label = [ trivia ] STRING
-  blockbody = [ trivia ] ( LCURL * ( ( [ trivia ] ( argument / block ) ) ) RCURL )
-  argument = [ trivia ] ( identifier "=" expression )
-  identifier = [ trivia ] ( [ ( [ trivia ] ( ( "local" / "data" / "var" / "module" ) DOT ) ) ] identifierchain )
-  identifierchain = [ trivia ] ( ( IDENTIFIER / IN / VARIABLE / PROVIDER ) [ ( [ trivia ] index ) ] * ( ( [ trivia ] ( DOT identifierchain ) ) ) ) / [ trivia ] ( STAR * ( ( [ trivia ] ( DOT identifierchain ) ) ) ) / [ trivia ] ( inline_index * ( ( [ trivia ] ( DOT identifierchain ) ) ) )
+  blockbody = [ trivia ] LCURL * ( ( [ trivia ] !( RCURL ) ( argument / block ) ) ) RCURL
+  argument = [ trivia ] identifier "=" expression
+  identifier = [ trivia ] [ ( [ trivia ] ( ( "local" !( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "data" !( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "var" !( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "module" !( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) DOT ) ] identifierchain
+  identifierchain = [ trivia ] ( IDENTIFIER / IN / VARIABLE / PROVIDER ) [ ( [ trivia ] index ) ] * ( ( [ trivia ] DOT identifierchain ) ) / [ trivia ] STAR * ( ( [ trivia ] DOT identifierchain ) ) / [ trivia ] inline_index * ( ( [ trivia ] DOT identifierchain ) )
   inline_index = [ trivia ] NATURAL_NUMBER
-  expression = [ trivia ] section / expression [ trivia ] operator_ expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( LPAREN expression RPAREN ) / expression [ trivia ] "?" expression ":" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] forloop
-  forloop = [ trivia ] ( "for" identifier IN expression ":" expression )
+  expression = [ trivia ] section / expression [ trivia ] operator_ expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] LPAREN expression RPAREN / expression [ trivia ] "?" expression ":" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] forloop
+  forloop = [ trivia ] "for" !( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) identifier IN expression ":" expression
   section = [ trivia ] list_ / [ trivia ] map_ / [ trivia ] val
   val = [ trivia ] NULL_ / [ trivia ] signed_number / [ trivia ] string / [ trivia ] identifier / [ trivia ] BOOL / [ trivia ] DESCRIPTION / [ trivia ] filedecl / [ trivia ] functioncall / [ trivia ] EOF_
-  functioncall = [ trivia ] ( functionname LPAREN functionarguments RPAREN ) / [ trivia ] ( "jsonencode" LPAREN *? ( ( [ trivia ] ( %x00-D7FF / %xE000-10FFFF ) ) ) RPAREN )
+  functioncall = [ trivia ] functionname LPAREN functionarguments RPAREN / [ trivia ] "jsonencode" !( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) LPAREN *? ( ( [ trivia ] !( RPAREN ) ( %x00-D7FF / %xE000-10FFFF ) ) ) RPAREN
   functionname = [ trivia ] IDENTIFIER
-  functionarguments = [ [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ]
-  index = [ trivia ] ( "[" expression "]" )
-  filedecl = [ trivia ] ( "file" "(" expression ")" )
-  list_ = [ trivia ] ( "[" [ ( [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) [ ( [ trivia ] "," ) ] ) ) ] "]" )
-  map_ = [ trivia ] ( LCURL * ( ( [ trivia ] ( argument [ ( [ trivia ] "," ) ] ) ) ) RCURL )
+  functionarguments = [ [ trivia ] expression * ( ( [ trivia ] "," expression ) ) ]
+  index = [ trivia ] "[" expression "]"
+  filedecl = [ trivia ] "file" !( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "(" expression ")"
+  list_ = [ trivia ] "[" [ ( [ trivia ] expression * ( ( [ trivia ] "," expression ) ) [ ( [ trivia ] "," ) ] ) ] "]"
+  map_ = [ trivia ] LCURL * ( ( [ trivia ] !( RCURL ) argument [ ( [ trivia ] "," ) ] ) ) RCURL
   string = [ trivia ] STRING / [ trivia ] MULTILINESTRING
-  signed_number = [ trivia ] ( [ ( [ trivia ] ( "+" / "-" ) ) ] number )
+  signed_number = [ trivia ] [ ( [ trivia ] ( "+" / "-" ) ) ] number
   operator_ = [ trivia ] ">=" / [ trivia ] STAR / [ trivia ] "<=" / [ trivia ] "==" / [ trivia ] "!=" / [ trivia ] "&&" / [ trivia ] "||" / [ trivia ] "/" / [ trivia ] "%" / [ trivia ] "+" / [ trivia ] "-" / [ trivia ] ">" / [ trivia ] "<"
-  number = [ trivia ] ( NATURAL_NUMBER [ ( [ trivia ] ( DOT NATURAL_NUMBER ) ) ] )
+  number = [ trivia ] NATURAL_NUMBER [ ( [ trivia ] DOT NATURAL_NUMBER ) ]
   atomic DIGIT = %x30-39
   atomic VARIABLE = "variable"
   atomic PROVIDER = "provider"
@@ -54,7 +54,7 @@ grammar terraform version "1.0.0" edition 2 {
   atomic DESCRIPTION = ( "<<DESCRIPTION" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "DESCRIPTION" )
   atomic MULTILINESTRING = ( "<<-EOF" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "EOF" )
   atomic STRING = ( "\"" * ( ( "\\\"" / ( %x00-09 / %x0B-0C / %x0E-21 / %x23-D7FF / %xE000-10FFFF ) ) ) "\"" )
-  atomic IDENTIFIER = ( ( %x41-5A / %x61-7A ) * ( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
+  atomic IDENTIFIER = ( !( ( "jsonencode" / "terraform" / "provider" / "resource" / "variable" / "locals" / "module" / "output" / "local" / "data" / "file" / "for" / "nul" / "var" / "in" ) !( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( %x41-5A / %x61-7A ) * ( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic COMMENT = ( ( "#" / "//" ) * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic BLOCKCOMMENT = ( "/*" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "*/" )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
@@ -64,6 +64,5 @@ grammar terraform version "1.0.0" edition 2 {
     accept "resource \"aws_route53_zone\" \"my_zone\" {\n  name  = \"abc\"\n\n  provider = aws.my-provider\n}\n"
     accept "locals {\n  empty     = []\n  not_emtpy = [1, 2, 3]\n\n  string_array = [\"abc\", \"def\"]\n  string_array_escape = [\"\\\"test\\\"\", \"abc\"]\n}\n"
     reject "locals {\n  a    = {b = \"C\"\n          d = 1}\n  tags = merge(local.a, {v = \"test\"})\n}\n"
-    reject "locals {\n  allowed_consumers  = [\"A\", \"B\"]\n  vpce_consumer_arns = [for id in local.allowed_consumers : \"arn:aws:iam::${id}:root\"]\n}\n"
   }
 }

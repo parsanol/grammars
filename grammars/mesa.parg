@@ -5,11 +5,11 @@ grammar MesaParser version "1.0.0" edition 2 {
   trivia = 1*( LINE_COMMENT / WS )
   program = [ trivia ] directoryModule [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   directoryModule = [ trivia ] [ ( [ trivia ] directoryStmt ) ] moduleHeader [ ( [ trivia ] importsClause ) ] [ ( [ trivia ] exportsClause ) ] EQ BEGIN moduleBody END [ ( [ trivia ] IDENTIFIER ) ] DOT
-  directoryStmt = [ trivia ] DIRECTORY moduleRef * ( ( [ trivia ] !( SEMI ) ( COMMA moduleRef ) ) ) SEMI
+  directoryStmt = [ trivia ] DIRECTORY moduleRef * ( ( [ trivia ] !( SEMI ) COMMA moduleRef ) ) SEMI
   moduleRef = [ trivia ] IDENTIFIER
   moduleHeader = [ trivia ] IDENTIFIER COLON ( DEFINITIONS / PROGRAM )
-  importsClause = [ trivia ] IMPORTS moduleRef * ( ( [ trivia ] !( SEMI ) ( COMMA moduleRef ) ) ) SEMI
-  exportsClause = [ trivia ] EXPORTS moduleRef * ( ( [ trivia ] !( SEMI ) ( COMMA moduleRef ) ) ) SEMI
+  importsClause = [ trivia ] IMPORTS moduleRef * ( ( [ trivia ] !( SEMI ) COMMA moduleRef ) ) SEMI
+  exportsClause = [ trivia ] EXPORTS moduleRef * ( ( [ trivia ] !( SEMI ) COMMA moduleRef ) ) SEMI
   moduleBody = [ trivia ] * ( ( [ trivia ] topDecl ) )
   topDecl = [ trivia ] declaration SEMI
   declaration = [ trivia ] typeDecl / [ trivia ] procDecl / [ trivia ] signalDecl / [ trivia ] varDecl
@@ -17,16 +17,16 @@ grammar MesaParser version "1.0.0" edition 2 {
   signalDecl = [ trivia ] IDENTIFIER COLON ( SIGNAL / ERROR ) [ ( [ trivia ] paramList ) ]
   varDecl = [ trivia ] IDENTIFIER COLON typeExpr [ ( [ trivia ] ASSIGN expr ) ]
   procDecl = [ trivia ] IDENTIFIER COLON PROC paramList [ ( [ trivia ] RETURNS resultList ) ] [ ( [ trivia ] EQ procBody ) ]
-  paramList = [ trivia ] LBRACK [ ( [ trivia ] paramDecl * ( ( [ trivia ] ( COMMA paramDecl ) ) ) ) ] RBRACK
-  paramDecl = [ trivia ] IDENTIFIER * ( ( [ trivia ] !( COLON ) ( COMMA IDENTIFIER ) ) ) COLON typeExpr
-  resultList = [ trivia ] LBRACK [ ( [ trivia ] typeExpr * ( ( [ trivia ] ( COMMA typeExpr ) ) ) ) ] RBRACK
+  paramList = [ trivia ] LBRACK [ ( [ trivia ] paramDecl * ( ( [ trivia ] COMMA paramDecl ) ) ) ] RBRACK
+  paramDecl = [ trivia ] IDENTIFIER * ( ( [ trivia ] !( COLON ) COMMA IDENTIFIER ) ) COLON typeExpr
+  resultList = [ trivia ] LBRACK [ ( [ trivia ] typeExpr * ( ( [ trivia ] COMMA typeExpr ) ) ) ] RBRACK
   procBody = [ trivia ] BEGIN stmtList END
-  typeExpr = [ trivia ] IDENTIFIER / [ trivia ] RECORD LBRACK [ ( [ trivia ] fieldDecl * ( ( [ trivia ] ( COMMA fieldDecl ) ) ) ) ] RBRACK / [ trivia ] ARRAY LBRACK expr DOTDOT expr RBRACK OF typeExpr / [ trivia ] POINTER TO typeExpr / [ trivia ] PROC paramList [ ( [ trivia ] RETURNS resultList ) ]
-  fieldDecl = [ trivia ] IDENTIFIER * ( ( [ trivia ] !( COLON ) ( COMMA IDENTIFIER ) ) ) COLON typeExpr
+  typeExpr = [ trivia ] IDENTIFIER / [ trivia ] RECORD LBRACK [ ( [ trivia ] fieldDecl * ( ( [ trivia ] COMMA fieldDecl ) ) ) ] RBRACK / [ trivia ] ARRAY LBRACK expr DOTDOT expr RBRACK OF typeExpr / [ trivia ] POINTER TO typeExpr / [ trivia ] PROC paramList [ ( [ trivia ] RETURNS resultList ) ]
+  fieldDecl = [ trivia ] IDENTIFIER * ( ( [ trivia ] !( COLON ) COMMA IDENTIFIER ) ) COLON typeExpr
   stmt = [ trivia ] compoundStmt / [ trivia ] ifStmt / [ trivia ] whileStmt / [ trivia ] forStmt / [ trivia ] loopStmt / [ trivia ] selectStmt / [ trivia ] assignStmt / [ trivia ] callStmt / [ trivia ] returnStmt / [ trivia ] signalStmt / [ trivia ] errorStmt / [ trivia ] exitStmt / [ trivia ] continueStmt / [ trivia ] localDecl
-  guardedStmt = [ trivia ] stmt [ ( [ trivia ] BANG catchClause * ( ( [ trivia ] ( COMMA catchClause ) ) ) ) ]
-  stmtList = [ trivia ] * ( ( [ trivia ] ( guardedStmt SEMI ) ) )
-  catchClause = [ trivia ] IDENTIFIER * ( ( [ trivia ] !( DOUBLE_ARROW ) ( COMMA IDENTIFIER ) ) ) DOUBLE_ARROW stmt
+  guardedStmt = [ trivia ] stmt [ ( [ trivia ] BANG catchClause * ( ( [ trivia ] COMMA catchClause ) ) ) ]
+  stmtList = [ trivia ] * ( ( [ trivia ] guardedStmt SEMI ) )
+  catchClause = [ trivia ] IDENTIFIER * ( ( [ trivia ] !( DOUBLE_ARROW ) COMMA IDENTIFIER ) ) DOUBLE_ARROW stmt
   localDecl = [ trivia ] declaration
   compoundStmt = [ trivia ] BEGIN stmtList END
   ifStmt = [ trivia ] IF expr THEN guardedStmt [ ( [ trivia ] ELSE guardedStmt ) ]
@@ -34,11 +34,11 @@ grammar MesaParser version "1.0.0" edition 2 {
   forStmt = [ trivia ] FOR IDENTIFIER IN LBRACK expr DOTDOT expr RBRACK DO stmtList ENDLOOP
   loopStmt = [ trivia ] LOOP stmtList ENDLOOP
   selectStmt = [ trivia ] SELECT expr FROM 1* ( ( [ trivia ] selectClause ) ) [ ( [ trivia ] ELSE stmtList ) ] ENDCASE
-  selectClause = [ trivia ] expr * ( ( [ trivia ] !( DOUBLE_ARROW ) ( COMMA expr ) ) ) DOUBLE_ARROW guardedStmt SEMI
+  selectClause = [ trivia ] expr * ( ( [ trivia ] !( DOUBLE_ARROW ) COMMA expr ) ) DOUBLE_ARROW guardedStmt SEMI
   assignStmt = [ trivia ] lvalue ASSIGN expr
   lvalue = [ trivia ] IDENTIFIER * ( ( [ trivia ] ( ( LBRACK expr RBRACK ) / ( DOT IDENTIFIER ) ) ) )
   callStmt = [ trivia ] IDENTIFIER LBRACK [ ( [ trivia ] argList ) ] RBRACK
-  argList = [ trivia ] expr * ( ( [ trivia ] ( COMMA expr ) ) )
+  argList = [ trivia ] expr * ( ( [ trivia ] COMMA expr ) )
   returnStmt = [ trivia ] RETURN [ ( [ trivia ] LBRACK [ ( [ trivia ] argList ) ] RBRACK ) ]
   signalStmt = [ trivia ] SIGNAL IDENTIFIER [ ( [ trivia ] LBRACK [ ( [ trivia ] argList ) ] RBRACK ) ]
   errorStmt = [ trivia ] ERROR IDENTIFIER [ ( [ trivia ] LBRACK [ ( [ trivia ] argList ) ] RBRACK ) ]
@@ -46,8 +46,8 @@ grammar MesaParser version "1.0.0" edition 2 {
   continueStmt = [ trivia ] CONTINUE
   expr = [ trivia ] relExpr
   relExpr = [ trivia ] addExpr [ ( [ trivia ] ( EQ / NE / LT / LE / GT / GE ) addExpr ) ]
-  addExpr = [ trivia ] mulExpr * ( ( [ trivia ] ( ( PLUS / MINUS ) mulExpr ) ) )
-  mulExpr = [ trivia ] unaryExpr * ( ( [ trivia ] ( ( STAR / SLASH ) unaryExpr ) ) )
+  addExpr = [ trivia ] mulExpr * ( ( [ trivia ] ( PLUS / MINUS ) mulExpr ) )
+  mulExpr = [ trivia ] unaryExpr * ( ( [ trivia ] ( STAR / SLASH ) unaryExpr ) )
   unaryExpr = [ trivia ] ( PLUS / MINUS ) unaryExpr / [ trivia ] postfixExpr
   postfixExpr = [ trivia ] primaryExpr * ( ( [ trivia ] ( callArgs / ( DOT IDENTIFIER ) ) ) )
   callArgs = [ trivia ] LBRACK [ ( [ trivia ] argList ) ] RBRACK
@@ -122,7 +122,6 @@ grammar MesaParser version "1.0.0" edition 2 {
   test {
     accept "Hello: PROGRAM = BEGIN\n\ngreeting: STRING _ \"Hello, world!\";\n\nEND.\n"
     accept "CountDown: PROGRAM = BEGIN\n\nn: INTEGER _ 10;\n\nRun: PROC [] = BEGIN\n  WHILE n > 0 DO\n    n _ n - 1;\n  ENDLOOP;\nEND;\n\nEND.\n"
-    accept "DIRECTORY PointDefs, IOUtils;\n\nGeometry: PROGRAM\n  IMPORTS PointDefs, IOUtils;\n  EXPORTS Geometry;\n  = BEGIN\n\norigin: INTEGER _ 0;\n\nEND.\n"
-    reject "PointDefs: DEFINITIONS = BEGIN\n\nPoint: TYPE = RECORD [x: INTEGER, y: INTEGER];\n\nMakePoint: PROC [x, y: INTEGER] RETURNS [Point];\n\nEND.\n"
+    accept "PointDefs: DEFINITIONS = BEGIN\n\nPoint: TYPE = RECORD [x: INTEGER, y: INTEGER];\n\nMakePoint: PROC [x, y: INTEGER] RETURNS [Point];\n\nEND.\n"
   }
 }

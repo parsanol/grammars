@@ -3,35 +3,35 @@
 grammar sasl version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  program = [ trivia ] ( expr "?" [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) / [ trivia ] ( "def" defs "?" [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  expr = expr [ trivia ] "where" defs !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] condexp
-  condexp = [ trivia ] ( opexp "->" condexp ";" condexp ) / [ trivia ] listexp
-  listexp = [ trivia ] ( opexp * ( ( [ trivia ] ( "," opexp ) ) ) [ ( [ trivia ] "," ) ] )
-  opexp = [ trivia ] ( "#" opexp ) / opexp [ trivia ] "**" opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / opexp [ trivia ] ( "*" / "/" / "div" / "rem" ) opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( ( "+" / "-" ) opexp ) / opexp [ trivia ] ( "+" / "-" ) opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / opexp [ trivia ] ( ">>" / ">=" / "~=" / "<=" / "<<" / ">" / "=" / "<" ) opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( "~" opexp ) / opexp [ trivia ] "&" opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / opexp [ trivia ] "|" opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / opexp [ trivia ] "..." !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / opexp [ trivia ] ".." opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / opexp [ trivia ] ( ":" / "++" / "--" ) opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] comb
+  program = [ trivia ] expr "?" [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) / [ trivia ] "def" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) defs "?" [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  expr = expr [ trivia ] "where" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) defs !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] condexp
+  condexp = [ trivia ] opexp "->" condexp ";" condexp / [ trivia ] listexp
+  listexp = [ trivia ] opexp * ( ( [ trivia ] "," opexp ) ) [ ( [ trivia ] "," ) ]
+  opexp = [ trivia ] "#" opexp / opexp [ trivia ] "**" opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / opexp [ trivia ] ( "*" / "/" / ( "div" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "rem" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( "+" / "-" ) opexp / opexp [ trivia ] ( "+" / "-" ) opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / opexp [ trivia ] ( ">>" / ">=" / "~=" / "<=" / "<<" / ">" / "=" / "<" ) opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] "~" opexp / opexp [ trivia ] "&" opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / opexp [ trivia ] "|" opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / opexp [ trivia ] "..." !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / opexp [ trivia ] ".." opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / opexp [ trivia ] ( ":" / "++" / "--" ) opexp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] comb
   comb = comb [ trivia ] simple !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] simple
-  simple = [ trivia ] name / [ trivia ] constant / [ trivia ] ( "(" expr ")" ) / [ trivia ] zfexpr
-  defs = [ trivia ] ( clause ";" defs ) / [ trivia ] clause
-  clause = [ trivia ] ( namelist "=" expr ) / [ trivia ] ( name rhs )
-  rhs = [ trivia ] ( formal rhs ) / [ trivia ] ( formal "=" expr )
-  namelist = [ trivia ] ( struct * ( ( [ trivia ] ( "," struct ) ) ) [ ( [ trivia ] "," ) ] )
-  struct = [ trivia ] ( formal ":" struct ) / [ trivia ] ( "(" formal ")" ) / [ trivia ] formal
-  formal = [ trivia ] name / [ trivia ] constant / [ trivia ] ( "(" namelist ")" )
-  constant = [ trivia ] numeral / [ trivia ] charconst / [ trivia ] boolconst / [ trivia ] ( "(" ")" ) / [ trivia ] STRING
-  numeral = [ trivia ] ( REAL [ ( [ trivia ] scalefactor ) ] )
-  scalefactor = [ trivia ] ( "e" [ ( [ trivia ] "-" ) ] 1* ( ( [ trivia ] DIGIT ) ) )
-  boolconst = [ trivia ] "true" / [ trivia ] "false"
-  charconst = [ trivia ] CHARCONST / [ trivia ] "sp" / [ trivia ] "nl" / [ trivia ] "np" / [ trivia ] "tab"
-  zfexpr = [ trivia ] ( "{" expr ";" qualifiers "}" ) / [ trivia ] ( "{" generator ";" qualifiers "}" )
-  qualifiers = [ trivia ] ( qualifier * ( ( [ trivia ] ( ";" qualifier ) ) ) )
+  simple = [ trivia ] name / [ trivia ] constant / [ trivia ] "(" expr ")" / [ trivia ] zfexpr
+  defs = [ trivia ] clause ";" defs / [ trivia ] clause
+  clause = [ trivia ] namelist "=" expr / [ trivia ] name rhs
+  rhs = [ trivia ] formal rhs / [ trivia ] formal "=" expr
+  namelist = [ trivia ] struct * ( ( [ trivia ] "," struct ) ) [ ( [ trivia ] "," ) ]
+  struct = [ trivia ] formal ":" struct / [ trivia ] "(" formal ")" / [ trivia ] formal
+  formal = [ trivia ] name / [ trivia ] constant / [ trivia ] "(" namelist ")"
+  constant = [ trivia ] numeral / [ trivia ] charconst / [ trivia ] boolconst / [ trivia ] "(" ")" / [ trivia ] STRING
+  numeral = [ trivia ] REAL [ ( [ trivia ] scalefactor ) ]
+  scalefactor = [ trivia ] "e" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ ( [ trivia ] "-" ) ] 1* ( ( [ trivia ] DIGIT ) )
+  boolconst = [ trivia ] "true" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "false" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  charconst = [ trivia ] CHARCONST / [ trivia ] "sp" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "nl" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "np" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "tab" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  zfexpr = [ trivia ] "{" expr ";" qualifiers "}" / [ trivia ] "{" generator ";" qualifiers "}"
+  qualifiers = [ trivia ] qualifier * ( ( [ trivia ] ";" qualifier ) )
   qualifier = [ trivia ] generator / [ trivia ] filter
-  generator = [ trivia ] ( name "<-" expr ) / [ trivia ] ( name "<-" generator )
+  generator = [ trivia ] name "<-" expr / [ trivia ] name "<-" generator
   filter = [ trivia ] expr
   name = [ trivia ] NAME
   atomic REAL = ( ( 1* ( DIGIT ) [ ( "." 1* ( DIGIT ) ) ] ) / ( "." 1* ( DIGIT ) ) )
   atomic CHARCONST = ( "%" ( %x00-D7FF / %xE000-10FFFF ) )
   atomic STRING = ( "'" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "\"" )
   atomic DIGIT = %x30-39
-  atomic NAME = ( ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
+  atomic NAME = ( !( ( "false" / "where" / "true" / "def" / "div" / "rem" / "tab" / "nl" / "np" / "sp" / "e" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic COMMENT = ( "||" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
   entry main: program
@@ -39,7 +39,5 @@ grammar sasl version "1.0.0" edition 2 {
     accept "2 + 3 ?\n"
     accept "%h : 'ello\"\n?\n"
     accept "'hel\" ++ 'lo\"\n?\n"
-    reject "fac 4\nwhere\n   fac 0 = 1;\n   fac n = n * fac (n - 1)\n?\n"
-    reject "squares\nwhere\n   squares = { a*a ; a <- x };\n   x = 1, 2, 3, 4, 5\n?\n"
   }
 }

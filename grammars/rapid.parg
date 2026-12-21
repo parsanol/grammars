@@ -3,45 +3,45 @@
 grammar rapid version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  rapid = [ trivia ] ( 1* ( ( [ trivia ] module ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  module = [ trivia ] ( MODULE IDENT [ ( [ trivia ] moduleAttributeList ) ] * ( ( [ trivia ] moduleMember ) ) ENDMODULE )
-  moduleAttributeList = [ trivia ] ( "(" IDENT * ( ( [ trivia ] ( "," IDENT ) ) ) ")" )
+  rapid = [ trivia ] 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) module ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  module = [ trivia ] MODULE IDENT [ ( [ trivia ] moduleAttributeList ) ] * ( ( [ trivia ] !( ENDMODULE ) moduleMember ) ) ENDMODULE
+  moduleAttributeList = [ trivia ] "(" IDENT * ( ( [ trivia ] !( ")" ) "," IDENT ) ) ")"
   moduleMember = [ trivia ] dataDeclaration / [ trivia ] routineDeclaration
-  dataDeclaration = [ trivia ] ( [ ( [ trivia ] LOCAL ) ] ( VAR / PERS / CONST ) dataType IDENT [ ( [ trivia ] dim ) ] [ ( [ trivia ] ( ":=" expression ) ) ] ";" )
-  dim = [ trivia ] ( "{" expression * ( ( [ trivia ] ( "," expression ) ) ) "}" )
+  dataDeclaration = [ trivia ] [ ( [ trivia ] LOCAL ) ] ( VAR / PERS / CONST ) dataType IDENT [ ( [ trivia ] dim ) ] [ ( [ trivia ] ":=" expression ) ] ";"
+  dim = [ trivia ] "{" expression * ( ( [ trivia ] !( "}" ) "," expression ) ) "}"
   dataType = [ trivia ] IDENT
   routineDeclaration = [ trivia ] procDeclaration / [ trivia ] funcDeclaration / [ trivia ] trapDeclaration
-  procDeclaration = [ trivia ] ( [ ( [ trivia ] LOCAL ) ] PROC IDENT "(" [ ( [ trivia ] paramList ) ] ")" * ( ( [ trivia ] dataDeclaration ) ) * ( ( [ trivia ] statement ) ) ENDPROC )
-  funcDeclaration = [ trivia ] ( [ ( [ trivia ] LOCAL ) ] FUNC dataType IDENT "(" [ ( [ trivia ] paramList ) ] ")" * ( ( [ trivia ] dataDeclaration ) ) * ( ( [ trivia ] statement ) ) ENDFUNC )
-  trapDeclaration = [ trivia ] ( [ ( [ trivia ] LOCAL ) ] TRAP IDENT * ( ( [ trivia ] dataDeclaration ) ) * ( ( [ trivia ] statement ) ) ENDTRAP )
-  paramList = [ trivia ] ( param * ( ( [ trivia ] ( "," param ) ) ) )
-  param = [ trivia ] ( paramAlternative * ( ( [ trivia ] ( "|" paramAlternative ) ) ) )
-  paramAlternative = [ trivia ] ( [ ( [ trivia ] "\\" ) ] [ ( [ trivia ] ( INOUT / VAR / PERS ) ) ] dataType IDENT [ ( [ trivia ] arrayMarker ) ] )
-  arrayMarker = [ trivia ] ( "{" "*" * ( ( [ trivia ] ( "," "*" ) ) ) "}" )
+  procDeclaration = [ trivia ] [ ( [ trivia ] LOCAL ) ] PROC IDENT "(" [ ( [ trivia ] paramList ) ] ")" * ( ( [ trivia ] dataDeclaration ) ) * ( ( [ trivia ] !( ENDPROC ) statement ) ) ENDPROC
+  funcDeclaration = [ trivia ] [ ( [ trivia ] LOCAL ) ] FUNC dataType IDENT "(" [ ( [ trivia ] paramList ) ] ")" * ( ( [ trivia ] dataDeclaration ) ) * ( ( [ trivia ] !( ENDFUNC ) statement ) ) ENDFUNC
+  trapDeclaration = [ trivia ] [ ( [ trivia ] LOCAL ) ] TRAP IDENT * ( ( [ trivia ] dataDeclaration ) ) * ( ( [ trivia ] !( ENDTRAP ) statement ) ) ENDTRAP
+  paramList = [ trivia ] param * ( ( [ trivia ] "," param ) )
+  param = [ trivia ] paramAlternative * ( ( [ trivia ] "|" paramAlternative ) )
+  paramAlternative = [ trivia ] [ ( [ trivia ] "\\" ) ] [ ( [ trivia ] ( INOUT / VAR / PERS ) ) ] dataType IDENT [ ( [ trivia ] arrayMarker ) ]
+  arrayMarker = [ trivia ] "{" "*" * ( ( [ trivia ] !( "}" ) "," "*" ) ) "}"
   statement = [ trivia ] assignmentStatement / [ trivia ] procCallStatement / [ trivia ] ifStatement / [ trivia ] forStatement / [ trivia ] whileStatement / [ trivia ] testStatement / [ trivia ] returnStatement / [ trivia ] gotoStatement / [ trivia ] labelStatement
-  assignmentStatement = [ trivia ] ( expression ":=" expression ";" )
-  procCallStatement = [ trivia ] ( IDENT [ ( [ trivia ] ( argumentElement * ( ( [ trivia ] ( "," argumentElement ) ) ) ) ) ] ";" )
-  argumentElement = [ trivia ] ( expression * ( ( [ trivia ] switchSuffix ) ) ) / [ trivia ] 1* ( ( [ trivia ] switchSuffix ) )
-  switchSuffix = [ trivia ] ( "\\" IDENT [ ( [ trivia ] ( ":=" expression ) ) ] )
-  ifStatement = [ trivia ] ( IF expression THEN * ( ( [ trivia ] statement ) ) * ( ( [ trivia ] ( ELSEIF expression THEN * ( ( [ trivia ] statement ) ) ) ) ) [ ( [ trivia ] ( ELSE * ( ( [ trivia ] statement ) ) ) ) ] ENDIF )
-  forStatement = [ trivia ] ( FOR IDENT FROM expression TO expression [ ( [ trivia ] ( STEP expression ) ) ] DO * ( ( [ trivia ] statement ) ) ENDFOR )
-  whileStatement = [ trivia ] ( WHILE expression DO * ( ( [ trivia ] statement ) ) ENDWHILE )
-  testStatement = [ trivia ] ( TEST expression * ( ( [ trivia ] ( CASE expression * ( ( [ trivia ] ( "," expression ) ) ) ":" * ( ( [ trivia ] statement ) ) ) ) ) [ ( [ trivia ] ( DEFAULT ":" * ( ( [ trivia ] statement ) ) ) ) ] ENDTEST )
-  returnStatement = [ trivia ] ( RETURN [ ( [ trivia ] expression ) ] ";" )
-  gotoStatement = [ trivia ] ( GOTO IDENT ";" )
-  labelStatement = [ trivia ] ( IDENT ":" )
+  assignmentStatement = [ trivia ] expression ":=" expression ";"
+  procCallStatement = [ trivia ] IDENT [ ( [ trivia ] argumentElement * ( ( [ trivia ] "," argumentElement ) ) ) ] ";"
+  argumentElement = [ trivia ] expression * ( ( [ trivia ] switchSuffix ) ) / [ trivia ] 1* ( ( [ trivia ] switchSuffix ) )
+  switchSuffix = [ trivia ] "\\" IDENT [ ( [ trivia ] ":=" expression ) ]
+  ifStatement = [ trivia ] IF expression THEN * ( ( [ trivia ] statement ) ) * ( ( [ trivia ] ELSEIF expression THEN * ( ( [ trivia ] statement ) ) ) ) [ ( [ trivia ] ELSE * ( ( [ trivia ] statement ) ) ) ] ENDIF
+  forStatement = [ trivia ] FOR IDENT FROM expression TO expression [ ( [ trivia ] STEP expression ) ] DO * ( ( [ trivia ] !( ENDFOR ) statement ) ) ENDFOR
+  whileStatement = [ trivia ] WHILE expression DO * ( ( [ trivia ] !( ENDWHILE ) statement ) ) ENDWHILE
+  testStatement = [ trivia ] TEST expression * ( ( [ trivia ] CASE expression * ( ( [ trivia ] !( ":" ) "," expression ) ) ":" * ( ( [ trivia ] statement ) ) ) ) [ ( [ trivia ] DEFAULT ":" * ( ( [ trivia ] statement ) ) ) ] ENDTEST
+  returnStatement = [ trivia ] RETURN [ ( [ trivia ] expression ) ] ";"
+  gotoStatement = [ trivia ] GOTO IDENT ";"
+  labelStatement = [ trivia ] IDENT ":"
   expression = [ trivia ] orExpression
-  orExpression = [ trivia ] ( andExpression * ( ( [ trivia ] ( ( OR / XOR ) andExpression ) ) ) )
-  andExpression = [ trivia ] ( notExpression * ( ( [ trivia ] ( AND notExpression ) ) ) )
-  notExpression = [ trivia ] ( [ ( [ trivia ] NOT ) ] relationalExpression )
-  relationalExpression = [ trivia ] ( additiveExpression [ ( [ trivia ] ( ( EQ / NEQ / LT / GT / LE / GE ) additiveExpression ) ) ] )
-  additiveExpression = [ trivia ] ( multiplicativeExpression * ( ( [ trivia ] ( ( "+" / "-" ) multiplicativeExpression ) ) ) )
-  multiplicativeExpression = [ trivia ] ( unaryExpression * ( ( [ trivia ] ( ( "*" / "/" / DIV / MOD ) unaryExpression ) ) ) )
-  unaryExpression = [ trivia ] ( "-" unaryExpression ) / [ trivia ] primaryExpression
-  primaryExpression = [ trivia ] literal / [ trivia ] functionCall / [ trivia ] variableAccess / [ trivia ] ( "(" expression ")" )
-  functionCall = [ trivia ] ( IDENT "(" [ ( [ trivia ] ( argumentElement * ( ( [ trivia ] ( "," argumentElement ) ) ) ) ) ] ")" )
-  variableAccess = [ trivia ] ( IDENT * ( ( [ trivia ] component ) ) )
-  component = [ trivia ] ( "{" expression * ( ( [ trivia ] ( "," expression ) ) ) "}" ) / [ trivia ] ( "." IDENT )
+  orExpression = [ trivia ] andExpression * ( ( [ trivia ] ( OR / XOR ) andExpression ) )
+  andExpression = [ trivia ] notExpression * ( ( [ trivia ] AND notExpression ) )
+  notExpression = [ trivia ] [ ( [ trivia ] NOT ) ] relationalExpression
+  relationalExpression = [ trivia ] additiveExpression [ ( [ trivia ] ( EQ / NEQ / LT / GT / LE / GE ) additiveExpression ) ]
+  additiveExpression = [ trivia ] multiplicativeExpression * ( ( [ trivia ] ( "+" / "-" ) multiplicativeExpression ) )
+  multiplicativeExpression = [ trivia ] unaryExpression * ( ( [ trivia ] ( "*" / "/" / DIV / MOD ) unaryExpression ) )
+  unaryExpression = [ trivia ] "-" unaryExpression / [ trivia ] primaryExpression
+  primaryExpression = [ trivia ] literal / [ trivia ] functionCall / [ trivia ] variableAccess / [ trivia ] "(" expression ")"
+  functionCall = [ trivia ] IDENT "(" [ ( [ trivia ] argumentElement * ( ( [ trivia ] "," argumentElement ) ) ) ] ")"
+  variableAccess = [ trivia ] IDENT * ( ( [ trivia ] component ) )
+  component = [ trivia ] "{" expression * ( ( [ trivia ] !( "}" ) "," expression ) ) "}" / [ trivia ] "." IDENT
   literal = [ trivia ] NUMBER / [ trivia ] STRING / [ trivia ] TRUE / [ trivia ] FALSE
   atomic MODULE = "MODULE"
   atomic ENDMODULE = "ENDMODULE"
@@ -91,13 +91,13 @@ grammar rapid version "1.0.0" edition 2 {
   atomic GT = ">"
   atomic NUMBER = ( 1* ( %x30-39 ) [ ( "." 1* ( %x30-39 ) ) ] [ ( ( %x45 / %x65 ) [ ( %x2B / %x2D ) ] 1* ( %x30-39 ) ) ] )
   atomic STRING = ( "\"" * ( ( %x00-09 / %x0B-0C / %x0E-21 / %x23-D7FF / %xE000-10FFFF ) ) "\"" )
-  atomic IDENT = ( ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
+  atomic IDENT = ( !( ( "ENDMODULE" / "ENDWHILE" / "DEFAULT" / "ENDFUNC" / "ENDPROC" / "ENDTEST" / "ENDTRAP" / "ELSEIF" / "ENDFOR" / "MODULE" / "RETURN" / "CONST" / "ENDIF" / "FALSE" / "INOUT" / "LOCAL" / "WHILE" / "CASE" / "ELSE" / "FROM" / "FUNC" / "GOTO" / "PERS" / "PROC" / "STEP" / "TEST" / "THEN" / "TRAP" / "TRUE" / "AND" / "DIV" / "FOR" / "MOD" / "NOT" / "VAR" / "XOR" / "DO" / "IF" / "OR" / "TO" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic COMMENT = ( "!" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
   entry main: rapid
   test {
     accept "MODULE MainModule\n    FUNC num Square(num value)\n        RETURN value * value;\n    ENDFUNC\nENDMODULE\n"
     accept "MODULE MainModule\n    PROC main()\n        VAR num x;\n        VAR num y;\n        x := 1;\n        y := x + 2 * 3;\n        x := y - 1;\n    ENDPROC\nENDMODULE\n"
-    reject "MODULE MainModule (SYSMODULE, NOSTEPIN)\n    CONST num pi := 3.14159;\n    VAR num total := 0;\n    VAR num values{10};\n    PERS bool running := TRUE;\nENDMODULE\n"
+    accept "MODULE MainModule (SYSMODULE, NOSTEPIN)\n    CONST num pi := 3.14159;\n    VAR num total := 0;\n    VAR num values{10};\n    PERS bool running := TRUE;\nENDMODULE\n"
   }
 }
