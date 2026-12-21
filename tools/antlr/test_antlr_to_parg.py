@@ -141,6 +141,21 @@ class CaptureProfileTest(unittest.TestCase):
         self.assertIn("# parg-lint: allow duplicate-captures", text)
         self.assertIn("# Capture profile: semalume", text)
 
+    def test_error_channel_is_not_trivia(self):
+        g4 = (
+            "grammar T;\n"
+            "channels { ERROR }\n"
+            "main : NAME ;\n"
+            "NAME : [a-z]+ ;\n"
+            "WS : [ \\t]+ -> channel(HIDDEN) ;\n"
+            "UnexpectedCharacter : . -> channel(ERROR) ;\n"
+        )
+        text, _ = convert_g4(g4, captures="semalume")
+        trivia = [line for line in text.splitlines()
+                  if line.strip().startswith("trivia = ")][0]
+        self.assertIn("WS", trivia)
+        self.assertNotIn("UnexpectedCharacter", trivia)
+
     def test_parser_literal_maps_to_matching_lexer_token(self):
         g4 = (
             "grammar T;\n"
