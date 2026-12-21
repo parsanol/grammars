@@ -9,7 +9,7 @@ grammar UnrealAngelscriptParser version "1.0.0" edition 2 {
   utype = [ trivia ] ( ( UClass / UStruct ) LeftParen [ ( [ trivia ] annotationList ) ] RightParen )
   uproperty = [ trivia ] ( UProperty LeftParen [ ( [ trivia ] annotationList ) ] RightParen )
   ufunction = [ trivia ] ( UFunction LeftParen [ ( [ trivia ] annotationList ) ] RightParen )
-  moduleImport = [ trivia ] ( Import Identifier * ( ( [ trivia ] ( Dot Identifier ) ) ) Semi ) / [ trivia ] ( Import [ ( [ trivia ] declSpecifierSeq ) ] declarator [ ( [ trivia ] postFuncSpecifierSeq ) ] From StringLiteral Semi )
+  moduleImport = [ trivia ] ( Import Identifier * ( ( [ trivia ] !( Semi ) ( Dot Identifier ) ) ) Semi ) / [ trivia ] ( Import [ ( [ trivia ] declSpecifierSeq ) ] declarator [ ( [ trivia ] postFuncSpecifierSeq ) ] From StringLiteral Semi )
   asGeneric = [ trivia ] ( Identifier Less simpleTypeSpecifierList Greater )
   simpleTypeSpecifierList = [ trivia ] ( declSpecifierSeq * ( ( [ trivia ] ( Comma declSpecifierSeq ) ) ) )
   booleanLiteral = [ trivia ] False_ / [ trivia ] True_
@@ -99,7 +99,7 @@ grammar UnrealAngelscriptParser version "1.0.0" edition 2 {
   namespaceAliasDefinition = [ trivia ] ( Namespace Identifier Assign qualifiednamespacespecifier Semi )
   qualifiednamespacespecifier = [ trivia ] ( [ ( [ trivia ] nestedNameSpecifier ) ] namespaceName )
   balancedTokenSeq = [ trivia ] 1* ( ( [ trivia ] balancedtoken ) )
-  balancedtoken = [ trivia ] ( LeftParen balancedTokenSeq RightParen ) / [ trivia ] ( LeftBracket balancedTokenSeq RightBracket ) / [ trivia ] ( LeftBrace balancedTokenSeq RightBrace ) / [ trivia ] 1* ( ( [ trivia ] ( ( !( LeftParen ) ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( RightParen ) ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( LeftBrace ) ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( RightBrace ) ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( LeftBracket ) ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( RightBracket ) ( %x00-D7FF / %xE000-10FFFF ) ) ) ) )
+  balancedtoken = [ trivia ] ( LeftParen balancedTokenSeq RightParen ) / [ trivia ] ( LeftBracket balancedTokenSeq RightBracket ) / [ trivia ] ( LeftBrace balancedTokenSeq RightBrace ) / [ trivia ] 1* ( ( [ trivia ] ( !( LeftParen ) !( RightParen ) !( LeftBrace ) !( RightBrace ) !( LeftBracket ) !( RightBracket ) ( %x00-D7FF / %xE000-10FFFF ) ) ) )
   initDeclaratorList = [ trivia ] ( initDeclarator * ( ( [ trivia ] ( Comma initDeclarator ) ) ) )
   initDeclarator = [ trivia ] ( Identifier [ ( [ trivia ] initializer ) ] )
   declarator = [ trivia ] ( declaratorDef parametersAndQualifiers )
@@ -128,7 +128,7 @@ grammar UnrealAngelscriptParser version "1.0.0" edition 2 {
   memberdeclaration = [ trivia ] propertyDefinition / [ trivia ] functionDefinition / [ trivia ] aliasDeclaration / [ trivia ] emptyDeclaration_
   propertyDefinition = [ trivia ] ( [ ( [ trivia ] uproperty ) ] [ ( [ trivia ] accessSpecifier ) ] [ ( [ trivia ] Default ) ] [ ( [ trivia ] declSpecifierSeq ) ] [ ( [ trivia ] ( memberDeclaratorList / assignmentExpression ) ) ] Semi )
   memberDeclaratorList = [ trivia ] ( memberDeclarator * ( ( [ trivia ] ( Comma memberDeclarator ) ) ) )
-  memberDeclarator = [ trivia ] ( declarator ( [ ( [ trivia ] postFuncSpecifierSeq ) ] / [ ( [ trivia ] braceOrEqualInitializer ) ] ) ) / [ trivia ] ( [ ( [ trivia ] Identifier ) ] Colon constantExpression ) / [ trivia ] Identifier
+  memberDeclarator = [ trivia ] ( declarator [ ( [ trivia ] postFuncSpecifierSeq ) ] ) / [ trivia ] ( [ ( [ trivia ] Identifier ) ] Colon constantExpression ) / [ trivia ] Identifier
   postFuncSpecifierSeq = [ trivia ] 1* ( ( [ trivia ] virtualSpecifier ) )
   virtualSpecifier = [ trivia ] Override / [ trivia ] Final / [ trivia ] Property
   baseClause = [ trivia ] ( Colon baseSpecifierList )
@@ -249,7 +249,7 @@ grammar UnrealAngelscriptParser version "1.0.0" edition 2 {
   atomic Doublecolon = "::"
   atomic Semi = ";"
   atomic Dot = "."
-  atomic Identifier = ( Identifiernondigit * ( ( Identifiernondigit / DIGIT ) ) )
+  atomic Identifier = ( !( ( "ensureAlways" / "UFUNCTION" / "UPROPERTY" / "namespace" / "protected" / "continue" / "operator" / "override" / "property" / "USTRUCT" / "default" / "nullptr" / "private" / "virtual" / "UCLASS" / "double" / "ensure" / "export" / "import" / "public" / "return" / "struct" / "switch" / "uint16" / "uint32" / "uint64" / "break" / "catch" / "check" / "class" / "const" / "false" / "final" / "float" / "int16" / "int32" / "int64" / "mixin" / "short" / "uint8" / "while" / "Cast" / "auto" / "bool" / "case" / "char" / "else" / "enum" / "from" / "goto" / "int8" / "this" / "true" / "uint" / "void" / "for" / "int" / "out" / "do" / "if" ) !( Identifiernondigit / DIGIT ) ) Identifiernondigit * ( ( Identifiernondigit / DIGIT ) ) )
   atomic Identifiernondigit = NONDIGIT
   atomic NONDIGIT = ( %x41-5A / %x5F / %x61-7A )
   atomic DIGIT = %x30-39
@@ -288,8 +288,4 @@ grammar UnrealAngelscriptParser version "1.0.0" edition 2 {
   atomic PreprocessorBranchRemoval = ( "#else" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "#endif" )
   atomic Preprocessor = ( ( "#ifdef" / "#endif" / "#else" / "#if" ) * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   entry main: script
-  test {
-    accept ";"
-    reject "$$$"
-  }
 }

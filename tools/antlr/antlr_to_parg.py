@@ -17,7 +17,8 @@ PARG grammar source with the same rule structure:
 Unsupported / approximated constructs are recorded in the report, never
 silently dropped: semantic predicates, embedded actions, lexer modes,
 element options, `more`/`type()`/`mode()` commands, token-level `~`
-sets, rule arguments.
+sets (approximated as a negative lookahead on every excluded element
+before any char), rule arguments.
 
 Capture profiles (`--captures`, default `none` keeps the classic output):
 
@@ -661,10 +662,19 @@ class Conv:
             self.counts["token_sets"] += 1
             self.warn("token-set", "token-level ~ set approximated: ~%s" % ("|".join(nonrange)))
             # approximation: any single char that does not start the ref
+            # ANTLR's ~(A | B) is the complement of the UNION, so every
+            # exclusion must fail the lookahead: a sequence of `!( X )`
+            # guards, then any char.  An alternation of toksets would
+            # accept a char excluded by any other element (`~(LBRACE |
+            # RBRACE)` matched RBRACE through the `!( LBRACE )` branch).
             if len(nonrange) == 1 and len(items) == 1:
                 return ("tokset", nonrange[0])
-            exprs = [("tokset", t) for t in nonrange]
-            return ("alt", exprs)
+            guards = [("notlook", ("ref", t)) for t in nonrange]
+            if ranges:
+                guards.append(("notlook", ("class", ranges)))
+            for c in props:
+                guards.append(("notlook", ("prop", c)))
+            return ("seq", guards + [("any",)])
         if props:
             parts = []
             if ranges:

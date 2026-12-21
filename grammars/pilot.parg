@@ -3,7 +3,7 @@
 grammar PilotParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS / OP_WS )
-  program = [ trivia ] ( * ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] line ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  program = [ trivia ] ( * ( ( [ trivia ] NEWLINE ) ) * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) line ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
   line = [ trivia ] ( ( labelLine / statement ) 1* ( ( [ trivia ] NEWLINE ) ) )
   labelLine = [ trivia ] ( STAR IDENTIFIER )
   statement = [ trivia ] ( cmdLetter [ ( [ trivia ] flag ) ] [ ( [ trivia ] cond ) ] COLON [ ( [ trivia ] textOperand ) ] ) / [ trivia ] ( CMD_A [ ( [ trivia ] flag ) ] [ ( [ trivia ] cond ) ] COLON [ ( [ trivia ] varList ) ] ) / [ trivia ] ( CMD_C [ ( [ trivia ] flag ) ] [ ( [ trivia ] cond ) ] COLON assignExpr ) / [ trivia ] ( CMD_D [ ( [ trivia ] flag ) ] [ ( [ trivia ] cond ) ] COLON HASHVAR LPAREN NUMBER RPAREN ) / [ trivia ] ( CMD_J [ ( [ trivia ] flag ) ] [ ( [ trivia ] cond ) ] COLON labelRef ) / [ trivia ] ( CMD_U [ ( [ trivia ] flag ) ] [ ( [ trivia ] cond ) ] COLON labelRef ) / [ trivia ] ( CMD_M [ ( [ trivia ] flag ) ] [ ( [ trivia ] cond ) ] COLON matchList ) / [ trivia ] ( CMD_E [ ( [ trivia ] flag ) ] [ ( [ trivia ] cond ) ] [ ( [ trivia ] COLON ) ] )
@@ -12,7 +12,7 @@ grammar PilotParser version "1.0.0" edition 2 {
   cond = [ trivia ] ( LPAREN expr relOp expr RPAREN )
   relOp = [ trivia ] EQ / [ trivia ] NE / [ trivia ] LT / [ trivia ] LE / [ trivia ] GT / [ trivia ] GE
   textOperand = [ trivia ] 1* ( ( [ trivia ] textPart ) )
-  textPart = [ trivia ] DOLLARVAR / [ trivia ] HASHVAR / [ trivia ] ( ( !( NEWLINE ) ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( DOLLARVAR ) ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( HASHVAR ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  textPart = [ trivia ] DOLLARVAR / [ trivia ] HASHVAR / [ trivia ] ( !( NEWLINE ) !( DOLLARVAR ) !( HASHVAR ) ( %x00-D7FF / %xE000-10FFFF ) )
   varList = [ trivia ] ( variable * ( ( [ trivia ] ( COMMA variable ) ) ) )
   variable = [ trivia ] DOLLARVAR / [ trivia ] HASHVAR
   matchList = [ trivia ] ( matchItem * ( ( [ trivia ] ( COMMA matchItem ) ) ) )
@@ -76,12 +76,12 @@ grammar PilotParser version "1.0.0" edition 2 {
   atomic OP_DOLLARVAR = ( "$" ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x61-7A ) ) )
   atomic OP_HASHVAR = ( "#" ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x61-7A ) ) )
   atomic OP_NUMBER = ( 1* ( %x30-39 ) [ ( "." 1* ( %x30-39 ) ) ] )
-  atomic IDENTIFIER = ( ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x61-7A ) ) )
+  atomic IDENTIFIER = ( !( ( "A" / "C" / "D" / "E" / "J" / "M" / "N" / "R" / "T" / "U" / "Y" ) !( %x30-39 / %x41-5A / %x61-7A ) ) ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x61-7A ) ) )
   atomic WORD = 1* ( ( %x00-08 / %x0B-0C / %x0E-1F / %x21-22 / %x25-27 / %x2E / %x30-39 / %x3B / %x3F-D7FF / %xE000-10FFFF ) )
   entry main: program
   test {
     accept "D:#SCORES(10)\nC:#SCORES=0\nE:\n"
-    reject "*RESTART\nT:Let's try again.\nJ:*RESTART\nE:\n"
-    reject "C:#X=5\nC:#Y=2\nC:#Z=1\nT(#X>#Y+#Z):Condition met\nE:\n"
+    accept "*RESTART\nT:Let's try again.\nJ:*RESTART\nE:\n"
+    accept "C:#X=5\nC:#Y=2\nC:#Z=1\nT(#X>#Y+#Z):Condition met\nE:\n"
   }
 }

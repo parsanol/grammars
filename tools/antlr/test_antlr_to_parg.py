@@ -357,5 +357,51 @@ class KeywordPrecedenceTest(unittest.TestCase):
         self.assertNotIn("!( (", line)
 
 
+class TokenSetComplementTest(unittest.TestCase):
+    """ANTLR's ~(A | B) is the complement of the UNION: every exclusion
+    must fail the lookahead, so the converter emits a sequence of
+    `!( X )` guards before the any-char.  An alternation of toksets
+    accepted chars excluded by the other elements -- `~(LBRACE | RBRACE)`
+    matched RBRACE through the `!( LBRACE )` branch (grammars#9)."""
+
+    def test_multi_element_token_set_is_an_intersection(self):
+        text, report = convert_g4(
+            "grammar T;\n"
+            "start : ~(A | B) ;\n"
+            "A : 'a' ;\n"
+            "B : 'b' ;\n")
+        line = rule_line(text, "start")
+        self.assertIn("!( A ) !( B ) ( %x00-D7FF / %xE000-10FFFF )", line)
+        self.assertNotIn(" ) / ( !(", line)
+        self.assertEqual(report["counts"]["token_sets"], 1)
+
+    def test_single_element_token_set_output_unchanged(self):
+        text, report = convert_g4(
+            "grammar T;\n"
+            "start : ~A ;\n"
+            "A : 'a' ;\n")
+        self.assertEqual(
+            rule_line(text, "start"),
+            "  start = ( !( A ) ( %x00-D7FF / %xE000-10FFFF ) )")
+        self.assertEqual(report["counts"]["token_sets"], 1)
+
+    def test_mixed_range_and_token_exclusion(self):
+        text, report = convert_g4(
+            "grammar T;\n"
+            "start : ~(A | 'x') ;\n"
+            "A : 'a' ;\n")
+        line = rule_line(text, "start")
+        self.assertIn("!( A ) !( %x78 ) ( %x00-D7FF / %xE000-10FFFF )", line)
+
+    def test_multi_element_set_in_lexer_rule(self):
+        text, report = convert_g4(
+            "lexer grammar T;\n"
+            "SAFE : ~(NL | QUOTE) ;\n"
+            "NL : '\\n' ;\n"
+            "QUOTE : '\"' ;\n")
+        line = rule_line(text, "SAFE")
+        self.assertIn("!( NL ) !( QUOTE ) ( %x00-D7FF / %xE000-10FFFF )", line)
+
+
 if __name__ == "__main__":
     unittest.main()

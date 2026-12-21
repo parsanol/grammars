@@ -1,6 +1,6 @@
 # ANTLR grammars-v4 coverage ledger
 
-- Generated: 2026-12-21T15:31:22+00:00
+- Generated: 2026-12-21T16:34:57+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Pinned grammar files: 755 (sha256 in `coverage/ANTLR-UPSTREAM.json`)
 
@@ -17,7 +17,7 @@
 
 ## Fidelity (ANTLR oracle vs PARG artifacts)
 
-Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.18.3`, run 2026-12-21T15:09:36+00:00).
+Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.18.3`, run 2026-12-21T16:33:00+00:00).
 
 | metric | count |
 |---|---:|
@@ -27,12 +27,12 @@ Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py;
 | examples checked | 4589 |
 | oracle-compared examples | 3510 |
 | ANTLR accepted / rejected | 2960 / 550 |
-| PARG accepted / rejected / timeout / skip | 1983 / 2590 / 0 / 0 |
-| accept/reject agreement (oracle-compared) | 2137 |
-| mismatches (oracle-only / PARG-only) | 1373 (1298 / 75) |
-| units accepting >= 1 upstream example | 331 |
-| units accepting >= 1 ANTLR-accepted example | 295 |
-| units accepting zero upstream examples | 169 |
+| PARG accepted / rejected / timeout / skip | 1994 / 2579 / 0 / 0 |
+| accept/reject agreement (oracle-compared) | 2148 |
+| mismatches (oracle-only / PARG-only) | 1362 (1287 / 75) |
+| units accepting >= 1 upstream example | 332 |
+| units accepting >= 1 ANTLR-accepted example | 296 |
+| units accepting zero upstream examples | 168 |
 
 PARG rows cover every checked example, including those of oracle-unavailable units; ANTLR comparison and agreement rows cover only the oracle-compared examples.
 
@@ -45,8 +45,8 @@ Per-unit `fidelity_gap_cause` + `fidelity_gap` in `ledger.json` record each unit
 | ordered-choice-partial | 134 | abnf, acme, action, agc, alm, alpherd, amazon-states-language-intrinsic-functions, apl, ... |
 | ordered-choice | 83 | abb, alf, algol60, alloy, amigae, asm_asm8080, asm_asm8086, asm_asmMASM, ... |
 | oracle-unavailable | 50 | ada_ada2012, ada_ada2022, antlr_antlr2, antlr_antlr3, antlr_antlr4, asn_asn_3gpp, awk, bcpl, ... |
-| converter-dropped-partial | 18 | abc, autocode, basic_minimalbasic, gerber, gherkin, pilot, plantUML, properties, ... |
-| converter-dropped | 11 | arden, asm_ptx_ptx-isa-1.0, icalendar, ixml, lil, mermaid, swift-fin, tinyos_nesc, ... |
+| converter-dropped-partial | 17 | abc, autocode, basic_minimalbasic, gerber, gherkin, plantUML, properties, r, ... |
+| converter-dropped | 10 | arden, asm_ptx_ptx-isa-1.0, ixml, lil, mermaid, swift-fin, tinyos_nesc, toml, ... |
 | parg-only-accepts | 8 | css3, edn, gopher, sql_mysql_Positive-Technologies, verilog_systemverilog_systemverilog, verilog_systemverilog_systemverilogpre, verilog_verilog_verilog, verilog_verilog_verilogpre |
 | no-artifact | 3 | _scripts_templates, bcpl_ignore_bcpl, bcpl_ignore_bcpl_2 |
 | runner-error | 1 | logo_ucb-logo |
@@ -244,5 +244,5 @@ Per-unit `semalume_language` in `ledger.json` records the matched Semalume langu
 - `_scripts/templates` — not a language (a grammars-v4 tooling template directory); not ported.
 - `bcpl_ignore_bcpl` / `bcpl_ignore_bcpl_2` — upstream ANTLR rejects the grammar (`error(119): mutually left-recursive`); PARG likewise refuses indirect left recursion — tracked gap.
 - `csharp_v6_CSharp` — case-insensitive id collision with `csharp_v6_csharp` and an action-only preprocessor grammar (every rule is a semantic-action call) — tracked gap.
-- Fidelity: the port is a PEG grammar over ANTLR token-stream grammars. PEG ordered choice replaces ANTLR adaptive prediction; semantic predicates, embedded actions, lexer modes and token-level `~` sets are dropped (each flagged per unit in the conversion report); `caseInsensitive = true` is honoured (`%i` folds); `-> skip` / `-> channel(HIDDEN)` become the PARG `skip = trivia` declaration. The ANTLR oracle (tools/antlr/oracle) records the reference accept/reject on the same examples.
+- Fidelity: the port is a PEG grammar over ANTLR token-stream grammars. PEG ordered choice replaces ANTLR adaptive prediction; semantic predicates, embedded actions, lexer modes and token-level `~` sets are dropped (token-level `~` sets are approximated as a negative lookahead on every excluded element before any char; each flagged per unit in the conversion report); `caseInsensitive = true` is honoured (`%i` folds); `-> skip` / `-> channel(HIDDEN)` become the PARG `skip = trivia` declaration. The ANTLR oracle (tools/antlr/oracle) records the reference accept/reject on the same examples.
 
