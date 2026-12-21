@@ -1,0 +1,166 @@
+# parg-lint: allow duplicate-captures
+# PFS (PubID Format Schema) tokenizer grammar for Semalume.
+#
+# A tokenizer grammar: the terminal rules capture the tokens the
+# appearance bindings classify (comments, keys, quoted-string parts,
+# escapes, booleans, integers, plain symbols, block-scalar text and
+# punctuation); whitespace and newlines stay gaps (the runtime
+# classifies gaps as whitespace). The document structure mirrors the
+# deep parsanol/grammars pfs grammar: two-space indentation levels
+# (up to four), block sequences, single-line flow collections and
+# folded block scalars.
+grammar Pfs version "1.0.0" edition 2 {
+  nl = ( "\r" "\n" / "\n" )
+  eof = !( %x00-D7FF / %xE000-10FFFF )
+  line_end = ( nl / eof )
+  sp = *( %x20 )
+  blank_line = *( %x20 / %x09 ) nl
+
+  comment = ( %x23 *( %x01-09 / %x0B-0C / %x0E-10FFFF ) ) as comment_line
+  comment_line = *( %x20 ) comment line_end
+
+  key = ( 1*( %x41-5A / %x61-7A / %x30-39 / %x5F ) ) as key
+  flow_key = ( 1*( %x41-5A / %x61-7A / %x30-39 / %x5F ) ) as flow_key
+  flow_colon = ( ":" ) as flow_colon
+  flow_key_1 = ( 1*( %x41-5A / %x61-7A / %x30-39 / %x5F ) ) as flow_key_1
+  flow_colon_1 = ( ":" ) as flow_colon_1
+  flow_key_2 = ( 1*( %x41-5A / %x61-7A / %x30-39 / %x5F ) ) as flow_key_2
+  flow_colon_2 = ( ":" ) as flow_colon_2
+  flow_key_3 = ( 1*( %x41-5A / %x61-7A / %x30-39 / %x5F ) ) as flow_key_3
+  flow_colon_3 = ( ":" ) as flow_colon_3
+
+  dq_open = ( %x22 ) as string_double_open
+  dq_close = ( %x22 ) as string_double_close
+  dq_text = ( 1*( %x20-21 / %x23-5B / %x5D-10FFFF ) ) as string_double_text
+  dq_escape = ( %x5C ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / %x30 / ( %x75 4*( %x30-39 / %x41-46 / %x61-66 ) ) ) ) as string_escape
+  string_double = dq_open *( dq_text / dq_escape ) dq_close
+
+  sq_open = ( %x27 ) as string_single_open
+  sq_close = ( %x27 ) as string_single_close
+  sq_text = ( 1*( %x20-26 / %x28-10FFFF ) ) as string_single_text
+  sq_escape = ( %x27.27 ) as string_escape
+  string_single = sq_open *( sq_text / sq_escape ) sq_close
+
+  boolean = ( "true" / "false" ) as boolean
+  number_integer = ( 1*( %x30-39 ) ) as number_integer
+  sym_char = ( %x2D-2F / %x30-39 / %x41-5A / %x5F / %x61-7A )
+  symbol = ( 1*( sym_char ) ) as symbol
+
+  colon = ( ":" ) as colon
+  comma = ( "," ) as comma
+  bracket_open = ( "[" ) as bracket_open
+  bracket_close = ( "]" ) as bracket_close
+  brace_open = ( "{" ) as brace_open
+  brace_close = ( "}" ) as brace_close
+  comma_1 = ( "," ) as comma_1
+  bracket_open_1 = ( "[" ) as bracket_open_1
+  bracket_close_1 = ( "]" ) as bracket_close_1
+  brace_open_1 = ( "{" ) as brace_open_1
+  brace_close_1 = ( "}" ) as brace_close_1
+  comma_2 = ( "," ) as comma_2
+  bracket_open_2 = ( "[" ) as bracket_open_2
+  bracket_close_2 = ( "]" ) as bracket_close_2
+  brace_open_2 = ( "{" ) as brace_open_2
+  brace_close_2 = ( "}" ) as brace_close_2
+  comma_3 = ( "," ) as comma_3
+  bracket_open_3 = ( "[" ) as bracket_open_3
+  bracket_close_3 = ( "]" ) as bracket_close_3
+  brace_open_3 = ( "{" ) as brace_open_3
+  brace_close_3 = ( "}" ) as brace_close_3
+  dash = ( "-" ) as dash
+  block_scalar_indicator = ( ( ">" / "|" ) [ ( "+" / "-" ) ] ) as block_scalar_indicator
+
+  scalar = string_double / string_single / boolean / number_integer / symbol
+
+  ## Flow collections, unrolled over four nesting depths (d0..d3) so
+  ## each depth carries distinct capture names: the portable PARG
+  ## runtime merges duplicate capture names right-biased, which folds
+  ## a nested flow capture into its parent.
+  flow_seq_0 = bracket_open sp [ flow_value_1 *( sp comma sp flow_value_1 ) sp ] bracket_close
+  flow_map_0 = brace_open sp [ flow_pair_0 *( sp comma sp flow_pair_0 ) sp ] brace_close
+  flow_pair_0 = flow_key sp flow_colon sp flow_value_1
+  flow_value_0 = flow_map_0 / flow_seq_0 / scalar
+  flow_seq_1 = bracket_open_1 sp [ flow_value_2 *( sp comma_1 sp flow_value_2 ) sp ] bracket_close_1
+  flow_map_1 = brace_open_1 sp [ flow_pair_1 *( sp comma_1 sp flow_pair_1 ) sp ] brace_close_1
+  flow_pair_1 = flow_key_1 sp flow_colon_1 sp flow_value_2
+  flow_value_1 = flow_map_1 / flow_seq_1 / scalar
+  flow_seq_2 = bracket_open_2 sp [ flow_value_3 *( sp comma_2 sp flow_value_3 ) sp ] bracket_close_2
+  flow_map_2 = brace_open_2 sp [ flow_pair_2 *( sp comma_2 sp flow_pair_2 ) sp ] brace_close_2
+  flow_pair_2 = flow_key_2 sp flow_colon_2 sp flow_value_3
+  flow_value_2 = flow_map_2 / flow_seq_2 / scalar
+  flow_seq_3 = bracket_open_3 sp [ scalar *( sp comma_3 sp scalar ) sp ] bracket_close_3
+  flow_map_3 = brace_open_3 sp [ flow_pair_3 *( sp comma_3 sp flow_pair_3 ) sp ] brace_close_3
+  flow_pair_3 = flow_key_3 sp flow_colon_3 sp scalar
+  flow_value_3 = flow_map_3 / flow_seq_3 / scalar
+
+  simple_value = flow_map_0 / flow_seq_0 / scalar
+
+  tail = sp [ comment ] line_end
+
+  ## ---- level 0 (indent 0) ----
+  block_scalar_rest_0 = key colon " " block_scalar_indicator sp [ comment ] line_end block_body_1
+  simple_rest_0 = key colon ( " " simple_value tail / sp line_end block_1 )
+  entry_rest_0 = block_scalar_rest_0 / simple_rest_0
+  entry_0 = entry_rest_0
+  seq_item_0 = dash " " ( simple_value tail / entry_rest_1 block_1 )
+  block_0 = *( blank_line / comment_line / entry_0 / seq_item_0 )
+
+  ## ---- level 1 (indent 2) ----
+  block_scalar_rest_1 = key colon " " block_scalar_indicator sp [ comment ] line_end block_body_2
+  simple_rest_1 = key colon ( " " simple_value tail / sp line_end block_2 )
+  entry_rest_1 = block_scalar_rest_1 / simple_rest_1
+  entry_1 = "  " entry_rest_1
+  seq_item_1 = "  " dash " " ( simple_value tail / entry_rest_2 block_2 )
+  block_1 = *( blank_line / comment_line / entry_1 / seq_item_1 )
+
+  ## ---- level 2 (indent 4) ----
+  block_scalar_rest_2 = key colon " " block_scalar_indicator sp [ comment ] line_end block_body_3
+  simple_rest_2 = key colon ( " " simple_value tail / sp line_end block_3 )
+  entry_rest_2 = block_scalar_rest_2 / simple_rest_2
+  entry_2 = "    " entry_rest_2
+  seq_item_2 = "    " dash " " ( simple_value tail / entry_rest_3 block_3 )
+  block_2 = *( blank_line / comment_line / entry_2 / seq_item_2 )
+
+  ## ---- level 3 (indent 6) ----
+  block_scalar_rest_3 = key colon " " block_scalar_indicator sp [ comment ] line_end block_body_4
+  simple_rest_3 = key colon ( " " simple_value tail / sp line_end block_4 )
+  entry_rest_3 = block_scalar_rest_3 / simple_rest_3
+  entry_3 = "      " entry_rest_3
+  seq_item_3 = "      " dash " " ( simple_value tail / entry_rest_4 block_4 )
+  block_3 = *( blank_line / comment_line / entry_3 / seq_item_3 )
+
+  ## ---- level 4 (indent 8) ----
+  entry_rest_4 = key colon ( " " simple_value tail )
+  entry_4 = "        " entry_rest_4
+  seq_item_4 = "        " dash " " simple_value tail
+  block_4 = *( blank_line / comment_line / entry_4 / seq_item_4 )
+
+  block_text_line_1 = "  " ( 1*( %x01-09 / %x0B-0C / %x0E-10FFFF ) ) as block_text line_end
+  block_body_1 = 1*( block_text_line_1 / blank_line )
+  block_text_line_2 = "    " ( 1*( %x01-09 / %x0B-0C / %x0E-10FFFF ) ) as block_text line_end
+  block_body_2 = 1*( block_text_line_2 / blank_line )
+  block_text_line_3 = "      " ( 1*( %x01-09 / %x0B-0C / %x0E-10FFFF ) ) as block_text line_end
+  block_body_3 = 1*( block_text_line_3 / blank_line )
+  block_text_line_4 = "        " ( 1*( %x01-09 / %x0B-0C / %x0E-10FFFF ) ) as block_text line_end
+  block_body_4 = 1*( block_text_line_4 / blank_line )
+
+  document = block_0 eof
+  entry main: document
+
+  test main {
+    accept "pfs: 1\n"
+    accept ""
+    accept "# PFS example\npfs: 1\nscheme: doi\ntitle: \"Digital Object Identifier\"\n"
+    accept "organization:\n  name: \"DOI Foundation\"\n  prefixes: [\"doi:\", \"DOI:\", \"10.\"]\n"
+    accept "fields:\n  prefix:\n    pattern: '\"10\" \".\" 2*digit'\n    kind: string\n"
+    accept "urn:\n  official:\n    - { field: publisher, lower: true }\n    - { date: [year] }\n"
+    accept "examples:\n  positives:\n    - input: \"EN 1325\"\n      renders: \"EN 1325\"\n  negatives:\n    - \"nonsense\"\n"
+    accept "modules:\n  - module: iso.inner\n    version: 1\n"
+    accept "description: >-\n  The edition operator as a binding.\n  A second line.\n"
+    accept "flags: [true, false, 42, alpha]\na: 1 # trailing comment\n"
+    reject "stray text"
+    reject "a:\n   b: c\n"
+    reject "a: [1, 2\n"
+    reject "a: \"unterminated\n"
+  }
+}
