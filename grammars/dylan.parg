@@ -3,36 +3,36 @@
 grammar DylanParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( LINE_COMMENT / BLOCK_COMMENT / WS )
-  program = [ trivia ] ( * ( ( [ trivia ] topLevelForm ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  program = [ trivia ] ( * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) topLevelForm ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
   topLevelForm = [ trivia ] definition / [ trivia ] moduleHeader
   moduleHeader = [ trivia ] ( NAME COLON NAME SEMI )
   definition = [ trivia ] defineLibrary / [ trivia ] defineModule / [ trivia ] defineClass / [ trivia ] defineGeneric / [ trivia ] defineMethod / [ trivia ] defineFunction / [ trivia ] defineVariable / [ trivia ] defineConstant / [ trivia ] defineDomain
-  defineLibrary = [ trivia ] ( DEFINE [ ( [ trivia ] NAME ) ] LIBRARY NAME * ( ( [ trivia ] libraryClause ) ) END [ ( [ trivia ] LIBRARY ) ] [ ( [ trivia ] NAME ) ] SEMI )
-  libraryClause = [ trivia ] ( USE NAME * ( ( [ trivia ] useOption ) ) SEMI ) / [ trivia ] ( EXPORT nameList SEMI )
-  defineModule = [ trivia ] ( DEFINE MODULE NAME * ( ( [ trivia ] moduleClause ) ) END [ ( [ trivia ] MODULE ) ] [ ( [ trivia ] NAME ) ] SEMI )
-  moduleClause = [ trivia ] ( USE NAME * ( ( [ trivia ] useOption ) ) SEMI ) / [ trivia ] ( EXPORT nameList SEMI ) / [ trivia ] ( CREATE nameList SEMI )
+  defineLibrary = [ trivia ] ( DEFINE [ ( [ trivia ] NAME ) ] LIBRARY NAME * ( ( [ trivia ] !( END ) libraryClause ) ) END [ ( [ trivia ] LIBRARY ) ] [ ( [ trivia ] NAME ) ] SEMI )
+  libraryClause = [ trivia ] ( USE NAME * ( ( [ trivia ] !( SEMI ) useOption ) ) SEMI ) / [ trivia ] ( EXPORT nameList SEMI )
+  defineModule = [ trivia ] ( DEFINE MODULE NAME * ( ( [ trivia ] !( END ) moduleClause ) ) END [ ( [ trivia ] MODULE ) ] [ ( [ trivia ] NAME ) ] SEMI )
+  moduleClause = [ trivia ] ( USE NAME * ( ( [ trivia ] !( SEMI ) useOption ) ) SEMI ) / [ trivia ] ( EXPORT nameList SEMI ) / [ trivia ] ( CREATE nameList SEMI )
   useOption = [ trivia ] ( COMMA KEYWORD_SYM useOptionValue )
   useOptionValue = [ trivia ] ALL / [ trivia ] NAME / [ trivia ] ( LBRACE [ ( [ trivia ] renameList ) ] RBRACE ) / [ trivia ] STRING
   renameList = [ trivia ] ( renameItem * ( ( [ trivia ] ( COMMA renameItem ) ) ) )
   renameItem = [ trivia ] ( NAME [ ( [ trivia ] ( ARROW NAME ) ) ] )
   nameList = [ trivia ] ( NAME * ( ( [ trivia ] ( COMMA NAME ) ) ) )
-  defineClass = [ trivia ] ( DEFINE * ( ( [ trivia ] adjective ) ) CLASS NAME LPAREN [ ( [ trivia ] superclassList ) ] RPAREN * ( ( [ trivia ] classItem ) ) END [ ( [ trivia ] CLASS ) ] [ ( [ trivia ] NAME ) ] SEMI )
+  defineClass = [ trivia ] ( DEFINE * ( ( [ trivia ] !( CLASS ) adjective ) ) CLASS NAME LPAREN [ ( [ trivia ] superclassList ) ] RPAREN * ( ( [ trivia ] !( END ) classItem ) ) END [ ( [ trivia ] CLASS ) ] [ ( [ trivia ] NAME ) ] SEMI )
   superclassList = [ trivia ] ( NAME * ( ( [ trivia ] ( COMMA NAME ) ) ) )
   classItem = [ trivia ] ( slotSpec SEMI ) / [ trivia ] ( keywordSpec SEMI ) / [ trivia ] ( inheritedSpec SEMI )
-  slotSpec = [ trivia ] ( * ( ( [ trivia ] adjective ) ) SLOT NAME [ ( [ trivia ] typeSpec ) ] [ ( [ trivia ] ( EQ expression ) ) ] * ( ( [ trivia ] classItemOption ) ) )
+  slotSpec = [ trivia ] ( * ( ( [ trivia ] !( SLOT ) adjective ) ) SLOT NAME [ ( [ trivia ] typeSpec ) ] [ ( [ trivia ] ( EQ expression ) ) ] * ( ( [ trivia ] classItemOption ) ) )
   keywordSpec = [ trivia ] ( [ ( [ trivia ] REQUIRED ) ] KEYWORD classItemKey [ ( [ trivia ] ( EQ expression ) ) ] * ( ( [ trivia ] classItemOption ) ) )
   classItemKey = [ trivia ] KEYWORD_SYM / [ trivia ] UNIQUE_STRING
   inheritedSpec = [ trivia ] ( INHERITED SLOT NAME [ ( [ trivia ] ( EQ expression ) ) ] * ( ( [ trivia ] classItemOption ) ) )
   classItemOption = [ trivia ] ( COMMA KEYWORD_SYM expression )
-  defineGeneric = [ trivia ] ( DEFINE * ( ( [ trivia ] adjective ) ) GENERIC operatorName LPAREN [ ( [ trivia ] parameterList ) ] RPAREN [ ( [ trivia ] returnValues ) ] * ( ( [ trivia ] ( COMMA genericOption ) ) ) SEMI )
+  defineGeneric = [ trivia ] ( DEFINE * ( ( [ trivia ] !( GENERIC ) adjective ) ) GENERIC operatorName LPAREN [ ( [ trivia ] parameterList ) ] RPAREN [ ( [ trivia ] returnValues ) ] * ( ( [ trivia ] !( SEMI ) ( COMMA genericOption ) ) ) SEMI )
   genericOption = [ trivia ] ( KEYWORD_SYM expression )
   argTypeList = [ trivia ] ( NAME * ( ( [ trivia ] ( COMMA NAME ) ) ) )
-  defineDomain = [ trivia ] ( DEFINE * ( ( [ trivia ] adjective ) ) DOMAIN_KW operatorName LPAREN [ ( [ trivia ] argTypeList ) ] RPAREN SEMI )
-  defineMethod = [ trivia ] ( DEFINE * ( ( [ trivia ] adjective ) ) METHOD operatorName LPAREN [ ( [ trivia ] parameterList ) ] RPAREN [ ( [ trivia ] returnValues ) ] body END [ ( [ trivia ] METHOD ) ] [ ( [ trivia ] operatorName ) ] SEMI )
-  defineFunction = [ trivia ] ( DEFINE * ( ( [ trivia ] adjective ) ) FUNCTION operatorName LPAREN [ ( [ trivia ] parameterList ) ] RPAREN [ ( [ trivia ] returnValues ) ] body END [ ( [ trivia ] FUNCTION ) ] [ ( [ trivia ] operatorName ) ] SEMI )
+  defineDomain = [ trivia ] ( DEFINE * ( ( [ trivia ] !( DOMAIN_KW ) adjective ) ) DOMAIN_KW operatorName LPAREN [ ( [ trivia ] argTypeList ) ] RPAREN SEMI )
+  defineMethod = [ trivia ] ( DEFINE * ( ( [ trivia ] !( METHOD ) adjective ) ) METHOD operatorName LPAREN [ ( [ trivia ] parameterList ) ] RPAREN [ ( [ trivia ] returnValues ) ] body END [ ( [ trivia ] METHOD ) ] [ ( [ trivia ] operatorName ) ] SEMI )
+  defineFunction = [ trivia ] ( DEFINE * ( ( [ trivia ] !( FUNCTION ) adjective ) ) FUNCTION operatorName LPAREN [ ( [ trivia ] parameterList ) ] RPAREN [ ( [ trivia ] returnValues ) ] body END [ ( [ trivia ] FUNCTION ) ] [ ( [ trivia ] operatorName ) ] SEMI )
   operatorName = [ trivia ] NAME / [ trivia ] binaryOperatorToken
-  defineVariable = [ trivia ] ( DEFINE * ( ( [ trivia ] adjective ) ) VARIABLE variableSpec * ( ( [ trivia ] ( COMMA variableSpec ) ) ) EQ expression SEMI )
-  defineConstant = [ trivia ] ( DEFINE * ( ( [ trivia ] adjective ) ) CONSTANT variableSpec * ( ( [ trivia ] ( COMMA variableSpec ) ) ) EQ expression SEMI )
+  defineVariable = [ trivia ] ( DEFINE * ( ( [ trivia ] !( VARIABLE ) adjective ) ) VARIABLE variableSpec * ( ( [ trivia ] !( EQ ) ( COMMA variableSpec ) ) ) EQ expression SEMI )
+  defineConstant = [ trivia ] ( DEFINE * ( ( [ trivia ] !( CONSTANT ) adjective ) ) CONSTANT variableSpec * ( ( [ trivia ] !( EQ ) ( COMMA variableSpec ) ) ) EQ expression SEMI )
   variableSpec = [ trivia ] ( NAME [ ( [ trivia ] typeSpec ) ] ) / [ trivia ] ( HASH_REST NAME [ ( [ trivia ] typeSpec ) ] )
   adjective = [ trivia ] NAME / [ trivia ] SEALED / [ trivia ] CONSTANT
   parameterList = [ trivia ] ( parameter * ( ( [ trivia ] ( COMMA parameter ) ) ) )
@@ -54,14 +54,14 @@ grammar DylanParser version "1.0.0" edition 2 {
   unlessStatement = [ trivia ] ( UNLESS LPAREN expression RPAREN body END [ ( [ trivia ] UNLESS ) ] )
   whileStatement = [ trivia ] ( WHILE LPAREN expression RPAREN body END [ ( [ trivia ] WHILE ) ] )
   untilStatement = [ trivia ] ( UNTIL LPAREN expression RPAREN body END [ ( [ trivia ] UNTIL ) ] )
-  forStatement = [ trivia ] ( FOR LPAREN forClause * ( ( [ trivia ] ( COMMA forClause ) ) ) RPAREN body [ ( [ trivia ] ( FINALLY body ) ) ] END [ ( [ trivia ] FOR ) ] )
+  forStatement = [ trivia ] ( FOR LPAREN forClause * ( ( [ trivia ] !( RPAREN ) ( COMMA forClause ) ) ) RPAREN body [ ( [ trivia ] ( FINALLY body ) ) ] END [ ( [ trivia ] FOR ) ] )
   forClause = [ trivia ] ( NAME [ ( [ trivia ] typeSpec ) ] IN expression ) / [ trivia ] ( NAME [ ( [ trivia ] typeSpec ) ] EQ expression THEN expression ) / [ trivia ] ( NAME [ ( [ trivia ] typeSpec ) ] FROM expression [ ( [ trivia ] forBound ) ] [ ( [ trivia ] ( BY expression ) ) ] ) / [ trivia ] ( KEYWORD_SYM expression )
   forBound = [ trivia ] ( TO expression ) / [ trivia ] ( BELOW expression ) / [ trivia ] ( ABOVE expression )
-  caseStatement = [ trivia ] ( CASE * ( ( [ trivia ] caseClause ) ) END [ ( [ trivia ] CASE ) ] )
+  caseStatement = [ trivia ] ( CASE * ( ( [ trivia ] !( END ) caseClause ) ) END [ ( [ trivia ] CASE ) ] )
   caseClause = [ trivia ] ( OTHERWISE ARROW body ) / [ trivia ] ( expression ARROW body )
-  selectStatement = [ trivia ] ( SELECT LPAREN expression [ ( [ trivia ] ( BY expression ) ) ] RPAREN * ( ( [ trivia ] selectClause ) ) END [ ( [ trivia ] SELECT ) ] )
-  selectClause = [ trivia ] ( OTHERWISE ARROW body ) / [ trivia ] ( expression * ( ( [ trivia ] ( COMMA expression ) ) ) ARROW body )
-  blockStatement = [ trivia ] ( BLOCK LPAREN [ ( [ trivia ] NAME ) ] RPAREN body [ ( [ trivia ] ( AFTERWARDS body ) ) ] [ ( [ trivia ] ( CLEANUP body ) ) ] * ( ( [ trivia ] ( EXCEPTION LPAREN NAME [ ( [ trivia ] typeSpec ) ] RPAREN body ) ) ) END [ ( [ trivia ] BLOCK ) ] )
+  selectStatement = [ trivia ] ( SELECT LPAREN expression [ ( [ trivia ] ( BY expression ) ) ] RPAREN * ( ( [ trivia ] !( END ) selectClause ) ) END [ ( [ trivia ] SELECT ) ] )
+  selectClause = [ trivia ] ( OTHERWISE ARROW body ) / [ trivia ] ( expression * ( ( [ trivia ] !( ARROW ) ( COMMA expression ) ) ) ARROW body )
+  blockStatement = [ trivia ] ( BLOCK LPAREN [ ( [ trivia ] NAME ) ] RPAREN body [ ( [ trivia ] ( AFTERWARDS body ) ) ] [ ( [ trivia ] ( CLEANUP body ) ) ] * ( ( [ trivia ] !( END ) ( EXCEPTION LPAREN NAME [ ( [ trivia ] typeSpec ) ] RPAREN body ) ) ) END [ ( [ trivia ] BLOCK ) ] )
   beginStatement = [ trivia ] ( BEGIN body END [ ( [ trivia ] BEGIN ) ] )
   expression = [ trivia ] assignExpr
   assignExpr = [ trivia ] ( orExpr [ ( [ trivia ] ( COLONEQ assignExpr ) ) ] )
@@ -74,7 +74,7 @@ grammar DylanParser version "1.0.0" edition 2 {
   powExpr = [ trivia ] ( unaryExpr [ ( [ trivia ] ( CARET powExpr ) ) ] )
   unaryExpr = [ trivia ] ( ( MINUS / TILDE ) unaryExpr ) / [ trivia ] postfixExpr
   postfixExpr = [ trivia ] ( primaryExpr * ( ( [ trivia ] postfixOp ) ) )
-  postfixOp = [ trivia ] ( LPAREN [ ( [ trivia ] argumentList ) ] RPAREN ) / [ trivia ] ( LBRACK expression * ( ( [ trivia ] ( COMMA expression ) ) ) RBRACK ) / [ trivia ] ( DOT NAME )
+  postfixOp = [ trivia ] ( LPAREN [ ( [ trivia ] argumentList ) ] RPAREN ) / [ trivia ] ( LBRACK expression * ( ( [ trivia ] !( RBRACK ) ( COMMA expression ) ) ) RBRACK ) / [ trivia ] ( DOT NAME )
   argumentList = [ trivia ] ( argument * ( ( [ trivia ] ( COMMA argument ) ) ) )
   argument = [ trivia ] ( KEYWORD_SYM expression ) / [ trivia ] expression
   primaryExpr = [ trivia ] literal / [ trivia ] NAME / [ trivia ] binaryOperatorToken / [ trivia ] ( LPAREN expression RPAREN ) / [ trivia ] statement
@@ -192,8 +192,6 @@ grammar DylanParser version "1.0.0" edition 2 {
   atomic NAME_CHAR = ( ALPHA / DIGIT / GRAPHIC / ( %x2B / %x2D / %x2F / %x3D / %x3F / %x7E ) )
   entry main: program
   test {
-    accept "//"
-    reject "$$$"
-    reject "define variable *elapsed-time* :: <integer> = 0;\ndefine constant $pi = 3.14159;\ndefine constant $greeting :: <string> = \"hello, world\";\n"
+    accept "define variable *elapsed-time* :: <integer> = 0;\ndefine constant $pi = 3.14159;\ndefine constant $greeting :: <string> = \"hello, world\";\n"
   }
 }

@@ -1,18 +1,18 @@
 {
  "grammar": "asm_asm6502",
- "artifact_checksum": "sha256:fe8143d33edb6d9d76ca5145df5ba3eac9d56b3b6c4aade6230a66b71bea0d27",
+ "artifact_checksum": "sha256:7bb81d457eabbad696efca1e5575dbd5ec4c1bafef74d199e0aa574f6f92eead",
  "cases": [
   {
    "input": " start LDY #$FF    ; load Y with $FF\n            loop1 LDX #$FF    ; load X with $FF\n            loop2 DEX         ; X = X - 1\n                  BNE loop2   ; if X not zero goto loop2\n                  DEY         ; Y = Y - 1\n                  BNE loop1   ; if Y not zero goto loop1\n                  RTS         ; return\n                  ",
-   "kind": "reject"
+   "kind": "accept"
+  },
+  {
+   "input": ";SORTING SUBROUTINE CODED BY MATS ROSENGREN (MATS.ROSENGREN@ESA.INT)\n;\n; INPUT:\n;ZPADD  - START ADDRESS OF SEQUENCE TO BE SORTED SHALL BE PUT IN ZPADD, ZPADD+1 (ZERO PAGE)\n;         SHOULD POINT TO THE BYTE JUST BEFORE THE FIRST BYTE TO BE SORTED\n;         ( \"LDA (ZPADD),Y\" WITH 1<=Y<=255)\n;NVAL   - NUMBER OF VALUES,  1<= NVAL <= 255\n;         VALUE WILL BE DESTROYED (SET TO ZERO)\n;\nZPADD  = $30            ;2 BYTE POINTER IN PAGE ZERO. SET BY CALLING PROGRAM\nNVAL   = $32            ;SET BY CALLING PROGRAM\nWORK1  = $33            ;3 BYTES USED AS WORKING AREA\nWORK2  = $34\nWORK3  = $35\n        *=$6000         ;CODE ANYWHERE IN RAM OR ROM\nSORT LDY NVAL           ;START OF SUBROUTINE SORT\n     LDA (ZPADD),Y      ;LAST VALUE IN (WHAT IS LEFT OF) SEQUENCE TO BE SORTED\n     STA WORK3          ;SAVE VALUE. WILL BE OVER-WRITTEN BY LARGEST NUMBER\n     BRA L2\nL1   DEY\n     BEQ L3\n     LDA (ZPADD),Y\n     CMP WORK2\n     BCC L1\nL2   STY WORK1          ;INDEX OF POTENTIALLY LARGEST VALUE\n     STA WORK2          ;POTENTIALLY LARGEST VALUE\n     BRA L1\nL3   LDY NVAL           ;WHERE THE LARGEST VALUE SHALL BE PUT\n     LDA WORK2          ;THE LARGEST VALUE\n     STA (ZPADD),Y      ;PUT LARGEST VALUE IN PLACE\n     LDY WORK1          ;INDEX OF FREE SPACE\n     LDA WORK3          ;THE OVER-WRITTEN VALUE\n     STA (ZPADD),Y      ;PUT THE OVER-WRITTEN VALUE IN THE FREE SPACE\n     DEC NVAL           ;END OF THE SHORTER SEQUENCE STILL LEFT\n     BNE SORT           ;START WORKING WITH THE SHORTER SEQUENCE\n     RTS\n     ",
+   "kind": "accept"
   },
   {
    "input": ";\n ORG $4000\n; WRITTEN BY THOMAS EVERETT\n;\n; ZERO PAGE VARIABLES\n;\nH    EQU $06\nV    EQU $07\nGBASL EQU $26\n;\n; MONITOR VARIABLES\n;\nBASCALC EQU $F847\nKEYIN EQU $FD1B\n;\n;\n;   START  \n LDA #$00\n STA COUNT\nIN2 LDA #$00\n STA H\n LDA #$16\n STA V\nLOOP1 NOP\n; GET CHAR\n LDA V\n JSR BASCALC\n LDY H\n LDA (GBASL),Y\n; STORE ON STACK\n PHA\n; IS A SPACE?\n PLA\n CMP #$A0\n BEQ IN1\n PHA\n; STORE A SPACE\n LDA #$A0\n STA (GBASL),Y\n; STORE CHAR ONE DOWN\n LDY V\n INY\n TYA\n JSR BASCALC\n LDY H\n; GET FROM STACK\n; NEXT CHAR RIGHT\n PLA\n STA (GBASL),Y\nIN1 INY\n STY H\n CPY #$27\n BNE LOOP1\n; NEXT ROW DOWN\n; ZERO H\n LDY #$00\n STY H\n; SET UP V\n LDY V\n CPY COUNT\n BEQ IN3\n LDY V\n DEY\n STY V\n;FORCE BRANCH\n CLC\n BCC LOOP1\n; DO AGAIN\nIN3 LDY COUNT\n INY\n STY COUNT\n CPY #$17\n BNE IN2\n; EXIT\n LDY #$00\n STY H\n LDY #$16\n STY V\nL2 LDA V\n JSR BASCALC\nL1 LDY H\n LDA #$00\n STA (GBASL),Y\n INC H\n CMP #$27\n BNE L1\n RTS\n\n\n",
    "kind": "reject"
-  },
-  {
-   "input": ";",
-   "kind": "accept"
   }
  ]
 }

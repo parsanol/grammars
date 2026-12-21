@@ -4,7 +4,7 @@ grammar CqlParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( SPACE / SPEC_MYSQL_COMMENT / COMMENT_INPUT / LINE_COMMENT )
   root = [ trivia ] ( [ ( [ trivia ] cqls ) ] [ ( [ trivia ] MINUSMINUS ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  cqls = [ trivia ] ( * ( ( [ trivia ] ( ( cql [ ( [ trivia ] MINUSMINUS ) ] statementSeparator ) / empty_ ) ) ) ( ( cql [ ( [ trivia ] ( [ ( [ trivia ] MINUSMINUS ) ] statementSeparator ) ) ] ) / empty_ ) )
+  cqls = [ trivia ] ( * ( ( [ trivia ] !( ( ( cql [ ( [ trivia ] ( [ ( [ trivia ] MINUSMINUS ) ] statementSeparator ) ) ] ) / empty_ ) ) ( ( cql [ ( [ trivia ] MINUSMINUS ) ] statementSeparator ) / empty_ ) ) ) ( ( cql [ ( [ trivia ] ( [ ( [ trivia ] MINUSMINUS ) ] statementSeparator ) ) ] ) / empty_ ) )
   statementSeparator = [ trivia ] SEMI
   empty_ = [ trivia ] statementSeparator
   cql = [ trivia ] alterKeyspace / [ trivia ] alterMaterializedView / [ trivia ] alterRole / [ trivia ] alterTable / [ trivia ] alterType / [ trivia ] alterUser / [ trivia ] applyBatch / [ trivia ] createAggregate / [ trivia ] createFunction / [ trivia ] createIndex / [ trivia ] createKeyspace / [ trivia ] createMaterializedView / [ trivia ] createRole / [ trivia ] createTable / [ trivia ] createTrigger / [ trivia ] createType / [ trivia ] createUser / [ trivia ] delete_ / [ trivia ] dropAggregate / [ trivia ] dropFunction / [ trivia ] dropIndex / [ trivia ] dropKeyspace / [ trivia ] dropMaterializedView / [ trivia ] dropRole / [ trivia ] dropTable / [ trivia ] dropTrigger / [ trivia ] dropType / [ trivia ] dropUser / [ trivia ] grant / [ trivia ] insert / [ trivia ] listPermissions / [ trivia ] listRoles / [ trivia ] revoke / [ trivia ] select_ / [ trivia ] truncate / [ trivia ] update / [ trivia ] use_
@@ -31,10 +31,10 @@ grammar CqlParser version "1.0.0" edition 2 {
   returnMode = [ trivia ] ( ( kwCalled / ( kwReturns kwNull ) ) kwOn kwNull kwInput )
   createAggregate = [ trivia ] ( kwCreate [ ( [ trivia ] orReplace ) ] kwAggregate [ ( [ trivia ] ifNotExist ) ] [ ( [ trivia ] ( keyspace DOT ) ) ] aggregate syntaxBracketLr dataType syntaxBracketRr kwSfunc function_ kwStype dataType kwFinalfunc function_ kwInitcond initCondDefinition )
   initCondDefinition = [ trivia ] constant / [ trivia ] initCondList / [ trivia ] initCondListNested / [ trivia ] initCondHash
-  initCondHash = [ trivia ] ( syntaxBracketLc initCondHashItem * ( ( [ trivia ] ( syntaxComma initCondHashItem ) ) ) syntaxBracketRc )
+  initCondHash = [ trivia ] ( syntaxBracketLc initCondHashItem * ( ( [ trivia ] !( syntaxBracketRc ) ( syntaxComma initCondHashItem ) ) ) syntaxBracketRc )
   initCondHashItem = [ trivia ] ( hashKey COLON initCondDefinition )
-  initCondListNested = [ trivia ] ( syntaxBracketLr initCondList * ( ( [ trivia ] ( ( syntaxComma constant ) / initCondList ) ) ) syntaxBracketRr )
-  initCondList = [ trivia ] ( syntaxBracketLr constant * ( ( [ trivia ] ( syntaxComma constant ) ) ) syntaxBracketRr )
+  initCondListNested = [ trivia ] ( syntaxBracketLr initCondList * ( ( [ trivia ] !( syntaxBracketRr ) ( ( syntaxComma constant ) / initCondList ) ) ) syntaxBracketRr )
+  initCondList = [ trivia ] ( syntaxBracketLr constant * ( ( [ trivia ] !( syntaxBracketRr ) ( syntaxComma constant ) ) ) syntaxBracketRr )
   orReplace = [ trivia ] ( kwOr kwReplace )
   alterUser = [ trivia ] ( kwAlter kwUser user kwWith userPassword [ ( [ trivia ] userSuperUser ) ] )
   userPassword = [ trivia ] ( kwPassword stringLiteral )
@@ -74,11 +74,11 @@ grammar CqlParser version "1.0.0" edition 2 {
   createTable = [ trivia ] ( kwCreate kwTable [ ( [ trivia ] ifNotExist ) ] [ ( [ trivia ] ( keyspace DOT ) ) ] table syntaxBracketLr columnDefinitionList syntaxBracketRr [ ( [ trivia ] withElement ) ] )
   withElement = [ trivia ] ( kwWith tableOptions )
   tableOptions = [ trivia ] ( kwCompact kwStorage [ ( [ trivia ] ( kwAnd tableOptions ) ) ] ) / [ trivia ] ( clusteringOrder [ ( [ trivia ] ( kwAnd tableOptions ) ) ] ) / [ trivia ] ( tableOptionItem * ( ( [ trivia ] ( kwAnd tableOptionItem ) ) ) )
-  clusteringOrder = [ trivia ] ( kwClustering kwOrder kwBy syntaxBracketLr ( column_r [ ( [ trivia ] orderDirection ) ] ) * ( ( [ trivia ] ( syntaxComma column_r [ ( [ trivia ] orderDirection ) ] ) ) ) syntaxBracketRr )
+  clusteringOrder = [ trivia ] ( kwClustering kwOrder kwBy syntaxBracketLr ( column_r [ ( [ trivia ] orderDirection ) ] ) * ( ( [ trivia ] !( syntaxBracketRr ) ( syntaxComma column_r [ ( [ trivia ] orderDirection ) ] ) ) ) syntaxBracketRr )
   tableOptionItem = [ trivia ] ( tableOptionName OPERATOR_EQ tableOptionValue ) / [ trivia ] ( tableOptionName OPERATOR_EQ optionHash )
   tableOptionName = [ trivia ] OBJECT_NAME
   tableOptionValue = [ trivia ] stringLiteral / [ trivia ] floatLiteral
-  optionHash = [ trivia ] ( syntaxBracketLc optionHashItem * ( ( [ trivia ] ( syntaxComma optionHashItem ) ) ) syntaxBracketRc )
+  optionHash = [ trivia ] ( syntaxBracketLc optionHashItem * ( ( [ trivia ] !( syntaxBracketRc ) ( syntaxComma optionHashItem ) ) ) syntaxBracketRc )
   optionHashItem = [ trivia ] ( optionHashKey COLON optionHashValue )
   optionHashKey = [ trivia ] stringLiteral
   optionHashValue = [ trivia ] stringLiteral / [ trivia ] floatLiteral
@@ -121,8 +121,8 @@ grammar CqlParser version "1.0.0" edition 2 {
   assignments = [ trivia ] ( assignmentElement * ( ( [ trivia ] ( syntaxComma assignmentElement ) ) ) )
   assignmentElement = [ trivia ] ( OBJECT_NAME OPERATOR_EQ ( constant / assignmentMap / assignmentSet / assignmentList ) ) / [ trivia ] ( OBJECT_NAME OPERATOR_EQ OBJECT_NAME ( PLUS / MINUS ) decimalLiteral ) / [ trivia ] ( OBJECT_NAME OPERATOR_EQ OBJECT_NAME ( PLUS / MINUS ) assignmentSet ) / [ trivia ] ( OBJECT_NAME OPERATOR_EQ assignmentSet ( PLUS / MINUS ) OBJECT_NAME ) / [ trivia ] ( OBJECT_NAME OPERATOR_EQ OBJECT_NAME ( PLUS / MINUS ) assignmentMap ) / [ trivia ] ( OBJECT_NAME OPERATOR_EQ assignmentMap ( PLUS / MINUS ) OBJECT_NAME ) / [ trivia ] ( OBJECT_NAME OPERATOR_EQ OBJECT_NAME ( PLUS / MINUS ) assignmentList ) / [ trivia ] ( OBJECT_NAME OPERATOR_EQ assignmentList ( PLUS / MINUS ) OBJECT_NAME ) / [ trivia ] ( OBJECT_NAME syntaxBracketLs decimalLiteral syntaxBracketRs OPERATOR_EQ constant )
   assignmentSet = [ trivia ] ( syntaxBracketLc [ ( [ trivia ] ( constant * ( ( [ trivia ] ( syntaxComma constant ) ) ) ) ) ] syntaxBracketRc )
-  assignmentMap = [ trivia ] ( syntaxBracketLc ( constant syntaxColon constant ) * ( ( [ trivia ] ( syntaxComma constant syntaxColon constant ) ) ) syntaxBracketRc )
-  assignmentList = [ trivia ] ( syntaxBracketLs constant * ( ( [ trivia ] ( syntaxComma constant ) ) ) syntaxBracketRs )
+  assignmentMap = [ trivia ] ( syntaxBracketLc ( constant syntaxColon constant ) * ( ( [ trivia ] !( syntaxBracketRc ) ( syntaxComma constant syntaxColon constant ) ) ) syntaxBracketRc )
+  assignmentList = [ trivia ] ( syntaxBracketLs constant * ( ( [ trivia ] !( syntaxBracketRs ) ( syntaxComma constant ) ) ) syntaxBracketRs )
   assignmentTuple = [ trivia ] ( syntaxBracketLr ( expression * ( ( [ trivia ] ( syntaxComma expression ) ) ) ) syntaxBracketRr )
   insert = [ trivia ] ( [ ( [ trivia ] beginBatch ) ] kwInsert kwInto [ ( [ trivia ] ( keyspace DOT ) ) ] table [ ( [ trivia ] insertColumnSpec ) ] insertValuesSpec [ ( [ trivia ] ifNotExist ) ] [ ( [ trivia ] usingTtlTimestamp ) ] )
   usingTtlTimestamp = [ trivia ] ( kwUsing ttl kwAnd timestamp ) / [ trivia ] ( kwUsing ttl ) / [ trivia ] ( kwUsing timestamp kwAnd ttl ) / [ trivia ] ( kwUsing timestamp )
@@ -148,7 +148,7 @@ grammar CqlParser version "1.0.0" edition 2 {
   selectElements = [ trivia ] ( ( %i"*" / selectElement ) * ( ( [ trivia ] ( syntaxComma selectElement ) ) ) )
   selectElement = [ trivia ] ( OBJECT_NAME %i"." %i"*" ) / [ trivia ] ( OBJECT_NAME [ ( [ trivia ] ( kwAs OBJECT_NAME ) ) ] ) / [ trivia ] ( functionCall [ ( [ trivia ] ( kwAs OBJECT_NAME ) ) ] )
   relationElements = [ trivia ] ( relationElement * ( ( [ trivia ] ( kwAnd relationElement ) ) ) )
-  relationElement = [ trivia ] ( OBJECT_NAME ( OPERATOR_EQ / OPERATOR_LT / OPERATOR_GT / OPERATOR_LTE / OPERATOR_GTE ) constant ) / [ trivia ] ( OBJECT_NAME %i"." OBJECT_NAME ( OPERATOR_EQ / OPERATOR_LT / OPERATOR_GT / OPERATOR_LTE / OPERATOR_GTE ) constant ) / [ trivia ] ( functionCall ( OPERATOR_EQ / OPERATOR_LT / OPERATOR_GT / OPERATOR_LTE / OPERATOR_GTE ) constant ) / [ trivia ] ( functionCall ( OPERATOR_EQ / OPERATOR_LT / OPERATOR_GT / OPERATOR_LTE / OPERATOR_GTE ) functionCall ) / [ trivia ] ( OBJECT_NAME kwIn %i"(" [ ( [ trivia ] functionArgs ) ] %i")" ) / [ trivia ] ( %i"(" OBJECT_NAME * ( ( [ trivia ] ( syntaxComma OBJECT_NAME ) ) ) %i")" kwIn %i"(" assignmentTuple * ( ( [ trivia ] ( syntaxComma assignmentTuple ) ) ) %i")" ) / [ trivia ] ( %i"(" OBJECT_NAME * ( ( [ trivia ] ( syntaxComma OBJECT_NAME ) ) ) %i")" ( OPERATOR_EQ / OPERATOR_LT / OPERATOR_GT / OPERATOR_LTE / OPERATOR_GTE ) ( assignmentTuple * ( ( [ trivia ] ( syntaxComma assignmentTuple ) ) ) ) ) / [ trivia ] relalationContainsKey / [ trivia ] relalationContains
+  relationElement = [ trivia ] ( OBJECT_NAME ( OPERATOR_EQ / OPERATOR_LT / OPERATOR_GT / OPERATOR_LTE / OPERATOR_GTE ) constant ) / [ trivia ] ( OBJECT_NAME %i"." OBJECT_NAME ( OPERATOR_EQ / OPERATOR_LT / OPERATOR_GT / OPERATOR_LTE / OPERATOR_GTE ) constant ) / [ trivia ] ( functionCall ( OPERATOR_EQ / OPERATOR_LT / OPERATOR_GT / OPERATOR_LTE / OPERATOR_GTE ) constant ) / [ trivia ] ( functionCall ( OPERATOR_EQ / OPERATOR_LT / OPERATOR_GT / OPERATOR_LTE / OPERATOR_GTE ) functionCall ) / [ trivia ] ( OBJECT_NAME kwIn %i"(" [ ( [ trivia ] functionArgs ) ] %i")" ) / [ trivia ] ( %i"(" OBJECT_NAME * ( ( [ trivia ] !( %i")" ) ( syntaxComma OBJECT_NAME ) ) ) %i")" kwIn %i"(" assignmentTuple * ( ( [ trivia ] !( %i")" ) ( syntaxComma assignmentTuple ) ) ) %i")" ) / [ trivia ] ( %i"(" OBJECT_NAME * ( ( [ trivia ] !( %i")" ) ( syntaxComma OBJECT_NAME ) ) ) %i")" ( OPERATOR_EQ / OPERATOR_LT / OPERATOR_GT / OPERATOR_LTE / OPERATOR_GTE ) ( assignmentTuple * ( ( [ trivia ] ( syntaxComma assignmentTuple ) ) ) ) ) / [ trivia ] relalationContainsKey / [ trivia ] relalationContains
   relalationContains = [ trivia ] ( OBJECT_NAME kwContains constant )
   relalationContainsKey = [ trivia ] ( OBJECT_NAME ( kwContains kwKey ) constant )
   functionCall = [ trivia ] ( OBJECT_NAME %i"(" STAR %i")" ) / [ trivia ] ( OBJECT_NAME %i"(" [ ( [ trivia ] functionArgs ) ] %i")" ) / [ trivia ] ( K_UUID %i"(" %i")" )
@@ -164,7 +164,7 @@ grammar CqlParser version "1.0.0" edition 2 {
   column_r = [ trivia ] OBJECT_NAME / [ trivia ] ( DQUOTE OBJECT_NAME DQUOTE )
   dataType = [ trivia ] ( dataTypeName [ ( [ trivia ] dataTypeDefinition ) ] )
   dataTypeName = [ trivia ] OBJECT_NAME / [ trivia ] K_TIMESTAMP / [ trivia ] K_SET / [ trivia ] K_ASCII / [ trivia ] K_BIGINT / [ trivia ] K_BLOB / [ trivia ] K_BOOLEAN / [ trivia ] K_COUNTER / [ trivia ] K_DATE / [ trivia ] K_DECIMAL / [ trivia ] K_DOUBLE / [ trivia ] K_FLOAT / [ trivia ] K_FROZEN / [ trivia ] K_INET / [ trivia ] K_INT / [ trivia ] K_LIST / [ trivia ] K_MAP / [ trivia ] K_SMALLINT / [ trivia ] K_TEXT / [ trivia ] K_TIME / [ trivia ] K_TIMEUUID / [ trivia ] K_TINYINT / [ trivia ] K_TUPLE / [ trivia ] K_VARCHAR / [ trivia ] K_VARINT / [ trivia ] K_TIMESTAMP / [ trivia ] K_UUID / [ trivia ] K_VECTOR
-  dataTypeDefinition = [ trivia ] ( syntaxBracketLa dataTypeName * ( ( [ trivia ] ( syntaxComma dataTypeName ) ) ) syntaxBracketRa )
+  dataTypeDefinition = [ trivia ] ( syntaxBracketLa dataTypeName * ( ( [ trivia ] !( syntaxBracketRa ) ( syntaxComma dataTypeName ) ) ) syntaxBracketRa )
   orderDirection = [ trivia ] kwAsc / [ trivia ] kwDesc
   role = [ trivia ] OBJECT_NAME
   trigger = [ trivia ] OBJECT_NAME
@@ -468,9 +468,10 @@ grammar CqlParser version "1.0.0" edition 2 {
   atomic EXPONENT_NUM_PART = ( %i"E" [ %i"-" ] 1* ( DEC_DIGIT ) )
   entry main: root
   test {
-    accept "#"
-    reject "$$$"
-    reject "DROP AGGREGATE IF EXISTS cycling.avgState;"
-    reject "ALTER ROLE coach WITH PASSWORD='bestTeam';\n"
+    accept "APPLY BATCH;"
+    accept "DROP TRIGGER trigger_name ON table_name;\n"
+    accept "DROP AGGREGATE IF EXISTS cycling.avgState;"
+    reject " CREATE INDEX user_state\n   ON myschema.users (state);\n\nCREATE INDEX ON myschema.users (zip);"
+    reject "ALTER MATERIALIZED VIEW cycling.cyclist_by_age \nWITH comment = 'A most excellent and useful view'\nAND bloom_filter_fp_chance = 0.02;\n"
   }
 }

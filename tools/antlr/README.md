@@ -11,8 +11,9 @@ across 422 language groups).
 | `batch.py` | discovers the grammar units in a grammars-v4 checkout (combined / parser+lexer / import families) and converts them into `grammars/<id>.parg` + `report.json` |
 | `oracle/run_oracle.py` | the ANTLR4 reference harness: runs the real ANTLR 4 tool (4.13.2, Python3 target) on the unit's `examples/` and records accept/reject/token counts |
 | `run_examples.rb` | runs example inputs through a compiled PARG artifact (accept/reject/timeout) |
+| `audit_examples.py` | runs the oracle's example set (plus eligible examples of oracle-unavailable units) through the sealed artifacts and records per-unit accept/reject/timeout, oracle agreement and zero-accept units |
 | `build_corpora.py` | builds `corpora/<id>/corpus.json`, embeds a small `test { ... }` block where possible, and recompiles the artifact |
-| `ledger.py` | rebuilds `coverage/ledger.json` + `coverage/ANTLR-UPSTREAM.json` + `coverage/ledger.md` |
+| `ledger.py` | rebuilds `coverage/ledger.json` + `coverage/ANTLR-UPSTREAM.json` + `coverage/ledger.md`; `--audit` adds the fidelity acceptance fields, totals and gap causes |
 | `closure.py` | rebuilds `coverage/closure.json` + `coverage/closure.md`: closure of the Semalume lite tier (`lite/manifests/`) against the ledger's `semalume_language` matching — deep languages, tracked gaps and multi-unit (duplicate) languages |
 
 ## Unit ids
@@ -34,6 +35,10 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   `skip = trivia` declaration;
 - character sets -> `%x` range alternations (surrogate code points
   stripped: Ruby's Regexp rejects them);
+- keyword/identifier precedence: ANTLR's implicit literal tokens beat
+  identifier rules; identifier-shaped token rules (e.g. `IDENTIFIER`,
+  `IDENT`, `ID`, `NAME`) exclude keyword literals with a lookahead
+  (`!( ( kw1 / kw2 ... ) !( continuation ) )`, longest keyword first);
 - `EOF` -> `[ trivia ] !( %x00-D7FF / %xE000-10FFFF )` in parser rules
   (the trivia ref is the PARG trailing-skip hook), `!( ... )` in lexer
   rules;
@@ -116,8 +121,13 @@ python3 tools/antlr/oracle/run_oracle.py --gv4 /path/to/grammars-v4 --out /tmp/o
 python3 tools/antlr/build_corpora.py --gv4 /path/to/grammars-v4 \
   --grammars /tmp/out/grammars --artifacts /tmp/out/artifacts --corpora /tmp/out/corpora \
   --oracle /tmp/oracle.json
-# ledger
-python3 tools/antlr/ledger.py --gv4 /path/to/grammars-v4
+# PARG acceptance over the oracle examples (sealed artifacts)
+python3 tools/antlr/audit_examples.py --gv4 /path/to/grammars-v4 \
+  --oracle /tmp/oracle.json --grammars grammars --artifacts artifacts \
+  --out /tmp/audit.json
+# ledger (with fidelity acceptance fields when --audit is given)
+python3 tools/antlr/ledger.py --gv4 /path/to/grammars-v4 \
+  --report /tmp/out/report.json --audit /tmp/audit.json
 # lite-tier closure (reads coverage/ledger.json + lite/manifests/)
 python3 tools/antlr/closure.py
 ```

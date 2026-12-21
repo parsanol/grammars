@@ -319,5 +319,43 @@ class CaptureProfileTest(unittest.TestCase):
             A.Emitter("x", "T", captures="bogus")
 
 
+class KeywordPrecedenceTest(unittest.TestCase):
+    def test_identifier_rule_excludes_keyword_literals(self):
+        g4 = (
+            "grammar T;\n"
+            "main : 'if' IDENT 'end' ;\n"
+            "IF : 'if' ;\n"
+            "END : 'end' ;\n"
+            "IDENT : [A-Za-z] [A-Za-z0-9_]* ;\n"
+        )
+        text, _ = convert_g4(g4)
+        line = rule_line(text, "IDENT")
+        self.assertIn('!( ( "end" / "if" )', line)
+        self.assertIn("!( %x30-39 / %x41-5A / %x5F / %x61-7A )", line)
+
+    def test_keyword_literals_longest_first(self):
+        g4 = (
+            "grammar T;\n"
+            "main : 'if' NAME ;\n"
+            "IF : 'if' ;\n"
+            "IFFY : 'iffy' ;\n"
+            "NAME : [a-z]+ ;\n"
+        )
+        text, _ = convert_g4(g4)
+        line = rule_line(text, "NAME")
+        self.assertIn('!( ( "iffy" / "if" )', line)
+
+    def test_non_identifier_lexer_rules_untouched(self):
+        g4 = (
+            "grammar T;\n"
+            "main : 'x' STRING ;\n"
+            "STRING : '\"' .* '\"' ;\n"
+        )
+        text, _ = convert_g4(g4)
+        line = rule_line(text, "STRING")
+        self.assertIn('* ( ( %x00-D7FF / %xE000-10FFFF ) )', line)
+        self.assertNotIn("!( (", line)
+
+
 if __name__ == "__main__":
     unittest.main()
