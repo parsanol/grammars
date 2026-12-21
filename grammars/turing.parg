@@ -3,69 +3,67 @@
 grammar turing version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  program = [ trivia ] ( 1* ( ( [ trivia ] declarationOrStatementInMainProgram ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  program = [ trivia ] 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) declarationOrStatementInMainProgram ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   declarationOrStatementInMainProgram = [ trivia ] declaration / [ trivia ] statement / [ trivia ] subprogramDeclaration
   declaration = [ trivia ] constantDeclaration / [ trivia ] variableDeclaration / [ trivia ] typeDeclaration
-  constantDeclaration = [ trivia ] ( "const" id_ ":=" expn ) / [ trivia ] ( "const" id_ [ ( [ trivia ] ( ":" typeSpec ) ) ] ":=" initializingValue )
-  initializingValue = [ trivia ] ( expn "(" "init" ( initializingValue * ( ( [ trivia ] ( "," initializingValue ) ) ) ")" ) )
-  variableDeclaration = [ trivia ] ( "var" id_ * ( ( [ trivia ] ( "," id_ ) ) ) ":=" expn ) / [ trivia ] ( "var" id_ * ( ( [ trivia ] ( "," id_ ) ) ) ":" typeSpec [ ( [ trivia ] ( ":=" initializingValue ) ) ] )
-  typeDeclaration = [ trivia ] ( "type" id_ ":" typeSpec )
+  constantDeclaration = [ trivia ] "const" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) id_ ":=" expn / [ trivia ] "const" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) id_ [ ( [ trivia ] ":" typeSpec ) ] ":=" initializingValue
+  initializingValue = [ trivia ] expn "(" "init" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) initializingValue * ( ( [ trivia ] !( ")" ) "," initializingValue ) ) ")"
+  variableDeclaration = [ trivia ] "var" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) id_ * ( ( [ trivia ] !( ":=" ) "," id_ ) ) ":=" expn / [ trivia ] "var" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) id_ * ( ( [ trivia ] !( ":" ) "," id_ ) ) ":" typeSpec [ ( [ trivia ] ":=" initializingValue ) ]
+  typeDeclaration = [ trivia ] "type" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) id_ ":" typeSpec
   typeSpec = [ trivia ] standardType / [ trivia ] subrangeType / [ trivia ] arrayType / [ trivia ] recordType / [ trivia ] namedType
-  standardType = [ trivia ] "int" / [ trivia ] "real" / [ trivia ] "boolean" / [ trivia ] ( "string" [ ( [ trivia ] ( "(" compileTimeExpn ")" ) ) ] )
-  subrangeType = [ trivia ] ( compileTimeExpn ".." expn )
-  arrayType = [ trivia ] ( "array" indexType * ( ( [ trivia ] ( "," indexType ) ) ) "of" typeSpec )
+  standardType = [ trivia ] "int" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "real" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "boolean" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "string" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ ( [ trivia ] "(" compileTimeExpn ")" ) ]
+  subrangeType = [ trivia ] compileTimeExpn ".." expn
+  arrayType = [ trivia ] "array" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) indexType * ( ( [ trivia ] !( ( "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) "," indexType ) ) "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) typeSpec
   indexType = [ trivia ] subrangeType / [ trivia ] namedType
-  recordType = [ trivia ] ( "record" id_ * ( ( [ trivia ] ( "," id_ ) ) ) ":" typeSpec * ( ( [ trivia ] ( id_ * ( ( [ trivia ] ( "," id_ ) ) ) ":" typeSpec ) ) ) "end" "record" )
+  recordType = [ trivia ] "record" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) id_ * ( ( [ trivia ] !( ":" ) "," id_ ) ) ":" typeSpec * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) id_ * ( ( [ trivia ] !( ":" ) "," id_ ) ) ":" typeSpec ) ) "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "record" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
   namedType = [ trivia ] id_
-  subprogramDeclaration = [ trivia ] ( subprogramHeader subprogramBody )
-  subprogramHeader = [ trivia ] ( "procedure" id_ [ ( [ trivia ] ( "(" parameterDeclaration * ( ( [ trivia ] ( "," parameterDeclaration ) ) ) ")" ) ) ] "function" id_ [ ( [ trivia ] ( "(" parameterDeclaration * ( ( [ trivia ] ( "," parameterDeclaration ) ) ) ")" ) ) ] ":" typeSpec )
-  parameterDeclaration = [ trivia ] ( [ ( [ trivia ] "var" ) ] id_ * ( ( [ trivia ] ( "," id_ ) ) ) ":" parameterType )
-  parameterType = [ trivia ] ( ":" typeSpec ) / [ trivia ] ( "string" "(" "*" ")" ) / [ trivia ] ( "array" compileTimeExpn ".." "*" * ( ( [ trivia ] ( "," compileTimeExpn ".." "*" ) ) ) "of" typeSpec ) / [ trivia ] ( "array" compileTimeExpn ".." "*" * ( ( [ trivia ] ( "," compileTimeExpn ".." "*" ) ) ) "of" string "(" "*" ")" )
-  subprogramBody = [ trivia ] ( declarationsAndStatements "end" id_ )
+  subprogramDeclaration = [ trivia ] subprogramHeader subprogramBody
+  subprogramHeader = [ trivia ] "procedure" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) id_ [ ( [ trivia ] "(" parameterDeclaration * ( ( [ trivia ] !( ")" ) "," parameterDeclaration ) ) ")" ) ] "function" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) id_ [ ( [ trivia ] "(" parameterDeclaration * ( ( [ trivia ] !( ")" ) "," parameterDeclaration ) ) ")" ) ] ":" typeSpec
+  parameterDeclaration = [ trivia ] [ ( [ trivia ] "var" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ] id_ * ( ( [ trivia ] !( ":" ) "," id_ ) ) ":" parameterType
+  parameterType = [ trivia ] ":" typeSpec / [ trivia ] "string" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "(" "*" ")" / [ trivia ] "array" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) compileTimeExpn ".." "*" * ( ( [ trivia ] !( ( "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) "," compileTimeExpn ".." "*" ) ) "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) typeSpec / [ trivia ] "array" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) compileTimeExpn ".." "*" * ( ( [ trivia ] !( ( "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) "," compileTimeExpn ".." "*" ) ) "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) string "(" "*" ")"
+  subprogramBody = [ trivia ] declarationsAndStatements "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) id_
   declarationsAndStatements = [ trivia ] * ( ( [ trivia ] declarationOrStatement ) )
   declarationOrStatement = [ trivia ] declaration / [ trivia ] statement
-  statement = [ trivia ] ( variableReference ":=" expn ) / [ trivia ] procedureCall / [ trivia ] ( "assert" booleanExpn ) / [ trivia ] ( "result" expn ) / [ trivia ] ifStatement / [ trivia ] loopStatement / [ trivia ] ( "exit" [ ( [ trivia ] ( "when" booleanExpn ) ) ] ) / [ trivia ] caseStatement / [ trivia ] forStatement / [ trivia ] putStatement / [ trivia ] getStatement / [ trivia ] openStatement / [ trivia ] closeStatement
+  statement = [ trivia ] variableReference ":=" expn / [ trivia ] procedureCall / [ trivia ] "assert" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) booleanExpn / [ trivia ] "result" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expn / [ trivia ] ifStatement / [ trivia ] loopStatement / [ trivia ] "exit" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ ( [ trivia ] "when" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) booleanExpn ) ] / [ trivia ] caseStatement / [ trivia ] forStatement / [ trivia ] putStatement / [ trivia ] getStatement / [ trivia ] openStatement / [ trivia ] closeStatement
   procedureCall = [ trivia ] reference
-  ifStatement = [ trivia ] ( "if" booleanExpn "then" declarationsAndStatements * ( ( [ trivia ] ( "elsif" booleanExpn "then" declarationsAndStatements ) ) ) [ ( [ trivia ] ( "else" declarationsAndStatements ) ) ] "end" "if" )
-  loopStatement = [ trivia ] ( "loop" declarationsAndStatements "end" "loop" )
-  caseStatement = [ trivia ] ( "case" expn "of" "label" compileTimeExpn * ( ( [ trivia ] ( "," compileTimeExpn ) ) ) ":" declarationsAndStatements * ( ( [ trivia ] ( "label" compileTimeExpn * ( ( [ trivia ] ( "," compileTimeExpn ) ) ) ":" declarationsAndStatements ) ) ) [ ( [ trivia ] ( "label" ":" declarationsAndStatements ) ) ] "end" "case" )
-  forStatement = [ trivia ] ( "for" id_ ":" expn ".." expn [ ( [ trivia ] ( "by" expn ) ) ] declarationsAndStatements "end" "for" ) / [ trivia ] ( "for" "decreasing" id_ ":" expn ".." expn [ ( [ trivia ] ( "by" expn ) ) ] declarationsAndStatements "end" "for" )
-  putStatement = [ trivia ] ( "put" [ ( [ trivia ] ( ":" streamNumber "," ) ) ] putItem * ( ( [ trivia ] ( "," putItem ) ) ) [ ( [ trivia ] ".." ) ] )
-  putItem = [ trivia ] ( expn [ ( [ trivia ] ( ":" widthExpn [ ( [ trivia ] ( ":" fractionWidth [ ( [ trivia ] ( ":" exponentWidth ) ) ] ) ) ] ) ) ] ) / [ trivia ] "skip"
-  getStatement = [ trivia ] ( "get" [ ( [ trivia ] ( ":" streamNumber "," ) ) ] getItem * ( ( [ trivia ] ( "," getItem ) ) ) )
-  getItem = [ trivia ] ( variableReference ":" widthExpn ) / [ trivia ] ( "skip" variableReference ":" "*" ) / [ trivia ] variableReference
-  openStatement = [ trivia ] ( "open" ":" fileNumber "," string "," capability * ( ( [ trivia ] ( "," capability ) ) ) )
-  capability = [ trivia ] "get" / [ trivia ] "put"
-  closeStatement = [ trivia ] ( "close" ":" fileNumber )
+  ifStatement = [ trivia ] "if" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) booleanExpn "then" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) declarationsAndStatements * ( ( [ trivia ] "elsif" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) booleanExpn "then" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) declarationsAndStatements ) ) [ ( [ trivia ] "else" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) declarationsAndStatements ) ] "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "if" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  loopStatement = [ trivia ] "loop" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) declarationsAndStatements "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "loop" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  caseStatement = [ trivia ] "case" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expn "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "label" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) compileTimeExpn * ( ( [ trivia ] !( ":" ) "," compileTimeExpn ) ) ":" declarationsAndStatements * ( ( [ trivia ] "label" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) compileTimeExpn * ( ( [ trivia ] !( ":" ) "," compileTimeExpn ) ) ":" declarationsAndStatements ) ) [ ( [ trivia ] "label" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ":" declarationsAndStatements ) ] "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "case" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  forStatement = [ trivia ] "for" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) id_ ":" expn ".." expn [ ( [ trivia ] "by" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expn ) ] declarationsAndStatements "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "for" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "for" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "decreasing" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) id_ ":" expn ".." expn [ ( [ trivia ] "by" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expn ) ] declarationsAndStatements "end" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "for" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  putStatement = [ trivia ] "put" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ ( [ trivia ] ":" streamNumber "," ) ] putItem * ( ( [ trivia ] "," putItem ) ) [ ( [ trivia ] ".." ) ]
+  putItem = [ trivia ] expn [ ( [ trivia ] ":" widthExpn [ ( [ trivia ] ":" fractionWidth [ ( [ trivia ] ":" exponentWidth ) ] ) ] ) ] / [ trivia ] "skip" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  getStatement = [ trivia ] "get" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ ( [ trivia ] ":" streamNumber "," ) ] getItem * ( ( [ trivia ] "," getItem ) )
+  getItem = [ trivia ] variableReference ":" widthExpn / [ trivia ] "skip" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) variableReference ":" "*" / [ trivia ] variableReference
+  openStatement = [ trivia ] "open" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ":" fileNumber "," string "," capability * ( ( [ trivia ] "," capability ) )
+  capability = [ trivia ] "get" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "put" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  closeStatement = [ trivia ] "close" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ":" fileNumber
   streamNumber = [ trivia ] expn
   widthExpn = [ trivia ] expn
   fractionWidth = [ trivia ] expn
   exponentWidth = [ trivia ] expn
   fileNumber = [ trivia ] expn
   variableReference = [ trivia ] reference
-  reference = [ trivia ] ( id_ reference_2 )
-  reference_2 = [ trivia ] [ ( [ trivia ] ( componentSelector reference_2 ) ) ]
-  componentSelector = [ trivia ] ( "(" expn * ( ( [ trivia ] ( "," expn ) ) ) ")" ) / [ trivia ] ( "." id_ )
+  reference = [ trivia ] id_ reference_2
+  reference_2 = [ trivia ] [ ( [ trivia ] componentSelector reference_2 ) ]
+  componentSelector = [ trivia ] "(" expn * ( ( [ trivia ] !( ")" ) "," expn ) ) ")" / [ trivia ] "." id_
   booleanExpn = [ trivia ] expn
   compileTimeExpn = [ trivia ] expn
-  expn = [ trivia ] reference / [ trivia ] explicitConstant / [ trivia ] substring / expn [ trivia ] infixOperator expn !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( prefixOperator expn ) / [ trivia ] ( "(" expn ")" )
+  expn = [ trivia ] reference / [ trivia ] explicitConstant / [ trivia ] substring / expn [ trivia ] infixOperator expn !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] prefixOperator expn / [ trivia ] "(" expn ")"
   string = [ trivia ] ExplicitStringConstant
-  explicitConstant = [ trivia ] ExplicitUnsignedIntegerConstant / [ trivia ] ExplicitUnsignedRealConstant / [ trivia ] ExplicitStringConstant / [ trivia ] "true" / [ trivia ] "false"
-  infixOperator = [ trivia ] ( "/" "div" ) / [ trivia ] "not=" / [ trivia ] "mod" / [ trivia ] "and" / [ trivia ] "**" / [ trivia ] "<=" / [ trivia ] ">=" / [ trivia ] "or" / [ trivia ] "+" / [ trivia ] "–" / [ trivia ] "*" / [ trivia ] "<" / [ trivia ] ">" / [ trivia ] "="
-  prefixOperator = [ trivia ] "+" / [ trivia ] "–" / [ trivia ] "not"
-  substring = [ trivia ] ( reference "(" substringPosition [ ( [ trivia ] ( ".." substringPosition ) ) ] ")" )
-  substringPosition = [ trivia ] ( expn ( "*" ( "–" expn ) ) )
+  explicitConstant = [ trivia ] ExplicitUnsignedIntegerConstant / [ trivia ] ExplicitUnsignedRealConstant / [ trivia ] ExplicitStringConstant / [ trivia ] "true" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "false" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  infixOperator = [ trivia ] "/" "div" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "not=" / [ trivia ] "mod" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "and" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "**" / [ trivia ] "<=" / [ trivia ] ">=" / [ trivia ] "or" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "+" / [ trivia ] "–" / [ trivia ] "*" / [ trivia ] "<" / [ trivia ] ">" / [ trivia ] "="
+  prefixOperator = [ trivia ] "+" / [ trivia ] "–" / [ trivia ] "not" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  substring = [ trivia ] reference "(" substringPosition [ ( [ trivia ] ".." substringPosition ) ] ")"
+  substringPosition = [ trivia ] expn "*" "–" expn
   id_ = [ trivia ] IDENTIFIER
   atomic ExplicitUnsignedIntegerConstant = ( [ ( "+" / "-" ) ] 1* ( %x30-39 ) )
   atomic ExplicitUnsignedRealConstant = ( [ ( "+" / "-" ) ] [ ( 1* ( %x30-39 ) "." ) ] 1* ( %x30-39 ) ( "e" 1* ( %x30-39 ) ) )
   atomic ExplicitStringConstant = ( "\"" * ( ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) ) "\"" )
-  atomic IDENTIFIER = ( ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
+  atomic IDENTIFIER = ( !( ( "decreasing" / "procedure" / "function" / "boolean" / "assert" / "record" / "result" / "string" / "array" / "close" / "const" / "elsif" / "false" / "label" / "case" / "else" / "exit" / "init" / "loop" / "open" / "real" / "skip" / "then" / "true" / "type" / "when" / "and" / "div" / "end" / "for" / "get" / "int" / "mod" / "not" / "put" / "var" / "by" / "if" / "of" / "or" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic COMMENT = ( "%" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
   entry main: program
   test {
-    accept "A"
-    reject "$$$"
-    reject "put \"Hello, world!\"\n"
+    accept "put \"Hello, world!\"\n"
   }
 }

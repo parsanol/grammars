@@ -3,30 +3,28 @@
 grammar janus version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  program = [ trivia ] ( * ( ( [ trivia ] ( IDENT [ ( [ trivia ] ( "[" NUM "]" ) ) ] ) ) ) * ( ( [ trivia ] ( "PROCEDURE" IDENT statements ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  program = [ trivia ] * ( ( [ trivia ] IDENT [ ( [ trivia ] "[" NUM "]" ) ] ) ) * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) "PROCEDURE" !( ( %x30-39 / %x41-5A / %x61-7A ) ) IDENT statements ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   statements = [ trivia ] 1* ( ( [ trivia ] statement ) )
   statement = [ trivia ] ifstmt / [ trivia ] dostmt / [ trivia ] callstmt / [ trivia ] readstmt / [ trivia ] writestmt / [ trivia ] lvalstmt
-  ifstmt = [ trivia ] ( "IF" expression [ ( [ trivia ] ( "THEN" statements ) ) ] [ ( [ trivia ] ( "ELSE" statements ) ) ] "FI" expression )
-  dostmt = [ trivia ] ( "FROM" expression [ ( [ trivia ] ( "DO" statements ) ) ] [ ( [ trivia ] ( "LOOP" statements ) ) ] "UNTIL" expression )
-  callstmt = [ trivia ] ( "CALL" IDENT ) / [ trivia ] ( "UNCALL" IDENT )
-  readstmt = [ trivia ] ( "READ" IDENT )
-  writestmt = [ trivia ] ( "WRITE" IDENT )
-  lvalstmt = [ trivia ] ( lvalue modstmt ) / [ trivia ] ( lvalue swapstmt )
-  modstmt = [ trivia ] ( "+=" expression ) / [ trivia ] ( "-=" expression ) / [ trivia ] ( "!=" expression ) / [ trivia ] ( "<=>" expression )
-  swapstmt = [ trivia ] ( ":" lvalue )
-  expression = [ trivia ] ( minexp BINOP expression ) / [ trivia ] minexp
-  minexp = [ trivia ] ( "(" expression ")" ) / [ trivia ] ( "-" expression ) / [ trivia ] ( "~" expression ) / [ trivia ] lvalue / [ trivia ] constant
-  lvalue = [ trivia ] ( IDENT "[" expression "]" ) / [ trivia ] IDENT
+  ifstmt = [ trivia ] "IF" !( ( %x30-39 / %x41-5A / %x61-7A ) ) expression [ ( [ trivia ] "THEN" !( ( %x30-39 / %x41-5A / %x61-7A ) ) statements ) ] [ ( [ trivia ] "ELSE" !( ( %x30-39 / %x41-5A / %x61-7A ) ) statements ) ] "FI" !( ( %x30-39 / %x41-5A / %x61-7A ) ) expression
+  dostmt = [ trivia ] "FROM" !( ( %x30-39 / %x41-5A / %x61-7A ) ) expression [ ( [ trivia ] "DO" !( ( %x30-39 / %x41-5A / %x61-7A ) ) statements ) ] [ ( [ trivia ] "LOOP" !( ( %x30-39 / %x41-5A / %x61-7A ) ) statements ) ] "UNTIL" !( ( %x30-39 / %x41-5A / %x61-7A ) ) expression
+  callstmt = [ trivia ] "CALL" !( ( %x30-39 / %x41-5A / %x61-7A ) ) IDENT / [ trivia ] "UNCALL" !( ( %x30-39 / %x41-5A / %x61-7A ) ) IDENT
+  readstmt = [ trivia ] "READ" !( ( %x30-39 / %x41-5A / %x61-7A ) ) IDENT
+  writestmt = [ trivia ] "WRITE" !( ( %x30-39 / %x41-5A / %x61-7A ) ) IDENT
+  lvalstmt = [ trivia ] lvalue modstmt / [ trivia ] lvalue swapstmt
+  modstmt = [ trivia ] "+=" expression / [ trivia ] "-=" expression / [ trivia ] "!=" expression / [ trivia ] "<=>" expression
+  swapstmt = [ trivia ] ":" lvalue
+  expression = [ trivia ] minexp BINOP expression / [ trivia ] minexp
+  minexp = [ trivia ] "(" expression ")" / [ trivia ] "-" expression / [ trivia ] "~" expression / [ trivia ] lvalue / [ trivia ] constant
+  lvalue = [ trivia ] IDENT "[" expression "]" / [ trivia ] IDENT
   constant = [ trivia ] NUM
   atomic BINOP = ( "<=" / ">=" / "+" / "-" / "!" / "<" / ">" / "&" / "|" / "=" / "#" / "*" / "/" / "\\" )
-  atomic IDENT = ( ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x61-7A ) ) )
+  atomic IDENT = ( !( ( "PROCEDURE" / "UNCALL" / "UNTIL" / "WRITE" / "CALL" / "ELSE" / "FROM" / "LOOP" / "READ" / "THEN" / "DO" / "FI" / "IF" ) !( %x30-39 / %x41-5A / %x61-7A ) ) ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x61-7A ) ) )
   atomic NUM = %x30-39
   atomic COMMENT = ( ";" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
   entry main: program
   test {
-    accept ";"
-    reject "$$$"
-    reject "PROCEDURE fib\n  FROM i = n\n  DO\n    x1 += x2\n    x1 <=> x2\n    i -= 1\n  UNTIL i = 2\n"
+    accept "PROCEDURE fib\n  FROM i = n\n  DO\n    x1 += x2\n    x1 <=> x2\n    i -= 1\n  UNTIL i = 2\n"
   }
 }

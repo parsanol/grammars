@@ -484,10 +484,13 @@ class FlattenedSequenceTest(unittest.TestCase):
         self.assertEqual(rule_line(text, "inheritance"),
                          '  inheritance = [ [ trivia ] ":" ID ]')
 
-    def test_repetition_body_nesting_kept(self):
-        # a repetition body stays nested: flattening exposes its rule
-        # references to PARG's per-iteration skip injection, which then
-        # swallowed the EOL terminal (clf/log grammar).
+    def test_repetition_body_nested_sequence_is_flattened(self):
+        # a nested sequence inside a repetition body is flattened so
+        # PARG's per-iteration skip injection reaches its rule references
+        # (janus `('PROCEDURE' IDENT statements)*` lost the space before
+        # IDENT behind a nested seq + lookahead).  An EOL terminal exposed
+        # to the injected skip is protected by the skip trivia precedence
+        # guard (SkipTriviaPrecedenceTest).
         text, _ = convert_g4(
             "grammar T;\n"
             "log : (line? EOL)+ ;\n"
@@ -495,7 +498,10 @@ class FlattenedSequenceTest(unittest.TestCase):
             "EOL : '\\n' ;\n"
             "WS : [ \\t]+ -> skip ;\n")
         line = rule_line(text, "log")
-        self.assertIn("1* ( ( [ trivia ] ( ", line)
+        self.assertEqual(
+            line,
+            "  log = [ trivia ] 1* ( ( [ trivia ] "
+            "[ ( [ trivia ] line ) ] EOL ) )")
 
 
 class KeywordLiteralBoundaryTest(unittest.TestCase):
@@ -520,6 +526,105 @@ class KeywordLiteralBoundaryTest(unittest.TestCase):
             "main : 'namespace' 'x' ;\n")
         self.assertEqual(rule_line(text, "main"),
                          '  main = "namespace" "x"')
+
+
+class ParserKeywordPrecedenceTest(unittest.TestCase):
+    """A parser-rule word literal is an implicit ANTLR token too: it beats
+    the identifier token rule even when no lexer rule spells it (janus
+    `'PROCEDURE'` vs IDENT, squeak `'proc'` vs ID, grammars#9)."""
+
+    def test_parser_word_literal_guards_identifier_token(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : 'PROCEDURE' IDENT ;\n"
+            "IDENT : [A-Za-z] [A-Za-z0-9]* ;\n")
+        line = rule_line(text, "IDENT")
+        self.assertIn('!( ( "PROCEDURE" )', line)
+        self.assertIn("!( %x30-39 / %x41-5A / %x61-7A )", line)
+
+    def test_parser_and_lexer_keywords_combined_longest_first(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : 'if' 'iffy' NAME ;\n"
+            "NAME : [a-z]+ ;\n")
+        line = rule_line(text, "NAME")
+        self.assertIn('!( ( "iffy" / "if" )', line)
+
+    def test_parser_punctuation_literal_not_a_keyword(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : '[' IDENT ;\n"
+            "IDENT : [a-z]+ ;\n")
+        self.assertEqual(rule_line(text, "IDENT"),
+                         "  atomic IDENT = 1* ( %x61-7A )")
+
+
+class SkipTriviaPrecedenceTest(unittest.TestCase):
+    """ANTLR's lexer picks the longest match and breaks ties by rule
+    order: a skip/hidden rule only fires when it wins.  A PARG
+    single-character trivia member must not swallow a character an
+    earlier token rule wins (sickbay NL, ply EOL, catch-all WS; grammars#9)."""
+
+    def test_single_char_ws_guarded_against_earlier_eol(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : EOL ;\n"
+            "EOL : [\\r\\n]+ ;\n"
+            "WS : [ \\t\\r\\n] -> skip ;\n")
+        self.assertEqual(rule_line(text, "trivia"),
+                         "  trivia = 1*( ( !( EOL ) WS ) )")
+
+    def test_catch_all_ws_guarded_against_earlier_tokens(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : '(' ')' ;\n"
+            "LPAREN : '(' ;\n"
+            "RPAREN : ')' ;\n"
+            "WS : . -> skip ;\n")
+        self.assertEqual(rule_line(text, "trivia"),
+                         "  trivia = 1*( ( !( ( LPAREN / RPAREN ) ) WS ) )")
+
+    def test_later_token_does_not_guard(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : IDENT WS ;\n"
+            "WS : [ \\t] -> skip ;\n"
+            "IDENT : [a-z]+ ;\n")
+        self.assertEqual(rule_line(text, "trivia"),
+                         "  trivia = 1*( WS )")
+
+    def test_multi_char_comment_skip_not_guarded(self):
+        # a comment matches longer than the earlier `/` token, so in
+        # ANTLR it wins the longest match and skipping is correct
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : '/' ;\n"
+            "SLASH : '/' ;\n"
+            "COMMENT : '//' ~[\\r\\n]* -> skip ;\n"
+            "WS : [ \\t] -> skip ;\n")
+        self.assertEqual(rule_line(text, "trivia"),
+                         "  trivia = 1*( COMMENT / WS )")
+
+    def test_hidden_channel_catch_all_guarded(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : '(' ;\n"
+            "LPAREN : '(' ;\n"
+            "ERRCHAR : . -> channel(HIDDEN) ;\n")
+        self.assertEqual(rule_line(text, "trivia"),
+                         "  trivia = 1*( ( !( LPAREN ) ERRCHAR ) )")
+
+    def test_nullable_earlier_token_not_guarded(self):
+        # a negative lookahead over a nullable rule never succeeds, so a
+        # nullable earlier token must not produce a guard
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : 'x' ;\n"
+            "MAYBE : 'a'? ;\n"
+            "WS : [ a\\t] -> skip ;\n")
+        self.assertEqual(rule_line(text, "trivia"),
+                         "  trivia = 1*( WS )")
+
 
 if __name__ == "__main__":
     unittest.main()

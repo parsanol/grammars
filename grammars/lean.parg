@@ -3,48 +3,48 @@
 grammar lean version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( LINE_COMMENT / BLOCK_COMMENT / WS )
-  file_ = [ trivia ] ( * ( ( [ trivia ] command ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  file_ = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) command ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   command = [ trivia ] importCmd / [ trivia ] openCmd / [ trivia ] namespaceCmd / [ trivia ] sectionCmd / [ trivia ] mutualCmd / [ trivia ] variableCmd / [ trivia ] abbrevCmd / [ trivia ] defCmd / [ trivia ] theoremCmd / [ trivia ] exampleCmd / [ trivia ] axiomCmd / [ trivia ] inductiveCmd / [ trivia ] structureCmd / [ trivia ] instanceCmd / [ trivia ] setOptionCmd / [ trivia ] attributeCmd / [ trivia ] evalCmd / [ trivia ] checkCmd / [ trivia ] printCmd
-  importCmd = [ trivia ] ( "import" qualIdent )
-  openCmd = [ trivia ] ( "open" 1* ( ( [ trivia ] qualIdent ) ) )
-  namespaceCmd = [ trivia ] ( "namespace" qualIdent * ( ( [ trivia ] command ) ) "end" [ ( [ trivia ] qualIdent ) ] )
-  sectionCmd = [ trivia ] ( "section" [ ( [ trivia ] qualIdent ) ] * ( ( [ trivia ] command ) ) "end" [ ( [ trivia ] qualIdent ) ] )
-  mutualCmd = [ trivia ] ( "mutual" 1* ( ( [ trivia ] command ) ) "end" )
-  variableCmd = [ trivia ] ( ( "variables" / "variable" ) 1* ( ( [ trivia ] binder ) ) )
+  importCmd = [ trivia ] "import" qualIdent
+  openCmd = [ trivia ] "open" 1* ( ( [ trivia ] qualIdent ) )
+  namespaceCmd = [ trivia ] "namespace" qualIdent * ( ( [ trivia ] !( "end" ) command ) ) "end" [ ( [ trivia ] qualIdent ) ]
+  sectionCmd = [ trivia ] "section" [ ( [ trivia ] qualIdent ) ] * ( ( [ trivia ] !( "end" ) command ) ) "end" [ ( [ trivia ] qualIdent ) ]
+  mutualCmd = [ trivia ] "mutual" 1* ( ( [ trivia ] !( "end" ) command ) ) "end"
+  variableCmd = [ trivia ] ( "variables" / "variable" ) 1* ( ( [ trivia ] binder ) )
   modifier = [ trivia ] "private" / [ trivia ] "protected" / [ trivia ] "noncomputable" / [ trivia ] "partial" / [ trivia ] "unsafe"
-  attrs = [ trivia ] ( "@" "[" attrList "]" )
-  attrList = [ trivia ] ( attrItem * ( ( [ trivia ] ( "," attrItem ) ) ) )
-  attrItem = [ trivia ] ( qualIdent * ( ( [ trivia ] term ) ) )
-  attributeCmd = [ trivia ] ( "attribute" "[" attrList "]" 1* ( ( [ trivia ] qualIdent ) ) )
-  setOptionCmd = [ trivia ] ( "set_option" qualIdent term )
-  evalCmd = [ trivia ] ( "#eval" term )
-  checkCmd = [ trivia ] ( "#check" term )
-  printCmd = [ trivia ] ( "#print" qualIdent )
+  attrs = [ trivia ] "@" "[" attrList "]"
+  attrList = [ trivia ] attrItem * ( ( [ trivia ] "," attrItem ) )
+  attrItem = [ trivia ] qualIdent * ( ( [ trivia ] term ) )
+  attributeCmd = [ trivia ] "attribute" "[" attrList "]" 1* ( ( [ trivia ] qualIdent ) )
+  setOptionCmd = [ trivia ] "set_option" qualIdent term
+  evalCmd = [ trivia ] "#eval" term
+  checkCmd = [ trivia ] "#check" term
+  printCmd = [ trivia ] "#print" qualIdent
   declId = [ trivia ] qualIdent
-  declValue = [ trivia ] ( ":=" term ) / [ trivia ] 1* ( ( [ trivia ] matchAlt ) )
-  abbrevCmd = [ trivia ] ( [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] modifier ) ) "abbrev" declId * ( ( [ trivia ] binder ) ) [ ( [ trivia ] ( ":" term ) ) ] declValue )
-  defCmd = [ trivia ] ( [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] modifier ) ) "def" declId * ( ( [ trivia ] binder ) ) [ ( [ trivia ] ( ":" term ) ) ] declValue )
-  theoremCmd = [ trivia ] ( [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] modifier ) ) ( "theorem" / "lemma" ) declId * ( ( [ trivia ] binder ) ) ":" term declValue )
-  exampleCmd = [ trivia ] ( [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] modifier ) ) "example" * ( ( [ trivia ] binder ) ) ":" term declValue )
-  axiomCmd = [ trivia ] ( [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] modifier ) ) ( "axiom" / "constant" ) declId * ( ( [ trivia ] binder ) ) ":" term )
-  inductiveCmd = [ trivia ] ( [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] modifier ) ) "inductive" declId * ( ( [ trivia ] binder ) ) [ ( [ trivia ] ( ":" term ) ) ] [ ( [ trivia ] "where" ) ] * ( ( [ trivia ] ctor ) ) [ ( [ trivia ] derivingClause ) ] )
-  ctor = [ trivia ] ( "|" IDENT * ( ( [ trivia ] binder ) ) [ ( [ trivia ] ( ":" term ) ) ] )
-  structureCmd = [ trivia ] ( [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] modifier ) ) ( "structure" / "class" ) declId * ( ( [ trivia ] binder ) ) [ ( [ trivia ] ( ":" term ) ) ] [ ( [ trivia ] ( "extends" term * ( ( [ trivia ] ( "," term ) ) ) ) ) ] [ ( [ trivia ] "where" ) ] * ( ( [ trivia ] structField ) ) [ ( [ trivia ] derivingClause ) ] )
-  structField = [ trivia ] ( 1* ( ( [ trivia ] IDENT ) ) ":" term )
-  instanceCmd = [ trivia ] ( [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] modifier ) ) "instance" [ ( [ trivia ] declId ) ] * ( ( [ trivia ] binder ) ) [ ( [ trivia ] ( ":" term ) ) ] ( ( "where" 1* ( ( [ trivia ] instField ) ) ) / declValue ) )
-  instField = [ trivia ] ( IDENT ":=" term )
-  derivingClause = [ trivia ] ( "deriving" qualIdent * ( ( [ trivia ] ( "," qualIdent ) ) ) )
-  binder = [ trivia ] ( "(" 1* ( ( [ trivia ] IDENT ) ) [ ( [ trivia ] ( ":" term ) ) ] ")" ) / [ trivia ] ( "{" 1* ( ( [ trivia ] IDENT ) ) [ ( [ trivia ] ( ":" term ) ) ] "}" ) / [ trivia ] ( "[" term "]" ) / [ trivia ] ( "⦃" 1* ( ( [ trivia ] IDENT ) ) [ ( [ trivia ] ( ":" term ) ) ] "⦄" ) / [ trivia ] IDENT
-  matchAlt = [ trivia ] ( "|" term * ( ( [ trivia ] ( "," term ) ) ) "=>" term )
-  doElem = [ trivia ] ( "let" IDENT [ ( [ trivia ] ( ":" term ) ) ] ":=" term ) / [ trivia ] ( IDENT "<-" term ) / [ trivia ] ( "return" term ) / [ trivia ] term
-  term = [ trivia ] ( "fun" 1* ( ( [ trivia ] binder ) ) "=>" term ) / [ trivia ] ( ( "∀" / "forall" ) 1* ( ( [ trivia ] binder ) ) "," term ) / [ trivia ] ( "∃" 1* ( ( [ trivia ] binder ) ) "," term ) / [ trivia ] ( "let" IDENT [ ( [ trivia ] ( ":" term ) ) ] ":=" term [ ( [ trivia ] ";" ) ] term ) / [ trivia ] ( "have" [ ( [ trivia ] IDENT ) ] [ ( [ trivia ] ( ":" term ) ) ] ":=" term [ ( [ trivia ] ";" ) ] term ) / [ trivia ] ( "show" term "from" term ) / [ trivia ] ( "if" term "then" term "else" term ) / [ trivia ] ( "match" term * ( ( [ trivia ] ( "," term ) ) ) "with" 1* ( ( [ trivia ] matchAlt ) ) ) / [ trivia ] ( "do" 1* ( ( [ trivia ] doElem ) ) ) / [ trivia ] ( "by" tacticSeq ) / [ trivia ] ( "¬" term ) / term [ trivia ] ( "*" / "/" / "%" ) term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] ( "+" / "-" ) term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "::" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "++" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] ( "==" / "<=" / ">=" / "=" / "≠" / "<" / "≤" / ">" / "≥" ) term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "∧" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "∨" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] ( "->" / "→" ) term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] application
+  declValue = [ trivia ] ":=" term / [ trivia ] 1* ( ( [ trivia ] matchAlt ) )
+  abbrevCmd = [ trivia ] [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] !( "abbrev" ) modifier ) ) "abbrev" declId * ( ( [ trivia ] binder ) ) [ ( [ trivia ] ":" term ) ] declValue
+  defCmd = [ trivia ] [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] !( "def" ) modifier ) ) "def" declId * ( ( [ trivia ] binder ) ) [ ( [ trivia ] ":" term ) ] declValue
+  theoremCmd = [ trivia ] [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] !( ( "theorem" / "lemma" ) ) modifier ) ) ( "theorem" / "lemma" ) declId * ( ( [ trivia ] !( ":" ) binder ) ) ":" term declValue
+  exampleCmd = [ trivia ] [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] !( "example" ) modifier ) ) "example" * ( ( [ trivia ] !( ":" ) binder ) ) ":" term declValue
+  axiomCmd = [ trivia ] [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] !( ( "axiom" / "constant" ) ) modifier ) ) ( "axiom" / "constant" ) declId * ( ( [ trivia ] !( ":" ) binder ) ) ":" term
+  inductiveCmd = [ trivia ] [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] !( "inductive" ) modifier ) ) "inductive" declId * ( ( [ trivia ] binder ) ) [ ( [ trivia ] ":" term ) ] [ ( [ trivia ] "where" ) ] * ( ( [ trivia ] ctor ) ) [ ( [ trivia ] derivingClause ) ]
+  ctor = [ trivia ] "|" IDENT * ( ( [ trivia ] binder ) ) [ ( [ trivia ] ":" term ) ]
+  structureCmd = [ trivia ] [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] !( ( "structure" / "class" ) ) modifier ) ) ( "structure" / "class" ) declId * ( ( [ trivia ] binder ) ) [ ( [ trivia ] ":" term ) ] [ ( [ trivia ] "extends" term * ( ( [ trivia ] "," term ) ) ) ] [ ( [ trivia ] "where" ) ] * ( ( [ trivia ] structField ) ) [ ( [ trivia ] derivingClause ) ]
+  structField = [ trivia ] 1* ( ( [ trivia ] !( ":" ) IDENT ) ) ":" term
+  instanceCmd = [ trivia ] [ ( [ trivia ] attrs ) ] * ( ( [ trivia ] !( "instance" ) modifier ) ) "instance" [ ( [ trivia ] declId ) ] * ( ( [ trivia ] binder ) ) [ ( [ trivia ] ":" term ) ] ( ( "where" 1* ( ( [ trivia ] instField ) ) ) / declValue )
+  instField = [ trivia ] IDENT ":=" term
+  derivingClause = [ trivia ] "deriving" qualIdent * ( ( [ trivia ] "," qualIdent ) )
+  binder = [ trivia ] "(" 1* ( ( [ trivia ] IDENT ) ) [ ( [ trivia ] ":" term ) ] ")" / [ trivia ] "{" 1* ( ( [ trivia ] IDENT ) ) [ ( [ trivia ] ":" term ) ] "}" / [ trivia ] "[" term "]" / [ trivia ] "⦃" 1* ( ( [ trivia ] IDENT ) ) [ ( [ trivia ] ":" term ) ] "⦄" / [ trivia ] IDENT
+  matchAlt = [ trivia ] "|" term * ( ( [ trivia ] !( "=>" ) "," term ) ) "=>" term
+  doElem = [ trivia ] "let" IDENT [ ( [ trivia ] ":" term ) ] ":=" term / [ trivia ] IDENT "<-" term / [ trivia ] "return" term / [ trivia ] term
+  term = [ trivia ] "fun" 1* ( ( [ trivia ] !( "=>" ) binder ) ) "=>" term / [ trivia ] ( "∀" / "forall" ) 1* ( ( [ trivia ] !( "," ) binder ) ) "," term / [ trivia ] "∃" 1* ( ( [ trivia ] !( "," ) binder ) ) "," term / [ trivia ] "let" IDENT [ ( [ trivia ] ":" term ) ] ":=" term [ ( [ trivia ] ";" ) ] term / [ trivia ] "have" [ ( [ trivia ] IDENT ) ] [ ( [ trivia ] ":" term ) ] ":=" term [ ( [ trivia ] ";" ) ] term / [ trivia ] "show" term "from" term / [ trivia ] "if" term "then" term "else" term / [ trivia ] "match" term * ( ( [ trivia ] !( "with" ) "," term ) ) "with" 1* ( ( [ trivia ] matchAlt ) ) / [ trivia ] "do" 1* ( ( [ trivia ] doElem ) ) / [ trivia ] "by" tacticSeq / [ trivia ] "¬" term / term [ trivia ] ( "*" / "/" / "%" ) term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] ( "+" / "-" ) term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "::" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "++" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] ( "==" / "<=" / ">=" / "=" / "≠" / "<" / "≤" / ">" / "≥" ) term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "∧" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "∨" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] ( "->" / "→" ) term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] application
   application = [ trivia ] 1* ( ( [ trivia ] atom ) )
-  atom = [ trivia ] qualIdent / [ trivia ] NUM / [ trivia ] STRING / [ trivia ] CHAR / [ trivia ] ( "(" term [ ( [ trivia ] ( ":" term ) ) ] ")" ) / [ trivia ] ( "⟨" term * ( ( [ trivia ] ( "," term ) ) ) "⟩" ) / [ trivia ] ( "[" [ ( [ trivia ] ( term * ( ( [ trivia ] ( "," term ) ) ) ) ) ] "]" ) / [ trivia ] "_" / [ trivia ] "Type" / [ trivia ] "Prop" / [ trivia ] "Sort"
-  tacticSeq = [ trivia ] ( tacticStep * ( ( [ trivia ] ( [ ( [ trivia ] ( ";" / "<;>" ) ) ] tacticStep ) ) ) )
-  tacticStep = [ trivia ] ( "have" [ ( [ trivia ] IDENT ) ] [ ( [ trivia ] ( ":" term ) ) ] ":=" term ) / [ trivia ] ( "let" IDENT [ ( [ trivia ] ( ":" term ) ) ] ":=" term ) / [ trivia ] ( "show" term ) / [ trivia ] ( IDENT * ( ( [ trivia ] atom ) ) [ ( [ trivia ] ( "with" 1* ( ( [ trivia ] tacticAlt ) ) ) ) ] ) / [ trivia ] ( "{" tacticSeq "}" )
-  tacticAlt = [ trivia ] ( "|" term * ( ( [ trivia ] ( "," term ) ) ) "=>" tacticSeq )
-  qualIdent = [ trivia ] ( IDENT * ( ( [ trivia ] ( "." IDENT ) ) ) )
-  atomic IDENT = ( ( %x5F / %p{L} ) * ( ( ( %x27 / %x5F ) / %p{L} / %p{Nd} ) ) )
+  atom = [ trivia ] qualIdent / [ trivia ] NUM / [ trivia ] STRING / [ trivia ] CHAR / [ trivia ] "(" term [ ( [ trivia ] ":" term ) ] ")" / [ trivia ] "⟨" term * ( ( [ trivia ] !( "⟩" ) "," term ) ) "⟩" / [ trivia ] "[" [ ( [ trivia ] term * ( ( [ trivia ] "," term ) ) ) ] "]" / [ trivia ] "_" / [ trivia ] "Type" / [ trivia ] "Prop" / [ trivia ] "Sort"
+  tacticSeq = [ trivia ] tacticStep * ( ( [ trivia ] [ ( [ trivia ] ( ";" / "<;>" ) ) ] tacticStep ) )
+  tacticStep = [ trivia ] "have" [ ( [ trivia ] IDENT ) ] [ ( [ trivia ] ":" term ) ] ":=" term / [ trivia ] "let" IDENT [ ( [ trivia ] ":" term ) ] ":=" term / [ trivia ] "show" term / [ trivia ] IDENT * ( ( [ trivia ] atom ) ) [ ( [ trivia ] "with" 1* ( ( [ trivia ] tacticAlt ) ) ) ] / [ trivia ] "{" tacticSeq "}"
+  tacticAlt = [ trivia ] "|" term * ( ( [ trivia ] !( "=>" ) "," term ) ) "=>" tacticSeq
+  qualIdent = [ trivia ] IDENT * ( ( [ trivia ] "." IDENT ) )
+  atomic IDENT = ( !( ( "noncomputable" / "set_option" / "attribute" / "inductive" / "namespace" / "protected" / "structure" / "variables" / "constant" / "deriving" / "instance" / "variable" / "example" / "extends" / "partial" / "private" / "section" / "theorem" / "abbrev" / "forall" / "import" / "mutual" / "return" / "unsafe" / "axiom" / "class" / "lemma" / "match" / "where" / "Prop" / "Sort" / "Type" / "else" / "from" / "have" / "open" / "show" / "then" / "with" / "def" / "end" / "fun" / "let" / "by" / "do" / "if" / "_" ) !( ( %x27 / %x5F ) / %p{L} / %p{Nd} ) ) ( %x5F / %p{L} ) * ( ( ( %x27 / %x5F ) / %p{L} / %p{Nd} ) ) )
   atomic NUM = ( 1* ( %x30-39 ) [ ( "." 1* ( %x30-39 ) ) ] )
   atomic STRING = ( "\"" * ( ( ESC_SEQ / ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "\"" )
   atomic CHAR = ( "'" ( ESC_SEQ / ( %x00-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) ) "'" )
@@ -55,9 +55,9 @@ grammar lean version "1.0.0" edition 2 {
   entry main: file_
   test {
     accept "import Init\n\nopen Nat\nopen List Classical\n"
+    accept "namespace Foo\n\ndef bar : Nat := 1\n\nend Foo\n"
     accept "structure Point3D extends Point where\n  z : Nat\n"
-    accept "inductive Color where\n  | red\n  | green\n  | blue\n"
     reject "structure Point where\n  x : Nat\n  y : Nat\n"
-    reject "namespace Foo\n\ndef bar : Nat := 1\n\nend Foo\n"
+    reject "instance : Monoid Nat where\n  mul := fun x y => x * y\n  one := 0\n"
   }
 }

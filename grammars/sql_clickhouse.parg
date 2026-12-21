@@ -4,22 +4,22 @@ grammar ClickHouseParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( MULTI_LINE_COMMENT / SINGLE_LINE_COMMENT / WHITESPACE )
   clickhouseFile = [ trivia ] [ ( [ trivia ] batch ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  batch = [ trivia ] command * ( ( [ trivia ] ( SEMICOLON command ) ) ) [ ( [ trivia ] SEMICOLON ) ]
+  batch = [ trivia ] command * ( ( [ trivia ] SEMICOLON command ) ) [ ( [ trivia ] SEMICOLON ) ]
   command = [ trivia ] query [ ( [ trivia ] INTO OUTFILE STRING_LITERAL ) ] [ ( [ trivia ] FORMAT identifierOrNull ) ] [ ( [ trivia ] SEMICOLON ) ] / [ trivia ] insertStmt / [ trivia ] deleteStmt / [ trivia ] updateStmt
   query = [ trivia ] alterStmt / [ trivia ] attachStmt / [ trivia ] checkStmt / [ trivia ] createStmt / [ trivia ] describeStmt / [ trivia ] dropStmt / [ trivia ] existsStmt / [ trivia ] explainStmt / [ trivia ] killStmt / [ trivia ] optimizeStmt / [ trivia ] renameStmt / [ trivia ] selectUnionStmt / [ trivia ] setStmt / [ trivia ] showStmt / [ trivia ] systemStmt / [ trivia ] truncateStmt / [ trivia ] useStmt / [ trivia ] watchStmt / [ trivia ] [ ( [ trivia ] ctes ) ] selectStmt
-  ctes = [ trivia ] WITH namedQuery * ( ( [ trivia ] ( "," namedQuery ) ) )
+  ctes = [ trivia ] WITH namedQuery * ( ( [ trivia ] "," namedQuery ) )
   namedQuery = [ trivia ] identifier [ ( [ trivia ] columnAliases ) ] AS "(" query ")"
-  columnAliases = [ trivia ] "(" identifier * ( ( [ trivia ] !( ")" ) ( "," identifier ) ) ) ")"
-  alterStmt = [ trivia ] ALTER TABLE tableIdentifier [ ( [ trivia ] clusterClause ) ] alterTableClause * ( ( [ trivia ] ( COMMA alterTableClause ) ) )
+  columnAliases = [ trivia ] "(" identifier * ( ( [ trivia ] !( ")" ) "," identifier ) ) ")"
+  alterStmt = [ trivia ] ALTER TABLE tableIdentifier [ ( [ trivia ] clusterClause ) ] alterTableClause * ( ( [ trivia ] COMMA alterTableClause ) )
   alterTableClause = [ trivia ] ADD COLUMN [ ( [ trivia ] IF NOT EXISTS ) ] tableColumnDfnt [ ( [ trivia ] AFTER nestedIdentifier ) ] / [ trivia ] ADD INDEX [ ( [ trivia ] IF NOT EXISTS ) ] tableIndexDfnt [ ( [ trivia ] AFTER nestedIdentifier ) ] / [ trivia ] ADD PROJECTION [ ( [ trivia ] IF NOT EXISTS ) ] tableProjectionDfnt [ ( [ trivia ] AFTER nestedIdentifier ) ] / [ trivia ] ATTACH partitionClause [ ( [ trivia ] FROM tableIdentifier ) ] / [ trivia ] CLEAR COLUMN [ ( [ trivia ] IF EXISTS ) ] nestedIdentifier [ ( [ trivia ] IN partitionClause ) ] / [ trivia ] CLEAR INDEX [ ( [ trivia ] IF EXISTS ) ] nestedIdentifier [ ( [ trivia ] IN partitionClause ) ] / [ trivia ] CLEAR PROJECTION [ ( [ trivia ] IF EXISTS ) ] nestedIdentifier [ ( [ trivia ] IN partitionClause ) ] / [ trivia ] COMMENT COLUMN [ ( [ trivia ] IF EXISTS ) ] nestedIdentifier STRING_LITERAL / [ trivia ] DELETE WHERE columnExpr / [ trivia ] DETACH partitionClause / [ trivia ] DROP COLUMN [ ( [ trivia ] IF EXISTS ) ] nestedIdentifier / [ trivia ] DROP INDEX [ ( [ trivia ] IF EXISTS ) ] nestedIdentifier / [ trivia ] DROP PROJECTION [ ( [ trivia ] IF EXISTS ) ] nestedIdentifier / [ trivia ] DROP partitionClause / [ trivia ] FREEZE [ ( [ trivia ] partitionClause ) ] / [ trivia ] MATERIALIZE INDEX [ ( [ trivia ] IF EXISTS ) ] nestedIdentifier [ ( [ trivia ] IN partitionClause ) ] / [ trivia ] MATERIALIZE PROJECTION [ ( [ trivia ] IF EXISTS ) ] nestedIdentifier [ ( [ trivia ] IN partitionClause ) ] / [ trivia ] MODIFY COLUMN [ ( [ trivia ] IF EXISTS ) ] nestedIdentifier codecExpr / [ trivia ] MODIFY COLUMN [ ( [ trivia ] IF EXISTS ) ] nestedIdentifier COMMENT STRING_LITERAL / [ trivia ] MODIFY COLUMN [ ( [ trivia ] IF EXISTS ) ] nestedIdentifier REMOVE tableColumnPropertyType / [ trivia ] MODIFY COLUMN [ ( [ trivia ] IF EXISTS ) ] tableColumnDfnt / [ trivia ] MODIFY ORDER BY columnExpr / [ trivia ] MODIFY ttlClause / [ trivia ] MOVE partitionClause ( ( TO DISK STRING_LITERAL ) / ( TO VOLUME STRING_LITERAL ) / ( TO TABLE tableIdentifier ) ) / [ trivia ] REMOVE TTL / [ trivia ] RENAME COLUMN [ ( [ trivia ] IF EXISTS ) ] nestedIdentifier TO nestedIdentifier / [ trivia ] REPLACE partitionClause FROM tableIdentifier / [ trivia ] UPDATE assignmentExprList whereClause
-  assignmentExprList = [ trivia ] assignmentExpr * ( ( [ trivia ] ( COMMA assignmentExpr ) ) )
+  assignmentExprList = [ trivia ] assignmentExpr * ( ( [ trivia ] COMMA assignmentExpr ) )
   assignmentExpr = [ trivia ] nestedIdentifier EQ_SINGLE columnExpr
   tableColumnPropertyType = [ trivia ] ALIAS / [ trivia ] CODEC / [ trivia ] COMMENT / [ trivia ] DEFAULT / [ trivia ] MATERIALIZED / [ trivia ] TTL
   partitionClause = [ trivia ] PARTITION columnExpr / [ trivia ] PARTITION ID STRING_LITERAL
   attachStmt = [ trivia ] ATTACH DICTIONARY tableIdentifier [ ( [ trivia ] clusterClause ) ]
   checkStmt = [ trivia ] CHECK TABLE tableIdentifier [ ( [ trivia ] partitionClause ) ]
   createStmt = [ trivia ] ( ATTACH / CREATE ) DATABASE [ ( [ trivia ] IF NOT EXISTS ) ] databaseIdentifier [ ( [ trivia ] clusterClause ) ] [ ( [ trivia ] engineExpr ) ] / [ trivia ] ( ATTACH / ( CREATE [ ( [ trivia ] OR REPLACE ) ] ) / REPLACE ) DICTIONARY [ ( [ trivia ] IF NOT EXISTS ) ] tableIdentifier [ ( [ trivia ] uuidClause ) ] [ ( [ trivia ] clusterClause ) ] dictionarySchemaClause dictionaryEngineClause / [ trivia ] ( ATTACH / CREATE ) LIVE VIEW [ ( [ trivia ] IF NOT EXISTS ) ] tableIdentifier [ ( [ trivia ] uuidClause ) ] [ ( [ trivia ] clusterClause ) ] [ ( [ trivia ] WITH TIMEOUT [ ( [ trivia ] DECIMAL_LITERAL ) ] ) ] [ ( [ trivia ] destinationClause ) ] [ ( [ trivia ] tableSchemaClause ) ] subqueryClause / [ trivia ] ( ATTACH / CREATE ) MATERIALIZED VIEW [ ( [ trivia ] IF NOT EXISTS ) ] tableIdentifier [ ( [ trivia ] uuidClause ) ] [ ( [ trivia ] clusterClause ) ] [ ( [ trivia ] tableSchemaClause ) ] ( destinationClause / ( engineClause [ ( [ trivia ] POPULATE ) ] ) ) subqueryClause / [ trivia ] ( ATTACH / ( CREATE [ ( [ trivia ] OR REPLACE ) ] ) / REPLACE ) [ ( [ trivia ] TEMPORARY ) ] TABLE [ ( [ trivia ] IF NOT EXISTS ) ] tableIdentifier [ ( [ trivia ] uuidClause ) ] [ ( [ trivia ] clusterClause ) ] [ ( [ trivia ] tableSchemaClause ) ] [ ( [ trivia ] engineClause ) ] [ ( [ trivia ] subqueryClause ) ] / [ trivia ] ( ATTACH / CREATE ) [ ( [ trivia ] OR REPLACE ) ] VIEW [ ( [ trivia ] IF NOT EXISTS ) ] tableIdentifier [ ( [ trivia ] uuidClause ) ] [ ( [ trivia ] clusterClause ) ] [ ( [ trivia ] tableSchemaClause ) ] subqueryClause
-  dictionarySchemaClause = [ trivia ] LPAREN dictionaryAttrDfnt * ( ( [ trivia ] !( RPAREN ) ( COMMA dictionaryAttrDfnt ) ) ) RPAREN
+  dictionarySchemaClause = [ trivia ] LPAREN dictionaryAttrDfnt * ( ( [ trivia ] !( RPAREN ) COMMA dictionaryAttrDfnt ) ) RPAREN
   dictionaryAttrDfnt = [ trivia ] identifier columnTypeExpr
   dictionaryEngineClause = [ trivia ] dictionaryPrimaryKeyClause sourceClause layoutClause lifetimeClause [ ( [ trivia ] dictionarySettingsClause ) ]
   dictionaryPrimaryKeyClause = [ trivia ] PRIMARY KEY columnExprList
@@ -33,19 +33,19 @@ grammar ClickHouseParser version "1.0.0" edition 2 {
   uuidClause = [ trivia ] UUID STRING_LITERAL
   destinationClause = [ trivia ] TO tableIdentifier
   subqueryClause = [ trivia ] AS selectUnionStmt
-  tableSchemaClause = [ trivia ] LPAREN tableElementExpr * ( ( [ trivia ] !( RPAREN ) ( COMMA tableElementExpr ) ) ) RPAREN / [ trivia ] AS tableIdentifier / [ trivia ] AS tableFunctionExpr
+  tableSchemaClause = [ trivia ] LPAREN tableElementExpr * ( ( [ trivia ] !( RPAREN ) COMMA tableElementExpr ) ) RPAREN / [ trivia ] AS tableIdentifier / [ trivia ] AS tableFunctionExpr
   engineClause = [ trivia ] engineExpr * ( ( [ trivia ] ( orderByClause / partitionByClause / primaryKeyClause / sampleByClause / ttlClause / settingsClause ) ) )
   partitionByClause = [ trivia ] PARTITION BY columnExpr
   primaryKeyClause = [ trivia ] PRIMARY KEY columnExpr
   sampleByClause = [ trivia ] SAMPLE BY columnExpr
-  ttlClause = [ trivia ] TTL ttlExpr * ( ( [ trivia ] ( COMMA ttlExpr ) ) )
+  ttlClause = [ trivia ] TTL ttlExpr * ( ( [ trivia ] COMMA ttlExpr ) )
   engineExpr = [ trivia ] ENGINE [ ( [ trivia ] EQ_SINGLE ) ] identifierOrNull [ ( [ trivia ] LPAREN [ ( [ trivia ] columnExprList ) ] RPAREN ) ]
   tableElementExpr = [ trivia ] tableColumnDfnt / [ trivia ] CONSTRAINT identifier CHECK columnExpr / [ trivia ] INDEX tableIndexDfnt / [ trivia ] PROJECTION tableProjectionDfnt
   tableColumnDfnt = [ trivia ] nestedIdentifier columnTypeExpr [ ( [ trivia ] tableColumnPropertyExpr ) ] [ ( [ trivia ] COMMENT STRING_LITERAL ) ] [ ( [ trivia ] codecExpr ) ] [ ( [ trivia ] TTL columnExpr ) ] / [ trivia ] nestedIdentifier [ ( [ trivia ] columnTypeExpr ) ] tableColumnPropertyExpr [ ( [ trivia ] COMMENT STRING_LITERAL ) ] [ ( [ trivia ] codecExpr ) ] [ ( [ trivia ] TTL columnExpr ) ]
   tableColumnPropertyExpr = [ trivia ] ( DEFAULT / MATERIALIZED / ALIAS ) columnExpr
   tableIndexDfnt = [ trivia ] nestedIdentifier columnExpr TYPE columnTypeExpr GRANULARITY DECIMAL_LITERAL
   tableProjectionDfnt = [ trivia ] nestedIdentifier projectionSelectStmt
-  codecExpr = [ trivia ] CODEC LPAREN codecArgExpr * ( ( [ trivia ] !( RPAREN ) ( COMMA codecArgExpr ) ) ) RPAREN
+  codecExpr = [ trivia ] CODEC LPAREN codecArgExpr * ( ( [ trivia ] !( RPAREN ) COMMA codecArgExpr ) ) RPAREN
   codecArgExpr = [ trivia ] identifier [ ( [ trivia ] LPAREN [ ( [ trivia ] columnExprList ) ] RPAREN ) ]
   ttlExpr = [ trivia ] columnExpr [ ( [ trivia ] ( DELETE / ( TO DISK STRING_LITERAL ) / ( TO VOLUME STRING_LITERAL ) ) ) ]
   describeStmt = [ trivia ] ( DESCRIBE / DESC ) [ ( [ trivia ] TABLE ) ] tableExpr
@@ -53,9 +53,9 @@ grammar ClickHouseParser version "1.0.0" edition 2 {
   existsStmt = [ trivia ] EXISTS DATABASE databaseIdentifier / [ trivia ] EXISTS [ ( [ trivia ] ( DICTIONARY / ( [ ( [ trivia ] TEMPORARY ) ] TABLE ) / VIEW ) ) ] tableIdentifier
   explainStmt = [ trivia ] EXPLAIN AST query / [ trivia ] EXPLAIN SYNTAX query
   insertStmt = [ trivia ] INSERT INTO [ ( [ trivia ] TABLE ) ] ( tableIdentifier / ( FUNCTION tableFunctionExpr ) ) [ ( [ trivia ] columnsClause ) ] dataClause
-  columnsClause = [ trivia ] LPAREN nestedIdentifier * ( ( [ trivia ] !( RPAREN ) ( COMMA nestedIdentifier ) ) ) RPAREN
-  dataClause = [ trivia ] FORMAT identifier / [ trivia ] VALUES assignmentValues * ( ( [ trivia ] ( COMMA assignmentValues ) ) ) / [ trivia ] selectUnionStmt [ ( [ trivia ] SEMICOLON ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  assignmentValues = [ trivia ] LPAREN assignmentValue * ( ( [ trivia ] !( RPAREN ) ( COMMA assignmentValue ) ) ) RPAREN / [ trivia ] LPAREN RPAREN
+  columnsClause = [ trivia ] LPAREN nestedIdentifier * ( ( [ trivia ] !( RPAREN ) COMMA nestedIdentifier ) ) RPAREN
+  dataClause = [ trivia ] FORMAT identifier / [ trivia ] VALUES assignmentValues * ( ( [ trivia ] COMMA assignmentValues ) ) / [ trivia ] selectUnionStmt [ ( [ trivia ] SEMICOLON ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  assignmentValues = [ trivia ] LPAREN assignmentValue * ( ( [ trivia ] !( RPAREN ) COMMA assignmentValue ) ) RPAREN / [ trivia ] LPAREN RPAREN
   assignmentValue = [ trivia ] literal
   deleteStmt = [ trivia ] DELETE FROM nestedIdentifier [ ( [ trivia ] clusterClause ) ] [ ( [ trivia ] inPartitionClause ) ] whereClause
   inPartitionClause = [ trivia ] IN PARTITION columnExpr
@@ -63,9 +63,9 @@ grammar ClickHouseParser version "1.0.0" edition 2 {
   killStmt = [ trivia ] KILL MUTATION [ ( [ trivia ] clusterClause ) ] whereClause [ ( [ trivia ] ( SYNC / ASYNC / TEST ) ) ]
   optimizeStmt = [ trivia ] OPTIMIZE TABLE tableIdentifier [ ( [ trivia ] clusterClause ) ] [ ( [ trivia ] partitionClause ) ] [ ( [ trivia ] FINAL ) ] [ ( [ trivia ] DEDUPLICATE ) ]
   renameStmt = [ trivia ] RENAME renameEntityClause [ ( [ trivia ] clusterClause ) ]
-  renameEntityClause = [ trivia ] [ ( [ trivia ] TABLE ) ] tableIdentifier TO tableIdentifier * ( ( [ trivia ] ( COMMA tableIdentifier TO tableIdentifier ) ) ) / [ trivia ] DATABASE databaseIdentifier TO databaseIdentifier * ( ( [ trivia ] ( COMMA databaseIdentifier TO databaseIdentifier ) ) ) / [ trivia ] DICTIONARY dictionaryIdentifier TO dictionaryIdentifier * ( ( [ trivia ] ( COMMA dictionaryIdentifier TO dictionaryIdentifier ) ) )
+  renameEntityClause = [ trivia ] [ ( [ trivia ] TABLE ) ] tableIdentifier TO tableIdentifier * ( ( [ trivia ] COMMA tableIdentifier TO tableIdentifier ) ) / [ trivia ] DATABASE databaseIdentifier TO databaseIdentifier * ( ( [ trivia ] COMMA databaseIdentifier TO databaseIdentifier ) ) / [ trivia ] DICTIONARY dictionaryIdentifier TO dictionaryIdentifier * ( ( [ trivia ] COMMA dictionaryIdentifier TO dictionaryIdentifier ) )
   projectionSelectStmt = [ trivia ] LPAREN [ ( [ trivia ] withClause ) ] SELECT columnExprList [ ( [ trivia ] groupByClause ) ] [ ( [ trivia ] projectionOrderByClause ) ] RPAREN
-  selectUnionStmt = [ trivia ] selectStmtWithParens * ( ( [ trivia ] ( UNION ALL selectStmtWithParens ) ) )
+  selectUnionStmt = [ trivia ] selectStmtWithParens * ( ( [ trivia ] UNION ALL selectStmtWithParens ) )
   selectStmtWithParens = [ trivia ] selectStmt / [ trivia ] LPAREN selectUnionStmt RPAREN
   selectStmt = [ trivia ] [ ( [ trivia ] withClause ) ] SELECT [ ( [ trivia ] DISTINCT ) ] [ ( [ trivia ] topClause ) ] columnExprList [ ( [ trivia ] fromClause ) ] [ ( [ trivia ] arrayJoinClause ) ] [ ( [ trivia ] windowClause ) ] [ ( [ trivia ] prewhereClause ) ] [ ( [ trivia ] whereClause ) ] [ ( [ trivia ] groupByClause ) ] [ ( [ trivia ] WITH ( CUBE / ROLLUP ) ) ] [ ( [ trivia ] WITH TOTALS ) ] [ ( [ trivia ] havingClause ) ] [ ( [ trivia ] orderByClause ) ] [ ( [ trivia ] limitByClause ) ] [ ( [ trivia ] limitClause ) ] [ ( [ trivia ] settingsClause ) ]
   withClause = [ trivia ] WITH columnExprList
@@ -88,10 +88,10 @@ grammar ClickHouseParser version "1.0.0" edition 2 {
   joinConstraintClause = [ trivia ] ON columnExprList / [ trivia ] USING LPAREN columnExprList RPAREN / [ trivia ] USING columnExprList
   sampleClause = [ trivia ] SAMPLE ratioExpr [ ( [ trivia ] OFFSET ratioExpr ) ]
   limitExpr = [ trivia ] columnExpr [ ( [ trivia ] ( COMMA / OFFSET ) columnExpr ) ]
-  orderExprList = [ trivia ] orderExpr * ( ( [ trivia ] ( COMMA orderExpr ) ) )
+  orderExprList = [ trivia ] orderExpr * ( ( [ trivia ] COMMA orderExpr ) )
   orderExpr = [ trivia ] columnExpr [ ( [ trivia ] ( ASCENDING / DESCENDING / DESC ) ) ] [ ( [ trivia ] NULLS ( FIRST / LAST ) ) ] [ ( [ trivia ] COLLATE STRING_LITERAL ) ]
   ratioExpr = [ trivia ] numberLiteral [ ( [ trivia ] SLASH numberLiteral ) ]
-  settingExprList = [ trivia ] settingExpr * ( ( [ trivia ] ( COMMA settingExpr ) ) )
+  settingExprList = [ trivia ] settingExpr * ( ( [ trivia ] COMMA settingExpr ) )
   settingExpr = [ trivia ] identifier EQ_SINGLE literal
   windowExpr = [ trivia ] [ ( [ trivia ] winPartitionByClause ) ] [ ( [ trivia ] winOrderByClause ) ] [ ( [ trivia ] winFrameClause ) ]
   winPartitionByClause = [ trivia ] PARTITION BY columnExprList
@@ -105,19 +105,19 @@ grammar ClickHouseParser version "1.0.0" edition 2 {
   truncateStmt = [ trivia ] TRUNCATE [ ( [ trivia ] TEMPORARY ) ] [ ( [ trivia ] TABLE ) ] [ ( [ trivia ] IF EXISTS ) ] tableIdentifier [ ( [ trivia ] clusterClause ) ]
   useStmt = [ trivia ] USE databaseIdentifier
   watchStmt = [ trivia ] WATCH tableIdentifier [ ( [ trivia ] EVENTS ) ] [ ( [ trivia ] LIMIT DECIMAL_LITERAL ) ]
-  columnTypeExpr = [ trivia ] identifier LPAREN identifier columnTypeExpr * ( ( [ trivia ] !( RPAREN ) ( COMMA identifier columnTypeExpr ) ) ) RPAREN / [ trivia ] identifier LPAREN enumValue * ( ( [ trivia ] !( RPAREN ) ( COMMA enumValue ) ) ) RPAREN / [ trivia ] identifier LPAREN columnTypeExpr * ( ( [ trivia ] !( RPAREN ) ( COMMA columnTypeExpr ) ) ) RPAREN / [ trivia ] identifier LPAREN [ ( [ trivia ] columnExprList ) ] RPAREN / [ trivia ] identifier
-  columnExprList = [ trivia ] columnsExpr * ( ( [ trivia ] ( COMMA columnsExpr ) ) )
+  columnTypeExpr = [ trivia ] identifier LPAREN identifier columnTypeExpr * ( ( [ trivia ] !( RPAREN ) COMMA identifier columnTypeExpr ) ) RPAREN / [ trivia ] identifier LPAREN enumValue * ( ( [ trivia ] !( RPAREN ) COMMA enumValue ) ) RPAREN / [ trivia ] identifier LPAREN columnTypeExpr * ( ( [ trivia ] !( RPAREN ) COMMA columnTypeExpr ) ) RPAREN / [ trivia ] identifier LPAREN [ ( [ trivia ] columnExprList ) ] RPAREN / [ trivia ] identifier
+  columnExprList = [ trivia ] columnsExpr * ( ( [ trivia ] COMMA columnsExpr ) )
   columnsExpr = [ trivia ] [ ( [ trivia ] tableIdentifier DOT ) ] ASTERISK / [ trivia ] LPAREN selectUnionStmt RPAREN / [ trivia ] columnExpr
-  columnExpr = [ trivia ] CASE [ ( [ trivia ] columnExpr ) ] 1* ( ( [ trivia ] ( WHEN columnExpr THEN columnExpr ) ) ) [ ( [ trivia ] ELSE columnExpr ) ] END / [ trivia ] CAST LPAREN columnExpr AS columnTypeExpr RPAREN / columnExpr [ trivia ] DOUBLE_COLON columnTypeExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] DATE STRING_LITERAL / [ trivia ] EXTRACT LPAREN interval FROM columnExpr RPAREN / [ trivia ] INTERVAL columnExpr interval / [ trivia ] SUBSTRING LPAREN columnExpr FROM columnExpr [ ( [ trivia ] FOR columnExpr ) ] RPAREN / [ trivia ] TIMESTAMP STRING_LITERAL / [ trivia ] TRIM LPAREN ( BOTH / LEADING / TRAILING ) STRING_LITERAL FROM columnExpr RPAREN / [ trivia ] identifier LPAREN [ ( [ trivia ] columnExprList ) ] RPAREN OVER LPAREN windowExpr RPAREN / [ trivia ] identifier LPAREN [ ( [ trivia ] columnExprList ) ] RPAREN OVER identifier / [ trivia ] identifier [ ( [ trivia ] LPAREN [ ( [ trivia ] columnExprList ) ] RPAREN ) ] LPAREN [ ( [ trivia ] DISTINCT ) ] [ ( [ trivia ] columnArgList ) ] RPAREN / [ trivia ] literal / columnExpr [ trivia ] LBRACKET columnExpr RBRACKET !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] DOT ( DECIMAL_LITERAL / STRING_LITERAL / identifier ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] LBRACE STRING_LITERAL RBRACE !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] DASH columnExpr / columnExpr [ trivia ] ( ASTERISK / SLASH / PERCENT ) columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] ( PLUS / DASH / CONCAT ) columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] ( EQ_DOUBLE / EQ_SINGLE / NOT_EQ / LE / GE / LT / GT / ( [ ( [ trivia ] GLOBAL ) ] [ ( [ trivia ] NOT ) ] IN ) / ( [ ( [ trivia ] NOT ) ] ( LIKE / ILIKE ) ) ) columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] IS [ ( [ trivia ] NOT ) ] NULL_SQL !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] NOT columnExpr / columnExpr [ trivia ] AND columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] OR columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] [ ( [ trivia ] NOT ) ] BETWEEN columnExpr AND columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] QUERY columnExpr COLON columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] ( alias / ( AS identifier ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] [ ( [ trivia ] tableIdentifier DOT ) ] ASTERISK / [ trivia ] LPAREN selectUnionStmt RPAREN / [ trivia ] LPAREN columnExpr RPAREN / [ trivia ] LPAREN columnExprList RPAREN / [ trivia ] LBRACKET [ ( [ trivia ] columnExprList ) ] RBRACKET / [ trivia ] columnIdentifier
-  columnArgList = [ trivia ] columnArgExpr * ( ( [ trivia ] ( COMMA columnArgExpr ) ) )
+  columnExpr = [ trivia ] CASE [ ( [ trivia ] columnExpr ) ] 1* ( ( [ trivia ] WHEN columnExpr THEN columnExpr ) ) [ ( [ trivia ] ELSE columnExpr ) ] END / [ trivia ] CAST LPAREN columnExpr AS columnTypeExpr RPAREN / columnExpr [ trivia ] DOUBLE_COLON columnTypeExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] DATE STRING_LITERAL / [ trivia ] EXTRACT LPAREN interval FROM columnExpr RPAREN / [ trivia ] INTERVAL columnExpr interval / [ trivia ] SUBSTRING LPAREN columnExpr FROM columnExpr [ ( [ trivia ] FOR columnExpr ) ] RPAREN / [ trivia ] TIMESTAMP STRING_LITERAL / [ trivia ] TRIM LPAREN ( BOTH / LEADING / TRAILING ) STRING_LITERAL FROM columnExpr RPAREN / [ trivia ] identifier LPAREN [ ( [ trivia ] columnExprList ) ] RPAREN OVER LPAREN windowExpr RPAREN / [ trivia ] identifier LPAREN [ ( [ trivia ] columnExprList ) ] RPAREN OVER identifier / [ trivia ] identifier [ ( [ trivia ] LPAREN [ ( [ trivia ] columnExprList ) ] RPAREN ) ] LPAREN [ ( [ trivia ] DISTINCT ) ] [ ( [ trivia ] columnArgList ) ] RPAREN / [ trivia ] literal / columnExpr [ trivia ] LBRACKET columnExpr RBRACKET !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] DOT ( DECIMAL_LITERAL / STRING_LITERAL / identifier ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] LBRACE STRING_LITERAL RBRACE !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] DASH columnExpr / columnExpr [ trivia ] ( ASTERISK / SLASH / PERCENT ) columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] ( PLUS / DASH / CONCAT ) columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] ( EQ_DOUBLE / EQ_SINGLE / NOT_EQ / LE / GE / LT / GT / ( [ ( [ trivia ] GLOBAL ) ] [ ( [ trivia ] NOT ) ] IN ) / ( [ ( [ trivia ] NOT ) ] ( LIKE / ILIKE ) ) ) columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] IS [ ( [ trivia ] NOT ) ] NULL_SQL !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] NOT columnExpr / columnExpr [ trivia ] AND columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] OR columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] [ ( [ trivia ] NOT ) ] BETWEEN columnExpr AND columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] QUERY columnExpr COLON columnExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / columnExpr [ trivia ] ( alias / ( AS identifier ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] [ ( [ trivia ] tableIdentifier DOT ) ] ASTERISK / [ trivia ] LPAREN selectUnionStmt RPAREN / [ trivia ] LPAREN columnExpr RPAREN / [ trivia ] LPAREN columnExprList RPAREN / [ trivia ] LBRACKET [ ( [ trivia ] columnExprList ) ] RBRACKET / [ trivia ] columnIdentifier
+  columnArgList = [ trivia ] columnArgExpr * ( ( [ trivia ] COMMA columnArgExpr ) )
   columnArgExpr = [ trivia ] columnLambdaExpr / [ trivia ] columnExpr
-  columnLambdaExpr = [ trivia ] ( ( LPAREN identifier * ( ( [ trivia ] !( RPAREN ) ( COMMA identifier ) ) ) RPAREN ) / ( identifier * ( ( [ trivia ] ( COMMA identifier ) ) ) ) ) ARROW columnExpr
+  columnLambdaExpr = [ trivia ] ( ( LPAREN identifier * ( ( [ trivia ] !( RPAREN ) COMMA identifier ) ) RPAREN ) / ( identifier * ( ( [ trivia ] COMMA identifier ) ) ) ) ARROW columnExpr
   columnIdentifier = [ trivia ] [ ( [ trivia ] tableIdentifier DOT ) ] nestedIdentifier
   nestedIdentifier = [ trivia ] identifier [ ( [ trivia ] DOT identifier ) ]
   tableExpr = [ trivia ] tableIdentifier / [ trivia ] tableFunctionExpr / [ trivia ] LPAREN selectUnionStmt RPAREN / tableExpr [ trivia ] ( alias / ( AS identifier ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   tableFunctionExpr = [ trivia ] identifier LPAREN [ ( [ trivia ] tableArgList ) ] RPAREN
   tableIdentifier = [ trivia ] [ ( [ trivia ] databaseIdentifier DOT ) ] identifier
-  tableArgList = [ trivia ] tableArgExpr * ( ( [ trivia ] ( COMMA tableArgExpr ) ) )
+  tableArgList = [ trivia ] tableArgExpr * ( ( [ trivia ] COMMA tableArgExpr ) )
   tableArgExpr = [ trivia ] nestedIdentifier / [ trivia ] tableFunctionExpr / [ trivia ] literal
   databaseIdentifier = [ trivia ] identifier
   dictionaryIdentifier = [ trivia ] [ ( [ trivia ] databaseIdentifier DOT ) ] identifier
@@ -445,7 +445,7 @@ grammar ClickHouseParser version "1.0.0" edition 2 {
   test {
     accept "DELETE FROM hits WHERE Title LIKE '%hello%';"
     accept "INSERT INTO t VALUES (1, 'Hello, world'), (2, 'abc'), (3, 'def')"
-    accept "CREATE TABLE IF NOT EXISTS all_hits ON CLUSTER cluster (p Date, i Int32) ENGINE = Distributed(cluster, default, hits)"
+    accept "RENAME DICTIONARY db0.dict_A TO db1.dict_B, db2.dict_C TO db3.dict_D ON CLUSTER cluster"
     reject "UPDATE hits SET Title = 'Updated Title' WHERE EventDate = today();"
     reject "SELECT COLUMNS('a'), COLUMNS('c'), toTypeName(COLUMNS('c')) FROM col_names"
   }

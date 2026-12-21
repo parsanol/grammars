@@ -3,43 +3,43 @@
 grammar Thrift version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS / SL_COMMENT / ML_COMMENT )
-  document = [ trivia ] ( * ( ( [ trivia ] header ) ) * ( ( [ trivia ] definition ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  document = [ trivia ] * ( ( [ trivia ] header ) ) * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) definition ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   header = [ trivia ] include_ / [ trivia ] namespace_ / [ trivia ] cpp_include
-  include_ = [ trivia ] ( "include" LITERAL )
-  namespace_ = [ trivia ] ( "namespace" "*" ( IDENTIFIER / LITERAL ) ) / [ trivia ] ( "namespace" IDENTIFIER ( IDENTIFIER / LITERAL ) [ ( [ trivia ] type_annotations ) ] ) / [ trivia ] ( "cpp_namespace" IDENTIFIER ) / [ trivia ] ( "php_namespace" IDENTIFIER )
-  cpp_include = [ trivia ] ( "cpp_include" LITERAL )
+  include_ = [ trivia ] "include" LITERAL
+  namespace_ = [ trivia ] "namespace" "*" ( IDENTIFIER / LITERAL ) / [ trivia ] "namespace" IDENTIFIER ( IDENTIFIER / LITERAL ) [ ( [ trivia ] type_annotations ) ] / [ trivia ] "cpp_namespace" IDENTIFIER / [ trivia ] "php_namespace" IDENTIFIER
+  cpp_include = [ trivia ] "cpp_include" LITERAL
   definition = [ trivia ] const_rule / [ trivia ] typedef_ / [ trivia ] enum_rule / [ trivia ] senum / [ trivia ] struct_ / [ trivia ] union_ / [ trivia ] exception / [ trivia ] service
-  const_rule = [ trivia ] ( "const" field_type IDENTIFIER [ ( [ trivia ] ( "=" const_value ) ) ] [ ( [ trivia ] list_separator ) ] )
-  typedef_ = [ trivia ] ( "typedef" field_type IDENTIFIER [ ( [ trivia ] type_annotations ) ] )
-  enum_rule = [ trivia ] ( "enum" IDENTIFIER "{" * ( ( [ trivia ] enum_field ) ) "}" [ ( [ trivia ] type_annotations ) ] )
-  enum_field = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( "=" integer ) ) ] [ ( [ trivia ] type_annotations ) ] [ ( [ trivia ] list_separator ) ] )
-  senum = [ trivia ] ( "senum" IDENTIFIER "{" * ( ( [ trivia ] ( LITERAL [ ( [ trivia ] list_separator ) ] ) ) ) "}" [ ( [ trivia ] type_annotations ) ] )
-  struct_ = [ trivia ] ( "struct" IDENTIFIER "{" * ( ( [ trivia ] field ) ) "}" [ ( [ trivia ] type_annotations ) ] )
-  union_ = [ trivia ] ( "union" IDENTIFIER "{" * ( ( [ trivia ] field ) ) "}" [ ( [ trivia ] type_annotations ) ] )
-  exception = [ trivia ] ( "exception" IDENTIFIER "{" * ( ( [ trivia ] field ) ) "}" [ ( [ trivia ] type_annotations ) ] )
-  service = [ trivia ] ( "service" IDENTIFIER [ ( [ trivia ] ( "extends" IDENTIFIER ) ) ] "{" * ( ( [ trivia ] function_ ) ) "}" [ ( [ trivia ] type_annotations ) ] )
-  field = [ trivia ] ( [ ( [ trivia ] field_id ) ] [ ( [ trivia ] field_req ) ] field_type IDENTIFIER [ ( [ trivia ] ( "=" const_value ) ) ] [ ( [ trivia ] type_annotations ) ] [ ( [ trivia ] list_separator ) ] )
-  field_id = [ trivia ] ( integer ":" )
+  const_rule = [ trivia ] "const" field_type IDENTIFIER [ ( [ trivia ] "=" const_value ) ] [ ( [ trivia ] list_separator ) ]
+  typedef_ = [ trivia ] "typedef" field_type IDENTIFIER [ ( [ trivia ] type_annotations ) ]
+  enum_rule = [ trivia ] "enum" IDENTIFIER "{" * ( ( [ trivia ] !( "}" ) enum_field ) ) "}" [ ( [ trivia ] type_annotations ) ]
+  enum_field = [ trivia ] IDENTIFIER [ ( [ trivia ] "=" integer ) ] [ ( [ trivia ] type_annotations ) ] [ ( [ trivia ] list_separator ) ]
+  senum = [ trivia ] "senum" IDENTIFIER "{" * ( ( [ trivia ] !( "}" ) LITERAL [ ( [ trivia ] list_separator ) ] ) ) "}" [ ( [ trivia ] type_annotations ) ]
+  struct_ = [ trivia ] "struct" IDENTIFIER "{" * ( ( [ trivia ] !( "}" ) field ) ) "}" [ ( [ trivia ] type_annotations ) ]
+  union_ = [ trivia ] "union" IDENTIFIER "{" * ( ( [ trivia ] !( "}" ) field ) ) "}" [ ( [ trivia ] type_annotations ) ]
+  exception = [ trivia ] "exception" IDENTIFIER "{" * ( ( [ trivia ] !( "}" ) field ) ) "}" [ ( [ trivia ] type_annotations ) ]
+  service = [ trivia ] "service" IDENTIFIER [ ( [ trivia ] "extends" IDENTIFIER ) ] "{" * ( ( [ trivia ] !( "}" ) function_ ) ) "}" [ ( [ trivia ] type_annotations ) ]
+  field = [ trivia ] [ ( [ trivia ] field_id ) ] [ ( [ trivia ] field_req ) ] field_type IDENTIFIER [ ( [ trivia ] "=" const_value ) ] [ ( [ trivia ] type_annotations ) ] [ ( [ trivia ] list_separator ) ]
+  field_id = [ trivia ] integer ":"
   field_req = [ trivia ] "required" / [ trivia ] "optional"
-  function_ = [ trivia ] ( [ ( [ trivia ] oneway ) ] function_type IDENTIFIER "(" * ( ( [ trivia ] field ) ) ")" [ ( [ trivia ] throws_list ) ] [ ( [ trivia ] type_annotations ) ] [ ( [ trivia ] list_separator ) ] )
+  function_ = [ trivia ] [ ( [ trivia ] oneway ) ] function_type IDENTIFIER "(" * ( ( [ trivia ] !( ")" ) field ) ) ")" [ ( [ trivia ] throws_list ) ] [ ( [ trivia ] type_annotations ) ] [ ( [ trivia ] list_separator ) ]
   oneway = [ trivia ] ( "oneway" / "async" )
   function_type = [ trivia ] field_type / [ trivia ] "void"
-  throws_list = [ trivia ] ( "throws" "(" * ( ( [ trivia ] field ) ) ")" )
-  type_annotations = [ trivia ] ( "(" * ( ( [ trivia ] type_annotation ) ) ")" )
-  type_annotation = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( "=" annotation_value ) ) ] [ ( [ trivia ] list_separator ) ] )
+  throws_list = [ trivia ] "throws" "(" * ( ( [ trivia ] !( ")" ) field ) ) ")"
+  type_annotations = [ trivia ] "(" * ( ( [ trivia ] !( ")" ) type_annotation ) ) ")"
+  type_annotation = [ trivia ] IDENTIFIER [ ( [ trivia ] "=" annotation_value ) ] [ ( [ trivia ] list_separator ) ]
   annotation_value = [ trivia ] integer / [ trivia ] LITERAL
   field_type = [ trivia ] base_type / [ trivia ] IDENTIFIER / [ trivia ] container_type
-  base_type = [ trivia ] ( real_base_type [ ( [ trivia ] type_annotations ) ] )
-  container_type = [ trivia ] ( ( map_type / set_type / list_type ) [ ( [ trivia ] type_annotations ) ] )
-  map_type = [ trivia ] ( "map" [ ( [ trivia ] cpp_type ) ] "<" field_type COMMA field_type ">" )
-  set_type = [ trivia ] ( "set" [ ( [ trivia ] cpp_type ) ] "<" field_type ">" )
-  list_type = [ trivia ] ( "list" "<" field_type ">" [ ( [ trivia ] cpp_type ) ] )
-  cpp_type = [ trivia ] ( "cpp_type" LITERAL )
+  base_type = [ trivia ] real_base_type [ ( [ trivia ] type_annotations ) ]
+  container_type = [ trivia ] ( map_type / set_type / list_type ) [ ( [ trivia ] type_annotations ) ]
+  map_type = [ trivia ] "map" [ ( [ trivia ] cpp_type ) ] "<" field_type COMMA field_type ">"
+  set_type = [ trivia ] "set" [ ( [ trivia ] cpp_type ) ] "<" field_type ">"
+  list_type = [ trivia ] "list" "<" field_type ">" [ ( [ trivia ] cpp_type ) ]
+  cpp_type = [ trivia ] "cpp_type" LITERAL
   const_value = [ trivia ] integer / [ trivia ] DOUBLE / [ trivia ] LITERAL / [ trivia ] IDENTIFIER / [ trivia ] const_list / [ trivia ] const_map
   integer = [ trivia ] INTEGER / [ trivia ] HEX_INTEGER
-  const_list = [ trivia ] ( "[" * ( ( [ trivia ] ( const_value [ ( [ trivia ] list_separator ) ] ) ) ) "]" )
-  const_map_entry = [ trivia ] ( const_value ":" const_value [ ( [ trivia ] list_separator ) ] )
-  const_map = [ trivia ] ( "{" * ( ( [ trivia ] const_map_entry ) ) "}" )
+  const_list = [ trivia ] "[" * ( ( [ trivia ] !( "]" ) const_value [ ( [ trivia ] list_separator ) ] ) ) "]"
+  const_map_entry = [ trivia ] const_value ":" const_value [ ( [ trivia ] list_separator ) ]
+  const_map = [ trivia ] "{" * ( ( [ trivia ] !( "}" ) const_map_entry ) ) "}"
   list_separator = [ trivia ] COMMA / [ trivia ] ";"
   real_base_type = [ trivia ] TYPE_BOOL / [ trivia ] TYPE_BYTE / [ trivia ] TYPE_I16 / [ trivia ] TYPE_I32 / [ trivia ] TYPE_I64 / [ trivia ] TYPE_DOUBLE / [ trivia ] TYPE_STRING / [ trivia ] TYPE_BINARY
   atomic INTEGER = ( [ ( "+" / "-" ) ] 1* ( DIGIT ) )
@@ -55,7 +55,7 @@ grammar Thrift version "1.0.0" edition 2 {
   atomic TYPE_BINARY = "binary"
   atomic LITERAL = ( ( "\"" * ( ( ESC_SEQ / ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "\"" ) / ( "'" * ( ( ESC_SEQ / ( %x00-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "'" ) )
   atomic ESC_SEQ = ( "\\" ( %x22 / %x27 / %x5C / %x6E / %x72 / %x74 ) )
-  atomic IDENTIFIER = ( ( LETTER / "_" ) * ( ( LETTER / DIGIT / "." / "_" ) ) )
+  atomic IDENTIFIER = ( !( ( "cpp_namespace" / "php_namespace" / "cpp_include" / "exception" / "namespace" / "cpp_type" / "optional" / "required" / "extends" / "include" / "service" / "typedef" / "binary" / "double" / "oneway" / "string" / "struct" / "throws" / "async" / "const" / "senum" / "union" / "bool" / "byte" / "enum" / "list" / "void" / "i16" / "i32" / "i64" / "map" / "set" ) !( LETTER / DIGIT / "." / "_" ) ) ( LETTER / "_" ) * ( ( LETTER / DIGIT / "." / "_" ) ) )
   atomic COMMA = ","
   atomic LETTER = ( %x41-5A / %x61-7A )
   atomic DIGIT = %x30-39

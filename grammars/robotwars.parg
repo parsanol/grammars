@@ -3,24 +3,24 @@
 grammar robotwar version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS )
-  program = [ trivia ] ( 1* ( ( [ trivia ] line ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  line = [ trivia ] ( [ ( [ trivia ] ( label / comment / statement ) ) ] EOL )
+  program = [ trivia ] 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) line ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  line = [ trivia ] [ ( [ trivia ] ( label / comment / statement ) ) ] EOL
   label = [ trivia ] ID
   statement = [ trivia ] ifstatement / [ trivia ] tostatement / [ trivia ] gosubstatement / [ trivia ] gotostatement / [ trivia ] endsubstatement / [ trivia ] accumstatement
   accumstatement = [ trivia ] accumexpression
-  accumexpression = [ trivia ] ( ( "=" / "#" / ( "<" expression ) / ( ">" expression ) ) statement )
-  gosubstatement = [ trivia ] ( "GOSUB" label )
-  gotostatement = [ trivia ] ( "GOTO" label )
-  tostatement = [ trivia ] ( [ ( [ trivia ] expression ) ] 1* ( ( [ trivia ] ( "TO" register_ ) ) ) )
-  endsubstatement = [ trivia ] "ENDSUB"
-  ifstatement = [ trivia ] ( [ ( [ trivia ] "IF" ) ] condition [ ( [ trivia ] ( EOL / COMMA / DOT ) ) ] statement )
-  condition = [ trivia ] ( expression comparison expression )
-  expression = [ trivia ] ( argument * ( ( [ trivia ] ( operation argument ) ) ) ) / [ trivia ] ( operation argument ) / [ trivia ] argument
+  accumexpression = [ trivia ] ( "=" / "#" / ( "<" expression ) / ( ">" expression ) ) statement
+  gosubstatement = [ trivia ] "GOSUB" !( ( %x30-39 / %x41-5A / %x61-7A ) ) label
+  gotostatement = [ trivia ] "GOTO" !( ( %x30-39 / %x41-5A / %x61-7A ) ) label
+  tostatement = [ trivia ] [ ( [ trivia ] expression ) ] 1* ( ( [ trivia ] "TO" !( ( %x30-39 / %x41-5A / %x61-7A ) ) register_ ) )
+  endsubstatement = [ trivia ] "ENDSUB" !( ( %x30-39 / %x41-5A / %x61-7A ) )
+  ifstatement = [ trivia ] [ ( [ trivia ] "IF" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ] condition [ ( [ trivia ] ( EOL / COMMA / DOT ) ) ] statement
+  condition = [ trivia ] expression comparison expression
+  expression = [ trivia ] argument * ( ( [ trivia ] operation argument ) ) / [ trivia ] operation argument / [ trivia ] argument
   operation = [ trivia ] "+" / [ trivia ] "-" / [ trivia ] "*" / [ trivia ] "/"
   comparison = [ trivia ] "<" / [ trivia ] ">" / [ trivia ] "=" / [ trivia ] "#"
   argument = [ trivia ] number / [ trivia ] register_ / [ trivia ] DATA
   register_ = [ trivia ] A / [ trivia ] B / [ trivia ] C / [ trivia ] D / [ trivia ] E / [ trivia ] F / [ trivia ] G / [ trivia ] H / [ trivia ] I / [ trivia ] J / [ trivia ] K / [ trivia ] L / [ trivia ] M / [ trivia ] N / [ trivia ] O / [ trivia ] P / [ trivia ] Q / [ trivia ] R / [ trivia ] S / [ trivia ] T / [ trivia ] U / [ trivia ] V / [ trivia ] W / [ trivia ] X / [ trivia ] Y / [ trivia ] Z / [ trivia ] AIM / [ trivia ] SHOT / [ trivia ] RADAR / [ trivia ] SPEEDX / [ trivia ] SPEEDY / [ trivia ] RANDOM / [ trivia ] INDEX / [ trivia ] DATA / [ trivia ] DAMAGE
-  number = [ trivia ] ( [ ( [ trivia ] ( "+" / "-" ) ) ] NUMBER )
+  number = [ trivia ] [ ( [ trivia ] ( "+" / "-" ) ) ] NUMBER
   comment = [ trivia ] COMMENT
   atomic A = "A"
   atomic B = "B"
@@ -59,15 +59,13 @@ grammar robotwar version "1.0.0" edition 2 {
   atomic DATA = "DATA"
   atomic DOT = "."
   atomic COMMA = ","
-  atomic ID = ( ( %x61-7A / %x41-5A ) 1* ( ( %x61-7A / %x41-5A / %x30-39 ) ) )
+  atomic ID = ( !( ( "DAMAGE" / "ENDSUB" / "RANDOM" / "SPEEDX" / "SPEEDY" / "GOSUB" / "INDEX" / "RADAR" / "DATA" / "GOTO" / "SHOT" / "AIM" / "IF" / "TO" / "A" / "B" / "C" / "D" / "E" / "F" / "G" / "H" / "I" / "J" / "K" / "L" / "M" / "N" / "O" / "P" / "Q" / "R" / "S" / "T" / "U" / "V" / "W" / "X" / "Y" / "Z" ) !( %x61-7A / %x41-5A / %x30-39 ) ) ( %x61-7A / %x41-5A ) 1* ( ( %x61-7A / %x41-5A / %x30-39 ) ) )
   atomic NUMBER = 1* ( %x30-39 )
   atomic COMMENT = ( ";" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic EOL = 1* ( ( %x0A / %x0D ) )
   atomic WS = ( %x09 / %x20 )
   entry main: program
   test {
-    accept ";\n"
-    reject "$$$"
-    reject "\n\n;     ROBOT  'TARGET'\n\n\n; JUST SIT STILL AND WAIT TO BE SHOT\n\nWAIT\n   GOTO WAIT\n"
+    accept "\n\n;     ROBOT  'TARGET'\n\n\n; JUST SIT STILL AND WAIT TO BE SHOT\n\nWAIT\n   GOTO WAIT\n"
   }
 }

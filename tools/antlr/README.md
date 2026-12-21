@@ -42,11 +42,15 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
 - keyword/identifier precedence: ANTLR's implicit literal tokens beat
   identifier rules; identifier-shaped token rules (e.g. `IDENTIFIER`,
   `IDENT`, `ID`, `NAME`) exclude keyword literals with a lookahead
-  (`!( ( kw1 / kw2 ... ) !( continuation ) )`, longest keyword first);
-  a word-like parser literal carries the inverse boundary guard
-  (`"namespace" !( continuation )`) so it does not match the prefix of a
-  longer identifier (`namespaceURI`): ANTLR's implicit literal tokens
-  only win the longest match against the identifier rule;
+  (`!( ( kw1 / kw2 ... ) !( continuation ) )`, longest keyword first).
+  The keyword set includes word-like parser-rule literals, not just
+  lexer rules that spell a literal: a parser literal is an implicit
+  ANTLR token even when no lexer rule defines it (janus `'PROCEDURE'`
+  vs `IDENT`, squeak `'proc'` vs `ID`). A word-like parser literal
+  carries the inverse boundary guard (`"namespace" !( continuation )`)
+  so it does not match the prefix of a longer identifier
+  (`namespaceURI`): ANTLR's implicit literal tokens only win the
+  longest match against the identifier rule;
 - ordered-choice prefix reordering: when a bare rule-reference
   alternative is a proper prefix of a longer alternative (expanded
   through single-branch wrapper rules and single-element heads of
@@ -56,12 +60,24 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   Left-recursive rules keep their alternative order: PARG's
   left-recursion rewrite relies on the non-recursive alternatives
   coming first;
-- nested sequences inside alternatives and optionals are flattened so
-  PARG's skip injection reaches every token (`inheritance : ':' ID |
-  /* empty */` still skips the space after the colon). Repetition
-  bodies keep their nesting: PARG injects skip only before direct rule
-  references there, and flattening exposes terminals to an injected
-  skip (which then swallows a newline the EOL token needed);
+- nested sequences inside alternatives, optionals and repetition bodies
+  are flattened so PARG's skip injection reaches every token
+  (`inheritance : ':' ID | /* empty */` still skips the space after the
+  colon; janus `('PROCEDURE' IDENT statements)*` recovers the space
+  before `IDENT` behind a nested sequence plus lookahead). A terminal
+  exposed to the injected skip is protected by the trivia precedence
+  guard below;
+- skip trivia precedence: ANTLR's lexer picks the longest match and
+  breaks ties by rule order, so a skip / hidden-channel rule only fires
+  when it wins that contest. A single-character trivia member
+  (`WS : [ \t\r\n]`, catch-all `WS : . -> skip`, `ERRCHAR : .
+  -> channel(HIDDEN)`) is guarded with a negative lookahead on every
+  earlier token rule whose first-character set overlaps
+  (`trivia = 1*( ( !( EOL ) WS ) )`): for a single-character member any
+  earlier rule that matches at all wins (longer match or rule-order
+  tie). Nullable earlier rules are never guarded (a negative lookahead
+  over a nullable rule cannot succeed). Multi-character skip rules
+  (comments against `/`) win the longest match and are left unguarded;
 - `EOF` -> `[ trivia ] !( %x00-D7FF / %xE000-10FFFF )` in parser rules
   (the trivia ref is the PARG trailing-skip hook), `!( ... )` in lexer
   rules;
