@@ -3,63 +3,63 @@
 grammar limbo version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  program = [ trivia ] ( "implement" IDENTIFIER ";" top_declaration_sequence [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  program = [ trivia ] "implement" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) IDENTIFIER ";" top_declaration_sequence [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   top_declaration_sequence = [ trivia ] 1* ( ( [ trivia ] top_declaration ) )
-  top_declaration = [ trivia ] declaration / [ trivia ] ( identifier_list ":=" expression ";" ) / [ trivia ] ( identifier_list ASSIGN expression ";" ) / [ trivia ] ( "(" identifier_list ")" ":=" expression ";" ) / [ trivia ] module_declaration / [ trivia ] function_definition / [ trivia ] adt_declaration
-  declaration = [ trivia ] ( identifier_list ":" type_ ";" ) / [ trivia ] ( identifier_list ":" type_ ASSIGN expression ";" ) / [ trivia ] ( identifier_list ":" "con" expression ";" ) / [ trivia ] ( identifier_list ":" "import" IDENTIFIER ";" ) / [ trivia ] ( identifier_list ":" "type" type_ ";" ) / [ trivia ] ( "include" string_constant ";" )
+  top_declaration = [ trivia ] declaration / [ trivia ] identifier_list ":=" expression ";" / [ trivia ] identifier_list ASSIGN expression ";" / [ trivia ] "(" identifier_list ")" ":=" expression ";" / [ trivia ] module_declaration / [ trivia ] function_definition / [ trivia ] adt_declaration
+  declaration = [ trivia ] identifier_list ":" type_ ";" / [ trivia ] identifier_list ":" type_ ASSIGN expression ";" / [ trivia ] identifier_list ":" "con" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression ";" / [ trivia ] identifier_list ":" "import" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) IDENTIFIER ";" / [ trivia ] identifier_list ":" "type" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) type_ ";" / [ trivia ] "include" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) string_constant ";"
   identifier_list = [ trivia ] IDENTIFIER / identifier_list [ trivia ] "," IDENTIFIER !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   expression_list = [ trivia ] 1* ( ( [ trivia ] expression ) )
   type_ = [ trivia ] data_type / [ trivia ] function_type
-  data_type = [ trivia ] byte_ / [ trivia ] int_ / [ trivia ] big / [ trivia ] real_ / [ trivia ] string_ / [ trivia ] tuple_type / [ trivia ] ( "array" "of" data_type ) / [ trivia ] ( "list" "of" data_type ) / [ trivia ] ( "chan" "of" data_type ) / [ trivia ] adt_type / [ trivia ] ( "ref" adt_type ) / [ trivia ] module_type / [ trivia ] module_qualified_type / [ trivia ] type_name
+  data_type = [ trivia ] byte_ / [ trivia ] int_ / [ trivia ] big / [ trivia ] real_ / [ trivia ] string_ / [ trivia ] tuple_type / [ trivia ] "array" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) data_type / [ trivia ] "list" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) data_type / [ trivia ] "chan" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) data_type / [ trivia ] "ref" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) adt_type / [ trivia ] module_qualified_type / [ trivia ] adt_type / [ trivia ] module_type / [ trivia ] type_name
   string_ = [ trivia ] STRING
   real_ = [ trivia ] REAL
   byte_ = [ trivia ] INT
   int_ = [ trivia ] INT
   big = [ trivia ] INT
-  tuple_type = [ trivia ] ( "(" data_type_list ")" )
-  data_type_list = [ trivia ] ( data_type * ( ( [ trivia ] ( "," data_type ) ) ) )
-  adt_type = [ trivia ] IDENTIFIER / [ trivia ] module_qualified_type
+  tuple_type = [ trivia ] "(" data_type_list ")"
+  data_type_list = [ trivia ] data_type * ( ( [ trivia ] ( "," data_type ) ) )
+  adt_type = [ trivia ] module_qualified_type / [ trivia ] IDENTIFIER
   module_type = [ trivia ] IDENTIFIER
-  module_qualified_type = [ trivia ] ( IDENTIFIER "->" IDENTIFIER )
+  module_qualified_type = [ trivia ] IDENTIFIER "->" IDENTIFIER
   type_name = [ trivia ] IDENTIFIER
-  function_type = [ trivia ] ( "fn" function_arg_ret )
-  function_arg_ret = [ trivia ] ( "(" [ ( [ trivia ] formal_arg_list ) ] ")" ":" data_type ) / [ trivia ] ( "(" [ ( [ trivia ] formal_arg_list ) ] ")" )
-  formal_arg_list = [ trivia ] ( formal_arg * ( ( [ trivia ] ( "," formal_arg ) ) ) )
-  formal_arg = [ trivia ] ( nil_or_D_list ":" type_ ) / [ trivia ] ( nil_or_D ":" "self" "refopt" IDENTIFIER ) / [ trivia ] ( nil_or_D ":" "self" IDENTIFIER ) / [ trivia ] "*"
-  nil_or_D_list = [ trivia ] ( nil_or_D * ( ( [ trivia ] ( "," nil_or_D ) ) ) )
-  nil_or_D = [ trivia ] IDENTIFIER / [ trivia ] "nil"
-  module_declaration = [ trivia ] ( IDENTIFIER ":" "module" "{" [ ( [ trivia ] mod_member_list ) ] "}" ";" )
+  function_type = [ trivia ] "fn" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) function_arg_ret
+  function_arg_ret = [ trivia ] "(" [ ( [ trivia ] formal_arg_list ) ] ")" ":" data_type / [ trivia ] "(" [ ( [ trivia ] formal_arg_list ) ] ")"
+  formal_arg_list = [ trivia ] formal_arg * ( ( [ trivia ] ( "," formal_arg ) ) )
+  formal_arg = [ trivia ] nil_or_D_list ":" type_ / [ trivia ] nil_or_D ":" "self" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "refopt" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) IDENTIFIER / [ trivia ] nil_or_D ":" "self" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) IDENTIFIER / [ trivia ] "*"
+  nil_or_D_list = [ trivia ] nil_or_D * ( ( [ trivia ] ( "," nil_or_D ) ) )
+  nil_or_D = [ trivia ] IDENTIFIER / [ trivia ] "nil" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  module_declaration = [ trivia ] IDENTIFIER ":" "module" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "{" [ ( [ trivia ] mod_member_list ) ] "}" ";"
   mod_member_list = [ trivia ] 1* ( ( [ trivia ] mod_member ) )
-  mod_member = [ trivia ] ( identifier_list ":" function_type ";" ) / [ trivia ] ( identifier_list ":" data_type ";" ) / [ trivia ] ( adt_declaration ";" ) / [ trivia ] ( identifier_list ":" "con" expression ";" ) / [ trivia ] ( identifier_list ":" "type" type_ ";" )
-  adt_declaration = [ trivia ] ( IDENTIFIER ":" "adt" "{" [ ( [ trivia ] adt_member_list ) ] "}" ";" )
+  mod_member = [ trivia ] identifier_list ":" function_type ";" / [ trivia ] identifier_list ":" data_type ";" / [ trivia ] adt_declaration ";" / [ trivia ] identifier_list ":" "con" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression ";" / [ trivia ] identifier_list ":" "type" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) type_ ";"
+  adt_declaration = [ trivia ] IDENTIFIER ":" "adt" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "{" [ ( [ trivia ] adt_member_list ) ] "}" ";"
   adt_member_list = [ trivia ] adt_member / adt_member_list [ trivia ] adt_member !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  adt_member = [ trivia ] ( identifier_list ":" "cyclicopt" data_type ";" ) / [ trivia ] ( identifier_list ":" "con" expression ";" ) / [ trivia ] ( identifier_list ":" function_type ";" ) / [ trivia ] ( "pick" "{" pick_member_list "}" ";" )
-  pick_member_list = [ trivia ] ( pick_tag_list "=>" ) / pick_member_list [ trivia ] pick_tag_list "=>" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / pick_member_list [ trivia ] identifier_list ":" "cyclicopt" data_type ";" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  pick_tag_list = [ trivia ] ( IDENTIFIER * ( ( [ trivia ] ( "or" IDENTIFIER ) ) ) )
-  function_definition = [ trivia ] ( function_name_part function_arg_ret "{" statements_ "}" )
-  function_name_part = [ trivia ] ( IDENTIFIER * ( ( [ trivia ] ( "." IDENTIFIER ) ) ) )
+  adt_member = [ trivia ] identifier_list ":" "cyclicopt" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) data_type ";" / [ trivia ] identifier_list ":" "con" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression ";" / [ trivia ] identifier_list ":" function_type ";" / [ trivia ] "pick" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "{" pick_member_list "}" ";"
+  pick_member_list = [ trivia ] pick_tag_list "=>" / pick_member_list [ trivia ] pick_tag_list "=>" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / pick_member_list [ trivia ] identifier_list ":" "cyclicopt" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) data_type ";" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  pick_tag_list = [ trivia ] IDENTIFIER * ( ( [ trivia ] ( ( "or" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) IDENTIFIER ) ) )
+  function_definition = [ trivia ] function_name_part function_arg_ret "{" statements_ "}"
+  function_name_part = [ trivia ] IDENTIFIER * ( ( [ trivia ] ( "." IDENTIFIER ) ) )
   statements_ = [ trivia ] * ( ( [ trivia ] ( declaration / statement ) ) )
-  statement = [ trivia ] ( expression ";" ) / [ trivia ] ";" / [ trivia ] ( "{" statements_ "}" ) / [ trivia ] ( "if" "(" expression ")" statement "else" statement ) / [ trivia ] ( "if" "(" expression ")" statement ) / [ trivia ] ( [ ( [ trivia ] label ) ] "while" "(" [ ( [ trivia ] expression ) ] ")" statement ) / [ trivia ] ( [ ( [ trivia ] label ) ] "do" statement "while" "(" [ ( [ trivia ] expression ) ] ")" ";" ) / [ trivia ] ( [ ( [ trivia ] label ) ] "for" "(" [ ( [ trivia ] expression ) ] ";" [ ( [ trivia ] expression ) ] ";" [ ( [ trivia ] expression ) ] ")" statement ) / [ trivia ] ( [ ( [ trivia ] label ) ] "case" expression "{" qual_statement_sequence "}" ) / [ trivia ] ( [ ( [ trivia ] label ) ] "alt" "{" qual_statement_sequence "}" ) / [ trivia ] ( [ ( [ trivia ] label ) ] "pick" IDENTIFIER ":=" expression "{" pqual_statement_sequence "}" ) / [ trivia ] ( "break" [ ( [ trivia ] IDENTIFIER ) ] ";" ) / [ trivia ] ( "continue" [ ( [ trivia ] IDENTIFIER ) ] ";" ) / [ trivia ] ( "return" [ ( [ trivia ] expression ) ] ";" ) / [ trivia ] ( "spawn" term "(" [ ( [ trivia ] expression_list ) ] ")" ";" ) / [ trivia ] ( "exit" ";" )
-  label = [ trivia ] ( IDENTIFIER ":" )
-  qual_statement_sequence = [ trivia ] ( qual_list "=>" ) / qual_statement_sequence [ trivia ] qual_list "=>" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / qual_statement_sequence [ trivia ] statement !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / qual_statement_sequence [ trivia ] declaration !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  qual_list = [ trivia ] ( qualifier * ( ( [ trivia ] ( "or" qualifier ) ) ) )
-  qualifier = [ trivia ] ( expression "to" expression ) / [ trivia ] expression / [ trivia ] "*"
-  pqual_statement_sequence = [ trivia ] ( pqual_list "=>" ) / pqual_statement_sequence [ trivia ] pqual_list "=>" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / pqual_statement_sequence [ trivia ] statement !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / pqual_statement_sequence [ trivia ] declaration !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  pqual_list = [ trivia ] ( pqualifier * ( ( [ trivia ] ( "or" pqualifier ) ) ) )
+  statement = [ trivia ] expression ";" / [ trivia ] ";" / [ trivia ] "{" statements_ "}" / [ trivia ] "if" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "(" expression ")" statement "else" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) statement / [ trivia ] "if" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "(" expression ")" statement / [ trivia ] [ ( [ trivia ] label ) ] "while" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "(" [ ( [ trivia ] expression ) ] ")" statement / [ trivia ] [ ( [ trivia ] label ) ] "do" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) statement "while" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "(" [ ( [ trivia ] expression ) ] ")" ";" / [ trivia ] [ ( [ trivia ] label ) ] "for" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "(" [ ( [ trivia ] expression ) ] ";" [ ( [ trivia ] expression ) ] ";" [ ( [ trivia ] expression ) ] ")" statement / [ trivia ] [ ( [ trivia ] label ) ] "case" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression "{" qual_statement_sequence "}" / [ trivia ] [ ( [ trivia ] label ) ] "alt" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "{" qual_statement_sequence "}" / [ trivia ] [ ( [ trivia ] label ) ] "pick" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) IDENTIFIER ":=" expression "{" pqual_statement_sequence "}" / [ trivia ] "break" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ ( [ trivia ] IDENTIFIER ) ] ";" / [ trivia ] "continue" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ ( [ trivia ] IDENTIFIER ) ] ";" / [ trivia ] "return" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ ( [ trivia ] expression ) ] ";" / [ trivia ] "spawn" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) term "(" [ ( [ trivia ] expression_list ) ] ")" ";" / [ trivia ] "exit" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ";"
+  label = [ trivia ] IDENTIFIER ":"
+  qual_statement_sequence = [ trivia ] qual_list "=>" / qual_statement_sequence [ trivia ] qual_list "=>" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / qual_statement_sequence [ trivia ] statement !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / qual_statement_sequence [ trivia ] declaration !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  qual_list = [ trivia ] qualifier * ( ( [ trivia ] ( ( "or" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) qualifier ) ) )
+  qualifier = [ trivia ] expression "to" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression / [ trivia ] expression / [ trivia ] "*"
+  pqual_statement_sequence = [ trivia ] pqual_list "=>" / pqual_statement_sequence [ trivia ] pqual_list "=>" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / pqual_statement_sequence [ trivia ] statement !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / pqual_statement_sequence [ trivia ] declaration !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  pqual_list = [ trivia ] pqualifier * ( ( [ trivia ] ( ( "or" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) pqualifier ) ) )
   pqualifier = [ trivia ] IDENTIFIER / [ trivia ] "*"
-  expression = [ trivia ] binary_expression / [ trivia ] ( lvalue_expression ASSIGNMENT_OPERATOR expression ) / [ trivia ] ( "(" lvalue_expression_list ")" ASSIGN expression ) / [ trivia ] send_expression / [ trivia ] declare_expression / [ trivia ] load_expression
+  expression = [ trivia ] lvalue_expression ASSIGNMENT_OPERATOR expression / [ trivia ] "(" lvalue_expression_list ")" ASSIGN expression / [ trivia ] send_expression / [ trivia ] declare_expression / [ trivia ] binary_expression / [ trivia ] load_expression
   binary_expression = [ trivia ] monadic_expression / binary_expression [ trivia ] BINARY_OPERATOR binary_expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  lvalue_expression = [ trivia ] IDENTIFIER / [ trivia ] "nil" / [ trivia ] ( term "[" expression "]" ) / [ trivia ] ( term "[" expression ":" "]" ) / [ trivia ] ( term "." IDENTIFIER ) / [ trivia ] ( "(" lvalue_expression_list ")" ) / [ trivia ] ( "*" monadic_expression )
-  lvalue_expression_list = [ trivia ] ( lvalue_expression * ( ( [ trivia ] ( "," lvalue_expression ) ) ) )
-  init_list = [ trivia ] ( element * ( ( [ trivia ] ( "," element ) ) ) )
-  term = [ trivia ] IDENTIFIER / [ trivia ] real_constant / [ trivia ] string_constant / [ trivia ] "nil" / [ trivia ] ( "(" expression_list ")" ) / term [ trivia ] "." IDENTIFIER !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "->" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "(" [ ( [ trivia ] expression_list ) ] ")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "[" expression "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "[" expression ":" expression "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "[" expression ":" "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "++" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "--" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  lvalue_expression = [ trivia ] "nil" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] term "[" expression "]" / [ trivia ] term "[" expression ":" "]" / [ trivia ] term "." IDENTIFIER / [ trivia ] IDENTIFIER / [ trivia ] "(" lvalue_expression_list ")" / [ trivia ] "*" monadic_expression
+  lvalue_expression_list = [ trivia ] lvalue_expression * ( ( [ trivia ] ( "," lvalue_expression ) ) )
+  init_list = [ trivia ] element * ( ( [ trivia ] ( "," element ) ) )
+  term = [ trivia ] IDENTIFIER / [ trivia ] real_constant / [ trivia ] string_constant / [ trivia ] "nil" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "(" expression_list ")" / term [ trivia ] "." IDENTIFIER !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "->" term !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "(" [ ( [ trivia ] expression_list ) ] ")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "[" expression "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "[" expression ":" expression "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "[" expression ":" "]" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "++" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / term [ trivia ] "--" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   real_constant = [ trivia ] REAL
   string_constant = [ trivia ] STRING
-  element = [ trivia ] ( expression "=>" expression ) / [ trivia ] expression / [ trivia ] ( "*" "=>" expression )
-  send_expression = [ trivia ] ( lvalue_expression "<-" ASSIGN expression )
-  declare_expression = [ trivia ] ( lvalue_expression ":=" expression )
-  load_expression = [ trivia ] ( "load" IDENTIFIER expression )
-  monadic_expression = [ trivia ] term / [ trivia ] ( MONADICOPERATOR monadic_expression ) / [ trivia ] ( "array" "[" expression "]" "of" data_type ) / [ trivia ] ( "array" "[" [ ( [ trivia ] expression ) ] "]" "of" "{" init_list "}" ) / [ trivia ] ( "list" "of" "{" expression_list "}" ) / [ trivia ] ( "chan" "of" data_type ) / [ trivia ] ( data_type monadic_expression )
+  element = [ trivia ] expression "=>" expression / [ trivia ] expression / [ trivia ] "*" "=>" expression
+  send_expression = [ trivia ] lvalue_expression "<-" ASSIGN expression
+  declare_expression = [ trivia ] lvalue_expression ":=" expression
+  load_expression = [ trivia ] "load" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) IDENTIFIER expression
+  monadic_expression = [ trivia ] MONADICOPERATOR monadic_expression / [ trivia ] "array" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "[" expression "]" "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) data_type / [ trivia ] "array" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "[" [ ( [ trivia ] expression ) ] "]" "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "{" init_list "}" / [ trivia ] "list" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "{" expression_list "}" / [ trivia ] "chan" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "of" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) data_type / [ trivia ] data_type monadic_expression / [ trivia ] term
   atomic STRING = ( "\"" * ( ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) ) "\"" )
   atomic IDENTIFIER = ( ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic REAL = ( 1* ( %x30-39 ) "." [ ( "e" / "E" ) ] 1* ( ( %x30-39 / %x41-5A / %x61-7A ) ) )
@@ -74,8 +74,4 @@ grammar limbo version "1.0.0" edition 2 {
   atomic COMMENT = ( "#" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
   entry main: program
-  test {
-    accept "implementA;A:0;"
-    reject "$$$"
-  }
 }

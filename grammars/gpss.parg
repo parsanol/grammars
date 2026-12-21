@@ -3,19 +3,19 @@
 grammar GpssParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( LINE_COMMENT / WS )
-  program = [ trivia ] ( * ( ( [ trivia ] blankOrStmtLine ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  blankOrStmtLine = [ trivia ] ( [ ( [ trivia ] stmt ) ] NEWLINE )
-  stmt = [ trivia ] ( [ ( [ trivia ] label ) ] opcode operandList )
+  program = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) blankOrStmtLine ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  blankOrStmtLine = [ trivia ] [ ( [ trivia ] stmt ) ] NEWLINE
+  stmt = [ trivia ] [ ( [ trivia ] label ) ] opcode operandList
   label = [ trivia ] IDENTIFIER
   opcode = [ trivia ] SIMULATE / [ trivia ] GENERATE / [ trivia ] TERMINATE / [ trivia ] QUEUE / [ trivia ] DEPART / [ trivia ] SEIZE / [ trivia ] RELEASE / [ trivia ] PREEMPT / [ trivia ] RETURN / [ trivia ] ADVANCE / [ trivia ] ENTER / [ trivia ] LEAVE / [ trivia ] ASSIGN / [ trivia ] TRANSFER / [ trivia ] TEST / [ trivia ] GATE / [ trivia ] PRIORITY / [ trivia ] LOOP / [ trivia ] MARK / [ trivia ] TABULATE / [ trivia ] SAVEVALUE / [ trivia ] SPLIT / [ trivia ] ASSEMBLE / [ trivia ] START / [ trivia ] END / [ trivia ] STORAGE / [ trivia ] FUNCTION / [ trivia ] VARIABLE / [ trivia ] TABLE
-  operandList = [ trivia ] ( [ ( [ trivia ] operand ) ] * ( ( [ trivia ] ( COMMA [ ( [ trivia ] operand ) ] ) ) ) )
+  operandList = [ trivia ] [ ( [ trivia ] operand ) ] * ( ( [ trivia ] ( COMMA [ ( [ trivia ] operand ) ] ) ) )
   operand = [ trivia ] expr
   expr = [ trivia ] addExpr
   addExpr = addExpr [ trivia ] ( PLUS / MINUS ) mulExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] mulExpr
   mulExpr = mulExpr [ trivia ] ( STAR / SLASH / AT ) unaryExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] unaryExpr
-  unaryExpr = [ trivia ] ( ( PLUS / MINUS ) unaryExpr ) / [ trivia ] primary
-  primary = [ trivia ] ( LPAREN expr RPAREN ) / [ trivia ] sna / [ trivia ] INT_LIT / [ trivia ] REAL_LIT / [ trivia ] STRING_LIT
-  sna = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( DOLLAR IDENTIFIER ) ) ] )
+  unaryExpr = [ trivia ] ( PLUS / MINUS ) unaryExpr / [ trivia ] primary
+  primary = [ trivia ] LPAREN expr RPAREN / [ trivia ] sna / [ trivia ] INT_LIT / [ trivia ] REAL_LIT / [ trivia ] STRING_LIT
+  sna = [ trivia ] IDENTIFIER [ ( [ trivia ] DOLLAR IDENTIFIER ) ]
   atomic SIMULATE = "SIMULATE"
   atomic GENERATE = "GENERATE"
   atomic TERMINATE = "TERMINATE"
@@ -45,7 +45,7 @@ grammar GpssParser version "1.0.0" edition 2 {
   atomic FUNCTION = "FUNCTION"
   atomic VARIABLE = "VARIABLE"
   atomic TABLE = "TABLE"
-  atomic IDENTIFIER = ( ( %x41-5A / %x61-7A ) * ( ( %x2E / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
+  atomic IDENTIFIER = ( !( ( "SAVEVALUE" / "TERMINATE" / "ASSEMBLE" / "FUNCTION" / "GENERATE" / "PRIORITY" / "SIMULATE" / "TABULATE" / "TRANSFER" / "VARIABLE" / "ADVANCE" / "PREEMPT" / "RELEASE" / "STORAGE" / "ASSIGN" / "DEPART" / "RETURN" / "ENTER" / "LEAVE" / "QUEUE" / "SEIZE" / "SPLIT" / "START" / "TABLE" / "GATE" / "LOOP" / "MARK" / "TEST" / "END" ) !( %x2E / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( %x41-5A / %x61-7A ) * ( ( %x2E / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic REAL_LIT = ( 1* ( DIGIT ) "." 1* ( DIGIT ) )
   atomic INT_LIT = 1* ( DIGIT )
   atomic DIGIT = %x30-39
@@ -63,8 +63,4 @@ grammar GpssParser version "1.0.0" edition 2 {
   atomic WS = 1* ( ( %x09 / %x20 ) )
   atomic NEWLINE = ( [ "\r" ] "\n" )
   entry main: program
-  test {
-    accept ";"
-    reject "$$$"
-  }
 }

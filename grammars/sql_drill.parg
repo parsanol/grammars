@@ -3,82 +3,82 @@
 grammar DrillParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WHITE_SPACE / SQL_COMMENT / LINE_COMMENT )
-  drill_file = [ trivia ] ( * ( ( [ trivia ] batch ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  batch = [ trivia ] ( sql_command [ ( [ trivia ] SEMI ) ] )
+  drill_file = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) batch ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  batch = [ trivia ] sql_command [ ( [ trivia ] SEMI ) ]
   sql_command = [ trivia ] ddl_command / [ trivia ] other_command
   ddl_command = [ trivia ] alter_command / [ trivia ] create_command / [ trivia ] drop_command
   create_command = [ trivia ] create_schema / [ trivia ] create_table / [ trivia ] create_temp_table / [ trivia ] create_function / [ trivia ] create_view
-  create_schema = [ trivia ] ( CREATE [ ( [ trivia ] or_replace ) ] SCHEMA [ ( [ trivia ] ( LOAD string ) ) ] [ ( [ trivia ] ( %i"(" column_definition * ( ( [ trivia ] ( %i"," column_definition ) ) ) %i")" ) ) ] [ ( [ trivia ] ( ( FOR TABLE table_name ) / ( PATH string ) ) ) ] [ ( [ trivia ] ( PROPERTIES %i"(" kv_list %i")" ) ) ] )
-  column_definition = [ trivia ] ( column_name data_type [ ( [ trivia ] nullability ) ] [ ( [ trivia ] format_clause ) ] [ ( [ trivia ] default_clause ) ] [ ( [ trivia ] properties_clause ) ] )
-  kv_list = [ trivia ] ( kv_pair * ( ( [ trivia ] ( %i"," kv_pair ) ) ) )
-  kv_pair = [ trivia ] ( string %i"=" string )
-  create_table = [ trivia ] ( CREATE TABLE table_name [ ( [ trivia ] column_list_paren ) ] AS query )
-  column_list_paren = [ trivia ] ( %i"(" column_list %i")" )
-  column_list = [ trivia ] ( column_name * ( ( [ trivia ] ( %i"," column_name ) ) ) )
-  create_temp_table = [ trivia ] ( CREATE TEMPORARY TABLE name [ ( [ trivia ] column_list_paren ) ] [ ( [ trivia ] partition_by_clause ) ] AS query )
-  partition_by_clause = [ trivia ] ( PARTITION BY column_list_paren )
-  create_function = [ trivia ] ( CREATE FUNCTION USING JAR string )
-  create_view = [ trivia ] ( CREATE [ ( [ trivia ] or_replace ) ] VIEW [ ( [ trivia ] ( workspace %i"." ) ) ] view_name [ ( [ trivia ] column_list_paren ) ] AS query )
+  create_schema = [ trivia ] CREATE [ ( [ trivia ] or_replace ) ] SCHEMA [ ( [ trivia ] LOAD string ) ] [ ( [ trivia ] %i"(" column_definition * ( ( [ trivia ] !( %i")" ) ( %i"," column_definition ) ) ) %i")" ) ] [ ( [ trivia ] ( ( FOR TABLE table_name ) / ( PATH string ) ) ) ] [ ( [ trivia ] PROPERTIES %i"(" kv_list %i")" ) ]
+  column_definition = [ trivia ] column_name data_type [ ( [ trivia ] nullability ) ] [ ( [ trivia ] format_clause ) ] [ ( [ trivia ] default_clause ) ] [ ( [ trivia ] properties_clause ) ]
+  kv_list = [ trivia ] kv_pair * ( ( [ trivia ] ( %i"," kv_pair ) ) )
+  kv_pair = [ trivia ] string %i"=" string
+  create_table = [ trivia ] CREATE TABLE table_name [ ( [ trivia ] column_list_paren ) ] AS query
+  column_list_paren = [ trivia ] %i"(" column_list %i")"
+  column_list = [ trivia ] column_name * ( ( [ trivia ] ( %i"," column_name ) ) )
+  create_temp_table = [ trivia ] CREATE TEMPORARY TABLE name [ ( [ trivia ] column_list_paren ) ] [ ( [ trivia ] partition_by_clause ) ] AS query
+  partition_by_clause = [ trivia ] PARTITION BY column_list_paren
+  create_function = [ trivia ] CREATE FUNCTION USING JAR string
+  create_view = [ trivia ] CREATE [ ( [ trivia ] or_replace ) ] VIEW [ ( [ trivia ] workspace %i"." ) ] view_name [ ( [ trivia ] column_list_paren ) ] AS query
   alter_command = [ trivia ] alter_system
-  alter_system = [ trivia ] ( ALTER SYSTEM ( ( SET option_name %i"=" value ) / ( RESET ( option_name / ALL ) ) ) )
+  alter_system = [ trivia ] ALTER SYSTEM ( ( SET option_name %i"=" value ) / ( RESET ( option_name / ALL ) ) )
   option_name = [ trivia ] BS_STRING_LITERAL
   drop_command = [ trivia ] drop_table / [ trivia ] drop_view / [ trivia ] drop_function
-  drop_table = [ trivia ] ( DROP TABLE [ ( [ trivia ] if_exists ) ] [ ( [ trivia ] ( workspace %i"." ) ) ] name )
-  drop_view = [ trivia ] ( DROP VIEW [ ( [ trivia ] if_exists ) ] [ ( [ trivia ] ( workspace %i"." ) ) ] view_name )
-  drop_function = [ trivia ] ( DROP FUNCTION USING JAR string )
+  drop_table = [ trivia ] DROP TABLE [ ( [ trivia ] if_exists ) ] [ ( [ trivia ] workspace %i"." ) ] name
+  drop_view = [ trivia ] DROP VIEW [ ( [ trivia ] if_exists ) ] [ ( [ trivia ] workspace %i"." ) ] view_name
+  drop_function = [ trivia ] DROP FUNCTION USING JAR string
   other_command = [ trivia ] set_command / [ trivia ] analyze_command / [ trivia ] reset_command / [ trivia ] refresh_table_metadata / [ trivia ] describe_command / [ trivia ] show_command / [ trivia ] use_command / [ trivia ] select_stmt
-  set_command = [ trivia ] ( [ ( [ trivia ] ( ALTER SESSION ) ) ] SET option_name %i"=" value )
-  reset_command = [ trivia ] ( [ ( [ trivia ] ( ALTER SESSION ) ) ] RESET id_ )
-  refresh_table_metadata = [ trivia ] ( REFRESH TABLE METADATA [ ( [ trivia ] ( ( COLUMNS column_list_paren ) / NONE ) ) ] table_name )
-  analyze_command = [ trivia ] ( ANALYZE TABLE [ ( [ trivia ] ( table_name / ( TABLE %i"(" id_ %i"(" param_list %i")" %i")" ) ) ) ] [ ( [ trivia ] ( COLUMNS ( column_list_paren / NONE ) ) ) ] [ ( [ trivia ] ( REFRESH METADATA [ ( [ trivia ] ( string LEVEL ) ) ] ) ) ] [ ( [ trivia ] ( ( COMPUTE / ESTIMATE ) STATISTICS [ ( [ trivia ] ( SAMPLE number PERCENT ) ) ] ) ) ] )
+  set_command = [ trivia ] [ ( [ trivia ] ALTER SESSION ) ] SET option_name %i"=" value
+  reset_command = [ trivia ] [ ( [ trivia ] ALTER SESSION ) ] RESET id_
+  refresh_table_metadata = [ trivia ] REFRESH TABLE METADATA [ ( [ trivia ] ( ( COLUMNS column_list_paren ) / NONE ) ) ] table_name
+  analyze_command = [ trivia ] ANALYZE TABLE [ ( [ trivia ] ( table_name / ( TABLE %i"(" id_ %i"(" param_list %i")" %i")" ) ) ) ] [ ( [ trivia ] COLUMNS ( column_list_paren / NONE ) ) ] [ ( [ trivia ] REFRESH METADATA [ ( [ trivia ] string LEVEL ) ] ) ] [ ( [ trivia ] ( COMPUTE / ESTIMATE ) STATISTICS [ ( [ trivia ] SAMPLE number PERCENT ) ] ) ]
   param_list = [ trivia ] expr_list
-  describe_command = [ trivia ] ( DESCRIBE [ ( [ trivia ] ( workspace %i"." ) ) ] ( table_name / view_name ) [ ( [ trivia ] column_name ) ] ) / [ trivia ] ( DESCRIBE ( SCHEMA / DATABASE ) name [ ( [ trivia ] ( %i"." workspace ) ) ] ) / [ trivia ] ( DESCRIBE %i"(" query %i")" )
-  show_command = [ trivia ] ( SHOW ( TABLES / DATABASES / SCHEMAS ) ) / [ trivia ] ( SHOW FILES [ ( [ trivia ] ( ( FROM / IN ) id_ %i"." id_ ) ) ] )
-  use_command = [ trivia ] ( USE schema_name )
-  select_stmt = [ trivia ] ( [ ( [ trivia ] with_clause ) ] select_clause [ ( [ trivia ] from_clause ) ] [ ( [ trivia ] where_clause ) ] [ ( [ trivia ] group_by_clause ) ] [ ( [ trivia ] having_clause ) ] [ ( [ trivia ] order_by_clause ) ] [ ( [ trivia ] limit_clause ) ] [ ( [ trivia ] offset_clause ) ] )
-  with_clause = [ trivia ] ( WITH with_item * ( ( [ trivia ] ( %i"," with_item ) ) ) )
-  with_item = [ trivia ] ( name [ ( [ trivia ] column_list_paren ) ] AS query )
-  select_clause = [ trivia ] ( SELECT [ ( [ trivia ] DISTINCT ) ] select_item * ( ( [ trivia ] ( %i"," select_item ) ) ) )
-  select_item = [ trivia ] ( ( ( COLUMNS %i"[" number %i"]" ) / ( [ ( [ trivia ] ( ( table_name / column_alias ) %i"." ) ) ] %i"*" ) / expression ) [ ( [ trivia ] ( [ ( [ trivia ] AS ) ] column_alias ) ) ] )
-  from_clause = [ trivia ] ( FROM table_expression * ( ( [ trivia ] ( %i"," table_expression ) ) ) )
-  table_expression = [ trivia ] ( with_clause [ ( [ trivia ] correlation_clause ) ] ) / [ trivia ] ( table_name [ ( [ trivia ] correlation_clause ) ] ) / [ trivia ] ( table_subquery [ ( [ trivia ] correlation_clause ) ] ) / [ trivia ] join_clause / [ trivia ] ( [ ( [ trivia ] LATERAL ) ] [ ( [ trivia ] lateral_join_type ) ] lateral_subquery [ ( [ trivia ] ( ON TRUE ) ) ] )
-  lateral_join_type = [ trivia ] ( ( ( LEFT [ ( [ trivia ] OUTER ) ] ) / [ ( [ trivia ] INNER ) ] ) JOIN )
-  lateral_subquery = [ trivia ] unnest_table_expr / [ trivia ] ( %i"(" select_clause FROM unnest_table_expr * ( ( [ trivia ] ( %i"," select_clause FROM unnest_table_expr ) ) ) %i")" )
-  join_clause = [ trivia ] ( table_reference join_type table_reference [ ( [ trivia ] ( ON boolean_expression ) ) ] )
-  join_type = [ trivia ] ( ( ( ( LEFT / RIGHT / FULL ) [ ( [ trivia ] OUTER ) ] ) / CROSS / [ ( [ trivia ] INNER ) ] ) JOIN )
-  table_reference = [ trivia ] ( table_name [ ( [ trivia ] correlation_clause ) ] )
-  unnest_table_expr = [ trivia ] ( UNNEST %i"(" expression %i")" correlation_clause )
-  correlation_clause = [ trivia ] ( [ ( [ trivia ] AS ) ] correlation_name [ ( [ trivia ] column_list_paren ) ] )
-  where_clause = [ trivia ] ( WHERE boolean_expression )
-  boolean_expression = [ trivia ] ( expression AND expression ) / [ trivia ] ( expression OR expression ) / [ trivia ] ( 1* ( ( [ trivia ] NOT ) ) expression ) / [ trivia ] ( expression comparison_operator expression ) / [ trivia ] ( expression IS [ ( [ trivia ] NOT ) ] NULL_ ) / [ trivia ] ( string [ ( [ trivia ] NOT ) ] LIKE string [ ( [ trivia ] ( ESCAPE string ) ) ] ) / [ trivia ] ( expression [ ( [ trivia ] NOT ) ] BETWEEN expression AND expression ) / [ trivia ] ( expression [ ( [ trivia ] NOT ) ] IN table_subquery ) / [ trivia ] ( expression [ ( [ trivia ] NOT ) ] IN %i"(" expr_list %i")" ) / [ trivia ] ( [ ( [ trivia ] NOT ) ] EXISTS table_subquery ) / [ trivia ] ( expression comparison_operator ( ALL / ANY / SOME ) table_subquery )
-  table_subquery = [ trivia ] ( %i"(" query [ ( [ trivia ] order_by_clause ) ] [ ( [ trivia ] offset_clause ) ] %i")" )
-  expression = [ trivia ] primitive_expression / [ trivia ] ( %i"(" expression %i")" ) / [ trivia ] table_subquery / [ trivia ] function_call / [ trivia ] ( ( %i"+" / %i"-" ) expression ) / expression [ trivia ] ( STAR / DIVIDE / MODULE ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( PLUS / MINUS ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] DOT expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] comparison_operator expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] AND expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] OR expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( NOT expression ) / expression [ trivia ] [ ( [ trivia ] NOT ) ] IN %i"(" expr_list %i")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( CAST %i"(" expression AS data_type %i")" )
+  describe_command = [ trivia ] DESCRIBE [ ( [ trivia ] workspace %i"." ) ] ( table_name / view_name ) [ ( [ trivia ] column_name ) ] / [ trivia ] DESCRIBE ( SCHEMA / DATABASE ) name [ ( [ trivia ] %i"." workspace ) ] / [ trivia ] DESCRIBE %i"(" query %i")"
+  show_command = [ trivia ] SHOW ( TABLES / DATABASES / SCHEMAS ) / [ trivia ] SHOW FILES [ ( [ trivia ] ( FROM / IN ) id_ %i"." id_ ) ]
+  use_command = [ trivia ] USE schema_name
+  select_stmt = [ trivia ] [ ( [ trivia ] with_clause ) ] select_clause [ ( [ trivia ] from_clause ) ] [ ( [ trivia ] where_clause ) ] [ ( [ trivia ] group_by_clause ) ] [ ( [ trivia ] having_clause ) ] [ ( [ trivia ] order_by_clause ) ] [ ( [ trivia ] limit_clause ) ] [ ( [ trivia ] offset_clause ) ]
+  with_clause = [ trivia ] WITH with_item * ( ( [ trivia ] ( %i"," with_item ) ) )
+  with_item = [ trivia ] name [ ( [ trivia ] column_list_paren ) ] AS query
+  select_clause = [ trivia ] SELECT [ ( [ trivia ] DISTINCT ) ] select_item * ( ( [ trivia ] ( %i"," select_item ) ) )
+  select_item = [ trivia ] ( ( COLUMNS %i"[" number %i"]" ) / ( [ ( [ trivia ] ( table_name / column_alias ) %i"." ) ] %i"*" ) / expression ) [ ( [ trivia ] [ ( [ trivia ] AS ) ] column_alias ) ]
+  from_clause = [ trivia ] FROM table_expression * ( ( [ trivia ] ( %i"," table_expression ) ) )
+  table_expression = [ trivia ] with_clause [ ( [ trivia ] correlation_clause ) ] / [ trivia ] table_name [ ( [ trivia ] correlation_clause ) ] / [ trivia ] table_subquery [ ( [ trivia ] correlation_clause ) ] / [ trivia ] join_clause / [ trivia ] [ ( [ trivia ] LATERAL ) ] [ ( [ trivia ] lateral_join_type ) ] lateral_subquery [ ( [ trivia ] ON TRUE ) ]
+  lateral_join_type = [ trivia ] ( ( LEFT [ ( [ trivia ] OUTER ) ] ) / [ ( [ trivia ] INNER ) ] ) JOIN
+  lateral_subquery = [ trivia ] unnest_table_expr / [ trivia ] %i"(" select_clause FROM unnest_table_expr * ( ( [ trivia ] !( %i")" ) ( %i"," select_clause FROM unnest_table_expr ) ) ) %i")"
+  join_clause = [ trivia ] table_reference join_type table_reference [ ( [ trivia ] ON boolean_expression ) ]
+  join_type = [ trivia ] ( ( ( LEFT / RIGHT / FULL ) [ ( [ trivia ] OUTER ) ] ) / CROSS / [ ( [ trivia ] INNER ) ] ) JOIN
+  table_reference = [ trivia ] table_name [ ( [ trivia ] correlation_clause ) ]
+  unnest_table_expr = [ trivia ] UNNEST %i"(" expression %i")" correlation_clause
+  correlation_clause = [ trivia ] [ ( [ trivia ] AS ) ] correlation_name [ ( [ trivia ] column_list_paren ) ]
+  where_clause = [ trivia ] WHERE boolean_expression
+  boolean_expression = [ trivia ] expression AND expression / [ trivia ] expression OR expression / [ trivia ] 1* ( ( [ trivia ] NOT ) ) expression / [ trivia ] expression comparison_operator expression / [ trivia ] expression IS [ ( [ trivia ] NOT ) ] NULL_ / [ trivia ] string [ ( [ trivia ] NOT ) ] LIKE string [ ( [ trivia ] ESCAPE string ) ] / [ trivia ] expression [ ( [ trivia ] NOT ) ] BETWEEN expression AND expression / [ trivia ] expression [ ( [ trivia ] NOT ) ] IN table_subquery / [ trivia ] expression [ ( [ trivia ] NOT ) ] IN %i"(" expr_list %i")" / [ trivia ] [ ( [ trivia ] NOT ) ] EXISTS table_subquery / [ trivia ] expression comparison_operator ( ALL / ANY / SOME ) table_subquery
+  table_subquery = [ trivia ] %i"(" query [ ( [ trivia ] order_by_clause ) ] [ ( [ trivia ] offset_clause ) ] %i")"
+  expression = [ trivia ] primitive_expression / [ trivia ] %i"(" expression %i")" / [ trivia ] table_subquery / [ trivia ] function_call / [ trivia ] ( %i"+" / %i"-" ) expression / expression [ trivia ] ( STAR / DIVIDE / MODULE ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( PLUS / MINUS ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] DOT expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] comparison_operator expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] AND expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] OR expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] NOT expression / expression [ trivia ] [ ( [ trivia ] NOT ) ] IN %i"(" expr_list %i")" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] CAST %i"(" expression AS data_type %i")"
   primitive_expression = [ trivia ] literal / [ trivia ] id_
   literal = [ trivia ] TRUE / [ trivia ] FALSE / [ trivia ] NULL_ / [ trivia ] SQ_STRING_LITERAL / [ trivia ] DECIMAL_LITERAL / [ trivia ] FLOAT_LITERAL / [ trivia ] REAL_LITERAL
-  function_call = [ trivia ] ( function_name %i"(" [ ( [ trivia ] expr_list ) ] %i")" )
+  function_call = [ trivia ] function_name %i"(" [ ( [ trivia ] expr_list ) ] %i")"
   comparison_operator = [ trivia ] %i"<=" / [ trivia ] %i">=" / [ trivia ] %i"<>" / [ trivia ] %i"<" / [ trivia ] %i"=" / [ trivia ] %i">"
-  expr_list = [ trivia ] ( expression * ( ( [ trivia ] ( %i"," expression ) ) ) )
-  group_by_clause = [ trivia ] ( GROUP BY expr_list )
+  expr_list = [ trivia ] expression * ( ( [ trivia ] ( %i"," expression ) ) )
+  group_by_clause = [ trivia ] GROUP BY expr_list
   having_clause = [ trivia ] HAVING
-  order_by_clause = [ trivia ] ( ORDER BY expression [ ( [ trivia ] ( ASC / DESC ) ) ] [ ( [ trivia ] ( NULLS ( FIRST / LAST ) ) ) ] )
-  limit_clause = [ trivia ] LIMIT / [ trivia ] ( FETCH NEXT )
-  offset_clause = [ trivia ] ( OFFSET number ( ROW / ROWS ) )
+  order_by_clause = [ trivia ] ORDER BY expression [ ( [ trivia ] ( ASC / DESC ) ) ] [ ( [ trivia ] NULLS ( FIRST / LAST ) ) ]
+  limit_clause = [ trivia ] LIMIT / [ trivia ] FETCH NEXT
+  offset_clause = [ trivia ] OFFSET number ( ROW / ROWS )
   number = [ trivia ] DECIMAL_LITERAL
-  query = [ trivia ] ( %i"(" query [ ( [ trivia ] order_by_clause ) ] [ ( [ trivia ] offset_clause ) ] %i")" ) / query [ trivia ] UNION [ ( [ trivia ] ALL ) ] query !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] select_stmt
-  select_expression = [ trivia ] ( select_clause [ ( [ trivia ] from_clause ) ] [ ( [ trivia ] where_clause ) ] [ ( [ trivia ] group_by_clause ) ] [ ( [ trivia ] having_clause ) ] [ ( [ trivia ] order_by_clause ) ] [ ( [ trivia ] offset_clause ) ] )
-  data_type = [ trivia ] BIGINT / [ trivia ] BINARY / [ trivia ] BOOLEAN / [ trivia ] DATE / [ trivia ] DECIMAL / [ trivia ] DEC / [ trivia ] NUMERIC / [ trivia ] FLOAT / [ trivia ] ( DOUBLE [ ( [ trivia ] PRECISION ) ] ) / [ trivia ] INTEGER / [ trivia ] INT / [ trivia ] ( INTERVAL ( YEAR / MONTH / DAY / HOUR / MINUTE / SECOND ) ) / [ trivia ] SMALLINT / [ trivia ] TIME / [ trivia ] TIMESTAMP / [ trivia ] ( CHARACTER VARYING ) / [ trivia ] CHAR / [ trivia ] VARCHAR
-  default_clause = [ trivia ] ( DEFAULT string )
-  nullability = [ trivia ] ( [ ( [ trivia ] NOT ) ] NULL_ )
-  format_clause = [ trivia ] ( FORMAT string )
-  properties_clause = [ trivia ] ( PROPERTIES %i"{" kv_list %i"}" )
-  or_replace = [ trivia ] ( OR REPLACE )
-  if_exists = [ trivia ] ( IF EXISTS )
+  query = [ trivia ] %i"(" query [ ( [ trivia ] order_by_clause ) ] [ ( [ trivia ] offset_clause ) ] %i")" / query [ trivia ] UNION [ ( [ trivia ] ALL ) ] query !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] select_stmt
+  select_expression = [ trivia ] select_clause [ ( [ trivia ] from_clause ) ] [ ( [ trivia ] where_clause ) ] [ ( [ trivia ] group_by_clause ) ] [ ( [ trivia ] having_clause ) ] [ ( [ trivia ] order_by_clause ) ] [ ( [ trivia ] offset_clause ) ]
+  data_type = [ trivia ] BIGINT / [ trivia ] BINARY / [ trivia ] BOOLEAN / [ trivia ] DATE / [ trivia ] DECIMAL / [ trivia ] DEC / [ trivia ] NUMERIC / [ trivia ] FLOAT / [ trivia ] DOUBLE [ ( [ trivia ] PRECISION ) ] / [ trivia ] INTEGER / [ trivia ] INT / [ trivia ] INTERVAL ( YEAR / MONTH / DAY / HOUR / MINUTE / SECOND ) / [ trivia ] SMALLINT / [ trivia ] TIME / [ trivia ] TIMESTAMP / [ trivia ] CHARACTER VARYING / [ trivia ] CHAR / [ trivia ] VARCHAR
+  default_clause = [ trivia ] DEFAULT string
+  nullability = [ trivia ] [ ( [ trivia ] NOT ) ] NULL_
+  format_clause = [ trivia ] FORMAT string
+  properties_clause = [ trivia ] PROPERTIES %i"{" kv_list %i"}"
+  or_replace = [ trivia ] OR REPLACE
+  if_exists = [ trivia ] IF EXISTS
   id_ = [ trivia ] IDENTIFIER
   string = [ trivia ] SQ_STRING_LITERAL
   workspace = [ trivia ] name
   name = [ trivia ] IDENTIFIER
-  schema_name = [ trivia ] ( [ ( [ trivia ] ( id_ %i"." ) ) ] name )
-  table_name = [ trivia ] ( [ ( [ trivia ] ( [ ( [ trivia ] ( id_ %i"." ) ) ] id_ %i"." ) ) ] ( name / table_path ) )
+  schema_name = [ trivia ] [ ( [ trivia ] id_ %i"." ) ] name
+  table_name = [ trivia ] [ ( [ trivia ] [ ( [ trivia ] id_ %i"." ) ] id_ %i"." ) ] ( name / table_path )
   view_name = [ trivia ] name
   correlation_name = [ trivia ] name
   column_name = [ trivia ] name
@@ -208,7 +208,7 @@ grammar DrillParser version "1.0.0" edition 2 {
   atomic WHITE_SPACE = 1* ( ( %i%x09-0A / %i%x0D / %i%x20 ) )
   atomic SQL_COMMENT = ( %i"/*" *? ( ( SQL_COMMENT / ( %x00-D7FF / %xE000-10FFFF ) ) ) %i"*/" )
   atomic LINE_COMMENT = ( %i"--" * ( ( %i%x00-09 / %i%x0B-0C / %i%x0E-D7FF / %i%xE000-10FFFF ) ) )
-  atomic IDENTIFIER = ( ( %i%x41-5A / %i%x5F ) * ( ( %i%x30-39 / %i%x41-5A / %i%x5F ) ) )
+  atomic IDENTIFIER = ( !( ( %i"PROPERTIES" / %i"STATISTICS" / %i"CHARACTER" / %i"DATABASES" / %i"PARTITION" / %i"PRECISION" / %i"TEMPORARY" / %i"TIMESTAMP" / %i"DATABASE" / %i"DESCRIBE" / %i"DISTINCT" / %i"ESTIMATE" / %i"FUNCTION" / %i"INTERVAL" / %i"METADATA" / %i"SMALLINT" / %i"ANALYZE" / %i"BETWEEN" / %i"BOOLEAN" / %i"COLUMNS" / %i"COMPUTE" / %i"DECIMAL" / %i"DEFAULT" / %i"INTEGER" / %i"LATERAL" / %i"NATURAL" / %i"NUMERIC" / %i"PERCENT" / %i"REFRESH" / %i"REPLACE" / %i"SCHEMAS" / %i"SESSION" / %i"VARCHAR" / %i"VARYING" / %i"ASSIGN" / %i"BIGINT" / %i"BINARY" / %i"CREATE" / %i"DOUBLE" / %i"ESCAPE" / %i"EXISTS" / %i"FORMAT" / %i"HAVING" / %i"MINUTE" / %i"OFFSET" / %i"SAMPLE" / %i"SCHEMA" / %i"SECOND" / %i"SELECT" / %i"SYSTEM" / %i"TABLES" / %i"UNNEST" / %i"ALTER" / %i"CROSS" / %i"FALSE" / %i"FETCH" / %i"FILES" / %i"FIRST" / %i"FLOAT" / %i"GROUP" / %i"INNER" / %i"LEVEL" / %i"LIMIT" / %i"MONTH" / %i"NULLS" / %i"ORDER" / %i"OUTER" / %i"RESET" / %i"RIGHT" / %i"TABLE" / %i"UNION" / %i"USING" / %i"WHERE" / %i"CAST" / %i"CHAR" / %i"DATE" / %i"DESC" / %i"DROP" / %i"FROM" / %i"FULL" / %i"HOUR" / %i"JOIN" / %i"LAST" / %i"LEFT" / %i"LIKE" / %i"LOAD" / %i"NEXT" / %i"NONE" / %i"NULL" / %i"OVER" / %i"PATH" / %i"ROWS" / %i"SHOW" / %i"SOME" / %i"TIME" / %i"TRUE" / %i"VIEW" / %i"WITH" / %i"YEAR" / %i"ALL" / %i"AND" / %i"ANY" / %i"ASC" / %i"DAY" / %i"DEC" / %i"FOR" / %i"INT" / %i"JAR" / %i"NOT" / %i"ROW" / %i"SET" / %i"USE" / %i"AS" / %i"BY" / %i"IF" / %i"IN" / %i"IS" / %i"ON" / %i"OR" / %i"_" ) !( %i%x30-39 / %i%x41-5A / %i%x5F ) ) ( %i%x41-5A / %i%x5F ) * ( ( %i%x30-39 / %i%x41-5A / %i%x5F ) ) )
   atomic BS_STRING_LITERAL = ( %i"`" 1* ( ( %i%x00-5F / %i%x61-D7FF / %i%xE000-10FFFF ) ) %i"`" )
   atomic SQ_STRING_LITERAL = ( %i"'" 1* ( ( %i%x00-26 / %i%x28-D7FF / %i%xE000-10FFFF ) ) %i"'" )
   atomic DQ_STRING_LITERAL = ( %i"\"" 1* ( ( %i%x00-21 / %i%x23-D7FF / %i%xE000-10FFFF ) ) %i"\"" )
@@ -246,6 +246,6 @@ grammar DrillParser version "1.0.0" edition 2 {
   entry main: drill_file
   test {
     accept "drop view wk.vw;"
-    reject "create table dfs.tmp.tt as select 1 as c;\ncreate table dfs.tmp.t4 as (with r as (select 1 as c) select * from r);\n"
+    accept "create table dfs.tmp.tt as select 1 as c;\ncreate table dfs.tmp.t4 as (with r as (select 1 as c) select * from r);\n"
   }
 }

@@ -3,114 +3,114 @@
 grammar AthenaParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS / LINE_COMMENT )
-  stmt = [ trivia ] ( command [ ( [ trivia ] SEMI ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  stmt = [ trivia ] command [ ( [ trivia ] SEMI ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   command = [ trivia ] ddl_command / [ trivia ] dml_command
   ddl_command = [ trivia ] alter_database / [ trivia ] alter_table_add_cols / [ trivia ] alter_table_add_part / [ trivia ] alter_table_drop_part / [ trivia ] alter_table_rename_part / [ trivia ] alter_table_replace_part / [ trivia ] alter_table_set_location / [ trivia ] alter_table_set_props / [ trivia ] create_database / [ trivia ] create_table / [ trivia ] create_table_as / [ trivia ] create_view / [ trivia ] drop_database / [ trivia ] drop_table / [ trivia ] drop_view / [ trivia ] describe / [ trivia ] describe_view / [ trivia ] msck / [ trivia ] show_columns / [ trivia ] show_create_table / [ trivia ] show_create_view / [ trivia ] show_databases / [ trivia ] show_partitions / [ trivia ] show_tables / [ trivia ] show_tblproperties / [ trivia ] show_views
   dml_command = [ trivia ] select / [ trivia ] insert_into / [ trivia ] delete_stmt / [ trivia ] update / [ trivia ] merge_into / [ trivia ] optimize_stmt / [ trivia ] vacuum / [ trivia ] explain / [ trivia ] prepare / [ trivia ] execute / [ trivia ] deallocate / [ trivia ] unload
-  select = [ trivia ] ( [ ( [ trivia ] ( WITH with_query * ( ( [ trivia ] ( %i"," with_query ) ) ) ) ) ] select_statement )
-  select_statement = [ trivia ] ( SELECT [ ( [ trivia ] all_distinct ) ] select_list [ ( [ trivia ] ( FROM from_item * ( ( [ trivia ] ( %i"," from_item ) ) ) ) ) ] [ ( [ trivia ] ( WHERE condition ) ) ] [ ( [ trivia ] ( GROUP BY [ ( [ trivia ] all_distinct ) ] grouping_element * ( ( [ trivia ] ( %i"," grouping_element ) ) ) ) ) ] [ ( [ trivia ] ( HAVING condition ) ) ] [ ( [ trivia ] ( ( UNION / INTERSECT / EXCEPT ) [ ( [ trivia ] all_distinct ) ] select_statement ) ) ] [ ( [ trivia ] ( ORDER BY order_item * ( ( [ trivia ] ( %i"," order_item ) ) ) ) ) ] [ ( [ trivia ] ( OFFSET count_r [ ( [ trivia ] ( ROW / ROWS ) ) ] ) ) ] [ ( [ trivia ] ( LIMIT ( count_r / ALL ) ) ) ] )
+  select = [ trivia ] [ ( [ trivia ] WITH with_query * ( ( [ trivia ] ( %i"," with_query ) ) ) ) ] select_statement
+  select_statement = [ trivia ] SELECT [ ( [ trivia ] all_distinct ) ] select_list [ ( [ trivia ] FROM from_item * ( ( [ trivia ] ( %i"," from_item ) ) ) ) ] [ ( [ trivia ] WHERE condition ) ] [ ( [ trivia ] GROUP BY [ ( [ trivia ] all_distinct ) ] grouping_element * ( ( [ trivia ] ( %i"," grouping_element ) ) ) ) ] [ ( [ trivia ] HAVING condition ) ] [ ( [ trivia ] ( UNION / INTERSECT / EXCEPT ) [ ( [ trivia ] all_distinct ) ] select_statement ) ] [ ( [ trivia ] ORDER BY order_item * ( ( [ trivia ] ( %i"," order_item ) ) ) ) ] [ ( [ trivia ] OFFSET count_r [ ( [ trivia ] ( ROW / ROWS ) ) ] ) ] [ ( [ trivia ] LIMIT ( count_r / ALL ) ) ]
   all_distinct = [ trivia ] ALL / [ trivia ] DISTINCT
-  order_item = [ trivia ] ( expression [ ( [ trivia ] ( ASC / DESC ) ) ] [ ( [ trivia ] ( NULLS ( FIRST / LAST ) ) ) ] )
+  order_item = [ trivia ] expression [ ( [ trivia ] ( ASC / DESC ) ) ] [ ( [ trivia ] NULLS ( FIRST / LAST ) ) ]
   from_item = [ trivia ] table_name
   count_r = [ trivia ] int_number
-  with_query = [ trivia ] ( id_ AS %i"(" select_statement %i")" )
+  with_query = [ trivia ] id_ AS %i"(" select_statement %i")"
   grouping_element = [ trivia ] expression
   condition = [ trivia ] boolean_expression
-  insert_into = [ trivia ] ( INSERT INTO destination_table [ ( [ trivia ] ( %i"(" column_list %i")" ) ) ] ( select_statement / ( VALUES value_list * ( ( [ trivia ] ( %i"," value_list ) ) ) ) ) )
-  value_list = [ trivia ] ( %i"(" value * ( ( [ trivia ] ( %i"," value ) ) ) %i")" )
-  select_list = [ trivia ] ( select_item * ( ( [ trivia ] ( %i"," select_item ) ) ) )
-  select_item = [ trivia ] ( expression [ ( [ trivia ] ( [ ( [ trivia ] AS ) ] alias ) ) ] ) / [ trivia ] ( [ ( [ trivia ] ( table_name %i"." ) ) ] %i"*" )
-  delete_stmt = [ trivia ] ( DELETE FROM [ ( [ trivia ] ( db_name %i"." ) ) ] table_name [ ( [ trivia ] ( WHERE predicate ) ) ] )
-  update = [ trivia ] ( UPDATE [ ( [ trivia ] ( db_name %i"." ) ) ] table_name SET col_name %i"=" expression * ( ( [ trivia ] ( %i"," col_name %i"=" expression ) ) ) [ ( [ trivia ] ( WHERE predicate ) ) ] )
-  merge_into = [ trivia ] ( MERGE INTO target_table [ ( [ trivia ] ( [ ( [ trivia ] AS ) ] target_alias ) ) ] USING ( source_table / query ) [ ( [ trivia ] ( [ ( [ trivia ] AS ) ] source_alias ) ) ] ON search_condition when_clauses )
+  insert_into = [ trivia ] INSERT INTO destination_table [ ( [ trivia ] %i"(" column_list %i")" ) ] ( select_statement / ( VALUES value_list * ( ( [ trivia ] ( %i"," value_list ) ) ) ) )
+  value_list = [ trivia ] %i"(" value * ( ( [ trivia ] !( %i")" ) ( %i"," value ) ) ) %i")"
+  select_list = [ trivia ] select_item * ( ( [ trivia ] ( %i"," select_item ) ) )
+  select_item = [ trivia ] expression [ ( [ trivia ] [ ( [ trivia ] AS ) ] alias ) ] / [ trivia ] [ ( [ trivia ] table_name %i"." ) ] %i"*"
+  delete_stmt = [ trivia ] DELETE FROM [ ( [ trivia ] db_name %i"." ) ] table_name [ ( [ trivia ] WHERE predicate ) ]
+  update = [ trivia ] UPDATE [ ( [ trivia ] db_name %i"." ) ] table_name SET col_name %i"=" expression * ( ( [ trivia ] ( %i"," col_name %i"=" expression ) ) ) [ ( [ trivia ] WHERE predicate ) ]
+  merge_into = [ trivia ] MERGE INTO target_table [ ( [ trivia ] [ ( [ trivia ] AS ) ] target_alias ) ] USING ( source_table / query ) [ ( [ trivia ] [ ( [ trivia ] AS ) ] source_alias ) ] ON search_condition when_clauses
   search_condition = [ trivia ] predicate
-  when_clauses = [ trivia ] ( * ( ( [ trivia ] ( when_matched_and_clause / when_matched_then_clause ) ) ) [ ( [ trivia ] when_not_matched_clause ) ] )
-  when_not_matched_clause = [ trivia ] ( WHEN NOT MATCHED [ ( [ trivia ] ( AND expression ) ) ] THEN INSERT [ ( [ trivia ] column_list ) ] VALUES %i"(" expression_list_ %i")" )
-  expression_list_ = [ trivia ] ( expression * ( ( [ trivia ] ( %i"," expression ) ) ) )
-  column_list = [ trivia ] ( col_name * ( ( [ trivia ] ( %i"," col_name ) ) ) )
-  when_matched_and_clause = [ trivia ] ( WHEN MATCHED AND expression THEN update_delete )
-  when_matched_then_clause = [ trivia ] ( WHEN MATCHED THEN update_delete )
-  update_delete = [ trivia ] ( UPDATE SET %i"(" col_name %i"=" expression * ( ( [ trivia ] ( %i"," col_name %i"=" expression ) ) ) %i")" ) / [ trivia ] DELETE
-  optimize_stmt = [ trivia ] ( OPTIMIZE [ ( [ trivia ] ( db_name %i"." ) ) ] table_name REWRITE DATA USING BIN_PACK [ ( [ trivia ] ( WHERE predicate ) ) ] )
-  vacuum = [ trivia ] ( VACUUM target_table )
+  when_clauses = [ trivia ] * ( ( [ trivia ] ( when_matched_and_clause / when_matched_then_clause ) ) ) [ ( [ trivia ] when_not_matched_clause ) ]
+  when_not_matched_clause = [ trivia ] WHEN NOT MATCHED [ ( [ trivia ] AND expression ) ] THEN INSERT [ ( [ trivia ] column_list ) ] VALUES %i"(" expression_list_ %i")"
+  expression_list_ = [ trivia ] expression * ( ( [ trivia ] ( %i"," expression ) ) )
+  column_list = [ trivia ] col_name * ( ( [ trivia ] ( %i"," col_name ) ) )
+  when_matched_and_clause = [ trivia ] WHEN MATCHED AND expression THEN update_delete
+  when_matched_then_clause = [ trivia ] WHEN MATCHED THEN update_delete
+  update_delete = [ trivia ] UPDATE SET %i"(" col_name %i"=" expression * ( ( [ trivia ] !( %i")" ) ( %i"," col_name %i"=" expression ) ) ) %i")" / [ trivia ] DELETE
+  optimize_stmt = [ trivia ] OPTIMIZE [ ( [ trivia ] db_name %i"." ) ] table_name REWRITE DATA USING BIN_PACK [ ( [ trivia ] WHERE predicate ) ]
+  vacuum = [ trivia ] VACUUM target_table
   target_table = [ trivia ] table_name
   source_table = [ trivia ] table_name
-  explain = [ trivia ] ( EXPLAIN statement [ ( [ trivia ] ( %i"(" explain_option * ( ( [ trivia ] ( %i"," explain_option ) ) ) %i")" ) ) ] ) / [ trivia ] ( EXPLAIN ANALYZE [ ( [ trivia ] ( %i"(" FORMAT ( TEXT / JSON ) %i")" ) ) ] statement )
-  explain_option = [ trivia ] ( FORMAT ( TEXT / GRAPHVIZ / JSON ) ) / [ trivia ] ( TYPE ( LOGICAL / DISTRIBUTED / VALIDATE / IO ) )
-  prepare = [ trivia ] ( PREPARE statement_name FROM statement )
+  explain = [ trivia ] EXPLAIN statement [ ( [ trivia ] %i"(" explain_option * ( ( [ trivia ] !( %i")" ) ( %i"," explain_option ) ) ) %i")" ) ] / [ trivia ] EXPLAIN ANALYZE [ ( [ trivia ] %i"(" FORMAT ( TEXT / JSON ) %i")" ) ] statement
+  explain_option = [ trivia ] FORMAT ( TEXT / GRAPHVIZ / JSON ) / [ trivia ] TYPE ( LOGICAL / DISTRIBUTED / VALIDATE / IO )
+  prepare = [ trivia ] PREPARE statement_name FROM statement
   statement = [ trivia ] select / [ trivia ] create_table_as / [ trivia ] insert_into / [ trivia ] unload
-  execute = [ trivia ] ( EXECUTE statement_name [ ( [ trivia ] ( USING parameter * ( ( [ trivia ] ( %i"," parameter ) ) ) ) ) ] )
+  execute = [ trivia ] EXECUTE statement_name [ ( [ trivia ] USING parameter * ( ( [ trivia ] ( %i"," parameter ) ) ) ) ]
   parameter = [ trivia ] value
   value = [ trivia ] int_number / [ trivia ] string / [ trivia ] true_false
-  deallocate = [ trivia ] ( DEALLOCATE PREPARE statement_name )
-  unload = [ trivia ] ( UNLOAD %i"(" select %i")" TO string WITH %i"(" property_list %i")" )
-  property_list = [ trivia ] ( property_name %i"=" property_value * ( ( [ trivia ] ( %i"," property_name %i"=" property_value ) ) ) )
+  deallocate = [ trivia ] DEALLOCATE PREPARE statement_name
+  unload = [ trivia ] UNLOAD %i"(" select %i")" TO string WITH %i"(" property_list %i")"
+  property_list = [ trivia ] property_name %i"=" property_value * ( ( [ trivia ] ( %i"," property_name %i"=" property_value ) ) )
   property_value = [ trivia ] value
   predicate = [ trivia ] true_false / [ trivia ] boolean_expression
-  alter_database = [ trivia ] ( ALTER db_schema database_name SET DBPROPERTIES %i"(" kv_pair * ( ( [ trivia ] ( %i"," kv_pair ) ) ) %i")" )
+  alter_database = [ trivia ] ALTER db_schema database_name SET DBPROPERTIES %i"(" kv_pair * ( ( [ trivia ] !( %i")" ) ( %i"," kv_pair ) ) ) %i")"
   db_schema = [ trivia ] DATABASE / [ trivia ] SCHEMA
-  kv_pair = [ trivia ] ( string %i"=" ( string / DQ_STRING_LITERAL ) )
-  alter_table_add_cols = [ trivia ] ( ALTER TABLE table_name [ ( [ trivia ] ( PARTITION %i"(" part_col_name_value * ( ( [ trivia ] ( %i"," part_col_name_value ) ) ) %i")" ) ) ] ADD COLUMNS ( col_name data_type ) )
-  part_col_name_value = [ trivia ] ( partition_col_name %i"=" partition_col_value )
+  kv_pair = [ trivia ] string %i"=" ( string / DQ_STRING_LITERAL )
+  alter_table_add_cols = [ trivia ] ALTER TABLE table_name [ ( [ trivia ] PARTITION %i"(" part_col_name_value * ( ( [ trivia ] !( %i")" ) ( %i"," part_col_name_value ) ) ) %i")" ) ] ADD COLUMNS col_name data_type
+  part_col_name_value = [ trivia ] partition_col_name %i"=" partition_col_value
   partition_col_name = [ trivia ] col_name
   partition_col_value = [ trivia ] value
-  alter_table_add_part = [ trivia ] ( ALTER TABLE table_name ADD [ ( [ trivia ] if_not_exists ) ] 1* ( ( [ trivia ] ( PARTITION %i"(" part_col_name_value * ( ( [ trivia ] ( %i"," part_col_name_value ) ) ) %i")" [ ( [ trivia ] ( LOCATION string ) ) ] ) ) ) )
-  alter_table_drop_part = [ trivia ] ( ALTER TABLE table_name DROP [ ( [ trivia ] if_exists ) ] PARTITION %i"(" partition_spec %i")" * ( ( [ trivia ] ( %i"," PARTITION %i"(" partition_spec %i")" ) ) ) )
-  partition_spec = [ trivia ] ( part_col_name_value * ( ( [ trivia ] ( %i"," part_col_name_value ) ) ) )
-  alter_table_rename_part = [ trivia ] ( ALTER TABLE table_name PARTITION partition_spec RENAME TO PARTITION partition_spec )
-  alter_table_replace_part = [ trivia ] ( ALTER TABLE table_name [ ( [ trivia ] ( PARTITION %i"(" part_col_name_value * ( ( [ trivia ] ( %i"," part_col_name_value ) ) ) %i")" ) ) ] REPLACE COLUMNS %i"(" col_name data_type * ( ( [ trivia ] ( %i"," col_name data_type ) ) ) %i")" )
-  alter_table_set_location = [ trivia ] ( ALTER TABLE table_name [ ( [ trivia ] ( PARTITION %i"(" partition_spec %i")" ) ) ] SET LOCATION string )
-  alter_table_set_props = [ trivia ] ( ALTER TABLE table_name SET TBLPROPERTIES %i"(" kv_pair * ( ( [ trivia ] ( %i"," kv_pair ) ) ) %i")" )
-  create_database = [ trivia ] ( CREATE db_schema [ ( [ trivia ] if_not_exists ) ] database_name [ ( [ trivia ] ( COMMENT string ) ) ] [ ( [ trivia ] ( LOCATION string ) ) ] [ ( [ trivia ] ( WITH DBPROPERTIES %i"(" kv_pair * ( ( [ trivia ] ( %i"," kv_pair ) ) ) %i")" ) ) ] )
-  create_table = [ trivia ] ( CREATE EXTERNAL TABLE [ ( [ trivia ] if_not_exists ) ] [ ( [ trivia ] ( db_name %i"." ) ) ] table_name [ ( [ trivia ] ( %i"(" col_def_with_comment * ( ( [ trivia ] ( %i"," col_def_with_comment ) ) ) %i")" ) ) ] [ ( [ trivia ] ( COMMENT table_comment ) ) ] [ ( [ trivia ] ( PARTITIONED BY %i"(" col_def_with_comment * ( ( [ trivia ] ( %i"," col_def_with_comment ) ) ) %i")" ) ) ] [ ( [ trivia ] ( CLUSTERED BY %i"(" col_name * ( ( [ trivia ] ( %i"," col_name ) ) ) %i")" INTO num_buckets BUCKETS ) ) ] [ ( [ trivia ] ( ROW FORMAT row_format ) ) ] [ ( [ trivia ] ( STORED AS file_format ) ) ] LOCATION string [ ( [ trivia ] ( TBLPROPERTIES %i"(" property_list %i")" ) ) ] )
+  alter_table_add_part = [ trivia ] ALTER TABLE table_name ADD [ ( [ trivia ] if_not_exists ) ] 1* ( ( [ trivia ] ( PARTITION %i"(" part_col_name_value * ( ( [ trivia ] !( %i")" ) ( %i"," part_col_name_value ) ) ) %i")" [ ( [ trivia ] ( LOCATION string ) ) ] ) ) )
+  alter_table_drop_part = [ trivia ] ALTER TABLE table_name DROP [ ( [ trivia ] if_exists ) ] PARTITION %i"(" partition_spec %i")" * ( ( [ trivia ] ( %i"," PARTITION %i"(" partition_spec %i")" ) ) )
+  partition_spec = [ trivia ] part_col_name_value * ( ( [ trivia ] ( %i"," part_col_name_value ) ) )
+  alter_table_rename_part = [ trivia ] ALTER TABLE table_name PARTITION partition_spec RENAME TO PARTITION partition_spec
+  alter_table_replace_part = [ trivia ] ALTER TABLE table_name [ ( [ trivia ] PARTITION %i"(" part_col_name_value * ( ( [ trivia ] !( %i")" ) ( %i"," part_col_name_value ) ) ) %i")" ) ] REPLACE COLUMNS %i"(" col_name data_type * ( ( [ trivia ] !( %i")" ) ( %i"," col_name data_type ) ) ) %i")"
+  alter_table_set_location = [ trivia ] ALTER TABLE table_name [ ( [ trivia ] PARTITION %i"(" partition_spec %i")" ) ] SET LOCATION string
+  alter_table_set_props = [ trivia ] ALTER TABLE table_name SET TBLPROPERTIES %i"(" kv_pair * ( ( [ trivia ] !( %i")" ) ( %i"," kv_pair ) ) ) %i")"
+  create_database = [ trivia ] CREATE db_schema [ ( [ trivia ] if_not_exists ) ] database_name [ ( [ trivia ] COMMENT string ) ] [ ( [ trivia ] LOCATION string ) ] [ ( [ trivia ] WITH DBPROPERTIES %i"(" kv_pair * ( ( [ trivia ] !( %i")" ) ( %i"," kv_pair ) ) ) %i")" ) ]
+  create_table = [ trivia ] CREATE EXTERNAL TABLE [ ( [ trivia ] if_not_exists ) ] [ ( [ trivia ] db_name %i"." ) ] table_name [ ( [ trivia ] %i"(" col_def_with_comment * ( ( [ trivia ] !( %i")" ) ( %i"," col_def_with_comment ) ) ) %i")" ) ] [ ( [ trivia ] COMMENT table_comment ) ] [ ( [ trivia ] PARTITIONED BY %i"(" col_def_with_comment * ( ( [ trivia ] !( %i")" ) ( %i"," col_def_with_comment ) ) ) %i")" ) ] [ ( [ trivia ] CLUSTERED BY %i"(" col_name * ( ( [ trivia ] !( %i")" ) ( %i"," col_name ) ) ) %i")" INTO num_buckets BUCKETS ) ] [ ( [ trivia ] ROW FORMAT row_format ) ] [ ( [ trivia ] STORED AS file_format ) ] LOCATION string [ ( [ trivia ] TBLPROPERTIES %i"(" property_list %i")" ) ]
   table_comment = [ trivia ] string
-  row_format = [ trivia ] ( DELIMITED [ ( [ trivia ] table_row_format_field_identifier ) ] [ ( [ trivia ] table_row_format_coll_items_identifier ) ] [ ( [ trivia ] table_row_format_map_keys_identifier ) ] [ ( [ trivia ] table_row_format_lines_identifier ) ] [ ( [ trivia ] table_row_null_format ) ] ) / [ trivia ] ( SERDE string [ ( [ trivia ] ( WITH SERDEPROPERTIES %i"(" property_list %i")" ) ) ] )
-  table_row_format_field_identifier = [ trivia ] ( FIELDS TERMINATED BY string [ ( [ trivia ] ( ESCAPED BY string ) ) ] )
-  table_row_format_coll_items_identifier = [ trivia ] ( COLLECTION ITEMS TERMINATED BY string )
-  table_row_format_map_keys_identifier = [ trivia ] ( MAP KEYS TERMINATED BY string )
-  table_row_format_lines_identifier = [ trivia ] ( LINES TERMINATED BY string )
-  table_row_null_format = [ trivia ] ( NULL_ DEFINED AS string )
-  file_format = [ trivia ] SEQUENCEFILE / [ trivia ] TEXTFILE / [ trivia ] RCFILE / [ trivia ] ORC / [ trivia ] PARQUET / [ trivia ] AVRO / [ trivia ] ION / [ trivia ] ( INPUTFORMAT string OUTPUTFORMAT string )
+  row_format = [ trivia ] DELIMITED [ ( [ trivia ] table_row_format_field_identifier ) ] [ ( [ trivia ] table_row_format_coll_items_identifier ) ] [ ( [ trivia ] table_row_format_map_keys_identifier ) ] [ ( [ trivia ] table_row_format_lines_identifier ) ] [ ( [ trivia ] table_row_null_format ) ] / [ trivia ] SERDE string [ ( [ trivia ] WITH SERDEPROPERTIES %i"(" property_list %i")" ) ]
+  table_row_format_field_identifier = [ trivia ] FIELDS TERMINATED BY string [ ( [ trivia ] ESCAPED BY string ) ]
+  table_row_format_coll_items_identifier = [ trivia ] COLLECTION ITEMS TERMINATED BY string
+  table_row_format_map_keys_identifier = [ trivia ] MAP KEYS TERMINATED BY string
+  table_row_format_lines_identifier = [ trivia ] LINES TERMINATED BY string
+  table_row_null_format = [ trivia ] NULL_ DEFINED AS string
+  file_format = [ trivia ] SEQUENCEFILE / [ trivia ] TEXTFILE / [ trivia ] RCFILE / [ trivia ] ORC / [ trivia ] PARQUET / [ trivia ] AVRO / [ trivia ] ION / [ trivia ] INPUTFORMAT string OUTPUTFORMAT string
   num_buckets = [ trivia ] int_number
-  col_def_with_comment = [ trivia ] ( col_name data_type [ ( [ trivia ] ( COMMENT col_comment ) ) ] )
+  col_def_with_comment = [ trivia ] col_name data_type [ ( [ trivia ] COMMENT col_comment ) ]
   col_comment = [ trivia ] string
-  create_table_as = [ trivia ] ( CREATE TABLE table_name [ ( [ trivia ] ( WITH %i"(" prop_exp * ( ( [ trivia ] ( %i"," prop_exp ) ) ) %i")" ) ) ] AS query [ ( [ trivia ] ( WITH [ ( [ trivia ] NO ) ] DATA ) ) ] )
+  create_table_as = [ trivia ] CREATE TABLE table_name [ ( [ trivia ] WITH %i"(" prop_exp * ( ( [ trivia ] !( %i")" ) ( %i"," prop_exp ) ) ) %i")" ) ] AS query [ ( [ trivia ] WITH [ ( [ trivia ] NO ) ] DATA ) ]
   property_name = [ trivia ] id_
-  prop_exp = [ trivia ] ( property_name %i"=" expression )
-  create_view = [ trivia ] ( CREATE [ ( [ trivia ] or_replace ) ] VIEW view_name AS query )
-  describe = [ trivia ] ( DESCRIBE [ ( [ trivia ] ( EXTENDED / FORMATTED ) ) ] [ ( [ trivia ] ( db_name %i"." ) ) ] table_name [ ( [ trivia ] ( PARTITION partition_spec ) ) ] )
+  prop_exp = [ trivia ] property_name %i"=" expression
+  create_view = [ trivia ] CREATE [ ( [ trivia ] or_replace ) ] VIEW view_name AS query
+  describe = [ trivia ] DESCRIBE [ ( [ trivia ] ( EXTENDED / FORMATTED ) ) ] [ ( [ trivia ] db_name %i"." ) ] table_name [ ( [ trivia ] PARTITION partition_spec ) ]
   field_name = [ trivia ] id_
-  describe_view = [ trivia ] ( DESCRIBE [ ( [ trivia ] view_name ) ] )
-  drop_database = [ trivia ] ( DROP db_schema [ ( [ trivia ] if_exists ) ] database_name [ ( [ trivia ] ( RESTRICT / CASCADE ) ) ] )
-  drop_table = [ trivia ] ( DROP TABLE [ ( [ trivia ] if_exists ) ] table_name )
-  drop_view = [ trivia ] ( DROP VIEW [ ( [ trivia ] if_exists ) ] view_name )
-  msck = [ trivia ] ( MSCK REPAIR TABLE table_name )
-  show_columns = [ trivia ] ( SHOW COLUMNS from_in database_name %i"." table_name ) / [ trivia ] ( SHOW COLUMNS from_in table_name [ ( [ trivia ] ( from_in database_name ) ) ] )
-  show_create_table = [ trivia ] ( SHOW CREATE TABLE [ ( [ trivia ] ( db_name %i"." ) ) ] table_name )
-  show_create_view = [ trivia ] ( SHOW CREATE VIEW view_name )
-  show_databases = [ trivia ] ( SHOW ( DATABASES / SCHEMAS ) [ ( [ trivia ] ( LIKE reg_ex ) ) ] )
-  show_partitions = [ trivia ] ( SHOW PARTITIONS table_name )
-  show_tables = [ trivia ] ( SHOW TABLES [ ( [ trivia ] ( IN database_name ) ) ] [ ( [ trivia ] reg_ex ) ] )
-  show_tblproperties = [ trivia ] ( SHOW TBLPROPERTIES table_name [ ( [ trivia ] ( %i"(" string %i")" ) ) ] )
-  show_views = [ trivia ] ( SHOW VIEWS [ ( [ trivia ] ( IN database_name ) ) ] [ ( [ trivia ] ( LIKE reg_ex ) ) ] )
+  describe_view = [ trivia ] DESCRIBE [ ( [ trivia ] view_name ) ]
+  drop_database = [ trivia ] DROP db_schema [ ( [ trivia ] if_exists ) ] database_name [ ( [ trivia ] ( RESTRICT / CASCADE ) ) ]
+  drop_table = [ trivia ] DROP TABLE [ ( [ trivia ] if_exists ) ] table_name
+  drop_view = [ trivia ] DROP VIEW [ ( [ trivia ] if_exists ) ] view_name
+  msck = [ trivia ] MSCK REPAIR TABLE table_name
+  show_columns = [ trivia ] SHOW COLUMNS from_in database_name %i"." table_name / [ trivia ] SHOW COLUMNS from_in table_name [ ( [ trivia ] from_in database_name ) ]
+  show_create_table = [ trivia ] SHOW CREATE TABLE [ ( [ trivia ] db_name %i"." ) ] table_name
+  show_create_view = [ trivia ] SHOW CREATE VIEW view_name
+  show_databases = [ trivia ] SHOW ( DATABASES / SCHEMAS ) [ ( [ trivia ] LIKE reg_ex ) ]
+  show_partitions = [ trivia ] SHOW PARTITIONS table_name
+  show_tables = [ trivia ] SHOW TABLES [ ( [ trivia ] IN database_name ) ] [ ( [ trivia ] reg_ex ) ]
+  show_tblproperties = [ trivia ] SHOW TBLPROPERTIES table_name [ ( [ trivia ] %i"(" string %i")" ) ]
+  show_views = [ trivia ] SHOW VIEWS [ ( [ trivia ] IN database_name ) ] [ ( [ trivia ] LIKE reg_ex ) ]
   query = [ trivia ] select
   true_false = [ trivia ] TRUE / [ trivia ] FALSE
-  boolean_expression = boolean_expression [ trivia ] AND boolean_expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / boolean_expression [ trivia ] OR boolean_expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( * ( ( [ trivia ] NOT ) ) ( ( %i"(" boolean_expression %i")" ) / pred ) )
-  pred = [ trivia ] ( expression comparison_operator expression ) / [ trivia ] ( expression IS [ ( [ trivia ] NOT ) ] NULL_ ) / [ trivia ] ( id_ [ ( [ trivia ] NOT ) ] LIKE string ) / [ trivia ] ( expression [ ( [ trivia ] NOT ) ] BETWEEN expression AND expression ) / [ trivia ] ( expression [ ( [ trivia ] NOT ) ] IN table_subquery ) / [ trivia ] ( expression [ ( [ trivia ] NOT ) ] IN %i"(" expression_list_ %i")" ) / [ trivia ] ( [ ( [ trivia ] NOT ) ] EXISTS table_subquery ) / [ trivia ] ( expression comparison_operator ( ALL / ANY / SOME ) table_subquery )
-  table_subquery = [ trivia ] ( %i"(" select_statement %i")" )
+  boolean_expression = boolean_expression [ trivia ] AND boolean_expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / boolean_expression [ trivia ] OR boolean_expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] * ( ( [ trivia ] NOT ) ) ( ( %i"(" boolean_expression %i")" ) / pred )
+  pred = [ trivia ] expression comparison_operator expression / [ trivia ] expression IS [ ( [ trivia ] NOT ) ] NULL_ / [ trivia ] id_ [ ( [ trivia ] NOT ) ] LIKE string / [ trivia ] expression [ ( [ trivia ] NOT ) ] BETWEEN expression AND expression / [ trivia ] expression [ ( [ trivia ] NOT ) ] IN table_subquery / [ trivia ] expression [ ( [ trivia ] NOT ) ] IN %i"(" expression_list_ %i")" / [ trivia ] [ ( [ trivia ] NOT ) ] EXISTS table_subquery / [ trivia ] expression comparison_operator ( ALL / ANY / SOME ) table_subquery
+  table_subquery = [ trivia ] %i"(" select_statement %i")"
   comparison_operator = [ trivia ] %i"<=" / [ trivia ] %i">=" / [ trivia ] %i"<>" / [ trivia ] %i"!=" / [ trivia ] %i"<" / [ trivia ] %i"=" / [ trivia ] %i">"
-  expression = [ trivia ] primitive_expression / [ trivia ] ( %i"(" expression %i")" ) / [ trivia ] table_subquery / [ trivia ] ( id_ %i"(" expression_list_ %i")" ) / [ trivia ] case_expression / [ trivia ] when_expression / [ trivia ] ( ( PLUS / MINUS ) expression ) / expression [ trivia ] ( STAR / DIVIDE / MODULE ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( PLUS / MINUS ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] DOT expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( CAST %i"(" expression AS data_type %i")" )
-  case_expression = [ trivia ] ( CASE expression 1* ( ( [ trivia ] ( WHEN expression THEN expression ) ) ) [ ( [ trivia ] ( ELSE expression ) ) ] END )
-  when_expression = [ trivia ] ( CASE 1* ( ( [ trivia ] ( WHEN expression THEN expression ) ) ) [ ( [ trivia ] ( ELSE expression ) ) ] END )
+  expression = [ trivia ] primitive_expression / [ trivia ] %i"(" expression %i")" / [ trivia ] table_subquery / [ trivia ] id_ %i"(" expression_list_ %i")" / [ trivia ] case_expression / [ trivia ] when_expression / [ trivia ] ( PLUS / MINUS ) expression / expression [ trivia ] ( STAR / DIVIDE / MODULE ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( PLUS / MINUS ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] DOT expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] CAST %i"(" expression AS data_type %i")"
+  case_expression = [ trivia ] CASE expression 1* ( ( [ trivia ] ( WHEN expression THEN expression ) ) ) [ ( [ trivia ] ELSE expression ) ] END
+  when_expression = [ trivia ] CASE 1* ( ( [ trivia ] ( WHEN expression THEN expression ) ) ) [ ( [ trivia ] ELSE expression ) ] END
   primitive_expression = [ trivia ] literal / [ trivia ] id_
   literal = [ trivia ] number / [ trivia ] string / [ trivia ] true_false / [ trivia ] NULL_
   int_number = [ trivia ] INTEGRAL_LITERAL
   number = [ trivia ] int_number / [ trivia ] REAL_LITERAL / [ trivia ] FLOAT_LITERAL
-  data_type = [ trivia ] primitive_type / [ trivia ] ( ARRAY %i"<" data_type %i">" ) / [ trivia ] ( MAP %i"<" primitive_type %i"," data_type %i">" ) / [ trivia ] ( STRUCT %i"<" struct_col_def * ( ( [ trivia ] ( %i"," struct_col_def ) ) ) %i">" )
-  primitive_type = [ trivia ] BOOLEAN / [ trivia ] TINYINT / [ trivia ] SMALLINT / [ trivia ] INT / [ trivia ] INTEGER / [ trivia ] BIGINT / [ trivia ] DOUBLE / [ trivia ] FLOAT / [ trivia ] ( DECIMAL %i"(" precision %i"," scale %i")" ) / [ trivia ] ( ( CHAR / VARCHAR ) %i"(" int_number %i")" ) / [ trivia ] STRING / [ trivia ] BINARY / [ trivia ] DATE / [ trivia ] TIMESTAMP
+  data_type = [ trivia ] primitive_type / [ trivia ] ARRAY %i"<" data_type %i">" / [ trivia ] MAP %i"<" primitive_type %i"," data_type %i">" / [ trivia ] STRUCT %i"<" struct_col_def * ( ( [ trivia ] !( %i">" ) ( %i"," struct_col_def ) ) ) %i">"
+  primitive_type = [ trivia ] BOOLEAN / [ trivia ] TINYINT / [ trivia ] SMALLINT / [ trivia ] INT / [ trivia ] INTEGER / [ trivia ] BIGINT / [ trivia ] DOUBLE / [ trivia ] FLOAT / [ trivia ] DECIMAL %i"(" precision %i"," scale %i")" / [ trivia ] ( CHAR / VARCHAR ) %i"(" int_number %i")" / [ trivia ] STRING / [ trivia ] BINARY / [ trivia ] DATE / [ trivia ] TIMESTAMP
   precision = [ trivia ] int_number
   scale = [ trivia ] int_number
-  struct_col_def = [ trivia ] ( col_name %i":" data_type [ ( [ trivia ] ( COMMENT col_comment ) ) ] )
+  struct_col_def = [ trivia ] col_name %i":" data_type [ ( [ trivia ] COMMENT col_comment ) ]
   col_name = [ trivia ] id_
   db_name = [ trivia ] id_
   database_name = [ trivia ] id_
@@ -124,9 +124,9 @@ grammar AthenaParser version "1.0.0" edition 2 {
   target_alias = [ trivia ] id_
   source_alias = [ trivia ] id_
   id_ = [ trivia ] IDENTIFIER / [ trivia ] DQ_STRING_LITERAL
-  if_not_exists = [ trivia ] ( IF NOT EXISTS )
-  if_exists = [ trivia ] ( IF EXISTS )
-  or_replace = [ trivia ] ( OR REPLACE )
+  if_not_exists = [ trivia ] IF NOT EXISTS
+  if_exists = [ trivia ] IF EXISTS
+  or_replace = [ trivia ] OR REPLACE
   from_in = [ trivia ] FROM / [ trivia ] IN
   atomic ADD = %i"ADD"
   atomic ALL = %i"ALL"
@@ -297,7 +297,7 @@ grammar AthenaParser version "1.0.0" edition 2 {
   atomic Letter = %i%x41-5A
   atomic DIGIT = %i%x30-39
   atomic DEC_DOT_DEC = ( ( 1* ( DIGIT ) %i"." 1* ( DIGIT ) ) / ( 1* ( DIGIT ) %i"." ) / ( %i"." 1* ( DIGIT ) ) )
-  atomic IDENTIFIER = ( Letter * ( ( Letter / DIGIT / %i"_" ) ) )
+  atomic IDENTIFIER = ( !( ( %i"SERDEPROPERTIES" / %i"TBLPROPERTIES" / %i"DBPROPERTIES" / %i"OUTPUTFORMAT" / %i"SEQUENCEFILE" / %i"DISTRIBUTED" / %i"INPUTFORMAT" / %i"PARTITIONED" / %i"COLLECTION" / %i"DEALLOCATE" / %i"PARTITIONS" / %i"TERMINATED" / %i"CLUSTERED" / %i"DATABASES" / %i"DELIMITED" / %i"FORMATTED" / %i"INTERSECT" / %i"PARTITION" / %i"TIMESTAMP" / %i"BIN_PACK" / %i"DATABASE" / %i"DESCRIBE" / %i"DISTINCT" / %i"EXTENDED" / %i"EXTERNAL" / %i"GRAPHVIZ" / %i"LOCATION" / %i"OPTIMIZE" / %i"RESTRICT" / %i"SMALLINT" / %i"TEXTFILE" / %i"VALIDATE" / %i"ANALYZE" / %i"BETWEEN" / %i"BOOLEAN" / %i"BUCKETS" / %i"CASCADE" / %i"COLUMNS" / %i"COMMENT" / %i"DECIMAL" / %i"DEFINED" / %i"ESCAPED" / %i"EXECUTE" / %i"EXPLAIN" / %i"INTEGER" / %i"LOGICAL" / %i"MATCHED" / %i"PARQUET" / %i"PREPARE" / %i"REPLACE" / %i"REWRITE" / %i"SCHEMAS" / %i"TINYINT" / %i"VARCHAR" / %i"BIGINT" / %i"BINARY" / %i"CREATE" / %i"DELETE" / %i"DOUBLE" / %i"EXCEPT" / %i"EXISTS" / %i"FIELDS" / %i"FORMAT" / %i"HAVING" / %i"INSERT" / %i"OFFSET" / %i"RCFILE" / %i"RENAME" / %i"REPAIR" / %i"SCHEMA" / %i"SELECT" / %i"STORED" / %i"STRING" / %i"STRUCT" / %i"TABLES" / %i"UNLOAD" / %i"UPDATE" / %i"VACUUM" / %i"VALUES" / %i"ALTER" / %i"ARRAY" / %i"FALSE" / %i"FIRST" / %i"FLOAT" / %i"GROUP" / %i"ITEMS" / %i"LIMIT" / %i"LINES" / %i"MERGE" / %i"NULLS" / %i"ORDER" / %i"SERDE" / %i"TABLE" / %i"UNION" / %i"USING" / %i"VIEWS" / %i"WHERE" / %i"AVRO" / %i"CASE" / %i"CAST" / %i"CHAR" / %i"DATA" / %i"DATE" / %i"DESC" / %i"DROP" / %i"ELSE" / %i"FROM" / %i"INTO" / %i"JSON" / %i"KEYS" / %i"LAST" / %i"LIKE" / %i"MSCK" / %i"NULL" / %i"ROWS" / %i"SHOW" / %i"SOME" / %i"TEXT" / %i"THEN" / %i"TRUE" / %i"TYPE" / %i"VIEW" / %i"WHEN" / %i"WITH" / %i"ADD" / %i"ALL" / %i"AND" / %i"ANY" / %i"ASC" / %i"END" / %i"INT" / %i"ION" / %i"MAP" / %i"NOT" / %i"ORC" / %i"ROW" / %i"SET" / %i"AS" / %i"BY" / %i"IF" / %i"IN" / %i"IO" / %i"IS" / %i"NO" / %i"ON" / %i"OR" / %i"TO" ) !( Letter / DIGIT / %i"_" ) ) Letter * ( ( Letter / DIGIT / %i"_" ) ) )
   atomic SQ_STRING_LITERAL = ( %i"'" * ( ( ( %i%x00-26 / %i%x28-5B / %i%x5D-D7FF / %i%xE000-10FFFF ) / ( %i"\\" ( %x00-D7FF / %xE000-10FFFF ) ) ) ) %i"'" )
   atomic DQ_STRING_LITERAL = ( %i"\"" * ( ( ( %i%x00-21 / %i%x23-5B / %i%x5D-D7FF / %i%xE000-10FFFF ) / ( %i"\\" ( %x00-D7FF / %xE000-10FFFF ) ) ) ) %i"\"" )
   atomic INTEGRAL_LITERAL = 1* ( DIGIT )
@@ -310,6 +310,5 @@ grammar AthenaParser version "1.0.0" edition 2 {
     accept "drop table t1\n"
     accept "show tables in db\n"
     accept "msck repair table t1\n"
-    reject "select 1 as c\nfrom t\nwhere c=1\ngroup by d\norder by e\n"
   }
 }

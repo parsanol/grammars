@@ -43,6 +43,25 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   identifier rules; identifier-shaped token rules (e.g. `IDENTIFIER`,
   `IDENT`, `ID`, `NAME`) exclude keyword literals with a lookahead
   (`!( ( kw1 / kw2 ... ) !( continuation ) )`, longest keyword first);
+  a word-like parser literal carries the inverse boundary guard
+  (`"namespace" !( continuation )`) so it does not match the prefix of a
+  longer identifier (`namespaceURI`): ANTLR's implicit literal tokens
+  only win the longest match against the identifier rule;
+- ordered-choice prefix reordering: when a bare rule-reference
+  alternative is a proper prefix of a longer alternative (expanded
+  through single-branch wrapper rules and single-element heads of
+  multi-branch rules: `item : Singleton | range_`,
+  `extendedAttribute : NoArgs | ArgList`), the longer alternative is
+  emitted first — ANTLR adaptive prediction prefers the longer match.
+  Left-recursive rules keep their alternative order: PARG's
+  left-recursion rewrite relies on the non-recursive alternatives
+  coming first;
+- nested sequences inside alternatives and optionals are flattened so
+  PARG's skip injection reaches every token (`inheritance : ':' ID |
+  /* empty */` still skips the space after the colon). Repetition
+  bodies keep their nesting: PARG injects skip only before direct rule
+  references there, and flattening exposes terminals to an injected
+  skip (which then swallows a newline the EOL token needed);
 - `EOF` -> `[ trivia ] !( %x00-D7FF / %xE000-10FFFF )` in parser rules
   (the trivia ref is the PARG trailing-skip hook), `!( ... )` in lexer
   rules;

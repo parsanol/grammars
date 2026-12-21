@@ -1471,6 +1471,223 @@ class Emitter:
         parser_branches = {r["name"]: raw_alt_of(r) for r in parser_rules}
         lexer_branches = {r["name"]: raw_alt_of(r) for r in lexer_rules}
 
+        # ---- prefix reordering through wrapper rules ----------------------
+        # ANTLR adaptive prediction prefers an alternative that consumes
+        # more input when a shorter one is a prefix of it.  The structural
+        # check inside normalize_alt only looks at direct sequences, but
+        # grammars often route the longer form through a wrapper rule:
+        #   item : Singleton | range_ exclude? ;   (range_ = Singleton ...)
+        #   extendedAttribute : NoArgs | ArgList ; (ArgList = IDENT '(' ...)
+        # Unfold head references to parser rules when comparing branches so
+        # `Singleton` is seen as a proper prefix of the expanded range_
+        # sequence and moved after it.
+        _expandable = {}
+        for rn_, (ex_, he_) in parser_branches.items():
+            if not he_ and ex_:
+                _expandable[nm(rn_)] = ex_
+
+        _elem_cache = {}
+        # keep the cached expression tuples alive: cache keys use id(e)
+        _elem_keep = []
+
+        def _branch_elements(e, depth=0, visiting=frozenset()):
+            if e is None:
+                return [()]
+            key = (id(e), depth)
+            got = _elem_cache.get(key)
+            if got is not None:
+                return got
+            k = e[0]
+            if depth > 4:
+                out = [(e,)]
+            elif k == "seq":
+                if not e[1]:
+                    out = [()]
+                else:
+                    out = []
+                    for head in _branch_elements(e[1][0], depth + 1, visiting):
+                        out.append(head + tuple(e[1][1:]))
+                        if len(out) >= 8:
+                            break
+            elif k == "ref":
+                target = _expandable.get(e[1])
+                if target is None or e[1] in visiting:
+                    out = [(e,)]
+                else:
+                    out = []
+                    nv = visiting | {e[1]}
+                    for tb in target:
+                        vs = _branch_elements(tb, depth + 1, nv)
+                        # a multi-branch rule contributes only its
+                        # single-element heads: expanding its longer
+                        # alternatives produces false prefix relations
+                        # (a left-recursive binary-op branch looks like a
+                        # prefix of every primary it can start with)
+                        if len(target) > 1:
+                            vs = [v for v in vs if len(v) == 1]
+                        out.extend(vs)
+                        if len(out) >= 8:
+                            break
+            elif k == "alt":
+                out = []
+                for b in e[1]:
+                    out.extend(_branch_elements(b, depth + 1, visiting))
+                    if len(out) >= 8:
+                        break
+            else:
+                out = [(e,)]
+            _elem_keep.append(e)
+            _elem_cache[key] = out
+            return out
+
+        def _expanded_prefix(a, b):
+            va = _branch_elements(a)
+            vb = _branch_elements(b)
+            for x in va:
+                if not x:
+                    continue
+                for y in vb:
+                    if len(x) < len(y) and y[:len(x)] == x:
+                        return True
+            return False
+
+        def _reorder_expanded(exprs):
+            n = len(exprs)
+            # before[i] = indices that must be emitted before branch i:
+            # when branch i is a proper prefix of branch j (and not the
+            # reverse), ANTLR predicts j; emit j before i.
+            before = [set() for _ in range(n)]
+            for i in range(n):
+                for j in range(n):
+                    if i == j:
+                        continue
+                    if (exprs[i] and exprs[i][0] == "ref"
+                            and _expanded_prefix(exprs[i], exprs[j])
+                            and not _expanded_prefix(exprs[j], exprs[i])):
+                        before[i].add(j)
+            placed = [False] * n
+            out = []
+            for _ in range(n):
+                pick = None
+                for i in range(n):
+                    if placed[i]:
+                        continue
+                    if all(placed[j] for j in before[i]):
+                        pick = i
+                        break
+                if pick is None:
+                    # dependency cycle: keep the original order
+                    pick = next(i for i in range(n) if not placed[i])
+                placed[pick] = True
+                out.append(exprs[pick])
+            return out
+
+        def is_identifier_token_name(name):
+            low = name.lower()
+            return (low in ("id", "ident", "identifier", "name")
+                    or "ident" in low
+                    or low.endswith("_id") or low.endswith("_name"))
+
+        def strip_outer_parens(text):
+            text = text.strip()
+            while text.startswith("(") and text.endswith(")"):
+                depth = 0
+                balanced = True
+                for i, ch in enumerate(text):
+                    if ch == "(":
+                        depth += 1
+                    elif ch == ")":
+                        depth -= 1
+                        if depth == 0 and i != len(text) - 1:
+                            balanced = False
+                            break
+                if not balanced:
+                    break
+                text = text[1:-1].strip()
+            return text
+
+        def repeat_boundary(text):
+            """Return the operand of the last `* ( X )` / `1* ( X )`
+            repetition in `text`, or None."""
+            best = None
+            for m in re.finditer(r"(?:1\*|\*)\??\s*\(", text):
+                start = m.end() - 1
+                depth = 0
+                for i in range(start, len(text)):
+                    if text[i] == "(":
+                        depth += 1
+                    elif text[i] == ")":
+                        depth -= 1
+                        if depth == 0:
+                            best = text[start + 1:i].strip()
+                            break
+            if not best:
+                return None
+            return strip_outer_parens(best) or None
+
+
+        # ---- keyword literal token boundary --------------------------------
+        # ANTLR's implicit literal tokens compete with the identifier token
+        # rule by longest match: `namespace` does not tokenize from
+        # `namespaceURI` (the identifier rule matches a longer token).  In
+        # PARG a parser literal matches raw characters and would shadow the
+        # identifier alternative (`argumentName : keyword | IDENTIFIER`).
+        # Require the word literal not to be followed by a character the
+        # identifier token rule can continue with.
+        def _boundary_ranges(text):
+            t = (text or "").strip()
+            t = strip_outer_parens(t)
+            if not t:
+                return None
+            ranges = []
+            for part in t.split(" / "):
+                m = re.match(r"^%x([0-9A-Fa-f]+)(?:-([0-9A-Fa-f]+))?$",
+                             part.strip())
+                if not m:
+                    return None
+                lo = int(m.group(1), 16)
+                hi = int(m.group(2), 16) if m.group(2) else lo
+                ranges.append((lo, hi))
+            return merge_ranges(ranges) if ranges else None
+
+        _ident_boundary = []
+        for r in lexer_rules:
+            if r.get("fragment"):
+                continue
+            rname = nm(r["name"])
+            if not is_identifier_token_name(rname):
+                continue
+            ex_, he_ = lexer_branches[r["name"]]
+            if he_ or len(ex_) != 1:
+                continue
+            btxt = repeat_boundary(strip_outer_parens(render(ex_[0])))
+            br = _boundary_ranges(btxt)
+            if br:
+                _ident_boundary.extend(br)
+
+        if _ident_boundary:
+            _ident_boundary = merge_ranges(_ident_boundary)
+            _word_re = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+            def _guard_word_literals(e):
+                if e is None:
+                    return None
+                k = e[0]
+                if k == "lit" and e[1] and _word_re.match(e[1]):
+                    return ("seq", [e, ("notlook", ("class", _ident_boundary))])
+                if k in ("seq", "alt"):
+                    return (k, [_guard_word_literals(x) for x in e[1]])
+                if k in ("opt", "opt_lazy", "star", "star_lazy",
+                         "plus", "plus_lazy", "notlook", "negchar"):
+                    return (k, _guard_word_literals(e[1]))
+                if k == "label":
+                    return ("label", e[1], _guard_word_literals(e[2]))
+                return e
+
+            for rn_, (ex_, he_) in list(parser_branches.items()):
+                parser_branches[rn_] = (
+                    [_guard_word_literals(b) for b in ex_], he_)
+
         def rule_body_map():
             """raw-name -> body expr tuple or None (nullable) for nullability."""
             m = {}
@@ -1501,6 +1718,15 @@ class Emitter:
             return render(e)
 
         rules_map = rule_body_map()
+
+        # Reorder alternations where a bare rule-reference branch is a
+        # proper prefix of a longer branch (through wrapper rules), unless
+        # the rule is left-recursive: PARG's LR rewrite relies on the
+        # non-recursive alternatives coming first.
+        for rn_, (ex_, he_) in list(parser_branches.items()):
+            if len(ex_) >= 2 and not any(
+                    leftmost_ref(b, nm(rn_), rules_map) for b in ex_):
+                parser_branches[rn_] = (_reorder_expanded(ex_), he_)
 
         def always_succeeds(e, visiting=frozenset()):
             """True when e matches at every position (opt / star / ...).
@@ -1812,6 +2038,30 @@ class Emitter:
                     return e
 
                 exprs = [guard_loops(b) for b in exprs]
+
+                def flatten_seq(e):
+                    if e is None:
+                        return None
+                    if e[0] == "seq":
+                        out = []
+                        for x in e[1]:
+                            fx = flatten_seq(x)
+                            if fx is not None and fx[0] == "seq":
+                                out.extend(fx[1])
+                            else:
+                                out.append(fx)
+                        return ("seq", out)
+                    if e[0] == "alt":
+                        return ("alt", [flatten_seq(x) for x in e[1]])
+                    if e[0] in ("opt", "opt_lazy"):
+                        return (e[0], flatten_seq(e[1]))
+                    if e[0] in ("star", "star_lazy", "plus", "plus_lazy"):
+                        return e
+                    if e[0] == "label":
+                        return ("label", e[1], flatten_seq(e[2]))
+                    return e
+
+                exprs = [flatten_seq(b) for b in exprs]
             capture_parser = self.captures == "semalume-cst"
 
             def render_branch(b):
@@ -1850,49 +2100,6 @@ class Emitter:
             if len(ek) == 1 and ek[0] and ek[0][0] == "lit":
                 if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", ek[0][1] or ""):
                     keyword_lits.append(ek[0][1])
-
-        def is_identifier_token_name(name):
-            low = name.lower()
-            return (low in ("id", "ident", "identifier", "name")
-                    or "ident" in low
-                    or low.endswith("_id") or low.endswith("_name"))
-
-        def strip_outer_parens(text):
-            text = text.strip()
-            while text.startswith("(") and text.endswith(")"):
-                depth = 0
-                balanced = True
-                for i, ch in enumerate(text):
-                    if ch == "(":
-                        depth += 1
-                    elif ch == ")":
-                        depth -= 1
-                        if depth == 0 and i != len(text) - 1:
-                            balanced = False
-                            break
-                if not balanced:
-                    break
-                text = text[1:-1].strip()
-            return text
-
-        def repeat_boundary(text):
-            """Return the operand of the last `* ( X )` / `1* ( X )`
-            repetition in `text`, or None."""
-            best = None
-            for m in re.finditer(r"(?:1\*|\*)\??\s*\(", text):
-                start = m.end() - 1
-                depth = 0
-                for i in range(start, len(text)):
-                    if text[i] == "(":
-                        depth += 1
-                    elif text[i] == ")":
-                        depth -= 1
-                        if depth == 0:
-                            best = text[start + 1:i].strip()
-                            break
-            if not best:
-                return None
-            return strip_outer_parens(best) or None
 
         synthetic_comment_done = False
         for r in lexer_rules:

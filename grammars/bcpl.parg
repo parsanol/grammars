@@ -3,7 +3,7 @@
 grammar bcplParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( Comment / WS / NL )
-  program = [ trivia ] ( * ( ( [ trivia ] directive ) ) declaration_part [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  program = [ trivia ] * ( ( [ trivia ] !( declaration_part ) directive ) ) declaration_part [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   number = [ trivia ] Octal_number / [ trivia ] Hex_number / [ trivia ] Digits / [ trivia ] Binary_number
   identifier = [ trivia ] Identifier
   name = [ trivia ] identifier
@@ -13,60 +13,60 @@ grammar bcplParser version "1.0.0" edition 2 {
   and_op = [ trivia ] "&"
   or_op = [ trivia ] "|"
   expression = [ trivia ] e0
-  c_element = [ trivia ] Character_constant / [ trivia ] number / [ trivia ] identifier / [ trivia ] "TRUE" / [ trivia ] "FALSE" / [ trivia ] ( "(" constant_expression ")" ) / [ trivia ] "?"
+  c_element = [ trivia ] Character_constant / [ trivia ] number / [ trivia ] identifier / [ trivia ] "TRUE" / [ trivia ] "FALSE" / [ trivia ] "(" constant_expression ")" / [ trivia ] "?"
   c_mult_E = c_mult_E [ trivia ] mult_op c_element !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] c_element
-  c_add_E = c_add_E [ trivia ] add_op c_mult_E !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( add_op c_mult_E ) / [ trivia ] c_mult_E
+  c_add_E = c_add_E [ trivia ] add_op c_mult_E !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] add_op c_mult_E / [ trivia ] c_mult_E
   c_shift_E = c_shift_E [ trivia ] shift_op c_add_E !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] c_add_E
   c_and_E = c_and_E [ trivia ] and_op c_shift_E !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] c_shift_E
   constant_expression = constant_expression [ trivia ] or_op c_and_E !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] c_and_E
-  expression_list = [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) )
-  name_list = [ trivia ] ( name * ( ( [ trivia ] ( "," name ) ) ) )
-  manifest_item = [ trivia ] ( identifier [ ( [ trivia ] ( ( "=" / "EQ" ) constant_expression ) ) ] )
-  manifest_list = [ trivia ] ( manifest_item * ( ( [ trivia ] ( semi manifest_item ) ) ) )
-  manifest_declaration = [ trivia ] ( "MANIFEST" OB manifest_list CB )
-  static_declaration = [ trivia ] ( "STATIC" OB manifest_list CB )
-  global_item = [ trivia ] ( identifier [ ( [ trivia ] ( ":" constant_expression ) ) ] )
-  global_list = [ trivia ] ( global_item * ( ( [ trivia ] ( semi global_item ) ) ) )
-  global_declaration = [ trivia ] ( "GLOBAL" OB global_list CB )
-  simple_definition = [ trivia ] ( name_list ( "=" / "EQ" ) expression_list )
-  vector_definition = [ trivia ] ( identifier ( "=" / "EQ" ) "VEC" constant_expression )
-  function_definition = [ trivia ] ( identifier "(" name_list ")" ( "=" / "EQ" ) expression ) / [ trivia ] ( identifier "(" ")" ( "=" / "EQ" ) expression )
-  routine_definition = [ trivia ] ( identifier "(" name_list ")" "BE" command ) / [ trivia ] ( identifier "(" ")" "BE" command )
+  expression_list = [ trivia ] expression * ( ( [ trivia ] ( "," expression ) ) )
+  name_list = [ trivia ] name * ( ( [ trivia ] ( "," name ) ) )
+  manifest_item = [ trivia ] identifier [ ( [ trivia ] ( "=" / "EQ" ) constant_expression ) ]
+  manifest_list = [ trivia ] manifest_item * ( ( [ trivia ] ( semi manifest_item ) ) )
+  manifest_declaration = [ trivia ] "MANIFEST" OB manifest_list CB
+  static_declaration = [ trivia ] "STATIC" OB manifest_list CB
+  global_item = [ trivia ] identifier [ ( [ trivia ] ":" constant_expression ) ]
+  global_list = [ trivia ] global_item * ( ( [ trivia ] ( semi global_item ) ) )
+  global_declaration = [ trivia ] "GLOBAL" OB global_list CB
+  simple_definition = [ trivia ] name_list ( "=" / "EQ" ) expression_list
+  vector_definition = [ trivia ] identifier ( "=" / "EQ" ) "VEC" constant_expression
+  function_definition = [ trivia ] identifier "(" name_list ")" ( "=" / "EQ" ) expression / [ trivia ] identifier "(" ")" ( "=" / "EQ" ) expression
+  routine_definition = [ trivia ] identifier "(" name_list ")" "BE" command / [ trivia ] identifier "(" ")" "BE" command
   definition = [ trivia ] simple_definition / [ trivia ] vector_definition / [ trivia ] function_definition / [ trivia ] routine_definition
-  simultaneous_declaration = [ trivia ] ( "LET" definition * ( ( [ trivia ] ( "AND" definition ) ) ) )
+  simultaneous_declaration = [ trivia ] "LET" definition * ( ( [ trivia ] ( "AND" definition ) ) )
   declaration = [ trivia ] simultaneous_declaration / [ trivia ] manifest_declaration / [ trivia ] static_declaration / [ trivia ] global_declaration
   lhse = [ trivia ] e0
-  left_hand_side_list = [ trivia ] ( lhse * ( ( [ trivia ] ( "," lhse ) ) ) )
-  assignment = [ trivia ] ( left_hand_side_list assop expression_list )
+  left_hand_side_list = [ trivia ] lhse * ( ( [ trivia ] ( "," lhse ) ) )
+  assignment = [ trivia ] left_hand_side_list assop expression_list
   simple_command = [ trivia ] "BREAK" / [ trivia ] "LOOP" / [ trivia ] "ENDCASE" / [ trivia ] "RETURN" / [ trivia ] "FINISH"
-  goto_command = [ trivia ] ( "GOTO" expression )
-  routine_command = [ trivia ] ( bexp "(" expression_list ")" ) / [ trivia ] ( bexp "(" ")" )
-  resultis_command = [ trivia ] ( "RESULTIS" expression )
-  switchon_command = [ trivia ] ( "SWITCHON" expression "INTO" compound_command )
+  goto_command = [ trivia ] "GOTO" expression
+  routine_command = [ trivia ] bexp "(" expression_list ")" / [ trivia ] bexp "(" ")"
+  resultis_command = [ trivia ] "RESULTIS" expression
+  switchon_command = [ trivia ] "SWITCHON" expression "INTO" compound_command
   repeatable_command = [ trivia ] assignment / [ trivia ] simple_command / [ trivia ] goto_command / [ trivia ] routine_command / [ trivia ] resultis_command / repeatable_command [ trivia ] "REPEAT" !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / repeatable_command [ trivia ] "REPEATUNTIL" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / repeatable_command [ trivia ] "REPEATWHILE" expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] switchon_command / [ trivia ] compound_command / [ trivia ] block
-  repeated_command = [ trivia ] ( repeatable_command "REPEAT" ) / [ trivia ] ( repeatable_command "REPEATUNTIL" expression ) / [ trivia ] ( repeatable_command "REPEATWHILE" expression )
-  until_command = [ trivia ] ( "UNTIL" expression "DO" command )
-  while_command = [ trivia ] ( "WHILE" expression "DO" command )
-  for_command = [ trivia ] ( "FOR" identifier ( "=" / "EQ" ) expression "TO" expression [ ( [ trivia ] ( "BY" constant_expression ) ) ] [ ( [ trivia ] "DO" ) ] command )
+  repeated_command = [ trivia ] repeatable_command "REPEAT" / [ trivia ] repeatable_command "REPEATUNTIL" expression / [ trivia ] repeatable_command "REPEATWHILE" expression
+  until_command = [ trivia ] "UNTIL" expression "DO" command
+  while_command = [ trivia ] "WHILE" expression "DO" command
+  for_command = [ trivia ] "FOR" identifier ( "=" / "EQ" ) expression "TO" expression [ ( [ trivia ] "BY" constant_expression ) ] [ ( [ trivia ] "DO" ) ] command
   repetitive_command = [ trivia ] repeated_command / [ trivia ] until_command / [ trivia ] while_command / [ trivia ] for_command / [ trivia ] unless_command
-  test_command = [ trivia ] ( "TEST" expression [ ( [ trivia ] ( "THEN" / "DO" ) ) ] command ( "ELSE" / "OR" ) command )
-  if_command = [ trivia ] ( "IF" expression [ ( [ trivia ] ( "THEN" / "DO" ) ) ] command )
-  unless_command = [ trivia ] ( "UNLESS" expression [ ( [ trivia ] ( "THEN" / "DO" ) ) ] command )
+  test_command = [ trivia ] "TEST" expression [ ( [ trivia ] ( "THEN" / "DO" ) ) ] command ( "ELSE" / "OR" ) command
+  if_command = [ trivia ] "IF" expression [ ( [ trivia ] ( "THEN" / "DO" ) ) ] command
+  unless_command = [ trivia ] "UNLESS" expression [ ( [ trivia ] ( "THEN" / "DO" ) ) ] command
   unlabelled_command = [ trivia ] repeatable_command / [ trivia ] repetitive_command / [ trivia ] test_command / [ trivia ] if_command
-  label_prefix = [ trivia ] ( identifier ":" )
-  case_prefix = [ trivia ] ( "CASE" constant_expression ":" )
-  default_prefix = [ trivia ] ( "DEFAULT" ":" )
+  label_prefix = [ trivia ] identifier ":"
+  case_prefix = [ trivia ] "CASE" constant_expression ":"
+  default_prefix = [ trivia ] "DEFAULT" ":"
   prefix_ = [ trivia ] label_prefix / [ trivia ] case_prefix / [ trivia ] default_prefix
-  command = [ trivia ] ( * ( ( [ trivia ] prefix_ ) ) unlabelled_command ) / [ trivia ] ( prefix_ * ( ( [ trivia ] prefix_ ) ) )
-  command_list = [ trivia ] ( command * ( ( [ trivia ] ( semi command ) ) ) )
-  declaration_part = [ trivia ] ( declaration * ( ( [ trivia ] ( semi declaration ) ) ) )
+  command = [ trivia ] * ( ( [ trivia ] prefix_ ) ) unlabelled_command / [ trivia ] prefix_ * ( ( [ trivia ] prefix_ ) )
+  command_list = [ trivia ] command * ( ( [ trivia ] ( semi command ) ) )
+  declaration_part = [ trivia ] declaration * ( ( [ trivia ] ( semi declaration ) ) )
   semi = [ trivia ] 1* ( ( [ trivia ] ";" ) ) / [ trivia ] nl
-  block = [ trivia ] ( OB declaration_part semi [ ( [ trivia ] command_list ) ] CB )
-  compound_command = [ trivia ] ( OB [ ( [ trivia ] command_list ) ] CB )
-  directive = [ trivia ] ( "GET" String_constant ) / [ trivia ] ( "SECTION" String_constant )
-  fname = [ trivia ] ( "FLT" identifier )
+  block = [ trivia ] OB declaration_part semi [ ( [ trivia ] command_list ) ] CB
+  compound_command = [ trivia ] OB [ ( [ trivia ] command_list ) ] CB
+  directive = [ trivia ] "GET" String_constant / [ trivia ] "SECTION" String_constant
+  fname = [ trivia ] "FLT" identifier
   const = [ trivia ] number / [ trivia ] Character_constant / [ trivia ] "TRUE" / [ trivia ] "FALSE" / [ trivia ] "?"
-  bpat = [ trivia ] ( "+" number ) / [ trivia ] ( "-" number ) / [ trivia ] "TRUE" / [ trivia ] "FALSE" / [ trivia ] "?" / [ trivia ] Character_constant
+  bpat = [ trivia ] "+" number / [ trivia ] "-" number / [ trivia ] "TRUE" / [ trivia ] "FALSE" / [ trivia ] "?" / [ trivia ] Character_constant
   string = [ trivia ] String_constant
   relop = [ trivia ] "#~=" / [ trivia ] "#<=" / [ trivia ] "#>=" / [ trivia ] "EQ" / [ trivia ] "~=" / [ trivia ] "NE" / [ trivia ] "<=" / [ trivia ] ">=" / [ trivia ] "#=" / [ trivia ] "#<" / [ trivia ] "#>" / [ trivia ] "=" / [ trivia ] "<" / [ trivia ] ">"
   fcond = [ trivia ] "->" / [ trivia ] "#->"
@@ -74,33 +74,33 @@ grammar bcplParser version "1.0.0" edition 2 {
   jcom = [ trivia ] "NEXT" / [ trivia ] "EXIT" / [ trivia ] "BREAK" / [ trivia ] "LOOP" / [ trivia ] "ENDCASE"
   assop = [ trivia ] ":=" / [ trivia ] "*:=" / [ trivia ] "/:=" / [ trivia ] "MOD:=" / [ trivia ] "+:=" / [ trivia ] "~:=" / [ trivia ] "#:=" / [ trivia ] "#*:=" / [ trivia ] "#/:=" / [ trivia ] "#MOD:=" / [ trivia ] "#+:=" / [ trivia ] "#~:=" / [ trivia ] "<<:=" / [ trivia ] ">>:=" / [ trivia ] "&:=" / [ trivia ] "|:=" / [ trivia ] "EQV:=" / [ trivia ] "NEQV:=" / [ trivia ] "XOR:="
   nonl = [ ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ]
-  mlist = [ trivia ] ( 1* ( ( [ trivia ] ( ":" [ ( [ trivia ] p0 ) ] ( ( "->" e0 ) / ( "BE" command ) ) ) ) ) [ ( [ trivia ] "." ) ] )
-  p0 = [ trivia ] ( sp * ( ( [ trivia ] ( sp0 / sp1 / p3 ) ) ) )
-  p1 = [ trivia ] ( sp * ( ( [ trivia ] ( sp1 / p3 ) ) ) )
-  p2 = [ trivia ] ( sp * ( ( [ trivia ] p3 ) ) )
+  mlist = [ trivia ] 1* ( ( [ trivia ] ( ":" [ ( [ trivia ] p0 ) ] ( ( "->" e0 ) / ( "BE" command ) ) ) ) ) [ ( [ trivia ] "." ) ]
+  p0 = [ trivia ] sp * ( ( [ trivia ] ( sp0 / sp1 / p3 ) ) )
+  p1 = [ trivia ] sp * ( ( [ trivia ] ( sp1 / p3 ) ) )
+  p2 = [ trivia ] sp * ( ( [ trivia ] p3 ) )
   p3 = [ trivia ] p2
-  sp0 = [ trivia ] ( "," p1 )
-  sp1 = [ trivia ] sp0 / [ trivia ] ( "|" p2 )
-  sp = [ trivia ] ( relop ( bpat / ( "(" e0 ")" ) ) ) / [ trivia ] jcom / [ trivia ] ( "(" p0 ")" ) / [ trivia ] ( "[" p0 "]" ) / [ trivia ] ( bpat [ ( [ trivia ] ( range bpat ) ) ] ) / [ trivia ] fname
-  bexp = [ trivia ] name / [ trivia ] const / [ trivia ] string / [ trivia ] ( "SLCT" e9 [ ( [ trivia ] ( ":" e9 [ ( [ trivia ] ( ":" e9 ) ) ] ) ) ] ) / [ trivia ] "NEXT" / [ trivia ] "EXIT" / [ trivia ] "BREAK" / [ trivia ] "LOOP" / [ trivia ] "ENDCASE" / [ trivia ] ( "(" e0 ")" ) / [ trivia ] ( ( "FLOAT" / "FIX" / "!" / "@" ) e7 ) / [ trivia ] ( ( "+" / "-" / "ABS" / "#+" / "#-" / "#ABS" ) e5 ) / [ trivia ] ( ( "NOT" / "~" ) e3 ) / [ trivia ] ( "TABLE" e0 * ( ( [ trivia ] ( "," e0 ) ) ) ) / [ trivia ] ( ( "MATCH" / "EVERY" ) "(" e0 * ( ( [ trivia ] ( "," e0 ) ) ) ")" mlist ) / [ trivia ] ( "VALOF" command )
-  se9 = [ trivia ] ( "(" [ ( [ trivia ] ( e0 * ( ( [ trivia ] ( "," e0 ) ) ) ) ) ] ")" ) / [ trivia ] ( "#(" e0 * ( ( [ trivia ] ( "," e0 ) ) ) ")" ) / [ trivia ] ( "[" e0 "]" )
-  se8 = [ trivia ] ( ( "OF" / "::" / "!" / "%" ) e8 )
-  se6 = [ trivia ] ( ( "*" / "/" / "MOD" / "#*" / "#MOD" / "REM" / "#REM" ) e6 )
-  se5 = [ trivia ] ( ( "#~=" / "#<=" / "#>=" / "EQ" / "~=" / "NE" / "<=" / ">=" / "#=" / "#<" / "#>" / "=" / "<" / ">" ) e4 * ( ( [ trivia ] ( relop e4 ) ) ) ) / [ trivia ] ( ( "+" / "-" / "#+" / "#-" ) e5 )
-  se4 = [ trivia ] ( ( "<<" / ">>" ) e4 )
-  se3 = [ trivia ] ( "&" e3 )
-  se2 = [ trivia ] ( "|" e2 )
-  se1 = [ trivia ] ( ( "EQV" / "XOR" / "NEQV" ) e1 ) / [ trivia ] ( fcond e0 "," e0 )
+  sp0 = [ trivia ] "," p1
+  sp1 = [ trivia ] sp0 / [ trivia ] "|" p2
+  sp = [ trivia ] relop ( bpat / ( "(" e0 ")" ) ) / [ trivia ] jcom / [ trivia ] "(" p0 ")" / [ trivia ] "[" p0 "]" / [ trivia ] bpat [ ( [ trivia ] range bpat ) ] / [ trivia ] fname
+  bexp = [ trivia ] name / [ trivia ] const / [ trivia ] string / [ trivia ] "SLCT" e9 [ ( [ trivia ] ":" e9 [ ( [ trivia ] ":" e9 ) ] ) ] / [ trivia ] "NEXT" / [ trivia ] "EXIT" / [ trivia ] "BREAK" / [ trivia ] "LOOP" / [ trivia ] "ENDCASE" / [ trivia ] "(" e0 ")" / [ trivia ] ( "FLOAT" / "FIX" / "!" / "@" ) e7 / [ trivia ] ( "+" / "-" / "ABS" / "#+" / "#-" / "#ABS" ) e5 / [ trivia ] ( "NOT" / "~" ) e3 / [ trivia ] "TABLE" e0 * ( ( [ trivia ] ( "," e0 ) ) ) / [ trivia ] ( "MATCH" / "EVERY" ) "(" e0 * ( ( [ trivia ] !( ")" ) ( "," e0 ) ) ) ")" mlist / [ trivia ] "VALOF" command
+  se9 = [ trivia ] "(" [ ( [ trivia ] e0 * ( ( [ trivia ] ( "," e0 ) ) ) ) ] ")" / [ trivia ] "#(" e0 * ( ( [ trivia ] !( ")" ) ( "," e0 ) ) ) ")" / [ trivia ] "[" e0 "]"
+  se8 = [ trivia ] ( "OF" / "::" / "!" / "%" ) e8
+  se6 = [ trivia ] ( "*" / "/" / "MOD" / "#*" / "#MOD" / "REM" / "#REM" ) e6
+  se5 = [ trivia ] ( "#~=" / "#<=" / "#>=" / "EQ" / "~=" / "NE" / "<=" / ">=" / "#=" / "#<" / "#>" / "=" / "<" / ">" ) e4 * ( ( [ trivia ] ( relop e4 ) ) ) / [ trivia ] ( "+" / "-" / "#+" / "#-" ) e5
+  se4 = [ trivia ] ( "<<" / ">>" ) e4
+  se3 = [ trivia ] "&" e3
+  se2 = [ trivia ] "|" e2
+  se1 = [ trivia ] ( "EQV" / "XOR" / "NEQV" ) e1 / [ trivia ] fcond e0 "," e0
   e9 = [ trivia ] bexp
-  e8 = [ trivia ] ( bexp * ( ( [ trivia ] ( nonl se9 ) ) ) )
-  e7 = [ trivia ] ( bexp * ( ( [ trivia ] ( nonl ( se9 / se8 ) ) ) ) )
-  e6 = [ trivia ] ( bexp * ( ( [ trivia ] ( nonl ( se9 / se8 ) ) ) ) )
-  e5 = [ trivia ] ( bexp * ( ( [ trivia ] ( nonl ( se9 / se8 / se6 ) ) ) ) )
-  e4 = [ trivia ] ( bexp * ( ( [ trivia ] ( nonl ( se9 / se8 / se6 / se5 ) ) ) ) )
-  e3 = [ trivia ] ( bexp * ( ( [ trivia ] ( nonl ( se9 / se8 / se6 / se5 / se4 ) ) ) ) )
-  e2 = [ trivia ] ( bexp * ( ( [ trivia ] ( nonl ( se9 / se8 / se6 / se5 / se4 / se3 ) ) ) ) )
-  e1 = [ trivia ] ( bexp * ( ( [ trivia ] ( nonl ( se9 / se8 / se6 / se5 / se4 / se3 / se2 ) ) ) ) )
-  e0 = [ trivia ] ( bexp * ( ( [ trivia ] ( nonl ( se9 / se8 / se6 / se5 / se4 / se3 / se2 / se1 ) ) ) ) )
+  e8 = [ trivia ] bexp * ( ( [ trivia ] ( nonl se9 ) ) )
+  e7 = [ trivia ] bexp * ( ( [ trivia ] ( nonl ( se9 / se8 ) ) ) )
+  e6 = [ trivia ] bexp * ( ( [ trivia ] ( nonl ( se9 / se8 ) ) ) )
+  e5 = [ trivia ] bexp * ( ( [ trivia ] ( nonl ( se9 / se8 / se6 ) ) ) )
+  e4 = [ trivia ] bexp * ( ( [ trivia ] ( nonl ( se9 / se8 / se6 / se5 ) ) ) )
+  e3 = [ trivia ] bexp * ( ( [ trivia ] ( nonl ( se9 / se8 / se6 / se5 / se4 ) ) ) )
+  e2 = [ trivia ] bexp * ( ( [ trivia ] ( nonl ( se9 / se8 / se6 / se5 / se4 / se3 ) ) ) )
+  e1 = [ trivia ] bexp * ( ( [ trivia ] ( nonl ( se9 / se8 / se6 / se5 / se4 / se3 / se2 ) ) ) )
+  e0 = [ trivia ] bexp * ( ( [ trivia ] ( nonl ( se9 / se8 / se6 / se5 / se4 / se3 / se2 / se1 ) ) ) )
   nl = [ ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ]
   atomic ACEQ = "&:="
   atomic AND = "&"
@@ -225,7 +225,7 @@ grammar bcplParser version "1.0.0" edition 2 {
   atomic VBAR = "|"
   atomic VCEQ = "|:="
   atomic XORCEQ = "XOR:="
-  atomic Identifier = ( Letter * ( ( Letter / Digit / "." / "_" ) ) )
+  atomic Identifier = ( !( ( "REPEATUNTIL" / "REPEATWHILE" / "MANIFEST" / "RESULTIS" / "SWITCHON" / "DEFAULT" / "ENDCASE" / "SECTION" / "FINISH" / "GLOBAL" / "REPEAT" / "RETURN" / "STATIC" / "UNLESS" / "BREAK" / "EVERY" / "FALSE" / "FLOAT" / "MATCH" / "TABLE" / "UNTIL" / "VALOF" / "WHILE" / "CASE" / "ELSE" / "EXIT" / "GOTO" / "INTO" / "LOOP" / "NEQV" / "NEXT" / "SLCT" / "TEST" / "THEN" / "TRUE" / "ABS" / "AND" / "EQV" / "FIX" / "FLT" / "FOR" / "GET" / "LET" / "MOD" / "NOT" / "REM" / "VEC" / "XOR" / "BE" / "BY" / "DO" / "EQ" / "IF" / "NE" / "OF" / "OR" / "TO" ) !( Letter / Digit / "." / "_" ) ) Letter * ( ( Letter / Digit / "." / "_" ) ) )
   atomic Binary_number = ( ( "#B" / "#b" ) 1* ( %x30-31 ) )
   atomic Character_constant = ( "'" [ "*" ] ( %x00-D7FF / %xE000-10FFFF ) "'" )
   atomic Comment = ( ( "/*" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "*/" ) / ( "//" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) )
@@ -241,9 +241,8 @@ grammar bcplParser version "1.0.0" edition 2 {
   atomic Digit = %x30-39
   entry main: program
   test {
-    accept "LETA=0"
-    reject "$$$"
-    reject "GET \"libhdr\"\n\nLET start() = VALOF\n$( writes(\"Hello, World!*n\")\n   RESULTIS 0\n$)\n"
-    reject "GET \"libhdr\"\n\nLET start() = VALOF\n{ FOR i = 0 TO 16 DO writef(\"%n! = %n*n\", i, factorial(i))\n  RESULTIS 0\n}\n\nAND factorial(n) = n=0 -> 1, n*factorial(n-1)\n"
+    accept "GET \"libhdr\"\n\nLET start() = VALOF\n$( writes(\"Hello, World!*n\")\n   RESULTIS 0\n$)\n"
+    accept "GET \"libhdr\"\n\nLET start() = VALOF\n{ FOR i = 0 TO 16 DO writef(\"%n! = %n*n\", i, factorial(i))\n  RESULTIS 0\n}\n\nAND factorial(n) = n=0 -> 1, n*factorial(n-1)\n"
+    accept "GET \"libhdr\"\n\nMANIFEST { true = 1; false = 0; maxint = 32767 }\n\nLET start() = VALOF\n{ LET x = true\n  LET y = maxint\n  writef(\"%n %n*n\", x, y)\n  RESULTIS 0\n}\n"
   }
 }

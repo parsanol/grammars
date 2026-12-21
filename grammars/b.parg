@@ -3,33 +3,33 @@
 grammar b version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( BLOCKCOMMENT / WS )
-  program = [ trivia ] ( * ( ( [ trivia ] definition ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  definition = [ trivia ] ( name [ ( [ trivia ] constant ) ] * ( ( [ trivia ] ( ival * ( ( [ trivia ] ( "," ival ) ) ) ) ) ) ";" ) / [ trivia ] ( name "(" [ ( [ trivia ] ( name * ( ( [ trivia ] ( "," name ) ) ) ) ) ] ")" statement )
+  program = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) definition ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  definition = [ trivia ] name [ ( [ trivia ] constant ) ] * ( ( [ trivia ] !( ";" ) ( ival * ( ( [ trivia ] ( "," ival ) ) ) ) ) ) ";" / [ trivia ] name "(" [ ( [ trivia ] name * ( ( [ trivia ] ( "," name ) ) ) ) ] ")" statement
   ival = [ trivia ] constant / [ trivia ] name
-  statement = [ trivia ] externsmt / [ trivia ] autosmt / [ trivia ] ( name ":" statement ) / [ trivia ] casestmt / [ trivia ] blockstmt / [ trivia ] ifstmt / [ trivia ] whilestmt / [ trivia ] switchstmt / [ trivia ] gotostmt / [ trivia ] returnstmt / [ trivia ] expressionstmt / [ trivia ] nullstmt
+  statement = [ trivia ] externsmt / [ trivia ] autosmt / [ trivia ] name ":" statement / [ trivia ] casestmt / [ trivia ] blockstmt / [ trivia ] ifstmt / [ trivia ] whilestmt / [ trivia ] switchstmt / [ trivia ] gotostmt / [ trivia ] returnstmt / [ trivia ] expressionstmt / [ trivia ] nullstmt
   nullstmt = [ trivia ] ";"
-  expressionstmt = [ trivia ] ( rvalue ";" )
-  blockstmt = [ trivia ] ( "{" * ( ( [ trivia ] statement ) ) "}" )
-  returnstmt = [ trivia ] ( "return" [ ( [ trivia ] ( "(" rvalue ")" ) ) ] ";" )
-  gotostmt = [ trivia ] ( "goto" rvalue ";" )
-  switchstmt = [ trivia ] ( "switch" rvalue statement )
-  whilestmt = [ trivia ] ( "while" "(" rvalue ")" statement )
-  ifstmt = [ trivia ] ( "if" "(" rvalue ")" statement [ ( [ trivia ] ( "else" statement ) ) ] )
-  casestmt = [ trivia ] ( "case" constant ":" statement )
-  externsmt = [ trivia ] ( "extrn" name * ( ( [ trivia ] ( "," name ) ) ) ";" )
-  autosmt = [ trivia ] ( "auto" name [ ( [ trivia ] constant ) ] * ( ( [ trivia ] ( "," name [ ( [ trivia ] constant ) ] ) ) ) ";" )
-  rvalue = [ trivia ] expression / [ trivia ] comparison / [ trivia ] ternary / [ trivia ] assignment
-  ternary = [ trivia ] ( expression "?" rvalue ":" rvalue )
-  comparison = [ trivia ] ( expression binary rvalue )
-  assignment = [ trivia ] ( name assign rvalue )
-  expression = [ trivia ] ( "(" rvalue ")" ) / [ trivia ] ( name incdec ) / [ trivia ] constant / [ trivia ] ( incdec name ) / [ trivia ] name / [ trivia ] ( unary rvalue ) / [ trivia ] ( "&" name ) / [ trivia ] functioninvocation
-  functioninvocation = [ trivia ] ( name "(" [ ( [ trivia ] functionparameters ) ] ")" )
-  functionparameters = [ trivia ] ( rvalue * ( ( [ trivia ] ( "," rvalue ) ) ) )
-  assign = [ trivia ] ( "=" [ ( [ trivia ] binary ) ] )
+  expressionstmt = [ trivia ] rvalue ";"
+  blockstmt = [ trivia ] "{" * ( ( [ trivia ] !( "}" ) statement ) ) "}"
+  returnstmt = [ trivia ] "return" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ ( [ trivia ] "(" rvalue ")" ) ] ";"
+  gotostmt = [ trivia ] "goto" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) rvalue ";"
+  switchstmt = [ trivia ] "switch" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) rvalue statement
+  whilestmt = [ trivia ] "while" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "(" rvalue ")" statement
+  ifstmt = [ trivia ] "if" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "(" rvalue ")" statement [ ( [ trivia ] "else" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) statement ) ]
+  casestmt = [ trivia ] "case" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) constant ":" statement
+  externsmt = [ trivia ] "extrn" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) name * ( ( [ trivia ] !( ";" ) ( "," name ) ) ) ";"
+  autosmt = [ trivia ] "auto" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) name [ ( [ trivia ] constant ) ] * ( ( [ trivia ] !( ";" ) ( "," name [ ( [ trivia ] constant ) ] ) ) ) ";"
+  rvalue = [ trivia ] comparison / [ trivia ] ternary / [ trivia ] assignment / [ trivia ] expression
+  ternary = [ trivia ] expression "?" rvalue ":" rvalue
+  comparison = [ trivia ] expression binary rvalue
+  assignment = [ trivia ] name assign rvalue
+  expression = [ trivia ] "(" rvalue ")" / [ trivia ] name incdec / [ trivia ] constant / [ trivia ] incdec name / [ trivia ] unary rvalue / [ trivia ] "&" name / [ trivia ] functioninvocation / [ trivia ] name
+  functioninvocation = [ trivia ] name "(" [ ( [ trivia ] functionparameters ) ] ")"
+  functionparameters = [ trivia ] rvalue * ( ( [ trivia ] ( "," rvalue ) ) )
+  assign = [ trivia ] "=" [ ( [ trivia ] binary ) ]
   incdec = [ trivia ] "++" / [ trivia ] "--"
   unary = [ trivia ] "-" / [ trivia ] "!"
   binary = [ trivia ] "==" / [ trivia ] "!=" / [ trivia ] "<=" / [ trivia ] ">=" / [ trivia ] "<<" / [ trivia ] ">>" / [ trivia ] "|" / [ trivia ] "&" / [ trivia ] "<" / [ trivia ] ">" / [ trivia ] "-" / [ trivia ] "+" / [ trivia ] "%" / [ trivia ] "*" / [ trivia ] "/"
-  lvalue = [ trivia ] name / [ trivia ] ( "*" rvalue ) / [ trivia ] ( rvalue "[" rvalue "]" )
+  lvalue = [ trivia ] "*" rvalue / [ trivia ] rvalue "[" rvalue "]" / [ trivia ] name
   constant = [ trivia ] INT / [ trivia ] STRING1 / [ trivia ] STRING2
   name = [ trivia ] NAME
   atomic NAME = ( ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
@@ -40,9 +40,8 @@ grammar b version "1.0.0" edition 2 {
   atomic WS = ( %x09-0A / %x0D / %x20 )
   entry main: program
   test {
-    accept "A;"
-    reject "$$$"
-    reject "main( ) {\n  auto c;\n  c= getchar();\n  putchar(c);\n}\n"
-    reject "main( ) {\n  auto a;\n  a= 'hi!';\n  putchar(a);\n  putchar('*n' );\n}\n"
+    accept "main( ) {\n  auto c;\n  c= getchar();\n  putchar(c);\n}\n"
+    accept "main( ) {\n  auto a;\n  a= 'hi!';\n  putchar(a);\n  putchar('*n' );\n}\n"
+    accept "main( ) {\n extrn a, b, c;\n putchar(a); putchar(b); putchar(c); putchar('!*n');\n}\n"
   }
 }

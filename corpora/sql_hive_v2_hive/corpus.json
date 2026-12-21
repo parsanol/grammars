@@ -1,22 +1,38 @@
 {
  "grammar": "sql_hive_v2_hive",
- "artifact_checksum": "sha256:add8f4e3b602118a0f6dc1263dd3cde6a0f91da81339da6c7829297c89814b51",
+ "artifact_checksum": "sha256:8cd1d933d3448f2fe0863140f8c9eefb6b95c345c9b86d24bf69a534e6cfc6ac",
  "cases": [
   {
    "input": "WITH A AS (SELECT * FROM TB) SELECT A,B,C FROM A\n",
-   "kind": "reject"
+   "kind": "accept"
   },
   {
    "input": "CREATE TABLE A(ID STRING COMMENT 'ID',NAME STRING COMMENT 'NAME')\n",
-   "kind": "reject"
+   "kind": "accept"
+  },
+  {
+   "input": "SELECT A + - B * C ^ D + E | F OR G AND H || I - (SELECT COUNT(*) FROM DB.TB) OR J BETWEEN K AND L OR M IS TRUE FROM DB.TB1\n",
+   "kind": "accept"
+  },
+  {
+   "input": "CREATE INDEX test_index ON TABLE test_table (key) as 'COMPACT' WITH DEFERRED REBUILD;\n\nALTER INDEX test_index ON test_table partition(t='2021-01-01') REBUILD;\n\nDROP INDEX test_index ON test_table;",
+   "kind": "accept"
+  },
+  {
+   "input": "FROM (\n  FROM pv_users\n  MAP pv_users.userid, pv_users.date1\n  USING 'map_script'\n  CLUSTER BY key) map_output\nINSERT OVERWRITE TABLE pv_users_reduced\n  REDUCE map_output.key, map_output.value\n  USING 'reduce_script'\n  AS date1, count\n",
+   "kind": "accept"
   },
   {
    "input": "SELECT TRANSFORM(*) USING 'cat' AS (col ARRAY<BIGINT>) FROM transform1_t1\n",
    "kind": "reject"
   },
   {
-   "input": "--",
-   "kind": "accept"
+   "input": "FROM (\n  FROM pv_users\n  SELECT TRANSFORM(pv_users.userid, pv_users.date1)\n  USING 'map_script'\n  AS dt, uid\n  CLUSTER BY dt) map_output\nINSERT OVERWRITE TABLE pv_users_reduced\n  SELECT TRANSFORM(map_output.dt, map_output.uid)\n  USING 'reduce_script'\n  AS date1, count\n",
+   "kind": "reject"
+  },
+  {
+   "input": "FROM (\n  FROM pv_users\n  SELECT TRANSFORM(pv_users.userid, pv_users.date1)\n  USING 'map_script'\n  AS dt, uid\n  CLUSTER BY dt) map_output\nINSERT OVERWRITE TABLE pv_users_reduced\n  SELECT TRANSFORM(map_output.dt, map_output.uid)\n  USING 'reduce_script'\n  AS (date1 INT, count INT)\n",
+   "kind": "reject"
   }
  ]
 }
