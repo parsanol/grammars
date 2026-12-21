@@ -8,14 +8,14 @@
 # variant keys). The shape follows the Project Fluent syntax EBNF
 # (spec/fluent.ebnf) and rhoella's full-Fluent testsuite.
 #
-# Captures mark lexical token leaves for Semalume appearance bindings:
+# Captures mark every lexical token leaf for Semalume appearance bindings:
 # identifiers/terms/attributes/variables/references carry context-specific
 # capture names, strings split into quote/text/escape, numbers into float and
-# integer, comments capture the whole line, and literal punctuation stays
-# literal so the projection wraps each delimiter as its own token. Hex atoms
-# hold characters that belong to a larger token (the "-" of a term, "$" of a
-# variable, "#" of a comment, "." of an attribute accessor, string quotes and
-# escapes) so they stay inside their token capture.
+# integer, comments capture the whole line, and punctuation literals are
+# captured as named tokens. Hex atoms hold characters that belong to a larger
+# token (the "-" of a term, "$" of a variable, "#" of a comment, "." of an
+# attribute accessor, string quotes and escapes) so they stay inside their
+# token capture.
 
 grammar Fluent version "1.0.0" edition 2 {
   ## Whitespace and line structure.
@@ -34,17 +34,33 @@ grammar Fluent version "1.0.0" edition 2 {
   comment_line = ( %x23 [ %x23 ] [ %x23 ] *( !( %x0A / %x0D ) ANY ) ) as comment_line
   comment = comment_line [ line_end ]
 
+  ## Punctuation tokens.
+  eq_message = ( "=" ) as eq_message
+  eq_term = ( "=" ) as eq_term
+  eq_attribute = ( "=" ) as eq_attribute
+  lbrace_placeable = ( "{" ) as lbrace_placeable
+  rbrace_placeable = ( "}" ) as rbrace_placeable
+  arrow_select = ( "->" ) as arrow_select
+  indicator_default = ( "*" ) as indicator_default
+  lbracket_variant = ( "[" ) as lbracket_variant
+  rbracket_variant = ( "]" ) as rbracket_variant
+  lparen_call = ( "(" ) as lparen_call
+  rparen_call = ( ")" ) as rparen_call
+  comma_argument = ( "," ) as comma_argument
+  comma_trailing = ( "," ) as comma_trailing
+  colon_named = ( ":" ) as colon_named
+
   ## Message ::= Identifier [ blank_inline ] "=" [ blank_inline ] ((Pattern Attribute*) | (Attribute+))
   message_name = ( identifier ) as message_name
-  message = message_name [ blank_inline ] "=" [ blank_inline ] message_body
+  message = message_name [ blank_inline ] eq_message [ blank_inline ] message_body
   message_body = ( pattern attributes ) / ( 1*attribute )
   ## Term ::= "-" Identifier [ blank_inline ] "=" [ blank_inline ] Pattern Attribute*
   term_name = ( %x2D identifier ) as term_name
-  term = term_name [ blank_inline ] "=" [ blank_inline ] pattern attributes
+  term = term_name [ blank_inline ] eq_term [ blank_inline ] pattern attributes
   attributes = *attribute
   ## Attribute ::= line_end [ blank ] "." Identifier [ blank_inline ] "=" [ blank_inline ] Pattern
   attribute_accessor = ( %x2E identifier ) as attribute_accessor
-  attribute = line_end [ blank ] attribute_accessor [ blank_inline ] "=" [ blank_inline ] pattern
+  attribute = line_end [ blank ] attribute_accessor [ blank_inline ] eq_attribute [ blank_inline ] pattern
 
   ## Pattern ::= PatternElement+
   pattern = 1*( pattern_element )
@@ -55,21 +71,21 @@ grammar Fluent version "1.0.0" edition 2 {
   block_text_run = ( indented_char *( text_char ) ) as block_text_run
   block_text = blank_block blank_inline block_text_run
   ## inline_placeable ::= "{" [ blank ] (SelectExpression | InlineExpression) [ blank ] "}"
-  inline_placeable = "{" [ blank ] ( select_expression / inline_expression ) [ blank ] "}"
+  inline_placeable = lbrace_placeable [ blank ] ( select_expression / inline_expression ) [ blank ] rbrace_placeable
   ## block_placeable ::= blank_block [ blank_inline ] inline_placeable
   block_placeable = blank_block [ blank_inline ] inline_placeable
 
   ## SelectExpression ::= InlineExpression [ blank ] "->" [ blank_inline ] variant_list
-  select_expression = inline_expression [ blank ] "->" [ blank_inline ] variant_list
+  select_expression = inline_expression [ blank ] arrow_select [ blank_inline ] variant_list
   ## variant_list ::= Variant* DefaultVariant Variant* line_end
   variant_list = *variant default_variant *variant line_end
   ## Variant ::= line_end [ blank ] VariantKey [ blank_inline ] Pattern
   variant = line_end [ blank ] variant_key [ blank_inline ] pattern
   ## DefaultVariant ::= line_end [ blank ] "*" VariantKey [ blank_inline ] Pattern
-  default_variant = line_end [ blank ] "*" variant_key [ blank_inline ] pattern
+  default_variant = line_end [ blank ] indicator_default variant_key [ blank_inline ] pattern
   ## VariantKey ::= "[" [ blank ] (NumberLiteral | Identifier) [ blank ] "]"
   variant_key_name = ( identifier ) as variant_key_name
-  variant_key = "[" [ blank ] ( number_literal / variant_key_name ) [ blank ] "]"
+  variant_key = lbracket_variant [ blank ] ( number_literal / variant_key_name ) [ blank ] rbracket_variant
 
   ## InlineExpression
   inline_expression = string_literal / number_literal / function_reference / term_reference / variable_reference / message_reference / inline_placeable
@@ -92,12 +108,12 @@ grammar Fluent version "1.0.0" edition 2 {
   function_name = ( identifier ) as function_name
   function_reference = ( builtin_name / function_name ) call_arguments
   ## CallArguments ::= [ blank ] "(" [ blank ] argument_list [ blank ] ")"
-  call_arguments = [ blank ] "(" [ blank ] [ argument_list ] [ blank ] ")"
-  argument_list = argument *( [ blank ] "," [ blank ] argument ) [ [ blank ] "," ]
+  call_arguments = [ blank ] lparen_call [ blank ] [ argument_list ] [ blank ] rparen_call
+  argument_list = argument *( [ blank ] comma_argument [ blank ] argument ) [ [ blank ] comma_trailing ]
   argument = named_argument / inline_expression
   ## NamedArgument ::= Identifier [ blank ] ":" [ blank ] (StringLiteral | NumberLiteral)
   named_argument_name = ( identifier ) as named_argument_name
-  named_argument = named_argument_name [ blank ] ":" [ blank ] ( string_literal / number_literal )
+  named_argument = named_argument_name [ blank ] colon_named [ blank ] ( string_literal / number_literal )
 
   ## MessageReference ::= Identifier AttributeAccessor?
   message_reference = message_name [ attribute_accessor ]

@@ -23,10 +23,38 @@
 # whitespace. Parsed but not validated: cross-references between
 # instances (a name may reference an instance defined anywhere or a
 # host-declared built-in sequence).
+#
+# Captures mark every lexical token leaf for Semalume appearance bindings:
+# keywords, punctuation and delimiters are captured as named tokens, names /
+# types / keys / symbols / strings / integers / comments each carry their own
+# capture, and the prose block body is definition_text with the braces as
+# punctuation tokens.
 
 grammar Ladl version "1.0.0" edition 2 {
   ## sp = whitespace and comments — legal between all tokens.
   sp = *( %x20 / %x09 / %x0D / %x0A / comment )
+
+  ## Punctuation and keyword tokens.
+  keyword_instance = ( %i"instance" ) as keyword_instance
+  keyword_isa = ( %i"isa" ) as keyword_isa
+  keyword_definition = ( "definition" ) as keyword_definition
+  keyword_ref = ( "ref" ) as keyword_ref
+  lt_header = ( "<" ) as lt_header
+  equals_attr = ( "=" ) as equals_attr
+  semicolon_isa = ( ";" ) as semicolon_isa
+  colon_ref = ( ":" ) as colon_ref
+  lparen_ref = ( "(" ) as lparen_ref
+  rparen_ref = ( ")" ) as rparen_ref
+  lbrace_attr_block = ( "{" ) as lbrace_attr_block
+  rbrace_attr_block = ( "}" ) as rbrace_attr_block
+  lbrace_inline_block = ( "{" ) as lbrace_inline_block
+  rbrace_inline_block = ( "}" ) as rbrace_inline_block
+  lbrace_prose_block = ( "{" ) as lbrace_prose_block
+  rbrace_prose_block = ( "}" ) as rbrace_prose_block
+  lbracket_array = ( "[" ) as lbracket_array
+  rbracket_array = ( "]" ) as rbracket_array
+  comma_array = ( "," ) as comma_array
+  comma_array_trailing = ( "," ) as comma_array_trailing
 
   ## lml = sp [instance *(sp instance)] sp — the whole document.
   ## Repetitions over capturing rules use the separated form
@@ -38,22 +66,22 @@ grammar Ladl version "1.0.0" edition 2 {
   ## < Type` (the LADL worked profile), `Type "Name"` (the spec-annex
   ## style), or a header without its type and an `isa Type;` body
   ## statement (the lutaml-lml spelling). All bind {name, type}.
-  instance = ( ( %i"instance" sp instance_name sp "<" sp type_name / %i"instance" sp instance_quoted_name / %i"instance" sp instance_name / type_name sp instance_quoted_name / instance_name ) sp attr_block ) as instance
+  instance = ( ( keyword_instance sp instance_name sp lt_header sp type_name / keyword_instance sp instance_quoted_name / keyword_instance sp instance_name / type_name sp instance_quoted_name / instance_name ) sp attr_block ) as instance
 
   ## attr_block = the { ... } body of an instance: attributes and comments.
-  attr_block = ( "{" sp [ attr_item *( sp attr_item ) ] sp "}" ) as block
+  attr_block = ( lbrace_attr_block sp [ attr_item *( sp attr_item ) ] sp rbrace_attr_block ) as block
   ## attr_item = an attribute, or an `isa Type;` body statement.
   attr_item = attr / isa_stmt
   ## isa_stmt = `isa Type;` — the lutaml-lml inheritance body statement.
-  isa_stmt = ( %i"isa" sp type_name [ sp ";" ] ) as isa
+  isa_stmt = ( keyword_isa sp type_name [ sp semicolon_isa ] ) as isa
 
   ## attr = key = value, or the `definition` shorthand (prose block /
   ## one-line string).
   attr = ( definition_key sp attr_shorthand / key sp attr_eq ) as attr
   ## definition_key = the `definition` attribute key in the shorthand form.
-  definition_key = ( "definition" ) as key
+  definition_key = ( keyword_definition ) as key
   ## attr_eq = the = value half of an attribute.
-  attr_eq = "=" sp value
+  attr_eq = equals_attr sp value
   ## shorthand without "=": a prose block or a one-line string (definition only)
   attr_shorthand = prose_block / string
 
@@ -63,12 +91,12 @@ grammar Ladl version "1.0.0" edition 2 {
   ## reference = the explicit reference form ref:(Name) used by the
   ## spec-annex style (bound as ref); whitespace and comments may
   ## separate the tokens.
-  reference = ( "ref" sp ":" sp "(" sp symbol sp ")" ) as ref
+  reference = ( keyword_ref sp colon_ref sp lparen_ref sp symbol sp rparen_ref ) as ref
   ## inline_block = a nested attribute block as a value (conditional templates).
-  inline_block = ( "{" sp [ attr *( sp attr ) ] sp "}" ) as block
+  inline_block = ( lbrace_inline_block sp [ attr *( sp attr ) ] sp rbrace_inline_block ) as block
 
   ## array = comma-separated strings and symbols; a trailing comma is legal.
-  array = ( "[" sp [ item *( sp "," sp item ) ] sp [ "," ] sp "]" ) as array
+  array = ( lbracket_array sp [ item *( sp comma_array sp item ) ] sp [ comma_array_trailing ] sp rbracket_array ) as array
   ## item = one array element: a string, a reference, an integer, or a
   ## symbol reference.
   item = string / reference / integer / symbol
@@ -76,8 +104,8 @@ grammar Ladl version "1.0.0" edition 2 {
   ## prose = free text with balanced braces (definition blocks,
   ## bullet lists); nests so {key} tokens cannot terminate the block.
   ## The body between the braces is captured as definition_text; the
-  ## braces stay literal terminals (token captures for the lite tier).
-  prose_block = ( "{" [ ( prose ) as definition_text ] sp "}" ) as prose
+  ## braces are punctuation tokens.
+  prose_block = ( lbrace_prose_block [ ( prose ) as definition_text ] sp rbrace_prose_block ) as prose
   ## prose = free text with balanced braces (definition bodies).
   prose = *( prose_nested / ( !"{" !"}" %x20-10FFFF / %x09 / %x0D / %x0A ) )
   ## prose_nested = a brace-nested span inside prose ({key} tokens cannot close a block).
