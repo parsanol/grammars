@@ -69,27 +69,71 @@ def count_examples(gv4_root, unit_dir):
     return sum(len(files) for _, _, files in os.walk(path))
 
 
-def load_lite_keys(semalume_dir):
-    """Normalized semalume language dir names and manifest aliases."""
-    keys = set()
-    if not os.path.isdir(semalume_dir):
+def default_semalume_dir(repo_root):
+    """Resolve the Semalume languages dir: env var, then sibling checkouts."""
+    env = os.environ.get("SEMALUME_LANGUAGES_DIR")
+    if env:
+        return env
+    candidates = [
+        os.path.join(os.path.dirname(repo_root), "semalume", "grammars",
+                     "languages"),
+        os.path.expanduser("~/src/semalume/grammars/languages"),
+    ]
+    for cand in candidates:
+        if os.path.isdir(cand):
+            return cand
+    return None
+
+
+def load_lite_languages(semalume_dir):
+    """normalized key -> canonical semalume language id (dir names + manifest aliases)."""
+    keys = {}
+    if not semalume_dir or not os.path.isdir(semalume_dir):
         return keys
     for lang in sorted(os.listdir(semalume_dir)):
         manifest = os.path.join(semalume_dir, lang, "manifest.json")
         if not os.path.isfile(manifest):
             continue
-        keys.add(normalize(lang))
+        keys[normalize(lang)] = lang
         with open(manifest, "r", encoding="utf-8") as fh:
             data = json.load(fh)
         for alias in data.get("aliases") or []:
             if isinstance(alias, str) and alias:
-                keys.add(normalize(alias))
+                keys.setdefault(normalize(alias), lang)
     return keys
 
 
-def is_lite(unit, lite_keys):
-    base = os.path.basename(unit["dir"].rstrip("/\\"))
-    return normalize(unit["id"]) in lite_keys or normalize(base) in lite_keys
+def semalume_language_for(unit, lite_keys):
+    """Match a grammars-v4 unit to a Semalume language id, or None.
+
+    Unit dirs nest (`ada/ada2005`, `javascript/ecmascript`) and ids flatten
+    the dir path with `_` (`java_java20`, `css3`): try every path segment
+    from the most general down for an exact normalized match, then a
+    normalized prefix match (css3 -> css, ada2005 -> ada, fortran90 ->
+    fortran), then the normalized id."""
+    if not lite_keys:
+        return None
+    segs = [s for s in unit["dir"].replace("\\", "/").split("/") if s]
+    for seg in segs:
+        hit = lite_keys.get(normalize(seg))
+        if hit:
+            return hit
+    best = None
+    for probe in ((normalize(segs[-1]) if segs else ""), normalize(unit["id"])):
+        if not probe:
+            continue
+        for key, lang in lite_keys.items():
+            if key and len(key) >= 3 and probe.startswith(key):
+                if best is None or len(key) > best[0]:
+                    best = (len(key), lang)
+        if best:
+            return best[1]
+    return None
+
+
+def grammar_profile(unit):
+    """parser (parser/combined grammar) vs tokenizer (lexer-only grammar)."""
+    return "tokenizer" if unit["kind"] == "lexer" else "parser"
 
 
 def sha256_file(path):
@@ -167,6 +211,34 @@ def render_markdown(ledger, upstream_file_count):
     lines.append("|---|---:|")
     lines.append("| matched | %d |" % totals["lite_matched"])
     lines.append("| not matched | %d |" % totals["lite_unmatched"])
+    lines.append("| semalume languages matched | %d |" % totals.get(
+        "semalume_languages_matched", 0))
+    lines.append("")
+
+    lines.append("## Grammar profile")
+    lines.append("")
+    lines.append("| profile | units |")
+    lines.append("|---|---:|")
+    for prof in ("parser", "tokenizer"):
+        lines.append("| %s | %d |" % (
+            prof, totals.get("by_grammar_profile", {}).get(prof, 0)))
+    lines.append("")
+
+    lines.append("## Semalume language mapping")
+    lines.append("")
+    lines.append("Per-unit `semalume_language` in `ledger.json` records the "
+                 "matched Semalume language dir (via dir segments, manifest "
+                 "aliases or a normalized prefix).")
+    lines.append("")
+    lines.append("| semalume language | units |")
+    lines.append("|---|---:|")
+    by_lang = {}
+    for u in ledger["units"]:
+        lang = u.get("semalume_language")
+        if lang:
+            by_lang[lang] = by_lang.get(lang, 0) + 1
+    for lang, n in sorted(by_lang.items(), key=lambda kv: (-kv[1], kv[0])):
+        lines.append("| %s | %d |" % (lang, n))
     lines.append("")
 
     lines.append("## Compile status")
@@ -181,16 +253,17 @@ def render_markdown(ledger, upstream_file_count):
     lines.append("## Top 10 largest units by parser rules")
     lines.append("")
     lines.append("| id | kind | tier | parser_rules | lexer_rules | "
-                 "compile | lite | examples |")
-    lines.append("|---|---|---|---:|---:|---|---|---:|")
+                 "compile | lite | semalume | profile | examples |")
+    lines.append("|---|---|---|---:|---:|---|---|---|---|---:|")
     top = sorted(
         (u for u in ledger["units"] if u["parser_rules"] is not None),
         key=lambda u: (-u["parser_rules"], u["id"]))[:10]
     for u in top:
-        lines.append("| %s | %s | %s | %d | %d | %s | %s | %d |" % (
+        lines.append("| %s | %s | %s | %d | %d | %s | %s | %s | %s | %d |" % (
             u["id"], u["kind"], u["tier"] or "unknown", u["parser_rules"],
             u["lexer_rules"], compile_status(u["compile_ok"]),
-            "yes" if u["lite"] else "no", u["examples"]))
+            "yes" if u["lite"] else "no", u.get("semalume_language") or "—",
+            u.get("grammar_profile", "—"), u["examples"]))
     lines.append("")
 
     lines.append("## Known gaps")
@@ -208,8 +281,10 @@ def main():
     ap.add_argument("--gv4", default="/tmp/gv4-plain")
     ap.add_argument("--report", default="/tmp/antlr-out/report.json")
     ap.add_argument("--compile-results", default="/tmp/compile_results.json")
-    ap.add_argument("--semalume",
-                    default="/Users/mulgogi/src/semalume/grammars/languages")
+    ap.add_argument("--semalume", default=None,
+                    help="Semalume languages dir (default: $SEMALUME_LANGUAGES_DIR, "
+                         "a sibling semalume/grammars/languages checkout, or "
+                         "~/src/semalume/grammars/languages)")
     ap.add_argument("--out-dir", default=os.path.join(ROOT, "coverage"))
     args = ap.parse_args()
 
@@ -232,7 +307,8 @@ def main():
                 fname = fname[:-len(".parg")]
             compile_by_id[fname] = entry.get("ok")
 
-    lite_keys = load_lite_keys(args.semalume)
+    semalume_dir = args.semalume or default_semalume_dir(ROOT)
+    lite_keys = load_lite_languages(semalume_dir)
     commit, commit_date = git_upstream(args.gv4)
 
     ledger_units = []
@@ -243,6 +319,7 @@ def main():
         lexer_rules = rep.get("lexer_rules")
         examples = count_examples(args.gv4, unit["dir"])
         compile_ok = compile_by_id.get(unit["id"])
+        lite_lang = semalume_language_for(unit, lite_keys)
         ledger_units.append({
             "id": unit["id"],
             "dir": unit["dir"],
@@ -254,7 +331,9 @@ def main():
             "tier": tier_for(parser_rules),
             "examples": examples,
             "compile_ok": compile_ok,
-            "lite": is_lite(unit, lite_keys),
+            "lite": lite_lang is not None,
+            "semalume_language": lite_lang,
+            "grammar_profile": grammar_profile(unit),
         })
         for fname in unit["files"]:
             rel = os.path.join(unit["dir"], fname).replace(os.sep, "/")
@@ -281,6 +360,13 @@ def main():
                                if u["compile_ok"] is None),
         "lite_matched": sum(1 for u in ledger_units if u["lite"]),
         "lite_unmatched": sum(1 for u in ledger_units if not u["lite"]),
+        "by_grammar_profile": {
+            prof: sum(1 for u in ledger_units
+                      if u["grammar_profile"] == prof)
+            for prof in ("parser", "tokenizer")},
+        "semalume_languages_matched": len(
+            {u["semalume_language"] for u in ledger_units
+             if u["semalume_language"]}),
         "examples_present": sum(1 for u in ledger_units if u["examples"] > 0),
     }
 
