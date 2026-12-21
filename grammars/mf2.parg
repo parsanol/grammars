@@ -20,11 +20,12 @@
 # Out of v1 scope: `.match` selection and plural arms, :currency/:date/
 # :time, bidi isolation, host-callable functions.
 #
-# Captures mark lexical token leaves for Semalume appearance bindings:
+# Captures mark every lexical token leaf for Semalume appearance bindings:
 # variables (with "$"), function names (with their ":"), option names and
-# identifiers, float/integer numbers, escapes, quoted-literal delimiters/text
-# and pattern text. Prefix characters that belong to a token are hex atoms so
-# the tailored projection keeps each token whole.
+# identifiers, float/integer numbers, escapes, quoted-literal delimiters/text,
+# pattern text, and punctuation and keywords captured as named tokens. Prefix
+# characters that belong to a token are hex atoms so they stay inside their
+# token capture.
 
 grammar Mf2 version "1.0.0" edition 2 {
   ws = *( %x20 / %x09 / %x0A / %x0D )
@@ -34,6 +35,20 @@ grammar Mf2 version "1.0.0" edition 2 {
   number_float = ( [ %x2D ] 1*( %x30-39 ) %x2E 1*( %x30-39 ) ) as number_float
   number_integer = ( [ %x2D ] 1*( %x30-39 ) ) as number_integer
   number_literal = number_float / number_integer
+
+  ## Punctuation and keyword tokens.
+  keyword_input = ( ".input" ) as keyword_input
+  keyword_local = ( ".local" ) as keyword_local
+  lbrace_expression = ( "{" ) as lbrace_expression
+  rbrace_expression = ( "}" ) as rbrace_expression
+  colon_expression = ( ":" ) as colon_expression
+  lbrace_input = ( "{" ) as lbrace_input
+  rbrace_input = ( "}" ) as rbrace_input
+  colon_input = ( ":" ) as colon_input
+  equals_local = ( "=" ) as equals_local
+  equals_option = ( "=" ) as equals_option
+  body_open = ( "{{" ) as body_open
+  body_close = ( "}}" ) as body_close
 
   escape = ( %x5C ( %x5C / %x7B / %x7C / %x7D ) ) as escape
 
@@ -53,26 +68,26 @@ grammar Mf2 version "1.0.0" edition 2 {
   option_ident = ( ident ) as option_ident
   option_value = quoted_literal / variable / number_literal / option_ident
   option_name = ( ident ) as option_name
-  option = option_name ws "=" ws option_value
+  option = option_name ws equals_option ws option_value
 
   operand = quoted_literal / variable / number_literal
 
   ## "{" s operand s [ ":" name (s option)* ] s "}"
-  expression = "{" ws operand [ ws ":" ws function_name *( ws option ) ] ws "}"
+  expression = lbrace_expression ws operand [ ws colon_expression ws function_name *( ws option ) ] ws rbrace_expression
 
   ## Declarations: `.input {$x [ :fn ... ]}` and `.local $x = {expr}`.
-  input_declaration = ".input" ws "{" ws decl_variable [ ws ":" ws function_name *( ws option ) ] ws "}"
-  local_declaration = ".local" ws decl_variable ws "=" ws expression
+  input_declaration = keyword_input ws lbrace_input ws decl_variable [ ws colon_input ws function_name *( ws option ) ] ws rbrace_input
+  local_declaration = keyword_local ws decl_variable ws equals_local ws expression
   declaration = input_declaration / local_declaration
 
   ## Patterns: escapes, placeables and text runs.
   pattern_element = expression / escape / text_run
 
   ## Complex message: declarations then the "{{ pattern }}" body.
-  quoted_body = "{{" *( pattern_element ) "}}"
+  quoted_body = body_open *( pattern_element ) body_close
   complex_message = ws 1*( declaration ws ) quoted_body ws
   quoted_message = ws quoted_body ws
-  simple_message = !( ws ( ".input" / ".local" ) ) *( pattern_element )
+  simple_message = !( ws ( keyword_input / keyword_local ) ) *( pattern_element )
 
   message = complex_message / quoted_message / simple_message
 
