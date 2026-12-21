@@ -3,9 +3,9 @@
 grammar ZOperatorParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( TEXT / WS / IGNORE_NL )
-  specification = [ trivia ] ( * ( ( [ trivia ] ( TEXT / section / paragraph ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  specification = [ trivia ] ( * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( TEXT / section / paragraph ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
   section = [ trivia ] ( ZED SECTION NAME PARENTS [ ( [ trivia ] formals ) ] END * ( ( [ trivia ] paragraph ) ) ) / [ trivia ] ( ZED SECTION NAME END * ( ( [ trivia ] paragraph ) ) )
-  paragraph = [ trivia ] ( ZED operatorTemplate END ) / [ trivia ] ( AX *? ( ( [ trivia ] ( %x00-D7FF / %xE000-10FFFF ) ) ) END ) / [ trivia ] ( SCH *? ( ( [ trivia ] ( %x00-D7FF / %xE000-10FFFF ) ) ) END ) / [ trivia ] ( ZED *? ( ( [ trivia ] ( %x00-D7FF / %xE000-10FFFF ) ) ) END )
+  paragraph = [ trivia ] ( ZED operatorTemplate END ) / [ trivia ] ( AX *? ( ( [ trivia ] !( END ) ( %x00-D7FF / %xE000-10FFFF ) ) ) END ) / [ trivia ] ( SCH *? ( ( [ trivia ] !( END ) ( %x00-D7FF / %xE000-10FFFF ) ) ) END ) / [ trivia ] ( ZED *? ( ( [ trivia ] !( END ) ( %x00-D7FF / %xE000-10FFFF ) ) ) END )
   formals = [ trivia ] ( NAME * ( ( [ trivia ] ( COMMA NAME ) ) ) )
   operatorTemplate = [ trivia ] ( RELATION template_ ) / [ trivia ] ( FUNCTION categoryTemplate ) / [ trivia ] ( GENERIC categoryTemplate )
   categoryTemplate = [ trivia ] prefixTemplate / [ trivia ] postfixTemplate / [ trivia ] ( prec assoc infixTemplate ) / [ trivia ] nofixTemplate
@@ -20,10 +20,10 @@ grammar ZOperatorParser version "1.0.0" edition 2 {
   optListName = [ trivia ] ( LIST NAME )
   argName = [ trivia ] ( ARGUMENT NAME )
   listName = [ trivia ] ( LIST NAME )
-  prefixName = [ trivia ] ( NAME ARGUMENT ) / [ trivia ] ( NAME * ( ( [ trivia ] ( optArgName / optListName ) ) ) ( argName / listName ) ARGUMENT )
-  postfixName = [ trivia ] ( ARGUMENT NAME * ( ( [ trivia ] ( optArgName / optListName ) ) ) ( argName / listName ) ) / [ trivia ] ( ARGUMENT NAME )
-  infixName = [ trivia ] ( ARGUMENT NAME ARGUMENT ) / [ trivia ] ( ARGUMENT NAME * ( ( [ trivia ] ( optArgName / optListName ) ) ) ( argName / listName ) ARGUMENT )
-  nofixName = [ trivia ] ( NAME * ( ( [ trivia ] ( optArgName / optListName ) ) ) ( argName / listName ) )
+  prefixName = [ trivia ] ( NAME ARGUMENT ) / [ trivia ] ( NAME * ( ( [ trivia ] !( ( argName / listName ) ) ( optArgName / optListName ) ) ) ( argName / listName ) ARGUMENT )
+  postfixName = [ trivia ] ( ARGUMENT NAME * ( ( [ trivia ] !( ( argName / listName ) ) ( optArgName / optListName ) ) ) ( argName / listName ) ) / [ trivia ] ( ARGUMENT NAME )
+  infixName = [ trivia ] ( ARGUMENT NAME ARGUMENT ) / [ trivia ] ( ARGUMENT NAME * ( ( [ trivia ] !( ( argName / listName ) ) ( optArgName / optListName ) ) ) ( argName / listName ) ARGUMENT )
+  nofixName = [ trivia ] ( NAME * ( ( [ trivia ] !( ( argName / listName ) ) ( optArgName / optListName ) ) ) ( argName / listName ) )
   atomic ZED = "─"
   atomic SCH = "┌"
   atomic AX = "╷"
@@ -95,7 +95,7 @@ grammar ZOperatorParser version "1.0.0" edition 2 {
   atomic NAME = ( WORD * ( STROKE ) )
   atomic WORD = ( 1* ( WORDPART ) / ( ( LETTER / NONDECIMAL ) ALPHASTR * ( WORDPART ) ) / ( SYMBOL SYMBOLSTR * ( WORDPART ) ) / ( 1* ( PUNCT ) [ EQUALS_SIGN ] ) )
   atomic WORDGLUE = ( SOUTH_EAST_ARROW / NORTH_WEST_ARROW / NORTH_EAST_ARROW / SOUTH_WEST_ARROW / "_" )
-  atomic WORDPART = ( WORDGLUE ( ALPHASTR / SYMBOLSTR ) )
+  atomic WORDPART = ( WORDGLUE ALPHASTR )
   atomic ALPHASTR = * ( ( LETTER / DIGIT ) )
   atomic SYMBOLSTR = * ( SYMBOL )
   atomic DIGIT = ( DECIMAL / NONDECIMAL )
@@ -203,4 +203,9 @@ grammar ZOperatorParser version "1.0.0" edition 2 {
   atomic SS = NAME
   atomic UNKNOWN = ( %x00-D7FF / %xE000-10FFFF )
   entry main: specification
+  test {
+    accept "a"
+    reject "\\documentclass{article}\n\\usepackage{czt}\n\\begin{document}\n\n─ section lcycle1 parents lcycle2 └ \n\n\n\\end{document}\n"
+    reject "\\documentclass{article}\n\\usepackage{czt}\n\\begin{document}\n\n─ section lcycle2 parents lcycle1 └ \n\n\n\\end{document}\n"
+  }
 }

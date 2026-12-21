@@ -8,22 +8,22 @@ grammar oncrpcv2 version "1.0.0" edition 2 {
   constant = [ trivia ] DECIMAL / [ trivia ] HEXADECIMAL / [ trivia ] OCTAL
   typeSpecifier = [ trivia ] ( [ ( [ trivia ] "unsigned" ) ] "int" ) / [ trivia ] ( [ ( [ trivia ] "unsigned" ) ] "hyper" ) / [ trivia ] "float" / [ trivia ] "double" / [ trivia ] "quadruple" / [ trivia ] "bool" / [ trivia ] enumTypeSpec / [ trivia ] structTypeSpec / [ trivia ] unionTypeSpec / [ trivia ] IDENTIFIER
   enumTypeSpec = [ trivia ] ( "enum" enumBody )
-  enumBody = [ trivia ] ( "{" ( IDENTIFIER "=" value ) * ( ( [ trivia ] ( "," IDENTIFIER "=" value ) ) ) "}" )
+  enumBody = [ trivia ] ( "{" ( IDENTIFIER "=" value ) * ( ( [ trivia ] !( "}" ) ( "," IDENTIFIER "=" value ) ) ) "}" )
   structTypeSpec = [ trivia ] ( "struct" structBody )
-  structBody = [ trivia ] ( "{" ( declaration ";" ) * ( ( [ trivia ] ( declaration ";" ) ) ) "}" )
+  structBody = [ trivia ] ( "{" ( declaration ";" ) * ( ( [ trivia ] !( "}" ) ( declaration ";" ) ) ) "}" )
   unionTypeSpec = [ trivia ] ( "union" unionBody )
   unionBody = [ trivia ] ( "switch" "(" declaration ")" "{" caseSpec * ( ( [ trivia ] caseSpec ) ) [ ( [ trivia ] ( "default" ":" declaration ";" ) ) ] "}" )
-  caseSpec = [ trivia ] ( ( "case" value ":" ) * ( ( [ trivia ] ( "case" value ":" ) ) ) declaration ";" )
+  caseSpec = [ trivia ] ( ( "case" value ":" ) * ( ( [ trivia ] !( declaration ) ( "case" value ":" ) ) ) declaration ";" )
   constantDef = [ trivia ] ( "const" IDENTIFIER "=" constant ";" )
   typeDef = [ trivia ] ( "typedef" declaration ";" ) / [ trivia ] ( "enum" IDENTIFIER enumBody ";" ) / [ trivia ] ( "struct" IDENTIFIER structBody ";" ) / [ trivia ] ( "union" IDENTIFIER unionBody ";" )
   definition = [ trivia ] typeDef / [ trivia ] constantDef
   xdrSpecification = [ trivia ] 1* ( ( [ trivia ] definition ) )
-  programDef = [ trivia ] ( "program" IDENTIFIER "{" versionDef * ( ( [ trivia ] versionDef ) ) "}" "=" constant ";" )
-  versionDef = [ trivia ] ( "version" IDENTIFIER "{" procedureDef * ( ( [ trivia ] procedureDef ) ) "}" "=" constant ";" )
-  procedureDef = [ trivia ] ( procReturn IDENTIFIER "(" procFirstArg * ( ( [ trivia ] ( "," typeSpecifier ) ) ) ")" "=" constant ";" )
+  programDef = [ trivia ] ( "program" IDENTIFIER "{" versionDef * ( ( [ trivia ] !( "}" ) versionDef ) ) "}" "=" constant ";" )
+  versionDef = [ trivia ] ( "version" IDENTIFIER "{" procedureDef * ( ( [ trivia ] !( "}" ) procedureDef ) ) "}" "=" constant ";" )
+  procedureDef = [ trivia ] ( procReturn IDENTIFIER "(" procFirstArg * ( ( [ trivia ] !( ")" ) ( "," typeSpecifier ) ) ) ")" "=" constant ";" )
   procReturn = [ trivia ] "void" / [ trivia ] typeSpecifier
   procFirstArg = [ trivia ] "void" / [ trivia ] typeSpecifier
-  oncrpcv2Specification = [ trivia ] ( * ( ( [ trivia ] ( xdrSpecification / programDef ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  oncrpcv2Specification = [ trivia ] ( * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( xdrSpecification / programDef ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
   atomic COMMENT = ( "/*" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "*/" )
   atomic OCTAL = ( "0" %x31-37 * ( %x30-37 ) )
   atomic DECIMAL = ( [ "-" ] 1* ( %x30-39 ) )

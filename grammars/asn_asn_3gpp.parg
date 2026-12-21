@@ -3,8 +3,8 @@
 grammar ASN_3gppParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS / LINE_COMMENT )
-  modules = [ trivia ] ( 1* ( ( [ trivia ] moduleDefinition ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  moduleDefinition = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( L_BRACE * ( ( [ trivia ] ( IDENTIFIER L_PARAN NUMBER R_PARAN ) ) ) R_BRACE ) ) ] DEFINITIONS_LITERAL tagDefault extensionDefault ASSIGN_OP BEGIN_LITERAL moduleBody END_LITERAL )
+  modules = [ trivia ] ( 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) moduleDefinition ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  moduleDefinition = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( L_BRACE * ( ( [ trivia ] !( R_BRACE ) ( IDENTIFIER L_PARAN NUMBER R_PARAN ) ) ) R_BRACE ) ) ] DEFINITIONS_LITERAL tagDefault extensionDefault ASSIGN_OP BEGIN_LITERAL moduleBody END_LITERAL )
   tagDefault = [ trivia ] [ ( [ trivia ] ( ( EXPLICIT_LITERAL / IMPLICIT_LITERAL / AUTOMATIC_LITERAL ) TAGS_LITERAL ) ) ]
   extensionDefault = [ trivia ] [ ( [ trivia ] ( EXTENSIBILITY_LITERAL IMPLIED_LITERAL ) ) ]
   moduleBody = [ trivia ] [ ( [ trivia ] ( exports imports assignmentList ) ) ]
@@ -38,7 +38,7 @@ grammar ASN_3gppParser version "1.0.0" edition 2 {
   sequenceOfType = [ trivia ] ( SEQUENCE_LITERAL [ ( [ trivia ] ( L_PARAN ( constraint / sizeConstraint ) R_PARAN ) ) ] OF_LITERAL ( asnType / namedType ) )
   sizeConstraint = [ trivia ] ( SIZE_LITERAL constraint )
   parameterizedAssignment = [ trivia ] ( parameterList ASSIGN_OP ( asnType / value / valueSet ) ) / [ trivia ] ( definedObjectClass ASSIGN_OP ( object_ / objectClass / objectSet ) )
-  parameterList = [ trivia ] ( L_BRACE parameter * ( ( [ trivia ] ( COMMA parameter ) ) ) R_BRACE )
+  parameterList = [ trivia ] ( L_BRACE parameter * ( ( [ trivia ] !( R_BRACE ) ( COMMA parameter ) ) ) R_BRACE )
   parameter = [ trivia ] ( [ ( [ trivia ] ( paramGovernor COLON ) ) ] IDENTIFIER )
   paramGovernor = [ trivia ] governor / [ trivia ] IDENTIFIER
   governor = [ trivia ] asnType / [ trivia ] definedObjectClass
@@ -47,15 +47,15 @@ grammar ASN_3gppParser version "1.0.0" edition 2 {
   definedObjectClass = [ trivia ] ( [ ( [ trivia ] ( IDENTIFIER DOT ) ) ] IDENTIFIER ) / [ trivia ] TYPE_IDENTIFIER_LITERAL / [ trivia ] ABSTRACT_SYNTAX_LITERAL
   usefulObjectClassReference = [ trivia ] TYPE_IDENTIFIER_LITERAL / [ trivia ] ABSTRACT_SYNTAX_LITERAL
   externalObjectClassReference = [ trivia ] ( IDENTIFIER DOT IDENTIFIER )
-  objectClassDefn = [ trivia ] ( CLASS_LITERAL L_BRACE fieldSpec * ( ( [ trivia ] ( COMMA fieldSpec ) ) ) R_BRACE [ ( [ trivia ] withSyntaxSpec ) ] )
+  objectClassDefn = [ trivia ] ( CLASS_LITERAL L_BRACE fieldSpec * ( ( [ trivia ] !( R_BRACE ) ( COMMA fieldSpec ) ) ) R_BRACE [ ( [ trivia ] withSyntaxSpec ) ] )
   withSyntaxSpec = [ trivia ] ( WITH_LITERAL SYNTAX_LITERAL syntaxList )
-  syntaxList = [ trivia ] ( L_BRACE 1* ( ( [ trivia ] tokenOrGroupSpec ) ) R_BRACE )
+  syntaxList = [ trivia ] ( L_BRACE 1* ( ( [ trivia ] !( R_BRACE ) tokenOrGroupSpec ) ) R_BRACE )
   tokenOrGroupSpec = [ trivia ] requiredToken / [ trivia ] optionalGroup
-  optionalGroup = [ trivia ] ( L_BRACKET 1* ( ( [ trivia ] tokenOrGroupSpec ) ) R_BRACKET )
+  optionalGroup = [ trivia ] ( L_BRACKET 1* ( ( [ trivia ] !( R_BRACKET ) tokenOrGroupSpec ) ) R_BRACKET )
   requiredToken = [ trivia ] literal / [ trivia ] primitiveFieldName
   literal = [ trivia ] IDENTIFIER / [ trivia ] COMMA
   primitiveFieldName = [ trivia ] ( AMPERSAND IDENTIFIER )
-  fieldSpec = [ trivia ] ( AMPERSAND IDENTIFIER ( ( asnType ( [ ( [ trivia ] valueSetOptionalitySpec ) ] / ( [ ( [ trivia ] UNIQUE_LITERAL ) ] [ ( [ trivia ] valueOptionalitySpec ) ] ) ) ) / ( fieldName [ ( [ trivia ] ( OPTIONAL_LITERAL / ( DEFAULT_LITERAL ( valueSet / value ) ) ) ) ] ) / ( definedObjectClass [ ( [ trivia ] ( OPTIONAL_LITERAL / ( DEFAULT_LITERAL ( objectSet / object_ ) ) ) ) ] ) / [ ( [ trivia ] typeOptionalitySpec ) ] ) )
+  fieldSpec = [ trivia ] ( AMPERSAND IDENTIFIER ( ( asnType [ ( [ trivia ] valueSetOptionalitySpec ) ] ) / ( fieldName [ ( [ trivia ] ( OPTIONAL_LITERAL / ( DEFAULT_LITERAL ( valueSet / value ) ) ) ) ] ) / ( definedObjectClass [ ( [ trivia ] ( OPTIONAL_LITERAL / ( DEFAULT_LITERAL ( objectSet / object_ ) ) ) ) ] ) / [ ( [ trivia ] typeOptionalitySpec ) ] ) )
   typeFieldSpec = [ trivia ] ( AMPERSAND IDENTIFIER [ ( [ trivia ] typeOptionalitySpec ) ] )
   typeOptionalitySpec = [ trivia ] OPTIONAL_LITERAL / [ trivia ] ( DEFAULT_LITERAL asnType )
   fixedTypeValueFieldSpec = [ trivia ] ( AMPERSAND IDENTIFIER asnType [ ( [ trivia ] UNIQUE_LITERAL ) ] [ ( [ trivia ] valueOptionalitySpec ) ] )
@@ -99,7 +99,7 @@ grammar ASN_3gppParser version "1.0.0" edition 2 {
   definedType = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( DOT IDENTIFIER ) ) ] [ ( [ trivia ] actualParameterList ) ] )
   constraint = [ trivia ] ( L_PARAN constraintSpec [ ( [ trivia ] exceptionSpec ) ] R_PARAN )
   constraintSpec = [ trivia ] generalConstraint / [ trivia ] subtypeConstraint
-  userDefinedConstraint = [ trivia ] ( CONSTRAINED_LITERAL BY_LITERAL L_BRACE userDefinedConstraintParameter * ( ( [ trivia ] ( COMMA userDefinedConstraintParameter ) ) ) R_BRACE )
+  userDefinedConstraint = [ trivia ] ( CONSTRAINED_LITERAL BY_LITERAL L_BRACE userDefinedConstraintParameter * ( ( [ trivia ] !( R_BRACE ) ( COMMA userDefinedConstraintParameter ) ) ) R_BRACE )
   generalConstraint = [ trivia ] userDefinedConstraint / [ trivia ] tableConstraint / [ trivia ] contentsConstraint
   userDefinedConstraintParameter = [ trivia ] ( governor [ ( [ trivia ] ( ( COLON value ) / valueSet / object_ / objectSet ) ) ] )
   tableConstraint = [ trivia ] componentRelationConstraint
@@ -136,7 +136,7 @@ grammar ASN_3gppParser version "1.0.0" edition 2 {
   definedValue = [ trivia ] parameterizedValue
   parameterizedValue = [ trivia ] ( simpleDefinedValue [ ( [ trivia ] actualParameterList ) ] )
   simpleDefinedValue = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( DOT IDENTIFIER ) ) ] )
-  actualParameterList = [ trivia ] ( L_BRACE actualParameter * ( ( [ trivia ] ( COMMA actualParameter ) ) ) R_BRACE )
+  actualParameterList = [ trivia ] ( L_BRACE actualParameter * ( ( [ trivia ] !( R_BRACE ) ( COMMA actualParameter ) ) ) R_BRACE )
   actualParameter = [ trivia ] asnType / [ trivia ] value
   exceptionSpec = [ trivia ] ( EXCLAM exceptionIdentification )
   exceptionIdentification = [ trivia ] signedNumber / [ trivia ] definedValue / [ trivia ] ( asnType COLON value )
@@ -144,7 +144,7 @@ grammar ASN_3gppParser version "1.0.0" edition 2 {
   integerType = [ trivia ] ( INTEGER_LITERAL [ ( [ trivia ] ( L_BRACE namedNumberList R_BRACE ) ) ] )
   namedNumberList = [ trivia ] ( namedNumber * ( ( [ trivia ] ( COMMA namedNumber ) ) ) )
   objectidentifiertype = [ trivia ] ( OBJECT_LITERAL IDENTIFIER_LITERAL )
-  componentRelationConstraint = [ trivia ] ( L_BRACE IDENTIFIER [ ( [ trivia ] ( DOT IDENTIFIER ) ) ] R_BRACE [ ( [ trivia ] ( L_BRACE atNotation * ( ( [ trivia ] ( COMMA atNotation ) ) ) R_BRACE ) ) ] )
+  componentRelationConstraint = [ trivia ] ( L_BRACE IDENTIFIER [ ( [ trivia ] ( DOT IDENTIFIER ) ) ] R_BRACE [ ( [ trivia ] ( L_BRACE atNotation * ( ( [ trivia ] !( R_BRACE ) ( COMMA atNotation ) ) ) R_BRACE ) ) ] )
   atNotation = [ trivia ] ( ( A_ROND / ( A_ROND_DOT level ) ) componentIdList )
   level = [ trivia ] [ ( [ trivia ] ( DOT level ) ) ]
   componentIdList = [ trivia ] ( IDENTIFIER * ( ( [ trivia ] ( DOT IDENTIFIER ) ) ) )

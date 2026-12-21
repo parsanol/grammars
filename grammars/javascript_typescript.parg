@@ -29,7 +29,7 @@ grammar TypeScriptParser version "1.0.0" edition 2 {
   functionType = [ trivia ] ( [ ( [ trivia ] typeParameters ) ] "(" [ ( [ trivia ] parameterList ) ] ")" "=>" type_ )
   constructorType = [ trivia ] ( "new" [ ( [ trivia ] typeParameters ) ] "(" [ ( [ trivia ] parameterList ) ] ")" "=>" type_ )
   typeQuery = [ trivia ] ( "typeof" typeQueryExpression )
-  typeQueryExpression = [ trivia ] identifier / [ trivia ] ( 1* ( ( [ trivia ] ( identifierName "." ) ) ) identifierName )
+  typeQueryExpression = [ trivia ] identifier / [ trivia ] ( 1* ( ( [ trivia ] !( identifierName ) ( identifierName "." ) ) ) identifierName )
   propertySignatur = [ trivia ] ( [ ( [ trivia ] ReadOnly ) ] propertyName [ ( [ trivia ] "?" ) ] [ ( [ trivia ] typeAnnotation ) ] [ ( [ trivia ] ( "=>" type_ ) ) ] )
   typeAnnotation = [ trivia ] ( ":" type_ )
   callSignature = [ trivia ] ( [ ( [ trivia ] typeParameters ) ] "(" [ ( [ trivia ] parameterList ) ] ")" [ ( [ trivia ] typeAnnotation ) ] )
@@ -54,7 +54,7 @@ grammar TypeScriptParser version "1.0.0" edition 2 {
   enumMemberList = [ trivia ] ( enumMember * ( ( [ trivia ] ( "," enumMember ) ) ) )
   enumMember = [ trivia ] ( propertyName [ ( [ trivia ] ( "=" singleExpression ) ) ] )
   namespaceDeclaration = [ trivia ] ( [ ( [ trivia ] Declare ) ] Namespace namespaceName "{" [ ( [ trivia ] statementList ) ] "}" )
-  namespaceName = [ trivia ] ( identifier * ( ( [ trivia ] ( 1* ( ( [ trivia ] "." ) ) identifier ) ) ) )
+  namespaceName = [ trivia ] ( identifier * ( ( [ trivia ] ( 1* ( ( [ trivia ] !( identifier ) "." ) ) identifier ) ) ) )
   importAliasDeclaration = [ trivia ] ( identifier "=" namespaceName SemiColon )
   decoratorList = [ trivia ] 1* ( ( [ trivia ] decorator ) )
   decorator = [ trivia ] ( "@" ( decoratorMemberExpression / decoratorCallExpression ) )
@@ -108,7 +108,7 @@ grammar TypeScriptParser version "1.0.0" edition 2 {
   functionDeclaration = [ trivia ] ( [ ( [ trivia ] Async ) ] Function_ [ ( [ trivia ] "*" ) ] identifier callSignature ( ( "{" functionBody "}" ) / SemiColon ) )
   classDeclaration = [ trivia ] ( [ ( [ trivia ] decoratorList ) ] [ ( [ trivia ] ( Export [ ( [ trivia ] Default ) ] ) ) ] [ ( [ trivia ] Abstract ) ] Class identifier [ ( [ trivia ] typeParameters ) ] classHeritage classTail )
   classHeritage = [ trivia ] ( [ ( [ trivia ] classExtendsClause ) ] [ ( [ trivia ] implementsClause ) ] )
-  classTail = [ trivia ] ( "{" * ( ( [ trivia ] classElement ) ) "}" )
+  classTail = [ trivia ] ( "{" * ( ( [ trivia ] !( "}" ) classElement ) ) "}" )
   classExtendsClause = [ trivia ] ( Extends typeReference )
   implementsClause = [ trivia ] ( Implements classOrInterfaceTypeList )
   classElement = [ trivia ] constructorDeclaration / [ trivia ] ( [ ( [ trivia ] decoratorList ) ] propertyMemberDeclaration ) / [ trivia ] indexMemberDeclaration / [ trivia ] statement
@@ -129,7 +129,7 @@ grammar TypeScriptParser version "1.0.0" edition 2 {
   functionBody = [ trivia ] [ ( [ trivia ] sourceElements ) ]
   sourceElements = [ trivia ] 1* ( ( [ trivia ] sourceElement ) )
   arrayLiteral = [ trivia ] ( "[" elementList "]" )
-  elementList = [ trivia ] ( * ( ( [ trivia ] "," ) ) [ ( [ trivia ] arrayElement ) ] * ( ( [ trivia ] ( 1* ( ( [ trivia ] "," ) ) arrayElement ) ) ) * ( ( [ trivia ] "," ) ) )
+  elementList = [ trivia ] ( * ( ( [ trivia ] "," ) ) [ ( [ trivia ] arrayElement ) ] * ( ( [ trivia ] ( 1* ( ( [ trivia ] !( arrayElement ) "," ) ) arrayElement ) ) ) * ( ( [ trivia ] "," ) ) )
   arrayElement = [ trivia ] ( [ ( [ trivia ] Ellipsis ) ] ( singleExpression / identifier ) [ ( [ trivia ] "," ) ] )
   objectLiteral = [ trivia ] ( "{" [ ( [ trivia ] ( propertyAssignment * ( ( [ trivia ] ( "," propertyAssignment ) ) ) [ ( [ trivia ] "," ) ] ) ) ] "}" )
   propertyAssignment = [ trivia ] ( propertyName ( ":" / "=" ) singleExpression ) / [ trivia ] ( "[" singleExpression "]" ":" singleExpression ) / [ trivia ] getAccessor / [ trivia ] setAccessor / [ trivia ] generatorMethod / [ trivia ] identifierOrKeyWord / [ trivia ] ( [ ( [ trivia ] Ellipsis ) ] singleExpression ) / [ trivia ] restParameter
@@ -149,7 +149,7 @@ grammar TypeScriptParser version "1.0.0" edition 2 {
   arrowFunctionBody = [ trivia ] singleExpression / [ trivia ] ( "{" functionBody "}" )
   assignmentOperator = [ trivia ] "*=" / [ trivia ] "/=" / [ trivia ] "%=" / [ trivia ] "+=" / [ trivia ] "-=" / [ trivia ] "<<=" / [ trivia ] ">>=" / [ trivia ] ">>>=" / [ trivia ] "&=" / [ trivia ] "^=" / [ trivia ] "|=" / [ trivia ] "**=" / [ trivia ] "??="
   literal = [ trivia ] NullLiteral / [ trivia ] BooleanLiteral / [ trivia ] StringLiteral / [ trivia ] templateStringLiteral / [ trivia ] RegularExpressionLiteral / [ trivia ] numericLiteral / [ trivia ] bigintLiteral
-  templateStringLiteral = [ trivia ] ( BackTick * ( ( [ trivia ] templateStringAtom ) ) BackTick )
+  templateStringLiteral = [ trivia ] ( BackTick * ( ( [ trivia ] !( BackTick ) templateStringAtom ) ) BackTick )
   templateStringAtom = [ trivia ] TemplateStringAtom / [ trivia ] ( TemplateStringStartExpression singleExpression TemplateCloseBrace ) / [ trivia ] TemplateStringEscapeAtom
   numericLiteral = [ trivia ] DecimalLiteral / [ trivia ] HexIntegerLiteral / [ trivia ] OctalIntegerLiteral / [ trivia ] OctalIntegerLiteral2 / [ trivia ] BinaryIntegerLiteral
   bigintLiteral = [ trivia ] BigDecimalIntegerLiteral / [ trivia ] BigHexIntegerLiteral / [ trivia ] BigOctalIntegerLiteral / [ trivia ] BigBinaryIntegerLiteral

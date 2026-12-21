@@ -6,7 +6,7 @@ grammar SelectClauseParser version "1.0.0" edition 2 {
   selectClause = [ trivia ] ( KW_SELECT [ ( [ trivia ] QUERY_HINT ) ] ( ( [ ( [ trivia ] ( KW_ALL / KW_DISTINCT ) ) ] selectList ) / ( KW_TRANSFORM selectTrfmClause ) ) ) / [ trivia ] trfmClause
   selectList = [ trivia ] ( selectItem * ( ( [ trivia ] ( COMMA selectItem ) ) ) )
   selectTrfmClause = [ trivia ] ( LPAREN selectExpressionList RPAREN [ ( [ trivia ] rowFormat ) ] [ ( [ trivia ] recordWriter ) ] KW_USING StringLiteral [ ( [ trivia ] ( KW_AS ( ( LPAREN ( aliasList / columnNameTypeList ) RPAREN ) / ( aliasList / columnNameTypeList ) ) ) ) ] [ ( [ trivia ] rowFormat ) ] [ ( [ trivia ] recordReader ) ] )
-  selectItem = [ trivia ] tableAllColumns / [ trivia ] ( expression [ ( [ trivia ] ( ( [ ( [ trivia ] KW_AS ) ] identifier ) / ( KW_AS LPAREN identifier * ( ( [ trivia ] ( COMMA identifier ) ) ) RPAREN ) ) ) ] )
+  selectItem = [ trivia ] tableAllColumns / [ trivia ] ( expression [ ( [ trivia ] ( ( [ ( [ trivia ] KW_AS ) ] identifier ) / ( KW_AS LPAREN identifier * ( ( [ trivia ] !( RPAREN ) ( COMMA identifier ) ) ) RPAREN ) ) ) ] )
   trfmClause = [ trivia ] ( ( ( KW_MAP selectExpressionList ) / ( KW_REDUCE selectExpressionList ) ) [ ( [ trivia ] rowFormat ) ] [ ( [ trivia ] recordWriter ) ] KW_USING StringLiteral [ ( [ trivia ] ( KW_AS ( ( LPAREN ( aliasList / columnNameTypeList ) RPAREN ) / ( aliasList / columnNameTypeList ) ) ) ) ] [ ( [ trivia ] rowFormat ) ] [ ( [ trivia ] recordReader ) ] )
   selectExpression = [ trivia ] tableAllColumns / [ trivia ] expression
   selectExpressionList = [ trivia ] ( selectExpression * ( ( [ trivia ] ( COMMA selectExpression ) ) ) )
@@ -411,7 +411,7 @@ grammar SelectClauseParser version "1.0.0" edition 2 {
   tableAllColumns = ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) )
   entry main: selectClause
   test {
+    reject "WITH A AS (SELECT * FROM TB) SELECT A,B,C FROM A\n"
     reject "CREATE TABLE A(ID STRING COMMENT 'ID',NAME STRING COMMENT 'NAME')\n"
-    reject "SELECT TRANSFORM(*) USING 'cat' AS (col ARRAY<BIGINT>) FROM transform1_t1\n"
   }
 }
