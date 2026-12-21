@@ -59,6 +59,10 @@ VERILOG_MODE_NOTE = (
 # and the PEG-vs-ANTLR reason).  Recorded per unit as
 # `fidelity_gap_explicit` in ledger.json and listed in ledger.md.
 EXPLICIT_GAP_NOTES = {
+    "algol60": "the oracle's start rule is the first parser rule `empty_` "
+            "(an empty rule): an ANTLR start-rule call does not require EOF, "
+            "so ANTLR accepts any token stream, while PARG's entry parse "
+            "consumes the whole input",
     "css3": "the only ANTLR-rejected example is examples/at-rule.css.tree — "
             "a grammars-v4 parse-tree dump (expected-output artifact, not "
             "CSS source); PARG's ordered-choice grammar accepts its text",
@@ -67,10 +71,41 @@ EXPLICIT_GAP_NOTES = {
            "equal-length tie against Symbol/Name for the trailing `.1` (a "
            "token type `value` does not accept), while PARG has no token "
            "layer and Symbol matches `.1`",
+    "rfc1035": "lexer longest-match needs backtracking across rule "
+            "boundaries: LDH_STR is a greedy right-recursive rule and "
+            "`LABEL : LETTER (LDH_STR* LET_DIG)*` must give back one "
+            "LDH_STR iteration so LET_DIG can match the last character; "
+            "PEG's repetition is possessive",
+    "ron": "possessive optional steals separators: the trailing `','?` "
+            "inside structitem/mapitem consumes the comma the enclosing "
+            "`(',' item)*` repetition needs, and PEG cannot revisit the "
+            "optional after the repetition stops (ANTLR adaptive "
+            "prediction skips the inner comma)",
+    "scotty": "ANTLR adaptive prediction over right-recursion: `digits` "
+            "consumes both `1`s of `+ 1 1` under PEG (the recursive "
+            "alternative matches across the caller's second prefix_exp), "
+            "while ANTLR's prediction stops after the first digit",
+    "squeak": "ordered-choice adaptive prediction: `prcs : pid actuals? | "
+            "action_ '.' prcs` — `pid actuals?` matches the `DN` prefix of "
+            "`DN?` and PEG commits to it, leaving `?` unconsumed; ANTLR "
+            "predicts the `action_` branch from the enclosing context",
     "sql_mysql_Positive-Technologies": "the only ANTLR-rejected example is "
             "examples/expressions.sql.tree — a grammars-v4 parse-tree dump "
             "(expected-output artifact, not SQL source); PARG's "
             "ordered-choice grammar accepts its text",
+    "tinyos_nesc": "embedded action dropped is harmless (OTHER token), "
+            "but the grammar's `NEW atom OPAR? atom? CPAR? | NEW atom AS "
+            "atom` alternative needs ANTLR adaptive prediction: PEG "
+            "commits to the optional form of `new TimerMilliC() as "
+            "Timer0`, leaving `as` unconsumed",
+    "unicode_graphemes": "Unicode charset properties PARG cannot express: "
+            "24 `\\p{...}`/`\\P{...}` properties "
+            "(Grapheme_Cluster_Break=*, EmojiPresentation=*, Emoji, "
+            "Extended_Pictographic) are dropped; PARG %p{} supports "
+            "general categories and %c{} the named classes only",
+    "unreal_angelscript": "the token-level `~` set is in the unused "
+            "balancedtoken rule; the grammar's first example fails earlier "
+            "on ordered-choice / token precedence",
     "vba_vba_cc": "PEG loop/optional ambiguity exposed by the corrected "
             "token-level ~ lowering: logicalLine no longer swallows "
             "`#If`/`#Elseif`/`#Endif` lines, and ccIfBlock's `ccBlock?` / "
@@ -80,6 +115,10 @@ EXPLICIT_GAP_NOTES = {
             "possessive optional/loop steals it)",
     "verilog_verilog_verilog": VERILOG_MODE_NOTE,
     "verilog_verilog_verilogpre": VERILOG_MODE_NOTE,
+    "vmf": "possessive loop steals the next key: `atomicvalue+` in "
+            "`keyvalue` consumes the following bare key (`solid`) that "
+            "starts the next keyvalue; ANTLR adaptive prediction ends the "
+            "repetition before it",
 }
 
 # Conversion-report counters that mark a feature the converter dropped.
@@ -90,6 +129,7 @@ DROPPED_FEATURES = (
     ("unsupported_commands", "lexer-commands"),
     ("token_sets", "token-sets"),
     ("rule_args", "rule-args"),
+    ("charset_properties", "charset-properties"),
 )
 
 

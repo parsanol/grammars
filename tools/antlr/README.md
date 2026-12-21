@@ -78,6 +78,25 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   tie). Nullable earlier rules are never guarded (a negative lookahead
   over a nullable rule cannot succeed). Multi-character skip rules
   (comments against `/`) win the longest match and are left unguarded;
+- ordered-choice nullable star lowering: an alternative `X*` with a
+  non-nullable `X` in a choice with other branches becomes the optional
+  of a plus alternative `[ X+ / ... ]`, keeping branch order: ANTLR can
+  take the star's zero-iteration case when another branch is needed
+  (stellaris `group : '{' (expr* | id_) '}'`), while a PEG star always
+  succeeds and commits the choice;
+- optional backtracking: `[ X ] rest` expands to `( X rest / rest )`
+  when a later element (behind nullable elements only) is the same
+  non-nullable rule reference `X`: PEG's optional is possessive, while
+  ANTLR backtracks across the alternative (tinyos
+  `componentDeclaration? ... componentDeclaration`, mckeeman
+  `HexCode : ... | Hex? Hex Hex Hex Hex`). The alternative is the union
+  of the optional's two cases, so the accepted language is unchanged;
+- lazy repetition spine: a parser rule whose whole body is a lazy
+  repetition (`desc : .*? ;`) keeps the bare repetition as its body;
+  PARG's continuation-aware lazy repetition resolves the rule reference
+  on the spine (`lazy_spine` walks `Entity`/`Named` wrappers), and a
+  leading `[ trivia ]` sequence wrapper hides it (xyz `desc` followed
+  by EOL at the caller);
 - `EOF` -> `[ trivia ] !( %x00-D7FF / %xE000-10FFFF )` in parser rules
   (the trivia ref is the PARG trailing-skip hook), `!( ... )` in lexer
   rules;
