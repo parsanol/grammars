@@ -1060,12 +1060,19 @@ def _replace_literals(e, subst):
     return e
 
 
+def _is_hidden_channel(cexpr):
+    # channel(ERROR) is ANTLR's lexer error recovery channel, not a hidden
+    # token stream: catch-all error tokens like UnexpectedCharacter: . must
+    # never enter trivia or PARG's greedy skip would consume the input.
+    return (cexpr or "").upper() not in ("", "DEFAULT", "ERROR")
+
+
 def _is_trivia_rule(r):
     for alt in r.get("alts") or []:
         for cname_, cexpr in alt.get("commands") or []:
             if cname_ == "skip":
                 return True
-            if cname_ == "channel" and (cexpr or "").upper() != "DEFAULT":
+            if cname_ == "channel" and _is_hidden_channel(cexpr):
                 return True
     return False
 
@@ -1577,12 +1584,12 @@ class Emitter:
                         if nm(r["name"]) not in trivia_refs:
                             trivia_refs.append(nm(r["name"]))
                     elif cname_ == "channel":
-                        # ANTLR sends tokens on ANY non-default channel
-                        # (HIDDEN, numbered, named like WHITESPACE) to a
-                        # hidden channel that the parser never sees; they
-                        # are skipped exactly like `skip = trivia` rules.
-                        # Only channel(DEFAULT) tokens reach the parser.
-                        if (cexpr or "").upper() != "DEFAULT":
+                        # ANTLR sends tokens on hidden channels (HIDDEN,
+                        # numbered, named like WHITESPACE) where the parser
+                        # never sees them; they are skipped exactly like
+                        # `skip = trivia` rules. channel(ERROR) is the lexer
+                        # error-recovery channel, not a hidden stream.
+                        if _is_hidden_channel(cexpr):
                             if nm(r["name"]) not in trivia_refs:
                                 trivia_refs.append(nm(r["name"]))
                     elif cname_ in ("more", "type", "mode", "pushMode", "popMode"):
@@ -1746,6 +1753,34 @@ class Emitter:
         # lexer rules: atomic, skip-injection off inside the token
         EOF_EXPR = LEXER_EOF
         capture_tokens = self.captures != "none"
+        keyword_lits = []
+        if capture_tokens:
+            for rk in lexer_rules:
+                if rk.get("fragment"):
+                    continue
+                ek, _ = lexer_branches[rk["name"]]
+                if len(ek) == 1 and ek[0] and ek[0][0] == "lit":
+                    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", ek[0][1] or ""):
+                        keyword_lits.append(ek[0][1])
+
+        def strip_outer_parens(text):
+            text = text.strip()
+            while text.startswith("(") and text.endswith(")"):
+                depth = 0
+                balanced = True
+                for i, ch in enumerate(text):
+                    if ch == "(":
+                        depth += 1
+                    elif ch == ")":
+                        depth -= 1
+                        if depth == 0 and i != len(text) - 1:
+                            balanced = False
+                            break
+                if not balanced:
+                    break
+                text = text[1:-1].strip()
+            return text
+
         synthetic_comment_done = False
         for r in lexer_rules:
             if r.get("synthetic") and not synthetic_comment_done:
@@ -1761,6 +1796,17 @@ class Emitter:
                     body = "( %s ) as %s" % (" / ".join(exprs), name)
                 else:
                     body = "( %s ) as %s" % (EPS_EXPR, name)
+                suffix = " ) as %s" % name
+                if (keyword_lits and name in ("IDENTIFIER", "Identifier", "NAME")
+                        and body.startswith("( ") and body.endswith(suffix)):
+                    inner = body[2:-len(suffix)]
+                    if " * " in inner:
+                        tail = inner.rsplit(" * ", 1)[1]
+                        boundary = strip_outer_parens(tail)
+                        if boundary:
+                            kw_alt = " / ".join(render(("lit", lit)) for lit in keyword_lits)
+                            body = "( !( ( %s ) !( %s ) ) %s ) as %s" % (
+                                kw_alt, boundary, inner, name)
             elif not exprs:
                 body = EPS_EXPR
             elif len(exprs) == 1:
