@@ -626,5 +626,109 @@ class SkipTriviaPrecedenceTest(unittest.TestCase):
                          "  trivia = 1*( WS )")
 
 
+class LazyRepetitionTriviaTest(unittest.TestCase):
+    """A rule whose whole body is a lazy repetition must stay a bare
+    repetition: PARG's continuation-aware lazy repetition resolves the
+    rule reference on the spine, and a leading `[ trivia ]` sequence
+    wrapper hides it (xyz `desc : .*?` followed by EOL at the caller;
+    grammars#9)."""
+
+    def test_lazy_repetition_rule_body_keeps_bare_spine(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : count desc EOL ;\n"
+            "desc : .*? ;\n"
+            "count : NUM ;\n"
+            "EOL : '\\n' ;\n"
+            "WS : [ ] -> skip ;\n"
+            "NUM : [0-9]+ ;\n")
+        self.assertEqual(
+            rule_line(text, "desc"),
+            "  desc = *? ( ( [ trivia ] ( %x00-D7FF / %xE000-10FFFF ) ) )")
+
+    def test_greedy_repetition_keeps_trivia_prefix(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : desc EOL ;\n"
+            "desc : .* ;\n"
+            "EOL : '\\n' ;\n"
+            "WS : [ ] -> skip ;\n")
+        self.assertEqual(
+            rule_line(text, "desc"),
+            "  desc = [ trivia ] * ( ( [ trivia ] "
+            "( %x00-D7FF / %xE000-10FFFF ) ) )")
+
+
+class StarAlternativeLoweringTest(unittest.TestCase):
+    """A greedy star branch in an ordered choice is lowered to the
+    optional of a plus alternative: ANTLR can take the star's empty case
+    when another branch is needed (stellaris `group : '{' (expr* | id_)
+    '}'`), while a PEG star always succeeds and commits the choice."""
+
+    def test_star_branch_becomes_optional_plus_alternative(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "group : '{' (expr* | id_) '}' ;\n"
+            "expr : ID ;\n"
+            "id_ : ID ;\n"
+            "ID : [a-z]+ ;\n"
+            "WS : [ \\t]+ -> skip ;\n")
+        self.assertEqual(
+            rule_line(text, "group"),
+            "  group = [ trivia ] \"{\" [ ( [ trivia ] "
+            "( 1* ( ( [ trivia ] expr ) ) / id_ ) ) ] \"}\"")
+
+    def test_alt_without_other_branch_unchanged(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "group : '{' expr* '}' ;\n"
+            "expr : ID ;\n"
+            "ID : [a-z]+ ;\n"
+            "WS : [ \\t]+ -> skip ;\n")
+        self.assertEqual(
+            rule_line(text, "group"),
+            "  group = [ trivia ] \"{\" * ( ( [ trivia ] !( \"}\" ) expr ) ) \"}\"")
+
+
+class OptionalBacktrackTest(unittest.TestCase):
+    """`[ X ] rest` expands to `( X rest / rest )` when a later element is
+    the same non-nullable rule reference X: PEG's optional is possessive,
+    ANTLR backtracks across the alternative (tinyos compilationUnit
+    `componentDeclaration? ... componentDeclaration`, mckeeman HexCode
+    `Hex? Hex Hex Hex Hex`; grammars#9)."""
+
+    def test_optional_followed_by_same_ref_expands(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "compilationUnit : A* Component? B* Component EOF ;\n"
+            "Component : 'c' ;\n"
+            "A : 'a' ;\n"
+            "B : 'b' ;\n")
+        self.assertEqual(
+            rule_line(text, "compilationUnit"),
+            "  compilationUnit = * ( A ) ( ( Component * ( B ) Component "
+            "!( %x00-D7FF / %xE000-10FFFF ) ) / ( * ( B ) Component "
+            "!( %x00-D7FF / %xE000-10FFFF ) ) )")
+
+    def test_lexer_optional_same_ref_expands_to_longest_first(self):
+        text, _ = convert_g4(
+            "lexer grammar T;\n"
+            "Hex : [0-9a-f] ;\n"
+            "HexCode : '1' '0' Hex Hex Hex Hex "
+            "| Hex? Hex Hex Hex Hex ;\n")
+        self.assertEqual(
+            rule_line(text, "HexCode"),
+            "  atomic HexCode = ( ( \"1\" \"0\" Hex Hex Hex Hex ) / "
+            "( ( Hex Hex Hex Hex Hex ) / ( Hex Hex Hex Hex ) ) )")
+
+    def test_optional_not_followed_by_same_ref_unchanged(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : A? B ;\n"
+            "A : 'a' ;\n"
+            "B : 'b' ;\n")
+        self.assertEqual(rule_line(text, "main"), "  main = [ A ] B")
+
+
 if __name__ == "__main__":
     unittest.main()

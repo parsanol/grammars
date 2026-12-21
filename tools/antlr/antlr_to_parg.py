@@ -1774,6 +1774,53 @@ class Emitter:
                 exprs = drop_dead_tail(exprs)
                 branches_map[rname] = (exprs, has_empty)
 
+        def lower_star_choices(branches):
+            """Lower a greedy-star branch in an ordered choice to the
+            optional of a plus alternative.
+
+            ANTLR adaptive prediction can take the star's zero-iteration
+            case when another branch is needed (stellaris `group : '{'
+            (expr* | id_) '}'`); a PEG star always succeeds, so branch
+            order alone cannot express it (moving it last still commits
+            the choice).  `star(X) / A` has the same language as
+            `[ X+ / A ]`: the empty case becomes the optional fallback
+            while the branch order ANTLR would prefer is kept."""
+            ch = [lower_star_expr(b) for b in branches]
+            if len(ch) < 2:
+                return ch
+            star_idxs = [i for i, b in enumerate(ch)
+                         if b is not None and b[0] == "star"
+                         and not expr_nullable(b[1], rules_map)]
+            nullable_idxs = [i for i, b in enumerate(ch)
+                             if expr_nullable(b, rules_map)]
+            if len(star_idxs) == 1 and nullable_idxs == star_idxs:
+                si = star_idxs[0]
+                new = [("plus", b[1]) if i == si else b
+                       for i, b in enumerate(ch)]
+                return [("opt", ("alt", new))]
+            return ch
+
+        def lower_star_expr(e):
+            if e is None:
+                return None
+            k = e[0]
+            if k == "alt":
+                ch = lower_star_choices(e[1])
+                return ch[0] if len(ch) == 1 else ("alt", ch)
+            if k == "seq":
+                return ("seq", [lower_star_expr(x) for x in e[1]])
+            if k in ("opt", "opt_lazy", "star", "star_lazy",
+                     "plus", "plus_lazy", "notlook", "negchar"):
+                return (k, lower_star_expr(e[1]))
+            if k == "label":
+                return ("label", e[1], lower_star_expr(e[2]))
+            return e
+
+        for rname, (exprs, has_empty) in list(parser_branches.items()):
+            parser_branches[rname] = (lower_star_choices(exprs), has_empty)
+        for rname, (exprs, has_empty) in list(lexer_branches.items()):
+            lexer_branches[rname] = (lower_star_choices(exprs), has_empty)
+
         move_nullable_last(parser_branches)
         move_nullable_last(lexer_branches)
 
@@ -1800,6 +1847,69 @@ class Emitter:
             parser_branches[rname] = ([fix_nullable_alts(b) for b in exprs], has_empty)
         for rname, (exprs, has_empty) in list(lexer_branches.items()):
             lexer_branches[rname] = ([fix_nullable_alts(b) for b in exprs], has_empty)
+
+        # Optional backtracking: `[ X ] rest` -> `( X rest / rest )` when
+        # a later element (behind nullable elements only) is the same
+        # non-nullable rule reference X.  PEG's optional is possessive:
+        # once X matches, a later failure never retries the skipped-X
+        # case; ANTLR's adaptive prediction backtracks across the
+        # alternative (tinyos compilationUnit `componentDeclaration?
+        # ... componentDeclaration`, mckeeman HexCode `Hex? Hex Hex Hex
+        # Hex`).  The alternative is the exact union of the optional's
+        # two cases, so the accepted language is unchanged.
+        def expand_optional_backtrack(e):
+            if e is None:
+                return None
+            k = e[0]
+            if k == "seq":
+                ch = [expand_optional_backtrack(x) for x in e[1]]
+                out = []
+                i = 0
+                n = len(ch)
+                while i < n:
+                    b = ch[i]
+                    if (b is not None and b[0] == "opt"
+                            and b[1] is not None and b[1][0] == "ref"
+                            and not expr_nullable(b[1], rules_map)
+                            and i + 1 < n):
+                        j = i + 1
+                        matched = False
+                        while j < n:
+                            y = ch[j]
+                            if y == b[1]:
+                                matched = True
+                                break
+                            if not expr_nullable(y, rules_map):
+                                break
+                            j += 1
+                        if matched:
+                            rest = ch[i + 1:]
+                            out.append(("alt", [
+                                ("seq", [b[1]] + rest),
+                                ("seq", list(rest)),
+                            ]))
+                            i = n
+                            break
+                    out.append(b)
+                    i += 1
+                if len(out) == 1:
+                    return out[0]
+                return ("seq", out)
+            if k == "alt":
+                return ("alt", [expand_optional_backtrack(x) for x in e[1]])
+            if k in ("opt", "opt_lazy", "star", "star_lazy",
+                     "plus", "plus_lazy", "notlook", "negchar"):
+                return (k, expand_optional_backtrack(e[1]))
+            if k == "label":
+                return ("label", e[1], expand_optional_backtrack(e[2]))
+            return e
+
+        for rname, (exprs, has_empty) in list(parser_branches.items()):
+            parser_branches[rname] = (
+                [expand_optional_backtrack(b) for b in exprs], has_empty)
+        for rname, (exprs, has_empty) in list(lexer_branches.items()):
+            lexer_branches[rname] = (
+                [expand_optional_backtrack(b) for b in exprs], has_empty)
 
         lines = []
         lines.append("# ANTLR4 grammar port (antlr/grammars-v4 -> PARG).")
@@ -2111,6 +2221,28 @@ class Emitter:
                         repaired.append(("seq",
                                          [("opt", ("ref", "trivia")),
                                           with_trivia(b)]))
+                # A rule whose whole body is a lazy repetition keeps the
+                # bare repetition as its body: PARG's continuation-aware
+                # lazy repetition resolves the rule reference on the
+                # spine (`lazy_spine` walks Entity/Named wrappers), and a
+                # leading `[ trivia ]` sequence wrapper hides it (xyz
+                # desc `.*?` followed by EOL at the caller).  The
+                # repetition body already carries its own trivia prefix
+                # for every iteration; a zero-iteration match leaves the
+                # continuation to skip.
+                if len(repaired) == 1 and not is_lr:
+                    rb = repaired[0]
+                    if (rb is not None and rb[0] == "seq"
+                            and len(rb[1]) == 2
+                            and rb[1][0] == ("opt", ("ref", "trivia"))):
+                        wt = rb[1][1]
+                        if (wt is not None and wt[0] in (
+                                "opt_lazy", "star_lazy", "plus_lazy")
+                                and wt[1] is not None
+                                and wt[1][0] == "seq"
+                                and wt[1][1]
+                                and wt[1][1][0] == ("opt", ("ref", "trivia"))):
+                            repaired = [wt]
                 exprs = repaired
 
                 reaches = reaches_cache.get(name)
