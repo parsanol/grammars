@@ -1,0 +1,212 @@
+# parg-lint: allow duplicate-captures
+# Sema — the Semalume semantics DSL (SML 2), source form `.smls`: a document
+# binds a PARG grammar's captures and paths to vocabulary roles and modifiers.
+# The language is line-oriented: each non-empty line, after comment removal,
+# is the header, one statement, or the lone closing brace. Statements occupy
+# one line; a `#` comment runs from outside a string to the end of the line
+# (blank and comment-only lines are legal anywhere; a comment may trail a
+# statement). Strings are double-quoted, single-line, with backslash escapes.
+#
+#   document     := trivia* header body rbrace trivia*
+#   header       := "semalume_semantics" "1.0" "language" <language-id> "{"
+#   grammar decl := "grammar" "<path>" "entry" "<entry>"
+#   binding      := "rule" <capture>                    "->" "scope" <role>
+#   binding      := "path" <a> "." <b> [ "." <c> ... ]  "->" "scope" <role>
+#                   { "modifier" <name> [ "," <name> ]* }
+#   embed decl   := "embed" <selector> "with" "grammar" "<path>" "entry" "<entry>"
+#                   [ "max_depth" <positive-integer> ]
+#   delegate     := "delegate" "root" "<path>" "entry" "<entry>" "language" "<path>"
+#                   "entry" "<entry>" [ "needle" "<text>" ]
+#   literate     := "literate" "base" "<path>" "entry" "<entry>" "tex" "<path>"
+#                   "entry" "<entry>" [ "style" "auto" | "bird" | "latex" ]
+#
+# Structure encoded here: exactly one grammar declaration, on any body line
+# (its position carries no meaning); at most one delegate or literate
+# declaration (either form, any position); `rule` selectors are a single
+# capture name while `path` selectors have at least two dot-separated
+# segments; role paths are dotted identifiers; the header version is "1.0";
+# `max_depth` is a positive decimal integer (>= 1); a literate style is
+# auto, bird or latex; nothing but trivia follows the closing brace; a
+# brace-group line inside the body is rejected.
+# Parsed but not validated: vocabulary membership of roles and modifiers,
+# duplicate bindings, selector reachability against the paired grammar, the
+# referenced grammar sources and entries, and the source-name warning.
+#
+# Captures mark the lexical token leaves for Semalume appearance bindings (the
+# names match sema.smls): the header keyword, each statement keyword (kw_*),
+# line comments, string quotes/content/escapes, integers, the language id,
+# selector/role/modifier identifiers, and the structural punctuation (arrow,
+# braces, dot, comma).
+
+grammar Sema version "1.0.0" edition 2 {
+  ## Inline whitespace (ASCII whitespace except line endings), line endings
+  ## and end of input. SMLS is line-oriented: a statement never spans lines.
+  sp = *( %x20 / %x09 / %x0B / %x0C )
+  sp1 = 1*( %x20 / %x09 / %x0B / %x0C )
+  nl = ( %x0D %x0A / %x0A / %x0D )
+  eof = !( %x00-D7FF / %xE000-10FFFF )
+  line_end = ( nl / eof )
+
+  ident_start = ( %x41-5A / %x5F / %x61-7A )
+  ident_char = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  lower_start = ( %x61-7A )
+  lower_char = ( %x30-39 / %x5F / %x61-7A )
+
+  ## Line comment: '#' to end of line, never inside a string literal.
+  comment_line = ( "#" *( !( %x0A / %x0D ) ANY ) ) as comment_line
+
+  ## Double-quoted string literal split into quote/content/escape captures.
+  string_open = ( %x22 ) as string_open
+  string_close = ( %x22 ) as string_close
+  string_content = ( 1*( !( %x22 / %x5C / %x0A / %x0D ) ANY ) ) as string_content
+  string_escape = ( %x5C !( %x0A / %x0D ) ANY ) as string_escape
+  string_literal = string_open *( string_content / string_escape ) string_close
+
+  ## The header version literal is "1.0" (SML 2: unsupported-version otherwise).
+  header_version = string_open ( "1.0" ) as string_content string_close
+
+  ## Header and statement keywords (case-sensitive); each has its own capture
+  ## so sibling captures never collide when a parse result is flattened.
+  header_keyword = ( "semalume_semantics" ) as header_keyword
+  kw_language = ( "language" ) as kw_language
+  kw_grammar = ( "grammar" ) as kw_grammar
+  kw_entry = ( "entry" ) as kw_entry
+  kw_rule = ( "rule" ) as kw_rule
+  kw_path = ( "path" ) as kw_path
+  kw_scope = ( "scope" ) as kw_scope
+  kw_embed = ( "embed" ) as kw_embed
+  kw_with = ( "with" ) as kw_with
+  kw_modifier = ( "modifier" ) as kw_modifier
+  kw_max_depth = ( "max_depth" ) as kw_max_depth
+  kw_delegate = ( "delegate" ) as kw_delegate
+  kw_root = ( "root" ) as kw_root
+  kw_literate = ( "literate" ) as kw_literate
+  kw_base = ( "base" ) as kw_base
+  kw_tex = ( "tex" ) as kw_tex
+  kw_style = ( "style" ) as kw_style
+  kw_needle = ( "needle" ) as kw_needle
+
+  ## Structural punctuation and the binding arrow.
+  lbrace = ( "{" ) as lbrace
+  rbrace = ( "}" ) as rbrace
+  dot = ( "." ) as dot
+  comma = ( "," ) as comma
+  arrow = ( "->" ) as arrow
+
+  ## Contextual identifiers.
+  language_id = ( lower_start *( lower_char ) ) as language_id
+  selector_segment = ( ident_start *( ident_char ) ) as selector_ident
+  role_segment = ( ident_start *( ident_char ) ) as role_ident
+  modifier_name = ( ident_start *( ident_char ) ) as modifier_ident
+
+  ## Positive decimal integer for max_depth (>= 1; leading zeros tolerated).
+  number_integer = ( *( %x30 ) %x31-39 *( %x30-39 ) ) as number_integer
+
+  ## Selectors: a rule selector is one capture name; a path selector is a
+  ## dot-separated path with at least two segments. A role path is dotted.
+  selection_path = selector_segment *( dot selector_segment )
+  rule_selector = selector_segment
+  path_selector = selector_segment 1*( dot selector_segment )
+  role_path = role_segment *( dot role_segment )
+
+  ## Modifier clause: `modifier a,b` (inline whitespace around commas is
+  ## tolerated); the clause itself may repeat.
+  modifier_list = modifier_name *( sp comma sp modifier_name )
+  modifier_clause = kw_modifier sp1 modifier_list
+  binding_modifiers = *( sp1 modifier_clause )
+
+  ## Statements.
+  ##   header        semalume_semantics "1.0" language <id> {
+  ##   grammar decl  grammar "<path>" entry "<entry>"
+  ##   binding       rule|path <selector> -> scope <role> [modifier ...]...
+  ##   embed decl    embed <selector> with grammar "<path>" entry "<entry>" [max_depth <N>]
+  ##   delegate      delegate root "<path>" entry "<entry>" language "<path>" entry "<entry>" [needle "<text>"]
+  ##   literate      literate base "<path>" entry "<entry>" tex "<path>" entry "<entry>" [style "auto"|"bird"|"latex"]
+  header = header_keyword sp1 header_version sp1 kw_language sp1 language_id sp lbrace
+  grammar_decl = kw_grammar sp1 string_literal sp1 kw_entry sp1 string_literal
+  scope_arrow = sp arrow sp kw_scope sp1
+  rule_binding = kw_rule sp1 rule_selector scope_arrow role_path binding_modifiers
+  path_binding = kw_path sp1 path_selector scope_arrow role_path binding_modifiers
+  binding_decl = rule_binding / path_binding
+  embed_decl = kw_embed sp1 selection_path sp1 kw_with sp1 kw_grammar sp1 string_literal sp1 kw_entry sp1 string_literal [ sp1 kw_max_depth sp1 number_integer ]
+
+  ## Delegation and literate composition declarations (SML 11): at most one
+  ## of either form. A literate style is auto, bird or latex.
+  literate_style = string_open ( "auto" / "bird" / "latex" ) as string_content string_close
+  delegate_decl = kw_delegate sp1 kw_root sp1 string_literal sp1 kw_entry sp1 string_literal sp1 kw_language sp1 string_literal sp1 kw_entry sp1 string_literal [ sp1 kw_needle sp1 string_literal ]
+  literate_decl = kw_literate sp1 kw_base sp1 string_literal sp1 kw_entry sp1 string_literal sp1 kw_tex sp1 string_literal sp1 kw_entry sp1 string_literal [ sp1 kw_style sp1 literate_style ]
+
+  ## Line structure: each line is an optional trivia tail (spaces plus an
+  ## optional trailing comment) then a line ending. Blank lines and
+  ## comment-only lines are trivia.
+  trailing = sp [ comment_line ]
+  header_line = sp header trailing line_end
+  grammar_line = sp grammar_decl trailing line_end
+  binding_line = sp binding_decl trailing line_end
+  embed_line = sp embed_decl trailing line_end
+  delegate_line = sp delegate_decl trailing line_end
+  literate_line = sp literate_decl trailing line_end
+  rbrace_line = sp rbrace trailing line_end
+  blank_line = sp nl
+  comment_only_line = sp comment_line line_end
+  trivia_line = blank_line / comment_only_line
+
+  ## The body: bindings, embeds and trivia around exactly one grammar
+  ## declaration (the declaration may sit on any body line) and at most one
+  ## delegate or literate declaration (either form, any position).
+  body_item = trivia_line / binding_line / embed_line
+  delegate_item = delegate_line / literate_line
+  body = *( body_item ) ( grammar_line *( body_item ) [ delegate_item *( body_item ) ] / delegate_item *( body_item ) grammar_line *( body_item ) )
+
+  ## The document: trivia, the header line, the body, the closing brace line,
+  ## then trivia only — no non-empty content follows the closing brace.
+  document = *( trivia_line ) header_line body rbrace_line *( trivia_line ) sp eof
+
+  entry main: document
+
+  test main {
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n}\n"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  rule string_literal -> scope string.quoted.double\n  path object.member.key -> scope entity.name.property\n}\n"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  rule identifier -> scope entity.name.function modifier declaration,definition\n}\n"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  rule operator -> scope operator modifier static modifier readonly\n}\n"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  embed string_literal with grammar \"../json/json.parg\" entry \"main\" max_depth 4\n}\n"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  embed object.member with grammar \"../json/json.parg\" entry \"main\"\n}\n"
+    accept "# leading comment\nsemalume_semantics \"1.0\" language demo {\n  # inside comment\n\n  grammar \"demo.parg\" entry \"main\"\n  rule keyword -> scope keyword # trailing comment\n}\n# trailing comment after closing brace\n"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"schemas#hash.parg\" entry \"main\"\n}\n"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"schemas\\\\json.parg\" entry \"main\"\n}\n"
+    accept "# комментарий 😀\nsemalume_semantics \"1.0\" language demo {\n  grammar \"spëc/path.parg\" entry \"main\"\n}\n"
+    accept "semalume_semantics \"1.0\" language crlf {\r\n  grammar \"crlf.parg\" entry \"main\"\r\n  rule token -> scope text\r\n}\r\n"
+    accept "semalume_semantics   \"1.0\"\tlanguage demo  {\n\tgrammar\t\"demo.parg\"\tentry\t\"main\"\n\trule\tfoo->scope\tbar\n}\n"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  rule emphasis -> scope markup.emphasis.strong\n  rule literal -> scope string.quoted.double\n}\n"
+    accept "semalume_semantics \"1.0\" language empty {\n  grammar \"empty.parg\" entry \"main\"\n  # only comments follow\n\n}\n"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n}"
+    accept "semalume_semantics \"1.0\" language full {\n  grammar \"full.parg\" entry \"main\"\n  rule header_tok -> scope keyword.declaration\n  path nested.path.value -> scope entity.name.type\n  embed body_tok with grammar \"../other/other.parg\" entry \"main\" max_depth 2\n  rule marked_tok -> scope keyword modifier deprecated\n  # all keywords exercised\n}\n"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  embed region with grammar \"../nested/nested.parg\" entry \"main\" max_depth 120\n}\n"
+    accept "semalume_semantics \"1.0\" language antlr_actionscript {\n  grammar \"antlr_actionscript.parg\" entry \"main\"\n  delegate root \"../actionscript_pygments/actionscript_pygments.parg\" entry \"main\" language \"../antlr/antlr.parg\" entry \"main\" needle \"other\"\n}\n"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  delegate root \"root_lang.parg\" entry \"main\" language \"inner_lang.parg\" entry \"main\"\n}\n"
+    accept "semalume_semantics \"1.0\" language literate_agda {\n  grammar \"literate_agda.parg\" entry \"main\"\n  literate base \"../agda/agda.parg\" entry \"main\" tex \"../tex_pygments/tex_pygments.parg\" entry \"main\" style \"latex\"\n}\n"
+    accept "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  literate base \"base.parg\" entry \"main\" tex \"tex.parg\" entry \"main\"\n}\n"
+    reject "semalume_semantics \"1.0\" language demo"
+    reject "embed x with grammar \"a.parg\""
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n"
+    reject "semalume_semantics \"2.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n}\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  rule a -> scope b\n}\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"a.parg\" entry \"main\"\n  grammar \"b.parg\" entry \"main\"\n}\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n}\nrule x -> scope y\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  path single -> scope role\n}\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  rule a.b -> scope role\n}\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  embed x with grammar \"a.parg\" entry \"main\" max_depth 0\n}\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  {\n}\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\n}\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  rule a -> scope\n}\n"
+    reject "Semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n}\n"
+    reject "semalume_semantics \"1.0\" language Demo {\n  grammar \"demo.parg\" entry \"main\"\n}\n"
+    reject "semalume_semantics \"1.0\" language demo { grammar \"demo.parg\" entry \"main\" }"
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  unknown statement\n}\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  rule a -> scope b modifier\n}\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  delegate root \"a.parg\" entry \"main\" language \"b.parg\" entry \"main\"\n  delegate root \"c.parg\" entry \"main\" language \"d.parg\" entry \"main\"\n}\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  delegate root \"a.parg\" entry \"main\" language \"b.parg\" entry \"main\"\n  literate base \"c.parg\" entry \"main\" tex \"d.parg\" entry \"main\"\n}\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  grammar \"demo.parg\" entry \"main\"\n  literate base \"a.parg\" entry \"main\" tex \"b.parg\" entry \"main\" style \"bogus\"\n}\n"
+    reject "semalume_semantics \"1.0\" language demo {\n  delegate root \"a.parg\" entry \"main\" language \"b.parg\" entry \"main\"\n}\n"
+  }
+}
