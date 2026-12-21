@@ -38,6 +38,10 @@ collection (pinned at `7f7aa9e10e45596fd3620718409fc998b3664ec7`,
   ledger: tier, rule counts, compile status, Semalume lite match and
   `coverage/ANTLR-UPSTREAM.json` pins the sha256 of every referenced
   `.g4` source file;
+- `coverage/closure.json` + `coverage/closure.md` record the ledger
+  closure over the 732-language Semalume lite tier (`lite/manifests/`):
+  every language maps to one or more deep PARG units or is an explicit
+  tracked gap, with multi-unit (duplicate) languages listed separately;
 - `tools/antlr/oracle/run_oracle.py` runs the real ANTLR 4 tool over
   the same examples for reference comparison.
 
@@ -55,9 +59,10 @@ The conversion rules and the tool usage live in
   compiler pinned in CI (`PARSANOL_VERSION`).
 - `corpora/*/corpus.json` — the frozen corpora: every case records
   the artifact checksum and the native engine's tree/bound output.
-- `coverage/` — the ANTLR grammars-v4 coverage ledger + upstream pin.
+- `coverage/` — the ANTLR grammars-v4 coverage ledger, the lite-tier
+  closure report and the upstream pin.
 - `tools/antlr/` — the ANTLR grammars-v4 -> PARG converter, oracle,
-  corpus builder and ledger generator.
+  corpus builder, ledger and closure generators.
 
 ## Gates (CI)
 
