@@ -403,5 +403,31 @@ class TokenSetComplementTest(unittest.TestCase):
         self.assertIn("!( NL ) !( QUOTE ) ( %x00-D7FF / %xE000-10FFFF )", line)
 
 
+class LexerModeTriviaTest(unittest.TestCase):
+    """Rules declared inside a `mode ...;` block are only active after a
+    lexer mode switch, which is not simulated.  They must not enter the
+    always-on `skip = trivia`: a catch-all mode rule (e.g. Verilog's
+    SOURCE_TEXT in SOURCE_TEXT_MODE) would swallow the whole input as
+    trivia and over-accept every example (grammars#9)."""
+
+    def test_mode_scoped_rules_are_not_trivia(self):
+        g4 = (
+            "lexer grammar T;\n"
+            "channels { DIRECTIVES }\n"
+            "WS : [ \\t\\r\\n]+ -> channel(HIDDEN) ;\n"
+            "PUSH : '`' -> pushMode(M) ;\n"
+            "mode M;\n"
+            "M_HIDDEN : [a-z]+ -> channel(HIDDEN) ;\n"
+            "M_DIRECT : .+ -> channel(DIRECTIVES) ;\n"
+        )
+        text, report = convert_g4(g4)
+        trivia = [line for line in text.splitlines()
+                  if line.strip().startswith("trivia = ")][0]
+        self.assertIn("WS", trivia)
+        self.assertNotIn("M_HIDDEN", trivia)
+        self.assertNotIn("M_DIRECT", trivia)
+        self.assertEqual(report["counts"]["modes"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

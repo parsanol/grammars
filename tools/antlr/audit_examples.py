@@ -37,6 +37,14 @@ ORACLE_PY = os.path.join(HERE, "oracle", "run_oracle.py")
 # suffix (see README.md).
 COLLIDING = {"json", "csv", "toml", "lua"}
 
+# Deep but legitimate parses recurse on the Ruby stack: the default 1 MiB
+# VM stack overflows (SystemStackError) on e.g. logo/ucb-logo tree.txt.
+# Raise the runner process's Ruby thread stack (16 MiB).
+RUBY_STACK_ENV = {
+    "RUBY_THREAD_VM_STACK_SIZE": str(16 * 1024 * 1024),
+    "RUBY_THREAD_MACHINE_STACK_SIZE": str(16 * 1024 * 1024),
+}
+
 
 def artifact_id(uid):
     return uid + "_antlr" if uid in COLLIDING else uid
@@ -73,9 +81,11 @@ def run_unit(uid, rec_dir, examples, artifact_path, gv4, parsanol_version,
                    RUNNER, artifact_path, "main", mf, of]
         else:
             cmd = ["ruby", RUNNER, artifact_path, "main", mf, of]
+        env = dict(os.environ)
+        env.update(RUBY_STACK_ENV)
         try:
             r = subprocess.run(cmd, capture_output=True, text=True,
-                               timeout=timeout)
+                               timeout=timeout, env=env)
         except subprocess.TimeoutExpired:
             return {"runner_error": "timeout", "results": []}
         if r.returncode != 0:
