@@ -13,6 +13,7 @@ across 422 language groups).
 | `run_examples.rb` | runs example inputs through a compiled PARG artifact (accept/reject/timeout) |
 | `build_corpora.py` | builds `corpora/<id>/corpus.json`, embeds a small `test { ... }` block where possible, and recompiles the artifact |
 | `ledger.py` | rebuilds `coverage/ledger.json` + `coverage/ANTLR-UPSTREAM.json` + `coverage/ledger.md` |
+| `closure.py` | rebuilds `coverage/closure.json` + `coverage/closure.md`: closure of the Semalume lite tier (`lite/manifests/`) against the ledger's `semalume_language` matching — deep languages, tracked gaps and multi-unit (duplicate) languages |
 
 ## Unit ids
 
@@ -117,4 +118,6 @@ python3 tools/antlr/build_corpora.py --gv4 /path/to/grammars-v4 \
   --oracle /tmp/oracle.json
 # ledger
 python3 tools/antlr/ledger.py --gv4 /path/to/grammars-v4
+# lite-tier closure (reads coverage/ledger.json + lite/manifests/)
+python3 tools/antlr/closure.py
 ```
