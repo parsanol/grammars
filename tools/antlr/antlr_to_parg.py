@@ -1753,6 +1753,34 @@ class Emitter:
         # lexer rules: atomic, skip-injection off inside the token
         EOF_EXPR = LEXER_EOF
         capture_tokens = self.captures != "none"
+        keyword_lits = []
+        if capture_tokens:
+            for rk in lexer_rules:
+                if rk.get("fragment"):
+                    continue
+                ek, _ = lexer_branches[rk["name"]]
+                if len(ek) == 1 and ek[0] and ek[0][0] == "lit":
+                    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", ek[0][1] or ""):
+                        keyword_lits.append(ek[0][1])
+
+        def strip_outer_parens(text):
+            text = text.strip()
+            while text.startswith("(") and text.endswith(")"):
+                depth = 0
+                balanced = True
+                for i, ch in enumerate(text):
+                    if ch == "(":
+                        depth += 1
+                    elif ch == ")":
+                        depth -= 1
+                        if depth == 0 and i != len(text) - 1:
+                            balanced = False
+                            break
+                if not balanced:
+                    break
+                text = text[1:-1].strip()
+            return text
+
         synthetic_comment_done = False
         for r in lexer_rules:
             if r.get("synthetic") and not synthetic_comment_done:
@@ -1768,6 +1796,17 @@ class Emitter:
                     body = "( %s ) as %s" % (" / ".join(exprs), name)
                 else:
                     body = "( %s ) as %s" % (EPS_EXPR, name)
+                suffix = " ) as %s" % name
+                if (keyword_lits and name in ("IDENTIFIER", "Identifier", "NAME")
+                        and body.startswith("( ") and body.endswith(suffix)):
+                    inner = body[2:-len(suffix)]
+                    if " * " in inner:
+                        tail = inner.rsplit(" * ", 1)[1]
+                        boundary = strip_outer_parens(tail)
+                        if boundary:
+                            kw_alt = " / ".join(render(("lit", lit)) for lit in keyword_lits)
+                            body = "( !( ( %s ) !( %s ) ) %s ) as %s" % (
+                                kw_alt, boundary, inner, name)
             elif not exprs:
                 body = EPS_EXPR
             elif len(exprs) == 1:
