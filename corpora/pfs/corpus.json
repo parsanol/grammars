@@ -1,0 +1,142 @@
+{
+  "grammar": "pfs",
+  "artifact_checksum": "sha256:530a215445e3c1e7ac877f139687b164c9e6c645201ff2eefe1d25837f3be59f",
+  "cases": [
+    {
+      "input": "pfs: 1\n",
+      "kind": "accept"
+    },
+    {
+      "input": "",
+      "kind": "accept"
+    },
+    {
+      "input": "pfs: 1\nscheme: doi\ntitle: \"Digital Object Identifier\"\n",
+      "kind": "accept"
+    },
+    {
+      "input": "# leading comment\n\npfs: 1\n\n# section\norganization:\n  name: \"DOI Foundation\"\n  publisher: \"DOI\"\n  prefixes: [\"doi:\", \"DOI:\", \"10.\"]\n",
+      "kind": "accept"
+    },
+    {
+      "input": "types:\n  resource:\n    key: doi\n    title: \"DOI\"\n    stage:\n      code: pubdoi\n      stage_code: published\n      abbr: [\"DOI\"]\n",
+      "kind": "accept"
+    },
+    {
+      "input": "fields:\n  prefix:\n    pattern: '\"10\" \".\" 2*digit'\n    kind: string\n",
+      "kind": "accept"
+    },
+    {
+      "input": "fields:\n  title:\n    pattern: 'it''s quoted'\n    kind: string\n",
+      "kind": "accept"
+    },
+    {
+      "input": "templates:\n  canonical: '\"doi:\" {prefix} \"/\" {suffix}'\n  alternates:\n    - '[url_prefix] [scheme_prefix] [slash] {prefix} \"/\" {suffix}'\n",
+      "kind": "accept"
+    },
+    {
+      "input": "urn:\n  official:\n    - { field: publisher, lower: true }\n    - { date: [year] }\n    - { type_abbr: { skip: BS } }\n    - { stage_code: { published: true, marker: \"stage.\" } }\n  schema:\n    atoms:\n      - { path: publisher.body, prefix: pubbody }\n    types:\n      - { type: \"pubid:etsi:amendment\", token: amd, core: [[number, int]] }\n",
+      "kind": "accept"
+    },
+    {
+      "input": "modules:\n  - module: iso.inner\n    version: 1\n  - module: national.prefix\n    version: 1\n    parameters:\n      prefixes: [\"BS\", \"BSI\"]\n",
+      "kind": "accept"
+    },
+    {
+      "input": "examples:\n  positives:\n    - input: \"BS EN 1073-2:2002\"\n      renders: \"BS EN 1073-2:2002\"\n    - input: \"BS 1000A:1961\"\n      renders: \"BS 1000A:1961\"\n  negatives:\n    - \"nonsense\"\n    - \"BS\"\n",
+      "kind": "accept"
+    },
+    {
+      "input": "description: >-\n  The edition operator as a binding: the edition ordinal of the\n  document itself.\nhooks:\n  redating: >-\n    National re-dating is a body-specific rule.\n",
+      "kind": "accept"
+    },
+    {
+      "input": "flags: [true, false, 42, alpha]\npublisher: \"A \\\"quoted\\\" title\"\n",
+      "kind": "accept"
+    },
+    {
+      "input": "a: { x: 1, y: [a, b], z: { skip: BS } }\n",
+      "kind": "accept"
+    },
+    {
+      "input": "a: 1\nb: 2",
+      "kind": "accept"
+    },
+    {
+      "input": "a: 1 # trailing comment\nb: 2\n",
+      "kind": "accept"
+    },
+    {
+      "input": "a: 1\r\nb: 2\r\n",
+      "kind": "accept"
+    },
+    {
+      "input": "stray text",
+      "kind": "reject"
+    },
+    {
+      "input": "pfs 1\n",
+      "kind": "reject"
+    },
+    {
+      "input": "a:\n   b: c\n",
+      "kind": "reject"
+    },
+    {
+      "input": "a:\n\tb: c\n",
+      "kind": "reject"
+    },
+    {
+      "input": "a: [1, 2\n",
+      "kind": "reject"
+    },
+    {
+      "input": "a: \"unterminated\n",
+      "kind": "reject"
+    },
+    {
+      "input": "a: 'unterminated\n",
+      "kind": "reject"
+    },
+    {
+      "input": "a:\n  - \n",
+      "kind": "reject"
+    },
+    {
+      "input": "a:\n  b c: 1\n",
+      "kind": "reject"
+    },
+    {
+      "input": "a: { x: 1\n",
+      "kind": "reject"
+    },
+    {
+      "input": "a: >-\nnot indented\n",
+      "kind": "reject"
+    },
+    {
+      "input": "a:\n  b:\n      c: 1\n",
+      "kind": "reject"
+    },
+    {
+      "input": "a: 1\n  b: 2\n",
+      "kind": "reject"
+    },
+    {
+      "input": "# DOI (Digital Object Identifier) per ISO 26324 \u2014 the PFS v1 worked\n# example (pubid/pubid#706 \u00a79's bracketing spike: the smallest tier-A\n# scheme, zero renderer value branches).\n#\n# Accepts: [doi:|DOI:|Doi:|https://doi.org/|...]10.{REGISTRAR}/{SUFFIX}.\n# The prefix capture includes the \"10.\" face (the whole printed prefix),\n# so the model stores exactly what the scheme defines \u2014 no builder\n# re-assembly. The suffix is printable non-whitespace minus the\n# DOI-reserved exclusions, per the scheme's char table.\n\npfs: 1\n\nscheme: doi\ntitle: \"Digital Object Identifier\"\n\norganization:\n  name: \"DOI Foundation\"\n  publisher: \"DOI\"\n  # The head-dispatch tokens of the scheme: the bare \"10.\" form is the\n  # canonical prefix per ISO 26324 \u00a74.1.\n  prefixes: [\"doi:\", \"DOI:\", \"10.\"]\n\n# Named lexical rules the fields and templates reference. The suffix\n# char table is the scheme's data: digits, letters, and the printable\n# set minus whitespace and the DOI-reserved exclusions.\ngrammar:\n  digit: \"%x30-39\"\n  suffix_char: \"%x30-39 / %x41-5A / %x61-7A / %x2E / %x5F / %x2D / %x2F / %x28 / %x29\"\n  slash: '\"/\"'\n  url_prefix: '[[\"https://\" / \"http://\"] [\"doi.org\"]]'\n  scheme_prefix: '[\"doi:\" / \"DOI:\" / \"Doi:\"]'\n\n# Typed identifier types. The wire tag is the SCHEME's canonical tag \u2014\n# a compiled flavor under a dev alias key carries it so its to_hash\n# stays byte-identical with the coded flavor.\ntypes:\n  resource:\n    key: doi\n    title: \"DOI\"\n    short: \"DOI\"\n    tag: \"pubid:doi:resource\"\n    stage:\n      code: pubdoi\n      stage_code: published\n      abbr: [\"DOI\"]\n\n# Fields: the captures, each with its whole-pattern lexical rule.\nfields:\n  prefix:\n    pattern: '\"10\" \".\" 2*digit'\n    kind: string\n  suffix:\n    pattern: \"1*suffix_char\"\n    kind: string\n\ntemplates:\n  # The canonical face: what renders, and an accepted spelling.\n  canonical: '\"doi:\" {prefix} \"/\" {suffix}'\n  # Parse-in spellings that normalize to the canonical face: the bare\n  # form, the resolver URL forms, any casing of the scheme face, and a\n  # leading slash.\n  alternates:\n    - '[url_prefix] [scheme_prefix] [slash] {prefix} \"/\" {suffix}'\n\nurn:\n  # The scheme's own namespace (dev-alias compiled flavors keep the\n  # scheme-canonical namespace on to_urn).\n  namespace: doi\n  schema:\n    atoms:\n      - { path: prefix, prefix: prefix }\n      - { path: suffix, prefix: suffix }\n    types:\n      - { type: \"pubid:doi_pfs:identifier\", token: id, core: [] }\n      - { type: \"pubid:doi_pfs:resource\", token: resource, core: [] }\n\n# REQUIRED. The live test panel: each positive must parse and render as\n# declared; each negative must fail to parse.\nexamples:\n  positives:\n    - input: \"doi:10.1000/182\"\n      renders: \"doi:10.1000/182\"\n    - input: \"10.1006/jmbi.1998.2354\"\n      renders: \"doi:10.1006/jmbi.1998.2354\"\n    - input: \"DOI:10.6028/NIST.2022-04-15.001\"\n      renders: \"doi:10.6028/NIST.2022-04-15.001\"\n    - input: \"https://doi.org/10.1000/182\"\n      renders: \"doi:10.1000/182\"\n  negatives:\n    - \"doi:\"\n    - \"doi:10\"\n    - \"doi:10.X/abc\"\n    - \"doi:10.1000/\"\n    - \"nonsense\"\n",
+      "kind": "accept"
+    },
+    {
+      "input": "# CalConnect (CC) \u2014 the #706 \u00a78 acceptance port (tier B): the v1 draft's\n# acceptance test, taken from the declarability matrix. The scheme is flat\n# (one type, string captures), so its only machinery beyond tier A is the\n# tier-B extension catalog's extension 6 \u2014 the decimal sub-numbering of\n# `CC/Adv 0707.1:2007` and `CC/A 0812-1:2008` \u2014 declared here at the\n# pattern level, and the calendar binding (`date:`), which folds the\n# year/month/day captures into the shared Components::Date the coded\n# flavor models.\n#\n# Accepts: CC[/<series>] <number>[.<sub>|-<sub>][:<year>[-<month>-<day>]].\n# The canonical face carries the CC publisher; the presence-guarded\n# segments render only what the input carried, so `CC 18011` renders\n# without a stray series or date.\n\npfs: 1\n\nscheme: calconnect\ntitle: \"CalConnect Standards\"\n\norganization:\n  name: \"CalConnect \u2014 The Calendaring and Scheduling Consortium\"\n  publisher: \"CC\"\n  # The head-dispatch token: the printed id always carries the CC\n  # publisher (\"CC 18011\", \"CC/DIR 10006:2019\").\n  prefixes: [\"CC\"]\n\n# The scheme's calendar: year is always the printed tail when a date is\n# present, month/day only for the full-date form. Folded into the shared\n# ::Pubid::Components::Date, serialized flat as year/month/day.\ndate:\n  fields: [year, month, day]\n\ngrammar:\n  digit: \"%x30-39\"\n  letter: \"%x41-5A / %x61-7A\"\n  space: '\" \"'\n  slash: '\"/\"'\n  colon: '\":\"'\n  dash: '\"-\"'\n\n# Typed identifier type: the scheme's canonical wire tag, so the compiled\n# flavor's to_hash stays byte-identical with the coded flavor's.\ntypes:\n  standard:\n    key: cc\n    web: standard\n    title: \"CalConnect Standard\"\n    short: \"CC\"\n    tag: \"pubid:calconnect:standard\"\n    stage:\n      code: pubcc\n      stage_code: published\n      abbr: [\"CC\"]\n\nfields:\n  series:\n    # The optional series token after the slash: A, WD, R, S, CD, DIR,\n    # Adv, FDS. Any letter run \u2014 the token set is the body's data.\n    pattern: \"1*letter\"\n  number:\n    # The document number; extension 6 (sub-numbering) declares the\n    # decimal/dashed sub-number suffix at the pattern level. The capture\n    # stays WHOLE (\"0707.1\", \"0812-1\") \u2014 the model stores what the\n    # scheme prints.\n    pattern: \"1*digit\"\n    sub_numbering:\n      separators: [\".\", \"-\"]\n  year:\n    pattern: \"1*digit\"\n  month:\n    pattern: \"1*digit\"\n  day:\n    pattern: \"1*digit\"\n\ntemplates:\n  # The canonical face: the printed form. Every optional is a presence\n  # guard \u2014 it renders only when its fields captured.\n  canonical: '\"CC\" [\"/\" {series}] \" \" {number} [\":\" {year} [\"-\" {month} \"-\" {day}]]'\n\nurn:\n  # The scheme's official URN: urn:calconnect[:<series>]:<number>:<date>,\n  # declared as the generator's ordered segments \u2014 an absent field leaves\n  # no segment, the date group joins its fields with \"-\".\n  namespace: calconnect\n  official:\n    - series\n    - number\n    - date: [year, month, day]\n  schema:\n    atoms:\n      - { path: series, prefix: series }\n      - { path: year, prefix: year }\n      - { path: month, prefix: month }\n      - { path: day, prefix: day }\n    types:\n      - { type: \"pubid:calconnect:identifier\", token: id, core: [] }\n      - { type: \"pubid:calconnect:standard\", token: std, core: [number] }\n\n# REQUIRED. The live test panel: the faces of the scheme's printed forms.\nexamples:\n  positives:\n    - input: \"CC 18011\"\n      renders: \"CC 18011\"\n    - input: \"CC 18011:2018\"\n      renders: \"CC 18011:2018\"\n    - input: \"CC 11001:2024\"\n      renders: \"CC 11001:2024\"\n    - input: \"CC/DIR 10006:2019\"\n      renders: \"CC/DIR 10006:2019\"\n    - input: \"CC/Adv 0707.1:2007\"\n      renders: \"CC/Adv 0707.1:2007\"\n    - input: \"CC/A 0812-1:2008\"\n      renders: \"CC/A 0812-1:2008\"\n    - input: \"CC/WD 51017:2024-07-23\"\n      renders: \"CC/WD 51017:2024-07-23\"\n  negatives:\n    - \"nonsense\"\n    - \"CC\"\n    - \"CC/WD\"\n    - \"CC 18011:\"\n    - \"CC 18011:2024-\"\n",
+      "kind": "accept"
+    },
+    {
+      "input": "# The edition operator as a module (issue #706 \u00a74): the edition CORE\n# operator, bound \u2014 not redefined. `ed` is RESERVED (the machinery's\n# token); a body binds its edition spelling through this module's faces.\n#\n# An edition is an identity fact of one document (the second edition of\n# THIS document), not a wrapper: the module declares no identity\n# composition \u2014 the operator binds to the edition attribute of the\n# composing definition's type.\n\nmodule: edition.core\nversion: 1\ntitle: \"The edition operator\"\ndescription: >-\n  The core edition operator as a binding: the edition ordinal of the\n  document itself. The module declares the generic edition faces; the\n  body's spelling (ed 2, Ed. 3, 2017-ed-2) binds through the composing\n  definition.\n\ngrammar:\n  # edition_space (the separator between the operator word and the\n  # ordinal) is supplied by the composing definition's grammar: it is a\n  # body face, not a core one.\n  edition_ordinal: '1*digit'\n  edition_face: '\"ed\" edition_space edition_ordinal'\n\nhooks:\n  edition_semantics: >-\n    The edition-of relation (dated_version_of?, the edition attribute) is\n    core machinery. Bodies with edition-bearing legacy faces bind the\n    spelling, never the semantics.\n",
+      "kind": "accept"
+    },
+    {
+      "input": "# The national-prefix module (issue #706 \u00a74): the parameterized NSB token\n# layer. DIN, BS, NF, SS-, NEN-, UNE-, \u00d6NORM, CAN/CSA are the same module\n# with a different parameter \u2014 `BS EN ISO 9001:2015`, `NF EN ISO 9001`,\n# `SS-EN ISO 9001`, `NEN-EN-ISO 9001` are one definition composed with\n# this module and a different `prefixes` value.\n#\n# The parameter is the module's whole point: the tokens are DATA, so the\n# wizard (#406) offers national.prefix as a parameterized form field.\n\nmodule: national.prefix\nversion: 1\ntitle: \"The national-standards-body prefix\"\ndescription: >-\n  The national body's own head token(s), parameterized per composing\n  definition. The national token leads the reference; an adoption overlay\n  or an inner document may follow it.\n\nparameters:\n  prefixes:\n    type: tokens\n    required: true\n    description: >-\n      The NSB head tokens, verbatim as printed (\"DIN\", \"BS\", \"NF\",\n      \"SS-\", \"NEN-\", \"UNE-\", \"\u00d6NORM\", \"CAN/CSA\"). Each becomes a\n      head-dispatch token of the composed flavor.\n\nidentity:\n  composition: wrapper-with-adopted\n  base_module: iso.inner\n  adopted_field: adopted\n\nhooks:\n  national_amendment: >-\n    National irregularity on the amendment face \u2014 the BS \"+A1\" national\n    amendment numbering is the canonical example. Where a body exceeds\n    the parameters, it drops to a coded hook beside its definition.\n  redating: >-\n    National re-dating (the adopted year replaced by the national\n    publication year) is a body-specific rule, not a module parameter.\n",
+      "kind": "accept"
+    }
+  ]
+}

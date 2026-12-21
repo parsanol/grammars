@@ -16,6 +16,7 @@ this repo exists because data formats do not belong there
 | `toml` | the configuration-language grammar (rs#531 breadth) | |
 | `lua` | the lua-subset: statement-oriented syntax (rs#531 breadth) | |
 | `ladl` | LADL — the Label Auto-assignment Definition Language (MN 112), realized in LML (kaleidl fleet source) | both header forms: `instance Name < Type` and `Type "Name"`, `isa` body statements, `ref:(Name)` references; corpora frozen from the kaleidl golden profile fixtures |
+| `pfs` | PFS — the PubID Format Schema (`pubid/pubid-grammar` `definitions/*.pfs`, `.pfsmod`) | the declaration-language grammar: comments, two-space block mappings and sequences (four levels), single-line flow collections, quoted/plain scalars, booleans/integers and folded block scalars; corpora frozen from the pubid-grammar definitions |
 
 ## ANTLR grammars-v4 port
 
