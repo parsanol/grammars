@@ -1,0 +1,395 @@
+# parg-lint: allow duplicate-captures
+# AsciiDoc (adoc) — the deep grammar: document structure for the
+# Metanorma authoring format.
+#
+# The grammar models an AsciiDoc document at the level an appearance
+# binding can select from:
+#
+#   document     := [ header ] *( top-element ) eof
+#   header       := document-title [ author-line ] [ revision-line ]
+#   top-element  := blank | block | tag | comment-line | attribute-entry
+#                 | include | embed | page-break | section-title | list
+#                 | admonition | paragraph
+#   block        := *( block-title | element-id | attribute-list ) block-core
+#   block-core   := delimited-block | comment-block | block-image | table
+#
+# Delimited blocks: listing (----), example (====), quote (____), sidebar
+# (****), passthrough (++++), literal (....), open (--), markdown fence
+# (```lang) and the block comment (////). The fence length is captured in
+# a state slot so a block closes only on the SAME run: `----` inside a
+# `------` block stays content, and a 3-backtick line inside a 4-backtick
+# fence stays content. Compound blocks (example/quote/sidebar/open) nest
+# the full top-element grammar recursively. A block may run to end of
+# input (Asciidoctor warns on an unterminated block and keeps its body).
+#
+# Lists: unordered (*, -, **, ...), ordered (., 1., ...), description
+# (term:: / term::: / term:::: / term::::: / term;;), nested by marker
+# repetition, with `+` continuation blocks (an attached paragraph).
+#
+# Inline markup: constrained and unconstrained bold / italic / monospace
+# / highlight, superscript and subscript, attribute references {name},
+# cross-references <<href,text>>, links (http(s)://..., link:...),
+# inline images, footnotes, stem, term, inline passthroughs (pass:[...]
+# and +++...+++), role spans ([.role]#text#), inline anchors
+# ([[[ref,id]]]) and backslash escapes.
+#
+# Tables: |=== (with |, !, , : or ; as the cell delimiter), cell format
+# specs (`2+^|`), escaped delimiters (\|) and multiple cells per row.
+#
+# Appearance-binding captures reuse the lite grammar's names: text,
+# title, delimiter, marker, section_level, section_title_text, key,
+# value, named_key, named_value, positional, attribute_list, id, email,
+# first_name, last_name, number, date, remark, admonition_type,
+# dlist_term_text, dlist_delimiter, table_cell_text, cell_format,
+# delim_char, language, include_path, embed_path, image_path,
+# block_image_path, link_path, link_text, footnote_body, footnote_id,
+# stem_type, stem_content, term_type, term_inline_term,
+# attribute_reference, xref_href, xref_text, anchor_name, document_id,
+# prefix, name, comment_line_text, comment_block_text, line_break,
+# passthrough_raw, escape_char_text, escaped_xref_text, typographic_quote,
+# bold/italic/monospace/highlight/span constrained and unconstrained
+# text, superscript_text, subscript_text.
+#
+# Dialect notes: CRLF is a line ending; the final newline is optional;
+# an empty document parses; a line that matches structural syntax (a
+# delimiter, a block title, an attribute list, a list marker, an anchor,
+# a table opener) must complete its construct — a dangling `.Title`,
+# `[[id]]`, `[source,ruby]`, `|===` without its block is rejected.
+# Nested compound blocks of the same style share one fence state slot
+# (the corpus never nests a style inside itself).
+
+grammar Adoc version "1.0.0" edition 2 {
+
+  ## ---- terminals ----
+  any_char = %x01-10FFFF
+  nl = ( "\r" "\n" / "\n" )
+  eof = !( any_char )
+  eol = ( nl / eof )
+  non_nl = !( "\r" / "\n" ) any_char
+  sp = 1*( %x20 / %x09 )
+  wsp = *( %x20 / %x09 )
+  blank_line = wsp nl
+
+  ## a full line: newline-terminated text, or a final line at end of input.
+  any_line = ( ( *( non_nl ) nl ) / ( 1*( non_nl ) eof ) )
+
+  ## ---- document header ----
+  header_title = ( "=" !("=") [ wsp ] ( 1*( non_nl ) ) as title [ wsp ] eol )
+
+  word = 1*( %x41-5A / %x61-7A / %x30-39 / "_" / "-" )
+  words = ( word *( sp word ) )
+  email = ( 1*( %x41-5A / %x61-7A / %x30-39 / "_" / "-" / "." ) "@" 1*( %x41-5A / %x61-7A / %x30-39 / "_" / "-" / "." ) ) as email
+
+  author_line = ( ( ( words ) as first_name ) [ sp ] [ "," [ wsp ] [ ( words ) as last_name ] ] [ wsp ] "<" email ">" [ wsp ] eol )
+
+  date_r = ( 2*4( %x30-39 ) "-" 1*2( %x30-39 ) "-" 1*2( %x30-39 ) )
+  revision_line = ( ( ( word [ "." word ] ) as number ) [ sp ] "," [ wsp ] ( ( date_r ) as date ) [ wsp ] ":" [ wsp ] ( ( 1*( non_nl ) ) as remark ) [ wsp ] eol )
+
+  header = ( ( header_title [ author_line ] [ revision_line ] ) as header )
+
+  ## ---- section titles ----
+  section_title = ( ( ( 2*"=" ) as section_level ) !("=") [ wsp ] ( ( 1*( non_nl ) ) as section_title_text ) [ wsp ] eol )
+
+  ## ---- attribute entries ----
+  doc_attr_name = 1*( %x41-5A / %x61-7A / %x30-39 / "_" / "-" )
+  document_attribute = ( ":" ( ( doc_attr_name ) as key ) ":" [ wsp ] ( ( *( non_nl ) ) as value ) [ wsp ] eol ) as document_attribute
+
+  ## ---- block metadata: block title, element id, attribute list ----
+  block_title_line = ( "." !( " " / %x09 / "." / %x0A / %x0D ) ( ( 1*( non_nl ) ) as title ) [ wsp ] eol )
+
+  keyword = 1*( %x41-5A / %x61-7A / %x30-39 / "_" / "-" / "." / "," )
+  element_id_line = ( ( ( "[[" ( ( keyword ) as id ) "]]" ) / ( "[#" ( ( keyword ) as id ) "]" ) ) [ wsp ] eol )
+
+  named_key = ( 1*( %x41-5A / %x61-7A / %x30-39 / "_" / "-" ) ) as named_key
+  named_value_sq = ( "'" ( 1*( !( "'" ) non_nl ) ) "'" )
+  named_value_dq = ( "\"" ( 1*( !( "\"" ) non_nl ) ) "\"" )
+  named_value_noquote = 1*( !( "]" / "," ) non_nl )
+  named_value = ( ( named_value_sq / named_value_dq / named_value_noquote ) ) as named_value
+  named_attribute = ( ( ( named_key ) [ sp ] "=" [ wsp ] ( named_value ) [ wsp ] ) ) as named
+
+  positional_value_sq = ( "'" ( 1*( !( "'" ) non_nl ) ) "'" )
+  positional_value_dq = ( "\"" ( 1*( !( "\"" ) non_nl ) ) "\"" )
+  positional_value_unquoted = 1*( !( "]" / "," / "=" ) non_nl )
+  positional_attribute = ( ( positional_value_sq / positional_value_dq / positional_value_unquoted ) ) as positional
+
+  attribute_item = ( named_attribute / positional_attribute )
+  attribute_items = ( attribute_item *( [ wsp ] "," [ wsp ] attribute_item ) )
+  attribute_list = ( "[" [ wsp ] [ attribute_items ] [ wsp ] "]" ) as attribute_list
+  attribute_list_line = ( attribute_list [ wsp ] eol )
+
+  block_meta_line = ( block_title_line / element_id_line / attribute_list_line )
+
+  ## ---- comment lines, tag directives, page breaks ----
+  comment_line = ( "//" !("/") wsp ( ( *( non_nl ) ) as comment_line_text ) eol ) as comment_line
+
+  tag = ( "//" !("/") sp ( ( "tag" / "end" ) as prefix ) "::" !(":") ( ( 1*( !( "[" / %x0A / %x0D ) any_char ) ) as name ) attribute_list [ wsp ] eol ) as tag
+
+  page_break = ( "<<<" [ wsp ] eol )
+
+  ## ---- directives and block images ----
+  dir_path = 1*( !( "[" / %x0A / %x0D ) any_char )
+  include_path = ( dir_path ) as include_path
+  embed_path = ( dir_path ) as embed_path
+  block_image_path = ( dir_path ) as block_image_path
+
+  include_directive = ( "include::" include_path attribute_list [ wsp ] eol ) as include
+  embed_directive = ( "embed::" embed_path attribute_list [ wsp ] eol ) as embed
+  block_image = ( "image::" block_image_path attribute_list [ wsp ] eol ) as block_image
+
+  ## ---- fence state slots (one per delimiter style) ----
+  state dash_fence: string
+  state dot_fence: string
+  state plus_fence: string
+  state md_fence: string
+  state eq_fence: string
+  state us_fence: string
+  state ast_fence: string
+  state tdc: string
+  state tdf: string
+
+  dash_run = 4*"-"
+  dot_run = 4*"."
+  plus_run = 4*"+"
+  eq_run = 4*"="
+  us_run = 4*"_"
+  ast_run = 4*"*"
+  md_run = 3*"`"
+
+  md_lang_char = ( %x41-5A / %x61-7A / %x30-39 / "_" / "+" / "-" / "." )
+  md_lang = [ wsp ( ( 1*( md_lang_char ) ) as language ) ]
+
+  ## ---- verbatim delimited blocks ----
+  listing_block = ( ( ( ( set dash_fence = ( dash_run ) ) as delimiter ) [ wsp ] eol ( ( *( !( dash_close ) any_line ) ) as lines ) ( dash_close / eof ) ) ) as listing_block
+  dash_close = ( ( state dash_fence ) [ wsp ] eol )
+
+  literal_block = ( ( ( ( set dot_fence = ( dot_run ) ) as delimiter ) [ wsp ] eol ( ( *( !( dot_close ) any_line ) ) as lines ) ( dot_close / eof ) ) ) as literal_block
+  dot_close = ( ( state dot_fence ) [ wsp ] eol )
+
+  passthrough_block = ( ( ( ( set plus_fence = ( plus_run ) ) as delimiter ) [ wsp ] eol ( ( *( !( plus_close ) any_line ) ) as lines ) ( plus_close / eof ) ) ) as passthrough_block
+  plus_close = ( ( state plus_fence ) [ wsp ] eol )
+
+  markdown_block = ( ( ( ( set md_fence = ( md_run ) ) as delimiter ) md_lang [ wsp ] eol ( ( *( !( md_close ) any_line ) ) as lines ) ( md_close / eof ) ) ) as markdown_block
+  md_close = ( ( state md_fence ) [ wsp ] eol )
+
+  ## ---- compound delimited blocks (recursive body) ----
+  example_block = ( ( ( ( set eq_fence = ( eq_run ) ) as delimiter ) [ wsp ] eol ( ( *( !( eq_close ) compound_item ) ) as lines ) ( eq_close / eof ) ) ) as example_block
+  eq_close = ( ( state eq_fence ) [ wsp ] eol )
+
+  quote_block = ( ( ( ( set us_fence = ( us_run ) ) as delimiter ) [ wsp ] eol ( ( *( !( us_close ) compound_item ) ) as lines ) ( us_close / eof ) ) ) as quote_block
+  us_close = ( ( state us_fence ) [ wsp ] eol )
+
+  sidebar_block = ( ( ( ( set ast_fence = ( ast_run ) ) as delimiter ) [ wsp ] eol ( ( *( !( ast_close ) compound_item ) ) as lines ) ( ast_close / eof ) ) ) as sidebar_block
+  ast_close = ( ( state ast_fence ) [ wsp ] eol )
+
+  open_block = ( ( ( ( "--" !("-") ) as delimiter ) [ wsp ] eol ( ( *( !( open_close ) compound_item ) ) as lines ) ( open_close / eof ) ) ) as open_block
+  open_close = ( "--" !("-") [ wsp ] eol )
+
+  compound_item = top_element
+
+  ## ---- comment block ----
+  comment_block = ( "////" *( "/" ) [ wsp ] eol ( ( *( !( comment_block_close ) any_line ) ) as comment_block_text ) comment_block_close ) as comment_block
+  comment_block_close = ( "////" *( "/" ) [ wsp ] eol )
+
+  ## ---- tables ----
+  dchar = ( "|" / "!" / "," / ":" / ";" )
+  table_cell_format_char = ( %x30-39 / "." / "<" / ">" / "d" / "s" / "e" / "m" / "a" / "l" / "h" / "v" / "+" / "^" )
+  cell_format = ( 1*( table_cell_format_char ) ) as cell_format
+  table_escaped_delim = ( "\\" dchar )
+  table_cell_text = ( *( table_escaped_delim / !( state tdc ) !( %x0A / %x0D ) any_char ) ) as table_cell_text
+  table_cell = ( [ cell_format ] ( state tdc ) table_cell_text )
+  table_close_line = ( ( state tdc ) ( state tdf ) [ wsp ] eol )
+  table_row_line = ( !( table_close_line ) 1*( table_cell ) eol )
+  table = ( ( set tdc = ( dchar as delim_char ) ) ( set tdf = ( "=" 1*"=" ) ) [ wsp ] eol ( ( *( table_row_line ) ) as rows ) table_close_line ) as table
+
+  ## ---- block core ----
+  block_core = ( listing_block / markdown_block / example_block / sidebar_block / quote_block / passthrough_block / literal_block / open_block / comment_block / block_image / table )
+  block = ( ( ( 1*( block_meta_line ) block_core ) / block_core ) as block )
+
+  ## ---- admonitions ----
+  admonition_type = ( ( %i"NOTE" / %i"TIP" / %i"WARNING" / %i"CAUTION" / %i"IMPORTANT" / %i"EXAMPLE" ) ) as admonition_type
+  admonition_line = ( admonition_type ": " inline_line )
+
+  ## ---- inline markup ----
+  typographic_quote = ( ( "\"" "`" ) / ( "`" "\"" ) / ( "'" "`" ) / ( "`" "'" ) ) as typographic_quote
+
+  inline_anchor = ( "[[[" anchor_name [ "," anchor_document ] "]]]" ) as inline_anchor
+  anchor_name = ( 1*( !( "," / "]" / %x0A / %x0D ) any_char ) ) as anchor_name
+  anchor_document = ( 1*( !( "]" / %x0A / %x0D ) any_char ) ) as document_id
+
+  bold_unconstrained_text = ( 1*( !( "*" / %x0A / %x0D ) any_char ) ) as bold_unconstrained_text
+  bold_unconstrained = ( "**" bold_unconstrained_text "**" ) as bold_unconstrained
+  bold_constrained = ( !< WORD "*" !("*") ( ( 1*( !( "*" / %x0A / %x0D ) any_char ) ) as bold_constrained_text ) "*" !("*") !(WORD) ) as bold_constrained
+
+  span_unconstrained = ( attribute_list "##" ( ( 1*( !( "#" / %x0A / %x0D ) any_char ) ) as span_unconstrained_text ) "##" ) as span_unconstrained
+  span_constrained = ( attribute_list "#" ( ( 1*( !( "#" / %x0A / %x0D ) any_char ) ) as span_constrained_text ) "#" !("#") ) as span_constrained
+
+  italic_unconstrained_text = ( 1*( !( "_" / %x0A / %x0D ) any_char ) ) as italic_unconstrained_text
+  italic_unconstrained = ( "__" italic_unconstrained_text "__" ) as italic_unconstrained
+  italic_constrained = ( !< WORD "_" !("_") ( ( 1*( !( "_" / %x0A / %x0D ) any_char ) ) as italic_constrained_text ) "_" !("_") !(WORD) ) as italic_constrained
+
+  highlight_unconstrained_text = ( 1*( !( "#" / %x0A / %x0D ) any_char ) ) as highlight_unconstrained_text
+  highlight_unconstrained = ( "##" highlight_unconstrained_text "##" ) as highlight_unconstrained
+  highlight_constrained = ( !< WORD "#" !("#") ( ( 1*( !( "#" / %x0A / %x0D ) any_char ) ) as highlight_constrained_text ) "#" !("#") !(WORD) ) as highlight_constrained
+
+  monospace_unconstrained_text = ( 1*( !( "`" / %x0A / %x0D ) any_char ) ) as monospace_unconstrained_text
+  monospace_unconstrained = ( "``" monospace_unconstrained_text "``" ) as monospace_unconstrained
+  monospace_constrained = ( !< WORD "`" !("`") ( ( 1*( !( "`" / %x0A / %x0D ) any_char ) ) as monospace_constrained_text ) "`" !("`") !(WORD) ) as monospace_constrained
+
+  superscript = ( "^" ( ( 1*( !( "^" / %x0A / %x0D ) any_char ) ) as superscript_text ) "^" ) as superscript
+  subscript = ( "~" ( ( 1*( !( "~" / %x0A / %x0D ) any_char ) ) as subscript_text ) "~" ) as subscript
+
+  attribute_reference = ( "{" ( ( 1*( %x41-5A / %x61-7A / %x30-39 / "_" / "-" ) ) as attribute_reference ) "}" )
+
+  escaped_xref = ( "\\" "<" "<" ) as escaped_xref_text
+  escape_char = ( "\\" ( %x21-2F / %x3A-3B / %x3D-40 / "[" / "\\" / %x5D-60 / %x7B-7E ) ) as escape_char_text
+
+  xref_href = ( 1*( !( "," / ">" / %x0A / %x0D ) any_char ) ) as xref_href
+  xref_text = ( 1*( !( ">" / %x0A / %x0D ) any_char ) ) as xref_text
+  cross_reference = ( "<<" xref_href [ "," xref_text ] ">>" ) as cross_reference
+
+  term_type = ( ( "term" / "alt" / "deprecated" / "domain" ) ) as term_type
+  term_inline = ( term_type ":" "[" ( ( 1*( !( "]" / %x0A / %x0D ) any_char ) ) as term_inline_term ) "]" )
+
+  footnote_id = ( ( 1*( %x41-5A / %x61-7A / %x30-39 / "_" / "-" / "." / "," ) ) ) as footnote_id
+  footnote_body = ( 1*( !( "]" / %x0A / %x0D ) any_char ) ) as footnote_body
+  footnote = ( "footnote:" [ footnote_id ] "[" footnote_body "]" )
+
+  stem_type = ( ( "stem" / "latexmath" / "asciimath" ) ) as stem_type
+  stem_content = ( 1*( !( "]" / %x0A / %x0D ) any_char ) ) as stem_content
+  stem = ( stem_type ":" "[" stem_content "]" ) as stem
+
+  uri_char = !( "[" / "]" / " " / %x09 / %x0A / %x0D ) any_char
+  link_path = ( 1*( uri_char ) ) as link_path
+  link_text = ( *( !( "]" / %x0A / %x0D ) any_char ) ) as link_text
+  link_brackets = ( "[" link_text "]" )
+  link = ( ( ( "http" [ "s" ] "://" link_path link_brackets ) as link ) / ( ( "link:" link_path link_brackets ) as link ) )
+
+  inline_image_path = ( 1*( !( "[" / "]" / %x0A / %x0D ) any_char ) ) as image_path
+  inline_image = ( "image:" !(":") inline_image_path attribute_list ) as inline_image
+
+  inline_passthrough = ( ( ( "+++" ( ( *( !( "+++" ) !( %x0A / %x0D ) any_char ) ) as passthrough_raw ) "+++" ) as inline_passthrough ) / ( ( "pass:" *( %x41-5A / %x61-7A / "+" / "," ) "[" ( ( *( !( "]" / %x0A / %x0D ) any_char ) ) as passthrough_raw ) "]" ) as inline_passthrough ) )
+
+  inline_element = ( typographic_quote / inline_anchor / bold_unconstrained / bold_constrained / span_unconstrained / span_constrained / italic_unconstrained / italic_constrained / highlight_unconstrained / highlight_constrained / monospace_unconstrained / monospace_constrained / superscript / subscript / attribute_reference / escaped_xref / escape_char / cross_reference / term_inline / footnote / stem / link / inline_image / inline_passthrough )
+
+  hard_break = ( ( " " 1*"+" / "\\" ) ) as hard_line_break
+  inline_char = !( hard_break nl ) !( %x0A / %x0D ) any_char
+  inline_plain = ( !( inline_element ) ( 1*( !( inline_element ) inline_char ) ) ) as text
+  inline_piece = ( inline_element / inline_plain )
+  inline_content = *( inline_piece )
+  inline_line = 1*( inline_piece ) [ hard_break ] eol
+
+  ## ---- lists ----
+  u_marker_1 = ( ( "*" !("*") ) / ( "-" !("-") ) )
+  u_marker_2 = ( "**" !("*") )
+  u_marker_3 = ( "***" !("*") )
+  u_marker_4 = ( "****" !("*") )
+  u_marker_5 = ( "*****" !("*") )
+
+  enum_marker = ( ( 1*( %x30-39 ) / 1*( %x41-5A ) / 1*( %x61-7A ) ) "." )
+  o_marker_1 = ( ( "." !(".") ) / enum_marker )
+  o_marker_2 = ( ".." !(".") )
+  o_marker_3 = ( "..." !(".") )
+  o_marker_4 = ( "...." !(".") )
+  o_marker_5 = ( "....." !(".") )
+
+  dlist_delimiter = ( ( ( ":::::" !(":") ) / ( "::::" !(":") ) / ( ":::" !(":") ) / ( "::" !(":") ) / ";;" ) ) as dlist_delimiter
+  dlist_term_text = ( ( 1*( !( dlist_delimiter ) !( %x0A / %x0D ) any_char ) ) ) as dlist_term_text
+  dlist_term = ( dlist_term_text ) as dlist_term
+  dlist_definition = ( 1*( sp inline_content [ hard_break ] eol ) )
+  dlist_item = ( dlist_term dlist_delimiter ( sp inline_content [ hard_break ] eol / eol [ dlist_definition ] ) ) as definition_list_item
+  dlist = ( ( 1*( dlist_item ) ) as definition_list )
+
+  continuation_block = ( "+" wsp eol 1*( !( stops_paragraph ) inline_line ) )
+
+  attach_1 = ( continuation_block / nested_2 )
+  attach_2 = ( continuation_block / nested_3 )
+  attach_3 = ( continuation_block / nested_4 )
+  attach_4 = ( continuation_block / nested_5 )
+  attach_5 = continuation_block
+
+  nested_2 = ( ulist_2 / olist_2 )
+  nested_3 = ( ulist_3 / olist_3 )
+  nested_4 = ( ulist_4 / olist_4 )
+  nested_5 = ( ulist_5 / olist_5 )
+
+  u_item_1 = ( ( ( u_marker_1 ) as marker ) ( sp inline_content [ hard_break ] eol / eol ) *( attach_1 ) ) as list_item
+  o_item_1 = ( ( ( o_marker_1 ) as marker ) ( sp inline_content [ hard_break ] eol / eol ) *( attach_1 ) ) as list_item
+  u_item_2 = ( ( ( u_marker_2 ) as marker ) ( sp inline_content [ hard_break ] eol / eol ) *( attach_2 ) ) as list_item
+  o_item_2 = ( ( ( o_marker_2 ) as marker ) ( sp inline_content [ hard_break ] eol / eol ) *( attach_2 ) ) as list_item
+  u_item_3 = ( ( ( u_marker_3 ) as marker ) ( sp inline_content [ hard_break ] eol / eol ) *( attach_3 ) ) as list_item
+  o_item_3 = ( ( ( o_marker_3 ) as marker ) ( sp inline_content [ hard_break ] eol / eol ) *( attach_3 ) ) as list_item
+  u_item_4 = ( ( ( u_marker_4 ) as marker ) ( sp inline_content [ hard_break ] eol / eol ) *( attach_4 ) ) as list_item
+  o_item_4 = ( ( ( o_marker_4 ) as marker ) ( sp inline_content [ hard_break ] eol / eol ) *( attach_4 ) ) as list_item
+  u_item_5 = ( ( ( u_marker_5 ) as marker ) ( sp inline_content [ hard_break ] eol / eol ) *( attach_5 ) ) as list_item
+  o_item_5 = ( ( ( o_marker_5 ) as marker ) ( sp inline_content [ hard_break ] eol / eol ) *( attach_5 ) ) as list_item
+
+  ulist_1 = ( ( 1*( u_item_1 ) ) as unordered )
+  olist_1 = ( ( 1*( o_item_1 ) ) as ordered )
+  ulist_2 = ( ( 1*( u_item_2 ) ) as unordered )
+  olist_2 = ( ( 1*( o_item_2 ) ) as ordered )
+  ulist_3 = ( ( 1*( u_item_3 ) ) as unordered )
+  olist_3 = ( ( 1*( o_item_3 ) ) as ordered )
+  ulist_4 = ( ( 1*( u_item_4 ) ) as unordered )
+  olist_4 = ( ( 1*( o_item_4 ) ) as ordered )
+  ulist_5 = ( ( 1*( u_item_5 ) ) as unordered )
+  olist_5 = ( ( 1*( o_item_5 ) ) as ordered )
+
+  list = ( ulist_1 / olist_1 / dlist )
+
+  ## ---- lines that cannot continue a paragraph ----
+  fence_stop = ( ( 4*( "-" / "=" / "_" / "*" / "+" / "." / "/" ) [ wsp ] eol ) / ( "--" !("-") [ wsp ] eol ) / ( 3*"`" *( md_lang_char / "`" ) [ wsp ] eol ) )
+  table_stop = ( ( "|" / "!" / "," / ":" / ";" ) "=" 1*"=" [ wsp ] eol )
+  u_list_start = ( ( ( 1*"*" ) / ( "-" !("-") ) ) ( sp / eol ) )
+  o_list_start = ( ( ( 1*"." ) / ( 1*( %x30-39 ) "." ) / ( 1*( %x41-5A ) "." ) / ( 1*( %x61-7A ) "." ) ) ( sp / eol ) )
+  d_list_start = ( dlist_term_text dlist_delimiter ( sp / eol ) )
+  directive_stop = ( ( "include::" / "embed::" / "image::" ) *( non_nl ) eol )
+
+  stops_paragraph = ( blank_line / fence_stop / table_stop / comment_line / document_attribute / section_title / block_meta_line / include_directive / embed_directive / block_image / page_break / directive_stop / u_list_start / o_list_start / d_list_start )
+
+  ## ---- paragraph ----
+  paragraph = ( ( 1*( !( stops_paragraph ) inline_line ) ) as paragraph )
+
+  ## ---- top-level elements ----
+  top_element = ( blank_line / block / tag / comment_line / document_attribute / include_directive / embed_directive / page_break / section_title / list / admonition_line / paragraph )
+
+  ## ---- document ----
+  document = ( [ header ] *( top_element ) eof )
+
+  entry main: document
+
+  test main {
+    accept "----\ncode\n----\n"
+    accept "====\nexample\n====\n"
+    accept "____\nquote\n____\n"
+    accept "****\nsidebar\n****\n"
+    accept "++++\npass\n++++\n"
+    accept "....\nliteral\n....\n"
+    accept "--\nopen\n--\n"
+    accept "```ruby\nputs 1\n```"
+    accept ".Title\n[[id]]\n[role=x, name=\"v\"]\n----\ncode\n----"
+    accept "// a comment\n"
+    accept "////\nblock comment\n////\n"
+    accept "// tag::section-name[]\n"
+    accept "include::file.adoc[leveloffset=1]\n"
+    accept "= Document Title\nAuthor Name, <a@b.co>\n"
+    accept "= T\nAuthor, Last <e@x.io>\n1.2, 2024-01-01: remark\n"
+    accept ":toc: left\n:sectnums:\n"
+    accept "== A\n\n=== B\n\ndeep\n\n"
+    accept "some *bold* and _italic_ text\n"
+    accept "**un**constrained and `mono` marks\n"
+    accept "<<target,text>> \\* footnote:[note] stem:[x+y]\n"
+    accept "|===\n| a | b\n| c | d\n|===\n"
+    accept "* a\n** nested\n* b\n"
+    accept "term:: inline definition\n"
+    accept "NOTE: watch out\n"
+    accept "* item\n+\nattached para\n"
+    accept "= こんにちは\n\n*太字* テキスト\n"
+    accept "= Title\r\n\r\n== Section\r\n\r\nbody\r\n"
+    reject "|===\n| a | b\n"
+    reject "[[id]]\n"
+    reject ".Title\n"
+    reject "[source,ruby]\n"
+    reject "////\nblock comment\n"
+    reject "include::file.adoc\n"
+  }
+}
