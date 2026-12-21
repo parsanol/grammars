@@ -1,6 +1,6 @@
 # ANTLR grammars-v4 coverage ledger
 
-- Generated: 2026-12-20T10:12:02+00:00
+- Generated: 2026-12-21T03:00:05+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Pinned grammar files: 755 (sha256 in `coverage/ANTLR-UPSTREAM.json`)
 
@@ -10,7 +10,7 @@
 |---|---:|
 | units | 556 |
 | units with examples | 505 |
-| lite matched | 122 |
+| lite matched | 239 |
 | compile ok | 552 |
 | compile failed | 2 |
 | compile unknown | 2 |
@@ -37,8 +37,148 @@
 
 | status | units |
 |---|---:|
-| matched | 122 |
-| not matched | 434 |
+| matched | 239 |
+| not matched | 317 |
+| semalume languages matched | 125 |
+
+## Grammar profile
+
+| profile | units |
+|---|---:|
+| parser | 554 |
+| tokenizer | 2 |
+
+## Semalume language mapping
+
+Per-unit `semalume_language` in `ledger.json` records the matched Semalume language dir (via dir segments, manifest aliases or a normalized prefix).
+
+| semalume language | units |
+|---|---:|
+| sql | 41 |
+| gas | 11 |
+| javascript | 10 |
+| java | 9 |
+| csharp | 6 |
+| python | 6 |
+| ada | 5 |
+| swift | 4 |
+| verilog | 4 |
+| xpath | 4 |
+| antlr | 3 |
+| cpp | 3 |
+| objective_c | 3 |
+| qbasic | 3 |
+| r | 3 |
+| bibtex | 2 |
+| cobol | 2 |
+| eiffel | 2 |
+| fortran | 2 |
+| glsl | 2 |
+| kotlin | 2 |
+| ocl | 2 |
+| protobuf | 2 |
+| racket | 2 |
+| robot_framework | 2 |
+| scala | 2 |
+| smalltalk | 2 |
+| turtle | 2 |
+| vhdl | 2 |
+| abnf | 1 |
+| alloy | 1 |
+| apex | 1 |
+| apl | 1 |
+| aspectj | 1 |
+| awk | 1 |
+| bicep | 1 |
+| blueprint | 1 |
+| bnf | 1 |
+| brainfuck | 1 |
+| c | 1 |
+| capnp | 1 |
+| clean | 1 |
+| clojure | 1 |
+| cmake | 1 |
+| codeql | 1 |
+| common_lisp | 1 |
+| croc | 1 |
+| css | 1 |
+| cypher | 1 |
+| dart | 1 |
+| desktop | 1 |
+| dot | 1 |
+| dylan | 1 |
+| ebnf | 1 |
+| elixir | 1 |
+| erlang | 1 |
+| fan | 1 |
+| floscript | 1 |
+| gdscript | 1 |
+| gherkin | 1 |
+| go | 1 |
+| graphql | 1 |
+| haskell | 1 |
+| html | 1 |
+| http | 1 |
+| icon | 1 |
+| idl | 1 |
+| json | 1 |
+| json5 | 1 |
+| koka | 1 |
+| kql | 1 |
+| lean | 1 |
+| less | 1 |
+| limbo | 1 |
+| llvm | 1 |
+| lua | 1 |
+| make | 1 |
+| matlab | 1 |
+| miniscript | 1 |
+| modelica | 1 |
+| modula2 | 1 |
+| moocode | 1 |
+| odin | 1 |
+| pascal | 1 |
+| pddl | 1 |
+| peg | 1 |
+| php | 1 |
+| pike | 1 |
+| postscript | 1 |
+| prolog | 1 |
+| promql | 1 |
+| properties | 1 |
+| red | 1 |
+| redcode | 1 |
+| rego | 1 |
+| restructuredtext | 1 |
+| rexx | 1 |
+| ruby | 1 |
+| rust | 1 |
+| sas | 1 |
+| scss | 1 |
+| sgf | 1 |
+| sieve | 1 |
+| snobol | 1 |
+| snowball | 1 |
+| solidity | 1 |
+| sparql | 1 |
+| spice | 1 |
+| stan | 1 |
+| supercollider | 1 |
+| tcl | 1 |
+| teal | 1 |
+| terraform | 1 |
+| thrift | 1 |
+| tnt | 1 |
+| toml | 1 |
+| velocity | 1 |
+| wast | 1 |
+| webidl | 1 |
+| wren | 1 |
+| xml | 1 |
+| xquery | 1 |
+| yara | 1 |
+| zig | 1 |
+| zone | 1 |
 
 ## Compile status
 
@@ -50,18 +190,18 @@
 
 ## Top 10 largest units by parser rules
 
-| id | kind | tier | parser_rules | lexer_rules | compile | lite | examples |
-|---|---|---|---:|---:|---|---|---:|
-| sql_plsql | parser | D | 1238 | 2493 | ok | yes | 190 |
-| sql_db2 | parser | D | 1028 | 920 | ok | no | 2 |
-| edif300 | combined | D | 832 | 11 | ok | no | 1 |
-| sql_cockroachdb | parser | D | 808 | 732 | ok | no | 1 |
-| sql_mysql_Oracle | parser | D | 754 | 903 | ok | no | 40 |
-| sql_mysql_Oracle_original | parser | D | 754 | 903 | ok | no | 0 |
-| verilog_systemverilog_systemverilog | parser | D | 746 | 519 | ok | yes | 120 |
-| sql_postgresql | parser | D | 721 | 618 | ok | yes | 214 |
-| sql_snowflake | parser | D | 700 | 1000 | ok | no | 55 |
-| sql_teradata_teradatasql | parser | D | 646 | 1251 | ok | no | 85 |
+| id | kind | tier | parser_rules | lexer_rules | compile | lite | semalume | profile | examples |
+|---|---|---|---:|---:|---|---|---|---|---:|
+| sql_plsql | parser | D | 1238 | 2493 | ok | yes | sql | parser | 190 |
+| sql_db2 | parser | D | 1028 | 920 | ok | yes | sql | parser | 2 |
+| edif300 | combined | D | 832 | 11 | ok | no | — | parser | 1 |
+| sql_cockroachdb | parser | D | 808 | 732 | ok | yes | sql | parser | 1 |
+| sql_mysql_Oracle | parser | D | 754 | 903 | ok | yes | sql | parser | 40 |
+| sql_mysql_Oracle_original | parser | D | 754 | 903 | ok | yes | sql | parser | 0 |
+| verilog_systemverilog_systemverilog | parser | D | 746 | 519 | ok | yes | verilog | parser | 120 |
+| sql_postgresql | parser | D | 721 | 618 | ok | yes | sql | parser | 214 |
+| sql_snowflake | parser | D | 700 | 1000 | ok | yes | sql | parser | 55 |
+| sql_teradata_teradatasql | parser | D | 646 | 1251 | ok | yes | sql | parser | 85 |
 
 ## Known gaps
 
