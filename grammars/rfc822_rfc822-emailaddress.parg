@@ -21,10 +21,10 @@ grammar emailaddress version "1.0.0" edition 2 {
   domainliteral = "[" * ( ( DTEXT / quotedpair ) ) "]"
   quotedstring = "'" * ( ( QTEXT / quotedpair ) ) "'"
   comment = "(" * ( ( CTEXT / quotedpair / comment ) ) ")"
-  atomic CHAR = %x00-127
+  atomic CHAR = ( !( ( "'" / "(" / ")" / "." / ":" / ";" / "<" / ">" / "@" / "[" / "\\" / "]" ) ) ( %x00-127 ) )
   atomic ALPHA = %x65-90
   atomic DIGIT = %x48-57
-  atomic CTL = %x00-31
+  atomic CTL = ( !( ( "'" / "(" / ")" / "." ) ) ( %x00-31 ) )
   atomic CR = "\n"
   atomic LF = "\r"
   atomic SPACE = " "
@@ -32,12 +32,14 @@ grammar emailaddress version "1.0.0" edition 2 {
   atomic CRLF = "\r\n"
   atomic SPECIALS = ( "(" / ")" / "<" / ">" / "@" / "," / ";" / ":" / "\\" / "'" / "." / "[" / "]" )
   atomic QUOTE = "\""
-  atomic QTEXT = ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF )
-  atomic DTEXT = ( %x00-09 / %x0B-5A / %x5E-D7FF / %xE000-10FFFF )
-  atomic CTEXT = ( %x00-09 / %x0B-27 / %x2A-5B / %x5D-D7FF / %xE000-10FFFF )
-  entry main: emailaddress
+  atomic QTEXT = ( !( ( "'" / "(" / ")" / "." / ":" / ";" / "<" / ">" / "@" / "[" / "\\" / "]" ) ) ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) )
+  atomic DTEXT = ( !( ( "'" / "(" / ")" / "." / ":" / ";" / "<" / ">" / "@" ) ) ( %x00-09 / %x0B-5A / %x5E-D7FF / %xE000-10FFFF ) )
+  atomic CTEXT = ( !( ( "'" / "." / ":" / ";" / "<" / ">" / "@" / "[" / "]" ) ) ( %x00-09 / %x0B-27 / %x2A-5B / %x5D-D7FF / %xE000-10FFFF ) )
+  __antlr_start = emailaddress * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
-    reject "x@example.com"
-    reject "tom@khubla.com"
+    accept "x@example.com"
+    accept "tom@khubla.com"
+    accept "admin@mailserver1"
   }
 }

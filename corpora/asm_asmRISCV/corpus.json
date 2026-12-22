@@ -1,14 +1,14 @@
 {
  "grammar": "asm_asmRISCV",
- "artifact_checksum": "sha256:4d6513490beec4473e4b4e6fed2106203045f84256abe99ff53bb7a09d13e962",
+ "artifact_checksum": "sha256:7cfbbe4b1b34619ea1298a4fb51fcdcd979f56e3fc9a2160b49d7a0b6d8a97bd",
  "cases": [
   {
-   "input": "#",
+   "input": ".attribute arch, rv64imafdc\n# You can only use instructions from the i, m, a, f, d and c extensions.\nmemcpy_general:\n    add     a5,a1,a2\n    beq     a1,a5,.L2\n    add     a2,a0,a2\n    mv      a5,a0\n.L3:\n    addi    a1,a1,1\n    addi    a5,a5,1\n    lbu     a4,-1(a1)\n    sb      a4,-1(a5)\n    bne     a5,a2,.L3\n.L2:\n    ret\n\n.option push     # Push current options to the stack.\n.option arch, +v # Enable vector extension, we can use any instruction in imafdcv extension.\nmemcpy_vec:\n    mv a3, a0\n.Lloop:\n    add a1, a1, t0\n    sub a2, a2, t0\n    add a3, a3, t0\n    bnez a2, .Lloop\n    ret\n.option pop   # Pop current option from the stack, restore the enabled ISA extension status to imafdc.\n\n.option push     # Push current option to the stack.\n.option arch, -c # Disable compressed extension, we can't use any instruction in extension.\nmemcpy_norvc:\n    add     a5,a1,a2\n    beq     a1,a5,.L2\n    add     a2,a0,a2\n    mv      a5,a0\n.L3:\n    addi    a1,a1,1\n    addi    a5,a5,1\n    lbu     a4,-1(a1)\n    sb      a4,-1(a5)\n    bne     a5,a2,.L3\n.L2:\n    ret\ncsrrw t1,frm,t1\n.set arch, 123\n/*\n    test\n    test\n*/\nlbdads:\n.option pop   # Pop current option from the stack, restore the enabled ISA extension status to imafdc.\n\n.option push  # Push current option to the stack.\n.option arch, rv64imc # Set arch to rv64imc.\n    nop\n.option pop   # Pop current option from the stack, restore the enabled ISA extension status to imafdc.\n",
    "kind": "accept"
   },
   {
-   "input": "$$$",
-   "kind": "reject"
+   "input": ".align 2\n.include \"cfg.inc\"\n.equ UART_REG_TXFIFO,   0\n\n.section .text\n.globl _start\n\n_start:\n        csrr  t0, mhartid             # read hardware thread id (`hart` stands for `hardware thread`)\n        bnez  t0, halt                # run only on the first hardware thread (hartid == 0), halt all the other threads\n\n        la    sp, stack_top           # setup stack pointer\n\n        la    a0, msg                 # load address of `msg` to a0 argument register\n        jal   puts                    # jump to `puts` subroutine, return address is stored in ra regster\n\nhalt:   j     halt                    # enter the infinite loop\n\nputs:                                 # `puts` subroutine writes null-terminated string to UART (serial communication port)\n                                      # input: a0 register specifies the starting address of a null-terminated string\n                                      # clobbers: t0, t1, t2 temporary registers\n\n        li    t0, UART_BASE           # t0 = UART_BASE\n1:      lbu   t1, (a0)                # t1 = load unsigned byte from memory address specified by a0 register\n        beqz  t1, 3f                  # break the loop, if loaded byte was null\n\n                                      # wait until UART is ready\n2:      lw    t2, 0(t0)               # t2 = uart[UART_REG_TXFIFO]\n        bltz  t2, 2b                  # t2 becomes positive once UART is ready for transmission\n        sw    t1, 0(t0)               # send byte, uart[UART_REG_TXFIFO] = t1\n\n        addi  a0, a0, 1               # increment a0 address by 1 byte\n        j     1b\n\n3:      ret\n\n.section .rodata\nmsg:\n     .string \"Hello.\"\n",
+   "kind": "accept"
   }
  ]
 }

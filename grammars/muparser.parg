@@ -3,9 +3,9 @@
 grammar MuParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( SPACE )
-  prog = [ trivia ] ( 1* ( ( [ trivia ] expr ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  expr = expr [ trivia ] POW expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( SUB expr ) / expr [ trivia ] ( MUL / DIV ) expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] ( ADD / SUB ) expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] ( LTEQ / GTEQ / LT / GT ) expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] ( EQ / NEQ ) expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] AND expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] OR expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] QUESTION expr COLON expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( FUNCTION OPAR expr CPAR ) / [ trivia ] ( FUNCTIONMULTI OPAR expr * ( ( [ trivia ] ( "," expr ) ) ) CPAR ) / [ trivia ] atom / [ trivia ] ( ID ( ASSIGN / ASSIGNADD / ASSIGNSUB / ASSIGNMUL / ASSIGNDIV ) expr )
-  atom = [ trivia ] ( OPAR expr CPAR ) / [ trivia ] ( INT / FLOAT ) / [ trivia ] ( TRUE / FALSE ) / [ trivia ] ( E / PI ) / [ trivia ] ID
+  prog = [ trivia ] 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) expr ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  expr = expr [ trivia ] POW expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] SUB expr / expr [ trivia ] ( MUL / DIV ) expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] ( ADD / SUB ) expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] ( LTEQ / GTEQ / LT / GT ) expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] ( EQ / NEQ ) expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] AND expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] OR expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expr [ trivia ] QUESTION expr COLON expr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] FUNCTION OPAR expr CPAR / [ trivia ] FUNCTIONMULTI OPAR expr * ( ( [ trivia ] !( CPAR ) [ trivia ] "," [ trivia ] expr ) ) CPAR / [ trivia ] atom / [ trivia ] ID [ trivia ] ( ASSIGN / ASSIGNADD / ASSIGNSUB / ASSIGNMUL / ASSIGNDIV ) expr
+  atom = [ trivia ] OPAR expr CPAR / [ trivia ] ( FLOAT / INT ) / [ trivia ] ( ( TRUE !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( FALSE !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) / [ trivia ] ( ( E !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( PI !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) / [ trivia ] ID
   atomic FUNCTION = ( "asinh" / "acosh" / "atanh" / "log10" / "asin" / "acos" / "atan" / "sinh" / "cosh" / "tanh" / "log2" / "sqrt" / "sign" / "rint" / "sin" / "cos" / "tan" / "log" / "exp" / "abs" / "ln" )
   atomic FUNCTIONMULTI = ( "min" / "max" / "sum" / "avg" )
   atomic ASSIGN = "="
@@ -37,11 +37,8 @@ grammar MuParser version "1.0.0" edition 2 {
   atomic FALSE = "false"
   atomic E = "_e"
   atomic PI = "_pi"
-  atomic ID = ( ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
+  atomic ID = ( !( ( "false" / "true" / "_pi" / "_e" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic SPACE = ( %x09-0A / %x0D / %x20 )
-  entry main: prog
-  test {
-    accept "0"
-    reject "$$$"
-  }
+  __antlr_start = prog * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
 }

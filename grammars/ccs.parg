@@ -3,24 +3,24 @@
 grammar ccs version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  value = [ trivia ] ( exp PERCENT ) / [ trivia ] ( exp VW ) / [ trivia ] ( exp VH ) / [ trivia ] ( exp SEC ) / [ trivia ] exp
-  var = [ trivia ] ( DOLL NAME )
+  value = [ trivia ] exp PERCENT / [ trivia ] exp VW / [ trivia ] exp VH / [ trivia ] exp SEC / [ trivia ] exp
+  var = [ trivia ] DOLL NAME
   lit = [ trivia ] NUM / [ trivia ] STR / [ trivia ] COLOR / [ trivia ] NONE / [ trivia ] NAME
   exp = [ trivia ] additive
-  additive = [ trivia ] ( multiplicative * ( ( [ trivia ] ( ( PLUS / SUB ) multiplicative ) ) ) )
-  multiplicative = [ trivia ] ( unary * ( ( [ trivia ] ( ( STAR / DIV ) unary ) ) ) )
-  unary = [ trivia ] ( ( PLUS / SUB ) unary ) / [ trivia ] lit / [ trivia ] var / [ trivia ] ( OPAREN exp CPAREN )
+  additive = [ trivia ] multiplicative * ( ( [ trivia ] ( PLUS / SUB ) [ trivia ] multiplicative ) )
+  multiplicative = [ trivia ] unary * ( ( [ trivia ] ( STAR / DIV ) [ trivia ] unary ) )
+  unary = [ trivia ] ( PLUS / SUB ) unary / [ trivia ] lit / [ trivia ] var / [ trivia ] OPAREN exp CPAREN
   alist = [ trivia ] value / alist [ trivia ] COMMA value !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   comma_sep_altexp = [ trivia ] value / comma_sep_altexp [ trivia ] COMMA value !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  selector = [ trivia ] STAR / [ trivia ] CARET / [ trivia ] NAME / [ trivia ] ( DOT NAME ) / [ trivia ] ( HASH NAME ) / [ trivia ] COLOR / selector [ trivia ] COLON NAME [ ( [ trivia ] ( OPAREN alist CPAREN ) ) ] !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / selector [ trivia ] COLON COLON NAME [ ( [ trivia ] ( OPAREN alist CPAREN ) ) ] !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / selector [ trivia ] IMM_CHI selector !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / selector [ trivia ] PLUS selector !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / selector [ trivia ] GEN_SIB selector !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / selector [ trivia ] ALT selector !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( OPAREN selector CPAREN )
-  style_type = [ trivia ] ( NAME OPAREN alist CPAREN ) / [ trivia ] NAME
-  stylize = [ trivia ] ( style_type COLON comma_sep_altexp )
-  trigger = [ trivia ] ( style_type COLON rule_ ) / [ trivia ] ( style_type COLON body )
-  line = [ trivia ] ( stylize SEMI ) / [ trivia ] ( trigger SEMI )
-  body = [ trivia ] ( OBRACE * ( ( [ trivia ] line ) ) CBRACE )
-  rule_ = [ trivia ] ( selector body )
-  stmt = [ trivia ] rule_ / [ trivia ] ( NAME ASSGN rule_ ) / [ trivia ] ( NAME ASSGN body ) / [ trivia ] ( NAME ASSGN exp ) / [ trivia ] NAME
-  stmts = [ trivia ] ( * ( ( [ trivia ] ( stmt SEMI ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  selector = [ trivia ] STAR / [ trivia ] CARET / [ trivia ] NAME / [ trivia ] DOT NAME / [ trivia ] HASH NAME / [ trivia ] COLOR / selector [ trivia ] COLON NAME [ ( [ trivia ] OPAREN [ trivia ] alist [ trivia ] CPAREN ) ] !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / selector [ trivia ] COLON COLON NAME [ ( [ trivia ] OPAREN [ trivia ] alist [ trivia ] CPAREN ) ] !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / selector [ trivia ] IMM_CHI selector !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / selector [ trivia ] PLUS selector !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / selector [ trivia ] GEN_SIB selector !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / selector [ trivia ] ALT selector !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] OPAREN selector CPAREN
+  style_type = [ trivia ] NAME OPAREN alist CPAREN / [ trivia ] NAME
+  stylize = [ trivia ] style_type COLON comma_sep_altexp
+  trigger = [ trivia ] style_type COLON rule_ / [ trivia ] style_type COLON body
+  line = [ trivia ] stylize SEMI / [ trivia ] trigger SEMI
+  body = [ trivia ] OBRACE * ( ( [ trivia ] line ) ) CBRACE
+  rule_ = [ trivia ] selector body
+  stmt = [ trivia ] rule_ / [ trivia ] NAME ASSGN rule_ / [ trivia ] NAME ASSGN body / [ trivia ] NAME ASSGN exp / [ trivia ] NAME
+  stmts = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) [ trivia ] stmt [ trivia ] SEMI ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   atomic DOLL = "$"
   atomic VW = "vw"
   atomic VH = "vh"
@@ -49,16 +49,18 @@ grammar ccs version "1.0.0" edition 2 {
   atomic COLON = ":"
   atomic ASSGN = "="
   atomic NUM = ( ( 1* ( DIGIT ) [ ( "." 1* ( DIGIT ) ) ] ) / ( "." 1* ( DIGIT ) ) )
-  atomic NAME = ( LETTER * ( ( LETTER / DIGIT / "-" / "_" ) ) )
+  atomic NAME = ( !( ( "none" / "vh" / "vw" / "s" ) !( LETTER / DIGIT / "-" / "_" ) ) LETTER * ( ( LETTER / DIGIT / "-" / "_" ) ) )
   atomic DIGIT = %x30-39
   atomic LETTER = ( %x41-5A / %x5F / %x61-7A )
   atomic COMMENT = ( "/*" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "*/" )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
-  entry main: value
+  __antlr_start = value * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
-    accept "0"
-    reject "$$$"
-    reject "selector {\n    st1: v ;\n    st2: va, vb, vc ;\n};"
-    reject "button {\n    on_click: { color: #f00; };\n    on_hover: ^ { opacity: .5; };\n};\n"
+    accept "selector {\n    st1: v ;\n    st2: va, vb, vc ;\n};"
+    accept "button {\n    on_click: { color: #f00; };\n    on_hover: ^ { opacity: .5; };\n};\n"
+    accept "size = 2 + 3 * 4;\nratio = (10 - 2) / 4;\noffset = -2.5;\npanel { width: $size; };\n"
+    reject ".panel {\n    width: 80vw;\n    height: 50vh;\n    opacity: 75%;\n    duration: 1.5s;\n};\n"
+    reject "* { opacity: 1; };\n^ { color: #123; };\n.panel { width: 10; };\n#main { height: 20; };\n#abc { opacity: .5; };\n"
   }
 }

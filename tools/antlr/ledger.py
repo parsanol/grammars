@@ -114,11 +114,25 @@ EXPLICIT_GAP_NOTES = {
             "examples/expressions.sql.tree — a grammars-v4 parse-tree dump "
             "(expected-output artifact, not SQL source); PARG's "
             "ordered-choice grammar accepts its text",
-    "tinyos_nesc": "embedded action dropped is harmless (OTHER token), "
-            "but the grammar's `NEW atom OPAR? atom? CPAR? | NEW atom AS "
-            "atom` alternative needs ANTLR adaptive prediction: PEG "
-            "commits to the optional form of `new TimerMilliC() as "
-            "Timer0`, leaving `as` unconsumed",
+    "tinyos_nesc": "the embedded action is dropped harmlessly and the "
+            "default-mode catch-all precedence guard stops `symbol : OTHER` "
+            "swallowing `{`/`}`; the remaining examples fail on ANTLR "
+            "adaptive loops: `singleLine`/`name_with_char` greedy "
+            "repetitions swallow the `()` of `event void Boot.booted()` "
+            "and the `->` of `BlinkC -> MainC.Boot` that the follow "
+            "context needs (event_condition_block / wiringName)",
+    "bibtex": "value choice `INTEGER_LITERAL | STRING_LITERAL`: "
+            "INTEGER_LITERAL's optional brace/quote prefix lets it match a "
+            "prefix of a braced string (`{10.1007/s10922-022-09700-5}`) "
+            "and commit, while ANTLR's lexer longest match picks the "
+            "whole STRING_LITERAL; the token-extension analysis does not "
+            "see an optional-prefixed token extended by a longer token",
+    "metamath": "example1 parses now; example2 (`tt $f term t $.`) "
+            "fails because typecode and variable are both `constant`/"
+            "`mathsymbol` repetitions over printable characters: PEG's "
+            "greedy mathsymbol consumes both `term` and `t`, while "
+            "ANTLR's adaptive loop ends the typecode before the variable "
+            "so the trailing `$.` matches",
     "unreal_angelscript": "the token-level `~` set is in the unused "
             "balancedtoken rule; the grammar's first example fails earlier "
             "on ordered-choice / token precedence",
@@ -135,12 +149,13 @@ EXPLICIT_GAP_NOTES = {
             "`keyvalue` consumes the following bare key (`solid`) that "
             "starts the next keyvalue; ANTLR adaptive prediction ends the "
             "repetition before it",
-    "yara": "modes STR/WILD/JUMP/ALT are lowered by the converter now, but "
-            "the committed artifact predates the re-bake and test.yar "
-            "advances to line 33 then fails on meta_value `number | "
-            "HEX_LITERAL`: DECIMAL_LITERAL matches the `0` prefix of "
-            "`0x00` before HEX_LITERAL (ANTLR longest match); token "
-            "longest-match / ordered-choice remains",
+    "yara": "modes STR/WILD/JUMP/ALT are lowered and the meta_value "
+            "longest-match ordering is fixed in round 9, but the committed "
+            "artifact predates the re-bake; with the merged converter "
+            "test.yar advances to line 93 and fails in `alt`'s jump "
+            "repetition: the `!( RP )` guard evaluates the RP mode "
+            "dispatcher whose `set __antlr_mode` state leaks from the "
+            "negative lookahead before the real RP matches",
 }
 
 # Conversion-report counters that mark a feature the converter dropped.

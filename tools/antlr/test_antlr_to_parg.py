@@ -451,8 +451,10 @@ class KeywordPrecedenceTest(unittest.TestCase):
         )
         text, _ = convert_g4(g4)
         line = rule_line(text, "STRING")
-        self.assertIn('* ( ( %x00-D7FF / %xE000-10FFFF ) )', line)
-        self.assertNotIn("!( (", line)
+        # greedy `.*` before the closing quote matches the LAST quote
+        # (ANTLR regex longest match), not a keyword guard
+        self.assertIn('*? ( ( %x00-D7FF / %xE000-10FFFF ) )', line)
+        self.assertNotIn('!( ( "', line)
 
 
 class TokenSetComplementTest(unittest.TestCase):
@@ -982,12 +984,193 @@ class ModeTokenPrecedenceTest(unittest.TestCase):
         self.assertIn('set __antlr_mode = "DEFAULT_MODE"',
                       rule_line(text, "CLOSE_B__m1"))
 
-    def test_default_mode_catch_all_is_not_guarded(self):
-        # the default-mode `any` fallback carries vacuous accepts several
-        # grammars agree on (pcre, velocity); it stays unguarded
+    def test_default_mode_catch_all_is_guarded_against_earlier_token(self):
+        # ANTLR's lexer only lets the catch-all match a character no
+        # earlier token rule wins; tinyos_nesc `symbol : OTHER` must not
+        # swallow `{`/`}` that OBRACE/CBRACE win
         text, _ = convert_g4(
             "lexer grammar T;\n"
             "A : 'a' ;\n"
             "OTHER : . ;\n")
+        self.assertEqual(
+            rule_line(text, "OTHER"),
+            "  atomic OTHER = ( !( A ) ( %x00-D7FF / %xE000-10FFFF ) )")
+
+    def test_default_mode_wildcard_ignores_later_single_char_rule(self):
+        # a later single-character token rule loses the tie to the
+        # earlier catch-all rule, so it does not guard it
+        text, _ = convert_g4(
+            "lexer grammar T;\n"
+            "OTHER : . ;\n"
+            "A : 'a' ;\n")
         self.assertEqual(rule_line(text, "OTHER"),
                          "  atomic OTHER = ( %x00-D7FF / %xE000-10FFFF )")
+
+
+class NullableTailPrefixReorderTest(unittest.TestCase):
+    """A branch whose trailing elements are nullable can stop after its
+    non-nullable core, so it shadows a longer branch the same way a bare
+    ref would: dot `stmt : node_stmt | ... | id_ '=' id_` where
+    `node_stmt = node_id attr_list?`, `node_id = id_ port?` (grammars#9)."""
+
+    def test_nullable_tail_core_moves_longer_branch_first(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "expr : wrapped | ID '=' ID ;\n"
+            "wrapped : ID trail? ;\n"
+            "trail : '[' ID ']' ;\n"
+            "ID : [a-z]+ ;\n")
+        self.assertEqual(rule_line(text, "expr"),
+                         '  expr = ID "=" ID / wrapped')
+
+
+class NestedAltReorderTest(unittest.TestCase):
+    """Prefix reordering applies to nested alternations too, not only the
+    top-level rule alternatives: focal `('all' | grpnum | linenum)` with
+    `linenum = grpnum '.' INTEGER` (grammars#9)."""
+
+    def test_nested_alt_moves_longer_prefix_branch_first(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "do_ : 'DO' ('all' | grpnum | linenum) ;\n"
+            "grpnum : INTEGER ;\n"
+            "linenum : grpnum '.' INTEGER ;\n"
+            "INTEGER : [0-9]+ ;\n")
+        self.assertEqual(rule_line(text, "do_"),
+                         '  do_ = "DO" ( "all" / linenum / grpnum )')
+
+
+class TokenLongestMatchReorderTest(unittest.TestCase):
+    """ANTLR's lexer resolves tokens by longest match, so a parser choice
+    of token refs must try the token that can consume more first:
+    muparser INT/FLOAT, supercollider DECIMAL/HEX/FLOAT, yara
+    HEX_LITERAL/DECIMAL_LITERAL, and literal-vs-token (`'$'` vs
+    STRING_ID) (grammars#9)."""
+
+    def test_longer_token_first(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "atom : ( INT | FLOAT ) ;\n"
+            "INT : [0-9]+ ;\n"
+            "FLOAT : [0-9]+ '.' [0-9]* | '.' [0-9]+ ;\n")
+        self.assertEqual(rule_line(text, "atom"), "  atom = ( FLOAT / INT )")
+
+    def test_optional_tail_superset_token_first(self):
+        # FLOAT matches everything DECIMAL matches plus optional
+        # fraction/exponent
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "number : ( DECIMAL | HEX | FLOAT ) ;\n"
+            "FLOAT : DECDIGIT+ ('.' DECDIGIT+)? ('e' DECDIGIT+)? ;\n"
+            "DECIMAL : DECDIGIT+ ;\n"
+            "HEX : '0x' HEXDIGIT+ ;\n"
+            "fragment DECDIGIT : [0-9] ;\n"
+            "fragment HEXDIGIT : [0-9a-f] ;\n")
+        self.assertEqual(rule_line(text, "number"),
+                         "  number = ( HEX / FLOAT / DECIMAL )")
+
+    def test_literal_prefixed_token_first(self):
+        # DECIMAL_LITERAL digits+ vs HEX_LITERAL '0x' hex+ (yara 0x00)
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "meta : number | HEX_LITERAL ;\n"
+            "number : DECIMAL_LITERAL ;\n"
+            "DECIMAL_LITERAL : DEC_DIGIT+ ;\n"
+            "HEX_LITERAL : '0x' HEX_DIGIT+ ;\n"
+            "fragment DEC_DIGIT : [0-9] ;\n"
+            "fragment HEX_DIGIT : [0-9a-f] ;\n")
+        self.assertEqual(rule_line(text, "meta"),
+                         "  meta = HEX_LITERAL / number")
+
+    def test_literal_shadowed_by_longer_token_moves_token_first(self):
+        # yara `('$' | STRING_ID) AT expr`: STRING_ID = '$' name*
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "e : ('$' | STRING_ID) ID ;\n"
+            "STRING_ID : '$' [a-zA-Z0-9_]* ;\n"
+            "ID : [a-z]+ ;\n")
+        self.assertEqual(rule_line(text, "e"),
+                         '  e = ( STRING_ID / "$" ) ID')
+
+
+class LongestTailRepetitionTest(unittest.TestCase):
+    """A greedy star followed by a non-nullable item whose first chars
+    overlap the star body must match up to the LAST item: `A* Y` becomes
+    `A*? Y !( A*? Y )` (turtle PN_PREFIX, prov-n PREFX, bibtex
+    STRING_LITERAL, rfc1035-style greedy lexer tails) (grammars#9)."""
+
+    def test_greedy_star_overlapping_tail_becomes_lazy_last_match(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "s : STRING_LITERAL ;\n"
+            "STRING_LITERAL : '{' (ESC | B)* '}' ;\n"
+            "fragment ESC : '\\\\' . ;\n"
+            "fragment B : ~[\\\\\\u0000-\\u001F] ;\n"
+            "WS : [ \\t\\r\\n]+ -> skip ;\n")
+        line = rule_line(text, "STRING_LITERAL")
+        self.assertIn('*? ( ( ESC / B ) ) "}" !( ( *? ( ( ESC / B ) ) "}" ) )',
+                      line)
+
+
+class ParserLiteralTokenPrecedenceTest(unittest.TestCase):
+    """ANTLR implicit literal tokens win equal-length ties against token
+    rules; a token rule must not match the literal text unless it can
+    match longer (rfc822 CHAR, asmRISCV NAME, metamath
+    PRINTABLECHARACTER; grammars#9)."""
+
+    def test_single_char_token_excludes_literal(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "email : atom '@' atom ;\n"
+            "atom : CHAR+ ;\n"
+            "CHAR : [\\u0000-\\u0127] ;\n")
+        self.assertEqual(
+            rule_line(text, "CHAR"),
+            '  atomic CHAR = ( !( ( "@" ) ) ( %x00-127 ) )')
+
+    def test_repetition_token_excludes_literal_unless_longer(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : PRINTABLECHARACTER '$.' ;\n"
+            "PRINTABLECHARACTER : [\\x21-\\x7E]+ ;\n")
+        self.assertEqual(
+            rule_line(text, "PRINTABLECHARACTER"),
+            '  atomic PRINTABLECHARACTER = ( !( ( "$." ) !( %x21-7E ) ) '
+            '( 1* ( %x21-7E ) ) )')
+
+    def test_identifier_token_excludes_nonword_literal(self):
+        # asmRISCV NAME : [.A-Z_] ... vs parser literal '.align'
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : '.align' NAME ;\n"
+            "NAME : [.A-Za-z_][A-Za-z0-9_]* ;\n")
+        line = rule_line(text, "NAME")
+        self.assertIn('!( ( ".align" ) !( ', line)
+
+
+class NestedContextTriviaTest(unittest.TestCase):
+    """ANTLR skips hidden tokens before every token, including parser
+    literals inside optional/repetition bodies and alternatives in
+    repetition bodies (prov-n optionalAttributeValuePairs, yara
+    string_id_list; grammars#9)."""
+
+    def test_literal_in_optional_sequence_gets_trivia(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : ID (',' '[' ID ']')? ;\n"
+            "ID : [a-z]+ ;\n"
+            "WS : ' '+ -> skip ;\n")
+        self.assertEqual(
+            rule_line(text, "main"),
+            '  main = [ trivia ] ID [ ( [ trivia ] "," [ trivia ] "[" '
+            '[ trivia ] ID [ trivia ] "]" ) ]')
+
+    def test_alt_in_repetition_body_gets_trivia(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : ID (',' (ID | WILD))* EOF ;\n"
+            "ID : [a-z]+ ;\n"
+            "WILD : [a-z]+ '*' ;\n"
+            "WS : ' '+ -> skip ;\n")
+        line = rule_line(text, "main")
+        self.assertIn('[ trivia ] ( WILD / ID )', line)

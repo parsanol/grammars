@@ -9,27 +9,27 @@ grammar supercollider version "1.0.0" edition 2 {
   topLevelStatement = [ trivia ] compound / [ trivia ] statement
   compound = [ trivia ] lparen * ( ( [ trivia ] !( rparen ) statement ) ) rparen * ( ( [ trivia ] postfix ) ) [ ( [ trivia ] semicolon ) ]
   statement = [ trivia ] argdecls / [ trivia ] assignment / [ trivia ] expression [ ( [ trivia ] semicolon ) ]
-  argdecls = [ trivia ] 1* ( ( [ trivia ] argdecl semicolon ) )
-  argdecl = [ trivia ] keyword_var instancename * ( ( [ trivia ] comma instancename ) ) [ ( [ trivia ] equals expression ) ]
+  argdecls = [ trivia ] 1* ( ( [ trivia ] argdecl [ trivia ] semicolon ) )
+  argdecl = [ trivia ] keyword_var instancename * ( ( [ trivia ] comma [ trivia ] instancename ) ) [ ( [ trivia ] equals [ trivia ] expression ) ]
   assignment = [ trivia ] instancename equals expression [ ( [ trivia ] semicolon ) ]
   expression = [ trivia ] primary * ( ( [ trivia ] postfix ) ) / [ trivia ] star expression / [ trivia ] minus expression / expression [ trivia ] ( lt_gt / lt_equals / gt_equals / equals_equals / bang_equals / star / slash / plus / minus / bang / lt / gt ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] dot_dot expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   postfix = [ trivia ] dot methodname [ ( [ trivia ] arguments ) ] * ( ( [ trivia ] block ) ) / [ trivia ] dot lparen [ ( [ trivia ] expressionlist ) ] rparen * ( ( [ trivia ] block ) ) / [ trivia ] arguments * ( ( [ trivia ] block ) ) / [ trivia ] 1* ( ( [ trivia ] block ) ) / [ trivia ] lbracket expression rbracket
   primary = [ trivia ] block / [ trivia ] array / [ trivia ] literal / [ trivia ] symbol / [ trivia ] instancename / [ trivia ] classname / [ trivia ] lparen expression rparen
   block = [ trivia ] lbrace [ ( [ trivia ] blockargs ) ] * ( ( [ trivia ] !( rbrace ) statement ) ) rbrace
-  blockargs = [ trivia ] pipe blockarg * ( ( [ trivia ] !( pipe ) comma blockarg ) ) pipe
-  blockarg = [ trivia ] instancename [ ( [ trivia ] equals expression ) ]
+  blockargs = [ trivia ] pipe blockarg * ( ( [ trivia ] !( pipe ) [ trivia ] comma [ trivia ] blockarg ) ) pipe
+  blockarg = [ trivia ] instancename [ ( [ trivia ] equals [ trivia ] expression ) ]
   arguments = [ trivia ] lparen [ ( [ trivia ] expressionlist ) ] rparen
   methodname = [ trivia ] VARNAMELITERAL
   classname = [ trivia ] CLASSNAMELITERAL
   instancename = [ trivia ] VARNAMELITERAL
   symbol = [ trivia ] SYMBOL
-  expressionlist = [ trivia ] callarg * ( ( [ trivia ] comma callarg ) )
+  expressionlist = [ trivia ] callarg * ( ( [ trivia ] comma [ trivia ] callarg ) )
   callarg = [ trivia ] keywordarg / [ trivia ] expression
   keywordarg = [ trivia ] VARNAMELITERAL colon expression
-  array = [ trivia ] lbracket [ ( [ trivia ] arrayelement * ( ( [ trivia ] comma arrayelement ) ) [ ( [ trivia ] comma ) ] ) ] rbracket
+  array = [ trivia ] lbracket [ ( [ trivia ] arrayelement [ trivia ] * ( ( [ trivia ] comma [ trivia ] arrayelement ) ) [ trivia ] [ ( [ trivia ] comma ) ] ) ] rbracket
   arrayelement = [ trivia ] keywordarg / [ trivia ] expression
   literal = [ trivia ] number / [ trivia ] STRING1 / [ trivia ] STRING2 / [ trivia ] TRUE / [ trivia ] FALSE / [ trivia ] NIL
-  number = [ trivia ] ( DECIMAL / HEX / FLOAT )
+  number = [ trivia ] ( HEX / FLOAT / DECIMAL )
   atomic TRUE = ( "true" ) as TRUE
   atomic FALSE = ( "false" ) as FALSE
   atomic NIL = ( "nil" ) as NIL
@@ -38,7 +38,7 @@ grammar supercollider version "1.0.0" edition 2 {
   atomic FLOAT = ( 1* ( DECDIGIT ) [ ( "." 1* ( DECDIGIT ) ) ] [ ( "e" 1* ( DECDIGIT ) ) ] [ "pi" ] ) as FLOAT
   atomic HEX = ( "0x" 1* ( ( HEXDIGIT / DECDIGIT ) ) ) as HEX
   atomic DECIMAL = ( 1* ( DECDIGIT ) [ "pi" ] ) as DECIMAL
-  atomic VARNAMELITERAL = ( %x61-7A * ( ( %x30-39 / %x41-5A / %x61-7A ) ) ) as VARNAMELITERAL
+  atomic VARNAMELITERAL = ( !( ( "false" / "true" / "nil" / "var" ) !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ( %x61-7A * ( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) as VARNAMELITERAL
   atomic CLASSNAMELITERAL = ( %x41-5A * ( ( %x30-39 / %x41-5A / %x61-7A ) ) ) as CLASSNAMELITERAL
   atomic SYMBOL = ( "\\" ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as SYMBOL
   atomic STRING1 = ( "\"" * ( ( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "\"" ) as STRING1
@@ -73,9 +73,10 @@ grammar supercollider version "1.0.0" edition 2 {
   atomic lbrace = ( "{" ) as lbrace
   atomic pipe = ( "|" ) as pipe
   atomic rbrace = ( "}" ) as rbrace
-  entry main: file_
+  __antlr_start = file_ * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
-    reject "{ PinkNoise.ar(0.1) }.play;\n"
-    reject "{ SinOsc.ar(SinOsc.kr([1, 3]).exprange(100, 2e3), 0, 0.2) }.play\n\n\n"
+    accept "{ PinkNoise.ar(0.1) }.play;\n"
+    accept "{ SinOsc.ar(SinOsc.kr([1, 3]).exprange(100, 2e3), 0, 0.2) }.play\n\n\n"
   }
 }

@@ -13,35 +13,35 @@ grammar TURTLE version "1.0.0" edition 2 {
   sparqlBase = [ trivia ] keyword_BASE IRIREF
   sparqlPrefix = [ trivia ] keyword_PREFIX PNAME_NS IRIREF
   triples = [ trivia ] subject predicateObjectList / [ trivia ] blankNodePropertyList [ ( [ trivia ] predicateObjectList ) ]
-  predicateObjectList = [ trivia ] verb objectList * ( ( [ trivia ] semicolon [ ( [ trivia ] verb objectList ) ] ) )
-  objectList = [ trivia ] object_ * ( ( [ trivia ] comma object_ ) )
+  predicateObjectList = [ trivia ] verb objectList * ( ( [ trivia ] semicolon [ trivia ] [ ( [ trivia ] verb [ trivia ] objectList ) ] ) )
+  objectList = [ trivia ] object_ * ( ( [ trivia ] comma [ trivia ] object_ ) )
   verb = [ trivia ] predicate / [ trivia ] keyword_a
   subject = [ trivia ] iri / [ trivia ] BlankNode / [ trivia ] collection
   predicate = [ trivia ] iri
   object_ = [ trivia ] iri / [ trivia ] BlankNode / [ trivia ] collection / [ trivia ] blankNodePropertyList / [ trivia ] literal
   literal = [ trivia ] rdfLiteral / [ trivia ] NumericLiteral / [ trivia ] BooleanLiteral
   blankNodePropertyList = [ trivia ] lbracket predicateObjectList rbracket
-  collection = [ trivia ] lparen * ( ( [ trivia ] !( rparen ) object_ ) ) rparen
-  rdfLiteral = [ trivia ] String [ ( [ trivia ] ( LANGTAG / ( caret_caret iri ) ) ) ]
+  collection = [ trivia ] lparen * ( ( [ trivia ] object_ ) ) rparen
+  rdfLiteral = [ trivia ] String [ ( [ trivia ] ( LANGTAG / ( [ trivia ] caret_caret [ trivia ] iri ) ) ) ]
   iri = [ trivia ] IRIREF / [ trivia ] PrefixedName
   atomic NumericLiteral = ( INTEGER / DECIMAL / DOUBLE ) as NumericLiteral
   atomic BooleanLiteral = ( "true" / "false" ) as BooleanLiteral
   atomic String = ( STRING_LITERAL_QUOTE / STRING_LITERAL_SINGLE_QUOTE / STRING_LITERAL_LONG_SINGLE_QUOTE / STRING_LITERAL_LONG_QUOTE ) as String
   atomic BlankNode = ( BLANK_NODE_LABEL / ANON ) as BlankNode
   atomic WS = ( 1* ( ( ( %x09-0A / %x0C-0D ) / " " ) ) ) as WS
-  atomic PN_PREFIX = ( PN_CHARS_BASE [ ( * ( ( PN_CHARS / "." ) ) PN_CHARS ) ] ) as PN_PREFIX
+  atomic PN_PREFIX = ( PN_CHARS_BASE [ ( *? ( ( PN_CHARS / "." ) ) PN_CHARS !( ( *? ( ( PN_CHARS / "." ) ) PN_CHARS ) ) ) ] ) as PN_PREFIX
   atomic IRIREF = ( "<" * ( ( ( %x21 / %x23-3B / %x3D / %x3F-5B / %x5D / %x5F / %x61-7A / %x7E-D7FF / %xE000-10FFFF ) / UCHAR ) ) ">" ) as IRIREF
   atomic PNAME_NS = ( [ PN_PREFIX ] ":" ) as PNAME_NS
   atomic PrefixedName = ( PNAME_LN / PNAME_NS ) as PrefixedName
   atomic PNAME_LN = ( PNAME_NS PN_LOCAL ) as PNAME_LN
-  atomic BLANK_NODE_LABEL = ( "_:" ( PN_CHARS_U / %x30-39 ) [ ( * ( ( PN_CHARS / "." ) ) PN_CHARS ) ] ) as BLANK_NODE_LABEL
+  atomic BLANK_NODE_LABEL = ( "_:" ( PN_CHARS_U / %x30-39 ) [ ( *? ( ( PN_CHARS / "." ) ) PN_CHARS !( ( *? ( ( PN_CHARS / "." ) ) PN_CHARS ) ) ) ] ) as BLANK_NODE_LABEL
   atomic LANGTAG = ( "@" 1* ( ( %x41-5A / %x61-7A ) ) * ( ( "-" 1* ( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) ) as LANGTAG
   atomic INTEGER = ( [ ( %x2B / %x2D ) ] 1* ( %x30-39 ) ) as INTEGER
   atomic DECIMAL = ( [ ( %x2B / %x2D ) ] * ( %x30-39 ) "." 1* ( %x30-39 ) ) as DECIMAL
   atomic DOUBLE = ( [ ( %x2B / %x2D ) ] ( ( 1* ( %x30-39 ) "." * ( %x30-39 ) EXPONENT ) / ( "." 1* ( %x30-39 ) EXPONENT ) / ( 1* ( %x30-39 ) EXPONENT ) ) ) as DOUBLE
   atomic EXPONENT = ( ( %x45 / %x65 ) [ ( %x2B / %x2D ) ] 1* ( %x30-39 ) ) as EXPONENT
-  atomic STRING_LITERAL_LONG_SINGLE_QUOTE = ( "'''" * ( ( [ ( "''" / "'" ) ] ( ( %x27 / %x5C / %x5E ) / ECHAR / UCHAR / "\"" ) ) ) "'''" ) as STRING_LITERAL_LONG_SINGLE_QUOTE
-  atomic STRING_LITERAL_LONG_QUOTE = ( "\"\"\"" * ( ( [ ( "\"\"" / "\"" ) ] ( ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / ECHAR / UCHAR / "'" ) ) ) "\"\"\"" ) as STRING_LITERAL_LONG_QUOTE
+  atomic STRING_LITERAL_LONG_SINGLE_QUOTE = ( "'''" *? ( ( [ ( "''" / "'" ) ] ( ( %x27 / %x5C / %x5E ) / ECHAR / UCHAR / "\"" ) ) ) "'''" !( ( *? ( ( [ ( "''" / "'" ) ] ( ( %x27 / %x5C / %x5E ) / ECHAR / UCHAR / "\"" ) ) ) "'''" ) ) ) as STRING_LITERAL_LONG_SINGLE_QUOTE
+  atomic STRING_LITERAL_LONG_QUOTE = ( "\"\"\"" *? ( ( [ ( "\"\"" / "\"" ) ] ( ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / ECHAR / UCHAR / "'" ) ) ) "\"\"\"" !( ( *? ( ( [ ( "\"\"" / "\"" ) ] ( ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / ECHAR / UCHAR / "'" ) ) ) "\"\"\"" ) ) ) as STRING_LITERAL_LONG_QUOTE
   atomic STRING_LITERAL_QUOTE = ( "\"" * ( ( ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / "'" / "\\\"" ) ) "\"" ) as STRING_LITERAL_QUOTE
   atomic STRING_LITERAL_SINGLE_QUOTE = ( "'" * ( ( ( %x00-09 / %x0B-0C / %x0E-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) / ECHAR / UCHAR / "\"" ) ) "'" ) as STRING_LITERAL_SINGLE_QUOTE
   atomic UCHAR = ( ( "\\u" HEX HEX HEX HEX ) / ( "\\U" HEX HEX HEX HEX HEX HEX HEX HEX ) ) as UCHAR
@@ -51,7 +51,7 @@ grammar TURTLE version "1.0.0" edition 2 {
   atomic PN_CHARS_BASE = ( %x41-5A / %x61-7A / %xC0-D6 / %xD8-F6 / %xF8-2FF / %x370-37D / %x37F-1FFF / %x200C-200D / %x2070-218F / %x2C00-2FEF / %x3001-D7FF / %xF900-FDCF / %xFDF0-FFFD ) as PN_CHARS_BASE
   atomic PN_CHARS_U = ( PN_CHARS_BASE / "_" ) as PN_CHARS_U
   atomic PN_CHARS = ( PN_CHARS_U / "-" / %x30-39 / "·" / %x300-36F / %x203F-2040 ) as PN_CHARS
-  atomic PN_LOCAL = ( ( PN_CHARS_U / ":" / %x30-39 / PLX ) [ ( * ( ( PN_CHARS / "." / ":" / PLX ) ) ( PN_CHARS / ":" / PLX ) ) ] ) as PN_LOCAL
+  atomic PN_LOCAL = ( ( PN_CHARS_U / ":" / %x30-39 / PLX ) [ ( *? ( ( PN_CHARS / "." / ":" / PLX ) ) ( PN_CHARS / ":" / PLX ) !( ( *? ( ( PN_CHARS / "." / ":" / PLX ) ) ( PN_CHARS / ":" / PLX ) ) ) ) ] ) as PN_LOCAL
   atomic PLX = ( PERCENT / PN_LOCAL_ESC ) as PLX
   atomic PERCENT = ( "%" HEX HEX ) as PERCENT
   atomic HEX = ( %x30-39 / %x41-46 / %x61-66 ) as HEX
@@ -71,5 +71,6 @@ grammar TURTLE version "1.0.0" edition 2 {
   atomic rbracket = ( "]" ) as rbracket
   atomic caret_caret = ( "^^" ) as caret_caret
   atomic keyword_a = ( "a" ) as keyword_a
-  entry main: turtleDoc
+  __antlr_start = turtleDoc * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
 }
