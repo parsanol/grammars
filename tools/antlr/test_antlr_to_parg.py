@@ -182,13 +182,25 @@ class GuardLoopsTest(unittest.TestCase):
         self.assertNotIn("!( wrapper )", expr)
         self.assertIn("1* (", expr)
 
-    def test_guard_kept_for_unrelated_follow_item(self):
+    def test_guard_kept_for_overlapping_follow_item(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "block : '>' NAME+ 'x' ;\n"
+            "NAME : [a-z]+ ;\n" + self.WS)
+        block = rule_line(text, "block")
+        self.assertIn('!( ( "x"', block)
+
+    def test_guard_pruned_for_disjoint_follow_item(self):
+        # NAME starts [a-z] and '<' cannot start NAME: the possessive
+        # repetition already stops at '<', and the needless lookahead is
+        # omitted (also keeping state-mutating token dispatchers out of
+        # lookahead, grammars#6).
         text, _ = convert_g4(
             "grammar T;\n"
             "block : '>' NAME+ '<' ;\n"
             "NAME : [a-z]+ ;\n" + self.WS)
         block = rule_line(text, "block")
-        self.assertIn('!( "<" )', block)
+        self.assertNotIn("!( ", block)
 
 
 class CaptureProfileTest(unittest.TestCase):
@@ -490,18 +502,19 @@ class TokenSetComplementTest(unittest.TestCase):
 
 
 class LexerModeTriviaTest(unittest.TestCase):
-    """Rules declared inside a `mode ...;` block are only active after a
-    lexer mode switch, which is not simulated.  They must not enter the
-    always-on `skip = trivia`: a catch-all mode rule (e.g. Verilog's
-    SOURCE_TEXT in SOURCE_TEXT_MODE) would swallow the whole input as
-    trivia and over-accept every example (grammars#9)."""
+    """Lexer modes are lowered into the `__antlr_mode` state slot when the
+    mode machine is sound (flat `mode()` or push/pop with one deterministic
+    parent, no `more`): skip trivia dispatches on the active mode so a
+    mode-scoped hidden rule (Verilog's SOURCE_TEXT in SOURCE_TEXT_MODE,
+    mermaid's ER_COMMENT/ER_WS) is only active in its own mode, never in
+    the always-on default trivia (grammars#6)."""
 
-    def test_mode_scoped_rules_are_not_trivia(self):
+    def test_mode_scoped_trivia_is_dispatched_by_mode(self):
         g4 = (
             "lexer grammar T;\n"
             "channels { DIRECTIVES }\n"
-            "WS : [ \\t\\r\\n]+ -> channel(HIDDEN) ;\n"
             "PUSH : '`' -> pushMode(M) ;\n"
+            "WS : [ \\t\\r\\n]+ -> channel(HIDDEN) ;\n"
             "mode M;\n"
             "M_HIDDEN : [a-z]+ -> channel(HIDDEN) ;\n"
             "M_DIRECT : .+ -> channel(DIRECTIVES) ;\n"
@@ -509,10 +522,35 @@ class LexerModeTriviaTest(unittest.TestCase):
         text, report = convert_g4(g4)
         trivia = [line for line in text.splitlines()
                   if line.strip().startswith("trivia = ")][0]
-        self.assertIn("WS", trivia)
+        self.assertIn("trivia = 1*( switch __antlr_mode {", trivia)
+        self.assertIn('"DEFAULT_MODE" -> __antlr_trivia_m0', trivia)
+        self.assertIn('"M" -> __antlr_trivia_m1', trivia)
         self.assertNotIn("M_HIDDEN", trivia)
         self.assertNotIn("M_DIRECT", trivia)
+        default_arm = rule_line(text, "__antlr_trivia_m0")
+        mode_arm = rule_line(text, "__antlr_trivia_m1")
+        self.assertIn("WS__raw", default_arm)
+        self.assertNotIn("M_HIDDEN", default_arm)
+        self.assertIn("M_HIDDEN__raw", mode_arm)
+        self.assertIn("M_DIRECT__raw", mode_arm)
         self.assertEqual(report["counts"]["modes"], 1)
+        self.assertEqual(report["counts"]["modes_simulated"], 1)
+
+    def test_more_command_keeps_modes_unsimulated(self):
+        # `more` concatenates token text across lexer rules; the state
+        # ops cannot express that, so the mode machine stays dropped.
+        g4 = (
+            "grammar T;\n"
+            "main : A ;\n"
+            "ML : 'x' -> more ;\n"
+            "A : 'a' ;\n"
+            "mode M;\n"
+            "B : 'b' ;\n"
+        )
+        text, report = convert_g4(g4)
+        self.assertNotIn("modes_simulated", report["counts"])
+        self.assertGreater(report["counts"]["unsupported_commands"], 0)
+        self.assertNotIn("state __antlr_mode", text)
 
 
 
@@ -613,7 +651,7 @@ class FlattenedSequenceTest(unittest.TestCase):
         self.assertEqual(
             line,
             "  log = [ trivia ] 1* ( ( [ trivia ] "
-            "[ ( [ trivia ] line ) ] EOL ) )")
+            "[ ( [ trivia ] line ) ] [ trivia ] EOL ) )")
 
 
 class KeywordLiteralBoundaryTest(unittest.TestCase):
@@ -799,7 +837,7 @@ class StarAlternativeLoweringTest(unittest.TestCase):
             "WS : [ \\t]+ -> skip ;\n")
         self.assertEqual(
             rule_line(text, "group"),
-            "  group = [ trivia ] \"{\" * ( ( [ trivia ] !( \"}\" ) expr ) ) \"}\"")
+            "  group = [ trivia ] \"{\" * ( ( [ trivia ] expr ) ) \"}\"")
 
 
 class OptionalBacktrackTest(unittest.TestCase):
@@ -881,8 +919,10 @@ class ModeTokenPrecedenceTest(unittest.TestCase):
             "mode Value;\n"
             "V_END : '}' ;\n"
             "V_VALUE : . ;\n")
-        self.assertEqual(rule_line(text, "V_VALUE"),
-                         "  atomic V_VALUE = ( !( V_END ) ( %x00-D7FF / %xE000-10FFFF ) )")
+        self.assertEqual(
+            rule_line(text, "V_VALUE__raw"),
+            "  atomic V_VALUE__raw = ( !( V_END__raw ) "
+            "( %x00-D7FF / %xE000-10FFFF ) )")
 
     def test_mode_catch_all_is_guarded_against_later_longer_rule(self):
         # arden `TEXT : .+?;` against the later two-character `ADSC : ';;'`
@@ -893,9 +933,54 @@ class ModeTokenPrecedenceTest(unittest.TestCase):
             "TEXT : .+? ;\n"
             "UTEXT : ~[;:^]+ ;\n"
             "ADSC : ';;' ;\n")
-        line = rule_line(text, "TEXT")
-        self.assertTrue(line.startswith("  atomic TEXT = ( !( ( COLON_T / ADSC ) )"),
-                        line)
+        line = rule_line(text, "TEXT__raw")
+        self.assertTrue(
+            line.startswith(
+                "  atomic TEXT__raw = ( !( ( COLON_T__raw / ADSC__raw ) )"),
+            line)
+
+    def test_flat_mode_lowering_and_type_alias_dispatcher(self):
+        text, report = convert_g4(
+            "grammar T;\n"
+            "main : A rest ;\n"
+            "rest : ALIAS ;\n"
+            "A : 'a' -> mode(M) ;\n"
+            "ALIAS : 'c' -> mode(DEFAULT_MODE) ;\n"
+            "mode M;\n"
+            "A_M : 'b' -> type(A) ;\n")
+        self.assertEqual(report["counts"]["modes_simulated"], 1)
+        self.assertIn("state __antlr_mode: string", text)
+        self.assertIn(
+            '  A = switch __antlr_mode { "DEFAULT_MODE" -> A__m0 "M" -> A__m1 }',
+            text)
+        self.assertIn(
+            '  ALIAS = switch __antlr_mode { "DEFAULT_MODE" -> ALIAS__m0 }',
+            text)
+        # each producer writes its target mode after matching
+        self.assertIn('set __antlr_mode = "M"', rule_line(text, "A__m0"))
+        self.assertIn('set __antlr_mode = "DEFAULT_MODE"',
+                      rule_line(text, "ALIAS__m0"))
+        # a token type absent from the active mode fails (no default arm)
+        self.assertNotIn("_ ->", rule_line(text, "A"))
+        # the entry wrapper initialises the slot before any token
+        self.assertIn(
+            'atomic __antlr_start = ( set __antlr_mode = "DEFAULT_MODE" ) '
+            "main * ( %x00-D7FF / %xE000-10FFFF )", text)
+
+    def test_push_pop_lowering_restores_the_pushed_parent(self):
+        text, report = convert_g4(
+            "grammar T;\n"
+            "main : OPEN body CLOSE ;\n"
+            "body : INNER CLOSE_B ;\n"
+            "OPEN : '{' -> pushMode(BODY) ;\n"
+            "CLOSE : '}' ;\n"
+            "mode BODY;\n"
+            "INNER : [a-z]+ ;\n"
+            "CLOSE_B : '}' -> popMode ;\n")
+        self.assertEqual(report["counts"]["modes_simulated"], 1)
+        self.assertIn('set __antlr_mode = "BODY"', rule_line(text, "OPEN__m0"))
+        self.assertIn('set __antlr_mode = "DEFAULT_MODE"',
+                      rule_line(text, "CLOSE_B__m1"))
 
     def test_default_mode_catch_all_is_not_guarded(self):
         # the default-mode `any` fallback carries vacuous accepts several

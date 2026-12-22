@@ -1812,12 +1812,14 @@ class Emitter:
                 k = e[0]
                 if k == "lit" and e[1] and _word_re.match(e[1]):
                     return ("seq", [e, ("notlook", ("class", _ident_boundary))])
-                # Capture profile: parser word literals were rewritten to
-                # references to literal-bodied token rules; keep the same
-                # boundary guard so `interfaceFoo` still tokenizes as an
-                # identifier, not keyword `interface` + `Foo`
-                # (webidl example document.idl).
-                if (self.captures != "none" and k == "ref"
+                # A parser word literal rewritten to a reference to a
+                # literal-bodied token rule (capture profile) or written as a
+                # token reference directly (classic profile: mermaid
+                # entityattributetype `ER_STRINGTYPE` vs `ER_NAME` on
+                # `string[]`) carries the same boundary guard: ANTLR's
+                # longest match gives a longer identifier token to the
+                # identifier rule, not the keyword literal.
+                if (k == "ref"
                         and e[1] and (_word_re.match(token_literals.get(e[1]) or ""))):
                     return ("seq", [e, ("notlook", ("class", _ident_boundary))])
                 if k in ("seq", "alt"):
@@ -2056,6 +2058,195 @@ class Emitter:
             lexer_branches[rname] = (
                 [expand_optional_backtrack(b) for b in exprs], has_empty)
 
+        # ---- lexer mode simulation (grammars#6/#9) -------------------------
+        # ANTLR lexer modes select which rules compete at each token and
+        # `mode`/`pushMode`/`popMode` switch that set; `type()` aliases a
+        # mode rule onto another token type.  PARG has per-parse state slots
+        # (`set` / `switch`) but no stack.  Lower the mode machine into an
+        # `__antlr_mode` slot when it is sound: flat mode transitions, or
+        # push/pop with one deterministic parent mode (a `popMode` restores
+        # that parent), commands uniform across a rule's alternatives, and
+        # no `more` text accumulation.  Each parser-referenced token type
+        # becomes a `switch` dispatcher over the mode-specific producers
+        # (every rule whose own name is the type or whose `type()` names it),
+        # each producer sets the slot to its target mode after matching, and
+        # `skip = trivia` dispatches on the slot so mode-scoped hidden rules
+        # are only active in their own mode.
+        def _mode_label(m):
+            return "DEFAULT_MODE" if not m else m
+
+        def _mode_transitions(r, pop_target):
+            out = []
+            for a in r["alts"]:
+                for cname_, cexpr_ in a["commands"]:
+                    if cname_ in ("mode", "pushMode"):
+                        out.append(("set", _mode_label(cexpr_)))
+                    elif cname_ == "popMode":
+                        out.append(("set", pop_target[r["name"]]))
+            return out
+
+        mode_plan = None
+        if any(r.get("mode") for r in lexer_rules):
+            _ok = True
+            _nonfrag = [r for r in lexer_rules if not r.get("fragment")]
+            for r in _nonfrag:
+                _cls = set()
+                for a in r["alts"]:
+                    _cls.add(tuple(sorted(tuple(c) for c in a["commands"])))
+                if len(_cls) > 1:
+                    _ok = False
+                    break
+            _pop_target = {}
+            if _ok:
+                _push_parents = {}
+                _mode_entries = {}
+                _pops = []
+                for r in _nonfrag:
+                    _src = _mode_label(r.get("mode"))
+                    for a in r["alts"]:
+                        for cname_, cexpr_ in a["commands"]:
+                            if cname_ in ("mode", "pushMode"):
+                                _tgt = _mode_label(cexpr_)
+                                _mode_entries.setdefault(_tgt, set()).add(
+                                    (_src, cname_))
+                                if cname_ == "pushMode":
+                                    _push_parents.setdefault(_tgt, set()).add(
+                                        _src)
+                            elif cname_ == "popMode":
+                                _pops.append((r["name"], _src))
+                            elif cname_ == "more":
+                                _ok = False
+                if _ok:
+                    for _rname, _src in _pops:
+                        _parents = _push_parents.get(_src, set())
+                        if len(_parents) != 1:
+                            _ok = False
+                            break
+                        _p = next(iter(_parents))
+                        if _p == _src:
+                            _ok = False
+                            break
+                        _entries = _mode_entries.get(_src, set())
+                        if any(kind != "pushMode" or s != _p
+                               for s, kind in _entries):
+                            _ok = False
+                            break
+                        _pop_target[_rname] = _p
+            if _ok:
+                _mode_used = set(used) | set(name_map.values())
+                _mode_used |= set(r["name"] for r in parser_rules + lexer_rules)
+                _allocated = []
+
+                def _m_alloc(base):
+                    cand = base
+                    n_ = 2
+                    while cand in _mode_used:
+                        cand = "%s_%d" % (base, n_)
+                        n_ += 1
+                    _mode_used.add(cand)
+                    _allocated.append(cand)
+                    return cand
+
+                _slot = "__antlr_mode"
+                while (_slot in _mode_used or _slot in RESERVED
+                       or _slot in name_map or _slot in name_map.values()):
+                    _slot = "_" + _slot
+
+                _raw_of = {}
+                _raw_by_emitted = {}
+                for r in _nonfrag:
+                    _raw = _m_alloc(nm(r["name"]) + "__raw")
+                    _raw_of[r["name"]] = _raw
+                    _raw_by_emitted[nm(r["name"])] = _raw
+
+                _mode_order = ["DEFAULT_MODE"]
+                for r in lexer_rules:
+                    _lbl = _mode_label(r.get("mode"))
+                    if _lbl not in _mode_order:
+                        _mode_order.append(_lbl)
+                _mode_idx = {m_: i for i, m_ in enumerate(_mode_order)}
+
+                _producers = {}
+                _trivia_by_mode = {}
+                for r in _nonfrag:
+                    _commands = r["alts"][0]["commands"] if r["alts"] else []
+                    _mode = _mode_label(r.get("mode"))
+                    _trans = _mode_transitions(r, _pop_target)
+                    _is_triv = any(
+                        c[0] == "skip"
+                        or (c[0] == "channel" and _is_hidden_channel(c[1]))
+                        for c in _commands)
+                    if _is_triv:
+                        _body = rules_map.get(nm(r["name"]))
+                        if _body is not None and not expr_nullable(
+                                _body, rules_map):
+                            _trivia_by_mode.setdefault(_mode, []).append(
+                                (r["name"], _trans))
+                        else:
+                            warnings.append({
+                                "kind": "trivia",
+                                "message": "nullable trivia rule %s excluded "
+                                           "from skip" % nm(r["name"])})
+                        continue
+                    _tname = None
+                    for cname_, cexpr_ in _commands:
+                        if cname_ == "type":
+                            _tname = cexpr_
+                    if _tname is None:
+                        _tname = r["name"]
+                    _producers.setdefault((nm(_tname), _mode), []).append(
+                        (r["name"], _trans))
+
+                _parser_rule_names = set(nm(r["name"]) for r in parser_rules)
+                _token_refs = set()
+                for _rn, (_ex, _he) in parser_branches.items():
+                    for _b in _ex:
+                        all_refs(_b, _token_refs)
+                _token_refs -= _parser_rule_names
+                _nonfrag_names = set(nm(r["name"]) for r in _nonfrag)
+                _producer_types = set(t for (t, m_) in _producers)
+                if not parser_rules and lexer_rules:
+                    # lexer-only grammar: the entry is the first lexer rule
+                    _entry_tok = nm(lexer_rules[0]["name"])
+                    if _entry_tok not in _producer_types:
+                        _ok = False
+                    else:
+                        _token_refs.add(_entry_tok)
+                _dispatch_types = sorted(
+                    t for t in _token_refs
+                    if t in _nonfrag_names or t in _producer_types)
+
+                _helper_names = {}
+                for _tname in _dispatch_types:
+                    for m_ in _mode_order:
+                        if (_tname, m_) in _producers:
+                            _helper_names[(_tname, m_)] = _m_alloc(
+                                "%s__m%s" % (_tname, _mode_idx[m_]))
+
+                _trivia_arms = {}
+                for m_ in _mode_order:
+                    if _trivia_by_mode.get(m_):
+                        _trivia_arms[m_] = _m_alloc(
+                            "__antlr_trivia_m%s" % _mode_idx[m_])
+
+                if _ok:
+                    mode_plan = {
+                        "slot": _slot,
+                        "raw_of": _raw_of,
+                        "raw_by_emitted": _raw_by_emitted,
+                        "mode_order": _mode_order,
+                        "producers": _producers,
+                        "trivia_by_mode": _trivia_by_mode,
+                        "dispatch_types": _dispatch_types,
+                        "helper_names": _helper_names,
+                        "trivia_arms": _trivia_arms,
+                    }
+                    used.update(_allocated)
+                    warnings[:] = [w for w in warnings
+                                   if w.get("kind") != "mode"]
+                    conv.counts["modes_simulated"] = len(
+                        set(r.get("mode") for r in lexer_rules if r.get("mode")))
+
         lines = []
         lines.append("# ANTLR4 grammar port (antlr/grammars-v4 -> PARG).")
         lines.append("# Generated by tools/antlr/antlr_to_parg.py -- edit the converter, not this file.")
@@ -2069,49 +2260,66 @@ class Emitter:
             # flavor grammars carry the same opt-out).
             lines.append("# parg-lint: allow duplicate-captures")
         lines.append('grammar %s version "1.0.0" edition 2 {' % self.grammar_name)
+        if mode_plan is not None:
+            lines.append("  state %s: string" % mode_plan["slot"])
 
         # skip / trivia
         trivia_refs = []
-        for r in lexer_rules:
-            # Rules declared inside a `mode ...;` block are only active after
-            # a lexer mode switch, which the port does not simulate.  Folding
-            # them into the always-on skip lets catch-all mode tokens (e.g.
-            # Verilog's SOURCE_TEXT = ASCII_NO_SLASH_GRAVE_ACCENT+ in
-            # SOURCE_TEXT_MODE) swallow arbitrary input as trivia and
-            # over-accept every example.
-            if r.get("mode"):
-                continue
-            for alt in r["alts"]:
-                for cname_, cexpr in alt["commands"]:
-                    if cname_ == "skip":
-                        if nm(r["name"]) not in trivia_refs:
-                            trivia_refs.append(nm(r["name"]))
-                    elif cname_ == "channel":
-                        # ANTLR sends tokens on hidden channels (HIDDEN,
-                        # numbered, named like WHITESPACE) where the parser
-                        # never sees them; they are skipped exactly like
-                        # `skip = trivia` rules. channel(ERROR) is the lexer
-                        # error-recovery channel, not a hidden stream.
-                        if _is_hidden_channel(cexpr):
+        if mode_plan is not None:
+            # mode-aware skip: each mode's own hidden/skip rules are
+            # dispatched through the __antlr_mode slot, so a default-mode
+            # whitespace rule no longer fires inside a mode whose newline is
+            # a real token (mermaid ER_NL) and mode-scoped catch-alls stay
+            # out of the default-mode trivia.
+            for _m in mode_plan["mode_order"]:
+                for _rname, _t in mode_plan["trivia_by_mode"].get(_m, []):
+                    _triv = mode_plan["raw_of"][_rname]
+                    if _triv not in trivia_refs:
+                        trivia_refs.append(_triv)
+        else:
+            for r in lexer_rules:
+                # Rules declared inside a `mode ...;` block are only active
+                # after a lexer mode switch, which is not simulated here.
+                # Folding them into the always-on skip lets catch-all mode
+                # tokens (e.g. Verilog's SOURCE_TEXT =
+                # ASCII_NO_SLASH_GRAVE_ACCENT+ in SOURCE_TEXT_MODE) swallow
+                # arbitrary input as trivia and over-accept every example.
+                if r.get("mode"):
+                    continue
+                for alt in r["alts"]:
+                    for cname_, cexpr in alt["commands"]:
+                        if cname_ == "skip":
                             if nm(r["name"]) not in trivia_refs:
                                 trivia_refs.append(nm(r["name"]))
-                    elif cname_ in ("more", "type", "mode", "pushMode", "popMode"):
-                        conv.counts["unsupported_commands"] = conv.counts.get("unsupported_commands", 0) + 1
-                        warnings.append({"kind": "command",
-                                         "message": "lexer command %s(%s) not simulated on %s"
-                                                    % (cname_, cexpr, r["name"])})
+                        elif cname_ == "channel":
+                            # ANTLR sends tokens on hidden channels (HIDDEN,
+                            # numbered, named like WHITESPACE) where the parser
+                            # never sees them; they are skipped exactly like
+                            # `skip = trivia` rules. channel(ERROR) is the
+                            # lexer error-recovery channel, not a hidden
+                            # stream.
+                            if _is_hidden_channel(cexpr):
+                                if nm(r["name"]) not in trivia_refs:
+                                    trivia_refs.append(nm(r["name"]))
+                        elif cname_ in ("more", "type", "mode", "pushMode",
+                                        "popMode"):
+                            conv.counts["unsupported_commands"] = conv.counts.get(
+                                "unsupported_commands", 0) + 1
+                            warnings.append({"kind": "command",
+                                             "message": "lexer command %s(%s) not simulated on %s"
+                                                        % (cname_, cexpr, r["name"])})
 
-        # a nullable trivia member makes the trivia repetition invalid: drop it
-        kept = []
-        for t in trivia_refs:
-            if t in rules_map:
-                body = rules_map[t]
-                if body is None or expr_nullable(body, rules_map):
-                    warnings.append({"kind": "trivia",
-                                     "message": "nullable trivia rule %s excluded from skip" % t})
-                    continue
-            kept.append(t)
-        trivia_refs = kept
+            # a nullable trivia member makes the trivia repetition invalid: drop it
+            kept = []
+            for t in trivia_refs:
+                if t in rules_map:
+                    body = rules_map[t]
+                    if body is None or expr_nullable(body, rules_map):
+                        warnings.append({"kind": "trivia",
+                                         "message": "nullable trivia rule %s excluded from skip" % t})
+                        continue
+                kept.append(t)
+            trivia_refs = kept
 
         # ---- skip trivia precedence ---------------------------------------
         # ANTLR's lexer picks the longest match and breaks ties by rule
@@ -2128,11 +2336,15 @@ class Emitter:
         # rules (comments vs `/`) win the longest match and stay unguarded.
         _FULL_CP = [(0, 0xD7FF), (0xE000, MAX_CP)]
 
-        def _first_chars(e, visiting=frozenset()):
+        def _first_chars(e, visiting=frozenset(), rmap=None, tok_first=None):
             """(ranges, exact) first-character set of an expr tuple.
 
             exact=False when a charset property / negated set / unknown
-            reference prevents an exact range computation (no guard then)."""
+            reference prevents an exact range computation (no guard then).
+            `tok_first` overrides the first set of dispatched token-type
+            references (the union over the mode producers)."""
+            if rmap is None:
+                rmap = rules_map
             if e is None:
                 return ([], True)
             k = e[0]
@@ -2144,45 +2356,47 @@ class Emitter:
             if k == "any":
                 return (_FULL_CP, True)
             if k == "negchar":
-                r, ok = _first_chars(e[1], visiting)
+                r, ok = _first_chars(e[1], visiting, rmap, tok_first)
                 if not ok:
                     return ([], False)
                 return (complement_ranges(r), True)
             if k == "ref":
                 name = e[1]
-                if name in visiting or name not in rules_map:
+                if tok_first is not None and name in tok_first:
+                    return tok_first[name]
+                if name in visiting or name not in rmap:
                     return ([], False)
-                body = rules_map[name]
+                body = rmap[name]
                 if body is None:
                     return ([], False)
-                return _first_chars(body, visiting | {name})
+                return _first_chars(body, visiting | {name}, rmap, tok_first)
             if k in ("prop", "tokset"):
                 return ([], False)
             if k in ("notlook", "eof", "pretrue"):
                 return ([], True)
             if k in ("opt", "opt_lazy", "star", "star_lazy",
                      "plus", "plus_lazy"):
-                return _first_chars(e[1], visiting)
+                return _first_chars(e[1], visiting, rmap, tok_first)
             if k == "seq":
                 out = []
                 for x in e[1]:
-                    r, ok = _first_chars(x, visiting)
+                    r, ok = _first_chars(x, visiting, rmap, tok_first)
                     if not ok:
                         return ([], False)
                     out.extend(r)
-                    if not expr_nullable(x, rules_map, visiting):
+                    if not expr_nullable(x, rmap, visiting):
                         break
                 return (merge_ranges(out), True)
             if k == "alt":
                 out = []
                 for x in e[1]:
-                    r, ok = _first_chars(x, visiting)
+                    r, ok = _first_chars(x, visiting, rmap, tok_first)
                     if not ok:
                         return ([], False)
                     out.extend(r)
                 return (merge_ranges(out), True)
             if k == "label":
-                return _first_chars(e[2], visiting)
+                return _first_chars(e[2], visiting, rmap, tok_first)
             return ([], False)
 
         def _single_char(e, visiting=frozenset()):
@@ -2269,7 +2483,7 @@ class Emitter:
             return any(lo <= h2 and l2 <= hi
                        for lo, hi in a for l2, h2 in b)
 
-        if trivia_refs:
+        if trivia_refs and mode_plan is None:
             trivia_set = set(trivia_refs)
             earlier_tokens = []
             trivia_guards = {}
@@ -2371,6 +2585,44 @@ class Emitter:
                 "( %s )" % " / ".join(guards))
             return "( !( %s ) %s )" % (alt, body)
 
+        mode_raw_branches = None
+        if mode_plan is not None:
+            _raw_map = mode_plan["raw_by_emitted"]
+
+            def _rewrite_mode_refs(e):
+                if e is None:
+                    return None
+                k = e[0]
+                if k == "ref":
+                    return ("ref", _raw_map.get(e[1], e[1]))
+                if k in ("lit", "class", "prop", "any", "eof", "tokset"):
+                    return e
+                if k in ("negchar", "notlook"):
+                    return (k, _rewrite_mode_refs(e[1]))
+                if k in ("seq", "alt"):
+                    return (k, [_rewrite_mode_refs(x) for x in e[1]])
+                if k in ("opt", "opt_lazy", "star", "star_lazy",
+                         "plus", "plus_lazy"):
+                    return (k, _rewrite_mode_refs(e[1]))
+                if k == "label":
+                    return ("label", e[1], _rewrite_mode_refs(e[2]))
+                return e
+
+            mode_raw_branches = {
+                rname: ([_rewrite_mode_refs(b) for b in exprs], he_)
+                for rname, (exprs, he_) in lexer_branches.items()
+            }
+            if trivia_refs:
+                _arms = []
+                for _m in mode_plan["mode_order"]:
+                    _arm = mode_plan["trivia_arms"].get(_m)
+                    if _arm:
+                        _arms.append('"%s" -> %s' % (_m, _arm))
+                trivia_src = "switch %s { %s }" % (
+                    mode_plan["slot"], " ".join(_arms))
+            else:
+                trivia_src = None
+
         PARSER_EOF = "[ trivia ] !( %x00-D7FF / %xE000-10FFFF )" if trivia_refs else "!( %x00-D7FF / %xE000-10FFFF )"
         LEXER_EOF = "!( %x00-D7FF / %xE000-10FFFF )"
 
@@ -2407,6 +2659,33 @@ class Emitter:
                     reverse_refs.setdefault(ref_, set()).add(rn_)
         reaches_cache = {}
 
+        # First-character sets for parser guard pruning: with mode
+        # simulation a parser token reference dispatches over every mode's
+        # producer body, so the disjointness test sees that union.
+        guard_tok_first = {}
+        if mode_plan is not None:
+            for _gtype in mode_plan["dispatch_types"]:
+                _granges = []
+                _gok = True
+                _gseen = False
+                for _gm in mode_plan["mode_order"]:
+                    for _grname, _gt in mode_plan["producers"].get(
+                            (_gtype, _gm), []):
+                        _gex, _ghe = lexer_branches[_grname]
+                        if _ghe or not _gex:
+                            _gok = False
+                            continue
+                        for _gb in _gex:
+                            _gr, _go = _first_chars(_gb, rmap=rules_map)
+                            if not _go:
+                                _gok = False
+                                break
+                            _granges.extend(_gr)
+                            _gseen = True
+                guard_tok_first[_gtype] = (
+                    merge_ranges(_granges) if _gseen else [],
+                    _gok and _gseen)
+
         # parser rules
         EOF_EXPR = PARSER_EOF
         for r in parser_rules:
@@ -2438,13 +2717,59 @@ class Emitter:
                 # bare self reference first (PARG's LR rewrite) so the trivia
                 # goes right after it -- which is also the start of the
                 # rewrite's repetition suffix.
+                def _pad_tokens(e):
+                    """Explicit optional trivia before every consuming element
+                    of a sequence inside a repetition body.
+
+                    PARG's skip injection does not descend into a repetition
+                    nested in a repetition body (the outer Repetition case
+                    rebuilds its body's sequence without re-processing the
+                    nested repetition), so `(',' item)*` inside an optional
+                    lost the skip between the comma and `item` (mermaid
+                    `ER_KEY (ER_COMMA ER_KEY)*`; yara meta/strings).  Pad
+                    sequences the compiler will not reach; lookahead
+                    predicates keep their raw-next-character contract."""
+                    if e is None:
+                        return None
+                    k = e[0]
+                    if k in ("notlook", "eof", "pretrue"):
+                        return e
+                    if k == "seq":
+                        out = []
+                        for x in e[1]:
+                            x = _pad_tokens(x)
+                            if x is None:
+                                out.append(x)
+                                continue
+                            if x[0] in ("notlook", "eof", "pretrue"):
+                                out.append(x)
+                                continue
+                            if x == ("opt", ("ref", "trivia")):
+                                out.append(x)
+                                continue
+                            if (x[0] == "seq" and x[1]
+                                    and x[1][0] == ("opt", ("ref", "trivia"))):
+                                out.append(x)
+                            else:
+                                out.append(("seq", [("opt", ("ref", "trivia")),
+                                                     x]))
+                        return ("seq", out)
+                    if k == "alt":
+                        return ("alt", [_pad_tokens(x) for x in e[1]])
+                    if k in ("opt", "opt_lazy", "star", "star_lazy",
+                             "plus", "plus_lazy"):
+                        return (k, _pad_tokens(e[1]))
+                    if k == "label":
+                        return ("label", e[1], _pad_tokens(e[2]))
+                    return e
+
                 def with_trivia(e):
                     if e is None:
                         return None
                     k = e[0]
                     if k in ("opt", "opt_lazy", "star", "star_lazy",
                              "plus", "plus_lazy"):
-                        inner = with_trivia(e[1])
+                        inner = _pad_tokens(with_trivia(e[1]))
                         return (k, ("seq", [("opt", ("ref", "trivia")), inner]))
                     if k in ("seq", "alt"):
                         return (k, [with_trivia(x) for x in e[1]])
@@ -2526,6 +2851,30 @@ class Emitter:
                         return refs_enclosing_rule(e[2])
                     return False
 
+                def _strip_lead_trivia(e):
+                    while (e is not None and e[0] == "seq" and e[1]
+                           and e[1][0] == ("opt", ("ref", "trivia"))):
+                        rest = e[1][1:]
+                        if not rest:
+                            return None
+                        e = rest[0] if len(rest) == 1 else ("seq", rest)
+                    return e
+
+                def _has_zero_pred(e):
+                    if e is None:
+                        return False
+                    k = e[0]
+                    if k in ("notlook", "eof", "pretrue"):
+                        return True
+                    if k in ("seq", "alt"):
+                        return any(_has_zero_pred(x) for x in e[1])
+                    if k in ("opt", "opt_lazy", "star", "star_lazy",
+                             "plus", "plus_lazy", "negchar"):
+                        return _has_zero_pred(e[1])
+                    if k == "label":
+                        return _has_zero_pred(e[2])
+                    return False
+
                 def guard_loops(e):
                     """Guard a repetition with `!next` when a non-nullable item
                     follows it in a sequence: ANTLR adaptive prediction stops
@@ -2533,7 +2882,14 @@ class Emitter:
                     repetition is possessive and would swallow it.  Skip the
                     guard when `next` can reach the enclosing rule: the
                     lookahead would make the rule self-referential and the
-                    compiler rejects the cycle as left recursion."""
+                    compiler rejects the cycle as left recursion.  Also skip
+                    it when the repetition body's and `next`'s exact
+                    first-character sets are disjoint: the body cannot match
+                    at the position `next` starts, so the possessive
+                    repetition already stops there -- and avoiding a
+                    needless lookahead keeps state-mutating token dispatchers
+                    out of lookahead (where a memoized replay would skip
+                    their slot write)."""
                     if e is None:
                         return None
                     k = e[0]
@@ -2549,6 +2905,20 @@ class Emitter:
                                     and not refs_enclosing_rule(items[i + 1])):
                                 y = items[i + 1]
                                 body = x[1]
+                                _bx = _strip_lead_trivia(body)
+                                _by = _strip_lead_trivia(y)
+                                if (not _has_zero_pred(_bx)
+                                        and not _has_zero_pred(_by)
+                                        and not expr_nullable(
+                                            _bx, rules_map)):
+                                    _fx, _okx = _first_chars(
+                                        _bx, tok_first=guard_tok_first)
+                                    _fy, _oky = _first_chars(
+                                        _by, tok_first=guard_tok_first)
+                                    if (_okx and _oky and _fx and _fy
+                                            and not _overlap(_fx, _fy)):
+                                        out.append(x)
+                                        continue
                                 if body is not None and body[0] == "seq":
                                     bp = list(body[1])
                                     if (bp and bp[0][0] == "opt"
@@ -2597,6 +2967,33 @@ class Emitter:
                     return e
 
                 exprs = [flatten_seq(b) for b in exprs]
+
+                _TRIV = ("opt", ("ref", "trivia"))
+
+                def strip_dup_trivia(e):
+                    if e is None:
+                        return None
+                    k = e[0]
+                    if k == "seq":
+                        out = []
+                        for x in e[1]:
+                            x = strip_dup_trivia(x)
+                            if x == _TRIV and out and out[-1] == _TRIV:
+                                continue
+                            out.append(x)
+                        if len(out) == 1:
+                            return out[0]
+                        return ("seq", out)
+                    if k == "alt":
+                        return ("alt", [strip_dup_trivia(x) for x in e[1]])
+                    if k in ("opt", "opt_lazy", "star", "star_lazy",
+                             "plus", "plus_lazy"):
+                        return (k, strip_dup_trivia(e[1]))
+                    if k == "label":
+                        return ("label", e[1], strip_dup_trivia(e[2]))
+                    return e
+
+                exprs = [strip_dup_trivia(b) for b in exprs]
             capture_parser = self.captures == "semalume-cst"
 
             def render_branch(b):
@@ -2664,16 +3061,12 @@ class Emitter:
         keyword_lits = sorted(set(keyword_lits) | parser_word_lits,
                               key=lambda s: (-len(s), s))
 
-        synthetic_comment_done = False
-        for r in lexer_rules:
-            if r.get("synthetic") and not synthetic_comment_done:
-                lines.append("  ## Synthetic literal tokens (capture profile).")
-                synthetic_comment_done = True
-            name = nm(r["name"])
-            exprs0, _e = lexer_branches[r["name"]]
-            exprs = [render(b) for b in exprs0]
-            if not r.get("fragment") and name in mode_token_guards:
-                exprs = [_apply_mode_guard(name, e) for e in exprs]
+        def _finalize_lexer_body(r, name, exprs0, exprs):
+            """Capture/keyword wrapping for one lexer rule body.
+
+            `name` is the semantic token name (captures and identifier
+            keyword exclusion), `exprs0` the normalized expressions and
+            `exprs` their rendered strings (with any precedence guard)."""
             if capture_tokens and not r.get("fragment"):
                 if len(exprs0) == 1:
                     body = "( %s ) as %s" % (render_top(exprs0[0]), name)
@@ -2718,7 +3111,102 @@ class Emitter:
                                key=lambda s: (-len(s), s)))
                     body = "( !( ( %s ) !( %s ) ) %s )" % (
                         kw_alt, boundary, inner)
-            lines.append("  atomic %s = %s" % (name, body))
+            return body
+
+        synthetic_comment_done = False
+        if mode_plan is None:
+            for r in lexer_rules:
+                if r.get("synthetic") and not synthetic_comment_done:
+                    lines.append("  ## Synthetic literal tokens (capture profile).")
+                    synthetic_comment_done = True
+                name = nm(r["name"])
+                exprs0, _e = lexer_branches[r["name"]]
+                exprs = [render(b) for b in exprs0]
+                if not r.get("fragment") and name in mode_token_guards:
+                    exprs = [_apply_mode_guard(name, e) for e in exprs]
+                body = _finalize_lexer_body(r, name, exprs0, exprs)
+                lines.append("  atomic %s = %s" % (name, body))
+        else:
+            _slot = mode_plan["slot"]
+            _raw_of = mode_plan["raw_of"]
+            _raw_by_emitted = mode_plan["raw_by_emitted"]
+
+            # fragments keep their names and bodies
+            for r in lexer_rules:
+                if not r.get("fragment"):
+                    continue
+                name = nm(r["name"])
+                exprs0, _e = mode_raw_branches[r["name"]]
+                exprs = [render(b) for b in exprs0]
+                body = _finalize_lexer_body(r, name, exprs0, exprs)
+                lines.append("  atomic %s = %s" % (name, body))
+
+            # raw token bodies under internal names (lexer-body references
+            # point here; parser references go to the dispatchers below)
+            for r in lexer_rules:
+                if r.get("fragment"):
+                    continue
+                name = nm(r["name"])
+                raw = _raw_of[r["name"]]
+                exprs0, _e = mode_raw_branches[r["name"]]
+                exprs = [render(b) for b in exprs0]
+                guards = mode_token_guards.get(name)
+                if guards:
+                    guards = [_raw_by_emitted.get(g, g) for g in guards]
+                    g_alt = guards[0] if len(guards) == 1 else (
+                        "( %s )" % " / ".join(guards))
+                    exprs = ["( !( %s ) %s )" % (g_alt, e) for e in exprs]
+                body = _finalize_lexer_body(r, name, exprs0, exprs)
+                lines.append("  atomic %s = %s" % (raw, body))
+
+            # per-(type, mode) producer helpers: match the raw body, then
+            # write the mode transition
+            for _tname in mode_plan["dispatch_types"]:
+                for _m in mode_plan["mode_order"]:
+                    _hname = mode_plan["helper_names"].get((_tname, _m))
+                    if not _hname:
+                        continue
+                    _elems = []
+                    for _rname, _trans in mode_plan["producers"][(_tname, _m)]:
+                        _parts = ["( %s )" % _raw_of[_rname]]
+                        for _op, _tgt in _trans:
+                            _parts.append('set %s = "%s"' % (_slot, _tgt))
+                        _elems.append(" ".join(_parts))
+                    _body = _elems[0] if len(_elems) == 1 else (
+                        "( " + " / ".join(_elems) + " )")
+                    lines.append("  atomic %s = %s" % (_hname, _body))
+
+            # per-mode trivia arms (hidden/skip rules of the mode, with any
+            # mode transition they declare)
+            for _m in mode_plan["mode_order"]:
+                _arm = mode_plan["trivia_arms"].get(_m)
+                if not _arm:
+                    continue
+                _elems = []
+                for _rname, _trans in mode_plan["trivia_by_mode"][_m]:
+                    _parts = ["( %s )" % _raw_of[_rname]]
+                    for _op, _tgt in _trans:
+                        _parts.append('set %s = "%s"' % (_slot, _tgt))
+                    _elems.append(" ".join(_parts))
+                _body = _elems[0] if len(_elems) == 1 else (
+                    "( " + " / ".join(_elems) + " )")
+                lines.append("  atomic %s = %s" % (_arm, _body))
+
+            # token-type dispatchers: route on the current mode; a token
+            # type not produced in the active mode fails (no default arm)
+            _never = ("( !( %x00-D7FF / %xE000-10FFFF ) "
+                      "( %x00-D7FF / %xE000-10FFFF ) )")
+            for _tname in mode_plan["dispatch_types"]:
+                _arms = []
+                for _m in mode_plan["mode_order"]:
+                    _h = mode_plan["helper_names"].get((_tname, _m))
+                    if _h:
+                        _arms.append('"%s" -> %s' % (_m, _h))
+                if not _arms:
+                    lines.append("  %s = %s" % (_tname, _never))
+                else:
+                    lines.append("  %s = switch %s { %s }" % (
+                        _tname, _slot, " ".join(_arms)))
 
         # never-match placeholders for referenced-but-undefined names
         placeholders = []
@@ -2750,8 +3238,17 @@ class Emitter:
             wrapper = "__antlr_start"
             while wrapper in used or wrapper in name_map.values():
                 wrapper = "_" + wrapper
-            lines.append("  %s = %s * ( %%x00-D7FF / %%xE000-10FFFF )"
-                         % (wrapper, entry))
+            if mode_plan is not None:
+                # initialise the mode slot before any token is matched and
+                # keep the wrapper atomic so no trivia is dispatched before
+                # the slot holds DEFAULT_MODE
+                lines.append(
+                    '  atomic %s = ( set %s = "DEFAULT_MODE" ) %s * '
+                    "( %%x00-D7FF / %%xE000-10FFFF )"
+                    % (wrapper, mode_plan["slot"], entry))
+            else:
+                lines.append("  %s = %s * ( %%x00-D7FF / %%xE000-10FFFF )"
+                             % (wrapper, entry))
             lines.append("  entry main: %s" % wrapper)
 
         lines.append("}")

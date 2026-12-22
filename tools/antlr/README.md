@@ -140,15 +140,53 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   `ADSC : ';;'`). Default-mode rules are left unguarded: their
   char-level `any` fallback carries vacuous accepts several grammars
   agree on (pcre, velocity);
+- lexer mode simulation (grammars#6): lexer modes are lowered into a
+  per-parse PARG state slot (`state __antlr_mode: string`) when the mode
+  machine is sound — flat `mode()` transitions, or `pushMode`/`popMode`
+  where the popped mode has exactly one push parent and no other entry
+  (mermaid's `CLASS_BODY` pushed from `CLASS_MODE`, ixml's `HEX_MODE`,
+  basic's `IMAGE_MODE`), commands uniform across a rule's alternatives,
+  and no `-> more` (which concatenates token text and has no state-op
+  lowering). Each parser-referenced token type becomes a `switch
+  __antlr_mode { "MODE" -> <helper> ... }` dispatcher over its mode
+  producers (a rule's own name or a `type()` alias), each producer helper
+  matches the raw token body and then `set __antlr_mode = "<target>"`,
+  and a `popMode` helper writes the deterministic parent mode. There is
+  no default arm: a token type absent from the active mode fails like
+  ANTLR. `skip = trivia` dispatches on the same slot (`trivia = 1*(
+  switch __antlr_mode { ... } )`), so mode-scoped hidden rules only fire
+  in their mode and a default-mode whitespace rule no longer eats a
+  mode's newline token (mermaid `ER_NL`). The entry wrapper is atomic
+  and initialises the slot before any token:
+  `atomic __antlr_start = ( set __antlr_mode = "DEFAULT_MODE" ) <entry> * ( any )`.
+  The per-unit report records `modes_simulated`; units whose mode
+  machine needs a stack (a `popMode` mode with several push parents) or
+  `more` stay on the old behaviour (verilog_verilog_*, etc.);
+- nested-repetition trivia padding and guard pruning: PARG's skip
+  injection does not descend into a repetition nested in a repetition
+  body, so sequences inside repetition bodies get explicit optional
+  trivia prefixes (mermaid `ER_KEY (ER_COMMA ER_KEY)*` spacing; yara
+  meta/strings). A possessive-repetition guard `!(next)` is omitted when
+  the repetition body's and `next`'s exact first-character sets are
+  disjoint (the repetition already stops there; no lookahead) —
+  `GuardLoopsTest`; this also keeps state-mutating token dispatchers out
+  of lookahead, where a memoized StateSwitch replay would skip the slot
+  write;
+- token-reference keyword boundary: a parser reference to a
+  literal-bodied word token rule (`ER_STRINGTYPE : 'string'`) carries the
+  same identifier-continuation boundary guard as a parser word literal
+  (`!( ident-continuation )`), so ANTLR's longest match gives `string[]`
+  to the identifier token rule instead of the keyword prefix (mermaid
+  keys example);
 - labels (`x=rule`), alt labels (`#label`) and element options are
   dropped (ANTLR labels are not tree nodes);
-- semantic predicates, embedded actions, lexer modes, `more`/`type()`/
-  `mode()` commands, token-level `~` sets and rule arguments are
-  recorded in the per-unit report, never silently dropped. A
-  multi-element token-level `~` set is the complement of the union:
-  every excluded element gets its own negative lookahead before any
-  char (`!( A ) !( B ) ... ( any )`); a single-element set keeps the
-  older `( !( A ) any )` form.
+- semantic predicates, embedded actions, lexer modes the state slot
+  cannot express (stacked `pushMode`/`popMode`, `more`), token-level `~`
+  sets and rule arguments are recorded in the per-unit report, never
+  silently dropped. A multi-element token-level `~` set is the complement
+  of the union: every excluded element gets its own negative lookahead
+  before any char (`!( A ) !( B ) ... ( any )`); a single-element set
+  keeps the older `( !( A ) any )` form.
 
 ## Capture profile (Semalume)
 
