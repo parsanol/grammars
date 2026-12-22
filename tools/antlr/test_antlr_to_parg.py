@@ -61,13 +61,23 @@ class CharsetPropertyTest(unittest.TestCase):
             props, ["( !( %p{L} ) ( %x00-D7FF / %xE000-10FFFF ) )"])
         self.assertEqual(unsupported, [])
 
-    def test_negated_unsupported_property_is_reported(self):
+    def test_negated_grapheme_property_is_the_complement(self):
         ranges, props, unsupported = A.parse_charset(
             r"[\P{Grapheme_Cluster_Break=Control}]")
         self.assertEqual(ranges, [])
-        self.assertEqual(props, [])
-        self.assertEqual(
-            unsupported, [r"\P{Grapheme_Cluster_Break=Control}"])
+        self.assertEqual(unsupported, [])
+        self.assertEqual(len(props), 1)
+        # the complement of the baked Control ranges
+        self.assertTrue(props[0].startswith("( !( ( %x00-09 / %x0B-0C"))
+
+    def test_grapheme_property_ranges_come_from_the_table(self):
+        ranges, props, unsupported = A.parse_charset(
+            r"[\p{Grapheme_Cluster_Break=Extend}\p{Emoji}]")
+        self.assertEqual(ranges, [])
+        self.assertEqual(unsupported, [])
+        self.assertEqual(len(props), 2)
+        self.assertIn("%x300-36F", props[0])
+        self.assertIn("%x1F1E6-1F1FF", props[1])
 
     def test_derived_id_properties_become_expressions(self):
         ranges, props, unsupported = A.parse_charset(
@@ -83,10 +93,12 @@ class CharsetPropertyTest(unittest.TestCase):
         self.assertIn("%x200C-200D", props[1])
 
     def test_composite_property_is_reported_not_corrupted(self):
-        ranges, props, unsupported = A.parse_charset(r"[\p{Grapheme_Cluster_Break=T}]")
+        # a property value outside the baked tables stays reported
+        ranges, props, unsupported = A.parse_charset(
+            r"[\p{Grapheme_Cluster_Break=NotAGcbValue}]")
         self.assertEqual(ranges, [])
         self.assertEqual(props, [])
-        self.assertEqual(unsupported, [r"\p{Grapheme_Cluster_Break=T}"])
+        self.assertEqual(unsupported, [r"\p{Grapheme_Cluster_Break=NotAGcbValue}"])
 
     def test_plain_ranges_unchanged(self):
         self.assertEqual(A.parse_charset("[a-z]"), ([(0x61, 0x7A)], [], []))
@@ -112,10 +124,10 @@ class ConversionTest(unittest.TestCase):
     def test_negated_unsupported_property_reported(self):
         text, report = self._convert(
             "lexer grammar T;\n"
-            "X : [\\P{Grapheme_Cluster_Break=Control}] ;\n")
+            "X : [\\P{EmojiPresentation=NotAValue}] ;\n")
         msgs = [w.get("message", "") for w in report.get("warnings", [])]
         self.assertTrue(
-            any("\\P{Grapheme_Cluster_Break=Control}" in m for m in msgs), msgs)
+            any("\\P{EmojiPresentation=NotAValue}" in m for m in msgs), msgs)
         self.assertNotIn("%x7B", text)  # not the old literal-p corruption
 
     def test_derived_id_start_continues_into_parg(self):
@@ -793,3 +805,65 @@ class OptionalBacktrackTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StartRulePrefixTest(unittest.TestCase):
+    def _convert(self, g4):
+        return convert_g4(g4)
+
+    """ANTLR's start-rule call does not require EOF: trailing input after the
+    first parser rule is ignored (algol60's nullable `empty_`, the
+    unicode_graphemes `emoji_sequence` prefix).  PARG's entry parse consumes
+    the whole input, so the entry rule is wrapped with a trailing any-star
+    (grammars#9)."""
+
+    def test_entry_is_wrapped_with_trailing_any(self):
+        text, report = self._convert(
+            "grammar T;\n"
+            "prog : A EOF ;\n"
+            "A : 'a' ;\n")
+        self.assertIn(
+            "  __antlr_start = prog * ( %x00-D7FF / %xE000-10FFFF )", text)
+        self.assertIn("  entry main: __antlr_start", text)
+        self.assertEqual(report["entry"], "prog")
+
+
+class ModeTokenPrecedenceTest(unittest.TestCase):
+    """A mode-scoped single-character token rule competes with the other
+    rules of its mode under ANTLR longest-match + declaration-order
+    resolution: swift-fin `V_VALUE : Any;` must not consume the `}` that the
+    earlier `V_END : '}' -> popMode;` wins (grammars#9)."""
+
+    def test_mode_catch_all_is_guarded_against_earlier_rule(self):
+        text, _ = convert_g4(
+            "lexer grammar T;\n"
+            "OPEN : '{' ;\n"
+            "CLOSE : '}' ;\n"
+            "mode Value;\n"
+            "V_END : '}' ;\n"
+            "V_VALUE : . ;\n")
+        self.assertEqual(rule_line(text, "V_VALUE"),
+                         "  atomic V_VALUE = ( !( V_END ) ( %x00-D7FF / %xE000-10FFFF ) )")
+
+    def test_mode_catch_all_is_guarded_against_later_longer_rule(self):
+        # arden `TEXT : .+?;` against the later two-character `ADSC : ';;'`
+        text, _ = convert_g4(
+            "lexer grammar T;\n"
+            "mode Text;\n"
+            "COLON_T : ':' ;\n"
+            "TEXT : .+? ;\n"
+            "UTEXT : ~[;:^]+ ;\n"
+            "ADSC : ';;' ;\n")
+        line = rule_line(text, "TEXT")
+        self.assertTrue(line.startswith("  atomic TEXT = ( !( ( COLON_T / ADSC ) )"),
+                        line)
+
+    def test_default_mode_catch_all_is_not_guarded(self):
+        # the default-mode `any` fallback carries vacuous accepts several
+        # grammars agree on (pcre, velocity); it stays unguarded
+        text, _ = convert_g4(
+            "lexer grammar T;\n"
+            "A : 'a' ;\n"
+            "OTHER : . ;\n")
+        self.assertEqual(rule_line(text, "OTHER"),
+                         "  atomic OTHER = ( %x00-D7FF / %xE000-10FFFF )")

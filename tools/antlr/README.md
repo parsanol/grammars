@@ -116,6 +116,30 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
 - `EOF` -> `[ trivia ] !( %x00-D7FF / %xE000-10FFFF )` in parser rules
   (the trivia ref is the PARG trailing-skip hook), `!( ... )` in lexer
   rules;
+- start-rule prefix semantics: ANTLR's start-rule call matches a prefix
+  (trailing tokens after the first parser rule are ignored; a nullable
+  first rule accepts any input), while PARG's entry parse consumes the
+  whole input. The converter wraps the entry rule with a trailing
+  any-star (`__antlr_start = <entry> * ( any )`) so a prefix match
+  accepts like ANTLR (algol60's nullable `empty_` entry, the
+  unicode_graphemes `emoji_sequence` prefix);
+- Unicode charset properties PARG cannot name (Grapheme_Cluster_Break,
+  EmojiPresentation, Emoji, Extended_Pictographic) are baked as exact
+  code-point range tables (`tools/antlr/unicode_grapheme_props.py`,
+  generated from the Unicode data in CPython `regex` 2026.2.28 /
+  Unicode 17) and emitted as `%x` class alternations; a `\P{...}` form
+  is the class complement;
+- mode-scoped token precedence: ANTLR's lexer resolves the rules of the
+  active mode by longest match, ties broken by declaration order. A
+  mode-scoped single-character token rule (catch-all `Any`, the
+  non-greedy `.+?`, single-character punctuation) is guarded with a
+  negative lookahead on the same-mode rules that win that contest —
+  every earlier rule of the mode, and later rules whose minimum match
+  length is at least two (swift-fin `V_VALUE : Any;` vs the earlier
+  `V_END : '}' -> popMode;`, arden `TEXT : .+?;` vs the later longer
+  `ADSC : ';;'`). Default-mode rules are left unguarded: their
+  char-level `any` fallback carries vacuous accepts several grammars
+  agree on (pcre, velocity);
 - labels (`x=rule`), alt labels (`#label`) and element options are
   dropped (ANTLR labels are not tree nodes);
 - semantic predicates, embedded actions, lexer modes, `more`/`type()`/

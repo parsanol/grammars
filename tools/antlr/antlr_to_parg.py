@@ -20,6 +20,20 @@ element options, `more`/`type()`/`mode()` commands, token-level `~`
 sets (approximated as a negative lookahead on every excluded element
 before any char), rule arguments.
 
+Fidelity lowerings beyond the structural mapping (each recorded per unit
+in the report where a feature remains dropped):
+
+  * the entry rule is wrapped with a trailing any-star: ANTLR's
+    start-rule call does not require EOF (trailing tokens after the
+    first parser rule are ignored), while PARG's entry parse consumes
+    the whole input
+  * Unicode charset properties PARG cannot name (Grapheme_Cluster_Break,
+    Emoji presentation, Emoji, Extended_Pictographic) are baked as exact
+    code-point range tables (`unicode_grapheme_props.py`)
+  * mode-scoped single-character token rules get same-mode precedence
+    guards (ANTLR longest match + declaration order) so a mode catch-all
+    does not consume input another rule of the mode wins
+
 Capture profiles (`--captures`, default `none` keeps the classic output):
 
   * `semalume` -- the Semalume/CST capture profile:
@@ -302,15 +316,30 @@ _DERIVED_PROP_EXPR = {
 }
 
 
+try:
+    from unicode_grapheme_props import UNICODE_PROP_RANGES
+except ImportError:  # pragma: no cover - direct import without tools/antlr on sys.path
+    import os as _os
+    import sys as _sys
+    _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+    from unicode_grapheme_props import UNICODE_PROP_RANGES
+
+
 def unicode_prop_class(name):
     """Map an ANTLR \\p{Name} property to a PARG class string or None."""
     nm_ = name.strip()
     if "=" in nm_:
         key, val = nm_.split("=", 1)
-        if key == "General_Category":
-            nm_ = val
-        else:
+        if key != "General_Category":
+            # Grapheme_Cluster_Break / EmojiPresentation derived properties
+            # have exact baked range tables (PARG cannot name them with
+            # %p{}); other unknown property=value forms stay unsupported.
+            if nm_ in UNICODE_PROP_RANGES:
+                return ranges_expr(UNICODE_PROP_RANGES[nm_])
             return None
+        nm_ = val
+    if nm_ in UNICODE_PROP_RANGES:
+        return ranges_expr(UNICODE_PROP_RANGES[nm_])
     if nm_ in _PARG_GC:
         return "%%p{%s}" % nm_
     if nm_ in _GC_LONG:
@@ -2171,11 +2200,53 @@ class Emitter:
                 if body is None:
                     return False
                 return _single_char(body, visiting | {e[1]})
+            if k in ("plus_lazy", "star_lazy"):
+                # an ANTLR non-greedy lexer rule matches the shortest string
+                # that completes the rule: for a lazy repetition over a
+                # single-character operand that is one character
+                return _single_char(e[1], visiting)
             if k == "seq":
                 items = [x for x in e[1]
                          if x[0] not in ("notlook", "eof", "pretrue")]
                 return len(items) == 1 and _single_char(items[0], visiting)
             return False
+
+        def _min_len(e, visiting=frozenset()):
+            """Minimum characters an expr tuple can consume (None: unknown)."""
+            if e is None:
+                return 0
+            k = e[0]
+            if k == "lit":
+                return len(e[1] or "")
+            if k in ("class", "any", "prop", "negchar", "tokset"):
+                return 1
+            if k in ("notlook", "eof", "pretrue"):
+                return 0
+            if k == "ref":
+                if e[1] in visiting or e[1] not in rules_map:
+                    return None
+                body = rules_map[e[1]]
+                return _min_len(body, visiting | {e[1]})
+            if k in ("opt", "opt_lazy", "star", "star_lazy"):
+                return 0
+            if k in ("plus", "plus_lazy"):
+                return _min_len(e[1], visiting)
+            if k == "alt":
+                ms = [_min_len(x, visiting) for x in e[1]]
+                if any(m is None for m in ms):
+                    return None
+                return min(ms) if ms else 0
+            if k == "seq":
+                total = 0
+                for x in e[1]:
+                    m = _min_len(x, visiting)
+                    if m is None:
+                        return None
+                    total += m
+                return total
+            if k == "label":
+                return _min_len(e[2], visiting)
+            return None
 
         def _rule_body(raw_name):
             """The emitted token body of one lexer rule (None when empty)."""
@@ -2231,6 +2302,66 @@ class Emitter:
             trivia_src = " / ".join(members)
         else:
             trivia_src = None
+
+        # ---- mode-scoped token precedence ---------------------------------
+        # ANTLR's lexer is mode-scoped: only the rules of the active mode
+        # compete, and the winner is the longest match with ties broken by
+        # declaration order.  PARG references token rules directly, so a
+        # mode-scoped single-character token rule (catch-all `Any`, the
+        # non-greedy `.+?`, single-character punctuation) would consume
+        # input ANTLR gives to another rule of the same mode (swift-fin
+        # `V_VALUE : Any;` against the earlier `V_END : '}' -> popMode`;
+        # arden `TEXT : .+?;` against the later longer `ADSC : ';;'`).
+        # Guard each mode-scoped single-char rule with a negative lookahead
+        # on the same-mode rules that win that contest: every earlier rule
+        # of the mode (longest match, or declaration order on a tie) and
+        # later rules whose minimum match length is at least two.  Default-
+        # mode rules are left alone: their char-level `any` fallback carries
+        # vacuous accepts several grammars agree on (pcre, velocity).
+        mode_token_guards = {}
+        if any(r.get("mode") for r in lexer_rules):
+            mode_groups = {}
+            for r in lexer_rules:
+                if r.get("fragment"):
+                    continue
+                mode_groups.setdefault(r.get("mode"), []).append(r)
+            for mode_name, mrs in mode_groups.items():
+                if not mode_name:
+                    continue
+                for idx, r in enumerate(mrs):
+                    body = _rule_body(r["name"])
+                    if body is None or not _single_char(body):
+                        continue
+                    tf, tok = _first_chars(body)
+                    if not tok or not tf:
+                        continue
+                    guards = []
+                    for j, srule in enumerate(mrs):
+                        if srule is r:
+                            continue
+                        sbody = _rule_body(srule["name"])
+                        if sbody is None or expr_nullable(sbody, rules_map):
+                            continue
+                        sf, sok = _first_chars(sbody)
+                        if not sok or not sf or not _overlap(tf, sf):
+                            continue
+                        if j > idx:
+                            ml = _min_len(sbody)
+                            if ml is None or ml < 2:
+                                continue
+                        gname = nm(srule["name"])
+                        if gname not in guards:
+                            guards.append(gname)
+                    if guards:
+                        mode_token_guards[nm(r["name"])] = guards
+
+        def _apply_mode_guard(name, body):
+            guards = mode_token_guards.get(name)
+            if not guards:
+                return body
+            alt = guards[0] if len(guards) == 1 else (
+                "( %s )" % " / ".join(guards))
+            return "( !( %s ) %s )" % (alt, body)
 
         PARSER_EOF = "[ trivia ] !( %x00-D7FF / %xE000-10FFFF )" if trivia_refs else "!( %x00-D7FF / %xE000-10FFFF )"
         LEXER_EOF = "!( %x00-D7FF / %xE000-10FFFF )"
@@ -2533,6 +2664,8 @@ class Emitter:
             name = nm(r["name"])
             exprs0, _e = lexer_branches[r["name"]]
             exprs = [render(b) for b in exprs0]
+            if not r.get("fragment") and name in mode_token_guards:
+                exprs = [_apply_mode_guard(name, e) for e in exprs]
             if capture_tokens and not r.get("fragment"):
                 if len(exprs0) == 1:
                     body = "( %s ) as %s" % (render_top(exprs0[0]), name)
@@ -2596,7 +2729,18 @@ class Emitter:
         elif lexer_rules:
             entry = nm(lexer_rules[0]["name"])
         if entry:
-            lines.append("  entry main: %s" % entry)
+            # ANTLR's start-rule call matches a prefix: trailing tokens after
+            # the first parser rule are ignored (no EOF requirement).  PARG's
+            # `entry` parse consumes the whole input, so wrap the entry rule
+            # with a trailing any-character star to reproduce the ANTLR
+            # start-rule acceptance (algol60 nullable entry, unicode_graphemes
+            # first rule emoji_sequence).
+            wrapper = "__antlr_start"
+            while wrapper in used or wrapper in name_map.values():
+                wrapper = "_" + wrapper
+            lines.append("  %s = %s * ( %%x00-D7FF / %%xE000-10FFFF )"
+                         % (wrapper, entry))
+            lines.append("  entry main: %s" % wrapper)
 
         lines.append("}")
         return "\n".join(lines) + "\n", {

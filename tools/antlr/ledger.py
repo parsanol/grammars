@@ -59,10 +59,6 @@ VERILOG_MODE_NOTE = (
 # and the PEG-vs-ANTLR reason).  Recorded per unit as
 # `fidelity_gap_explicit` in ledger.json and listed in ledger.md.
 EXPLICIT_GAP_NOTES = {
-    "algol60": "the oracle's start rule is the first parser rule `empty_` "
-            "(an empty rule): an ANTLR start-rule call does not require EOF, "
-            "so ANTLR accepts any token stream, while PARG's entry parse "
-            "consumes the whole input",
     "css3": "the only ANTLR-rejected example is examples/at-rule.css.tree — "
             "a grammars-v4 parse-tree dump (expected-output artifact, not "
             "CSS source); PARG's ordered-choice grammar accepts its text",
@@ -98,14 +94,6 @@ EXPLICIT_GAP_NOTES = {
             "atom` alternative needs ANTLR adaptive prediction: PEG "
             "commits to the optional form of `new TimerMilliC() as "
             "Timer0`, leaving `as` unconsumed",
-    "unicode_graphemes": "Unicode charset properties PARG cannot express: "
-            "24 `\\p{...}`/`\\P{...}` properties "
-            "(Grapheme_Cluster_Break=*, EmojiPresentation=*, Emoji, "
-            "Extended_Pictographic) are dropped; PARG %p{} supports "
-            "general categories and %c{} the named classes only (the "
-            "converter maps the UAX #31 derived properties ID_Start / "
-            "ID_Continue / Other_ID_* / Pattern_* to category + range "
-            "expressions, but not the grapheme/emoji properties)",
     "unreal_angelscript": "the token-level `~` set is in the unused "
             "balancedtoken rule; the grammar's first example fails earlier "
             "on ordered-choice / token precedence",
