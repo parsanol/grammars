@@ -1,7 +1,19 @@
 {
  "grammar": "sql_postgresql",
- "artifact_checksum": "sha256:e73350d1388f46bc2a3c93fc241783e25cd05303c37b5c98b586a31c5a87e2a2",
+ "artifact_checksum": "sha256:4e28daa824e601bf78676d265a33b8aba8db4faf70ff590a59aad0e0c542f052",
  "cases": [
+  {
+   "input": "CREATE FUNCTION dummy() RETURNS VOID AS\n$$\nBEGIN\n RAISE NOTICE 'Calling cs_create_job(%)', v_job_id;\nRAISE EXCEPTION 'Nonexistent ID --> %', user_id\n      USING HINT = 'Please check your user ID';\nRAISE 'Duplicate user ID: %', user_id USING ERRCODE = 'unique_violation';\nRAISE 'Duplicate user ID: %', user_id USING ERRCODE = '23505';\nRAISE division_by_zero;\nRAISE SQLSTATE '22012';\nRAISE unique_violation USING MESSAGE = 'Duplicate user ID: ' || user_id;\n\nEND;\n$$\nLANGUAGE plpgsql;\n",
+   "kind": "accept"
+  },
+  {
+   "input": "CREATE FUNCTION somefunc() RETURNS integer AS $$\n<< outerblock >>\nDECLARE\n    quantity integer := 30;\nBEGIN\n    RAISE NOTICE 'Quantity here is %', quantity;  -- Prints 30\n    quantity := 50;\n    --\n    -- Create a subblock\n    --\n    DECLARE\n        quantity integer := 80;\n    BEGIN\n        RAISE NOTICE 'Quantity here is %', quantity;  -- Prints 80\n        RAISE NOTICE 'Outer quantity here is %', outerblock.quantity;  -- Prints 50\n    END;\n\n    RAISE NOTICE 'Quantity here is %', quantity;  -- Prints 50\n\n    RETURN quantity;\nEND;\n$$ LANGUAGE plpgsql;\n\n",
+   "kind": "accept"
+  },
+  {
+   "input": "SELECT pg_my_temp_schema()::regnamespace as temp_schema_name \\gset\nREINDEX SCHEMA CONCURRENTLY :temp_schema_name;\n\n",
+   "kind": "reject"
+  },
   {
    "input": "SELECT a.au_id, t.titlr e\nFROM titles AS t, authors AS a, titleauthor AS ta\nWHERE a.au_id = ta.au_id\nAND ta.title_id = t.title_id\nAND t.title LIKE 'Example%'",
    "kind": "reject"
@@ -9,14 +21,6 @@
   {
    "input": "--\n-- Tests for numeric literal\n--\nSELECT 0b10, 0B10, 0x10, 0X10, 0o10, 0O10, 010, 0 x10, 0 b10, 0 o10;\nSELECT abs(0b10), abs(0B10), abs(0x10), abs(0X10), abs(0o10), abs(0O10),\n       ('{1}'::int[])[0b01], 1::char(0o01), (array[1])[0x01];\n",
    "kind": "reject"
-  },
-  {
-   "input": "SELECT TO_CHAR(TIMESTAMP '2002-04-20 17:31:12.66', 'HH12:MI:SS') ;\nSELECT TO_CHAR ( INTERVAL, TEXT ) ;\nSELECT TO_CHAR ( NUMERIC_TYPE, TEXT ) ;\nSELECT TO_CHAR(125.8::REAL, '999D9') ;\nSELECT TO_CHAR(-125.8, '999D99S') ;\nSELECT TO_DATE('05 DEC 2000', 'DD MON YYYY') ;\nSELECT TO_NUMBER('12,454.8-', '99G999D9S') ;\nSELECT TO_TIMESTAMP('05 DEC 2000', 'DD MON YYYY') ;",
-   "kind": "reject"
-  },
-  {
-   "input": ";",
-   "kind": "accept"
   }
  ]
 }

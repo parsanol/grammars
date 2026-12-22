@@ -208,9 +208,18 @@ before -> after with `semalume`):
   predates that converter change; dropping that one `!( expr )` guard
   compiles and does not affect the capture names.)
 
-Regenerating the 554 committed units with the profile is a separate
-re-bake (the shipped grammars, artifacts and corpora are still on the
-default profile).
+The canonical deep grammar set — the 133 distinct units Semalume's
+`parsanol-grammars.json` maps as `deep` — carries the profile: 106
+ANTLR units re-baked under `--captures semalume`, the four pilot units
+(golang, java_java, javascript_javascript, lua_antlr) and the
+hand-written flavor grammars that already capture their tokens (json,
+adoc, ladl, mf2, fluent, parg, pfs, smls). The remaining deep units
+stay on the classic profile until a later re-bake: the three
+converter-dropped units (basic_fullbasic, verilog_verilog_verilog,
+yara), the two hand-written flavors without token captures (ini, toml)
+and ten ANTLR units whose converter output (classic profile identical)
+regresses acceptance (css3, glsl_glsl, koka, less, objc, ruby, xml,
+csharp_v15, javascript_jsx, protobuf_protobuf3).
 
 ## Usage
 

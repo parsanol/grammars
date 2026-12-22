@@ -1,6 +1,6 @@
 # ANTLR grammars-v4 coverage ledger
 
-- Generated: 2026-12-22T02:54:57+00:00
+- Generated: 2026-12-22T04:11:05+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Pinned grammar files: 755 (sha256 in `coverage/ANTLR-UPSTREAM.json`)
 
@@ -17,7 +17,7 @@
 
 ## Fidelity (ANTLR oracle vs PARG artifacts)
 
-Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.18.3`, run 2026-12-22T02:41:38+00:00).
+Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.18.3`, run 2026-12-22T04:00:00+00:00).
 
 | metric | count |
 |---|---:|
@@ -27,12 +27,12 @@ Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py;
 | examples checked | 4589 |
 | oracle-compared examples | 3510 |
 | ANTLR accepted / rejected | 2970 / 540 |
-| PARG accepted / rejected / timeout / skip | 2264 / 2325 / 0 / 0 |
-| accept/reject agreement (oracle-compared) | 2506 |
-| mismatches (oracle-only / PARG-only) | 1004 (998 / 6) |
-| units accepting >= 1 upstream example | 369 |
-| units accepting >= 1 ANTLR-accepted example | 329 |
-| units accepting zero upstream examples | 131 |
+| PARG accepted / rejected / timeout / skip | 2273 / 2316 / 0 / 0 |
+| accept/reject agreement (oracle-compared) | 2514 |
+| mismatches (oracle-only / PARG-only) | 996 (990 / 6) |
+| units accepting >= 1 upstream example | 370 |
+| units accepting >= 1 ANTLR-accepted example | 330 |
+| units accepting zero upstream examples | 130 |
 
 PARG rows cover every checked example, including those of oracle-unavailable units; ANTLR comparison and agreement rows cover only the oracle-compared examples.
 
@@ -43,7 +43,7 @@ Per-unit `fidelity_gap_cause` + `fidelity_gap` in `ledger.json` record each unit
 | cause | units | sample units |
 |---|---:|---|
 | ordered-choice-partial | 126 | abnf, acme, action, agc, alloy, alm, alpherd, amazon-states-language-intrinsic-functions, ... |
-| ordered-choice | 51 | alf, amigae, asm_asm8080, asm_asm8086, asm_asmMASM, asm_asmRISCV, asm_ptx_ptx-isa-2.1, bdf, ... |
+| ordered-choice | 50 | alf, amigae, asm_asm8080, asm_asm8086, asm_asmMASM, asm_asmRISCV, asm_ptx_ptx-isa-2.1, bdf, ... |
 | oracle-unavailable | 43 | ada_ada2012, ada_ada2022, antlr_antlr2, antlr_antlr3, antlr_antlr4, awk, bison, c, ... |
 | converter-dropped-partial | 21 | abc, autocode, basic_minimalbasic, gerber, gherkin, kotlin_kotlin, kotlin_kotlin-formal, plantUML, ... |
 | converter-dropped | 11 | arden, asm_ptx_ptx-isa-1.0, basic_fullbasic, ixml, mermaid, tinyos_nesc, unreal_angelscript, vba_vba_cc, ... |
