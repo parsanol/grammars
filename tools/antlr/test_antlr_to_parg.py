@@ -4,6 +4,7 @@
 Run: python3 -m unittest tools/antlr/test_antlr_to_parg.py
 """
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -364,6 +365,44 @@ class CaptureProfileTest(unittest.TestCase):
     def test_unknown_capture_profile_rejected(self):
         with self.assertRaises(ValueError):
             A.Emitter("x", "T", captures="bogus")
+
+    def test_identifier_keyword_exclusion_balanced_across_alternatives(self):
+        # NAME's body has an alternative with `*` followed by one with `1*`
+        # inside a parenthesised group. The keyword-exclusion boundary must
+        # come from the operand of the last repetition (as in the classic
+        # profile), not a naive " * " split, which picked the tail across
+        # alternatives and emitted unbalanced parens (dylan / kotlin_kotlin
+        # / less failed to compile under --captures semalume).
+        g4 = (
+            "grammar T;\n"
+            "main : IF NAME ;\n"
+            "IF : 'if' ;\n"
+            "NAME : ( [a-z] [a-z0-9]* | '`' ~'`'+ '`' ) ;\n"
+        )
+        text, _ = convert_g4(g4, captures="semalume")
+        line = rule_line(text, "NAME")
+        self.assertIn(") as NAME", line)
+        stripped = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
+        self.assertEqual(stripped.count("("), stripped.count(")"))
+        self.assertIn("!( ( \"if\" ) !( %x00-5F / %x61-D7FF / %xE000-10FFFF ) )",
+                      line)
+
+    def test_identifier_keyword_exclusion_covers_ident_token_names(self):
+        # The classic profile excludes keyword literals from every
+        # identifier-shaped token rule (is_identifier_token_name); the
+        # capture profile must exclude the same set (lean and modelica's
+        # IDENT lost the exclusion and rejected accepted examples).
+        g4 = (
+            "grammar T;\n"
+            "main : IF IDENT ;\n"
+            "IF : 'if' ;\n"
+            "IDENT : [a-z]+ ;\n"
+        )
+        classic, _ = convert_g4(g4, captures="none")
+        sema, _ = convert_g4(g4, captures="semalume")
+        for text in (classic, sema):
+            self.assertIn('!( ( "if" ) !( ', rule_line(text, "IDENT"))
+        self.assertIn(") as IDENT", rule_line(sema, "IDENT"))
 
 
 class KeywordPrecedenceTest(unittest.TestCase):

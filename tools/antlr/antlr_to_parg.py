@@ -1812,6 +1812,14 @@ class Emitter:
                 k = e[0]
                 if k == "lit" and e[1] and _word_re.match(e[1]):
                     return ("seq", [e, ("notlook", ("class", _ident_boundary))])
+                # Capture profile: parser word literals were rewritten to
+                # references to literal-bodied token rules; keep the same
+                # boundary guard so `interfaceFoo` still tokenizes as an
+                # identifier, not keyword `interface` + `Foo`
+                # (webidl example document.idl).
+                if (self.captures != "none" and k == "ref"
+                        and e[1] and (_word_re.match(token_literals.get(e[1]) or ""))):
+                    return ("seq", [e, ("notlook", ("class", _ident_boundary))])
                 if k in ("seq", "alt"):
                     return (k, [_guard_word_literals(x) for x in e[1]])
                 if k in ("opt", "opt_lazy", "star", "star_lazy",
@@ -2674,16 +2682,20 @@ class Emitter:
                 else:
                     body = "( %s ) as %s" % (EPS_EXPR, name)
                 suffix = " ) as %s" % name
-                if (keyword_lits and name in ("IDENTIFIER", "Identifier", "NAME")
+                if (keyword_lits and is_identifier_token_name(name)
                         and body.startswith("( ") and body.endswith(suffix)):
-                    inner = body[2:-len(suffix)]
-                    if " * " in inner:
-                        tail = inner.rsplit(" * ", 1)[1]
-                        boundary = strip_outer_parens(tail)
-                        if boundary:
-                            kw_alt = " / ".join(render(("lit", lit)) for lit in keyword_lits)
-                            body = "( !( ( %s ) !( %s ) ) %s ) as %s" % (
-                                kw_alt, boundary, inner, name)
+                    # Mirror the classic branch's boundary detection: find
+                    # the operand of the last repetition rather than
+                    # splitting on a literal " * " (a grammar whose
+                    # identifier body has several alternatives can carry
+                    # the `*` in one and `1*` in another; a naive split
+                    # leaves unbalanced parens).
+                    inner = strip_outer_parens(body[2:-len(suffix)])
+                    boundary = repeat_boundary(inner)
+                    if boundary:
+                        kw_alt = " / ".join(render(("lit", lit)) for lit in keyword_lits)
+                        body = "( !( ( %s ) !( %s ) ) %s ) as %s" % (
+                            kw_alt, boundary, inner, name)
             elif not exprs:
                 body = EPS_EXPR
             elif len(exprs) == 1:
