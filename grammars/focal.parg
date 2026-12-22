@@ -3,33 +3,33 @@
 grammar focal version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS )
-  prog = [ trivia ] ( 1* ( ( [ trivia ] statement ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  statement = [ trivia ] ( linenum command )
+  prog = [ trivia ] 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) statement ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  statement = [ trivia ] linenum command
   grpnum = [ trivia ] INTEGER
-  linenum = [ trivia ] ( grpnum "." INTEGER )
+  linenum = [ trivia ] grpnum "." INTEGER
   command = [ trivia ] ask / [ trivia ] do_ / [ trivia ] for_ / [ trivia ] set_ / [ trivia ] quit / [ trivia ] goto_ / [ trivia ] if_ / [ trivia ] type_ / [ trivia ] return_ / [ trivia ] write_ / [ trivia ] comment
-  ask = [ trivia ] ( ( "ASK" / "A" ) askpair * ( ( [ trivia ] ( "," askpair ) ) ) )
-  askpair = [ trivia ] ( STRING_LITERAL "," VARIABLE * ( ( [ trivia ] ( "," VARIABLE ) ) ) )
-  do_ = [ trivia ] ( ( "DO" / "D" ) ( "all" / grpnum / linenum ) )
-  for_ = [ trivia ] ( ( "FOR" / "F" ) VARIABLE "=" expression "," expression [ ( [ trivia ] ( "," expression ) ) ] ";" command )
+  ask = [ trivia ] ( "ASK" / "A" ) askpair * ( ( [ trivia ] "," [ trivia ] askpair ) )
+  askpair = [ trivia ] STRING_LITERAL "," VARIABLE * ( ( [ trivia ] "," [ trivia ] VARIABLE ) )
+  do_ = [ trivia ] ( "DO" / "D" ) [ trivia ] ( "all" / linenum / grpnum )
+  for_ = [ trivia ] ( "FOR" / "F" ) VARIABLE "=" expression "," expression [ ( [ trivia ] "," [ trivia ] expression ) ] ";" command
   quit = [ trivia ] "QUIT"
-  set_ = [ trivia ] ( ( "SET" / "S" ) VARIABLE "=" expression [ ( [ trivia ] ( ";" command ) ) ] )
-  goto_ = [ trivia ] ( ( "GOTO" / "G" ) [ ( [ trivia ] linenum ) ] )
-  if_ = [ trivia ] ( "IF" expression linenum ( "," linenum ) ( "," linenum ) [ ( [ trivia ] ( ";" command ) ) ] )
-  type_ = [ trivia ] ( ( "TYPE" / "T" ) typeexpression * ( ( [ trivia ] ( "," typeexpression ) ) ) [ ( [ trivia ] ( ";" command ) ) ] )
-  typeexpression = [ trivia ] expression / [ trivia ] 1* ( ( [ trivia ] "!" ) ) / [ trivia ] 1* ( ( [ trivia ] "#" ) ) / [ trivia ] STRING_LITERAL / [ trivia ] ( "%" INTEGER "." INTEGER )
+  set_ = [ trivia ] ( "SET" / "S" ) VARIABLE "=" expression [ ( [ trivia ] ";" [ trivia ] command ) ]
+  goto_ = [ trivia ] ( "GOTO" / "G" ) [ ( [ trivia ] linenum ) ]
+  if_ = [ trivia ] "IF" expression linenum "," linenum "," linenum [ ( [ trivia ] ";" [ trivia ] command ) ]
+  type_ = [ trivia ] ( "TYPE" / "T" ) typeexpression * ( ( [ trivia ] "," [ trivia ] typeexpression ) ) [ ( [ trivia ] ";" [ trivia ] command ) ]
+  typeexpression = [ trivia ] expression / [ trivia ] 1* ( ( [ trivia ] "!" ) ) / [ trivia ] 1* ( ( [ trivia ] "#" ) ) / [ trivia ] STRING_LITERAL / [ trivia ] "%" INTEGER "." INTEGER
   return_ = [ trivia ] "RETURN"
-  write_ = [ trivia ] ( "WRITE" [ ( [ trivia ] ( grpnum / linenum ) ) ] )
+  write_ = [ trivia ] "WRITE" [ ( [ trivia ] ( linenum / grpnum ) ) ]
   comment = [ trivia ] COMMENT
-  expression = [ trivia ] ( primary * ( ( [ trivia ] ( PLUSMIN primary ) ) ) )
-  primary = [ trivia ] ( term * ( ( [ trivia ] ( MULOP term ) ) ) )
-  term = [ trivia ] ( "(" expression ")" ) / [ trivia ] ( "[" expression "]" ) / [ trivia ] ( "<" expression ">" ) / [ trivia ] number / [ trivia ] ( VARIABLE "(" expression ")" ) / [ trivia ] VARIABLE / [ trivia ] ( BUILTIN "(" expression ")" )
-  number = [ trivia ] ( mantissa [ ( [ trivia ] ( "e" signed_ ) ) ] )
-  mantissa = [ trivia ] ( signed_ "." signed_ ) / [ trivia ] ( signed_ "." ) / [ trivia ] ( "." signed_ ) / [ trivia ] signed_
-  signed_ = [ trivia ] ( [ ( [ trivia ] PLUSMIN ) ] INTEGER )
+  expression = [ trivia ] primary * ( ( [ trivia ] PLUSMIN [ trivia ] primary ) )
+  primary = [ trivia ] term * ( ( [ trivia ] MULOP [ trivia ] term ) )
+  term = [ trivia ] "(" expression ")" / [ trivia ] "[" expression "]" / [ trivia ] "<" expression ">" / [ trivia ] number / [ trivia ] VARIABLE "(" expression ")" / [ trivia ] VARIABLE / [ trivia ] BUILTIN "(" expression ")"
+  number = [ trivia ] mantissa [ ( [ trivia ] "e" [ trivia ] signed_ ) ]
+  mantissa = [ trivia ] signed_ "." signed_ / [ trivia ] signed_ "." / [ trivia ] "." signed_ / [ trivia ] signed_
+  signed_ = [ trivia ] [ ( [ trivia ] PLUSMIN ) ] INTEGER
   atomic PLUSMIN = ( "+" / "-" )
   atomic MULOP = ( "*" / "/" / "^" )
-  atomic VARIABLE = ( ALPHA * ( ( ALPHA / DIGIT ) ) )
+  atomic VARIABLE = ( !( ( "RETURN" / "WRITE" / "GOTO" / "QUIT" / "TYPE" / "ASK" / "FOR" / "SET" / "all" / "DO" / "IF" / "A" / "D" / "F" / "G" / "S" / "T" / "e" ) !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ( ALPHA * ( ( ALPHA / DIGIT ) ) ) )
   atomic INTEGER = 1* ( DIGIT )
   atomic ALPHA = ( %x41-5A / %x61-7A )
   atomic DIGIT = %x30-39
@@ -37,9 +37,6 @@ grammar focal version "1.0.0" edition 2 {
   atomic STRING_LITERAL = ( "\"" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "\"" )
   atomic COMMENT = ( "COMMENT" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
-  entry main: prog
-  test {
-    accept "0.0G"
-    reject "$$$"
-  }
+  __antlr_start = prog * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
 }

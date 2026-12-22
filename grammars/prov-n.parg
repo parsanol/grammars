@@ -3,28 +3,28 @@
 grammar PROV_N version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS / COMMENT / LINE_COMMENT )
-  document = [ trivia ] ( DOCUMENT [ ( [ trivia ] namespaceDeclarations ) ] * ( ( [ trivia ] expression ) ) [ ( [ trivia ] ( bundle * ( ( [ trivia ] bundle ) ) ) ) ] ENDDOCUMENT [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  namespaceDeclarations = [ trivia ] ( ( defaultNamespaceDeclaration / namespaceDeclaration ) * ( ( [ trivia ] namespaceDeclaration ) ) )
-  defaultNamespaceDeclaration = [ trivia ] ( "default" IRI_REF )
-  namespaceDeclaration = [ trivia ] ( "prefix" PREFX namespace_ )
+  document = [ trivia ] DOCUMENT [ ( [ trivia ] namespaceDeclarations ) ] * ( ( [ trivia ] expression ) ) [ ( [ trivia ] bundle [ trivia ] * ( ( [ trivia ] bundle ) ) ) ] ENDDOCUMENT [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  namespaceDeclarations = [ trivia ] ( defaultNamespaceDeclaration / namespaceDeclaration ) * ( ( [ trivia ] namespaceDeclaration ) )
+  defaultNamespaceDeclaration = [ trivia ] "default" IRI_REF
+  namespaceDeclaration = [ trivia ] "prefix" PREFX namespace_
   namespace_ = [ trivia ] IRI_REF
-  bundle = [ trivia ] ( BUNDLE identifier [ ( [ trivia ] namespaceDeclarations ) ] * ( ( [ trivia ] expression ) ) ENDBUNDLE )
-  identifier = [ trivia ] PREFX / [ trivia ] QUALIFIED_NAME
+  bundle = [ trivia ] BUNDLE identifier [ ( [ trivia ] namespaceDeclarations ) ] * ( ( [ trivia ] !( ENDBUNDLE ) expression ) ) ENDBUNDLE
+  identifier = [ trivia ] QUALIFIED_NAME / [ trivia ] PREFX
   expression = [ trivia ] ( entityExpression / activityExpression / generationExpression / usageExpression / startExpression / endExpression / invalidationExpression / communicationExpression / agentExpression / associationExpression / attributionExpression / delegationExpression / derivationExpression / influenceExpression / alternateExpression / specializationExpression / membershipExpression / extensibilityExpression )
-  entityExpression = [ trivia ] ( "entity" "(" identifier optionalAttributeValuePairs ")" )
-  optionalAttributeValuePairs = [ trivia ] [ ( [ trivia ] ( "," "[" attributeValuePairs "]" ) ) ]
-  attributeValuePairs = [ trivia ] ( attributeValuePair * ( ( [ trivia ] ( "," attributeValuePair ) ) ) )
-  attributeValuePair = [ trivia ] ( attribute "=" literal )
-  attribute = [ trivia ] PREFX / [ trivia ] QUALIFIED_NAME
+  entityExpression = [ trivia ] "entity" "(" identifier optionalAttributeValuePairs ")"
+  optionalAttributeValuePairs = [ trivia ] [ ( [ trivia ] "," [ trivia ] "[" [ trivia ] attributeValuePairs [ trivia ] "]" ) ]
+  attributeValuePairs = [ trivia ] attributeValuePair * ( ( [ trivia ] "," [ trivia ] attributeValuePair ) )
+  attributeValuePair = [ trivia ] attribute "=" literal
+  attribute = [ trivia ] QUALIFIED_NAME / [ trivia ] PREFX
   literal = [ trivia ] typedLiteral / [ trivia ] convenienceNotation
-  typedLiteral = [ trivia ] ( STRING_LITERAL "%%" datatype )
-  datatype = [ trivia ] PREFX / [ trivia ] QUALIFIED_NAME
-  convenienceNotation = [ trivia ] ( STRING_LITERAL [ ( [ trivia ] LANGTAG ) ] ) / [ trivia ] INT_LITERAL / [ trivia ] QUALIFIED_NAME_LITERAL
-  activityExpression = [ trivia ] ( "activity" "(" identifier [ ( [ trivia ] ( "," timeOrMarker "," timeOrMarker ) ) ] optionalAttributeValuePairs ")" )
+  typedLiteral = [ trivia ] STRING_LITERAL "%%" datatype
+  datatype = [ trivia ] QUALIFIED_NAME / [ trivia ] PREFX
+  convenienceNotation = [ trivia ] STRING_LITERAL [ ( [ trivia ] LANGTAG ) ] / [ trivia ] INT_LITERAL / [ trivia ] QUALIFIED_NAME_LITERAL
+  activityExpression = [ trivia ] "activity" "(" identifier [ ( [ trivia ] "," [ trivia ] timeOrMarker [ trivia ] "," [ trivia ] timeOrMarker ) ] optionalAttributeValuePairs ")"
   timeOrMarker = [ trivia ] ( time / "-" )
   time = [ trivia ] DATETIME
-  generationExpression = [ trivia ] ( "wasGeneratedBy" "(" optionalIdentifier eIdentifier [ ( [ trivia ] ( "," aIdentifierOrMarker "," timeOrMarker ) ) ] optionalAttributeValuePairs ")" )
-  optionalIdentifier = [ trivia ] [ ( [ trivia ] ( identifierOrMarker ";" ) ) ]
+  generationExpression = [ trivia ] "wasGeneratedBy" "(" optionalIdentifier eIdentifier [ ( [ trivia ] "," [ trivia ] aIdentifierOrMarker [ trivia ] "," [ trivia ] timeOrMarker ) ] optionalAttributeValuePairs ")"
+  optionalIdentifier = [ trivia ] [ ( [ trivia ] identifierOrMarker [ trivia ] ";" ) ]
   identifierOrMarker = [ trivia ] ( identifier / "-" )
   eIdentifier = [ trivia ] identifier
   eIdentifierOrMarker = [ trivia ] ( eIdentifier / "-" )
@@ -37,23 +37,23 @@ grammar PROV_N version "1.0.0" edition 2 {
   gIdentifierOrMarker = [ trivia ] ( gIdentifier / "-" )
   uIdentifier = [ trivia ] identifier
   uIdentifierOrMarker = [ trivia ] ( uIdentifier / "-" )
-  usageExpression = [ trivia ] ( "used" "(" optionalIdentifier aIdentifier [ ( [ trivia ] ( "," eIdentifierOrMarker "," timeOrMarker ) ) ] optionalAttributeValuePairs ")" )
-  startExpression = [ trivia ] ( "wasStartedBy" "(" optionalIdentifier aIdentifier [ ( [ trivia ] ( "," eIdentifierOrMarker "," aIdentifierOrMarker "," timeOrMarker ) ) ] optionalAttributeValuePairs ")" )
-  endExpression = [ trivia ] ( "wasEndedBy" "(" optionalIdentifier aIdentifier [ ( [ trivia ] ( "," eIdentifierOrMarker "," aIdentifierOrMarker "," timeOrMarker ) ) ] optionalAttributeValuePairs ")" )
-  invalidationExpression = [ trivia ] ( "wasInvalidatedBy" "(" optionalIdentifier eIdentifier [ ( [ trivia ] ( "," aIdentifierOrMarker "," timeOrMarker ) ) ] optionalAttributeValuePairs ")" )
-  communicationExpression = [ trivia ] ( "wasInformedBy" "(" optionalIdentifier aIdentifier "," aIdentifier optionalAttributeValuePairs ")" )
-  agentExpression = [ trivia ] ( "agent" "(" identifier optionalAttributeValuePairs ")" )
-  associationExpression = [ trivia ] ( "wasAssociatedWith" "(" optionalIdentifier aIdentifier [ ( [ trivia ] ( "," agIdentifierOrMarker "," eIdentifierOrMarker ) ) ] optionalAttributeValuePairs ")" )
-  attributionExpression = [ trivia ] ( "wasAttributedTo" "(" optionalIdentifier eIdentifier "," agIdentifier optionalAttributeValuePairs ")" )
-  delegationExpression = [ trivia ] ( "actedOnBehalfOf" "(" optionalIdentifier agIdentifier "," agIdentifier [ ( [ trivia ] ( "," aIdentifierOrMarker ) ) ] optionalAttributeValuePairs ")" )
-  derivationExpression = [ trivia ] ( "wasDerivedFrom" "(" optionalIdentifier eIdentifier "," eIdentifier [ ( [ trivia ] ( "," aIdentifierOrMarker "," gIdentifierOrMarker "," uIdentifierOrMarker ) ) ] optionalAttributeValuePairs ")" )
-  influenceExpression = [ trivia ] ( "wasInfluencedBy" "(" optionalIdentifier eIdentifier "," eIdentifier optionalAttributeValuePairs ")" )
-  alternateExpression = [ trivia ] ( "alternateOf" "(" eIdentifier "," eIdentifier ")" )
-  specializationExpression = [ trivia ] ( "specializationOf" "(" eIdentifier "," eIdentifier ")" )
-  membershipExpression = [ trivia ] ( "hadMember" "(" cIdentifier "," eIdentifier ")" )
-  extensibilityExpression = [ trivia ] ( ( PREFX / QUALIFIED_NAME ) "(" optionalIdentifier extensibilityArgument * ( ( [ trivia ] ( "," extensibilityArgument ) ) ) optionalAttributeValuePairs ")" )
-  extensibilityArgument = [ trivia ] ( identifierOrMarker / literal / time / extensibilityExpression / extensibilityTuple )
-  extensibilityTuple = [ trivia ] ( "{" extensibilityArgument * ( ( [ trivia ] ( "," extensibilityArgument ) ) ) "}" ) / [ trivia ] ( "(" extensibilityArgument * ( ( [ trivia ] ( "," extensibilityArgument ) ) ) ")" )
+  usageExpression = [ trivia ] "used" "(" optionalIdentifier aIdentifier [ ( [ trivia ] "," [ trivia ] eIdentifierOrMarker [ trivia ] "," [ trivia ] timeOrMarker ) ] optionalAttributeValuePairs ")"
+  startExpression = [ trivia ] "wasStartedBy" "(" optionalIdentifier aIdentifier [ ( [ trivia ] "," [ trivia ] eIdentifierOrMarker [ trivia ] "," [ trivia ] aIdentifierOrMarker [ trivia ] "," [ trivia ] timeOrMarker ) ] optionalAttributeValuePairs ")"
+  endExpression = [ trivia ] "wasEndedBy" "(" optionalIdentifier aIdentifier [ ( [ trivia ] "," [ trivia ] eIdentifierOrMarker [ trivia ] "," [ trivia ] aIdentifierOrMarker [ trivia ] "," [ trivia ] timeOrMarker ) ] optionalAttributeValuePairs ")"
+  invalidationExpression = [ trivia ] "wasInvalidatedBy" "(" optionalIdentifier eIdentifier [ ( [ trivia ] "," [ trivia ] aIdentifierOrMarker [ trivia ] "," [ trivia ] timeOrMarker ) ] optionalAttributeValuePairs ")"
+  communicationExpression = [ trivia ] "wasInformedBy" "(" optionalIdentifier aIdentifier "," aIdentifier optionalAttributeValuePairs ")"
+  agentExpression = [ trivia ] "agent" "(" identifier optionalAttributeValuePairs ")"
+  associationExpression = [ trivia ] "wasAssociatedWith" "(" optionalIdentifier aIdentifier [ ( [ trivia ] "," [ trivia ] agIdentifierOrMarker [ trivia ] "," [ trivia ] eIdentifierOrMarker ) ] optionalAttributeValuePairs ")"
+  attributionExpression = [ trivia ] "wasAttributedTo" "(" optionalIdentifier eIdentifier "," agIdentifier optionalAttributeValuePairs ")"
+  delegationExpression = [ trivia ] "actedOnBehalfOf" "(" optionalIdentifier agIdentifier "," agIdentifier [ ( [ trivia ] "," [ trivia ] aIdentifierOrMarker ) ] optionalAttributeValuePairs ")"
+  derivationExpression = [ trivia ] "wasDerivedFrom" "(" optionalIdentifier eIdentifier "," eIdentifier [ ( [ trivia ] "," [ trivia ] aIdentifierOrMarker [ trivia ] "," [ trivia ] gIdentifierOrMarker [ trivia ] "," [ trivia ] uIdentifierOrMarker ) ] optionalAttributeValuePairs ")"
+  influenceExpression = [ trivia ] "wasInfluencedBy" "(" optionalIdentifier eIdentifier "," eIdentifier optionalAttributeValuePairs ")"
+  alternateExpression = [ trivia ] "alternateOf" "(" eIdentifier "," eIdentifier ")"
+  specializationExpression = [ trivia ] "specializationOf" "(" eIdentifier "," eIdentifier ")"
+  membershipExpression = [ trivia ] "hadMember" "(" cIdentifier "," eIdentifier ")"
+  extensibilityExpression = [ trivia ] ( QUALIFIED_NAME / PREFX ) "(" optionalIdentifier extensibilityArgument * ( ( [ trivia ] "," [ trivia ] extensibilityArgument ) ) optionalAttributeValuePairs ")"
+  extensibilityArgument = [ trivia ] ( literal / time / extensibilityExpression / identifierOrMarker / extensibilityTuple )
+  extensibilityTuple = [ trivia ] "{" extensibilityArgument * ( ( [ trivia ] !( "}" ) [ trivia ] "," [ trivia ] extensibilityArgument ) ) "}" / [ trivia ] "(" extensibilityArgument * ( ( [ trivia ] !( ")" ) [ trivia ] "," [ trivia ] extensibilityArgument ) ) ")"
   atomic DOCUMENT = "document"
   atomic ENDDOCUMENT = "endDocument"
   atomic BUNDLE = "bundle"
@@ -66,29 +66,26 @@ grammar PROV_N version "1.0.0" edition 2 {
   atomic GREATER = ">"
   atomic DOT = "."
   atomic MINUS = "-"
-  atomic PN_PREFIX = ( PN_CHARS_BASE [ ( * ( ( PN_CHARS / DOT ) ) PN_CHARS ) ] )
+  atomic PN_PREFIX = ( PN_CHARS_BASE [ ( *? ( ( PN_CHARS / DOT ) ) PN_CHARS !( ( *? ( ( PN_CHARS / DOT ) ) PN_CHARS ) ) ) ] )
   atomic PN_CHARS_BASE = ( %x41-5A / %x61-7A / %xC0-D6 / %xD8-F6 / %xF8-2FF / %x370-37D / %x37F-1FFF / %x200C-200D / %x2070-218F / %x2C00-2FEF / %x3001-D7FF / %xF900-FDCF / %xFDF0-FFFD )
   atomic PN_CHARS_U = ( PN_CHARS_BASE / "_" )
   atomic PN_CHARS = ( PN_CHARS_U / MINUS / DIGIT / "·" / %x300-36F / %x203F-2040 )
   atomic DIGIT = %x30-39
   atomic PREFX = PN_PREFIX
   atomic QUALIFIED_NAME = ( ( [ ( PN_PREFIX ":" ) ] PN_LOCAL ) / ( PN_PREFIX ":" ) )
-  atomic PN_LOCAL = ( ( PN_CHARS_U / DIGIT / PN_CHARS_OTHERS ) [ ( * ( ( PN_CHARS / DOT / PN_CHARS_OTHERS ) ) ( PN_CHARS / PN_CHARS_OTHERS ) ) ] )
+  atomic PN_LOCAL = ( ( PN_CHARS_U / DIGIT / PN_CHARS_OTHERS ) [ ( *? ( ( PN_CHARS / DOT / PN_CHARS_OTHERS ) ) ( PN_CHARS / PN_CHARS_OTHERS ) !( ( *? ( ( PN_CHARS / DOT / PN_CHARS_OTHERS ) ) ( PN_CHARS / PN_CHARS_OTHERS ) ) ) ) ] )
   atomic PN_CHARS_OTHERS = ( "/" / "@" / "~" / "&" / "+" / "*" / "?" / "#" / "$" / "!" / PERCENT / PN_CHARS_ESC )
   atomic PN_CHARS_ESC = ( "\\" ( "=" / "'" / "(" / ")" / "," / "-" / ":" / ";" / "[" / "]" / "." ) )
   atomic PERCENT = ( "%" HEX HEX )
   atomic HEX = ( DIGIT / %x41-46 / %x61-66 )
   atomic STRING_LITERAL = ( STRING_LITERAL2 / STRING_LITERAL_LONG2 )
-  atomic INT_LITERAL = ( [ "-" ] 1* ( DIGIT ) )
+  atomic INT_LITERAL = ( !( ( "-" ) !( %x30-39 ) ) ( [ "-" ] 1* ( DIGIT ) ) )
   atomic QUALIFIED_NAME_LITERAL = ( "'" QUALIFIED_NAME "'" )
   atomic ECHAR = ( "\\" ( %x22 / %x27 / %x5C / %x62 / %x66 / %x6E / %x72 / %x74 ) )
   atomic STRING_LITERAL2 = ( "\"" * ( ( ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / ECHAR ) ) "\"" )
-  atomic STRING_LITERAL_LONG2 = ( "\"\"\"" * ( ( [ ( "\"\"" / "\"" ) ] ( ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / ECHAR ) ) ) "\"\"\"" )
+  atomic STRING_LITERAL_LONG2 = ( "\"\"\"" *? ( ( [ ( "\"\"" / "\"" ) ] ( ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / ECHAR ) ) ) "\"\"\"" !( ( *? ( ( [ ( "\"\"" / "\"" ) ] ( ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / ECHAR ) ) ) "\"\"\"" ) ) )
   atomic DATETIME = ( [ "-" ] ( ( %x31-39 %x30-39 %x30-39 1* ( %x30-39 ) ) / ( "0" %x30-39 %x30-39 %x30-39 ) ) "-" ( ( "0" %x31-39 ) / ( "1" %x30-32 ) ) "-" ( ( "0" %x31-39 ) / ( %x31-32 %x30-39 ) / ( "3" %x30-31 ) ) "T" ( ( ( ( %x30-31 %x30-39 ) / ( "2" %x30-33 ) ) ":" %x30-35 %x30-39 ":" %x30-35 %x30-39 [ ( "." 1* ( %x30-39 ) ) ] ) / ( "24:00:00" [ ( "." 1* ( "0" ) ) ] ) ) [ ( "Z" / ( ( "+" / "-" ) ( ( ( ( "0" %x30-39 ) / ( "1" %x30-33 ) ) ":" %x30-35 %x30-39 ) / "14:00" ) ) ) ] )
   atomic LANGTAG = ( "@" 1* ( ( %x41-5A / %x61-7A ) ) * ( ( "-" 1* ( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) )
-  entry main: document
-  test {
-    accept "documentendDocument"
-    reject "$$$"
-  }
+  __antlr_start = document * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
 }

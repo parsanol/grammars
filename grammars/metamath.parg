@@ -3,23 +3,23 @@
 grammar metamath version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( BLOCK_COMMENT / WS )
-  database = [ trivia ] ( * ( ( [ trivia ] outermostscopestmt ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  database = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) outermostscopestmt ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   outermostscopestmt = [ trivia ] includestmt / [ trivia ] constantstmt / [ trivia ] stmt
-  includestmt = [ trivia ] ( "$[" filename "$]" )
-  constantstmt = [ trivia ] ( "$c" 1* ( ( [ trivia ] constant ) ) "$." )
+  includestmt = [ trivia ] "$[" filename "$]"
+  constantstmt = [ trivia ] "$c" 1* ( ( [ trivia ] !( "$." ) constant ) ) "$."
   stmt = [ trivia ] block / [ trivia ] variablestmt / [ trivia ] disjointstmt / [ trivia ] hypothesisstmt / [ trivia ] assertstmt
-  block = [ trivia ] ( "${" * ( ( [ trivia ] stmt ) ) "$}" )
-  variablestmt = [ trivia ] ( "$v" 1* ( ( [ trivia ] variable ) ) "$." )
-  disjointstmt = [ trivia ] ( "$d" variable variable * ( ( [ trivia ] variable ) ) "$." )
+  block = [ trivia ] "${" * ( ( [ trivia ] !( "$}" ) stmt ) ) "$}"
+  variablestmt = [ trivia ] "$v" 1* ( ( [ trivia ] !( "$." ) variable ) ) "$."
+  disjointstmt = [ trivia ] "$d" variable variable * ( ( [ trivia ] !( "$." ) variable ) ) "$."
   hypothesisstmt = [ trivia ] floatingstmt / [ trivia ] essentialstmt
-  floatingstmt = [ trivia ] ( LABEL "$f" typecode variable "$." )
-  essentialstmt = [ trivia ] ( LABEL "$e" typecode * ( ( [ trivia ] mathsymbol ) ) "$." )
+  floatingstmt = [ trivia ] LABEL "$f" typecode variable "$."
+  essentialstmt = [ trivia ] LABEL "$e" typecode * ( ( [ trivia ] !( "$." ) mathsymbol ) ) "$."
   assertstmt = [ trivia ] axiomstmt / [ trivia ] provablestmt
-  axiomstmt = [ trivia ] ( LABEL "$a" typecode * ( ( [ trivia ] mathsymbol ) ) "$." )
-  provablestmt = [ trivia ] ( LABEL "$p" typecode * ( ( [ trivia ] mathsymbol ) ) "$=" proof "$." )
+  axiomstmt = [ trivia ] LABEL "$a" typecode * ( ( [ trivia ] !( "$." ) mathsymbol ) ) "$."
+  provablestmt = [ trivia ] LABEL "$p" typecode * ( ( [ trivia ] !( "$=" ) mathsymbol ) ) "$=" proof "$."
   proof = [ trivia ] uncompressedproof / [ trivia ] compressedproof
   uncompressedproof = [ trivia ] 1* ( ( [ trivia ] ( LABEL / "?" ) ) )
-  compressedproof = [ trivia ] ( "(" * ( ( [ trivia ] LABEL ) ) ")" 1* ( ( [ trivia ] COMPRESSEDPROOFBLOCK ) ) )
+  compressedproof = [ trivia ] "(" * ( ( [ trivia ] LABEL ) ) ")" 1* ( ( [ trivia ] COMPRESSEDPROOFBLOCK ) )
   typecode = [ trivia ] constant
   mathsymbol = [ trivia ] 1* ( ( [ trivia ] ( printablecharacter / LPAREN / RPAREN ) ) )
   printablecharacter = [ trivia ] PRINTABLECHARACTER / [ trivia ] LABEL
@@ -29,15 +29,14 @@ grammar metamath version "1.0.0" edition 2 {
   atomic LPAREN = "("
   atomic RPAREN = ")"
   atomic LABEL = 1* ( ( LETTERORDIGIT / "." / "-" / "_" ) )
-  atomic PRINTABLECHARACTER = 1* ( %x21-7E )
+  atomic PRINTABLECHARACTER = ( !( ( "$." / "$=" / "$[" / "$]" / "$a" / "$c" / "$d" / "$e" / "$f" / "$p" / "$v" / "${" / "$}" / "(" / ")" / "?" ) !( %x21-7E ) ) ( 1* ( %x21-7E ) ) )
   atomic LETTERORDIGIT = ( %x30-39 / %x41-5A / %x61-7A )
-  atomic COMPRESSEDPROOFBLOCK = 1* ( ( %x41-5A / "?" ) )
+  atomic COMPRESSEDPROOFBLOCK = ( !( ( "?" ) !( ( %x3F / %x41-5A ) ) ) ( 1* ( ( %x41-5A / "?" ) ) ) )
   atomic BLOCK_COMMENT = ( "$(" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "$)" )
   atomic WS = 1* ( ( %x09-0A / %x0C-0D / %x20 ) )
-  entry main: database
+  __antlr_start = database * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
-    accept "$($)"
-    reject "$$$"
-    reject "$( Declare the constant symbols we will use $)\n    $c 0 + = -> ( ) term wff |- $.\n$( Declare the metavariables we will use $)\n    $v t r s P Q $.\n"
+    accept "$( Declare the constant symbols we will use $)\n    $c 0 + = -> ( ) term wff |- $.\n$( Declare the metavariables we will use $)\n    $v t r s P Q $.\n"
   }
 }

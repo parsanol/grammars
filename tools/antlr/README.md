@@ -68,21 +68,68 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   The longer branch's extra tail must be able to consume input: when it
   is nullable (`variable` ID vs `function_designator` ID `actuals?`) it
   can match the shorter branch's exact text, so the order is kept.
-  Left-recursive rules keep their alternative order: PARG's
-  left-recursion rewrite relies on the non-recursive alternatives
-  coming first;
+  Trailing nullable elements of the shorter branch are stripped first
+  (`node_stmt : node_id attr_list?`, `node_id : id_ port?` can match
+  just `id_`, a prefix of `id_ '=' id_` / edge_stmt — dot), and any
+  branch shape (not only a bare rule reference) is compared: a
+  nullable leading element expands to its skipped and taken forms
+  (`[NEW] atom OPAR? atom? CPAR? AS atom` vs `NEW atom OPAR? atom?
+  CPAR?`), and a trailing repetition in the longer branch allows the
+  extension (tinyos `atom` vs `name_with_char = atom ('.'? ...)*`;
+  pcre conditional `'R' digits?` vs `'R' '&' name`). A lone optional
+  extension keeps its order (algol60 `variable` vs `function_designator
+  = ID actuals?`). Nested alternations are reordered the same way
+  (`('all' | grpnum | linenum)` — focal). Left-recursive rules keep
+  their top-level alternative order: PARG's left-recursion rewrite
+  relies on the non-recursive alternatives coming first;
 - token-literal prefix precedence: a parser choice of references to
   literal-bodied token rules (`compOp : RIGHT_ANGLE_BRACKET |
   GREATER_THAN_OR_EQUALS_OPERATOR`) orders the longer literal first;
   ANTLR's lexer longest match tokenizes `>=` as one token while a PEG
   ordered choice would match the `>` prefix and commit;
+- token longest-match precedence: a parser choice of token-rule
+  references orders the token that can consume more first — a token
+  whose mandatory core extends the other (`INT` `[0-9]+` vs `FLOAT`
+  `[0-9]+ '.' [0-9]*`: muparser), whose optional tail is a superset
+  (`DECIMAL` vs `FLOAT` `e` exponent: supercollider), a literal-prefixed
+  token over a repetition token that can match only a prefix of the
+  literal (`HEX_LITERAL` `'0x' hex+` vs `DECIMAL_LITERAL` digits+:
+  yara), and a token over a literal it extends (`('$' | STRING_ID)`:
+  yara). Equal-language ties keep their order;
+- parser-literal token precedence: ANTLR implicit literal tokens win
+  equal-length ties against lexer token rules, so a single-char or
+  repetition token rule excludes parser literals at the tie unless the
+  rule can match longer (`CHAR` guards `!( "@" )`; `PRINTABLECHARACTER`
+  and identifier token rules guard `!( ( "$." / ... ) !( continuation
+  ) )`; non-word parser literals join the identifier keyword set, e.g.
+  asmRISCV NAME vs `.align`). Tokens referenced inside another lexer
+  rule (inlined token regex) only keep the word-literal exclusion;
+- default-mode wildcard token precedence: a default-mode single-char
+  catch-all (`OTHER : .`, `TEXT : .`) matches only where no earlier
+  default-mode token rule matches and no later rule matches two or more
+  characters, so it is guarded with a negative lookahead on the
+  competing default-mode rules (`OTHER = !( ( ... ) ) any`; tinyos_nesc
+  `symbol : OTHER` no longer swallows `{`/`}` that OBRACE/CBRACE win).
+  The guard is exact because the wildcard matches one character; pcre
+  and velocity keep their accepts once the ordered-choice fixes below
+  apply;
+- greedy lexer tail longest match: a greedy star followed by a
+  non-nullable item whose first characters overlap the star body matches
+  up to the LAST such item, since ANTLR's lexer regex is longest-match
+  and backtracking while PEG's repetition is possessive. `A* Y` becomes
+  `A*? Y !( A*? Y )` (turtle/prov-n `PN_PREFIX ((PN_CHARS | '.')*
+  PN_CHARS)?`, bibtex `LBRACE (ESC | B)* RBRACE`);
 - nested sequences inside alternatives, optionals and repetition bodies
   are flattened so PARG's skip injection reaches every token
   (`inheritance : ':' ID | /* empty */` still skips the space after the
   colon; janus `('PROCEDURE' IDENT statements)*` recovers the space
   before `IDENT` behind a nested sequence plus lookahead). A terminal
   exposed to the injected skip is protected by the trivia precedence
-  guard below;
+  guard below. PARG's automatic skip does not reach a literal terminal
+  inside an optional/repetition body or an alternative inside a
+  repetition body, so those get an explicit `[ trivia ]` prefix
+  (prov-n `(',' '[' attributeValuePairs ']')?`, yara
+  `string_id_list`);
 - skip trivia precedence: ANTLR's lexer picks the longest match and
   breaks ties by rule order, so a skip / hidden-channel rule only fires
   when it wins that contest. A single-character trivia member

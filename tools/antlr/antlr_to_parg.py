@@ -1617,14 +1617,31 @@ class Emitter:
             if depth > 4:
                 out = [(e,)]
             elif k == "seq":
-                if not e[1]:
+                items = list(e[1])
+                if not items:
                     out = [()]
                 else:
+                    head, rest = items[0], tuple(items[1:])
                     out = []
-                    for head in _branch_elements(e[1][0], depth + 1, visiting):
-                        out.append(head + tuple(e[1][1:]))
-                        if len(out) >= 8:
-                            break
+                    # a nullable leading element (`[NEW] atom ...`) can
+                    # match either skipped or taken: expand both forms
+                    if head is not None and head[0] in (
+                            "opt", "opt_lazy", "star", "star_lazy"):
+                        for h in _branch_elements(head[1], depth + 1, visiting):
+                            out.append(h + rest)
+                            if len(out) >= 8:
+                                break
+                    else:
+                        for h in _branch_elements(head, depth + 1, visiting):
+                            out.append(h + rest)
+                            if len(out) >= 8:
+                                break
+                    if (head is not None and head[0] in (
+                            "opt", "opt_lazy", "star", "star_lazy")
+                            and len(out) < 8):
+                        out.extend(_branch_elements(
+                            ("seq", list(rest)), depth + 1, visiting
+                        )[:8 - len(out)])
             elif k == "ref":
                 target = _expandable.get(e[1])
                 if target is None or e[1] in visiting:
@@ -1667,25 +1684,360 @@ class Emitter:
                     _pre_rules_map[nm(_rn)] = (
                         _ex[0] if len(_ex) == 1 else ("alt", _ex))
 
+        # ---- token-rule longest-match precedence --------------------------
+        # ANTLR's lexer resolves a token by longest match, so a parser
+        # choice of token references must try the token that can consume
+        # more first: muparser `(INT | FLOAT)` must try FLOAT before INT
+        # (`3.73`), supercollider `(DECIMAL | HEX | FLOAT)` FLOAT before
+        # DECIMAL (`2e3`), yara `meta_value` HEX_LITERAL before
+        # number/DECIMAL_LITERAL (`0x00`).  Compare token rule bodies
+        # structurally, including a repetition token against a
+        # literal-prefixed token (`[0-9]+` vs `'0x' [0-9a-f]+`).
+        _lex_bodies = {}
+        for rn_, (ex_, he_) in lexer_branches.items():
+            _lex_bodies[nm(rn_)] = (ex_, he_)
+
+        def _lex_elems(e, depth=0, visiting=frozenset()):
+            """Element sequences of an expression, expanding parser wrappers
+            and lexer token/fragment bodies (bounded)."""
+            if e is None:
+                return [()]
+            if depth > 6:
+                return [(e,)]
+            k = e[0]
+            if k == "seq":
+                if not e[1]:
+                    return [()]
+                out = []
+                for head in _lex_elems(e[1][0], depth + 1, visiting):
+                    out.append(head + tuple(e[1][1:]))
+                    if len(out) >= 12:
+                        break
+                return out
+            if k == "ref":
+                name = e[1]
+                if name in visiting:
+                    return [(e,)]
+                if name in _expandable:
+                    target = _expandable[name]
+                    nv = visiting | {name}
+                    out = []
+                    for tb in target:
+                        vs = _lex_elems(tb, depth + 1, nv)
+                        if len(target) > 1:
+                            vs = [v for v in vs if len(v) == 1]
+                        out.extend(vs)
+                        if len(out) >= 12:
+                            break
+                    return out or [(e,)]
+                if name in _lex_bodies:
+                    ex_, he_ = _lex_bodies[name]
+                    if he_ or not ex_:
+                        return [(e,)]
+                    nv = visiting | {name}
+                    out = []
+                    for tb in ex_:
+                        out.extend(_lex_elems(tb, depth + 1, nv))
+                        if len(out) >= 12:
+                            break
+                    return out or [(e,)]
+                return [(e,)]
+            if k == "alt":
+                out = []
+                for b in e[1]:
+                    out.extend(_lex_elems(b, depth + 1, visiting))
+                    if len(out) >= 12:
+                        break
+                return out
+            return [(e,)]
+
+        def _fc_lex(e, visiting=frozenset()):
+            """First-character ranges of an expression (over rules_map)."""
+            if e is None:
+                return ([], True)
+            k = e[0]
+            if k == "lit":
+                s = e[1] or ""
+                return ([(ord(s[0]), ord(s[0]))] if s else [], True)
+            if k == "class":
+                return (merge_ranges(e[1]), True)
+            if k == "any":
+                return ([(0, 0xD7FF), (0xE000, MAX_CP)], True)
+            if k == "negchar":
+                r, ok = _fc_lex(e[1], visiting)
+                if not ok:
+                    return ([], False)
+                return (complement_ranges(r), True)
+            if k == "ref":
+                name = e[1]
+                if name in visiting or name not in _pre_rules_map:
+                    return ([], False)
+                body = _pre_rules_map[name]
+                if body is None:
+                    return ([], False)
+                return _fc_lex(body, visiting | {name})
+            if k in ("prop", "tokset"):
+                return ([], False)
+            if k in ("notlook", "eof", "pretrue"):
+                return ([], True)
+            if k in ("opt", "opt_lazy", "star", "star_lazy",
+                     "plus", "plus_lazy"):
+                return _fc_lex(e[1], visiting)
+            if k == "seq":
+                out = []
+                for x in e[1]:
+                    r, ok = _fc_lex(x, visiting)
+                    if not ok:
+                        return ([], False)
+                    out.extend(r)
+                    if not expr_nullable(x, _pre_rules_map, visiting):
+                        break
+                return (merge_ranges(out), True)
+            if k == "alt":
+                out = []
+                for x in e[1]:
+                    r, ok = _fc_lex(x, visiting)
+                    if not ok:
+                        return ([], False)
+                    out.extend(r)
+                return (merge_ranges(out), True)
+            if k == "label":
+                return _fc_lex(e[2], visiting)
+            return ([], False)
+
+        def _single_lex(e, visiting=frozenset()):
+            """True when the language of e is exactly one character."""
+            if e is None:
+                return False
+            k = e[0]
+            if k == "class":
+                return bool(merge_ranges(e[1]))
+            if k in ("any", "prop", "negchar"):
+                return True
+            if k == "lit":
+                return len(e[1] or "") == 1
+            if k == "alt":
+                return bool(e[1]) and all(
+                    _single_lex(x, visiting) for x in e[1])
+            if k == "ref":
+                if e[1] in visiting or e[1] not in _pre_rules_map:
+                    return False
+                body = _pre_rules_map[e[1]]
+                return body is not None and _single_lex(body, visiting | {e[1]})
+            if k in ("plus_lazy", "star_lazy"):
+                return _single_lex(e[1], visiting)
+            if k == "label":
+                return _single_lex(e[2], visiting)
+            if k == "seq":
+                items = [x for x in e[1]
+                         if x[0] not in ("notlook", "eof", "pretrue")]
+                return len(items) == 1 and _single_lex(items[0], visiting)
+            return False
+
+        def _split_tail_nullable(seq):
+            out = list(seq)
+            tail = []
+            while out and expr_nullable(out[-1], _pre_rules_map):
+                tail.append(out.pop())
+            return tuple(out), tail
+
+        _token_extends_cache = {}
+
+        def _token_extends(a, b):
+            """True when ANTLR longest match prefers token rule `b` over
+            `a`: `b` can match a proper extension of what `a` matches."""
+            key = (a, b)
+            if key in _token_extends_cache:
+                return _token_extends_cache[key]
+            result = _token_extends_uncached(a, b)
+            _token_extends_cache[key] = result
+            return result
+
+        def _token_extends_uncached(a, b):
+            if a == b:
+                return False
+            ainfo = _lex_bodies.get(a)
+            binfo = _lex_bodies.get(b)
+            if not ainfo or not binfo:
+                return False
+            aex, ahe = ainfo
+            bex, bhe = binfo
+            if ahe or bhe or not aex or not bex:
+                return False
+            a_els = []
+            for br in aex:
+                a_els.extend(_lex_elems(br))
+            b_els = []
+            for br in bex:
+                b_els.extend(_lex_elems(br))
+            for x in a_els:
+                if not x:
+                    continue
+                x_core, x_tail = _split_tail_nullable(x)
+                if not x_core:
+                    continue
+                for y in b_els:
+                    if not y:
+                        continue
+                    y_core, y_tail = _split_tail_nullable(y)
+                    # b's mandatory core starts with a's mandatory core and
+                    # continues past it (FLOAT digits+ '.' vs INT digits+)
+                    if (len(x_core) < len(y_core)
+                            and y_core[:len(x_core)] == x_core):
+                        return True
+                    # same mandatory core: b's optional tail can match
+                    # everything a's optional tail can plus more (FLOAT
+                    # digits+ '.'? 'e'? 'pi'? vs DECIMAL digits+ 'pi'?)
+                    if x_core == y_core and len(y_tail) > len(x_tail):
+                        rest = list(y_tail)
+                        covered = True
+                        for el in x_tail:
+                            if el in rest:
+                                rest.remove(el)
+                            else:
+                                covered = False
+                                break
+                        if covered:
+                            return True
+                # a repetition / single char token and b starts with a
+                # literal that a can only match a proper prefix of
+                # (DECIMAL_LITERAL digits+ vs HEX_LITERAL '0x' hex+)
+                x0 = x_core[0]
+                rep = x0 is not None and x0[0] in (
+                    "plus", "star", "plus_lazy", "star_lazy")
+                if len(x_core) == 1 and x0 is not None and (
+                        rep or _single_lex(x0)):
+                    inner = x0[1] if rep else x0
+                    if _single_lex(inner):
+                        cr, ok = _fc_lex(inner)
+                        if ok and cr:
+                            for y in b_els:
+                                if not y or y[0] is None \
+                                        or y[0][0] != "lit":
+                                    continue
+                                lit = y[0][1] or ""
+                                if len(lit) < 2:
+                                    continue
+                                chars = [ord(c) for c in lit]
+                                if not any(lo <= chars[0] <= hi
+                                           for lo, hi in cr):
+                                    continue
+                                if not rep or any(
+                                        not any(lo <= c <= hi
+                                                for lo, hi in cr)
+                                        for c in chars[1:]):
+                                    return True
+            return False
+
+        def _branch_token_ref(e):
+            """The single lexer token rule a branch resolves to through
+            parser wrappers, or None."""
+            if e is None:
+                return None
+            els = _branch_elements(e)
+            if not els:
+                return None
+            refs = set()
+            for x in els:
+                if len(x) != 1 or x[0] is None or x[0][0] != "ref":
+                    return None
+                name = x[0][1]
+                if name not in _lex_bodies:
+                    return None
+                refs.add(name)
+            if len(refs) != 1:
+                return None
+            return next(iter(refs))
+
+        _lit_token_extends_cache = {}
+
+        def _lit_token_extends(lit, tok):
+            """True when token rule `tok` can match a string starting with
+            `lit` that is strictly longer than `lit` (yara `('$' |
+            STRING_ID)` must try STRING_ID first: STRING_ID = '$' name*)."""
+            key = (lit, tok)
+            if key in _lit_token_extends_cache:
+                return _lit_token_extends_cache[key]
+            result = _lit_token_extends_uncached(lit, tok)
+            _lit_token_extends_cache[key] = result
+            return result
+
+        def _lit_token_extends_uncached(lit, tok):
+            if not lit:
+                return False
+            info = _lex_bodies.get(tok)
+            if not info:
+                return False
+            ex, he = info
+            if he or not ex:
+                return False
+            for br in ex:
+                for y in _lex_elems(br):
+                    if not y or y[0] is None or y[0][0] != "lit":
+                        continue
+                    l2 = y[0][1] or ""
+                    if len(l2) < len(lit) or not l2.startswith(lit):
+                        continue
+                    if l2 != lit:
+                        return True
+                    for el in y[1:]:
+                        fr, ok = _fc_lex(el)
+                        if ok and fr:
+                            return True
+            return False
+
+        def _strip_trailing_nullable(seq):
+            """Drop trailing elements that can match empty: `ID port?
+            attr_list?` shadows `ID '=' ...` exactly the way a bare `ID`
+            branch would."""
+            out = list(seq)
+            while out and expr_nullable(out[-1], _pre_rules_map):
+                out.pop()
+            return tuple(out)
+
         def _expanded_prefix(a, b):
             va = _branch_elements(a)
             vb = _branch_elements(b)
             for x in va:
                 if not x:
                     continue
-                for y in vb:
-                    if len(x) < len(y) and y[:len(x)] == x:
-                        extra = y[len(x):]
-                        # the longer branch must be forced to consume more:
-                        # if its extra tail is nullable (e.g.
-                        # function_designator = ID [arguments] vs variable =
-                        # ID), it matches the shorter branch's exact text and
-                        # must not be moved ahead of it.
-                        if extra and all(
-                                expr_nullable(el, _pre_rules_map)
-                                for el in extra):
-                            continue
-                        return True
+                # a branch whose trailing elements are nullable can stop
+                # right after its non-nullable core (`node_stmt : node_id
+                # attr_list?` where `node_id : id_ port?` can match just
+                # `id_`, a proper prefix of `id_ '=' id_` / edge_stmt)
+                cands = [x]
+                core = _strip_trailing_nullable(x)
+                if core and core != x:
+                    cands.append(core)
+                for xc in cands:
+                    for y in vb:
+                        if len(xc) < len(y) and y[:len(xc)] == xc:
+                            extra = y[len(xc):]
+                            # the longer branch must be forced to consume
+                            # more: if its extra tail is nullable (e.g.
+                            # function_designator = ID [arguments] vs
+                            # variable = ID), it matches the shorter
+                            # branch's exact text and must not be moved
+                            # ahead of it.
+                            if extra and all(
+                                    expr_nullable(el, _pre_rules_map)
+                                    for el in extra):
+                                # a trailing repetition in the longer
+                                # branch can consume a continuation the
+                                # shorter branch leaves behind (tinyos
+                                # componentsName: atom vs name_with_char =
+                                # atom ('.'? ...)*); a lone optional is the
+                                # algol60 variable/function_designator case
+                                # that must keep its order
+                                if not any(
+                                        el is not None
+                                        and el[0] in ("star", "star_lazy",
+                                                      "plus", "plus_lazy")
+                                        and not expr_nullable(el[1],
+                                                              _pre_rules_map)
+                                        for el in extra):
+                                    continue
+                            return True
             return False
 
         def _reorder_expanded(exprs):
@@ -1698,9 +2050,21 @@ class Emitter:
                 for j in range(n):
                     if i == j:
                         continue
-                    if (exprs[i] and exprs[i][0] == "ref"
-                            and _expanded_prefix(exprs[i], exprs[j])
-                            and not _expanded_prefix(exprs[j], exprs[i])):
+                    structural = (exprs[i]
+                                  and _expanded_prefix(exprs[i], exprs[j])
+                                  and not _expanded_prefix(exprs[j], exprs[i]))
+                    token_pref = False
+                    if not structural:
+                        ti = _branch_token_ref(exprs[i])
+                        tj = _branch_token_ref(exprs[j])
+                        if ti and tj and ti != tj \
+                                and _token_extends(ti, tj) \
+                                and not _token_extends(tj, ti):
+                            token_pref = True
+                        elif (exprs[i] and exprs[i][0] == "lit"
+                              and tj and _lit_token_extends(exprs[i][1], tj)):
+                            token_pref = True
+                    if structural or token_pref:
                         before[i].add(j)
             placed = [False] * n
             out = []
@@ -1866,14 +2230,34 @@ class Emitter:
 
         rules_map = rule_body_map()
 
+        def _reorder_nested(e):
+            if e is None:
+                return None
+            k = e[0]
+            if k == "alt":
+                ch = [_reorder_nested(x) for x in e[1]]
+                if len(ch) > 1:
+                    return ("alt", _reorder_expanded(ch))
+                return ch[0] if ch else None
+            if k == "seq":
+                return ("seq", [_reorder_nested(x) for x in e[1]])
+            if k in ("opt", "opt_lazy", "star", "star_lazy",
+                     "plus", "plus_lazy", "notlook", "negchar"):
+                return (k, _reorder_nested(e[1]))
+            if k == "label":
+                return ("label", e[1], _reorder_nested(e[2]))
+            return e
+
         # Reorder alternations where a bare rule-reference branch is a
         # proper prefix of a longer branch (through wrapper rules), unless
         # the rule is left-recursive: PARG's LR rewrite relies on the
-        # non-recursive alternatives coming first.
+        # non-recursive alternatives coming first.  Nested groups are
+        # ordered the same way (`('DO'|'D') ('all'|grpnum|linenum)`).
         for rn_, (ex_, he_) in list(parser_branches.items()):
-            if len(ex_) >= 2 and not any(
-                    leftmost_ref(b, nm(rn_), rules_map) for b in ex_):
-                parser_branches[rn_] = (_reorder_expanded(ex_), he_)
+            is_lr = any(leftmost_ref(b, nm(rn_), rules_map) for b in ex_)
+            if len(ex_) >= 2 and not is_lr:
+                ex_ = _reorder_expanded(ex_)
+            parser_branches[rn_] = ([_reorder_nested(b) for b in ex_], he_)
 
         def always_succeeds(e, visiting=frozenset()):
             """True when e matches at every position (opt / star / ...).
@@ -2537,9 +2921,10 @@ class Emitter:
         # Guard each mode-scoped single-char rule with a negative lookahead
         # on the same-mode rules that win that contest: every earlier rule
         # of the mode (longest match, or declaration order on a tie) and
-        # later rules whose minimum match length is at least two.  Default-
-        # mode rules are left alone: their char-level `any` fallback carries
-        # vacuous accepts several grammars agree on (pcre, velocity).
+        # later rules whose minimum match length is at least two.  A
+        # default-mode wildcard (`OTHER : .`) gets the same guard in the
+        # block below: its single-character body loses to every earlier
+        # rule that matches at all and to later rules matching >= 2.
         mode_token_guards = {}
         if any(r.get("mode") for r in lexer_rules):
             mode_groups = {}
@@ -2622,6 +3007,47 @@ class Emitter:
                     mode_plan["slot"], " ".join(_arms))
             else:
                 trivia_src = None
+        # default-mode wildcard token precedence: an ANTLR lexer let a
+        # single-character catch-all (`OTHER : .`) win only when no earlier
+        # token rule matches at that character and no later rule matches
+        # two or more (longest match, ties by declaration order).  In
+        # PARG `OTHER` matches every character, so parser rules that use
+        # it as a symbol (`symbol : OTHER`) swallow structural tokens
+        # (tinyos_nesc `singleLine` eating `{`/`}`).  Guard the wildcard
+        # rule with a negative lookahead on the competing default-mode
+        # rules; the guard is exact because the wildcard matches exactly
+        # one character.
+        _full_cp = [(0, 0xD7FF), (0xE000, MAX_CP)]
+        default_rules = [r for r in lexer_rules
+                         if not r.get("fragment") and not r.get("mode")]
+        for idx, r in enumerate(default_rules):
+            body = _rule_body(r["name"])
+            if body is None or not _single_char(body):
+                continue
+            tf, tok = _first_chars(body)
+            if not tok or not tf:
+                continue
+            if list(merge_ranges(tf)) != list(merge_ranges(_full_cp)):
+                continue
+            guards = []
+            for j, srule in enumerate(default_rules):
+                if srule is r or srule["name"] == r["name"]:
+                    continue
+                sbody = _rule_body(srule["name"])
+                if sbody is None or expr_nullable(sbody, rules_map):
+                    continue
+                sf, sok = _first_chars(sbody)
+                if not sok or not sf or not _overlap(tf, sf):
+                    continue
+                if j > idx:
+                    ml = _min_len(sbody)
+                    if ml is None or ml < 2:
+                        continue
+                gname = nm(srule["name"])
+                if gname not in guards:
+                    guards.append(gname)
+            if guards:
+                mode_token_guards[nm(r["name"])] = guards
 
         PARSER_EOF = "[ trivia ] !( %x00-D7FF / %xE000-10FFFF )" if trivia_refs else "!( %x00-D7FF / %xE000-10FFFF )"
         LEXER_EOF = "!( %x00-D7FF / %xE000-10FFFF )"
@@ -2763,18 +3189,47 @@ class Emitter:
                         return ("label", e[1], _pad_tokens(e[2]))
                     return e
 
-                def with_trivia(e):
+                def with_trivia(e, skip_lead=False, nested=False):
                     if e is None:
                         return None
                     k = e[0]
                     if k in ("opt", "opt_lazy", "star", "star_lazy",
                              "plus", "plus_lazy"):
-                        inner = _pad_tokens(with_trivia(e[1]))
+                        inner = _pad_tokens(with_trivia(e[1], skip_lead=True, nested=True))
                         return (k, ("seq", [("opt", ("ref", "trivia")), inner]))
-                    if k in ("seq", "alt"):
-                        return (k, [with_trivia(x) for x in e[1]])
+                    if k == "lit":
+                        # PARG's automatic skip injection does not reach a
+                        # literal terminal inside an optional/repetition
+                        # body (`(',' '[' attributeValuePairs ']')?`
+                        # loses the space after the comma in prov-n); a
+                        # parser literal is an implicit ANTLR token, so it
+                        # gets the same hidden-token skip as a rule ref.
+                        if not e[1] or skip_lead or not nested:
+                            return e
+                        return ("seq", [
+                            ("opt", ("ref", "trivia")), e])
+                    if k == "seq":
+                        return (k, [
+                            with_trivia(x, skip_lead=(skip_lead and i == 0),
+                                        nested=nested)
+                            for i, x in enumerate(e[1])])
+                    if k == "alt":
+                        # PARG's automatic skip injection reaches a
+                        # sequence child alt, but not an alt inside a
+                        # repetition body (`string_id_list : (STRING_ID |
+                        # STRING_WILD) (',' (STRING_ID | STRING_WILD))*`
+                        # loses the space after the comma).  Give the alt
+                        # its own optional trivia prefix unless the
+                        # enclosing wrapper already supplied one.
+                        ch = [with_trivia(x, skip_lead=True, nested=True)
+                              for x in e[1]]
+                        if skip_lead:
+                            return ("alt", ch)
+                        return ("seq", [
+                            ("opt", ("ref", "trivia")), ("alt", ch)])
                     if k == "label":
-                        return ("label", e[1], with_trivia(e[2]))
+                        return ("label", e[1],
+                                with_trivia(e[2], skip_lead, nested))
                     return e
 
                 repaired = []
@@ -2783,7 +3238,8 @@ class Emitter:
                         if (b is not None and b[0] == "seq" and b[1]
                                 and b[1][0][0] == "ref"
                                 and b[1][0][1] == name):
-                            rest = [with_trivia(x) for x in b[1][1:]]
+                            rest = [with_trivia(x, skip_lead=(i == 0))
+                                    for i, x in enumerate(b[1][1:])]
                             repaired.append(("seq",
                                              [b[1][0], ("opt", ("ref", "trivia"))]
                                              + rest))
@@ -2792,7 +3248,7 @@ class Emitter:
                     else:
                         repaired.append(("seq",
                                          [("opt", ("ref", "trivia")),
-                                          with_trivia(b)]))
+                                          with_trivia(b, skip_lead=True)]))
                 # A rule whose whole body is a lazy repetition keeps the
                 # bare repetition as its body: PARG's continuation-aware
                 # lazy repetition resolves the rule reference on the
@@ -2904,6 +3360,10 @@ class Emitter:
                                     and not expr_nullable(items[i + 1], rules_map)
                                     and not refs_enclosing_rule(items[i + 1])):
                                 y = items[i + 1]
+                                if (y is not None and y[0] == "seq"
+                                        and len(y[1]) == 2
+                                        and y[1][0] == ("opt", ("ref", "trivia"))):
+                                    y = y[1][1]
                                 body = x[1]
                                 _bx = _strip_lead_trivia(body)
                                 _by = _strip_lead_trivia(y)
@@ -3061,12 +3521,184 @@ class Emitter:
         keyword_lits = sorted(set(keyword_lits) | parser_word_lits,
                               key=lambda s: (-len(s), s))
 
+        # ---- parser-literal (implicit token) precedence -------------------
+        # ANTLR implicit literal tokens win equal-length ties against every
+        # lexer token rule.  A parser literal therefore excludes a token
+        # rule match at the same text unless the token can match longer:
+        # rfc822 CHAR (`[\0-ħ]`) must not swallow `@` / `.`, asmRISCV
+        # NAME must not swallow `.align`, metamath PRINTABLECHARACTER must
+        # not swallow `$.`, parkingsign INT must not swallow the literal
+        # `12`.  Collect every parser literal (word-like or not) plus the
+        # pure-literal lexer tokens the identifier guard already learned.
+        parser_lits_all = []
+        _pl_seen = set()
+        for rk in parser_rules:
+            for a in rk.get("alts") or []:
+                _collect_literals(a.get("expr"), parser_lits_all, _pl_seen)
+        for s_ in profile_subst:
+            if s_ and s_ not in _pl_seen:
+                _pl_seen.add(s_)
+                parser_lits_all.append(s_)
+        guard_literals = sorted(set(keyword_lits) | set(parser_lits_all),
+                                key=lambda s: (-len(s), s))
+
+        def _char_in_ranges(c, ranges):
+            if any(lo <= c <= hi for lo, hi in ranges):
+                return True
+            if IGNORE_CASE:
+                ch = chr(c)
+                for v_ in (ord(ch.lower()), ord(ch.upper())):
+                    if any(lo <= v_ <= hi for lo, hi in ranges):
+                        return True
+            return False
+
+        def _filter_lits(fc_ranges, ok, lits):
+            if not ok or not fc_ranges:
+                return lits
+            out = []
+            for lit_ in lits:
+                if not lit_:
+                    continue
+                if _char_in_ranges(ord(lit_[0]), fc_ranges):
+                    out.append(lit_)
+            return out
+
+        def _all_pure_literal(body_):
+            if pure_literal(body_) is not None:
+                return True
+            if body_ is not None and body_[0] == "alt" and body_[1]:
+                return all(pure_literal(b_) is not None for b_ in body_[1])
+            return False
+
+        def _has_any(body_):
+            if body_ is None:
+                return False
+            k_ = body_[0]
+            if k_ == "any":
+                return True
+            if k_ in ("seq", "alt"):
+                return any(_has_any(x_) for x_ in body_[1])
+            if k_ in ("opt", "opt_lazy", "star", "star_lazy",
+                      "plus", "plus_lazy", "notlook", "negchar"):
+                return _has_any(body_[1])
+            if k_ == "label":
+                return _has_any(body_[2])
+            return False
+
+        def _tail_repeat_class(e, visiting=frozenset()):
+            """Ranges a token rule can continue with after its first part
+            when its body ends in a single-char repetition."""
+            if e is None:
+                return None
+            k = e[0]
+            if k == "alt":
+                merged = []
+                for b_ in e[1]:
+                    r_ = _tail_repeat_class(b_, visiting)
+                    if r_ is None:
+                        return None
+                    merged.extend(r_)
+                return merge_ranges(merged) or None
+            if k == "seq":
+                if not e[1]:
+                    return None
+                last = e[1][-1]
+                if last is not None and last[0] in (
+                        "star", "star_lazy", "plus", "plus_lazy"):
+                    return _tail_repeat_class(last, visiting)
+                return None
+            if k in ("star", "star_lazy", "plus", "plus_lazy"):
+                inner_ = e[1]
+                if not _single_char(inner_, visiting):
+                    return None
+                fc_, ok_ = _first_chars(inner_, visiting)
+                return fc_ if ok_ and fc_ else None
+            if k == "label":
+                return _tail_repeat_class(e[2], visiting)
+            return None
+
+        _refs_closure_cache = {}
+
+        def _refs_closure(e):
+            key = id(e)
+            got = _refs_closure_cache.get(key)
+            if got is not None:
+                return got[1]
+            seen = set()
+            direct_refs(e, seen)
+            stack = list(seen)
+            while stack:
+                n_ = stack.pop()
+                body_ = rules_map.get(n_)
+                if body_ is None:
+                    continue
+                more = set()
+                direct_refs(body_, more)
+                for m_ in more:
+                    if m_ not in seen:
+                        seen.add(m_)
+                        stack.append(m_)
+            _refs_closure_cache[key] = (e, seen)
+            return seen
+
+        def _longest_tail(e, rule_name):
+            """A greedy star followed by a single-char item whose first
+            characters overlap the star body must match up to the LAST
+            such item (ANTLR regex/longest match): `(X* Y)` is possessive
+            in PEG, so `((PN_CHARS | '.')* PN_CHARS)?` cannot finish
+            `rdf:`, and `LBRACE (ESC | B)* RBRACE` swallows the closing
+            brace.  `A* Y` becomes `A*? Y !( A*? Y )`."""
+            if e is None:
+                return None
+            k = e[0]
+            if k == "seq":
+                items = [_longest_tail(x, rule_name) for x in e[1]]
+                if len(items) >= 2:
+                    a_, y_ = items[-2], items[-1]
+                    if (a_ is not None and a_[0] == "star"
+                            and y_ is not None
+                            and not expr_nullable(a_[1], rules_map)
+                            and not expr_nullable(y_, rules_map)):
+                        fa_, oka_ = _first_chars(a_[1])
+                        fy_, oky_ = _first_chars(y_)
+                        if (oka_ and oky_ and fa_ and fy_
+                                and _overlap(fa_, fy_)
+                                and rule_name not in _refs_closure(a_[1])
+                                and rule_name not in _refs_closure(y_)):
+                            sl_ = ("star_lazy", a_[1])
+                            guard_ = ("notlook", ("seq", [sl_, y_]))
+                            items = items[:-2] + [sl_, y_, guard_]
+                return ("seq", items)
+            if k == "alt":
+                return ("alt", [_longest_tail(x, rule_name) for x in e[1]])
+            if k in ("opt", "opt_lazy", "star", "star_lazy",
+                     "plus", "plus_lazy"):
+                return (k, _longest_tail(e[1], rule_name))
+            if k == "label":
+                return ("label", e[1], _longest_tail(e[2], rule_name))
+            return e
+
+        _lex_internal_refs = set()
+        for rk in lexer_rules:
+            for a in rk.get("alts") or []:
+                _rr = set()
+                _expr_refs(a.get("expr"), _rr)
+                _rr.discard(rk["name"])
+                _lex_internal_refs.update(nm(x_) for x_ in _rr)
+
         def _finalize_lexer_body(r, name, exprs0, exprs):
             """Capture/keyword wrapping for one lexer rule body.
 
             `name` is the semantic token name (captures and identifier
             keyword exclusion), `exprs0` the normalized expressions and
             `exprs` their rendered strings (with any precedence guard)."""
+            body_ast = _rule_body(r["name"])
+            fc_ranges, fc_ok = (((_first_chars(body_ast))
+                                if body_ast is not None else ([], True)))
+            rule_lits = _filter_lits(fc_ranges, fc_ok, guard_literals)
+            word_rule_lits = _filter_lits(fc_ranges, fc_ok, keyword_lits)
+            id_lits = (word_rule_lits if name in _lex_internal_refs
+                       else rule_lits)
             if capture_tokens and not r.get("fragment"):
                 if len(exprs0) == 1:
                     body = "( %s ) as %s" % (render_top(exprs0[0]), name)
@@ -3075,7 +3707,7 @@ class Emitter:
                 else:
                     body = "( %s ) as %s" % (EPS_EXPR, name)
                 suffix = " ) as %s" % name
-                if (keyword_lits and is_identifier_token_name(name)
+                if (id_lits and is_identifier_token_name(name)
                         and body.startswith("( ") and body.endswith(suffix)):
                     # Mirror the classic branch's boundary detection: find
                     # the operand of the last repetition rather than
@@ -3086,7 +3718,7 @@ class Emitter:
                     inner = strip_outer_parens(body[2:-len(suffix)])
                     boundary = repeat_boundary(inner)
                     if boundary:
-                        kw_alt = " / ".join(render(("lit", lit)) for lit in keyword_lits)
+                        kw_alt = " / ".join(render(("lit", lit)) for lit in id_lits)
                         body = "( !( ( %s ) !( %s ) ) %s ) as %s" % (
                             kw_alt, boundary, inner, name)
             elif not exprs:
@@ -3095,7 +3727,7 @@ class Emitter:
                 body = exprs[0]
             else:
                 body = "( " + " / ".join(exprs) + " )"
-            if (not capture_tokens and keyword_lits
+            if (not capture_tokens and id_lits
                     and not r.get("fragment")
                     and is_identifier_token_name(name)):
                 # ANTLR's implicit literal tokens beat identifier rules;
@@ -3106,11 +3738,36 @@ class Emitter:
                 boundary = repeat_boundary(inner)
                 if boundary:
                     kw_alt = " / ".join(
-                        render(("lit", lit)) for lit in
-                        sorted(keyword_lits,
-                               key=lambda s: (-len(s), s)))
+                        render(("lit", lit)) for lit in id_lits)
                     body = "( !( ( %s ) !( %s ) ) %s )" % (
                         kw_alt, boundary, inner)
+            if (rule_lits and not r.get("fragment") and not r.get("mode")
+                    and not r.get("synthetic")
+                    and not _is_trivia_rule(r)
+                    and not is_identifier_token_name(name)
+                    and name not in _lex_internal_refs
+                    and body_ast is not None
+                    and not _all_pure_literal(body_ast)
+                    and not _has_any(body_ast)):
+                lit_alt = " / ".join(render(("lit", lit)) for lit in rule_lits)
+                guard_prefix = None
+                if _single_char(body_ast):
+                    guard_prefix = "!( ( %s ) ) " % lit_alt
+                else:
+                    tail_r = _tail_repeat_class(body_ast)
+                    if tail_r:
+                        guard_prefix = "!( ( %s ) !( %s ) ) " % (
+                            lit_alt, ranges_expr(tail_r, fold=IGNORE_CASE))
+                if guard_prefix:
+                    if capture_tokens and body.startswith("( ") \
+                            and body.endswith(" ) as %s" % name):
+                        suf = " ) as %s" % name
+                        inner = body[2:-len(suf)]
+                        body = "( %s( %s ) ) as %s" % (
+                            guard_prefix, inner, name)
+                    else:
+                        inner = strip_outer_parens(body)
+                        body = "( %s( %s ) )" % (guard_prefix, inner)
             return body
 
         synthetic_comment_done = False
@@ -3120,7 +3777,8 @@ class Emitter:
                     lines.append("  ## Synthetic literal tokens (capture profile).")
                     synthetic_comment_done = True
                 name = nm(r["name"])
-                exprs0, _e = lexer_branches[r["name"]]
+                raw_exprs0, _e = lexer_branches[r["name"]]
+                exprs0 = [_longest_tail(b, name) for b in raw_exprs0]
                 exprs = [render(b) for b in exprs0]
                 if not r.get("fragment") and name in mode_token_guards:
                     exprs = [_apply_mode_guard(name, e) for e in exprs]
@@ -3136,7 +3794,8 @@ class Emitter:
                 if not r.get("fragment"):
                     continue
                 name = nm(r["name"])
-                exprs0, _e = mode_raw_branches[r["name"]]
+                raw_exprs0, _e = mode_raw_branches[r["name"]]
+                exprs0 = [_longest_tail(b, name) for b in raw_exprs0]
                 exprs = [render(b) for b in exprs0]
                 body = _finalize_lexer_body(r, name, exprs0, exprs)
                 lines.append("  atomic %s = %s" % (name, body))
@@ -3148,7 +3807,8 @@ class Emitter:
                     continue
                 name = nm(r["name"])
                 raw = _raw_of[r["name"]]
-                exprs0, _e = mode_raw_branches[r["name"]]
+                raw_exprs0, _e = mode_raw_branches[r["name"]]
+                exprs0 = [_longest_tail(b, name) for b in raw_exprs0]
                 exprs = [render(b) for b in exprs0]
                 guards = mode_token_guards.get(name)
                 if guards:

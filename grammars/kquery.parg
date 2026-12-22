@@ -3,22 +3,22 @@
 grammar KQuery version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( Whitespace / Newline / BlockComment / LineComment )
-  kqueryExpression = [ trivia ] ( queryStatements [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  kqueryExpression = [ trivia ] queryStatements [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   queryStatements = [ trivia ] * ( ( [ trivia ] ktranslationUnit ) )
   ktranslationUnit = [ trivia ] arrayDeclaration / [ trivia ] queryCommand
-  queryCommand = [ trivia ] ( LeftParen Query evalExprList queryExpr RightParen )
-  queryExpr = [ trivia ] ( expression [ ( [ trivia ] ( evalExprList [ ( [ trivia ] evalArrayList ) ] ) ) ] )
-  evalExprList = [ trivia ] ( LeftBracket expressionList RightBracket )
-  evalArrayList = [ trivia ] ( LeftBracket identifierList RightBracket )
+  queryCommand = [ trivia ] LeftParen Query evalExprList queryExpr RightParen
+  queryExpr = [ trivia ] expression [ ( [ trivia ] evalExprList [ trivia ] [ ( [ trivia ] evalArrayList ) ] ) ]
+  evalExprList = [ trivia ] LeftBracket expressionList RightBracket
+  evalArrayList = [ trivia ] LeftBracket identifierList RightBracket
   expressionList = [ trivia ] * ( ( [ trivia ] expression ) )
   identifierList = [ trivia ] * ( ( [ trivia ] Identifier ) )
-  arrayDeclaration = [ trivia ] ( Array arrName LeftBracket numArrayElements RightBracket Colon domain Arrow rangeLimit Equal arrayInitializer )
+  arrayDeclaration = [ trivia ] Array arrName LeftBracket numArrayElements RightBracket Colon domain Arrow rangeLimit Equal arrayInitializer
   numArrayElements = [ trivia ] Constant
-  arrayInitializer = [ trivia ] Symbolic / [ trivia ] ( LeftBracket numberList RightBracket )
-  expression = [ trivia ] ( varName Colon expression ) / [ trivia ] varName / [ trivia ] ( LeftParen widthOrSizeExpr number RightParen ) / [ trivia ] ( LeftParen arithmeticExpr widthOrSizeExpr leftExpr rightExpr RightParen ) / [ trivia ] ( LeftParen notExpr LeftBracket widthOrSizeExpr RightBracket expression RightParen ) / [ trivia ] ( LeftParen bitwiseExpr widthOrSizeExpr leftExpr rightExpr RightParen ) / [ trivia ] ( LeftParen comparisonExpr [ ( [ trivia ] widthOrSizeExpr ) ] leftExpr rightExpr RightParen ) / [ trivia ] ( LeftParen concatExpr [ ( [ trivia ] widthOrSizeExpr ) ] leftExpr rightExpr RightParen ) / [ trivia ] ( LeftParen arrExtractExpr widthOrSizeExpr number expression RightParen ) / [ trivia ] ( LeftParen bitExtractExpr widthOrSizeExpr expression RightParen ) / [ trivia ] ( LeftParen genericBitRead widthOrSizeExpr expression [ ( [ trivia ] version_r ) ] RightParen ) / [ trivia ] ( LeftParen selectExpr widthOrSizeExpr leftExpr rightExpr expression RightParen ) / [ trivia ] ( LeftParen exprNegation [ ( [ trivia ] widthOrSizeExpr ) ] expression RightParen ) / [ trivia ] version_r / [ trivia ] number
-  genericBitRead = [ trivia ] READ / [ trivia ] READLSB / [ trivia ] READMSB
+  arrayInitializer = [ trivia ] Symbolic / [ trivia ] LeftBracket numberList RightBracket
+  expression = [ trivia ] varName Colon expression / [ trivia ] varName / [ trivia ] LeftParen widthOrSizeExpr number RightParen / [ trivia ] LeftParen arithmeticExpr widthOrSizeExpr leftExpr rightExpr RightParen / [ trivia ] LeftParen notExpr LeftBracket widthOrSizeExpr RightBracket expression RightParen / [ trivia ] LeftParen bitwiseExpr widthOrSizeExpr leftExpr rightExpr RightParen / [ trivia ] LeftParen comparisonExpr [ ( [ trivia ] widthOrSizeExpr ) ] leftExpr rightExpr RightParen / [ trivia ] LeftParen concatExpr [ ( [ trivia ] widthOrSizeExpr ) ] leftExpr rightExpr RightParen / [ trivia ] LeftParen arrExtractExpr widthOrSizeExpr number expression RightParen / [ trivia ] LeftParen bitExtractExpr widthOrSizeExpr expression RightParen / [ trivia ] LeftParen genericBitRead widthOrSizeExpr expression [ ( [ trivia ] version_r ) ] RightParen / [ trivia ] LeftParen selectExpr widthOrSizeExpr leftExpr rightExpr expression RightParen / [ trivia ] LeftParen exprNegation [ ( [ trivia ] widthOrSizeExpr ) ] expression RightParen / [ trivia ] version_r / [ trivia ] number
+  genericBitRead = [ trivia ] READLSB / [ trivia ] READMSB / [ trivia ] READ
   bitExtractExpr = [ trivia ] ZEXT / [ trivia ] SEXT
-  version_r = [ trivia ] ( varName [ ( [ trivia ] ( Colon expression ) ) ] ) / [ trivia ] ( LeftBracket [ ( [ trivia ] updateList ) ] RightBracket ATR version_r )
+  version_r = [ trivia ] varName [ ( [ trivia ] Colon [ trivia ] expression ) ] / [ trivia ] LeftBracket [ ( [ trivia ] updateList ) ] RightBracket ATR version_r
   notExpr = [ trivia ] NOT
   concatExpr = [ trivia ] CONCAT
   exprNegation = [ trivia ] NEGETION
@@ -27,7 +27,7 @@ grammar KQuery version "1.0.0" edition 2 {
   varName = [ trivia ] Identifier
   leftExpr = [ trivia ] expression
   rightExpr = [ trivia ] expression
-  updateList = [ trivia ] ( expression Equal expression * ( ( [ trivia ] ( COMMA expression Equal expression ) ) ) )
+  updateList = [ trivia ] expression Equal expression * ( ( [ trivia ] COMMA [ trivia ] expression [ trivia ] Equal [ trivia ] expression ) )
   bitwiseExpr = [ trivia ] BITWISEAND / [ trivia ] BITWISEOR / [ trivia ] BITWISEXOR / [ trivia ] SHL / [ trivia ] LSHR / [ trivia ] ASHR
   comparisonExpr = [ trivia ] EQ / [ trivia ] NEQ / [ trivia ] ULT / [ trivia ] UGT / [ trivia ] ULE / [ trivia ] UGE / [ trivia ] SLT / [ trivia ] SLE / [ trivia ] SGT / [ trivia ] SGE
   arithmeticExpr = [ trivia ] ADD / [ trivia ] SUB / [ trivia ] MUL / [ trivia ] UDIV / [ trivia ] UREM / [ trivia ] SDIV / [ trivia ] SREM
@@ -47,8 +47,8 @@ grammar KQuery version "1.0.0" edition 2 {
   atomic OctConstant = ( OctId 1* ( OCTAL_DIGIT ) )
   atomic HexConstant = ( HexId 1* ( HEX_DIGIT ) )
   atomic FloatingPointType = ( FP 1* ( DIGIT ) [ ( %x2E *? ( ( %x00-D7FF / %xE000-10FFFF ) ) ) ] )
-  atomic IntegerType = ( INT 1* ( DIGIT ) )
-  atomic WidthType = ( WIDTH 1* ( DIGIT ) )
+  atomic IntegerType = ( !( ( "i" ) !( %x30-39 ) ) ( INT 1* ( DIGIT ) ) )
+  atomic WidthType = ( !( ( "w" ) !( %x30-39 ) ) ( WIDTH 1* ( DIGIT ) ) )
   atomic BinId = "0b"
   atomic OctId = "0o"
   atomic WIDTH = "w"
@@ -102,7 +102,7 @@ grammar KQuery version "1.0.0" edition 2 {
   atomic BIN_DIGIT = ( "0" / "1" / "_" )
   atomic OCTAL_DIGIT = ( %x30-37 / "_" )
   atomic HEX_DIGIT = ( %x30-39 / %x61-66 / %x41-46 / "_" )
-  atomic Identifier = ( ( %x61-7A / %x41-5A / "_" ) * ( ( %x61-7A / %x41-5A / "_" / %x30-39 / "." ) ) )
+  atomic Identifier = ( !( ( "symbolic" / "Extract" / "ReadLSB" / "ReadMSB" / "Concat" / "Select" / "array" / "false" / "query" / "AShr" / "LShr" / "Read" / "SDiv" / "SExt" / "SRem" / "UDiv" / "URem" / "ZExt" / "true" / "Add" / "And" / "Mul" / "Neg" / "Not" / "Sge" / "Sgt" / "Shl" / "Sle" / "Slt" / "Sub" / "Uge" / "Ugt" / "Ule" / "Ult" / "Xor" / "Eq" / "Ne" / "Or" / "fp" / "i" / "w" ) !( %x61-7A / %x41-5A / "_" / %x30-39 / "." ) ) ( %x61-7A / %x41-5A / "_" ) * ( ( %x61-7A / %x41-5A / "_" / %x30-39 / "." ) ) )
   atomic INT = "i"
   atomic FP = "fp"
   atomic Whitespace = 1* ( ( %x09 / %x20 ) )
@@ -115,9 +115,6 @@ grammar KQuery version "1.0.0" edition 2 {
   atomic RightBracket = "]"
   atomic LeftBrace = "{"
   atomic RightBrace = "}"
-  entry main: kqueryExpression
-  test {
-    accept "#"
-    reject "$$$"
-  }
+  __antlr_start = kqueryExpression * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
 }

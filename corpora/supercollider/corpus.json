@@ -1,18 +1,26 @@
 {
  "grammar": "supercollider",
- "artifact_checksum": "sha256:8bff0ad86d93d53293de83a4638e2fca0707205ee84a43275f553a506fc12081",
+ "artifact_checksum": "sha256:6f9ad294089ff63a3a7c92066f1527c5682d7ffdd62c67ce900c54ad79c886c5",
  "cases": [
   {
    "input": "{ PinkNoise.ar(0.1) }.play;\n",
-   "kind": "reject"
+   "kind": "accept"
   },
   {
    "input": "{ SinOsc.ar(SinOsc.kr([1, 3]).exprange(100, 2e3), 0, 0.2) }.play\n\n\n",
-   "kind": "reject"
+   "kind": "accept"
   },
   {
    "input": "{\n  var snare, bdrum, hihat;\n  var tempo = 4;\n\n  tempo = Impulse.ar(tempo); // for a drunk drummer replace Impulse with Dust !!!\n  snare = WhiteNoise.ar(Decay2.ar(PulseDivider.ar(tempo, 4, 2), 0.005, 0.5));\n  bdrum = SinOsc.ar(Line.ar(120,60, 1), 0, Decay2.ar(PulseDivider.ar(tempo, 4, 0), 0.005, 0.5));\n  hihat = HPF.ar(WhiteNoise.ar(1), 10000) * Decay2.ar(tempo, 0.005, 0.5);\n\n  Out.ar(0, (snare + bdrum + hihat) * 0.4 ! 2)\n}.play\n",
-   "kind": "reject"
+   "kind": "accept"
+  },
+  {
+   "input": "\n(\n  var f, g;\n\n  f = { | saw |\n    var freq, u, amp, rate;\n\n    rate = ExpRand(0.1, 2);\n    freq = if (0.6.coin) {\n      LFNoise1.kr(rate.dup).exprange(0.01, 10)\n    } {\n      LFNoise1.kr(rate.dup).exprange(10, 50)\n    };\n    u = LFSaw.kr(LinExp.kr(saw, -1, 1, freq, freq * LFNoise1.kr(rate.dup).exprange(2, 10)));\n    u = if (0.5.coin) {\n      u * [1 - saw, saw.reverse].choose\n    } {\n      u * LFSaw.kr(freq * 0.1, 0, 0.1, 1)\n    };\n\n    u.clip2(1.0)\n\n  };\n\n  g = { | func, n = 5 |\n    n.do { func = func <> func };\n    func\n  };\n\n  {\n    var freq;\n    freq = g.(f, 4).value(LFSaw.kr(0.2 * [1, 1.1])).exprange(6, 11000);\n    BPF.ar(Saw.ar(freq).product, [70, 800, 9000, 5242], 0.2).sum.dup * 0.3\n  }.play\n)\n",
+   "kind": "accept"
+  },
+  {
+   "input": "// 60Hz Gabber Rave 1995\n(\nSynthDef(\\gabberkick, {\n    var snd, freq, high, lfo;\n    freq = \\freq.kr(440) * (Env.perc(0.001, 0.08, curve: -1).ar * 48 * \\bend.kr(1)).midiratio;\n    snd = Saw.ar(freq);\n    snd = (snd * 100).tanh + ((snd.sign - snd) * -8.dbamp);\n    high = HPF.ar(snd, 300);\n    lfo = SinOsc.ar(8, [0, 0.5pi]).range(0, 0.01);\n    high = high.dup(2) + (DelayC.ar(high, 0.01, lfo) * -2.dbamp);\n    snd = LPF.ar(snd, 100).dup(2) + high;\n    snd = RLPF.ar(snd, 7000, 2);\n    snd = BPeakEQ.ar(snd, \\ffreq.kr(3000) * XLine.kr(1, 0.8, 0.3), 0.5, 15);\n    snd = snd * Env.asr(0.001, 1, 0.05).ar(2, \\gate.kr(1));\n    Out.ar(\\out.kr(0), snd * \\amp.kr(0.1));\n}).add;\n\nSynthDef(\\hoover, {\n    var snd, freq, bw, delay, decay;\n    freq = \\freq.kr(440);\n    freq = freq * Env([-5, 6, 0], [0.1, 1.7], [\\lin, -4]).kr.midiratio;\n    bw = 1.035;\n    snd = { DelayN.ar(Saw.ar(freq * ExpRand(bw, 1 / bw)) + Saw.ar(freq * 0.5 * ExpRand(bw, 1 / bw)), 0.01, Rand(0, 0.01)) }.dup(20);\n    snd = (Splay.ar(snd) * 3).atan;\n    snd = snd * Env.asr(0.01, 1.0, 1.0).kr(0, \\gate.kr(1));\n    snd = FreeVerb2.ar(snd[0], snd[1], 0.3, 0.9);\n    snd = snd * Env.asr(0, 1.0, 4, 6).kr(2, \\gate.kr(1));\n    Out.ar(\\out.kr(0), snd * \\amp.kr(0.1));\n}).add;\n)\n\n(\nvar durations;\ndurations = [1, 1, 1, 1, 3/4, 1/4, 1/2, 3/4, 1/4, 1/2];\nPpar([\n    Pbind(*[\n        instrument: \\gabberkick,\n        amp: -23.dbamp,\n        freq: 60,\n        legato: 0.8,\n        ffreq: Pseq((0..(durations.size * 4 - 1)).normalize, inf).linexp(0, 1, 100, 4000),\n        dur: Pseq(durations, inf),\n        bend: Pfuncn({ |x| if(x < (1/2), 0.4, 1) }, inf) <> Pkey(\\dur),\n    ]),\n    Pbind(*[\n        instrument: \\hoover,\n        amp: -20.dbamp,\n        midinote: 74,\n        dur: durations.sum * 2,\n        sustain: 7,\n    ])\n]).play(TempoClock(210 / 60));\n)\n\n",
+   "kind": "accept"
   }
  ]
 }
