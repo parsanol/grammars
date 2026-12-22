@@ -102,7 +102,10 @@ EXPLICIT_GAP_NOTES = {
             "24 `\\p{...}`/`\\P{...}` properties "
             "(Grapheme_Cluster_Break=*, EmojiPresentation=*, Emoji, "
             "Extended_Pictographic) are dropped; PARG %p{} supports "
-            "general categories and %c{} the named classes only",
+            "general categories and %c{} the named classes only (the "
+            "converter maps the UAX #31 derived properties ID_Start / "
+            "ID_Continue / Other_ID_* / Pattern_* to category + range "
+            "expressions, but not the grapheme/emoji properties)",
     "unreal_angelscript": "the token-level `~` set is in the unused "
             "balancedtoken rule; the grammar's first example fails earlier "
             "on ordered-choice / token precedence",

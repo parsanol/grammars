@@ -54,11 +54,33 @@ class CharsetPropertyTest(unittest.TestCase):
         self.assertEqual(props, ["%p{Me}"])
         self.assertEqual(unsupported, [])
 
-    def test_negated_property_is_reported_not_corrupted(self):
+    def test_negated_property_is_the_class_complement(self):
         ranges, props, unsupported = A.parse_charset(r"[\P{L}]")
         self.assertEqual(ranges, [])
+        self.assertEqual(
+            props, ["( !( %p{L} ) ( %x00-D7FF / %xE000-10FFFF ) )"])
+        self.assertEqual(unsupported, [])
+
+    def test_negated_unsupported_property_is_reported(self):
+        ranges, props, unsupported = A.parse_charset(
+            r"[\P{Grapheme_Cluster_Break=Control}]")
+        self.assertEqual(ranges, [])
         self.assertEqual(props, [])
-        self.assertEqual(unsupported, [r"\P{L}"])
+        self.assertEqual(
+            unsupported, [r"\P{Grapheme_Cluster_Break=Control}"])
+
+    def test_derived_id_properties_become_expressions(self):
+        ranges, props, unsupported = A.parse_charset(
+            r"[\p{ID_Start}\p{ID_Continue}]")
+        self.assertEqual(ranges, [])
+        self.assertEqual(unsupported, [])
+        self.assertEqual(len(props), 2)
+        self.assertIn("%p{L}", props[0])
+        self.assertIn("%p{Nl}", props[0])
+        self.assertIn("!( %x2E2F )", props[0])
+        self.assertIn("%p{Mn}", props[1])
+        self.assertIn("%p{Pc}", props[1])
+        self.assertIn("%x200C-200D", props[1])
 
     def test_composite_property_is_reported_not_corrupted(self):
         ranges, props, unsupported = A.parse_charset(r"[\p{Grapheme_Cluster_Break=T}]")
@@ -87,13 +109,26 @@ class ConversionTest(unittest.TestCase):
         # braces left in the set
         self.assertNotIn("%x70 / %x7B", text)
 
-    def test_negated_property_reported(self):
+    def test_negated_unsupported_property_reported(self):
         text, report = self._convert(
             "lexer grammar T;\n"
-            "X : [\\P{L}] ;\n")
+            "X : [\\P{Grapheme_Cluster_Break=Control}] ;\n")
         msgs = [w.get("message", "") for w in report.get("warnings", [])]
-        self.assertTrue(any("\\P{L}" in m for m in msgs), msgs)
+        self.assertTrue(
+            any("\\P{Grapheme_Cluster_Break=Control}" in m for m in msgs), msgs)
         self.assertNotIn("%x7B", text)  # not the old literal-p corruption
+
+    def test_derived_id_start_continues_into_parg(self):
+        text, report = self._convert(
+            "lexer grammar T;\n"
+            "ID : [\\p{ID_Start}] [\\p{ID_Continue}]* ;\n")
+        self.assertIn("!( %x2E2F )", text)
+        self.assertIn("%p{L}", text)
+        self.assertIn("%p{Pc}", text)
+        self.assertIn("%x200C-200D", text)
+        self.assertNotIn("\\p{ID_Start}", text)
+        msgs = [w.get("message", "") for w in report.get("warnings", [])]
+        self.assertEqual(msgs, [])
 
     def test_negated_charset_with_property(self):
         text, report = self._convert(
@@ -465,6 +500,32 @@ class WrapperPrefixReorderTest(unittest.TestCase):
             "basetype : 'int' | 'bool' ;\n")
         line = rule_line(text, "type")
         self.assertTrue(line.startswith("  type = basetype / "), line)
+
+    def test_token_literal_prefix_moves_longer_first(self):
+        # a choice of literal-bodied token rule references: ANTLR's lexer
+        # longest match tokenizes `<=` as LE, while PEG ordered choice would
+        # match the `<` prefix of LT and commit (gql compOp `>=`/`>`).
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "cmp : LT | LE ;\n"
+            "LT : '<' ;\n"
+            "LE : '<=' ;\n")
+        self.assertEqual(rule_line(text, "cmp"), "  cmp = LE / LT")
+
+    def test_nullable_tail_prefix_not_reordered(self):
+        # function_designator = ID [args] can match exactly what variable
+        # (ID) matches, so moving it first would commit to it without the
+        # arguments (algol60 `a[i]` misparsed as a call) — same-consume
+        # branches keep their source order.
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "primary : variable | function_designator ;\n"
+            "variable : ID ;\n"
+            "function_designator : ID actuals? ;\n"
+            "actuals : '(' ID ')' ;\n"
+            "ID : [a-z]+ ;\n")
+        self.assertEqual(rule_line(text, "primary"),
+                         "  primary = variable / function_designator")
 
 
 class FlattenedSequenceTest(unittest.TestCase):

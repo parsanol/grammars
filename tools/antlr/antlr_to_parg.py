@@ -274,6 +274,33 @@ _NAMED_PROP_CLASS = {
     "White_Space": "space",
 }
 
+# Unicode derived properties that PARG cannot name with %p{...} (its %p{}
+# is the general-category table only) but that have an exact expression
+# over general categories plus a few explicit code points:
+#   ID_Start = (L | Nl | Other_ID_Start) - Pattern_Syntax
+#   ID_Continue = ID_Start | Mn | Mc | Nd | Pc | Other_ID_Continue
+# (the only Pattern_Syntax code point in the ID_Start categories is
+# U+2E2F, so the exclusion is one leading negative lookahead).
+_DERIVED_PROP_EXPR = {
+    "ID_Start":
+        "( !( %x2E2F ) ( %p{L} / %p{Nl} / %x1885-1886 / %x2118 / %x212E / %x309B-309C ) )",
+    "ID_Continue":
+        "( !( %x2E2F ) ( %p{L} / %p{Nl} / %p{Mn} / %p{Mc} / %p{Nd} / %p{Pc} "
+        "/ %x00B7 / %x0387 / %x1369-1371 / %x19DA / %x200C-200D / %x30FB "
+        "/ %xFF65 / %x1885-1886 / %x2118 / %x212E / %x309B-309C ) )",
+    "Other_ID_Start": "( %x1885-1886 / %x2118 / %x212E / %x309B-309C )",
+    "Other_ID_Continue":
+        "( %x00B7 / %x0387 / %x1369-1371 / %x19DA / %x200C-200D / %x30FB / %xFF65 )",
+    "Pattern_White_Space":
+        "( %x09-0D / %x20 / %x85 / %x200E-200F / %x2028-2029 )",
+    "Pattern_Syntax":
+        "( %x21-2F / %x3A-40 / %x5B-5E / %x60 / %x7B-7E / %xA1-A7 / %xA9 "
+        "/ %xAB-AC / %xAE / %xB0-B1 / %xB6 / %xBB / %xBF / %xD7 / %xF7 "
+        "/ %x2010-2027 / %x2030-203E / %x2041-2053 / %x2055-205E "
+        "/ %x2190-245F / %x2500-2775 / %x2794-2BFF / %x2E00-2E7F "
+        "/ %x3001-3003 / %x3008-3020 / %x3030 / %xFD3E-FD3F / %xFE45-FE46 )",
+}
+
 
 def unicode_prop_class(name):
     """Map an ANTLR \\p{Name} property to a PARG class string or None."""
@@ -290,6 +317,8 @@ def unicode_prop_class(name):
         return "%%p{%s}" % _GC_LONG[nm_]
     if nm_ in _NAMED_PROP_CLASS:
         return "%%c{%s}" % _NAMED_PROP_CLASS[nm_]
+    if nm_ in _DERIVED_PROP_EXPR:
+        return _DERIVED_PROP_EXPR[nm_]
     return None
 
 
@@ -315,8 +344,13 @@ def parse_charset(text):
                 return None
             name = body[i + 3:j]
             negated = body[i + 1] == "P"
-            cls = None if negated else unicode_prop_class(name)
+            cls = unicode_prop_class(name)
             if cls:
+                if negated:
+                    # \P{X}: any single character the property does not
+                    # match — the complement of the class expression.
+                    cls = ("( !( %s ) ( %%x00-D7FF / %%xE000-10FFFF ) )"
+                           % cls)
                 if cls not in props:
                     props.append(cls)
             else:
@@ -1237,6 +1271,8 @@ class Emitter:
             if k == "lit":
                 return e[1]
             if k == "ref":
+                if self.captures == "none":
+                    return None
                 return token_literals.get(e[1])
             if k == "seq":
                 parts = []
@@ -1289,11 +1325,30 @@ class Emitter:
                     return list(e[1])
                 return [e]
 
+            def _obviously_nullable(x):
+                if x is None:
+                    return True
+                if x[0] in ("opt", "opt_lazy", "star", "star_lazy"):
+                    return True
+                if x[0] == "lit":
+                    return x[1] == ""
+                if x[0] == "label":
+                    return _obviously_nullable(x[2])
+                return False
+
             def _proper_prefix(a, b):
                 ia, ib = _alt_items(a), _alt_items(b)
                 if not ia or not ib or len(ia) >= len(ib):
                     return False
-                return ia == ib[:len(ia)]
+                if ia != ib[:len(ia)]:
+                    return False
+                # only when the longer branch is forced to consume MORE:
+                # if its extra tail is nullable, it can match exactly the
+                # shorter branch and must not be moved ahead of it (a
+                # nullable suffix would let PEG commit to the longer
+                # branch without consuming the distinguishing text).
+                return any(not _obviously_nullable(x)
+                           for x in ib[len(ia):])
 
             changed = True
             while changed:
@@ -1306,6 +1361,36 @@ class Emitter:
                             break
                     if changed:
                         break
+
+            # Token-literal prefix precedence: a parser choice whose branches
+            # are references to literal-bodied token rules (`compOp :
+            # RIGHT_ANGLE_BRACKET | GREATER_THAN_OR_EQUALS_OPERATOR`) must
+            # order the longer literal first — ANTLR's lexer longest match
+            # tokenizes `>=` as one token, while PARG's ordered choice would
+            # match the `>` prefix and commit.  Swap only conflicting pairs.
+            if self.captures == "none":
+                def _tok_lit(e):
+                    if e is not None and e[0] == "ref":
+                        return token_literals.get(e[1])
+                    return None
+
+                moved = True
+                while moved:
+                    moved = False
+                    for i in range(len(out)):
+                        li = _tok_lit(out[i])
+                        if li is None:
+                            continue
+                        for j in range(i + 1, len(out)):
+                            lj = _tok_lit(out[j])
+                            if lj is None:
+                                continue
+                            if lj != li and lj.startswith(li):
+                                out[i], out[j] = out[j], out[i]
+                                moved = True
+                                break
+                        if moved:
+                            break
             return out
 
         def normalize(e):
@@ -1445,15 +1530,17 @@ class Emitter:
         def nm(x):
             return name_map.get(x, x)
 
-        if self.captures != "none":
-            # Teach the literal normalizer the literal each token rule
-            # spells: parser literals are now references, and the shadow /
-            # prefix ordering analysis must still see their text.
-            for r in lexer_rules:
-                alts = r.get("alts") or []
-                lit = pure_literal(alts[0].get("expr")) if len(alts) == 1 else None
-                if lit:
-                    token_literals[nm(r["name"])] = lit
+        # Teach the literal normalizer the literal each token rule spells:
+        # parser literals may be references (capture profile) and parser
+        # rules commonly reference literal-bodied token rules directly
+        # (`compOp : RIGHT_ANGLE_BRACKET | GREATER_THAN_OR_EQUALS_OPERATOR`);
+        # the shadow / prefix ordering analysis must see their text so the
+        # longer token literal is emitted first (ANTLR longest match).
+        for r in lexer_rules:
+            alts = r.get("alts") or []
+            lit = pure_literal(alts[0].get("expr")) if len(alts) == 1 else None
+            if lit:
+                token_literals[nm(r["name"])] = lit
 
         # pre-normalized rule bodies keyed by raw name (for nullability)
         def raw_alt_of(r):
@@ -1540,6 +1627,17 @@ class Emitter:
             _elem_cache[key] = out
             return out
 
+        # nullability map over the raw (pre-normalized) branches, for the
+        # prefix-reorder guard below (rules_map is built after reordering)
+        _pre_rules_map = {}
+        for _branches in (parser_branches, lexer_branches):
+            for _rn, (_ex, _he) in _branches.items():
+                if _he or not _ex:
+                    _pre_rules_map[nm(_rn)] = None
+                else:
+                    _pre_rules_map[nm(_rn)] = (
+                        _ex[0] if len(_ex) == 1 else ("alt", _ex))
+
         def _expanded_prefix(a, b):
             va = _branch_elements(a)
             vb = _branch_elements(b)
@@ -1548,6 +1646,16 @@ class Emitter:
                     continue
                 for y in vb:
                     if len(x) < len(y) and y[:len(x)] == x:
+                        extra = y[len(x):]
+                        # the longer branch must be forced to consume more:
+                        # if its extra tail is nullable (e.g.
+                        # function_designator = ID [arguments] vs variable =
+                        # ID), it matches the shorter branch's exact text and
+                        # must not be moved ahead of it.
+                        if extra and all(
+                                expr_nullable(el, _pre_rules_map)
+                                for el in extra):
+                            continue
                         return True
             return False
 
