@@ -47,18 +47,38 @@ TIER_BOUNDS = (
 COLLIDING_ARTIFACTS = {"json", "csv", "toml", "lua"}
 
 VERILOG_MODE_NOTE = (
-    "lexer modes are not simulated: mode-scoped hidden/DIRECTIVES-channel "
-    "tokens are no longer folded into `skip = trivia` (they swallowed "
-    "arbitrary code), so ordinary source rejects like ANTLR; the oracle-"
-    "accepted example examples/unicode_macros.v passes in ANTLR only "
-    "because every token lands on a non-default channel (the parser sees "
-    "EOF)")
+    "the converter's state-slot mode lowering does not apply: the lexer "
+    "uses `-> more` (token text concatenation across rules: SL_2, SL_0) "
+    "and push/pop modes with several push parents (DIRECTIVE_MODE is "
+    "pushed from DEFAULT/EDGE_MODE/LIBRARY_MODE/TABLE_MODE; FILENAME_MODE "
+    "from INCLUDE_DIRECTIVE_MODE and LINE_DIRECTIVE_MODE), which need an "
+    "engine mode stack and a `more` token buffer; mode-scoped "
+    "hidden/DIRECTIVES-channel tokens stay out of `skip = trivia`, so "
+    "ordinary source rejects like ANTLR; the oracle-accepted example "
+    "examples/unicode_macros.v passes in ANTLR only because every token "
+    "lands on a non-default channel (the parser sees EOF)")
 
 # Explicit, reasoned notes for remaining fidelity gaps whose mechanism is
 # not fully captured by the generic cause classes (the offending example
 # and the PEG-vs-ANTLR reason).  Recorded per unit as
 # `fidelity_gap_explicit` in ledger.json and listed in ledger.md.
 EXPLICIT_GAP_NOTES = {
+    "arden": "lexer modes are lowered by the converter now, but the "
+            "committed artifact predates the re-bake and the default-mode "
+            "keyword `EXIST : 'exist' 's'?` (not a pure literal, so not in "
+            "the identifier keyword-exclusion set) is shadowed by "
+            "IDENTIFIER in exprFunction's first alternative (`exist(` "
+            "leaves `(` unconsumed); ordered-choice / longest-match remains",
+    "asm_ptx_ptx-isa-1.0": "lexer mode V is lowered by the converter now, "
+            "but the committed artifact predates the re-bake and the example "
+            "fails on `%r<100>`: parser id_ tries IDENTIFIER (matches the "
+            "`%r` prefix) before PARAM_VAR_NAME (ANTLR longest match); "
+            "token longest-match / ordered-choice remains",
+    "basic_fullbasic": "lexer mode IMAGE_MODE is lowered by the converter "
+            "now, but the committed artifact predates the re-bake and the "
+            "first example fails on `1 REM FBCS ...`: remark_statement tries "
+            "REM (a prefix of REMARK_STRING `REM NON_WORD_REM ...`, ANTLR "
+            "longest match); token longest-match / ordered-choice remains",
     "css3": "the only ANTLR-rejected example is examples/at-rule.css.tree — "
             "a grammars-v4 parse-tree dump (expected-output artifact, not "
             "CSS source); PARG's ordered-choice grammar accepts its text",
@@ -67,6 +87,11 @@ EXPLICIT_GAP_NOTES = {
            "equal-length tie against Symbol/Name for the trailing `.1` (a "
            "token type `value` does not accept), while PARG has no token "
            "layer and Symbol matches `.1`",
+    "ixml": "lexer mode HEX_MODE is lowered by the converter now, but the "
+            "committed artifact predates the re-bake and the examples fail "
+            "on `term_ : factor | option | repeat0 | repeat1`: PEG commits "
+            "to `factor` for `prolog?`, while ANTLR adaptive prediction "
+            "picks option `factor '?'`",
     "rfc1035": "lexer longest-match needs backtracking across rule "
             "boundaries: LDH_STR is a greedy right-recursive rule and "
             "`LABEL : LETTER (LDH_STR* LET_DIG)*` must give back one "
@@ -110,6 +135,12 @@ EXPLICIT_GAP_NOTES = {
             "`keyvalue` consumes the following bare key (`solid`) that "
             "starts the next keyvalue; ANTLR adaptive prediction ends the "
             "repetition before it",
+    "yara": "modes STR/WILD/JUMP/ALT are lowered by the converter now, but "
+            "the committed artifact predates the re-bake and test.yar "
+            "advances to line 33 then fails on meta_value `number | "
+            "HEX_LITERAL`: DECIMAL_LITERAL matches the `0` prefix of "
+            "`0x00` before HEX_LITERAL (ANTLR longest match); token "
+            "longest-match / ordered-choice remains",
 }
 
 # Conversion-report counters that mark a feature the converter dropped.
@@ -130,7 +161,15 @@ def artifact_id(unit_id):
 
 def dropped_features(report):
     counts = (report or {}).get("counts") or {}
-    return [label for key, label in DROPPED_FEATURES if counts.get(key)]
+    out = []
+    for key, label in DROPPED_FEATURES:
+        if key == "modes" and counts.get("modes_simulated"):
+            # the converter lowered the mode machine into the PARG state
+            # slot; mode declarations are no longer a dropped feature
+            continue
+        if counts.get(key):
+            out.append(label)
+    return out
 
 
 def oracle_reason_category(reason):
