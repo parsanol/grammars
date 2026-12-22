@@ -38,7 +38,15 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   always-on skip lets a catch-all mode token (e.g. Verilog's
   `SOURCE_TEXT`) swallow arbitrary input;
 - character sets -> `%x` range alternations (surrogate code points
-  stripped: Ruby's Regexp rejects them);
+  stripped: Ruby's Regexp rejects them). Unicode `\p{...}` properties map
+  to PARG general categories (`%p{L}`), the named classes (`%c{space}`,
+  `%c{alpha}`), or exact PARG expressions for the UAX #31 derived
+  properties PARG cannot name (`ID_Start`, `ID_Continue`,
+  `Other_ID_Start`, `Other_ID_Continue`) and `Pattern_White_Space` /
+  `Pattern_Syntax`; a supported `\P{...}` becomes the class complement
+  (`!( X ) any`). Properties PARG cannot express (Grapheme_Cluster_Break,
+  EmojiPresentation, Emoji, Extended_Pictographic) are still reported,
+  never silently dropped;
 - keyword/identifier precedence: ANTLR's implicit literal tokens beat
   identifier rules; identifier-shaped token rules (e.g. `IDENTIFIER`,
   `IDENT`, `ID`, `NAME`) exclude keyword literals with a lookahead
@@ -57,9 +65,17 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   multi-branch rules: `item : Singleton | range_`,
   `extendedAttribute : NoArgs | ArgList`), the longer alternative is
   emitted first — ANTLR adaptive prediction prefers the longer match.
+  The longer branch's extra tail must be able to consume input: when it
+  is nullable (`variable` ID vs `function_designator` ID `actuals?`) it
+  can match the shorter branch's exact text, so the order is kept.
   Left-recursive rules keep their alternative order: PARG's
   left-recursion rewrite relies on the non-recursive alternatives
   coming first;
+- token-literal prefix precedence: a parser choice of references to
+  literal-bodied token rules (`compOp : RIGHT_ANGLE_BRACKET |
+  GREATER_THAN_OR_EQUALS_OPERATOR`) orders the longer literal first;
+  ANTLR's lexer longest match tokenizes `>=` as one token while a PEG
+  ordered choice would match the `>` prefix and commit;
 - nested sequences inside alternatives, optionals and repetition bodies
   are flattened so PARG's skip injection reaches every token
   (`inheritance : ':' ID | /* empty */` still skips the space after the
