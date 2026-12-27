@@ -3,23 +3,25 @@
 grammar fdo91 version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  file_ = [ trivia ] ( * ( ( [ trivia ] atom ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  atom = [ trivia ] ( [ ( [ trivia ] "atom$" ) ] command [ ( [ trivia ] ( literal_args / arglist ) ) ] )
-  arglist = [ trivia ] ( "<" arg * ( ( [ trivia ] ( "," arg ) ) ) ">" )
+  file_ = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) atom ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  atom = [ trivia ] [ ( [ trivia ] "atom$" ) ] command [ ( [ trivia ] ( literal_args / arglist ) ) ]
+  arglist = [ trivia ] "<" arg * ( ( [ trivia ] !( ">" ) [ trivia ] "," [ trivia ] arg ) ) ">"
   arg = [ trivia ] literal / [ trivia ] 1* ( ( [ trivia ] atom ) )
-  literal_args = [ trivia ] 1* ( ( [ trivia ] literal ) )
-  literal = [ trivia ] ID / [ trivia ] NUMBER / [ trivia ] STRING / [ trivia ] GID
+  literal_args = [ trivia ] 1* ( ( [ trivia ] literal !( !( ( [ trivia ] ( ( %x22 / %x2C / %x30-39 / %x3E / %x41-5A / %x5F / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
+  literal = [ trivia ] ID / [ trivia ] STRING / [ trivia ] GID / [ trivia ] NUMBER
   command = [ trivia ] ID
-  atomic ID = 1* ( ( %x41-5A / %x5F / %x61-7A ) )
+  atomic ID = ( !( ( "atom$" ) !( %x41-5A / %x5F / %x61-7A ) ) 1* ( ( %x41-5A / %x5F / %x61-7A ) ) )
   atomic GID = ( NUMBER "-" NUMBER [ ( "-" NUMBER ) ] )
   atomic NUMBER = 1* ( %x30-39 )
   atomic STRING = ( "\"" * ( ( %x00-09 / %x0B-0C / %x0E-21 / %x23-D7FF / %xE000-10FFFF ) ) "\"" )
   atomic COMMENT = ( "#" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
-  entry main: file_
+  __antlr_start = file_ * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
+    accept "sm_send_token_arg <\"U1\", 16-14610>\n"
     accept "man_start_object <ind_group, \"Hello World\">\n"
-    reject "sm_send_token_arg <\"U1\", 16-14610>\n"
-    reject "uni_start_stream\nsm_send_token_raw <\"token\">\nuni_end_stream\n"
+    accept "uni_start_stream\nsm_send_token_raw <\"token\">\nuni_end_stream\n"
+    reject "man_start_object <trigger, \"Welcome\">\nact_replace_select_action\n<\nuni_start_stream\nsm_m_send_token_arg <\"f1\", 32-30>\nuni_end_stream\n>\nman_end_object\n"
   }
 }

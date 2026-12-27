@@ -74,11 +74,14 @@ EXPLICIT_GAP_NOTES = {
             "fails on `%r<100>`: parser id_ tries IDENTIFIER (matches the "
             "`%r` prefix) before PARAM_VAR_NAME (ANTLR longest match); "
             "token longest-match / ordered-choice remains",
-    "basic_fullbasic": "lexer mode IMAGE_MODE is lowered by the converter "
-            "now, but the committed artifact predates the re-bake and the "
-            "first example fails on `1 REM FBCS ...`: remark_statement tries "
-            "REM (a prefix of REMARK_STRING `REM NON_WORD_REM ...`, ANTLR "
-            "longest match); token longest-match / ordered-choice remains",
+    "basic_fullbasic": "re-baked in round 10 (state-slot IMAGE_MODE): 16/20 "
+            "examples accepted; the remaining four fail in "
+            "string_declaration on `A$(3)*4` after `DECLARE STRING` and "
+            "after `READ #1:` — the lexer's longest match gives `A$`/`B$`/"
+            "`M$` to STRING_IDENTIFIER (`[A-Z][A-Z0-9_]* '$'`) while the "
+            "PEG ordered choice takes the shorter NUMERIC_IDENTIFIER "
+            "(`[A-Z][A-Z0-9_]*`) prefix and commits; token longest-match "
+            "remains",
     "css3": "the only ANTLR-rejected example is examples/at-rule.css.tree — "
             "a grammars-v4 parse-tree dump (expected-output artifact, not "
             "CSS source); PARG's ordered-choice grammar accepts its text",

@@ -3,10 +3,10 @@
 grammar ASLIntrinsicParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS )
-  intrinsic_function = [ trivia ] ( states_func_decl [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  states_func_decl = [ trivia ] ( States DOT state_fun_name func_arg_list )
-  state_fun_name = [ trivia ] Format / [ trivia ] StringToJson / [ trivia ] JsonToString / [ trivia ] Array / [ trivia ] ArrayPartition / [ trivia ] ArrayContains / [ trivia ] ArrayRange / [ trivia ] ArrayGetItem / [ trivia ] ArrayLength / [ trivia ] ArrayUnique / [ trivia ] Base64Encode / [ trivia ] Base64Decode / [ trivia ] Hash / [ trivia ] JsonMerge / [ trivia ] MathRandom / [ trivia ] MathAdd / [ trivia ] StringSplit / [ trivia ] UUID
-  func_arg_list = [ trivia ] ( LPAREN func_arg * ( ( [ trivia ] ( COMMA func_arg ) ) ) RPAREN ) / [ trivia ] ( LPAREN RPAREN )
+  intrinsic_function = [ trivia ] states_func_decl [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  states_func_decl = [ trivia ] States DOT state_fun_name func_arg_list
+  state_fun_name = [ trivia ] Format / [ trivia ] StringToJson / [ trivia ] JsonToString / [ trivia ] ArrayPartition / [ trivia ] ArrayContains / [ trivia ] ArrayRange / [ trivia ] ArrayGetItem / [ trivia ] ArrayLength / [ trivia ] ArrayUnique / [ trivia ] Array / [ trivia ] Base64Encode / [ trivia ] Base64Decode / [ trivia ] Hash / [ trivia ] JsonMerge / [ trivia ] MathRandom / [ trivia ] MathAdd / [ trivia ] StringSplit / [ trivia ] UUID
+  func_arg_list = [ trivia ] LPAREN func_arg * ( ( [ trivia ] !( RPAREN ) [ trivia ] COMMA [ trivia ] func_arg ) ) RPAREN / [ trivia ] LPAREN RPAREN
   func_arg = [ trivia ] STRING / [ trivia ] INT / [ trivia ] NUMBER / [ trivia ] ( TRUE / FALSE ) / [ trivia ] CONTEXT_PATH_STRING / [ trivia ] JSON_PATH_STRING / [ trivia ] states_func_decl
   atomic CONTEXT_PATH_STRING = ( DOLLAR DOLLAR JSON_PATH_BODY )
   atomic JSON_PATH_STRING = ( DOLLAR JSON_PATH_BODY )
@@ -46,14 +46,13 @@ grammar ASLIntrinsicParser version "1.0.0" edition 2 {
   atomic INT = ( [ "-" ] ( "0" / ( %x31-39 * ( %x30-39 ) ) ) )
   atomic NUMBER = ( [ "-" ] INT [ ( "." 1* ( %x30-39 ) ) ] [ EXP ] )
   atomic EXP = ( ( %x45 / %x65 ) [ ( %x2B / %x2D ) ] INT )
-  atomic IDENTIFIER = 1* ( ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) / UNICODE ) )
+  atomic IDENTIFIER = ( !( ( "ArrayPartition" / "ArrayContains" / "ArrayGetItem" / "Base64Decode" / "Base64Encode" / "JsonToString" / "StringToJson" / "ArrayLength" / "ArrayUnique" / "StringSplit" / "ArrayRange" / "MathRandom" / "JsonMerge" / "MathAdd" / "Format" / "States" / "Array" / "false" / "Hash" / "UUID" / "true" ) !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) / UNICODE ) ) 1* ( ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) / UNICODE ) ) )
   atomic WS = 1* ( ( %x09-0A / %x20 ) )
-  entry main: intrinsic_function
+  __antlr_start = intrinsic_function * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
     accept "States.UUID()"
-    accept "States.Base64Decode($.FunctionInput)"
-    accept "States.Base64Encode($.FunctionInput)"
-    reject "States.ArrayLength($.FunctionInput)"
-    reject "States.ArrayUnique($.FunctionInput)"
+    accept "States.ArrayLength($.FunctionInput)"
+    accept "States.ArrayUnique($.FunctionInput)"
   }
 }

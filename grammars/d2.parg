@@ -3,17 +3,17 @@
 grammar D2 version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  diagram = [ trivia ] ( * ( ( [ trivia ] statement ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  statement = [ trivia ] nodeDeclaration / [ trivia ] edgeDeclaration / [ trivia ] attributeBlock / [ trivia ] COMMENT
-  nodeDeclaration = [ trivia ] ( name [ ( [ trivia ] ( COLON [ ( [ trivia ] label ) ] [ ( [ trivia ] attributeBlock ) ] [ ( [ trivia ] block ) ] ) ) ] )
-  edgeDeclaration = [ trivia ] ( name 1* ( ( [ trivia ] ( edgeOp name ) ) ) [ ( [ trivia ] ( COLON label ) ) ] [ ( [ trivia ] attributeBlock ) ] )
-  block = [ trivia ] ( LBRACE * ( ( [ trivia ] statement ) ) RBRACE )
+  diagram = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) statement ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  statement = [ trivia ] edgeDeclaration / [ trivia ] nodeDeclaration / [ trivia ] attributeBlock / [ trivia ] COMMENT
+  nodeDeclaration = [ trivia ] name [ ( [ trivia ] COLON [ trivia ] [ ( [ trivia ] label ) ] [ trivia ] [ ( [ trivia ] attributeBlock ) ] [ trivia ] [ ( [ trivia ] block ) ] ) ]
+  edgeDeclaration = [ trivia ] name 1* ( ( [ trivia ] edgeOp [ trivia ] name ) ) [ ( [ trivia ] COLON [ trivia ] label ) ] [ ( [ trivia ] attributeBlock ) ]
+  block = [ trivia ] LBRACE * ( ( [ trivia ] statement ) ) RBRACE
   label = [ trivia ] name
-  attributeBlock = [ trivia ] ( LBRACK attributeEntry * ( ( [ trivia ] ( COMMA attributeEntry ) ) ) [ ( [ trivia ] COMMA ) ] RBRACK )
-  attributeEntry = [ trivia ] ( COLON expression )
+  attributeBlock = [ trivia ] LBRACK attributeEntry * ( ( [ trivia ] COMMA [ trivia ] attributeEntry ) ) [ ( [ trivia ] COMMA ) ] RBRACK
+  attributeEntry = [ trivia ] COLON expression
   expression = [ trivia ] STRING / [ trivia ] NUMBER / [ trivia ] BOOLEAN
   edgeOp = [ trivia ] ARROW / [ trivia ] DASH / [ trivia ] LARROW
-  name = [ trivia ] ( IDENTIFIER * ( ( [ trivia ] ( DOT IDENTIFIER ) ) ) )
+  name = [ trivia ] IDENTIFIER * ( ( [ trivia ] DOT [ trivia ] IDENTIFIER ) )
   atomic BOOLEAN = ( "true" / "false" )
   atomic NUMBER = ( [ "-" ] 1* ( DIGIT ) [ ( "." 1* ( DIGIT ) ) ] )
   atomic STRING = ( "\"" * ( ( ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / ESC ) ) "\"" )
@@ -32,12 +32,11 @@ grammar D2 version "1.0.0" edition 2 {
   atomic DASH = "--"
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
   atomic DIGIT = %x30-39
-  entry main: diagram
+  __antlr_start = diagram * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
     accept "hello: hi\n"
     accept "aws.server\n"
-    accept "aws : { server }"
-    reject "a2 -> b -> c"
-    reject "hello -> world\n"
+    accept "a2 -> b -> c"
   }
 }

@@ -3,51 +3,52 @@
 grammar pharo version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  program = [ trivia ] ( * ( ( [ trivia ] chunk ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  program = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) chunk ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   chunk = [ trivia ] classDefinition / [ trivia ] methodDefinition / [ trivia ] temps / [ trivia ] statement
-  classDefinition = [ trivia ] ( identifier KEYWORD symbolLiteral KEYWORD STRING KEYWORD STRING KEYWORD STRING )
-  methodDefinition = [ trivia ] ( identifier [ ( [ trivia ] "class" ) ] ">>" methodPattern methodBody )
-  methodPattern = [ trivia ] IDENTIFIER / [ trivia ] ( BINSEL IDENTIFIER ) / [ trivia ] 1* ( ( [ trivia ] ( KEYWORD IDENTIFIER ) ) )
-  methodBody = [ trivia ] ( * ( ( [ trivia ] pragma ) ) [ ( [ trivia ] temps ) ] * ( ( [ trivia ] statement ) ) )
-  pragma = [ trivia ] ( BINSEL pragmaBody BINSEL )
-  pragmaBody = [ trivia ] 1* ( ( [ trivia ] ( KEYWORD pragmaArg ) ) ) / [ trivia ] IDENTIFIER
+  classDefinition = [ trivia ] identifier KEYWORD symbolLiteral KEYWORD STRING KEYWORD STRING KEYWORD STRING
+  methodDefinition = [ trivia ] identifier [ ( [ trivia ] "class" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ] ">>" methodPattern methodBody
+  methodPattern = [ trivia ] IDENTIFIER / [ trivia ] BINSEL IDENTIFIER / [ trivia ] 1* ( ( [ trivia ] KEYWORD [ trivia ] IDENTIFIER ) )
+  methodBody = [ trivia ] * ( ( [ trivia ] pragma ) ) [ ( [ trivia ] temps ) ] * ( ( [ trivia ] statement !( !( ( [ trivia ] ( ( %x23-24 / %x27-28 / %x2D / %x30-39 / %x41-5B / %x5E-5F / %x61-7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
+  pragma = [ trivia ] BINSEL pragmaBody BINSEL
+  pragmaBody = [ trivia ] 1* ( ( [ trivia ] KEYWORD [ trivia ] pragmaArg ) ) / [ trivia ] IDENTIFIER
   pragmaArg = [ trivia ] literal / [ trivia ] identifier
-  temps = [ trivia ] ( "|" * ( ( [ trivia ] identifier ) ) "|" )
-  statement = [ trivia ] ( "^" expression [ ( [ trivia ] "." ) ] ) / [ trivia ] ( expression [ ( [ trivia ] "." ) ] )
-  expression = [ trivia ] ( identifier ":=" expression ) / [ trivia ] cascade
-  cascade = [ trivia ] ( keywordExpr * ( ( [ trivia ] ( ";" message ) ) ) )
-  message = [ trivia ] ( KEYWORD binaryExpr * ( ( [ trivia ] ( KEYWORD binaryExpr ) ) ) ) / [ trivia ] ( BINSEL binaryExpr ) / [ trivia ] IDENTIFIER
-  keywordExpr = [ trivia ] ( binaryExpr * ( ( [ trivia ] ( KEYWORD binaryExpr ) ) ) )
-  binaryExpr = [ trivia ] ( unaryExpr * ( ( [ trivia ] ( BINSEL unaryExpr ) ) ) )
-  unaryExpr = [ trivia ] ( primary * ( ( [ trivia ] IDENTIFIER ) ) )
-  primary = [ trivia ] identifier / [ trivia ] literal / [ trivia ] ( "(" expression ")" ) / [ trivia ] block / [ trivia ] dynamicArray
-  block = [ trivia ] ( "[" [ ( [ trivia ] blockParams ) ] [ ( [ trivia ] temps ) ] * ( ( [ trivia ] statement ) ) "]" )
-  blockParams = [ trivia ] ( 1* ( ( [ trivia ] ( ":" IDENTIFIER ) ) ) "|" )
-  dynamicArray = [ trivia ] ( "{" [ ( [ trivia ] ( expression * ( ( [ trivia ] ( "." expression ) ) ) [ ( [ trivia ] "." ) ] ) ) ] "}" )
-  identifier = [ trivia ] IDENTIFIER / [ trivia ] "self" / [ trivia ] "super" / [ trivia ] "thisContext" / [ trivia ] "nil" / [ trivia ] "true" / [ trivia ] "false"
-  literal = [ trivia ] INTEGER / [ trivia ] FLOAT / [ trivia ] STRING / [ trivia ] CHAR / [ trivia ] symbolLiteral / [ trivia ] arrayLiteral / [ trivia ] byteArrayLiteral
+  temps = [ trivia ] "|" * ( ( [ trivia ] identifier ) ) "|"
+  statement = [ trivia ] "^" expression [ ( [ trivia ] "." ) ] / [ trivia ] expression [ ( [ trivia ] "." ) ]
+  expression = [ trivia ] identifier ":=" expression / [ trivia ] cascade
+  cascade = [ trivia ] keywordExpr * ( ( [ trivia ] ";" [ trivia ] message ) )
+  message = [ trivia ] KEYWORD binaryExpr * ( ( [ trivia ] KEYWORD [ trivia ] binaryExpr ) ) / [ trivia ] BINSEL binaryExpr / [ trivia ] IDENTIFIER
+  keywordExpr = [ trivia ] binaryExpr * ( ( [ trivia ] KEYWORD [ trivia ] binaryExpr ) )
+  binaryExpr = [ trivia ] unaryExpr * ( ( [ trivia ] BINSEL [ trivia ] unaryExpr ) )
+  unaryExpr = [ trivia ] primary * ( ( [ trivia ] IDENTIFIER !( !( ( [ trivia ] ( ( %x21 / %x23-39 / %x3B-5F / %x61-7E ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
+  primary = [ trivia ] identifier / [ trivia ] literal / [ trivia ] "(" expression ")" / [ trivia ] block / [ trivia ] dynamicArray
+  block = [ trivia ] "[" [ ( [ trivia ] blockParams ) ] [ ( [ trivia ] temps ) ] * ( ( [ trivia ] statement ) ) "]"
+  blockParams = [ trivia ] 1* ( ( [ trivia ] !( "|" ) [ trivia ] ":" [ trivia ] IDENTIFIER ) ) "|"
+  dynamicArray = [ trivia ] "{" [ ( [ trivia ] expression [ trivia ] * ( ( [ trivia ] "." [ trivia ] expression ) ) [ trivia ] [ ( [ trivia ] "." ) ] ) ] "}"
+  identifier = [ trivia ] IDENTIFIER / [ trivia ] "self" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "super" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "thisContext" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "nil" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "true" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "false" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  literal = [ trivia ] FLOAT / [ trivia ] INTEGER / [ trivia ] STRING / [ trivia ] CHAR / [ trivia ] symbolLiteral / [ trivia ] arrayLiteral / [ trivia ] byteArrayLiteral
   symbolLiteral = [ trivia ] SYMBOL / [ trivia ] QUOTED_SYMBOL / [ trivia ] BINARY_SYMBOL
-  arrayLiteral = [ trivia ] ( "#" "(" * ( ( [ trivia ] arrayElement ) ) ")" )
+  arrayLiteral = [ trivia ] "#" "(" * ( ( [ trivia ] arrayElement ) ) ")"
   arrayElement = [ trivia ] literal / [ trivia ] identifier / [ trivia ] KEYWORD / [ trivia ] arrayLiteral / [ trivia ] byteArrayLiteral
-  byteArrayLiteral = [ trivia ] ( "#" "[" * ( ( [ trivia ] INTEGER ) ) "]" )
+  byteArrayLiteral = [ trivia ] "#" "[" * ( ( [ trivia ] INTEGER ) ) "]"
   atomic SYMBOL = ( "#" ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) * ( ( ":" ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) [ ":" ] )
-  atomic BINARY_SYMBOL = ( "#" 1* ( ( %x21 / %x25-26 / %x2A-2D / %x2F / %x3C-40 / %x5C / %x7C / %x7E ) ) )
+  atomic BINARY_SYMBOL = ( !( ( "#" ) !( ( %x21 / %x25-26 / %x2A-2D / %x2F / %x3C-40 / %x5C / %x7C / %x7E ) ) ) ( "#" 1* ( ( %x21 / %x25-26 / %x2A-2D / %x2F / %x3C-40 / %x5C / %x7C / %x7E ) ) ) )
   atomic QUOTED_SYMBOL = ( "#" STRING )
   atomic KEYWORD = ( ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ":" )
-  atomic IDENTIFIER = ( ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
-  atomic BINSEL = 1* ( ( %x21 / %x25-26 / %x2A-2D / %x2F / %x3C-40 / %x5C / %x7C / %x7E ) )
+  atomic IDENTIFIER = ( !( ( "thisContext" / "class" / "false" / "super" / "self" / "true" / "nil" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
+  atomic BINSEL = ( !( ( ">>" / "|" ) !( ( %x21 / %x25-26 / %x2A-2D / %x2F / %x3C-40 / %x5C / %x7C / %x7E ) ) ) ( 1* ( ( %x21 / %x25-26 / %x2A-2D / %x2F / %x3C-40 / %x5C / %x7C / %x7E ) ) ) )
   atomic FLOAT = ( [ "-" ] 1* ( %x30-39 ) "." 1* ( %x30-39 ) [ ( ( %x44-45 / %x51 / %x64-65 / %x71 ) [ "-" ] 1* ( %x30-39 ) ) ] )
   atomic INTEGER = ( [ "-" ] 1* ( %x30-39 ) [ ( "r" 1* ( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ] )
-  atomic STRING = ( "'" * ( ( "''" / ( %x00-26 / %x28-D7FF / %xE000-10FFFF ) ) ) "'" )
+  atomic STRING = ( "'" *? ( ( "''" / ( %x00-26 / %x28-D7FF / %xE000-10FFFF ) ) ) "'" !( ( *? ( ( "''" / ( %x00-26 / %x28-D7FF / %xE000-10FFFF ) ) ) "'" ) ) )
   atomic CHAR = ( "$" ( %x00-D7FF / %xE000-10FFFF ) )
-  atomic COMMENT = ( "\"" * ( ( "\"\"" / ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) ) ) "\"" )
+  atomic COMMENT = ( "\"" *? ( ( "\"\"" / ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) ) ) "\"" !( ( *? ( ( "\"\"" / ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) ) ) "\"" ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
-  entry main: program
+  __antlr_start = program * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
     accept "Point >> x\n    ^ x\n"
+    accept "Point class >> new\n    ^ super new setX: 0 y: 0\n"
     accept "Counter >> increment\n    count := count + 1.\n    ^ count\n"
-    accept "Object subclass: #Point\n    instanceVariableNames: 'x y'\n    classVariableNames: ''\n    package: 'Geometry'\n"
     reject "Point >> x: anX y: aY\n    x := anX.\n    y := aY\n"
-    reject "Point class >> new\n    ^ super new setX: 0 y: 0\n"
+    reject "Counter >> incrementBy: n\n    <primitive: 60>\n    count := count + n.\n    ^ count\n"
   }
 }

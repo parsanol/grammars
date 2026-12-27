@@ -3,12 +3,12 @@
 grammar star version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  star = [ trivia ] ( * ( ( [ trivia ] datablock_ ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  datablock_ = [ trivia ] ( DATA 1* ( ( [ trivia ] element_ ) ) )
-  element_ = [ trivia ] 1* ( ( [ trivia ] ( keyval_ / saveframe_ / global_ / loop_ ) ) )
-  saveframe_ = [ trivia ] ( save_ 1* ( ( [ trivia ] ( dataname_ / dataitem_ / loop_ ) ) ) )
-  loop_ = [ trivia ] ( LOOP 1* ( ( [ trivia ] dataname_ ) ) 1* ( ( [ trivia ] ( 1* ( ( [ trivia ] dataitem_ ) ) [ ( [ trivia ] STOP ) ] ) ) ) )
-  keyval_ = [ trivia ] ( dataname_ dataitem_ )
+  star = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) datablock_ ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  datablock_ = [ trivia ] DATA 1* ( ( [ trivia ] element_ ) )
+  element_ = [ trivia ] 1* ( ( [ trivia ] ( keyval_ / saveframe_ / global_ / loop_ ) !( !( ( [ trivia ] ( ( %x5F / %x64 / %x67 / %x6C / %x73 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
+  saveframe_ = [ trivia ] save_ 1* ( ( [ trivia ] ( dataname_ / dataitem_ / loop_ ) !( !( ( [ trivia ] ( ( %x22 / %x27-39 / %x41-5A / %x5F / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
+  loop_ = [ trivia ] LOOP 1* ( ( [ trivia ] dataname_ ) ) 1* ( ( [ trivia ] 1* ( ( [ trivia ] dataitem_ ) ) [ trivia ] [ ( [ trivia ] STOP ) ] ) )
+  keyval_ = [ trivia ] dataname_ dataitem_
   dataitem_ = [ trivia ] string_ / [ trivia ] literal_ / [ trivia ] loop_
   string_ = [ trivia ] STRING1 / [ trivia ] STRING2
   dataname_ = [ trivia ] DATANAME
@@ -17,14 +17,15 @@ grammar star version "1.0.0" edition 2 {
   literal_ = [ trivia ] LITERAL
   atomic STRING1 = ( "'" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "'" )
   atomic STRING2 = ( "\"" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "\"" )
-  atomic LITERAL = 1* ( ( %x27-39 / %x41-5A / %x61-7A ) )
+  atomic LITERAL = ( !( ( "global_" / "loop_" / "stop_" ) !( ( %x27-39 / %x41-5A / %x61-7A ) ) ) ( 1* ( ( %x27-39 / %x41-5A / %x61-7A ) ) ) )
   atomic LOOP = "loop_"
   atomic STOP = "stop_"
   atomic GLOBAL = "global_"
-  atomic SAVE = ( "save_" 1* ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
+  atomic SAVE = ( !( ( "stop_" ) !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ( "save_" 1* ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) )
   atomic DATA = ( "data_" 1* ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic DATANAME = ( "_" 1* ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic COMMENT = ( "#" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
-  entry main: star
+  __antlr_start = star * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
 }

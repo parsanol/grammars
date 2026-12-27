@@ -3,52 +3,52 @@
 grammar chip8octo version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  file_ = [ trivia ] ( * ( ( [ trivia ] ( preproc_ / instruction_ / num_ ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  file_ = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( preproc_ / instruction_ / num_ ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   instruction_ = [ trivia ] preproc_ / [ trivia ] clear_ / [ trivia ] assign_ / [ trivia ] loop_ / [ trivia ] sprite_ / [ trivia ] addeq_ / [ trivia ] subeq_ / [ trivia ] if_ / [ trivia ] if2_ / [ trivia ] end_ / [ trivia ] load_ / [ trivia ] save_ / [ trivia ] oreq_ / [ trivia ] xoreq_ / [ trivia ] andeq_ / [ trivia ] shleq_ / [ trivia ] shreq_ / [ trivia ] while_ / [ trivia ] bcd_ / [ trivia ] call_
-  call_ = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( atom / STRING ) ) ] [ ( [ trivia ] ( atom / STRING ) ) ] )
+  call_ = [ trivia ] IDENTIFIER [ ( [ trivia ] ( atom / STRING ) ) ] [ ( [ trivia ] ( atom / STRING ) ) ]
   preproc_ = [ trivia ] alias_ / [ trivia ] const_ / [ trivia ] label_ / [ trivia ] unpack_ / [ trivia ] calc_ / [ trivia ] macro_ / [ trivia ] org_ / [ trivia ] byte_ / [ trivia ] stringmode_
-  stringmode_ = [ trivia ] ( STRINGMODE IDENTIFIER STRING "{" * ( ( [ trivia ] instruction_ ) ) "}" )
-  org_ = [ trivia ] ( ORG atom )
-  macro_ = [ trivia ] ( MACRO macroname_ * ( ( [ trivia ] IDENTIFIER ) ) "{" * ( ( [ trivia ] instruction_ ) ) "}" )
+  stringmode_ = [ trivia ] STRINGMODE IDENTIFIER STRING "{" * ( ( [ trivia ] instruction_ ) ) "}"
+  org_ = [ trivia ] ORG atom
+  macro_ = [ trivia ] MACRO macroname_ * ( ( [ trivia ] IDENTIFIER ) ) "{" * ( ( [ trivia ] instruction_ ) ) "}"
   macroname_ = [ trivia ] IDENTIFIER
-  expression_ = [ trivia ] ( unaryexpression_ * ( ( [ trivia ] ( BINOP unaryexpression_ ) ) ) )
-  unaryexpression_ = [ trivia ] ( [ ( [ trivia ] ( UNOP / BINOP ) ) ] primaryexpression_ )
-  primaryexpression_ = [ trivia ] atom / [ trivia ] ( "(" expression_ ")" )
-  calc_ = [ trivia ] ( CALC calcname_ "{" expression_ "}" )
+  expression_ = [ trivia ] unaryexpression_ * ( ( [ trivia ] BINOP [ trivia ] unaryexpression_ ) )
+  unaryexpression_ = [ trivia ] [ ( [ trivia ] ( BINOP / UNOP ) ) ] primaryexpression_
+  primaryexpression_ = [ trivia ] atom / [ trivia ] "(" expression_ ")"
+  calc_ = [ trivia ] CALC calcname_ "{" expression_ "}"
   calcname_ = [ trivia ] IDENTIFIER
-  byte_ = [ trivia ] ( BYTE ( ( "{" expression_ "}" ) / 1* ( ( [ trivia ] atom ) ) ) )
-  const_ = [ trivia ] ( CONST constname_ num_ )
+  byte_ = [ trivia ] BYTE [ trivia ] ( ( "{" expression_ [ trivia ] "}" ) / 1* ( ( [ trivia ] atom ) ) )
+  const_ = [ trivia ] CONST constname_ num_
   constname_ = [ trivia ] IDENTIFIER
-  alias_ = [ trivia ] ( ALIAS aliasname_ aliastarget_ )
+  alias_ = [ trivia ] ALIAS aliasname_ aliastarget_
   aliasname_ = [ trivia ] IDENTIFIER
   aliastarget_ = [ trivia ] ( IDENTIFIER / num_ / register_ )
-  label_ = [ trivia ] ( COLON labelnane_ )
+  label_ = [ trivia ] COLON labelnane_
   labelnane_ = [ trivia ] IDENTIFIER / [ trivia ] UNOP
-  unpack_ = [ trivia ] ( UNPACK ( register_ / num_ / IDENTIFIER ) ( register_ / num_ / IDENTIFIER ) )
-  save_ = [ trivia ] ( "save" atom [ ( [ trivia ] ( BINOP atom ) ) ] )
+  unpack_ = [ trivia ] UNPACK [ trivia ] ( register_ / num_ / IDENTIFIER ) [ trivia ] ( register_ / num_ / IDENTIFIER )
+  save_ = [ trivia ] "save" atom [ ( [ trivia ] BINOP [ trivia ] atom ) ]
   clear_ = [ trivia ] "clear"
   end_ = [ trivia ] ";"
-  assign_ = [ trivia ] ( ( register_ / IDENTIFIER ) ASSIGN [ ( [ trivia ] ( "hex" / "bighex" / "long" ) ) ] atom )
-  loop_ = [ trivia ] ( "loop" * ( ( [ trivia ] instruction_ ) ) "again" )
-  sprite_ = [ trivia ] ( "sprite" atom atom atom )
-  addeq_ = [ trivia ] ( atom "+=" atom )
-  subeq_ = [ trivia ] ( atom "-=" atom ) / [ trivia ] ( atom "=-" atom )
-  oreq_ = [ trivia ] ( atom "|=" atom )
-  andeq_ = [ trivia ] ( atom "&=" atom )
-  xoreq_ = [ trivia ] ( atom "^=" atom )
-  shleq_ = [ trivia ] ( atom "<<=" atom )
-  shreq_ = [ trivia ] ( atom ">>=" atom )
-  if_ = [ trivia ] ( "if" ( condition_ / keycondition_ ) "then" [ ( [ trivia ] instruction_ ) ] )
-  if2_ = [ trivia ] ( "if" ( condition_ / keycondition_ ) "begin" * ( ( [ trivia ] instruction_ ) ) [ ( [ trivia ] ( "else" * ( ( [ trivia ] instruction_ ) ) ) ) ] "end" )
-  while_ = [ trivia ] ( "while" ( condition_ / keycondition_ ) [ ( [ trivia ] instruction_ ) ] )
-  bcd_ = [ trivia ] ( "bcd" atom )
-  condition_ = [ trivia ] ( atom COMPARATOR atom )
-  keycondition_ = [ trivia ] ( register_ [ ( [ trivia ] BINOP ) ] KEY )
-  load_ = [ trivia ] ( "load" atom [ ( [ trivia ] ( BINOP atom ) ) ] )
-  random_ = [ trivia ] ( "random" atom )
+  assign_ = [ trivia ] ( register_ / IDENTIFIER ) ASSIGN [ ( [ trivia ] ( "hex" / "bighex" / "long" ) ) ] atom
+  loop_ = [ trivia ] "loop" * ( ( [ trivia ] !( "again" ) instruction_ ) ) "again"
+  sprite_ = [ trivia ] "sprite" atom atom atom
+  addeq_ = [ trivia ] atom "+=" atom
+  subeq_ = [ trivia ] atom "-=" atom / [ trivia ] atom "=-" atom
+  oreq_ = [ trivia ] atom "|=" atom
+  andeq_ = [ trivia ] atom "&=" atom
+  xoreq_ = [ trivia ] atom "^=" atom
+  shleq_ = [ trivia ] atom "<<=" atom
+  shreq_ = [ trivia ] atom ">>=" atom
+  if_ = [ trivia ] "if" [ trivia ] ( condition_ / keycondition_ ) "then" [ ( [ trivia ] instruction_ ) ]
+  if2_ = [ trivia ] "if" [ trivia ] ( condition_ / keycondition_ ) "begin" * ( ( [ trivia ] instruction_ ) ) [ ( [ trivia ] "else" [ trivia ] * ( ( [ trivia ] instruction_ !( !( ( [ trivia ] ( ( %x2D / %x30-3B / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ) ) ] "end"
+  while_ = [ trivia ] "while" [ trivia ] ( condition_ / keycondition_ ) [ ( [ trivia ] instruction_ ) ]
+  bcd_ = [ trivia ] "bcd" atom
+  condition_ = [ trivia ] atom COMPARATOR atom
+  keycondition_ = [ trivia ] register_ [ ( [ trivia ] BINOP ) ] KEY
+  load_ = [ trivia ] "load" atom [ ( [ trivia ] BINOP [ trivia ] atom ) ]
+  random_ = [ trivia ] "random" atom
   atom = [ trivia ] num_ / [ trivia ] register_ / [ trivia ] IDENTIFIER / [ trivia ] random_
   register_ = [ trivia ] REGISTER / [ trivia ] I / [ trivia ] DELAY / [ trivia ] BUZZER / [ trivia ] KEY
-  num_ = [ trivia ] DECIMAL / [ trivia ] HEX / [ trivia ] BINARY
+  num_ = [ trivia ] HEX / [ trivia ] BINARY / [ trivia ] DECIMAL
   atomic STRINGMODE = ":stringmode"
   atomic STRING = ( "\"" * ( ( %x00-09 / %x0B-0C / %x0E-21 / %x23-D7FF / %xE000-10FFFF ) ) "\"" )
   atomic ALIAS = ":alias"
@@ -68,15 +68,12 @@ grammar chip8octo version "1.0.0" edition 2 {
   atomic KEY = "key"
   atomic REGISTER = ( ( "v" / "V" ) ( %x30-39 / %x41-46 / %x61-66 ) )
   atomic I = "i"
-  atomic DECIMAL = ( [ "-" ] 1* ( %x30-39 ) )
+  atomic DECIMAL = ( !( ( "-=" ) !( %x30-39 ) ) ( [ "-" ] 1* ( %x30-39 ) ) )
   atomic HEX = ( "0x" ( %x30-39 / %x41-46 ) 1* ( ( %x30-39 / %x41-46 ) ) )
   atomic BINARY = ( "0b" 1* ( ( "0" / "1" ) ) )
-  atomic IDENTIFIER = ( ( ( %x41-5A / %x61-7A ) * ( ( %x24 / %x2D / %x2F-39 / %x3F / %x41-5A / %x5C / %x5F / %x61-7A ) ) ) / "---" )
+  atomic IDENTIFIER = ( !( ( "bighex" / "buzzer" / "random" / "sprite" / "again" / "begin" / "clear" / "delay" / "while" / "else" / "load" / "long" / "loop" / "save" / "then" / "bcd" / "end" / "hex" / "key" / "-=" / "if" / "i" ) !( %x24 / %x2D / %x2F-39 / %x3F / %x41-5A / %x5C / %x5F / %x61-7A ) ) ( ( %x41-5A / %x61-7A ) * ( ( %x24 / %x2D / %x2F-39 / %x3F / %x41-5A / %x5C / %x5F / %x61-7A ) ) ) / "---" )
   atomic COMMENT = ( "#" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
-  entry main: file_
-  test {
-    accept "#"
-    reject "$$$"
-  }
+  __antlr_start = file_ * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
 }

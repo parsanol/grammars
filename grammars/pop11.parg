@@ -4,31 +4,31 @@ grammar Pop11Parser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( LINE_COMMENT / WS )
   program = [ trivia ] [ ( [ trivia ] stmtList ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
-  stmtList = [ trivia ] stmt * ( ( [ trivia ] ( SEMI stmt ) ) ) [ ( [ trivia ] SEMI ) ]
+  stmtList = [ trivia ] stmt * ( ( [ trivia ] SEMI [ trivia ] stmt ) ) [ ( [ trivia ] SEMI ) ]
   stmt = [ trivia ] varsDecl / [ trivia ] functionDecl / [ trivia ] printStmt / [ trivia ] assignment / [ trivia ] expr
-  varsDecl = [ trivia ] ( VARS / LVARS ) 1* ( ( [ trivia ] IDENTIFIER ) )
-  functionDecl = [ trivia ] ( DEFINE / PROCEDURE ) IDENTIFIER LPAREN paramList RPAREN [ ( [ trivia ] ARROW IDENTIFIER ) ] SEMI stmtList ( ENDDEFINE / ENDPROCEDURE )
-  paramList = [ trivia ] [ ( [ trivia ] IDENTIFIER * ( ( [ trivia ] ( COMMA IDENTIFIER ) ) ) ) ]
+  varsDecl = [ trivia ] ( ( VARS !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( LVARS !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) 1* ( ( [ trivia ] IDENTIFIER !( !( ( [ trivia ] ( ( %x3B / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
+  functionDecl = [ trivia ] ( ( DEFINE !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( PROCEDURE !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) IDENTIFIER LPAREN paramList RPAREN [ ( [ trivia ] ARROW [ trivia ] IDENTIFIER ) ] SEMI stmtList [ trivia ] ( ( ENDDEFINE !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( ENDPROCEDURE !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) )
+  paramList = [ trivia ] [ ( [ trivia ] IDENTIFIER [ trivia ] * ( ( [ trivia ] COMMA [ trivia ] IDENTIFIER ) ) ) ]
   printStmt = [ trivia ] expr PRINTARROW
   assignment = [ trivia ] expr ARROW destination
-  destination = [ trivia ] IDENTIFIER [ ( [ trivia ] LPAREN exprList RPAREN ) ]
-  exprList = [ trivia ] expr * ( ( [ trivia ] ( COMMA expr ) ) )
+  destination = [ trivia ] IDENTIFIER [ ( [ trivia ] LPAREN [ trivia ] exprList [ trivia ] RPAREN ) ]
+  exprList = [ trivia ] expr * ( ( [ trivia ] COMMA [ trivia ] expr ) )
   expr = [ trivia ] orExpr
-  orExpr = orExpr [ trivia ] OR andExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] andExpr
-  andExpr = andExpr [ trivia ] AND notExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] notExpr
-  notExpr = [ trivia ] NOT notExpr / [ trivia ] relExpr
-  relExpr = [ trivia ] addExpr [ ( [ trivia ] ( EQ / LT / GT / LE / GE ) addExpr ) ]
+  orExpr = orExpr [ trivia ] OR !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) andExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] andExpr
+  andExpr = andExpr [ trivia ] AND !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) notExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] notExpr
+  notExpr = [ trivia ] NOT !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) notExpr / [ trivia ] relExpr
+  relExpr = [ trivia ] addExpr [ ( [ trivia ] ( EQ / LE / GE / LT / GT ) [ trivia ] addExpr ) ]
   addExpr = addExpr [ trivia ] ( PLUS / MINUS ) mulExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] mulExpr
   mulExpr = mulExpr [ trivia ] ( STAR / SLASH ) unaryExpr !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] unaryExpr
   unaryExpr = [ trivia ] ( PLUS / MINUS ) unaryExpr / [ trivia ] postfixExpr
-  postfixExpr = [ trivia ] primary * ( ( [ trivia ] ( LPAREN [ ( [ trivia ] exprList ) ] RPAREN ) ) )
+  postfixExpr = [ trivia ] primary * ( ( [ trivia ] LPAREN [ trivia ] [ ( [ trivia ] exprList ) ] [ trivia ] RPAREN ) )
   primary = [ trivia ] LPAREN expr RPAREN / [ trivia ] ifExpr / [ trivia ] unlessExpr / [ trivia ] whileLoop / [ trivia ] forLoop / [ trivia ] repeatLoop / [ trivia ] functionDecl / [ trivia ] listLiteral / [ trivia ] IDENTIFIER / [ trivia ] INT_LIT / [ trivia ] REAL_LIT / [ trivia ] WORD_LIT / [ trivia ] STRING_LIT
-  ifExpr = [ trivia ] IF expr THEN stmtList * ( ( [ trivia ] ( ELSEIF expr THEN stmtList ) ) ) [ ( [ trivia ] ELSE stmtList ) ] ENDIF
-  unlessExpr = [ trivia ] UNLESS expr THEN stmtList [ ( [ trivia ] ELSE stmtList ) ] ENDUNLESS
-  whileLoop = [ trivia ] WHILE expr DO stmtList ENDWHILE
-  forLoop = [ trivia ] FOR IDENTIFIER IN expr DO stmtList ENDFOR
-  repeatLoop = [ trivia ] REPEAT stmtList UNTIL expr ENDREPEAT
-  listLiteral = [ trivia ] LBRACK * ( ( [ trivia ] !( RBRACK ) listElem ) ) RBRACK
+  ifExpr = [ trivia ] IF !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expr THEN !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) stmtList * ( ( [ trivia ] ELSEIF !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] expr [ trivia ] THEN !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] stmtList ) ) [ ( [ trivia ] ELSE !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] stmtList ) ] ENDIF !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  unlessExpr = [ trivia ] UNLESS !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expr THEN !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) stmtList [ ( [ trivia ] ELSE !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] stmtList ) ] ENDUNLESS !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  whileLoop = [ trivia ] WHILE !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expr DO !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) stmtList ENDWHILE !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  forLoop = [ trivia ] FOR !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) IDENTIFIER IN !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expr DO !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) stmtList ENDFOR !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  repeatLoop = [ trivia ] REPEAT !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) stmtList UNTIL !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expr ENDREPEAT !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  listLiteral = [ trivia ] LBRACK * ( ( [ trivia ] listElem ) ) RBRACK
   listElem = [ trivia ] CARET postfixExpr / [ trivia ] INT_LIT / [ trivia ] REAL_LIT / [ trivia ] STRING_LIT / [ trivia ] IDENTIFIER / [ trivia ] listLiteral
   atomic DEFINE = "define"
   atomic ENDDEFINE = "enddefine"
@@ -83,12 +83,12 @@ grammar Pop11Parser version "1.0.0" edition 2 {
   atomic SEMI = ";"
   atomic LINE_COMMENT = ( ";;;" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0C-0D / %x20 ) )
-  entry main: program
+  __antlr_start = program * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
+    accept "vars i;\n0 -> i;\nrepeat\n    i + 1 -> i;\nuntil i >= 5\nendrepeat;\ni ==>\n"
     accept "vars x result;\n5 -> x;\nunless x = 0 then\n    1/x -> result;\nendunless;\n"
     accept "procedure Square(N) -> Result;\n    N*N -> Result;\nendprocedure;\n\nSquare(7) ==>\n"
-    accept "define Double(Source) -> Result;\n    Source*2 -> Result;\nenddefine;\n\nDouble(123) ==>\n"
     reject "vars a b c;\n8:17 -> a;\n2:1010 -> b;\n1.5 -> c;\na+b+c ==>\n"
-    reject "vars i;\n0 -> i;\nrepeat\n    i + 1 -> i;\nuntil i >= 5\nendrepeat;\ni ==>\n"
   }
 }

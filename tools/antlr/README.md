@@ -225,6 +225,34 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   (`!( ident-continuation )`), so ANTLR's longest match gives `string[]`
   to the identifier token rule instead of the keyword prefix (mermaid
   keys example);
+- optional-prefix token longest match: a token with a leading optional
+  element can match a prefix of a longer literal-prefixed token, so the
+  longest-match comparison also considers the optional's skipped form:
+  `DECIMAL : '-'? DIGIT+` vs `HEX : '0x' ...` / `BINARY : '0b' ...`
+  (chip8octo `num_`), `INTEGER_LITERAL` with its optional brace/quote
+  prefix vs bibtex `STRING_LITERAL`. Without the skipped form the core
+  `DIGIT+` is never compared with the literal head;
+- overlapping optional backtrack: PEG's optional is possessive, so
+  `[ X ] rest` expands to `( X rest / rest )` not only when `rest`
+  repeats the same rule reference but whenever FIRST(X) overlaps
+  FIRST(rest): snobol `line : label? subject ...` (`label = STRING`,
+  `subject = AMP? STRING`) commits to the optional and then fails on
+  subject, while ANTLR predicts the alternative without it (grammars#9
+  round 10);
+- adaptive-loop viability guard: ANTLR's adaptive loop prediction
+  refuses an iteration that no viable continuation can follow (abnf
+  `concatenation : repetition+` stops before the next rule's identifier
+  because a concatenation is followed by `/` or the next `rule_`, never
+  by `=`). PEG's repetition is possessive, so a trailing repetition
+  whose body's first characters overlap its follow gets the and-predicate
+  "another iteration or a follow can start":
+  `*( E !( !( [ trivia ] ( FIRST(E) / FOLLOW ) ) ) )` (PEG writes
+  `&X` as `!( !( X ) )`). FOLLOW is the union over every caller context
+  (sound: it never refuses a viable iteration), computed over the rule
+  graph including nullable rules and loop bodies (a ref in a loop body
+  may be followed by the body again or by the loop's tail); the guard is
+  skipped when it is vacuous (FIRST and FOLLOW already cover every valid
+  code point, `desc : .*` before EOL) or the loop is lazy;
 - labels (`x=rule`), alt labels (`#label`) and element options are
   dropped (ANTLR labels are not tree nodes);
 - semantic predicates, embedded actions, lexer modes the state slot

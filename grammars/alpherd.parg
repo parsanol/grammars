@@ -3,100 +3,101 @@
 grammar alpherd version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS )
-  compilation_unit = [ trivia ] ( ( ( "begin" block "end" ) / exec_decl_list ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  block = [ trivia ] ( exec_decl_list ";" stmt * ( ( [ trivia ] ( ";" stmt ) ) ) ) / [ trivia ] exec_decl_list / [ trivia ] ( stmt * ( ( [ trivia ] ( ";" stmt ) ) ) )
-  exec_decl_list = [ trivia ] ( exec_decl * ( ( [ trivia ] ( ";" exec_decl ) ) ) )
+  compilation_unit = [ trivia ] ( ( "begin" !( ( %x30-39 / %x41-5A / %x61-7A ) ) block [ trivia ] "end" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) / exec_decl_list ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  block = [ trivia ] exec_decl_list ";" stmt * ( ( [ trivia ] ";" [ trivia ] stmt ) ) / [ trivia ] exec_decl_list / [ trivia ] stmt * ( ( [ trivia ] ";" [ trivia ] stmt ) )
+  exec_decl_list = [ trivia ] exec_decl * ( ( [ trivia ] ";" [ trivia ] exec_decl ) )
   exec_decl = [ trivia ] var_decl / [ trivia ] const_decl / [ trivia ] proc_decl / [ trivia ] form_decl / [ trivia ] label_decl
   expression = [ trivia ] invocation / [ trivia ] conditional_expression / [ trivia ] value_expression / [ trivia ] with_expression / [ trivia ] first_expression
   stmt = [ trivia ] expression / [ trivia ] loop_stmt / [ trivia ] exit_stmt / [ trivia ] null_stmt / [ trivia ] inner_block / [ trivia ] labeled_stmt / [ trivia ] assert_stmt
-  labeled_stmt = [ trivia ] ( identifier ":" stmt )
-  invocation = [ trivia ] special_literal / [ trivia ] ( simple_invocation [ ( [ trivia ] ( "(" actuals ")" ) ) ] ) / [ trivia ] ( "(" invocation ")" )
-  actuals = [ trivia ] ( actual * ( ( [ trivia ] ( "," actual ) ) ) )
+  labeled_stmt = [ trivia ] identifier ":" stmt
+  invocation = [ trivia ] special_literal / [ trivia ] simple_invocation [ ( [ trivia ] "(" [ trivia ] actuals [ trivia ] ")" ) ] / [ trivia ] "(" invocation ")"
+  actuals = [ trivia ] actual * ( ( [ trivia ] "," [ trivia ] actual ) )
   actual = [ trivia ] expression / [ trivia ] type_description
-  simple_invocation = [ trivia ] ( * ( ( [ trivia ] ( identifier "$" ) ) ) identifier ) / [ trivia ] special_identifier
+  simple_invocation = [ trivia ] * ( ( [ trivia ] !( identifier ) [ trivia ] identifier [ trivia ] "$" ) ) identifier / [ trivia ] special_identifier
   conditional_expression = [ trivia ] if_expression / [ trivia ] case_expression
-  if_expression = [ trivia ] ( "if" expression "then" block * ( ( [ trivia ] ( "elif" expression "then" block ) ) ) * ( ( [ trivia ] ( "else" block ) ) ) "fi" )
-  case_expression = [ trivia ] ( "case" expression "of" case * ( ( [ trivia ] ( "elof" case ) ) ) * ( ( [ trivia ] ( "else" block ) ) ) "esac" )
-  case = [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) "::" block )
-  value_expression = [ trivia ] ( "value" identifier * ( ( [ trivia ] ( ":" obj_type ) ) ) "of" block "fo" )
-  with_expression = [ trivia ] ( "with" with_list "in" block "ni" )
-  with_list = [ trivia ] ( ( identifier ":" invocation ) * ( ( [ trivia ] ( "," ( identifier ":" invocation ) ) ) ) )
-  first_expression = [ trivia ] ( "first" template "suchthat" expression * ( ( [ trivia ] ( "then" block ) ) ) * ( ( [ trivia ] ( "else" block ) ) ) "fi" )
-  template = [ trivia ] ( identifier "from" identifier * ( ( [ trivia ] ( ";" identifier ) ) ) type_description ) / [ trivia ] ( identifier "from" invocation )
+  if_expression = [ trivia ] "if" !( ( %x30-39 / %x41-5A / %x61-7A ) ) expression "then" !( ( %x30-39 / %x41-5A / %x61-7A ) ) block * ( ( [ trivia ] "elif" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] expression [ trivia ] "then" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] block ) ) * ( ( [ trivia ] !( ( "fi" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) [ trivia ] "else" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] block ) ) "fi" !( ( %x30-39 / %x41-5A / %x61-7A ) )
+  case_expression = [ trivia ] "case" !( ( %x30-39 / %x41-5A / %x61-7A ) ) expression "of" !( ( %x30-39 / %x41-5A / %x61-7A ) ) case * ( ( [ trivia ] "elof" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] case ) ) * ( ( [ trivia ] !( ( "esac" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) [ trivia ] "else" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] block ) ) "esac" !( ( %x30-39 / %x41-5A / %x61-7A ) )
+  case = [ trivia ] expression * ( ( [ trivia ] !( "::" ) [ trivia ] "," [ trivia ] expression ) ) "::" block
+  value_expression = [ trivia ] "value" !( ( %x30-39 / %x41-5A / %x61-7A ) ) identifier * ( ( [ trivia ] !( ( "of" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) [ trivia ] ":" [ trivia ] obj_type ) ) "of" !( ( %x30-39 / %x41-5A / %x61-7A ) ) block "fo" !( ( %x30-39 / %x41-5A / %x61-7A ) )
+  with_expression = [ trivia ] "with" !( ( %x30-39 / %x41-5A / %x61-7A ) ) with_list "in" !( ( %x30-39 / %x41-5A / %x61-7A ) ) block "ni" !( ( %x30-39 / %x41-5A / %x61-7A ) )
+  with_list = [ trivia ] identifier ":" invocation * ( ( [ trivia ] "," [ trivia ] identifier [ trivia ] ":" [ trivia ] invocation ) )
+  first_expression = [ trivia ] "first" !( ( %x30-39 / %x41-5A / %x61-7A ) ) template "suchthat" !( ( %x30-39 / %x41-5A / %x61-7A ) ) expression * ( ( [ trivia ] "then" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] block ) ) * ( ( [ trivia ] !( ( "fi" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) [ trivia ] "else" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] block ) ) "fi" !( ( %x30-39 / %x41-5A / %x61-7A ) )
+  template = [ trivia ] identifier "from" !( ( %x30-39 / %x41-5A / %x61-7A ) ) identifier * ( ( [ trivia ] ";" [ trivia ] identifier ) ) type_description / [ trivia ] identifier "from" !( ( %x30-39 / %x41-5A / %x61-7A ) ) invocation
   loop_stmt = [ trivia ] simple_loop / [ trivia ] while_stmt / [ trivia ] for_stmt
-  simple_loop = [ trivia ] ( "do" block "od" )
-  while_stmt = [ trivia ] ( "while" expression simple_loop )
-  for_stmt = [ trivia ] ( "for" template simple_loop )
-  exit_stmt = [ trivia ] "exitloop" / [ trivia ] ( "leave" identifier )
-  null_stmt = [ trivia ] "skip"
-  inner_block = [ trivia ] ( "begin" block "end" ) / [ trivia ] ( "begin" block "endof" * ( ( [ trivia ] identifier ) ) )
-  assert_stmt = [ trivia ] ( "assert" assertion )
+  simple_loop = [ trivia ] "do" !( ( %x30-39 / %x41-5A / %x61-7A ) ) block "od" !( ( %x30-39 / %x41-5A / %x61-7A ) )
+  while_stmt = [ trivia ] "while" !( ( %x30-39 / %x41-5A / %x61-7A ) ) expression simple_loop
+  for_stmt = [ trivia ] "for" !( ( %x30-39 / %x41-5A / %x61-7A ) ) template simple_loop
+  exit_stmt = [ trivia ] "exitloop" !( ( %x30-39 / %x41-5A / %x61-7A ) ) / [ trivia ] "leave" !( ( %x30-39 / %x41-5A / %x61-7A ) ) identifier
+  null_stmt = [ trivia ] "skip" !( ( %x30-39 / %x41-5A / %x61-7A ) )
+  inner_block = [ trivia ] "begin" !( ( %x30-39 / %x41-5A / %x61-7A ) ) block "end" !( ( %x30-39 / %x41-5A / %x61-7A ) ) / [ trivia ] "begin" !( ( %x30-39 / %x41-5A / %x61-7A ) ) block "endof" !( ( %x30-39 / %x41-5A / %x61-7A ) ) * ( ( [ trivia ] identifier !( !( ( [ trivia ] ( ( %x2C / %x3B / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
+  assert_stmt = [ trivia ] "assert" !( ( %x30-39 / %x41-5A / %x61-7A ) ) assertion
   assertion = [ trivia ] ASSERTION
-  label_decl = [ trivia ] ( "label" identifier_list )
-  var_decl = [ trivia ] ( aux "var" ( obj_decl_group init_fin_clause ) * ( ( [ trivia ] ( "," ( obj_decl_group init_fin_clause ) ) ) ) )
-  const_decl = [ trivia ] ( aux "const" ( ( obj_decl_group init_fin_clause ) / ( const_assign * ( ( [ trivia ] ( "," const_assign ) ) ) ) ) )
-  aux = [ trivia ] * ( ( [ trivia ] "aux" ) )
-  obj_decl_group = [ trivia ] ( identifier_list ":" obj_type )
-  obj_type = [ trivia ] type_description / [ trivia ] ( "as" "specified" )
-  init_fin_clause = [ trivia ] ( "=" expression ) / [ trivia ] ( [ ( [ trivia ] ( "init" stmt ) ) ] [ ( [ trivia ] ( "final" stmt ) ) ] )
-  const_assign = [ trivia ] ( identifier "=" expression )
-  type_description = [ trivia ] ( simple_invocation [ ( [ trivia ] ( "(" [ ( [ trivia ] ( actual * ( ( [ trivia ] ( "," actual ) ) ) ) ) ] ")" ) ) ] * ( ( [ trivia ] update_set ) ) ) / [ trivia ] ( "?" identifier * ( ( [ trivia ] update_set ) ) )
-  update_set = [ trivia ] ( "<" ( identifier / special_identifier ) * ( ( [ trivia ] ( "," ( identifier / special_identifier ) ) ) ) ">" )
-  formal = [ trivia ] routine_formal / [ trivia ] ( binding obj_formal ) / [ trivia ] type_formal
-  formals = [ trivia ] ( formal * ( ( [ trivia ] ( "," formal ) ) ) )
-  routine_formal = [ trivia ] ( formal_id_list "proc" parms ) / [ trivia ] ( formal_id_list ( "vproc" / "func" / "sel" ) vparms )
-  binding = [ trivia ] ( ( "copy" / * ( ( [ trivia ] "alias" ) ) ) * ( ( [ trivia ] ( "const" / "var" ) ) ) )
-  formal_id_list = [ trivia ] ( identifier_list ":" )
-  obj_formal = [ trivia ] ( formal_id_list type_description )
-  type_formal = [ trivia ] ( formal_id_list ( "form" / "pform" ) * ( ( [ trivia ] update_set ) ) )
+  label_decl = [ trivia ] "label" !( ( %x30-39 / %x41-5A / %x61-7A ) ) identifier_list
+  var_decl = [ trivia ] aux "var" !( ( %x30-39 / %x41-5A / %x61-7A ) ) obj_decl_group init_fin_clause * ( ( [ trivia ] "," [ trivia ] obj_decl_group [ trivia ] init_fin_clause ) )
+  const_decl = [ trivia ] aux "const" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] ( ( obj_decl_group init_fin_clause ) / ( const_assign * ( ( [ trivia ] "," [ trivia ] const_assign ) ) ) )
+  aux = [ trivia ] * ( ( [ trivia ] "aux" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) )
+  obj_decl_group = [ trivia ] identifier_list ":" obj_type
+  obj_type = [ trivia ] type_description / [ trivia ] "as" !( ( %x30-39 / %x41-5A / %x61-7A ) ) "specified" !( ( %x30-39 / %x41-5A / %x61-7A ) )
+  init_fin_clause = [ trivia ] "=" expression / [ trivia ] [ ( [ trivia ] "init" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] stmt ) ] [ ( [ trivia ] "final" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] stmt ) ]
+  const_assign = [ trivia ] identifier "=" expression
+  type_description = [ trivia ] simple_invocation [ ( [ trivia ] "(" [ trivia ] [ ( [ trivia ] actual [ trivia ] * ( ( [ trivia ] "," [ trivia ] actual ) ) ) ] [ trivia ] ")" ) ] * ( ( [ trivia ] update_set ) ) / [ trivia ] "?" identifier * ( ( [ trivia ] update_set ) )
+  update_set = [ trivia ] "<" [ trivia ] ( identifier / special_identifier ) * ( ( [ trivia ] !( ">" ) [ trivia ] "," [ trivia ] ( identifier / special_identifier ) ) ) ">"
+  formal = [ trivia ] routine_formal / [ trivia ] binding obj_formal / [ trivia ] type_formal
+  formals = [ trivia ] formal * ( ( [ trivia ] "," [ trivia ] formal ) )
+  routine_formal = [ trivia ] formal_id_list "proc" !( ( %x30-39 / %x41-5A / %x61-7A ) ) parms / [ trivia ] formal_id_list [ trivia ] ( ( "vproc" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) / ( "func" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) / ( "sel" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) vparms
+  binding = [ trivia ] [ ( [ trivia ] ( ( [ trivia ] "copy" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) / 1* ( ( [ trivia ] "alias" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) ) ) ] * ( ( [ trivia ] ( ( [ trivia ] "const" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) / ( [ trivia ] "var" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) ) )
+  formal_id_list = [ trivia ] identifier_list ":"
+  obj_formal = [ trivia ] formal_id_list type_description
+  type_formal = [ trivia ] formal_id_list [ trivia ] ( ( "form" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) / ( "pform" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) * ( ( [ trivia ] update_set ) )
   routine_decl = [ trivia ] vproc_decl / [ trivia ] proc_decl / [ trivia ] sel_decl
-  vproc_decl = [ trivia ] ( aux * ( ( [ trivia ] "inline" ) ) ( "vproc" / "proc" ) routine_id vparms pre_post assumes * ( ( [ trivia ] routine_body ) ) )
-  proc_decl = [ trivia ] ( aux * ( ( [ trivia ] "inline" ) ) "proc" routine_id parms pre_post assumes * ( ( [ trivia ] routine_body ) ) )
-  sel_decl = [ trivia ] ( aux * ( ( [ trivia ] "inline" ) ) "sel" routine_id vparms pre_post assumes * ( ( [ trivia ] routine_body ) ) )
+  vproc_decl = [ trivia ] aux * ( ( [ trivia ] !( ( ( "vproc" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) / ( "proc" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) ) [ trivia ] "inline" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) [ trivia ] ( ( "vproc" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) / ( "proc" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) routine_id vparms pre_post assumes * ( ( [ trivia ] routine_body !( !( ( [ trivia ] ( ( %x3B / %x65 / %x69 / %x73 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
+  proc_decl = [ trivia ] aux * ( ( [ trivia ] !( ( "proc" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) [ trivia ] "inline" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) "proc" !( ( %x30-39 / %x41-5A / %x61-7A ) ) routine_id parms pre_post assumes * ( ( [ trivia ] routine_body !( !( ( [ trivia ] ( ( %x3B / %x65-66 / %x69 / %x6E-6F / %x73-74 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
+  sel_decl = [ trivia ] aux * ( ( [ trivia ] !( ( "sel" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) [ trivia ] "inline" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) "sel" !( ( %x30-39 / %x41-5A / %x61-7A ) ) routine_id vparms pre_post assumes * ( ( [ trivia ] routine_body !( !( ( [ trivia ] ( ( %x3B / %x65 / %x69 / %x73 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
   routine_id = [ trivia ] identifier / [ trivia ] special_identifier
-  parms = [ trivia ] [ ( [ trivia ] ( "(" formals ")" ) ) ]
-  vparms = [ trivia ] ( [ ( [ trivia ] ( "(" formals ")" ) ) ] ":" type_description )
-  pre = [ trivia ] * ( ( [ trivia ] ( "pre" assertion ";" ) ) )
-  pre_post = [ trivia ] ( pre * ( ( [ trivia ] ( "post" assertion ";" ) ) ) )
-  routine_body = [ trivia ] ( "is" stmt ) / [ trivia ] ( "is" "as" "specified" ) / [ trivia ] ( "is" "forward" ) / [ trivia ] ( "is" "external" "(" system_specs ")" )
+  parms = [ trivia ] [ ( [ trivia ] "(" [ trivia ] formals [ trivia ] ")" ) ]
+  vparms = [ trivia ] [ ( [ trivia ] "(" [ trivia ] formals [ trivia ] ")" ) ] ":" type_description
+  pre = [ trivia ] * ( ( [ trivia ] "pre" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] assertion [ trivia ] ";" ) )
+  pre_post = [ trivia ] pre * ( ( [ trivia ] "post" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] assertion [ trivia ] ";" ) )
+  routine_body = [ trivia ] "is" !( ( %x30-39 / %x41-5A / %x61-7A ) ) stmt / [ trivia ] "is" !( ( %x30-39 / %x41-5A / %x61-7A ) ) "as" !( ( %x30-39 / %x41-5A / %x61-7A ) ) "specified" !( ( %x30-39 / %x41-5A / %x61-7A ) ) / [ trivia ] "is" !( ( %x30-39 / %x41-5A / %x61-7A ) ) "forward" !( ( %x30-39 / %x41-5A / %x61-7A ) ) / [ trivia ] "is" !( ( %x30-39 / %x41-5A / %x61-7A ) ) "external" !( ( %x30-39 / %x41-5A / %x61-7A ) ) "(" system_specs ")"
   system_specs = [ trivia ] STRING
-  form_decl = [ trivia ] ( aux "form" identifier * ( ( [ trivia ] formals ) ) pre assumes "is" form_body ) / [ trivia ] ( aux "generator" identifier * ( ( [ trivia ] formals ) ) ":" type_description pre assumes "is" form_body )
-  form_body = [ trivia ] ( * ( ( [ trivia ] specs ) ) * ( ( [ trivia ] impl ) ) "end" * ( ( [ trivia ] identifier ) ) ) / [ trivia ] abbrev_body / [ trivia ] "forward" / [ trivia ] ( "external" "(" system_specs ")" ) / [ trivia ] ( "as" "specified" )
-  specs = [ trivia ] ( "specs" ( var_decl / other_form_decls ) * ( ( [ trivia ] ( ";" ( var_decl / other_form_decls ) ) ) ) )
-  impl = [ trivia ] ( "impl" ( ( shared var_decl ) / other_form_decls ) * ( ( [ trivia ] ( ";" ( ( shared var_decl ) / other_form_decls ) ) ) ) )
-  other_form_decls = [ trivia ] routine_decl / [ trivia ] form_decl / [ trivia ] axiom / [ trivia ] ( shared const_decl )
-  shared = [ trivia ] * ( ( [ trivia ] "shared" ) )
-  axiom = [ trivia ] ( "invariant" assertion ) / [ trivia ] ( "initially" assertion ) / [ trivia ] ( "axiom" assertion ) / [ trivia ] ( "remap" assertion ) / [ trivia ] ( "rule" identifier assertion )
+  form_decl = [ trivia ] aux "form" !( ( %x30-39 / %x41-5A / %x61-7A ) ) identifier * ( ( [ trivia ] formals ) ) pre assumes "is" !( ( %x30-39 / %x41-5A / %x61-7A ) ) form_body / [ trivia ] aux "generator" !( ( %x30-39 / %x41-5A / %x61-7A ) ) identifier * ( ( [ trivia ] formals ) ) ":" type_description pre assumes "is" !( ( %x30-39 / %x41-5A / %x61-7A ) ) form_body
+  form_body = [ trivia ] * ( ( [ trivia ] specs ) ) * ( ( [ trivia ] !( ( "end" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) impl ) ) "end" !( ( %x30-39 / %x41-5A / %x61-7A ) ) * ( ( [ trivia ] identifier !( !( ( [ trivia ] ( ( %x3B / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ) / [ trivia ] abbrev_body / [ trivia ] "forward" !( ( %x30-39 / %x41-5A / %x61-7A ) ) / [ trivia ] "external" !( ( %x30-39 / %x41-5A / %x61-7A ) ) "(" system_specs ")" / [ trivia ] "as" !( ( %x30-39 / %x41-5A / %x61-7A ) ) "specified" !( ( %x30-39 / %x41-5A / %x61-7A ) )
+  specs = [ trivia ] "specs" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] ( var_decl / other_form_decls ) * ( ( [ trivia ] ";" [ trivia ] ( var_decl / other_form_decls ) ) )
+  impl = [ trivia ] "impl" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] ( ( shared var_decl ) / other_form_decls ) * ( ( [ trivia ] ";" [ trivia ] ( ( [ trivia ] shared [ trivia ] var_decl ) / other_form_decls ) ) )
+  other_form_decls = [ trivia ] routine_decl / [ trivia ] form_decl / [ trivia ] axiom / [ trivia ] shared const_decl
+  shared = [ trivia ] * ( ( [ trivia ] "shared" !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) )
+  axiom = [ trivia ] "invariant" !( ( %x30-39 / %x41-5A / %x61-7A ) ) assertion / [ trivia ] "initially" !( ( %x30-39 / %x41-5A / %x61-7A ) ) assertion / [ trivia ] "axiom" !( ( %x30-39 / %x41-5A / %x61-7A ) ) assertion / [ trivia ] "remap" !( ( %x30-39 / %x41-5A / %x61-7A ) ) assertion / [ trivia ] "rule" !( ( %x30-39 / %x41-5A / %x61-7A ) ) identifier assertion
   abbrev_body = [ trivia ] record_type / [ trivia ] enumerated_type
-  record_type = [ trivia ] ( "record" obj_decl_group * ( ( [ trivia ] ( "," obj_decl_group ) ) ) )
-  enumerated_type = [ trivia ] ( "enumerated" identifier_list )
-  assumes = [ trivia ] * ( ( [ trivia ] ( "assumes" form_decl ) ) )
+  record_type = [ trivia ] "record" !( ( %x30-39 / %x41-5A / %x61-7A ) ) obj_decl_group * ( ( [ trivia ] "," [ trivia ] obj_decl_group ) )
+  enumerated_type = [ trivia ] "enumerated" !( ( %x30-39 / %x41-5A / %x61-7A ) ) identifier_list
+  assumes = [ trivia ] * ( ( [ trivia ] "assumes" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] form_decl ) )
   alphanumeric = [ trivia ] LETTER / [ trivia ] DIGIT
   identifier = [ trivia ] IDENTIFIER
-  identifier_list = [ trivia ] ( identifier * ( ( [ trivia ] ( "," identifier ) ) ) )
+  identifier_list = [ trivia ] identifier * ( ( [ trivia ] "," [ trivia ] identifier ) )
   string = [ trivia ] STRING
   special_literal = [ trivia ] unsigned_integer / [ trivia ] unsigned_real / [ trivia ] string / [ trivia ] BOOLEAN / [ trivia ] radix
   unsigned_integer = [ trivia ] 1* ( ( [ trivia ] DIGIT ) )
-  unsigned_real = [ trivia ] ( unsigned_rational [ ( [ trivia ] ( "E" scale_factor ) ) ] ) / [ trivia ] ( unsigned_integer [ ( [ trivia ] ( "E" scale_factor ) ) ] )
-  unsigned_rational = [ trivia ] ( unsigned_integer "." unsigned_integer )
-  scale_factor = [ trivia ] ( [ ( [ trivia ] ( "+" / "-" ) ) ] unsigned_integer )
-  special_identifier = [ trivia ] "@start" / [ trivia ] "@finish" / [ trivia ] "@next" / [ trivia ] "@done" / [ trivia ] "@value" / [ trivia ] "@subscript" / [ trivia ] ( "@" operator )
-  unary_operator = [ trivia ] "+" / [ trivia ] "-" / [ trivia ] "not"
-  binary_operator = [ trivia ] "cand" / [ trivia ] "div" / [ trivia ] "rem" / [ trivia ] "and" / [ trivia ] "cor" / [ trivia ] "imp" / [ trivia ] "<=" / [ trivia ] ">=" / [ trivia ] "or" / [ trivia ] "$" / [ trivia ] "/" / [ trivia ] "+" / [ trivia ] "-" / [ trivia ] "<" / [ trivia ] "=" / [ trivia ] ">" / [ trivia ] assign_op
+  unsigned_real = [ trivia ] unsigned_rational [ ( [ trivia ] "E" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] scale_factor ) ] / [ trivia ] unsigned_integer [ ( [ trivia ] "E" !( ( %x30-39 / %x41-5A / %x61-7A ) ) [ trivia ] scale_factor ) ]
+  unsigned_rational = [ trivia ] unsigned_integer "." unsigned_integer
+  scale_factor = [ trivia ] [ ( [ trivia ] ( "+" / "-" ) ) ] unsigned_integer
+  special_identifier = [ trivia ] "@start" / [ trivia ] "@finish" / [ trivia ] "@next" / [ trivia ] "@done" / [ trivia ] "@value" / [ trivia ] "@subscript" / [ trivia ] "@" operator
+  unary_operator = [ trivia ] "+" / [ trivia ] "-" / [ trivia ] "not" !( ( %x30-39 / %x41-5A / %x61-7A ) )
+  binary_operator = [ trivia ] "cand" !( ( %x30-39 / %x41-5A / %x61-7A ) ) / [ trivia ] "div" !( ( %x30-39 / %x41-5A / %x61-7A ) ) / [ trivia ] "rem" !( ( %x30-39 / %x41-5A / %x61-7A ) ) / [ trivia ] "and" !( ( %x30-39 / %x41-5A / %x61-7A ) ) / [ trivia ] "cor" !( ( %x30-39 / %x41-5A / %x61-7A ) ) / [ trivia ] "imp" !( ( %x30-39 / %x41-5A / %x61-7A ) ) / [ trivia ] "<=" / [ trivia ] ">=" / [ trivia ] "or" !( ( %x30-39 / %x41-5A / %x61-7A ) ) / [ trivia ] "$" / [ trivia ] "/" / [ trivia ] "+" / [ trivia ] "-" / [ trivia ] "<" / [ trivia ] "=" / [ trivia ] ">" / [ trivia ] assign_op
   assign_op = [ trivia ] ":="
   operator = [ trivia ] unary_operator / [ trivia ] binary_operator
-  radix = [ trivia ] 1* ( ( [ trivia ] alphanumeric ) )
+  radix = [ trivia ] 1* ( ( [ trivia ] alphanumeric !( !( ( [ trivia ] ( ( %x29 / %x2C / %x30-3B / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
   atomic BOOLEAN = ( "true" / "false" )
   atomic STRING = ( "\"" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "\"" )
   atomic ASSERTION = ( "{" * ( ( %x00-7A / %x7C / %x7E-D7FF / %xE000-10FFFF ) ) "}" )
-  atomic IDENTIFIER = ( ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x61-7A ) ) )
-  atomic LETTER = ( %x41-5A / %x61-7A )
+  atomic IDENTIFIER = ( !( ( "enumerated" / "generator" / "initially" / "invariant" / "specified" / "exitloop" / "external" / "suchthat" / "assumes" / "forward" / "assert" / "inline" / "record" / "shared" / "alias" / "axiom" / "begin" / "const" / "endof" / "final" / "first" / "label" / "leave" / "pform" / "remap" / "specs" / "value" / "vproc" / "while" / "cand" / "case" / "copy" / "elif" / "elof" / "else" / "esac" / "form" / "from" / "func" / "impl" / "init" / "post" / "proc" / "rule" / "skip" / "then" / "with" / "and" / "aux" / "cor" / "div" / "end" / "for" / "imp" / "not" / "pre" / "rem" / "sel" / "var" / "as" / "do" / "fi" / "fo" / "if" / "in" / "is" / "ni" / "od" / "of" / "or" / "E" ) !( %x30-39 / %x41-5A / %x61-7A ) ) ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x61-7A ) ) )
+  atomic LETTER = ( !( ( "enumerated" / "generator" / "initially" / "invariant" / "specified" / "exitloop" / "external" / "suchthat" / "assumes" / "forward" / "assert" / "inline" / "record" / "shared" / "alias" / "axiom" / "begin" / "const" / "endof" / "final" / "first" / "label" / "leave" / "pform" / "remap" / "specs" / "value" / "vproc" / "while" / "cand" / "case" / "copy" / "elif" / "elof" / "else" / "esac" / "form" / "from" / "func" / "impl" / "init" / "post" / "proc" / "rule" / "skip" / "then" / "with" / "and" / "aux" / "cor" / "div" / "end" / "for" / "imp" / "not" / "pre" / "rem" / "sel" / "var" / "as" / "do" / "fi" / "fo" / "if" / "in" / "is" / "ni" / "od" / "of" / "or" / "E" ) ) ( %x41-5A / %x61-7A ) )
   atomic DIGIT = %x30-39
   atomic WS = ( %x09-0A / %x0D / %x20 )
-  entry main: compilation_unit
+  __antlr_start = compilation_unit * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
     accept "form Point is\n    record x:int, y:int\n"
-    reject "begin\n    var x:int = 5;\n    @:=(x, 10);\n    if @<(x, 20) then\n        @:=(x, 1)\n    else\n        @:=(x, 0)\n    fi\nend\n"
+    accept "begin\n    var x:int = 5;\n    @:=(x, 10);\n    if @<(x, 20) then\n        @:=(x, 1)\n    else\n        @:=(x, 0)\n    fi\nend\n"
     reject "begin\n    var total:int = 0;\n    for i from range(1, 5) do\n        assert {i >= 1 and i <= 5};\n        @:=(total, @+(total, i))\n    od\nend\n"
   }
 }

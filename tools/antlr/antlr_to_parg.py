@@ -1713,6 +1713,22 @@ class Emitter:
                     out.append(head + tuple(e[1][1:]))
                     if len(out) >= 12:
                         break
+                # a leading optional element also has its skipped form: a
+                # token `[ '-' ] DIGITS` can match plain `DIGITS`, which is
+                # a prefix of a literal-prefixed token (`0x...`, `{...}`) —
+                # DECIMAL vs HEX/BINARY, bibtex INTEGER_LITERAL vs
+                # STRING_LITERAL (grammars#9 round 10).  Without the skipped
+                # form the whole-token comparison never sees that core.
+                f0 = e[1][0]
+                if f0 is not None and f0[0] in ("opt", "opt_lazy"):
+                    rest = tuple(e[1][1:])
+                    if rest not in out:
+                        out.append(rest)
+                    for head in _lex_elems(f0[1], depth + 1, visiting):
+                        cand = head + rest
+                        if cand not in out:
+                            out.append(cand)
+                    out = out[:12]
                 return out
             if k == "ref":
                 name = e[1]
@@ -2388,6 +2404,86 @@ class Emitter:
         # ... componentDeclaration`, mckeeman HexCode `Hex? Hex Hex Hex
         # Hex`).  The alternative is the exact union of the optional's
         # two cases, so the accepted language is unchanged.
+        #
+        # The same ambiguity appears with *different* rules whose first
+        # characters overlap: snobol `line : label? subject ...` where
+        # label = STRING and subject = AMP? STRING — PEG commits to the
+        # optional label and then fails on subject; ANTLR predicts the
+        # alternative without the optional (grammars#9 round 10).  Expand
+        # whenever FIRST(X) overlaps FIRST(rest) (bounded: one expansion
+        # per sequence, same as the same-ref case).
+        def _opt_fc(e, visiting=frozenset()):
+            """First-character ranges of a parser expr (None: unknown)."""
+            if e is None:
+                return []
+            k = e[0]
+            if k == "lit":
+                s = e[1] or ""
+                return [(ord(s[0]), ord(s[0]))] if s else []
+            if k == "class":
+                return merge_ranges(e[1])
+            if k == "any":
+                return [(0, 0xD7FF), (0xE000, MAX_CP)]
+            if k == "negchar":
+                r = _opt_fc(e[1], visiting)
+                return complement_ranges(r) if r else None
+            if k == "ref":
+                name = e[1]
+                if name in visiting or name not in rules_map:
+                    return None
+                body = rules_map[name]
+                if body is None:
+                    return None
+                return _opt_fc(body, visiting | {name})
+            if k in ("prop", "tokset"):
+                return None
+            if k in ("notlook", "eof", "pretrue"):
+                return []
+            if k in ("opt", "opt_lazy", "star", "star_lazy",
+                     "plus", "plus_lazy"):
+                return _opt_fc(e[1], visiting)
+            if k == "seq":
+                out = []
+                for x in e[1]:
+                    r = _opt_fc(x, visiting)
+                    if r is None:
+                        return None
+                    out.extend(r)
+                    if x is not None and x[0] in ("notlook", "eof",
+                                                  "pretrue"):
+                        continue
+                    if not expr_nullable(x, rules_map, visiting):
+                        break
+                return merge_ranges(out)
+            if k == "alt":
+                out = []
+                for x in e[1]:
+                    r = _opt_fc(x, visiting)
+                    if r is None:
+                        return None
+                    out.extend(r)
+                return merge_ranges(out)
+            if k == "label":
+                return _opt_fc(e[2], visiting)
+            return None
+
+        def _opt_first_seq(items):
+            out = []
+            for y in items:
+                if y is None:
+                    continue
+                r = _opt_fc(y)
+                if r is None:
+                    return ([], False)
+                out.extend(r)
+                if not expr_nullable(y, rules_map):
+                    return (merge_ranges(out), True)
+            return (merge_ranges(out), True)
+
+        def _opt_overlap(a, b):
+            return any(lo <= h2 and l2 <= hi
+                       for lo, hi in a for l2, h2 in b)
+
         def expand_optional_backtrack(e):
             if e is None:
                 return None
@@ -2413,6 +2509,12 @@ class Emitter:
                             if not expr_nullable(y, rules_map):
                                 break
                             j += 1
+                        if not matched:
+                            fx = _opt_fc(b[1])
+                            if fx:
+                                fr, okr = _opt_first_seq(ch[i + 1:])
+                                if okr and fr and _opt_overlap(fx, fr):
+                                    matched = True
                         if matched:
                             rest = ch[i + 1:]
                             out.append(("alt", [
@@ -2768,6 +2870,12 @@ class Emitter:
                     if not ok:
                         return ([], False)
                     out.extend(r)
+                    # a leading zero-width predicate (`!( keyword )` before
+                    # an identifier body) matches no character, so it must
+                    # not end the first-character walk
+                    if x is not None and x[0] in ("notlook", "eof",
+                                                  "pretrue"):
+                        continue
                     if not expr_nullable(x, rmap, visiting):
                         break
                 return (merge_ranges(out), True)
@@ -3112,6 +3220,121 @@ class Emitter:
                     merge_ranges(_granges) if _gseen else [],
                     _gok and _gseen)
 
+        # ---- adaptive-loop viability guard --------------------------------
+        # ANTLR's adaptive loop prediction refuses an iteration that cannot
+        # be followed by a viable continuation: abnf `concatenation :
+        # repetition+` stops before the next rule's identifier because a
+        # concatenation is followed by '/' or by the next rule_, never by
+        # '='; PEG's repetition is possessive and swallows the identifier.
+        # ANTLR decides with the actual caller context, which a rule-local
+        # rewrite cannot see; the union of the follow over EVERY context is
+        # a sound approximation -- an iteration whose next character starts
+        # neither another iteration nor any possible follow can never
+        # complete.  A trailing ambiguous repetition therefore gets the
+        # and-predicate "another iteration or a follow can start":
+        # `*( E !( !( [ trivia ] ( FIRST(E) / FOLLOW ) ) ) )`.
+        # The rule-body map used for nullability maps a nullable rule to
+        # None, which would drop every follow site inside it (a rule with an
+        # empty alternative is common: `alt : x+ | ;`).  The follow walk
+        # needs the real bodies.
+        _fb_memo = {}
+
+        def follow_bodies():
+            if _fb_memo:
+                return _fb_memo
+            m = {}
+            for rname_, (exprs_, _he_) in parser_branches.items():
+                if exprs_:
+                    m[nm(rname_)] = (exprs_[0] if len(exprs_) == 1
+                                     else ("alt", list(exprs_)))
+            for rname_, (exprs_, _he_) in lexer_branches.items():
+                if exprs_:
+                    m[nm(rname_)] = (exprs_[0] if len(exprs_) == 1
+                                     else ("alt", list(exprs_)))
+            for mn_ in missing:
+                m.setdefault(nm(mn_), ("class", [(0, 0)]))
+            _fb_memo.update(m)
+            return m
+
+        def _first_of_items(items):
+            out = []
+            for x in items:
+                if x is None:
+                    continue
+                r_, ok_ = _first_chars(x, frozenset(), follow_bodies(),
+                                       guard_tok_first)
+                if not ok_:
+                    return ([], False, False)
+                out.extend(r_)
+                if not expr_nullable(x, rules_map):
+                    return (merge_ranges(out), True, False)
+            return (merge_ranges(out), True, True)
+
+        def _ref_sites(e, tail, acc):
+            """Every rule reference in e with the items that follow it."""
+            if e is None:
+                return
+            k = e[0]
+            if k == "ref":
+                acc.append((e[1], tail))
+                return
+            if k == "seq":
+                items = e[1]
+                for i, x in enumerate(items):
+                    _ref_sites(x, list(items[i + 1:]) + list(tail), acc)
+                return
+            if k == "alt":
+                for x in e[1]:
+                    _ref_sites(x, tail, acc)
+                return
+            if k in ("opt", "opt_lazy"):
+                _ref_sites(e[1], tail, acc)
+                return
+            if k in ("star", "star_lazy", "plus", "plus_lazy"):
+                # a ref in the loop body is followed by the rest of the
+                # body, then either another iteration (the body again) or
+                # the loop's tail -- an optional body contributes both
+                _ref_sites(e[1], [("opt", e[1])] + list(tail), acc)
+                return
+            if k == "label":
+                _ref_sites(e[2], tail, acc)
+                return
+
+        _follow_memo = {}
+
+        def follow_sets():
+            """rule name -> character ranges that can follow it anywhere."""
+            if _follow_memo:
+                return _follow_memo
+            fb_ = follow_bodies()
+            sites = {}
+            for rn_, body_ in fb_.items():
+                acc_ = []
+                _ref_sites(body_, [], acc_)
+                sites[rn_] = acc_
+            follows = {rn_: [] for rn_ in fb_}
+            for _ in range(200):
+                changed = False
+                for rn_, occs in sites.items():
+                    for ref_, tail_ in occs:
+                        if ref_ not in follows:
+                            continue
+                        r_, ok_, nullable_ = _first_of_items(tail_)
+                        if not ok_:
+                            continue
+                        add = list(r_)
+                        if nullable_:
+                            add.extend(follows.get(rn_, []))
+                        if add:
+                            new = merge_ranges(list(follows[ref_]) + add)
+                            if new != follows[ref_]:
+                                follows[ref_] = new
+                                changed = True
+                if not changed:
+                    break
+            _follow_memo.update(follows)
+            return follows
+
         # parser rules
         EOF_EXPR = PARSER_EOF
         for r in parser_rules:
@@ -3403,6 +3626,94 @@ class Emitter:
                     return e
 
                 exprs = [guard_loops(b) for b in exprs]
+
+                def viable_loops(e, tail=()):
+                    """Attach the adaptive-loop viability guard to a trailing
+                    repetition whose body's first characters overlap the
+                    repetition's follow (see follow_sets above).
+
+                    `tail` carries the elements that follow `e` in the
+                    enclosing context (a sibling sequence's rest, then the
+                    nullable remainder of every enclosing sequence), so the
+                    follow of a loop nested in an optional is the real local
+                    follow, not just the rule's global one."""
+                    if e is None:
+                        return None
+                    k = e[0]
+                    if k == "seq":
+                        raw = list(e[1])
+                        items = [viable_loops(x, tuple(raw[i + 1:]) + tuple(tail))
+                                 for i, x in enumerate(raw)]
+                        out = []
+                        for i, x in enumerate(items):
+                            rest = [y for y in items[i + 1:] if y is not None]
+                            trailing = all(expr_nullable(y, rules_map)
+                                           for y in rest)
+                            if (x is not None
+                                    and x[0] in ("star", "plus")
+                                    and trailing):
+                                body = x[1]
+                                bx = _strip_lead_trivia(body)
+                                if (body is not None and bx is not None
+                                        and not expr_nullable(body,
+                                                              rules_map)
+                                        and not _has_zero_pred(bx)):
+                                    fb, okb = _first_chars(
+                                        bx, frozenset(), follow_bodies(),
+                                        guard_tok_first)
+                                    tail_items = (rest
+                                                  + [y for y in tail
+                                                     if y is not None])
+                                    fr, okr, nullable_r = _first_of_items(
+                                        tail_items)
+                                    if okb and fb and okr:
+                                        follow = list(fr)
+                                        if nullable_r:
+                                            follow.extend(
+                                                follow_sets().get(name, []))
+                                        follow = merge_ranges(follow)
+                                        ranges = merge_ranges(
+                                            list(fb) + list(follow))
+                                        # the guard must be able to reject a
+                                        # character: when FIRST/body and the
+                                        # follow already cover every valid
+                                        # code point (`desc : .*` before
+                                        # EOL) it is vacuous, and the loop
+                                        # must stay exactly as it was
+                                        if (follow and _overlap(fb, follow)
+                                                and strip_surrogates(
+                                                    complement_ranges(ranges))):
+                                            guard = ("alt", [
+                                                ("class", ranges),
+                                                ("eof",)])
+                                            if trivia_refs:
+                                                guard = ("seq", [
+                                                    ("opt", ("ref", "trivia")),
+                                                    guard])
+                                            # `!( !( X ) )` is PEG's
+                                            # and-predicate
+                                            body2 = ("seq", [
+                                                body,
+                                                ("notlook",
+                                                 ("notlook", guard))])
+                                            out.append((x[0], body2))
+                                            continue
+                            out.append(x)
+                        return ("seq", out)
+                    if k == "alt":
+                        return ("alt", [viable_loops(x, tail) for x in e[1]])
+                    if k in ("opt", "opt_lazy"):
+                        return (k, viable_loops(e[1], tail))
+                    if k in ("star", "star_lazy", "plus", "plus_lazy"):
+                        # another iteration may start with the body itself
+                        return (k, viable_loops(e[1],
+                                                (e[1],) + tuple(tail)))
+                    if k == "label":
+                        return ("label", e[1],
+                                viable_loops(e[2], tail))
+                    return e
+
+                exprs = [viable_loops(b) for b in exprs]
 
                 def flatten_seq(e):
                     if e is None:
