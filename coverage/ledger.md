@@ -1,6 +1,6 @@
 # ANTLR grammars-v4 coverage ledger
 
-- Generated: 2026-12-22T06:49:46+00:00
+- Generated: 2026-12-27T06:45:02+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Pinned grammar files: 755 (sha256 in `coverage/ANTLR-UPSTREAM.json`)
 
@@ -17,7 +17,7 @@
 
 ## Fidelity (ANTLR oracle vs PARG artifacts)
 
-Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.18.3`, run 2026-12-22T06:08:50+00:00).
+Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.18.3`, run 2026-12-27T06:14:09+00:00).
 
 | metric | count |
 |---|---:|
@@ -27,12 +27,12 @@ Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py;
 | examples checked | 4589 |
 | oracle-compared examples | 3510 |
 | ANTLR accepted / rejected | 2970 / 540 |
-| PARG accepted / rejected / timeout / skip | 2387 / 2202 / 0 / 0 |
-| accept/reject agreement (oracle-compared) | 2628 |
-| mismatches (oracle-only / PARG-only) | 882 (876 / 6) |
-| units accepting >= 1 upstream example | 388 |
-| units accepting >= 1 ANTLR-accepted example | 349 |
-| units accepting zero upstream examples | 112 |
+| PARG accepted / rejected / timeout / skip | 2591 / 1998 / 0 / 0 |
+| accept/reject agreement (oracle-compared) | 2832 |
+| mismatches (oracle-only / PARG-only) | 678 (672 / 6) |
+| units accepting >= 1 upstream example | 391 |
+| units accepting >= 1 ANTLR-accepted example | 352 |
+| units accepting zero upstream examples | 109 |
 
 PARG rows cover every checked example, including those of oracle-unavailable units; ANTLR comparison and agreement rows cover only the oracle-compared examples.
 
@@ -42,11 +42,11 @@ Per-unit `fidelity_gap_cause` + `fidelity_gap` in `ledger.json` record each unit
 
 | cause | units | sample units |
 |---|---:|---|
-| ordered-choice-partial | 128 | abnf, acme, action, agc, alloy, alm, alpherd, amazon-states-language-intrinsic-functions, ... |
+| ordered-choice-partial | 106 | abc, acme, action, agc, alloy, alm, alpherd, apl, ... |
 | oracle-unavailable | 43 | ada_ada2012, ada_ada2022, antlr_antlr2, antlr_antlr3, antlr_antlr4, awk, bison, c, ... |
-| ordered-choice | 33 | alf, amigae, asm_asm8080, asm_asm8086, asm_asmMASM, asm_ptx_ptx-isa-2.1, bdf, bibtex, ... |
-| converter-dropped-partial | 20 | abc, autocode, basic_minimalbasic, gerber, gherkin, kotlin_kotlin, kotlin_kotlin-formal, plantUML, ... |
-| converter-dropped | 10 | arden, asm_ptx_ptx-isa-1.0, basic_fullbasic, ixml, tinyos_nesc, unreal_angelscript, vba_vba_cc, verilog_verilog_verilog, ... |
+| ordered-choice | 35 | alf, amigae, arden, asm_asm8080, asm_asm8086, asm_asmMASM, asm_ptx_ptx-isa-1.0, asm_ptx_ptx-isa-2.1, ... |
+| converter-dropped-partial | 14 | autocode, kotlin_kotlin, kotlin_kotlin-formal, plantUML, properties, r, rexx, ruby, ... |
+| converter-dropped | 5 | tinyos_nesc, unreal_angelscript, vba_vba_cc, verilog_verilog_verilog, verilog_verilog_verilogpre |
 | parg-only-accepts | 4 | css3, edn, sql_mysql_Positive-Technologies, vba_vba_like |
 | no-artifact | 3 | _scripts_templates, bcpl_ignore_bcpl, bcpl_ignore_bcpl_2 |
 
@@ -245,7 +245,7 @@ Per-unit `semalume_language` in `ledger.json` records the matched Semalume langu
 - `csharp_v6_CSharp` — case-insensitive id collision with `csharp_v6_csharp` and an action-only preprocessor grammar (every rule is a semantic-action call) — tracked gap.
 - `arden` — lexer modes are lowered by the converter now, but the committed artifact predates the re-bake and the default-mode keyword `EXIST : 'exist' 's'?` (not a pure literal, so not in the identifier keyword-exclusion set) is shadowed by IDENTIFIER in exprFunction's first alternative (`exist(` leaves `(` unconsumed); ordered-choice / longest-match remains.
 - `asm_ptx_ptx-isa-1.0` — lexer mode V is lowered by the converter now, but the committed artifact predates the re-bake and the example fails on `%r<100>`: parser id_ tries IDENTIFIER (matches the `%r` prefix) before PARAM_VAR_NAME (ANTLR longest match); token longest-match / ordered-choice remains.
-- `basic_fullbasic` — lexer mode IMAGE_MODE is lowered by the converter now, but the committed artifact predates the re-bake and the first example fails on `1 REM FBCS ...`: remark_statement tries REM (a prefix of REMARK_STRING `REM NON_WORD_REM ...`, ANTLR longest match); token longest-match / ordered-choice remains.
+- `basic_fullbasic` — re-baked in round 10 (state-slot IMAGE_MODE): 16/20 examples accepted; the remaining four fail in string_declaration on `A$(3)*4` after `DECLARE STRING` and after `READ #1:` — the lexer's longest match gives `A$`/`B$`/`M$` to STRING_IDENTIFIER (`[A-Z][A-Z0-9_]* '$'`) while the PEG ordered choice takes the shorter NUMERIC_IDENTIFIER (`[A-Z][A-Z0-9_]*`) prefix and commits; token longest-match remains.
 - `bibtex` — value choice `INTEGER_LITERAL | STRING_LITERAL`: INTEGER_LITERAL's optional brace/quote prefix lets it match a prefix of a braced string (`{10.1007/s10922-022-09700-5}`) and commit, while ANTLR's lexer longest match picks the whole STRING_LITERAL; the token-extension analysis does not see an optional-prefixed token extended by a longer token.
 - `css3` — the only ANTLR-rejected example is examples/at-rule.css.tree — a grammars-v4 parse-tree dump (expected-output artifact, not CSS source); PARG's ordered-choice grammar accepts its text.
 - `edn` — lexer rule-order precedence: examples/depds.edn contains `:1.10.1`; ANTLR's earlier FractionalPart lexer rule wins the equal-length tie against Symbol/Name for the trailing `.1` (a token type `value` does not accept), while PARG has no token layer and Symbol matches `.1`.

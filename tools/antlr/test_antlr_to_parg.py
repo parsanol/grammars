@@ -1174,3 +1174,99 @@ class NestedContextTriviaTest(unittest.TestCase):
             "WS : ' '+ -> skip ;\n")
         line = rule_line(text, "main")
         self.assertIn('[ trivia ] ( WILD / ID )', line)
+
+
+class OptionalPrefixTokenLongestMatchTest(unittest.TestCase):
+    """A token with an optional prefix can match a prefix of a longer
+    literal-prefixed token, so the longer token must be tried first:
+    DECIMAL `['-'] DIGIT+` matches the `0` of HEX `0x...` / BINARY `0b...`
+    (chip8octo), INTEGER_LITERAL with its optional brace/quote prefix a
+    prefix of bibtex STRING_LITERAL (grammars#9 round 10)."""
+
+    def test_optional_prefixed_token_moves_after_literal_prefixed(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "num_ : DECIMAL | HEX | BINARY ;\n"
+            "DECIMAL : '-'? DIGIT+ ;\n"
+            "HEX : '0x' HEXDIGIT+ ;\n"
+            "BINARY : '0b' [01]+ ;\n"
+            "fragment DIGIT : [0-9] ;\n"
+            "fragment HEXDIGIT : [0-9a-f] ;\n")
+        self.assertEqual(rule_line(text, "num_"),
+                         "  num_ = HEX / BINARY / DECIMAL")
+
+
+class OverlappingOptionalBacktrackTest(unittest.TestCase):
+    """PEG's optional is possessive, so `[ X ] rest` must expand to
+    `( X rest / rest )` not only when `rest` repeats the same rule
+    reference, but whenever FIRST(X) overlaps FIRST(rest): snobol `line :
+    label? subject ...` where label = STRING and subject = AMP? STRING —
+    PEG commits to the optional label and then fails on subject, while
+    ANTLR predicts the alternative without it (grammars#9 round 10)."""
+
+    def test_distinct_rules_with_overlapping_first_sets_expand(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "line : label? subject EQ expr ;\n"
+            "label : STRING ;\n"
+            "subject : AMP? STRING ;\n"
+            "expr : STRING ;\n"
+            "STRING : [a-z]+ ;\n"
+            "AMP : '&' ;\n"
+            "EQ : '=' ;\n")
+        self.assertEqual(
+            rule_line(text, "line"),
+            "  line = ( label subject EQ expr / subject EQ expr )")
+
+    def test_disjoint_first_sets_keep_the_optional(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "line : AMP? subject EQ ;\n"
+            "subject : STRING ;\n"
+            "AMP : '&' ;\n"
+            "STRING : [a-z]+ ;\n"
+            "EQ : '=' ;\n")
+        self.assertEqual(rule_line(text, "line"),
+                         "  line = [ AMP ] subject EQ")
+
+
+class ViableLoopGuardTest(unittest.TestCase):
+    """ANTLR's adaptive loop prediction refuses an iteration that no viable
+    continuation can follow: abnf `concatenation : repetition+` stops
+    before the next rule's identifier, because a concatenation is followed
+    by '/' or by the next rule_, never by '='.  PEG's repetition is
+    possessive and swallows the identifier, so a trailing ambiguous loop
+    gets the and-predicate "another iteration or a follow can start"
+    (grammars#9 round 10)."""
+
+    def test_trailing_ambiguous_loop_gets_the_and_predicate(self):
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "rulelist : rule_* EOF ;\n"
+            "rule_ : ID '=' elements ;\n"
+            "elements : alternation ;\n"
+            "alternation : concatenation ('/' concatenation)* ;\n"
+            "concatenation : repetition+ ;\n"
+            "repetition : element ;\n"
+            "element : ID | NUM ;\n"
+            "ID : [a-z]+ ;\n"
+            "NUM : [0-9]+ ;\n"
+            "WS : [ \\t\\r\\n]+ -> skip ;\n")
+        line = rule_line(text, "concatenation")
+        self.assertIn('1* ( ( [ trivia ] repetition !( !( ( [ trivia ] (',
+                      line)
+        self.assertIn('%x2F-39 / %x61-7A', line)
+
+    def test_unambiguous_loop_is_left_alone(self):
+        # `desc : .*` before EOL: FIRST covers every valid code point, so
+        # the viability guard could never reject anything
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : desc EOL ;\n"
+            "desc : .* ;\n"
+            "EOL : '\\n' ;\n"
+            "WS : [ ] -> skip ;\n")
+        self.assertEqual(
+            rule_line(text, "desc"),
+            "  desc = [ trivia ] * ( ( [ trivia ] "
+            "( %x00-D7FF / %xE000-10FFFF ) ) )")

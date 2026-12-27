@@ -3,46 +3,47 @@
 grammar harbour version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( LINE_COMMENT / BLOCK_COMMENT / WS )
-  program = [ trivia ] ( * ( ( [ trivia ] topLevel ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  program = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) topLevel ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   topLevel = [ trivia ] functionDecl / [ trivia ] classDecl / [ trivia ] methodImpl / [ trivia ] statement
-  functionDecl = [ trivia ] ( ( "FUNCTION" / "PROCEDURE" ) IDENTIFIER [ ( [ trivia ] ( "(" [ ( [ trivia ] paramList ) ] ")" ) ) ] * ( ( [ trivia ] statement ) ) )
-  paramList = [ trivia ] ( IDENTIFIER * ( ( [ trivia ] ( "," IDENTIFIER ) ) ) )
-  classDecl = [ trivia ] ( "CLASS" IDENTIFIER [ ( [ trivia ] ( "FROM" IDENTIFIER * ( ( [ trivia ] ( "," IDENTIFIER ) ) ) ) ) ] * ( ( [ trivia ] classMember ) ) "ENDCLASS" )
-  classMember = [ trivia ] ( ( "DATA" / "VAR" ) IDENTIFIER * ( ( [ trivia ] ( "," IDENTIFIER ) ) ) ) / [ trivia ] ( "METHOD" IDENTIFIER [ ( [ trivia ] ( "(" [ ( [ trivia ] paramList ) ] ")" ) ) ] [ ( [ trivia ] "CONSTRUCTOR" ) ] [ ( [ trivia ] ( "INLINE" * ( ( [ trivia ] statement ) ) ) ) ] )
-  methodImpl = [ trivia ] ( "METHOD" IDENTIFIER [ ( [ trivia ] ( "(" [ ( [ trivia ] paramList ) ] ")" ) ) ] "CLASS" IDENTIFIER * ( ( [ trivia ] statement ) ) )
+  functionDecl = [ trivia ] ( ( "FUNCTION" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "PROCEDURE" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) IDENTIFIER [ ( [ trivia ] "(" [ trivia ] [ ( [ trivia ] paramList ) ] [ trivia ] ")" ) ] * ( ( [ trivia ] statement ) )
+  paramList = [ trivia ] IDENTIFIER * ( ( [ trivia ] "," [ trivia ] IDENTIFIER ) )
+  classDecl = [ trivia ] "CLASS" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) IDENTIFIER [ ( [ trivia ] "FROM" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] IDENTIFIER [ trivia ] * ( ( [ trivia ] "," [ trivia ] IDENTIFIER ) ) ) ] * ( ( [ trivia ] !( ( "ENDCLASS" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) classMember ) ) "ENDCLASS" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  classMember = [ trivia ] ( ( "DATA" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "VAR" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) IDENTIFIER * ( ( [ trivia ] "," [ trivia ] IDENTIFIER ) ) / [ trivia ] "METHOD" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) IDENTIFIER [ ( [ trivia ] "(" [ trivia ] [ ( [ trivia ] paramList ) ] [ trivia ] ")" ) ] [ ( [ trivia ] "CONSTRUCTOR" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ] [ ( [ trivia ] "INLINE" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] * ( ( [ trivia ] statement ) ) ) ]
+  methodImpl = [ trivia ] "METHOD" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) IDENTIFIER [ ( [ trivia ] "(" [ trivia ] [ ( [ trivia ] paramList ) ] [ trivia ] ")" ) ] "CLASS" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) IDENTIFIER * ( ( [ trivia ] statement ) )
   statement = [ trivia ] declStmt / [ trivia ] ifStmt / [ trivia ] doWhileStmt / [ trivia ] forStmt / [ trivia ] doCaseStmt / [ trivia ] switchStmt / [ trivia ] printStmt / [ trivia ] returnStmt / [ trivia ] exitStmt / [ trivia ] loopStmt / [ trivia ] exprStmt
-  declStmt = [ trivia ] ( ( "LOCAL" / "STATIC" / "PUBLIC" / "PRIVATE" / "FIELD" ) declItem * ( ( [ trivia ] ( "," declItem ) ) ) )
-  declItem = [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( "AS" IDENTIFIER ) ) ] [ ( [ trivia ] ( ( ":=" expression ) / ( "INIT" expression ) ) ) ] )
-  ifStmt = [ trivia ] ( "IF" expression * ( ( [ trivia ] statement ) ) * ( ( [ trivia ] ( "ELSEIF" expression * ( ( [ trivia ] statement ) ) ) ) ) [ ( [ trivia ] ( "ELSE" * ( ( [ trivia ] statement ) ) ) ) ] "ENDIF" )
-  doWhileStmt = [ trivia ] ( "DO" "WHILE" expression * ( ( [ trivia ] statement ) ) "ENDDO" )
-  forStmt = [ trivia ] ( "FOR" IDENTIFIER ":=" expression "TO" expression [ ( [ trivia ] ( "STEP" expression ) ) ] * ( ( [ trivia ] statement ) ) "NEXT" )
-  doCaseStmt = [ trivia ] ( "DO" "CASE" * ( ( [ trivia ] ( "CASE" expression * ( ( [ trivia ] statement ) ) ) ) ) [ ( [ trivia ] ( "OTHERWISE" * ( ( [ trivia ] statement ) ) ) ) ] "ENDCASE" )
-  switchStmt = [ trivia ] ( "SWITCH" expression * ( ( [ trivia ] ( "CASE" expression * ( ( [ trivia ] statement ) ) ) ) ) [ ( [ trivia ] ( "OTHERWISE" * ( ( [ trivia ] statement ) ) ) ) ] "END" )
-  printStmt = [ trivia ] ( "?" [ ( [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ] )
-  returnStmt = [ trivia ] ( "RETURN" [ ( [ trivia ] expression ) ] )
-  exitStmt = [ trivia ] "EXIT"
-  loopStmt = [ trivia ] "LOOP"
+  declStmt = [ trivia ] ( ( "LOCAL" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "STATIC" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "PUBLIC" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "PRIVATE" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ( "FIELD" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) declItem * ( ( [ trivia ] "," [ trivia ] declItem ) )
+  declItem = [ trivia ] IDENTIFIER [ ( [ trivia ] "AS" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] IDENTIFIER ) ] [ ( [ trivia ] ( ( [ trivia ] ":=" [ trivia ] expression ) / ( [ trivia ] "INIT" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] expression ) ) ) ]
+  ifStmt = [ trivia ] "IF" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression * ( ( [ trivia ] statement ) ) * ( ( [ trivia ] "ELSEIF" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] expression [ trivia ] * ( ( [ trivia ] statement ) ) ) ) [ ( [ trivia ] "ELSE" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] * ( ( [ trivia ] statement ) ) ) ] "ENDIF" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  doWhileStmt = [ trivia ] "DO" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "WHILE" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression * ( ( [ trivia ] !( ( "ENDDO" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) statement ) ) "ENDDO" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  forStmt = [ trivia ] "FOR" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) IDENTIFIER ":=" expression "TO" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression [ ( [ trivia ] "STEP" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] expression ) ] * ( ( [ trivia ] !( ( "NEXT" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) ) statement ) ) "NEXT" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  doCaseStmt = [ trivia ] "DO" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) "CASE" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) * ( ( [ trivia ] "CASE" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] expression [ trivia ] * ( ( [ trivia ] statement ) ) ) ) [ ( [ trivia ] "OTHERWISE" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] * ( ( [ trivia ] statement ) ) ) ] "ENDCASE" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  switchStmt = [ trivia ] "SWITCH" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) expression * ( ( [ trivia ] "CASE" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] expression [ trivia ] * ( ( [ trivia ] statement ) ) ) ) [ ( [ trivia ] "OTHERWISE" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] * ( ( [ trivia ] statement ) ) ) ] "END" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  printStmt = [ trivia ] "?" [ ( [ trivia ] expression [ trivia ] * ( ( [ trivia ] "," [ trivia ] expression ) ) ) ]
+  returnStmt = [ trivia ] "RETURN" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ ( [ trivia ] expression ) ]
+  exitStmt = [ trivia ] "EXIT" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
+  loopStmt = [ trivia ] "LOOP" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) )
   exprStmt = [ trivia ] expression
-  expression = [ trivia ] ( postfixExpr ":=" expression ) / expression [ trivia ] ( "++" / "--" ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] ( "-" expression ) / [ trivia ] ( ( "NOT" / ".NOT." ) expression ) / expression [ trivia ] ( "*" / "/" / "%" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "+" / "-" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "<=" / ">=" / "<>" / "==" / "<" / ">" / "=" / "#" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "AND" / ".AND." ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "OR" / ".OR." ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] postfixExpr
-  postfixExpr = [ trivia ] ( primary * ( ( [ trivia ] postfixOp ) ) )
-  postfixOp = [ trivia ] ( ":" IDENTIFIER [ ( [ trivia ] ( "(" [ ( [ trivia ] argList ) ] ")" ) ) ] ) / [ trivia ] ( "(" [ ( [ trivia ] argList ) ] ")" ) / [ trivia ] ( "[" expression * ( ( [ trivia ] ( "," expression ) ) ) "]" )
-  argList = [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) )
-  primary = [ trivia ] IDENTIFIER / [ trivia ] NUMBER / [ trivia ] STRING / [ trivia ] logical / [ trivia ] "NIL" / [ trivia ] ( "::" IDENTIFIER ) / [ trivia ] ( "&" IDENTIFIER ) / [ trivia ] codeBlock / [ trivia ] arrayLiteral / [ trivia ] ( "(" expression ")" )
+  expression = [ trivia ] postfixExpr ":=" expression / expression [ trivia ] ( "++" / "--" ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] "-" expression / [ trivia ] ( ( "NOT" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ".NOT." ) expression / expression [ trivia ] ( "*" / "/" / "%" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "+" / "-" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( "<=" / ">=" / "<>" / "==" / "<" / ">" / "=" / "#" ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( ( "AND" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ".AND." ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / expression [ trivia ] ( ( "OR" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) / ".OR." ) expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / [ trivia ] postfixExpr
+  postfixExpr = [ trivia ] primary * ( ( [ trivia ] postfixOp !( !( ( [ trivia ] ( ( %x23 / %x25 / %x28-2F / %x3A / %x3C-3E / %x41 / %x43 / %x45 / %x4F / %x54 / %x5B / %x5D / %x7D ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
+  postfixOp = [ trivia ] ":" IDENTIFIER [ ( [ trivia ] "(" [ trivia ] [ ( [ trivia ] argList ) ] [ trivia ] ")" ) ] / [ trivia ] "(" [ ( [ trivia ] argList ) ] ")" / [ trivia ] "[" expression * ( ( [ trivia ] !( "]" ) [ trivia ] "," [ trivia ] expression ) ) "]"
+  argList = [ trivia ] expression * ( ( [ trivia ] "," [ trivia ] expression ) )
+  primary = [ trivia ] IDENTIFIER / [ trivia ] NUMBER / [ trivia ] STRING / [ trivia ] logical / [ trivia ] "NIL" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] "::" IDENTIFIER / [ trivia ] "&" IDENTIFIER / [ trivia ] codeBlock / [ trivia ] arrayLiteral / [ trivia ] "(" expression ")"
   logical = [ trivia ] ".T." / [ trivia ] ".F." / [ trivia ] ".TRUE." / [ trivia ] ".FALSE."
-  codeBlock = [ trivia ] ( "{" "|" [ ( [ trivia ] ( IDENTIFIER * ( ( [ trivia ] ( "," IDENTIFIER ) ) ) ) ) ] "|" [ ( [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ] "}" )
-  arrayLiteral = [ trivia ] ( "{" [ ( [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ] "}" )
-  atomic IDENTIFIER = ( ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
+  codeBlock = [ trivia ] "{" "|" [ ( [ trivia ] IDENTIFIER [ trivia ] * ( ( [ trivia ] "," [ trivia ] IDENTIFIER ) ) ) ] "|" [ ( [ trivia ] expression [ trivia ] * ( ( [ trivia ] "," [ trivia ] expression ) ) ) ] "}"
+  arrayLiteral = [ trivia ] "{" [ ( [ trivia ] expression [ trivia ] * ( ( [ trivia ] "," [ trivia ] expression ) ) ) ] "}"
+  atomic IDENTIFIER = ( !( ( "CONSTRUCTOR" / "OTHERWISE" / "PROCEDURE" / "ENDCLASS" / "FUNCTION" / "ENDCASE" / "PRIVATE" / "ELSEIF" / "INLINE" / "METHOD" / "PUBLIC" / "RETURN" / "STATIC" / "SWITCH" / "CLASS" / "ENDDO" / "ENDIF" / "FIELD" / "LOCAL" / "WHILE" / "CASE" / "DATA" / "ELSE" / "EXIT" / "FROM" / "INIT" / "LOOP" / "NEXT" / "STEP" / "AND" / "END" / "FOR" / "NIL" / "NOT" / "VAR" / "AS" / "DO" / "IF" / "OR" / "TO" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic NUMBER = ( 1* ( %x30-39 ) [ ( "." 1* ( %x30-39 ) ) ] )
   atomic STRING = ( ( "\"" * ( ( %x00-09 / %x0B-0C / %x0E-21 / %x23-D7FF / %xE000-10FFFF ) ) "\"" ) / ( "'" * ( ( %x00-09 / %x0B-0C / %x0E-26 / %x28-D7FF / %xE000-10FFFF ) ) "'" ) )
   atomic LINE_COMMENT = ( "//" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic BLOCK_COMMENT = ( "/*" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "*/" )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
-  entry main: program
+  __antlr_start = program * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
+    accept "FUNCTION Add( nA, nB )\n   RETURN nA + nB\n"
     accept "FUNCTION Main()\n   ? \"Hello, Harbour!\"\n   RETURN NIL\n"
     accept "FUNCTION IsAdult( nAge )\n   RETURN nAge >= 18 .AND. nAge < 120\n"
-    accept "PROCEDURE ShowValues()\n   LOCAL nX := 10, nY := 20\n   ? nX, nY, nX + nY\n   RETURN\n"
-    reject "FUNCTION Add( nA, nB )\n   RETURN nA + nB\n"
-    reject "FUNCTION CanVote( nAge, lCitizen )\n   RETURN ( nAge >= 18 ) .AND. lCitizen .OR. .F.\n"
+    reject "FUNCTION UsePerson()\n   LOCAL oPerson := Person():New( \"Ana\", 30 )\n   ? oPerson:Greet()\n   ? oPerson:nAge\n   RETURN NIL\n"
+    reject "FUNCTION Squares( nCount )\n   LOCAL aResult := {}\n   LOCAL nI\n   FOR nI := 1 TO nCount\n      aResult := AAdd( aResult, nI * nI )\n   NEXT\n   RETURN aResult\n"
   }
 }

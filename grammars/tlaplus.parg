@@ -3,49 +3,49 @@
 grammar tlaplus version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  modules = [ trivia ] ( 1* ( ( [ trivia ] module ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  module = [ trivia ] ( moduleheader modulebody moduleend )
-  moduleheader = [ trivia ] ( 1* ( ( [ trivia ] "-" ) ) "MODULE" identifier 1* ( ( [ trivia ] "-" ) ) )
-  modulebody = [ trivia ] ( [ ( [ trivia ] extends_ ) ] * ( ( [ trivia ] ( algo / declaration / invariant / assumption ) ) ) )
-  declaration = [ trivia ] ( ( "CONSTANTS" / "VARIABLES" / "CONSTANT" / "VARIABLE" ) identifier * ( ( [ trivia ] ( "," identifier ) ) ) )
-  assumption = [ trivia ] ( ( "ASSUME" / "THEOREM" ) expression )
-  extends_ = [ trivia ] ( "EXTENDS" identifier * ( ( [ trivia ] ( "," identifier ) ) ) )
-  algo = [ trivia ] ( "(*" "--algorithm" identifier [ ( [ trivia ] vars ) ] [ ( [ trivia ] constants ) ] ( processes / block ) "end" "algorithm" [ ( [ trivia ] ";" ) ] "*)" )
+  modules = [ trivia ] 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) module ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  module = [ trivia ] moduleheader modulebody moduleend
+  moduleheader = [ trivia ] 1* ( ( [ trivia ] "-" ) ) "MODULE" identifier 1* ( ( [ trivia ] "-" ) )
+  modulebody = [ trivia ] ( ( extends_ * ( ( [ trivia ] ( algo / declaration / invariant / assumption ) ) ) ) / * ( ( [ trivia ] ( algo / declaration / invariant / assumption ) ) ) )
+  declaration = [ trivia ] ( "CONSTANTS" / "VARIABLES" / "CONSTANT" / "VARIABLE" ) identifier * ( ( [ trivia ] "," [ trivia ] identifier ) )
+  assumption = [ trivia ] ( "ASSUME" / "THEOREM" ) expression
+  extends_ = [ trivia ] "EXTENDS" identifier * ( ( [ trivia ] "," [ trivia ] identifier ) )
+  algo = [ trivia ] "(*" "--algorithm" identifier [ ( [ trivia ] vars ) ] [ ( [ trivia ] constants ) ] [ trivia ] ( processes / block ) "end" "algorithm" [ ( [ trivia ] ";" ) ] "*)"
   processes = [ trivia ] 1* ( ( [ trivia ] process ) )
-  process = [ trivia ] ( "process" vardecl [ ( [ trivia ] vars ) ] [ ( [ trivia ] constants ) ] block "end" "process" )
-  constants = [ trivia ] ( "define" 1* ( ( [ trivia ] constant ) ) "end" "define" ";" )
-  constant = [ trivia ] ( identifier "==" expression )
+  process = [ trivia ] "process" vardecl [ ( [ trivia ] vars ) ] [ ( [ trivia ] constants ) ] block "end" "process"
+  constants = [ trivia ] "define" 1* ( ( [ trivia ] !( "end" ) constant ) ) "end" "define" ";"
+  constant = [ trivia ] identifier "==" expression
   vars = [ trivia ] ( variable / variables )
-  variable = [ trivia ] ( "variable" vardecl ";" )
-  variables = [ trivia ] ( "variables" vardecl * ( ( [ trivia ] ( "," vardecl ) ) ) ";" )
+  variable = [ trivia ] "variable" vardecl ";"
+  variables = [ trivia ] "variables" vardecl * ( ( [ trivia ] !( ";" ) [ trivia ] "," [ trivia ] vardecl ) ) ";"
   vardecl = [ trivia ] expressiondecl / [ trivia ] setdecl
-  expressiondecl = [ trivia ] ( identifier "=" expression )
-  setdecl = [ trivia ] ( identifier IN expression )
-  set_r = [ trivia ] ( "{" [ ( [ trivia ] ( ( identifier IN expression ":" expression ) / ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ) ] "}" )
-  tuple = [ trivia ] ( "<<" expression * ( ( [ trivia ] ( "," expression ) ) ) ">>" ) / [ trivia ] ( "<<" ">>" )
-  block = [ trivia ] ( "begin" * ( ( [ trivia ] statement ) ) )
-  statement = [ trivia ] ( [ ( [ trivia ] label ) ] ( assignstmt / assertstmt / ifstmt / whilestmt / withstmt / simplestmt ) )
-  label = [ trivia ] ( identifier ":" )
-  assignstmt = [ trivia ] ( lhs ":=" expression * ( ( [ trivia ] ( MULTIASSIGN lhs ":=" expression ) ) ) ";" )
-  assertstmt = [ trivia ] ( "assert" expression ";" )
-  ifstmt = [ trivia ] ( "if" expression "then" * ( ( [ trivia ] statement ) ) * ( ( [ trivia ] ( "elsif" expression "then" * ( ( [ trivia ] statement ) ) ) ) ) [ ( [ trivia ] ( "else" * ( ( [ trivia ] statement ) ) ) ) ] "end" "if" ";" )
-  whilestmt = [ trivia ] ( "while" expression "do" * ( ( [ trivia ] statement ) ) "end" "while" ";" )
-  withstmt = [ trivia ] ( "with" vardecl * ( ( [ trivia ] ( "," vardecl ) ) ) "do" * ( ( [ trivia ] statement ) ) "end" "with" ";" )
-  simplestmt = [ trivia ] ( ( "skip" / ( "goto" identifier ) ) ";" ) / [ trivia ] ( ( "await" / "print" ) expression ";" )
-  invariant = [ trivia ] ( identifier [ ( [ trivia ] ( "(" identifier * ( ( [ trivia ] ( "," identifier ) ) ) ")" ) ) ] "==" expression )
-  lhs = [ trivia ] ( identifier * ( ( [ trivia ] ( "[" expression * ( ( [ trivia ] ( "," expression ) ) ) "]" ) ) ) )
+  expressiondecl = [ trivia ] identifier "=" expression
+  setdecl = [ trivia ] identifier IN expression
+  set_r = [ trivia ] "{" [ ( [ trivia ] ( ( [ trivia ] identifier [ trivia ] IN [ trivia ] expression [ trivia ] ":" [ trivia ] expression ) / ( [ trivia ] expression [ trivia ] * ( ( [ trivia ] "," [ trivia ] expression ) ) ) ) ) ] "}"
+  tuple = [ trivia ] "<<" expression * ( ( [ trivia ] !( ">>" ) [ trivia ] "," [ trivia ] expression ) ) ">>" / [ trivia ] "<<" ">>"
+  block = [ trivia ] "begin" * ( ( [ trivia ] statement !( !( ( [ trivia ] ( ( %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
+  statement = [ trivia ] ( ( label [ trivia ] ( assignstmt / assertstmt / ifstmt / whilestmt / withstmt / simplestmt ) ) / ( assignstmt / assertstmt / ifstmt / whilestmt / withstmt / simplestmt ) )
+  label = [ trivia ] identifier ":"
+  assignstmt = [ trivia ] lhs ":=" expression * ( ( [ trivia ] !( ";" ) [ trivia ] MULTIASSIGN [ trivia ] lhs [ trivia ] ":=" [ trivia ] expression ) ) ";"
+  assertstmt = [ trivia ] "assert" expression ";"
+  ifstmt = [ trivia ] "if" expression "then" * ( ( [ trivia ] statement ) ) * ( ( [ trivia ] "elsif" [ trivia ] expression [ trivia ] "then" [ trivia ] * ( ( [ trivia ] statement ) ) ) ) [ ( [ trivia ] "else" [ trivia ] * ( ( [ trivia ] statement !( !( ( [ trivia ] ( ( %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ) ) ] "end" "if" ";"
+  whilestmt = [ trivia ] "while" expression "do" * ( ( [ trivia ] !( "end" ) statement ) ) "end" "while" ";"
+  withstmt = [ trivia ] "with" vardecl * ( ( [ trivia ] !( "do" ) [ trivia ] "," [ trivia ] vardecl ) ) "do" * ( ( [ trivia ] !( "end" ) statement ) ) "end" "with" ";"
+  simplestmt = [ trivia ] ( "skip" / ( "goto" identifier ) ) ";" / [ trivia ] ( "await" / "print" ) expression ";"
+  invariant = [ trivia ] identifier [ ( [ trivia ] "(" [ trivia ] identifier [ trivia ] * ( ( [ trivia ] "," [ trivia ] identifier ) ) [ trivia ] ")" ) ] "==" expression
+  lhs = [ trivia ] identifier * ( ( [ trivia ] "[" [ trivia ] expression [ trivia ] * ( ( [ trivia ] "," [ trivia ] expression ) ) [ trivia ] "]" ) )
   expression = [ trivia ] implication
-  implication = [ trivia ] ( disjunction [ ( [ trivia ] ( ( IMPLIES / EITHER ) implication ) ) ] )
-  disjunction = [ trivia ] ( conjunction * ( ( [ trivia ] ( OR conjunction ) ) ) )
-  conjunction = [ trivia ] ( comparison * ( ( [ trivia ] ( AND comparison ) ) ) )
-  comparison = [ trivia ] ( range * ( ( [ trivia ] ( ( "\\subseteq" / "\\notin" / "/=" / ">=" / "<=" / "=" / IN / "<" / ">" ) range ) ) ) )
-  range = [ trivia ] ( sum [ ( [ trivia ] ( ".." sum ) ) ] )
-  sum = [ trivia ] ( product * ( ( [ trivia ] ( ( "+" / "-" / COMBINE / "\\cup" / "\\cap" / "\\" ) product ) ) ) )
-  product = [ trivia ] ( unary * ( ( [ trivia ] ( ( "*" / "/" / "\\div" / "%" / CARTESIANPRODUCT ) unary ) ) ) )
-  unary = [ trivia ] ( ( DOMAIN_ / "SUBSET" / "UNION" / "UNCHANGED" / "ENABLED" / "~" / "-" / "[]" / "<>" ) unary ) / [ trivia ] ( ( ALL / EXISTS / CHOOSE ) identifier IN expression ":" expression ) / [ trivia ] ( AND expression ) / [ trivia ] ( OR expression ) / [ trivia ] postfix
-  postfix = [ trivia ] ( atom * ( ( [ trivia ] ( ( "[" expression * ( ( [ trivia ] ( "," expression ) ) ) "]" ) / ( "(" [ ( [ trivia ] ( expression * ( ( [ trivia ] ( "," expression ) ) ) ) ) ] ")" ) / "'" ) ) ) )
-  atom = [ trivia ] number / [ trivia ] identifier / [ trivia ] TRUE / [ trivia ] FALSE / [ trivia ] STRING / [ trivia ] tuple / [ trivia ] set_r / [ trivia ] ( "(" expression ")" ) / [ trivia ] ( "IF" expression "THEN" expression "ELSE" expression )
-  moduleend = [ trivia ] ( "====" * ( ( [ trivia ] "=" ) ) )
+  implication = [ trivia ] disjunction [ ( [ trivia ] ( IMPLIES / EITHER ) [ trivia ] implication ) ]
+  disjunction = [ trivia ] conjunction * ( ( [ trivia ] OR [ trivia ] conjunction ) )
+  conjunction = [ trivia ] comparison * ( ( [ trivia ] AND [ trivia ] comparison ) )
+  comparison = [ trivia ] range * ( ( [ trivia ] ( "\\subseteq" / "\\notin" / "/=" / ">=" / "<=" / "=" / IN / "<" / ">" ) [ trivia ] range ) )
+  range = [ trivia ] sum [ ( [ trivia ] ".." [ trivia ] sum ) ]
+  sum = [ trivia ] product * ( ( [ trivia ] ( "+" / "-" / COMBINE / "\\cup" / "\\cap" / "\\" ) [ trivia ] product ) )
+  product = [ trivia ] unary * ( ( [ trivia ] ( "*" / "/" / "\\div" / "%" / CARTESIANPRODUCT ) [ trivia ] unary ) )
+  unary = [ trivia ] ( DOMAIN_ / "SUBSET" / "UNION" / "UNCHANGED" / "ENABLED" / "~" / "-" / "[]" / "<>" ) unary / [ trivia ] ( ALL / EXISTS / CHOOSE ) identifier IN expression ":" expression / [ trivia ] AND expression / [ trivia ] OR expression / [ trivia ] postfix
+  postfix = [ trivia ] atom * ( ( [ trivia ] ( ( [ trivia ] "[" [ trivia ] expression [ trivia ] * ( ( [ trivia ] "," [ trivia ] expression ) ) [ trivia ] "]" ) / ( [ trivia ] "(" [ trivia ] [ ( [ trivia ] expression [ trivia ] * ( ( [ trivia ] "," [ trivia ] expression ) ) ) ] [ trivia ] ")" ) / "'" ) ) )
+  atom = [ trivia ] number / [ trivia ] TRUE / [ trivia ] FALSE / [ trivia ] identifier / [ trivia ] STRING / [ trivia ] tuple / [ trivia ] set_r / [ trivia ] "(" expression ")" / [ trivia ] "IF" expression "THEN" expression "ELSE" expression
+  moduleend = [ trivia ] "====" * ( ( [ trivia ] "=" ) )
   number = [ trivia ] NUMBER
   identifier = [ trivia ] ID
   atomic IN = "\\in"
@@ -66,9 +66,10 @@ grammar tlaplus version "1.0.0" edition 2 {
   atomic COMMENT = ( "\\*" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic STRING = ( "\"" * ( ( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "\"" )
   atomic NUMBER = 1* ( %x30-39 )
-  atomic ID = ( ( %x61-7A / %x41-5A ) * ( ( %x61-7A / %x41-5A / %x30-39 / "_" ) ) )
+  atomic ID = ( !( ( "CONSTANTS" / "UNCHANGED" / "VARIABLES" / "algorithm" / "variables" / "CONSTANT" / "VARIABLE" / "variable" / "ENABLED" / "EXTENDS" / "THEOREM" / "process" / "ASSUME" / "CHOOSE" / "DOMAIN" / "MODULE" / "SUBSET" / "assert" / "define" / "FALSE" / "UNION" / "await" / "begin" / "elsif" / "print" / "while" / "ELSE" / "THEN" / "TRUE" / "else" / "goto" / "skip" / "then" / "with" / "end" / "IF" / "do" / "if" ) !( %x61-7A / %x41-5A / %x30-39 / "_" ) ) ( %x61-7A / %x41-5A ) * ( ( %x61-7A / %x41-5A / %x30-39 / "_" ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
-  entry main: modules
+  __antlr_start = modules * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
     accept "---- MODULE tuple ----\nEXTENDS Naturals, TLC\n\n(* --algorithm transfer\nvariables tower = << <<1, 2, 3>>, <<>>, <<>> >>;\n\nbegin\n\nend algorithm *)\n\n===="
   }

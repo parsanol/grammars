@@ -8,10 +8,10 @@ grammar Abnf version "1.0.0" edition 2 {
   rulelist = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) rule_ ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   rule_ = [ trivia ] ID equals [ ( [ trivia ] slash ) ] elements
   elements = [ trivia ] alternation
-  alternation = [ trivia ] concatenation * ( ( [ trivia ] slash concatenation ) )
-  concatenation = [ trivia ] 1* ( ( [ trivia ] repetition ) )
+  alternation = [ trivia ] concatenation * ( ( [ trivia ] slash [ trivia ] concatenation ) )
+  concatenation = [ trivia ] 1* ( ( [ trivia ] repetition !( !( ( [ trivia ] ( ( %x22 / %x25 / %x28-2A / %x2F-39 / %x3C / %x41-5B / %x5D / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
   repetition = [ trivia ] [ ( [ trivia ] repeat_ ) ] element
-  repeat_ = [ trivia ] INT / [ trivia ] [ ( [ trivia ] INT ) ] star [ ( [ trivia ] INT ) ]
+  repeat_ = [ trivia ] [ ( [ trivia ] INT ) ] star [ ( [ trivia ] INT ) ] / [ trivia ] INT
   element = [ trivia ] ID / [ trivia ] group / [ trivia ] option / [ trivia ] STRING / [ trivia ] NumberValue / [ trivia ] ProseValue
   group = [ trivia ] lparen alternation rparen
   option = [ trivia ] lbracket alternation rbracket
@@ -37,12 +37,11 @@ grammar Abnf version "1.0.0" edition 2 {
   atomic equals = ( "=" ) as equals
   atomic lbracket = ( "[" ) as lbracket
   atomic rbracket = ( "]" ) as rbracket
-  entry main: rulelist
+  __antlr_start = rulelist * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
     accept "udt = e_udt"
     accept "udt = u_udt"
     accept "AnBn = \"a\" [AnBn] \"b\"\n\n"
-    reject "decnum = *DIGIT\nDIGIT  = %d48-57\n"
-    reject "AnyString = *any\nany       = %d32-126 /%d9\n\n"
   }
 }
