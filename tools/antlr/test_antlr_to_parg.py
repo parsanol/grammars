@@ -1092,12 +1092,49 @@ class TokenLongestMatchReorderTest(unittest.TestCase):
         self.assertEqual(rule_line(text, "e"),
                          '  e = ( STRING_ID / "$" ) ID')
 
+    def test_keyword_set_does_not_jump_an_unbounded_identifier(self):
+        # asm8080 `label : name | register_ | assemblerdirective`:
+        # REGISTER 'PC' / ASSEMBLER_DIRECTIVE 'ORG' are two+ characters, but
+        # NAME `[A-Z?@] [A-Z0-9.$?@"]*` reaches them too, so neither token
+        # is a proper extension of the other and ANTLR's declaration order
+        # stands.  Reordering them first committed `BPC:` to REGISTER `B`
+        # and rejected the line (grammars#6 round 11).
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "label : name | register_ | assemblerdirective ;\n"
+            "assemblerdirective : ASSEMBLER_DIRECTIVE ;\n"
+            "register_ : REGISTER ;\n"
+            "name : NAME ;\n"
+            "ASSEMBLER_DIRECTIVE : 'ORG' | 'END' | 'EQU' ;\n"
+            "REGISTER : 'A' | 'B' | 'PC' | 'SP' ;\n"
+            "NAME : [A-Z?@] [A-Z0-9.$?@]* ;\n")
+        self.assertEqual(
+            rule_line(text, "label"),
+            "  label = name / register_ / assemblerdirective")
+
+    def test_bounded_token_still_moves_before_the_prefix_token(self):
+        # the fix must not disable the genuine prefix case: INT digits+ is a
+        # proper prefix of FLOAT digits+ '.' digits*
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "atom : ( INT | FLOAT ) ;\n"
+            "INT : [0-9]+ ;\n"
+            "FLOAT : [0-9]+ '.' [0-9]* ;\n")
+        self.assertEqual(rule_line(text, "atom"), "  atom = ( FLOAT / INT )")
+
 
 class LongestTailRepetitionTest(unittest.TestCase):
     """A greedy star followed by a non-nullable item whose first chars
     overlap the star body must match up to the LAST item: `A* Y` becomes
-    `A*? Y !( A*? Y )` (turtle PN_PREFIX, prov-n PREFX, bibtex
-    STRING_LITERAL, rfc1035-style greedy lexer tails) (grammars#9)."""
+    `A*? !( A+? Y ) Y` (turtle PN_PREFIX, prov-n PREFX, bibtex
+    STRING_LITERAL, rfc1035-style greedy lexer tails) (grammars#9).
+
+    Round 11 (grammars#6) moved the guard before the trailing item and
+    gave it a mandatory first step: the older `A*? Y !( A*? Y )` vetoed a
+    legitimate match whenever the rest of the file held one more reachable
+    `Y`, which rejected every asm8080 `STRING` in a file that quotes twice
+    (the body cannot step over a closing quote, so ANTLR's longest match
+    stops at the first one too)."""
 
     def test_greedy_star_overlapping_tail_becomes_lazy_last_match(self):
         text, _ = convert_g4(
@@ -1108,8 +1145,24 @@ class LongestTailRepetitionTest(unittest.TestCase):
             "fragment B : ~[\\\\\\u0000-\\u001F] ;\n"
             "WS : [ \\t\\r\\n]+ -> skip ;\n")
         line = rule_line(text, "STRING_LITERAL")
-        self.assertIn('*? ( ( ESC / B ) ) "}" !( ( *? ( ( ESC / B ) ) "}" ) )',
+        self.assertIn('*? ( ( ESC / B ) ) !( ( 1*? ( ( ESC / B ) ) "}" ) ) "}"',
                       line)
+
+    def test_greedy_tail_guard_sits_before_the_closing_item(self):
+        # asm8080 STRING: `'` (`''` | ~`'`)* `'`.  The star body starts with
+        # `'` (the `''` escape), so the longest-match lowering applies; the
+        # guard must demand one more body step instead of looking past the
+        # token for a later `A* Y`.
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "s : STRING ;\n"
+            "STRING : '\\u0027' ('\\u0027\\u0027' | ~'\\u0027')* '\\u0027' ;\n"
+            "WS : [ \\t\\r\\n]+ -> skip ;\n")
+        line = rule_line(text, "STRING")
+        self.assertIn("""*? ( ( "''" /""", line)
+        self.assertIn("""!( ( 1*? ( ( "''" /""", line)
+        self.assertTrue(line.index("1*?") < line.rindex('"\'"'),
+                        "the guard must precede the trailing quote")
 
 
 class ParserLiteralTokenPrecedenceTest(unittest.TestCase):

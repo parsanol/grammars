@@ -1,6 +1,6 @@
 # ANTLR grammars-v4 coverage ledger
 
-- Generated: 2026-12-27T06:45:02+00:00
+- Generated: 2026-12-27T09:59:47+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Pinned grammar files: 755 (sha256 in `coverage/ANTLR-UPSTREAM.json`)
 
@@ -17,7 +17,7 @@
 
 ## Fidelity (ANTLR oracle vs PARG artifacts)
 
-Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.18.3`, run 2026-12-27T06:14:09+00:00).
+Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.18.3`, run 2026-12-27T09:58:51+00:00).
 
 | metric | count |
 |---|---:|
@@ -27,12 +27,12 @@ Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py;
 | examples checked | 4589 |
 | oracle-compared examples | 3510 |
 | ANTLR accepted / rejected | 2970 / 540 |
-| PARG accepted / rejected / timeout / skip | 2591 / 1998 / 0 / 0 |
-| accept/reject agreement (oracle-compared) | 2832 |
-| mismatches (oracle-only / PARG-only) | 678 (672 / 6) |
-| units accepting >= 1 upstream example | 391 |
-| units accepting >= 1 ANTLR-accepted example | 352 |
-| units accepting zero upstream examples | 109 |
+| PARG accepted / rejected / timeout / skip | 2603 / 1986 / 0 / 0 |
+| accept/reject agreement (oracle-compared) | 2844 |
+| mismatches (oracle-only / PARG-only) | 666 (660 / 6) |
+| units accepting >= 1 upstream example | 392 |
+| units accepting >= 1 ANTLR-accepted example | 353 |
+| units accepting zero upstream examples | 108 |
 
 PARG rows cover every checked example, including those of oracle-unavailable units; ANTLR comparison and agreement rows cover only the oracle-compared examples.
 
@@ -44,7 +44,7 @@ Per-unit `fidelity_gap_cause` + `fidelity_gap` in `ledger.json` record each unit
 |---|---:|---|
 | ordered-choice-partial | 106 | abc, acme, action, agc, alloy, alm, alpherd, apl, ... |
 | oracle-unavailable | 43 | ada_ada2012, ada_ada2022, antlr_antlr2, antlr_antlr3, antlr_antlr4, awk, bison, c, ... |
-| ordered-choice | 35 | alf, amigae, arden, asm_asm8080, asm_asm8086, asm_asmMASM, asm_ptx_ptx-isa-1.0, asm_ptx_ptx-isa-2.1, ... |
+| ordered-choice | 34 | alf, amigae, arden, asm_asm8080, asm_asm8086, asm_asmMASM, asm_ptx_ptx-isa-1.0, asm_ptx_ptx-isa-2.1, ... |
 | converter-dropped-partial | 14 | autocode, kotlin_kotlin, kotlin_kotlin-formal, plantUML, properties, r, rexx, ruby, ... |
 | converter-dropped | 5 | tinyos_nesc, unreal_angelscript, vba_vba_cc, verilog_verilog_verilog, verilog_verilog_verilogpre |
 | parg-only-accepts | 4 | css3, edn, sql_mysql_Positive-Technologies, vba_vba_like |
@@ -244,6 +244,7 @@ Per-unit `semalume_language` in `ledger.json` records the matched Semalume langu
 - `bcpl_ignore_bcpl` / `bcpl_ignore_bcpl_2` — upstream ANTLR rejects the grammar (`error(119): mutually left-recursive`); PARG likewise refuses indirect left recursion — tracked gap.
 - `csharp_v6_CSharp` — case-insensitive id collision with `csharp_v6_csharp` and an action-only preprocessor grammar (every rule is a semantic-action call) — tracked gap.
 - `arden` — lexer modes are lowered by the converter now, but the committed artifact predates the re-bake and the default-mode keyword `EXIST : 'exist' 's'?` (not a pure literal, so not in the identifier keyword-exclusion set) is shadowed by IDENTIFIER in exprFunction's first alternative (`exist(` leaves `(` unconsumed); ordered-choice / longest-match remains.
+- `asm_asm8080` — re-generated in round 11 (the token longest-match comparison no longer treats REGISTER 'PC' / ASSEMBLER_DIRECTIVE 'ORG' as extensions of NAME `[A-Z?@] [A-Z0-9.$?@"*`, so `label` keeps its declaration order and `BPC:` no longer commits to REGISTER `B`; the greedy STRING tail no longer vetoes a string in a file that quotes twice) — 0 of 11 examples still accept, because `argument : number | opcode | ... | name` orders NUMBER `'$'? [0-9A-F] [0-9A-F$]* 'H'?` before NAME: at `COMMAND` NUMBER matches the `C` prefix and PEG commits, while ANTLR's lexer gives the token to NAME (7 characters). Neither token's language contains the other, so no rule order expresses it: this is the token longest match across rule boundaries an engine token layer has to provide.
 - `asm_ptx_ptx-isa-1.0` — lexer mode V is lowered by the converter now, but the committed artifact predates the re-bake and the example fails on `%r<100>`: parser id_ tries IDENTIFIER (matches the `%r` prefix) before PARAM_VAR_NAME (ANTLR longest match); token longest-match / ordered-choice remains.
 - `basic_fullbasic` — re-baked in round 10 (state-slot IMAGE_MODE): 16/20 examples accepted; the remaining four fail in string_declaration on `A$(3)*4` after `DECLARE STRING` and after `READ #1:` — the lexer's longest match gives `A$`/`B$`/`M$` to STRING_IDENTIFIER (`[A-Z][A-Z0-9_]* '$'`) while the PEG ordered choice takes the shorter NUMERIC_IDENTIFIER (`[A-Z][A-Z0-9_]*`) prefix and commits; token longest-match remains.
 - `bibtex` — value choice `INTEGER_LITERAL | STRING_LITERAL`: INTEGER_LITERAL's optional brace/quote prefix lets it match a prefix of a braced string (`{10.1007/s10922-022-09700-5}`) and commit, while ANTLR's lexer longest match picks the whole STRING_LITERAL; the token-extension analysis does not see an optional-prefixed token extended by a longer token.
@@ -251,7 +252,7 @@ Per-unit `semalume_language` in `ledger.json` records the matched Semalume langu
 - `edn` — lexer rule-order precedence: examples/depds.edn contains `:1.10.1`; ANTLR's earlier FractionalPart lexer rule wins the equal-length tie against Symbol/Name for the trailing `.1` (a token type `value` does not accept), while PARG has no token layer and Symbol matches `.1`.
 - `ixml` — lexer mode HEX_MODE is lowered by the converter now, but the committed artifact predates the re-bake and the examples fail on `term_ : factor | option | repeat0 | repeat1`: PEG commits to `factor` for `prolog?`, while ANTLR adaptive prediction picks option `factor '?'`.
 - `metamath` — example1 parses now; example2 (`tt $f term t $.`) fails because typecode and variable are both `constant`/`mathsymbol` repetitions over printable characters: PEG's greedy mathsymbol consumes both `term` and `t`, while ANTLR's adaptive loop ends the typecode before the variable so the trailing `$.` matches.
-- `rfc1035` — lexer longest-match needs backtracking across rule boundaries: LDH_STR is a greedy right-recursive rule and `LABEL : LETTER (LDH_STR* LET_DIG)*` must give back one LDH_STR iteration so LET_DIG can match the last character; PEG's repetition is possessive.
+- `rfc1035` — re-baked in round 11 (the greedy lexer tail guard now sits before the trailing item): 2 of 3 oracle-accepted examples parse; the remaining one still needs lexer longest match with backtracking across rule boundaries — LDH_STR is a greedy right-recursive rule and `LABEL : LETTER (LDH_STR* LET_DIG)*` must give back one LDH_STR iteration so LET_DIG can match the last character, and PEG's repetition is possessive.
 - `ron` — possessive optional steals separators: the trailing `','?` inside structitem/mapitem consumes the comma the enclosing `(',' item)*` repetition needs, and PEG cannot revisit the optional after the repetition stops (ANTLR adaptive prediction skips the inner comma).
 - `scotty` — ANTLR adaptive prediction over right-recursion: `digits` consumes both `1`s of `+ 1 1` under PEG (the recursive alternative matches across the caller's second prefix_exp), while ANTLR's prediction stops after the first digit.
 - `sql_mysql_Positive-Technologies` — the only ANTLR-rejected example is examples/expressions.sql.tree — a grammars-v4 parse-tree dump (expected-output artifact, not SQL source); PARG's ordered-choice grammar accepts its text.

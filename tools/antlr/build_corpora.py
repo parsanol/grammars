@@ -25,6 +25,10 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(HERE, "run_examples.rb")
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import digests as digests_mod  # noqa: E402
 
 # Deep but legitimate parses recurse on the Ruby stack (see
 # audit_examples.py): give the runner process a 16 MiB Ruby thread stack.
@@ -253,7 +257,24 @@ def main():
             checksum = art.get("checksum")
         except Exception:  # noqa: BLE001
             checksum = None
-        corpus = {"grammar": uid, "artifact_checksum": checksum, "cases": cases}
+        # the byte-identical replay digests (grammars#6 item e): the native
+        # engine's tree + bound-output digest of every accept case.  The
+        # engine is reached through the Python runtime (`parsanol` >= 1.8.1);
+        # when it is not installed the corpus is frozen without digests and
+        # `tools/antlr/digests.py --engine-digests` seals it afterwards.
+        try:
+            digested = digests_mod.attach(
+                cases,
+                digests_mod.engine_digests(
+                    apath, "main", [c["input"] for c in cases
+                                    if c["kind"] == "accept"]))
+        except Exception as exc:  # noqa: BLE001
+            digested = 0
+            rec["digest_error"] = str(exc)[-200:]
+        rec["digests"] = digested
+        corpus = {"grammar": uid, "artifact_checksum": checksum,
+                  "digest_version": digests_mod.DIGEST_VERSION,
+                  "cases": cases}
         json.dump(corpus, open(os.path.join(cdir, "corpus.json"), "w"),
                   indent=1)
         report.append(rec)

@@ -12,8 +12,10 @@ across 422 language groups).
 | `oracle/run_oracle.py` | the ANTLR4 reference harness: runs the real ANTLR 4 tool (4.13.2, Python3 target) on the unit's `examples/` and records accept/reject/token counts (example files are read with `newline=""`, preserving CRLF verbatim as the Java tool does) |
 | `run_examples.rb` | runs example inputs through a compiled PARG artifact (accept/reject/timeout); a `SystemStackError` is recorded as `skip` for that example |
 | `audit_examples.py` | runs the oracle's example set (plus eligible examples of oracle-unavailable units) through the sealed artifacts and records per-unit accept/reject/timeout, oracle agreement and zero-accept units; raises the runner's Ruby thread stack to 16 MiB (`RUBY_THREAD_VM_STACK_SIZE`) for deep parses |
-| `build_corpora.py` | builds `corpora/<id>/corpus.json`, embeds a small `test { ... }` block where possible, and recompiles the artifact (same 16 MiB runner stack) |
-| `ledger.py` | rebuilds `coverage/ledger.json` + `coverage/ANTLR-UPSTREAM.json` + `coverage/ledger.md`; `--audit` adds the fidelity acceptance fields, totals and gap causes; explicit per-unit `fidelity_gap_explicit` notes explain known remaining gaps |
+| `build_corpora.py` | builds `corpora/<id>/corpus.json`, embeds a small `test { ... }` block where possible, and recompiles the artifact (same 16 MiB runner stack); records the byte-identical replay digests (`tree_hash` + `bound_hash`) of every accept case |
+| `digests.py` | records and verifies the replay digests of the frozen corpora: `--verify` re-parses every digest-carrying case through the engine and compares; the default bakes them (in-process through the Python runtime, or `--engine-digests FILE` merging the `tools/rust-replay --digests FILE` sidecar) |
+| `diagnostics.py` | the converter's unsupported-construct diagnosis: writes `coverage/ANTLR-DIAGNOSTICS.json` + `.md` from the per-unit conversion report (called by `ledger.py`) |
+| `ledger.py` | rebuilds `coverage/ledger.json` + `coverage/ANTLR-UPSTREAM.json` + `coverage/ledger.md` + `coverage/ANTLR-DIAGNOSTICS.*`; `--audit` adds the fidelity acceptance fields, totals and gap causes; explicit per-unit `fidelity_gap_explicit` notes explain known remaining gaps |
 | `closure.py` | rebuilds `coverage/closure.json` + `coverage/closure.md`: closure of the Semalume lite tier (`lite/manifests/`) against the ledger's `semalume_language` matching — deep languages, tracked gaps and multi-unit (duplicate) languages |
 
 ## Unit ids
@@ -95,7 +97,13 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   token over a repetition token that can match only a prefix of the
   literal (`HEX_LITERAL` `'0x' hex+` vs `DECIMAL_LITERAL` digits+:
   yara), and a token over a literal it extends (`('$' | STRING_ID)`:
-  yara). Equal-language ties keep their order;
+  yara). Equal-language ties keep their order. A literal is NOT a proper
+  extension when the other token's own nullable tail reaches the whole
+  literal: asm8080 `label : name | register_ | assemblerdirective` —
+  `NAME` `[A-Z?@] [A-Z0-9.$?@]*` matches `PC`/`ORG` too, so `REGISTER`
+  `'PC'` is not an extension and the declaration order stands; ordering
+  `register_` first committed `BPC:` to `B` and rejected the line
+  (round 11);
 - parser-literal token precedence: ANTLR implicit literal tokens win
   equal-length ties against lexer token rules, so a single-char or
   repetition token rule excludes parser literals at the tie unless the
@@ -117,8 +125,16 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   non-nullable item whose first characters overlap the star body matches
   up to the LAST such item, since ANTLR's lexer regex is longest-match
   and backtracking while PEG's repetition is possessive. `A* Y` becomes
-  `A*? Y !( A*? Y )` (turtle/prov-n `PN_PREFIX ((PN_CHARS | '.')*
-  PN_CHARS)?`, bibtex `LBRACE (ESC | B)* RBRACE`);
+  `A*? !( A+? Y ) Y` (turtle/prov-n `PN_PREFIX ((PN_CHARS | '.')*
+  PN_CHARS)?`, bibtex `LBRACE (ESC | B)* RBRACE`). The guard sits BEFORE
+  the trailing item and demands one more body step: an earlier
+  `A*? Y !( A*? Y )` asked whether another `A* Y` follows the token,
+  which vetoed a legitimate match whenever the rest of the file held one
+  more reachable `Y` — asm8080 `STRING : ''' ('''' |
+  ~''')* '''` rejected every string of a file that quotes twice,
+  because its body cannot step over the closing quote to reach the later
+  one (ANTLR's longest match stops at the first unreachable one too; the
+  guard is now the same question from the other side) (round 11);
 - nested sequences inside alternatives, optionals and repetition bodies
   are flattened so PARG's skip injection reaches every token
   (`inheritance : ':' ID | /* empty */` still skips the space after the
@@ -354,4 +370,76 @@ python3 tools/antlr/ledger.py --gv4 /path/to/grammars-v4 \
   --report /tmp/out/report.json --audit /tmp/audit.json
 # lite-tier closure (reads coverage/ledger.json + lite/manifests/)
 python3 tools/antlr/closure.py
+```
+
+## Replay digests (byte-identical 4-runtime replay)
+
+A corpus case carries `input` + `kind`, and every accept case carries two
+digests the native engine computes:
+
+| field | what it is |
+|---|---|
+| `tree_hash` | canonical (RFC 8785) sha256 of the entry's parse tree — the engine's `parse_shape` wire |
+| `bound_hash` | canonical sha256 of the entry's bound output — the `apply_bindings` map every consumer reads (`{}` when the artifact has no bindings) |
+
+Top-level `digest_version` (1) marks a corpus whose digests follow this
+definition. The format is additive: a corpus without the fields still
+loads, and the gates fall back to the accept/reject-only check.
+
+The reference producer is the **native engine**:
+
+```sh
+# bake: the engine writes a sidecar, the merger seals the corpora
+(cd tools/rust-replay && cargo run --release -- --digests /tmp/digests.json)
+python3 tools/antlr/digests.py --engine-digests /tmp/digests.json
+# verify (what CI and the three gates run)
+python3 tools/antlr/digests.py --verify
+(cd tools/rust-replay && cargo run --release)   # verifies as it replays
+python3 tools/py-replay.py
+node tools/ts-replay.mjs
+```
+
+`build_corpora.py` records the same digests when it freezes a corpus (through
+the Python runtime's `parsanol`, so it needs `parsanol >= 1.8.1`).
+
+### Which runtimes reproduce a digest
+
+| runtime | tree digest | bound digest | notes |
+|---|---|---|---|
+| rust (`tools/rust-replay`) | yes | yes | the reference producer |
+| python (`tools/py-replay.py`) | yes | yes | same engine, engine-side canonicalizer |
+| wasm/TS (`tools/ts-replay.mjs`) | yes | yes | same engine in wasm |
+| ruby (`parsanol parg test`) | **no** | n/a | acceptance-level replay only |
+
+The Ruby runtime is not a digest consumer: `Parsanol::PARG::Artifact#parse`
+returns a different tree serialization than the engine's `parse_shape` wire.
+Measured over the registry: 502 of the 1799 accept-case tree digests differ,
+identically on the gem's `:native` and `:reference` lanes and on parsanol
+1.8.18.3 and 1.8.25.0 — e.g. abnf `AnBn = "a" [AnBn] "b"` gives a
+two-element tree where the engine's wire has eight captures (the Ruby parse
+stops at the optional and the entry wrapper swallows the rest). The Ruby
+lane therefore stays on the acceptance-level gate (`parsanol parg test` over
+every grammar, which is what CI runs), and the byte-identical gate is the
+three engine runtimes (they agreed on all 1799 cases).
+
+The same measurement showed the hand-baked `parsanol_tree` record (the
+canonical flavors csv, ini, json, lua, toml carry a whole tree instead of a
+digest) is stale on 60 of its 75 cases across 8 corpora — `json` all 9,
+ladl 12, parg 19, pfs 12, mf2 5, fluent 1, smls 1, adoc 1 — because nothing
+ever compared it. The digest is the verified record; `parsanol_tree` is left
+as baked.
+
+## Converter diagnostics
+
+`coverage/ANTLR-DIAGNOSTICS.json` + `.md` persist what the converter does
+with every ANTLR4 construct it cannot translate, for **every** unit (not only
+the ones the ledger flags as fidelity gaps): the `counts` counters
+(`predicates_dropped`, `actions_dropped`, `modes`, `modes_simulated`,
+`unsupported_commands`, `token_sets`, `rule_args`, `labels_dropped`,
+`charset_properties`, `element_options`), the per-kind warning counts and
+the converter's own warning messages, with a vocabulary section explaining
+each counter. `ledger.py` writes it on every run; standalone:
+
+```sh
+python3 tools/antlr/diagnostics.py --report /tmp/out/report.json
 ```
