@@ -7,6 +7,9 @@ conversion report, and the compile results, then writes:
   coverage/ledger.json         per-unit ledger + totals + upstream pin
   coverage/ANTLR-UPSTREAM.json sha256 of every referenced .g4 file
   coverage/ledger.md           human-readable summary
+  coverage/ANTLR-DIAGNOSTICS.json|md  the converter's per-unit
+                                  unsupported-construct diagnosis
+                                  (tools/antlr/diagnostics.py)
 
 Usage:
   python3 tools/antlr/ledger.py [--gv4 /tmp/gv4-plain] \
@@ -30,6 +33,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from batch import discover_units  # noqa: E402
+from diagnostics import write_diagnostics  # noqa: E402
 
 REPO = "antlr/grammars-v4"
 URL = "https://github.com/antlr/grammars-v4"
@@ -95,11 +99,26 @@ EXPLICIT_GAP_NOTES = {
             "on `term_ : factor | option | repeat0 | repeat1`: PEG commits "
             "to `factor` for `prolog?`, while ANTLR adaptive prediction "
             "picks option `factor '?'`",
-    "rfc1035": "lexer longest-match needs backtracking across rule "
-            "boundaries: LDH_STR is a greedy right-recursive rule and "
-            "`LABEL : LETTER (LDH_STR* LET_DIG)*` must give back one "
-            "LDH_STR iteration so LET_DIG can match the last character; "
-            "PEG's repetition is possessive",
+    "rfc1035": "re-baked in round 11 (the greedy lexer tail guard now sits "
+            "before the trailing item): 2 of 3 oracle-accepted examples "
+            "parse; the remaining one still needs lexer longest match with "
+            "backtracking across rule boundaries — LDH_STR is a greedy "
+            "right-recursive rule and `LABEL : LETTER (LDH_STR* LET_DIG)*` "
+            "must give back one LDH_STR iteration so LET_DIG can match the "
+            "last character, and PEG's repetition is possessive",
+    "asm_asm8080": "re-generated in round 11 (the token longest-match "
+            "comparison no longer treats REGISTER 'PC' / ASSEMBLER_DIRECTIVE "
+            "'ORG' as extensions of NAME `[A-Z?@] [A-Z0-9.$?@\"*`, so "
+            "`label` keeps its declaration order and `BPC:` no longer "
+            "commits to REGISTER `B`; the greedy STRING tail no longer "
+            "vetoes a string in a file that quotes twice) — 0 of 11 examples "
+            "still accept, because `argument : number | opcode | ... | name` "
+            "orders NUMBER `'$'? [0-9A-F] [0-9A-F$]* 'H'?` before NAME: at "
+            "`COMMAND` NUMBER matches the `C` prefix and PEG commits, while "
+            "ANTLR's lexer gives the token to NAME (7 characters). Neither "
+            "token's language contains the other, so no rule order expresses "
+            "it: this is the token longest match across rule boundaries an "
+            "engine token layer has to provide",
     "ron": "possessive optional steals separators: the trailing `','?` "
             "inside structitem/mapitem consumes the comma the enclosing "
             "`(',' item)*` repetition needs, and PEG cannot revisit the "
@@ -776,6 +795,14 @@ def main():
     with open(os.path.join(args.out_dir, "ledger.md"), "w",
               encoding="utf-8") as fh:
         fh.write(render_markdown(ledger, len(upstream_files)) + "\n")
+
+    # Acceptance item (b) of parsanol/grammars#6: the converter's
+    # unsupported-construct diagnosis must be persisted for EVERY unit, not
+    # only the ones the ledger flags as fidelity gaps.
+    write_diagnostics(
+        reports, args.out_dir, unit_ids=[u["id"] for u in units],
+        upstream={"repo": REPO, "url": URL, "commit": commit,
+                  "commit_date": commit_date})
 
     print("units:", totals["units"])
     print("by_tier:", totals["by_tier"])

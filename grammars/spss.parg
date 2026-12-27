@@ -3,47 +3,47 @@
 grammar SpssParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS / NEWLINE )
-  program = [ trivia ] ( * ( ( [ trivia ] command ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  program = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) command ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   command = [ trivia ] starComment / [ trivia ] commentCommand / [ trivia ] beginDataCommand / [ trivia ] dataListCommand / [ trivia ] variableLabelsCommand / [ trivia ] valueLabelsCommand / [ trivia ] missingValuesCommand / [ trivia ] getFileCommand / [ trivia ] saveOutfileCommand / [ trivia ] computeCommand / [ trivia ] ifCommand / [ trivia ] doIfCommand / [ trivia ] loopCommand / [ trivia ] recodeCommand / [ trivia ] selectIfCommand / [ trivia ] executeCommand / [ trivia ] genericCommand
-  starComment = [ trivia ] ( STAR *? ( ( [ trivia ] ( %x00-D7FF / %xE000-10FFFF ) ) ) DOT )
-  commentCommand = [ trivia ] ( COMMENT_KW *? ( ( [ trivia ] ( %x00-D7FF / %xE000-10FFFF ) ) ) DOT )
-  beginDataCommand = [ trivia ] ( BEGIN_KW DATA_KW DOT * ( ( [ trivia ] dataLine ) ) END_KW DATA_KW DOT )
-  dataLine = [ trivia ] 1* ( ( [ trivia ] ( NUMBER / STRING / IDENTIFIER / PLUS / MINUS ) ) )
-  dataListCommand = [ trivia ] ( DATA_KW LIST [ ( [ trivia ] ( FREE / FIXED / LIST ) ) ] SLASH 1* ( ( [ trivia ] dataListVarSpec ) ) DOT )
-  dataListVarSpec = [ trivia ] ( 1* ( ( [ trivia ] IDENTIFIER ) ) [ ( [ trivia ] ( LPAREN IDENTIFIER RPAREN ) ) ] )
-  variableLabelsCommand = [ trivia ] ( VARIABLE LABELS variableLabelSpec * ( ( [ trivia ] ( SLASH variableLabelSpec ) ) ) DOT )
-  variableLabelSpec = [ trivia ] ( IDENTIFIER STRING )
-  valueLabelsCommand = [ trivia ] ( VALUE LABELS valueLabelSpec * ( ( [ trivia ] ( SLASH valueLabelSpec ) ) ) DOT )
-  valueLabelSpec = [ trivia ] ( 1* ( ( [ trivia ] IDENTIFIER ) ) 1* ( ( [ trivia ] valueLabelPair ) ) )
-  valueLabelPair = [ trivia ] ( literal STRING )
-  missingValuesCommand = [ trivia ] ( MISSING VALUES missingValuesSpec * ( ( [ trivia ] ( SLASH missingValuesSpec ) ) ) DOT )
-  missingValuesSpec = [ trivia ] ( 1* ( ( [ trivia ] IDENTIFIER ) ) LPAREN literal * ( ( [ trivia ] ( COMMA literal ) ) ) RPAREN )
-  getFileCommand = [ trivia ] ( GET FILE ASSIGN STRING DOT )
-  saveOutfileCommand = [ trivia ] ( SAVE OUTFILE ASSIGN STRING DOT )
-  computeCommand = [ trivia ] ( COMPUTE IDENTIFIER ASSIGN expr DOT )
-  ifCommand = [ trivia ] ( IF LPAREN expr RPAREN IDENTIFIER ASSIGN expr DOT )
-  doIfCommand = [ trivia ] ( DO IF LPAREN expr RPAREN DOT * ( ( [ trivia ] command ) ) * ( ( [ trivia ] ( ELSE IF LPAREN expr RPAREN DOT * ( ( [ trivia ] command ) ) ) ) ) [ ( [ trivia ] ( ELSE DOT * ( ( [ trivia ] command ) ) ) ) ] END_KW IF DOT )
-  loopCommand = [ trivia ] ( LOOP [ ( [ trivia ] ( IDENTIFIER ASSIGN expr TO expr ) ) ] [ ( [ trivia ] ( LPAREN expr RPAREN ) ) ] DOT * ( ( [ trivia ] command ) ) END_KW LOOP DOT )
-  recodeCommand = [ trivia ] ( RECODE 1* ( ( [ trivia ] IDENTIFIER ) ) 1* ( ( [ trivia ] recodeSpec ) ) [ ( [ trivia ] ( INTO 1* ( ( [ trivia ] IDENTIFIER ) ) ) ) ] DOT )
-  recodeSpec = [ trivia ] ( LPAREN recodeFrom * ( ( [ trivia ] ( COMMA recodeFrom ) ) ) ASSIGN literal RPAREN )
-  recodeFrom = [ trivia ] ( literal [ ( [ trivia ] ( THRU literal ) ) ] ) / [ trivia ] ALL
-  selectIfCommand = [ trivia ] ( SELECT IF LPAREN expr RPAREN DOT )
-  executeCommand = [ trivia ] ( EXECUTE DOT )
-  genericCommand = [ trivia ] ( IDENTIFIER *? ( ( [ trivia ] ( %x00-D7FF / %xE000-10FFFF ) ) ) DOT )
+  starComment = [ trivia ] STAR *? ( ( [ trivia ] !( DOT ) ( %x00-D7FF / %xE000-10FFFF ) ) ) DOT
+  commentCommand = [ trivia ] COMMENT_KW *? ( ( [ trivia ] !( DOT ) ( %x00-D7FF / %xE000-10FFFF ) ) ) DOT
+  beginDataCommand = [ trivia ] BEGIN_KW DATA_KW DOT * ( ( [ trivia ] !( END_KW ) dataLine ) ) END_KW DATA_KW DOT
+  dataLine = [ trivia ] 1* ( ( [ trivia ] ( NUMBER / STRING / IDENTIFIER / PLUS / MINUS ) !( !( ( [ trivia ] ( ( %x22-23 / %x27 / %x2B / %x2D-2E / %x30-39 / %x40-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
+  dataListCommand = [ trivia ] DATA_KW LIST [ ( [ trivia ] ( FREE / FIXED / LIST ) ) ] SLASH 1* ( ( [ trivia ] dataListVarSpec ) ) DOT
+  dataListVarSpec = [ trivia ] 1* ( ( [ trivia ] IDENTIFIER ) ) [ ( [ trivia ] LPAREN [ trivia ] IDENTIFIER [ trivia ] RPAREN ) ]
+  variableLabelsCommand = [ trivia ] VARIABLE LABELS variableLabelSpec * ( ( [ trivia ] !( DOT ) [ trivia ] SLASH [ trivia ] variableLabelSpec ) ) DOT
+  variableLabelSpec = [ trivia ] IDENTIFIER STRING
+  valueLabelsCommand = [ trivia ] VALUE LABELS valueLabelSpec * ( ( [ trivia ] !( DOT ) [ trivia ] SLASH [ trivia ] valueLabelSpec ) ) DOT
+  valueLabelSpec = [ trivia ] 1* ( ( [ trivia ] !( 1* ( ( [ trivia ] valueLabelPair ) ) ) IDENTIFIER ) ) 1* ( ( [ trivia ] valueLabelPair !( !( ( [ trivia ] ( ( %x22 / %x27 / %x2B / %x2D-39 / %x55 / %x58 / %x75 / %x78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) )
+  valueLabelPair = [ trivia ] literal STRING
+  missingValuesCommand = [ trivia ] MISSING VALUES missingValuesSpec * ( ( [ trivia ] !( DOT ) [ trivia ] SLASH [ trivia ] missingValuesSpec ) ) DOT
+  missingValuesSpec = [ trivia ] 1* ( ( [ trivia ] IDENTIFIER ) ) LPAREN literal * ( ( [ trivia ] !( RPAREN ) [ trivia ] COMMA [ trivia ] literal ) ) RPAREN
+  getFileCommand = [ trivia ] GET FILE ASSIGN STRING DOT
+  saveOutfileCommand = [ trivia ] SAVE OUTFILE ASSIGN STRING DOT
+  computeCommand = [ trivia ] COMPUTE IDENTIFIER ASSIGN expr DOT
+  ifCommand = [ trivia ] IF LPAREN expr RPAREN IDENTIFIER ASSIGN expr DOT
+  doIfCommand = [ trivia ] DO IF LPAREN expr RPAREN DOT * ( ( [ trivia ] command ) ) * ( ( [ trivia ] ELSE [ trivia ] IF [ trivia ] LPAREN [ trivia ] expr [ trivia ] RPAREN [ trivia ] DOT [ trivia ] * ( ( [ trivia ] command ) ) ) ) [ ( [ trivia ] ELSE [ trivia ] DOT [ trivia ] * ( ( [ trivia ] command !( !( ( [ trivia ] ( ( %x23 / %x2A / %x40-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ) ) ] END_KW IF DOT
+  loopCommand = [ trivia ] LOOP [ ( [ trivia ] IDENTIFIER [ trivia ] ASSIGN [ trivia ] expr [ trivia ] TO [ trivia ] expr ) ] [ ( [ trivia ] LPAREN [ trivia ] expr [ trivia ] RPAREN ) ] DOT * ( ( [ trivia ] !( END_KW ) command ) ) END_KW LOOP DOT
+  recodeCommand = [ trivia ] RECODE 1* ( ( [ trivia ] !( 1* ( ( [ trivia ] recodeSpec ) ) ) IDENTIFIER ) ) 1* ( ( [ trivia ] recodeSpec ) ) [ ( [ trivia ] INTO [ trivia ] 1* ( ( [ trivia ] IDENTIFIER ) ) ) ] DOT
+  recodeSpec = [ trivia ] LPAREN recodeFrom * ( ( [ trivia ] !( ASSIGN ) [ trivia ] COMMA [ trivia ] recodeFrom ) ) ASSIGN literal RPAREN
+  recodeFrom = [ trivia ] literal [ ( [ trivia ] THRU [ trivia ] literal ) ] / [ trivia ] ALL
+  selectIfCommand = [ trivia ] SELECT IF LPAREN expr RPAREN DOT
+  executeCommand = [ trivia ] EXECUTE DOT
+  genericCommand = [ trivia ] IDENTIFIER *? ( ( [ trivia ] !( DOT ) ( %x00-D7FF / %xE000-10FFFF ) ) ) DOT
   expr = [ trivia ] orExpr
-  orExpr = [ trivia ] ( andExpr * ( ( [ trivia ] ( ( OR / PIPE ) andExpr ) ) ) )
-  andExpr = [ trivia ] ( notExpr * ( ( [ trivia ] ( ( AND / AMP ) notExpr ) ) ) )
-  notExpr = [ trivia ] ( NOT notExpr ) / [ trivia ] relExpr
-  relExpr = [ trivia ] ( addExpr [ ( [ trivia ] ( relOp addExpr ) ) ] )
-  relOp = [ trivia ] EQ / [ trivia ] ASSIGN / [ trivia ] NE / [ trivia ] NE_OP / [ trivia ] NE_OP2 / [ trivia ] LT / [ trivia ] LT_OP / [ trivia ] LE / [ trivia ] LE_OP / [ trivia ] GT / [ trivia ] GT_OP / [ trivia ] GE / [ trivia ] GE_OP
-  addExpr = [ trivia ] ( mulExpr * ( ( [ trivia ] ( ( PLUS / MINUS ) mulExpr ) ) ) )
-  mulExpr = [ trivia ] ( powExpr * ( ( [ trivia ] ( ( STAR / SLASH ) powExpr ) ) ) )
-  powExpr = [ trivia ] ( unaryExpr [ ( [ trivia ] ( POW powExpr ) ) ] )
-  unaryExpr = [ trivia ] ( ( PLUS / MINUS ) unaryExpr ) / [ trivia ] postfixExpr
-  postfixExpr = [ trivia ] ( primaryExpr [ ( [ trivia ] ( LPAREN [ ( [ trivia ] argList ) ] RPAREN ) ) ] )
-  argList = [ trivia ] ( expr * ( ( [ trivia ] ( COMMA expr ) ) ) )
-  primaryExpr = [ trivia ] literal / [ trivia ] IDENTIFIER / [ trivia ] ( LPAREN expr RPAREN )
-  literal = [ trivia ] NUMBER / [ trivia ] STRING / [ trivia ] ( ( PLUS / MINUS ) NUMBER )
+  orExpr = [ trivia ] andExpr * ( ( [ trivia ] ( OR / PIPE ) [ trivia ] andExpr ) )
+  andExpr = [ trivia ] notExpr * ( ( [ trivia ] ( AND / AMP ) [ trivia ] notExpr ) )
+  notExpr = [ trivia ] NOT notExpr / [ trivia ] relExpr
+  relExpr = [ trivia ] addExpr [ ( [ trivia ] relOp [ trivia ] addExpr ) ]
+  relOp = [ trivia ] EQ / [ trivia ] ASSIGN / [ trivia ] NE / [ trivia ] NE_OP / [ trivia ] NE_OP2 / [ trivia ] LT / [ trivia ] LE_OP / [ trivia ] LE / [ trivia ] LT_OP / [ trivia ] GT / [ trivia ] GE_OP / [ trivia ] GE / [ trivia ] GT_OP
+  addExpr = [ trivia ] mulExpr * ( ( [ trivia ] ( PLUS / MINUS ) [ trivia ] mulExpr ) )
+  mulExpr = [ trivia ] powExpr * ( ( [ trivia ] ( STAR / SLASH ) [ trivia ] powExpr ) )
+  powExpr = [ trivia ] unaryExpr [ ( [ trivia ] POW [ trivia ] powExpr ) ]
+  unaryExpr = [ trivia ] ( PLUS / MINUS ) unaryExpr / [ trivia ] postfixExpr
+  postfixExpr = [ trivia ] primaryExpr [ ( [ trivia ] LPAREN [ trivia ] [ ( [ trivia ] argList ) ] [ trivia ] RPAREN ) ]
+  argList = [ trivia ] expr * ( ( [ trivia ] COMMA [ trivia ] expr ) )
+  primaryExpr = [ trivia ] literal / [ trivia ] IDENTIFIER / [ trivia ] LPAREN expr RPAREN
+  literal = [ trivia ] NUMBER / [ trivia ] STRING / [ trivia ] ( PLUS / MINUS ) NUMBER
   atomic WS = 1* ( ( %x09 / %x20 ) )
   atomic NEWLINE = 1* ( ( [ "\r" ] "\n" ) )
   atomic ALL = "ALL"
@@ -105,14 +105,14 @@ grammar SpssParser version "1.0.0" edition 2 {
   atomic DOT = "."
   atomic NUMBER = ( ( 1* ( DIGIT ) [ ( "." 1* ( DIGIT ) ) ] [ ( ( %x45 / %x65 ) [ ( %x2B / %x2D ) ] 1* ( DIGIT ) ) ] ) / ( "." 1* ( DIGIT ) [ ( ( %x45 / %x65 ) [ ( %x2B / %x2D ) ] 1* ( DIGIT ) ) ] ) )
   atomic DIGIT = %x30-39
-  atomic STRING = ( ( [ ( %x55 / %x58 / %x75 / %x78 ) ] "'" * ( ( "''" / ( %x00-09 / %x0B-0C / %x0E-26 / %x28-D7FF / %xE000-10FFFF ) ) ) "'" ) / ( [ ( %x55 / %x58 / %x75 / %x78 ) ] "\"" * ( ( "\"\"" / ( %x00-09 / %x0B-0C / %x0E-21 / %x23-D7FF / %xE000-10FFFF ) ) ) "\"" ) )
-  atomic IDENTIFIER = ( ( %x23 / %x40-5A / %x61-7A ) * ( IDCHAR ) * ( ( "." 1* ( IDCHAR ) ) ) )
+  atomic STRING = ( ( [ ( %x55 / %x58 / %x75 / %x78 ) ] "'" *? ( ( "''" / ( %x00-09 / %x0B-0C / %x0E-26 / %x28-D7FF / %xE000-10FFFF ) ) ) !( ( 1*? ( ( "''" / ( %x00-09 / %x0B-0C / %x0E-26 / %x28-D7FF / %xE000-10FFFF ) ) ) "'" ) ) "'" ) / ( [ ( %x55 / %x58 / %x75 / %x78 ) ] "\"" *? ( ( "\"\"" / ( %x00-09 / %x0B-0C / %x0E-21 / %x23-D7FF / %xE000-10FFFF ) ) ) !( ( 1*? ( ( "\"\"" / ( %x00-09 / %x0B-0C / %x0E-21 / %x23-D7FF / %xE000-10FFFF ) ) ) "\"" ) ) "\"" ) )
+  atomic IDENTIFIER = ( !( ( "VARIABLE" / "COMMENT" / "COMPUTE" / "EXECUTE" / "MISSING" / "OUTFILE" / "LABELS" / "RECODE" / "SELECT" / "VALUES" / "BEGIN" / "FIXED" / "VALUE" / "DATA" / "ELSE" / "FILE" / "FREE" / "INTO" / "LIST" / "LOOP" / "SAVE" / "THRU" / "WITH" / "ALL" / "AND" / "END" / "GET" / "NOT" / "BY" / "DO" / "EQ" / "GE" / "GT" / "IF" / "LE" / "LT" / "NE" / "OR" / "TO" ) !( IDCHAR ) ) ( %x23 / %x40-5A / %x61-7A ) * ( IDCHAR ) * ( ( "." 1* ( IDCHAR ) ) ) )
   atomic IDCHAR = ( %x23-24 / %x30-39 / %x40-5A / %x5F / %x61-7A )
-  entry main: program
+  __antlr_start = program * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
     accept "LOOP i = 1 TO 10.\nCOMPUTE total = total + i.\nEND LOOP.\n"
     accept "MISSING VALUES age (99) / income (-1, 0) / gender (9).\n"
     accept "COMPUTE total = income + 1000.\n\nIF (age >= 65) seniorFlag = 1.\n"
-    reject "DATA LIST FREE / id age income.\nBEGIN DATA.\n1 25 35000\n2 42 58000\n3 31 41000\nEND DATA.\n"
   }
 }

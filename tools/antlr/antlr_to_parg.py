@@ -1857,6 +1857,55 @@ class Emitter:
                 tail.append(out.pop())
             return tuple(out), tail
 
+        def _seq_matches_chars(elems, chars):
+            """True when a sequence of single-character elements can match
+            exactly the character sequence `chars` (repetitions take any
+            number of their characters, options zero or one)."""
+            def go(idx, ci, depth=0):
+                if idx == len(elems):
+                    return ci == len(chars)
+                if depth > 40:
+                    return False
+                el = elems[idx]
+                if el is None or el[0] in ("notlook", "eof", "pretrue"):
+                    return go(idx + 1, ci, depth + 1)
+                k = el[0]
+                if k in ("star", "star_lazy", "plus", "plus_lazy"):
+                    inner = el[1]
+                    if not _single_lex(inner):
+                        return False
+                    cr, ok = _fc_lex(inner)
+                    if not ok:
+                        return False
+                    n = 0
+                    while ci + n < len(chars) and any(
+                            lo <= chars[ci + n] <= hi for lo, hi in cr):
+                        n += 1
+                    least = 0 if k in ("star", "star_lazy") else 1
+                    for take in range(n, least - 1, -1):
+                        if go(idx + 1, ci + take, depth + 1):
+                            return True
+                    return False
+                if k in ("opt", "opt_lazy"):
+                    inner = el[1]
+                    if _single_lex(inner):
+                        cr, ok = _fc_lex(inner)
+                        if (ok and cr and ci < len(chars)
+                                and any(lo <= chars[ci] <= hi
+                                        for lo, hi in cr)
+                                and go(idx + 1, ci + 1, depth + 1)):
+                            return True
+                    return go(idx + 1, ci, depth + 1)
+                if not _single_lex(el):
+                    return False
+                cr, ok = _fc_lex(el)
+                if not ok or not cr or ci >= len(chars):
+                    return False
+                if not any(lo <= chars[ci] <= hi for lo, hi in cr):
+                    return False
+                return go(idx + 1, ci + 1, depth + 1)
+            return go(0, 0)
+
         _token_extends_cache = {}
 
         def _token_extends(a, b):
@@ -1937,6 +1986,17 @@ class Emitter:
                                 chars = [ord(c) for c in lit]
                                 if not any(lo <= chars[0] <= hi
                                            for lo, hi in cr):
+                                    continue
+                                # a's own nullable tail may reach the whole
+                                # literal (asm8080 NAME `[A-Z?@] [A-Z0-9…]*`
+                                # against REGISTER 'PC'): the literal is not
+                                # a proper extension of what a matches, so
+                                # ANTLR's longest match can pick either and
+                                # the declaration order stands (grammars#6
+                                # round 11)
+                                if _seq_matches_chars(list(x_core)
+                                                      + list(reversed(x_tail)),
+                                                      chars):
                                     continue
                                 if not rep or any(
                                         not any(lo <= c <= hi
@@ -3958,7 +4018,18 @@ class Emitter:
             such item (ANTLR regex/longest match): `(X* Y)` is possessive
             in PEG, so `((PN_CHARS | '.')* PN_CHARS)?` cannot finish
             `rdf:`, and `LBRACE (ESC | B)* RBRACE` swallows the closing
-            brace.  `A* Y` becomes `A*? Y !( A*? Y )`."""
+            brace.  `A* Y` becomes `A*? Y`, guarded so the star is only
+            extended when one more `A` still leads to a `Y`:
+            `A*? !( A+? Y ) Y`.  The guard sits BEFORE the trailing `Y`
+            and demands at least one more `A` step: the earlier form
+            `A*? Y !( A*? Y )` asked whether another `A* Y` follows the
+            token, which vetoes a legitimate match whenever the *rest of
+            the file* contains one more reachable `Y` — asm8080 `STRING :
+            '\\u0027' ('\\u0027\\u0027' | ~'\\u0027')* '\\u0027'` then rejected every
+            string of a file that quotes twice, because the body cannot
+            step over the closing quote to reach the later one (ANTLR's
+            longest match stops at the first unreachable one exactly as
+            the guarded lazy star does)."""
             if e is None:
                 return None
             k = e[0]
@@ -3977,8 +4048,9 @@ class Emitter:
                                 and rule_name not in _refs_closure(a_[1])
                                 and rule_name not in _refs_closure(y_)):
                             sl_ = ("star_lazy", a_[1])
-                            guard_ = ("notlook", ("seq", [sl_, y_]))
-                            items = items[:-2] + [sl_, y_, guard_]
+                            guard_ = ("notlook",
+                                      ("seq", [("plus_lazy", a_[1]), y_]))
+                            items = items[:-2] + [sl_, guard_, y_]
                 return ("seq", items)
             if k == "alt":
                 return ("alt", [_longest_tail(x, rule_name) for x in e[1]])
@@ -4223,6 +4295,10 @@ class Emitter:
             lines.append("  entry main: %s" % wrapper)
 
         lines.append("}")
+        warning_kinds = {}
+        for w in warnings:
+            warning_kinds[w.get("kind", "?")] = (
+                warning_kinds.get(w.get("kind", "?"), 0) + 1)
         return "\n".join(lines) + "\n", {
             "grammar": self.grammar_id,
             "parser_rules": len(parser_rules),
@@ -4234,6 +4310,7 @@ class Emitter:
             "synthetic_tokens": sum(1 for r in lexer_rules if r.get("synthetic")),
             "counts": conv.counts,
             "warnings": warnings[:200],
+            "warning_kinds": warning_kinds,
             "warning_count": len(warnings),
         }
 
