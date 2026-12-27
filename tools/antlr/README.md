@@ -413,14 +413,15 @@ the Python runtime's `parsanol`, so it needs `parsanol >= 1.8.1`).
 
 The Ruby runtime is not a digest consumer: `Parsanol::PARG::Artifact#parse`
 returns a different tree serialization than the engine's `parse_shape` wire.
-Measured over the registry: 502 of the 1799 accept-case tree digests differ,
+Measured over the registry: 502 of the 1799 accept-case tree digests of the
+round-10 corpora differ,
 identically on the gem's `:native` and `:reference` lanes and on parsanol
 1.8.18.3 and 1.8.25.0 — e.g. abnf `AnBn = "a" [AnBn] "b"` gives a
 two-element tree where the engine's wire has eight captures (the Ruby parse
 stops at the optional and the entry wrapper swallows the rest). The Ruby
 lane therefore stays on the acceptance-level gate (`parsanol parg test` over
 every grammar, which is what CI runs), and the byte-identical gate is the
-three engine runtimes (they agreed on all 1799 cases).
+three engine runtimes (they agreed on all 1803 cases).
 
 The same measurement showed the hand-baked `parsanol_tree` record (the
 canonical flavors csv, ini, json, lua, toml carry a whole tree instead of a
