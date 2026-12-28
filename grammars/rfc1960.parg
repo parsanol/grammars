@@ -7,8 +7,8 @@ grammar filter version "1.0.0" edition 2 {
   and_ = "&" filterlist
   or_ = "|" filterlist
   not_ = "!" filter_
-  filterlist = filter_ filterlist / filter_
-  item = simple / present / substring
+  filterlist = ( filter_ filterlist ) !( !( ( %x29 / !( %x00-D7FF / %xE000-10FFFF ) ) ) ) / filter_ !( !( ( %x29 / !( %x00-D7FF / %xE000-10FFFF ) ) ) ) / filter_ filterlist / filter_
+  item = simple !( !( ( %x29 / !( %x00-D7FF / %xE000-10FFFF ) ) ) ) / present !( !( ( %x29 / !( %x00-D7FF / %xE000-10FFFF ) ) ) ) / substring !( !( ( %x29 / !( %x00-D7FF / %xE000-10FFFF ) ) ) ) / simple / present / substring
   simple = attr filtertype value
   filtertype = EQUAL / APPROX / GREATER / LESS
   present = attr "=*"
@@ -24,11 +24,13 @@ grammar filter version "1.0.0" edition 2 {
   atomic GREATER = ">="
   atomic LESS = "<="
   atomic OCTETSTRING = 1* ( ( %x20 / %x2E / %x30-39 / %x41-5A / %x61-7A ) )
-  entry main: file_
+  __antlr_start = file_ * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
     accept "(cn=Babs Jensen)"
     accept "(!(cn=Tim Howes))"
-    reject "(o=univ*of*mich*)"
-    reject "(&(objectClass=Person)(|(sn=Jensen)(cn=Babs J*)))"
+    accept "(o=univ*of*mich*)"
+    reject "(file_ (filter_ ( (filtercomp (item (simple (attr cn) (filtertype =) (value Babs Jensen)))) )) <EOF>)"
+    reject "(file_ (filter_ ( (filtercomp (not_ ! (filter_ ( (filtercomp (item (simple (attr cn) (filtertype =) (value Tim Howes)))) )))) )) <EOF>)"
   }
 }

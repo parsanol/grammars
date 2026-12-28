@@ -1323,3 +1323,95 @@ class ViableLoopGuardTest(unittest.TestCase):
             rule_line(text, "desc"),
             "  desc = [ trivia ] * ( ( [ trivia ] "
             "( %x00-D7FF / %xE000-10FFFF ) ) )")
+
+
+class CallerLookaheadTest(unittest.TestCase):
+    """grammars#61: the caller follow as a one-character lookahead predicate
+    on every alternative of an ambiguous parser rule, with the plain ordered
+    choice kept as the fallback."""
+
+    def _expr_grammar(self):
+        return ("grammar T;\n"
+                "main : expr ';' ;\n"
+                "expr : ID | ID '+' ID ;\n"
+                "ID : [a-z]+ ;\n"
+                "SEMI : ';' ;\n"
+                "WS : [ \\t\\r\\n]+ -> skip ;\n")
+
+    def test_ambiguous_alternatives_carry_the_follow_guard(self):
+        text, report = convert_g4(self._expr_grammar())
+        guard = ("!( !( ( [ trivia ] ( %x3B / [ trivia ] "
+                 "!( %x00-D7FF / %xE000-10FFFF ) ) ) ) )")
+        line = rule_line(text, "expr")
+        # the longer alternative stays first and every alternative is
+        # guarded; the follow class is `;` plus end of input
+        self.assertEqual(
+            line,
+            "  expr = ( [ trivia ] ID \"+\" ID ) %s / ( [ trivia ] ID ) %s /"
+            " [ trivia ] ID \"+\" ID / [ trivia ] ID" % (guard, guard))
+        self.assertEqual(report["choice_lookahead"]["guarded"], ["expr"])
+        self.assertEqual(report["caller_lookahead"]["alternatives"], 2)
+
+    def test_guard_keeps_the_plain_ordered_choice_as_fallback(self):
+        text, _ = convert_g4(self._expr_grammar())
+        # the unguarded alternatives follow the guarded ones
+        self.assertTrue(rule_line(text, "expr").endswith(
+            "/ [ trivia ] ID \"+\" ID / [ trivia ] ID"))
+
+    def test_disjoint_first_sets_are_not_guarded(self):
+        text, report = convert_g4(
+            "grammar T;\n"
+            "main : item ';' ;\n"
+            "item : 'x' | 'y' ;\n"
+            "WS : [ ]+ -> skip ;\n")
+        self.assertEqual(rule_line(text, "item"),
+                         "  item = [ trivia ] \"x\" / [ trivia ] \"y\"")
+        self.assertEqual(report["choice_lookahead"]["ambiguous"], [])
+        self.assertEqual(report["caller_lookahead"]["rules"], 0)
+
+    def test_left_recursive_rule_is_never_guarded(self):
+        text, report = convert_g4(
+            "grammar T;\n"
+            "main : expr ';' ;\n"
+            "expr : expr '+' ID | ID ;\n"
+            "ID : [a-z]+ ;\n"
+            "WS : [ ]+ -> skip ;\n")
+        self.assertNotIn("!( !(", rule_line(text, "expr"))
+        self.assertEqual(report["choice_lookahead"]["guarded"], [])
+
+    def test_left_recursive_anchor_overlap_is_reported(self):
+        # a precedence decision the follow cannot make: two anchor
+        # alternatives of a left-recursive rule share a first character
+        _text, report = convert_g4(
+            "grammar T;\n"
+            "main : expr ';' ;\n"
+            "expr : expr '+' ID | ID | ID '!' ;\n"
+            "ID : [a-z]+ ;\n"
+            "WS : [ ]+ -> skip ;\n")
+        self.assertEqual(report["choice_lookahead"]["lr_ambiguous"], ["expr"])
+
+    def test_token_reference_alternatives_are_reported(self):
+        # the ANTLR lexer decides `foo`/`foobar` by longest match: a
+        # token-layer decision, not a parser prediction
+        _text, report = convert_g4(
+            "grammar T;\n"
+            "main : x ';' ;\n"
+            "x : A | B ;\n"
+            "A : 'foo' ;\n"
+            "B : 'foobar' ;\n"
+            "WS : [ ]+ -> skip ;\n")
+        self.assertEqual(report["choice_lookahead"]["token_ambiguous"], ["x"])
+
+    def test_dense_grammar_is_left_unguarded(self):
+        # the fallback doubles every guarded alternative; a grammar over
+        # the cap keeps its plain ordered choice (whole unit, deterministic)
+        saved = A.MAX_LK_ALTERNATIVES
+        A.MAX_LK_ALTERNATIVES = 1
+        try:
+            text, report = convert_g4(self._expr_grammar())
+        finally:
+            A.MAX_LK_ALTERNATIVES = saved
+        self.assertEqual(report["caller_lookahead"]["rules"], 0)
+        self.assertEqual(report["caller_lookahead"]["skipped_alternatives"], 2)
+        self.assertEqual(rule_line(text, "expr"),
+                         "  expr = [ trivia ] ID \"+\" ID / [ trivia ] ID")

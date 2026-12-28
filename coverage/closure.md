@@ -1,7 +1,7 @@
 # Semalume lite tier deep-grammar closure
 
-- Generated: 2026-12-27T10:00:30+00:00
-- Ledger: `coverage/ledger.json` (generated 2026-12-27T09:59:47+00:00, sha256 `821ca09c98f028efcc63b1497f865ef78042c189f4a7aee9cecb2352ddd5f6aa`)
+- Generated: 2026-12-28T00:15:37+00:00
+- Ledger: `coverage/ledger.json` (generated 2026-12-28T00:15:31+00:00, sha256 `9fa506e5e2ef5836eb080b1da1bdbae1e959e7d62f12bdb7f7350346ea2c5676`)
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Lite tier languages: 732 (`lite/manifests/*.json`)
 

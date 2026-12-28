@@ -1,6 +1,6 @@
 # ANTLR -> PARG converter diagnostics
 
-- Generated: 2026-12-27T10:11:40+00:00
+- Generated: 2026-12-28T00:15:31+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Converter: `tools/antlr/antlr_to_parg.py`
 - Per-unit detail: `coverage/ANTLR-DIAGNOSTICS.json` (same `units` map as this file's tables)
@@ -24,10 +24,10 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 
 | kind | meaning | warnings |
 |---|---|---:|
-| `predicate` | semantic predicate dropped | 436 |
+| `predicate` | semantic predicate dropped | 614 |
 | `action` | embedded action dropped | 987 |
 | `mode` | lexer mode not simulated | 243 |
-| `command` | lexer command not simulated | 163 |
+| `command` | lexer command not simulated | 233 |
 | `token-set` | token-level `~` set approximated | 40 |
 | `rule-arg` | rule argument dropped | 6 |
 | `trivia` | trivia/skip precedence note | 1 |
@@ -38,9 +38,9 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 | kind | warnings |
 |---|---:|
 | `action` | 987 |
-| `predicate` | 436 |
+| `predicate` | 614 |
 | `mode` | 243 |
-| `command` | 163 |
+| `command` | 233 |
 | `token-set` | 40 |
 | `rule-arg` | 6 |
 

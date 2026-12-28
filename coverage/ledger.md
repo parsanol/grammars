@@ -1,6 +1,6 @@
 # ANTLR grammars-v4 coverage ledger
 
-- Generated: 2026-12-27T09:59:47+00:00
+- Generated: 2026-12-28T00:15:31+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Pinned grammar files: 755 (sha256 in `coverage/ANTLR-UPSTREAM.json`)
 
@@ -17,7 +17,7 @@
 
 ## Fidelity (ANTLR oracle vs PARG artifacts)
 
-Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.18.3`, run 2026-12-27T09:58:51+00:00).
+Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.18.3`, run 2026-12-28T00:02:55+00:00).
 
 | metric | count |
 |---|---:|
@@ -27,12 +27,12 @@ Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py;
 | examples checked | 4589 |
 | oracle-compared examples | 3510 |
 | ANTLR accepted / rejected | 2970 / 540 |
-| PARG accepted / rejected / timeout / skip | 2603 / 1986 / 0 / 0 |
-| accept/reject agreement (oracle-compared) | 2844 |
-| mismatches (oracle-only / PARG-only) | 666 (660 / 6) |
-| units accepting >= 1 upstream example | 392 |
-| units accepting >= 1 ANTLR-accepted example | 353 |
-| units accepting zero upstream examples | 108 |
+| PARG accepted / rejected / timeout / skip | 2630 / 1959 / 0 / 0 |
+| accept/reject agreement (oracle-compared) | 2871 |
+| mismatches (oracle-only / PARG-only) | 639 (633 / 6) |
+| units accepting >= 1 upstream example | 393 |
+| units accepting >= 1 ANTLR-accepted example | 354 |
+| units accepting zero upstream examples | 107 |
 
 PARG rows cover every checked example, including those of oracle-unavailable units; ANTLR comparison and agreement rows cover only the oracle-compared examples.
 
@@ -42,13 +42,23 @@ Per-unit `fidelity_gap_cause` + `fidelity_gap` in `ledger.json` record each unit
 
 | cause | units | sample units |
 |---|---:|---|
-| ordered-choice-partial | 106 | abc, acme, action, agc, alloy, alm, alpherd, apl, ... |
+| adaptive-prediction-partial | 98 | abc, acme, action, agc, alloy, alm, alpherd, apl, ... |
 | oracle-unavailable | 43 | ada_ada2012, ada_ada2022, antlr_antlr2, antlr_antlr3, antlr_antlr4, awk, bison, c, ... |
-| ordered-choice | 34 | alf, amigae, arden, asm_asm8080, asm_asm8086, asm_asmMASM, asm_ptx_ptx-isa-1.0, asm_ptx_ptx-isa-2.1, ... |
+| adaptive-prediction | 33 | alf, amigae, arden, asm_asm8080, asm_asm8086, asm_asmMASM, asm_ptx_ptx-isa-1.0, asm_ptx_ptx-isa-2.1, ... |
 | converter-dropped-partial | 14 | autocode, kotlin_kotlin, kotlin_kotlin-formal, plantUML, properties, r, rexx, ruby, ... |
 | converter-dropped | 5 | tinyos_nesc, unreal_angelscript, vba_vba_cc, verilog_verilog_verilog, verilog_verilog_verilogpre |
 | parg-only-accepts | 4 | css3, edn, sql_mysql_Positive-Technologies, vba_vba_like |
 | no-artifact | 3 | _scripts_templates, bcpl_ignore_bcpl, bcpl_ignore_bcpl_2 |
+
+### Adaptive prediction (grammars#61)
+
+The `adaptive-prediction` causes are the ordered-choice residue ANTLR resolves with ALL(*) adaptive prediction (the alternative depends on the caller context). Class (a) -- a fixed-length lookahead from the caller -- is lowered by the converter: every ambiguous parser rule (>= 2 alternatives sharing a first character) guards its alternatives with the caller follow class and keeps the unguarded alternatives as the fallback (`tools/antlr/README.md`). What the guard does not clear is class (b), with one decision per unit (`adaptive_prediction.decision` in `ledger.json`):
+
+| decision | meaning | units | sample units |
+|---|---|---:|---|
+| token-layer | an overlapping pair that are both token references: the ANTLR lexer decides by longest match (parsanol-rs#1105) | 87 | acme, action, agc, alf, apl, aql, ... |
+| tracked-gap | possessive loop/optional or unbounded follow: a named engine gap (parsanol-rs#1078) | 34 | abc, alm, alpherd, amigae, arden, bdf, ... |
+| precedence-rewrite | a left-recursive rule with overlapping alternatives: precedence, not follow | 10 | alloy, clu, esolang_cool, hals, harbour, mizar, ... |
 
 ## Tier distribution (parser rules)
 

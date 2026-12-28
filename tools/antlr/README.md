@@ -269,6 +269,33 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   may be followed by the body again or by the loop's tail); the guard is
   skipped when it is vacuous (FIRST and FOLLOW already cover every valid
   code point, `desc : .*` before EOL) or the loop is lazy;
+- caller-context lookahead for the ordered-choice class (grammars#61):
+  ANTLR resolves a parser rule's alternatives by ALL(*) adaptive
+  prediction — the alternative is the one viable in the CALLER context
+  (round 11's datum: asm8080 `argument`; scotty `digits` must stop before
+  the caller's next prefix_exp).  An ambiguous parser rule (>= 2
+  alternatives whose first-character sets overlap, not left-recursive)
+  guards every alternative with the caller follow as a one-character
+  lookahead predicate and keeps the unguarded alternatives as the
+  fallback: `R = A1 &F / A2 &F / ... / A1 / A2 / ...` with
+  `&F = !( !( [ trivia ] ( FOLLOW_CLASS / EOF ) ) )` and FOLLOW_CLASS
+  the union over every caller context of the first characters that can
+  follow the rule (the same follow walk the viability guard uses).
+  The guard can only reject an alternative whose next character no
+  context can continue after; the unguarded fallback restores the plain
+  ordered choice whenever every guarded alternative was rejected
+  (including end of input: EOF is in the class, so an alternative that
+  runs to the end keeps working).  Left-recursive rules are never
+  guarded — PARG's left-recursion rewrite relies on their alternative
+  order and the decision is precedence, not follow (the ledger's
+  `adaptive-prediction` / `precedence-rewrite` gap).  A per-context
+  copy of the rule (`R__lk = A1 &F_ctx / ... / R`, one per distinct
+  caller follow) was measured and rejected: the contexts multiply
+  through recursion and nullable chains (37 copies for scotty's 9
+  rules) for no discrimination the follow class does not already give.
+  Without the EOF arm in the class the guard flips scotty but regresses
+  cpl and xpath_xpath1: the union class cannot tell a legitimate
+  end-of-input follow from an illegal one, so EOF stays in;
 - labels (`x=rule`), alt labels (`#label`) and element options are
   dropped (ANTLR labels are not tree nodes);
 - semantic predicates, embedded actions, lexer modes the state slot
