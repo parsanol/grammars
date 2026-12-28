@@ -39,6 +39,14 @@ grammar Ladl version "1.0.0" edition 2 {
   keyword_isa = ( %i"isa" ) as keyword_isa
   keyword_definition = ( "definition" ) as keyword_definition
   keyword_ref = ( "ref" ) as keyword_ref
+  keyword_import = ( %i"import" ) as keyword_import
+  ## override_kw = the `override` keyword prefix on an instance — a
+  ## whole-instance replacement of the same-named imported instance
+  ## (kaleidl/kaleidl-rs#87). The trailing whitespace is captured with
+  ## it, so an instance whose name merely starts with `override` is not
+  ## taken for the keyword. The capture is `override` — the shape the
+  ## fleet's LML mappers read off the `instance` node.
+  override_kw = ( %i"override" 1*( %x20 / %x09 / %x0D / %x0A ) ) as override
   lt_header = ( "<" ) as lt_header
   equals_attr = ( "=" ) as equals_attr
   semicolon_isa = ( ";" ) as semicolon_isa
@@ -56,17 +64,27 @@ grammar Ladl version "1.0.0" edition 2 {
   comma_array = ( "," ) as comma_array
   comma_array_trailing = ( "," ) as comma_array_trailing
 
-  ## lml = sp [instance *(sp instance)] sp — the whole document.
+  ## lml = sp [statement *(sp statement)] sp — the whole document.
   ## Repetitions over capturing rules use the separated form
   ## ([ x *(sp x) ]); a bare repetition of a dict-producing rule
   ## trips the native VM's subtree merge.
-  lml = sp [ instance *( sp instance ) ] sp
+  lml = sp [ statement *( sp statement ) ] sp
+
+  ## statement = a top-level statement: an `import "path"` directive or an
+  ## instance (kaleidl/kaleidl-rs#87).
+  statement = import_stmt / instance
+
+  ## import_stmt = `import "path"` — adopt another LML file. The path is
+  ## resolved relative to this file by the loader; the grammar only
+  ## parses (the module system is kaleidl/kaleidl-rs#87).
+  import_stmt = ( keyword_import sp string ) as import
 
   ## instance = a typed profile instance with a block body: `instance Name
   ## < Type` (the LADL worked profile), `Type "Name"` (the spec-annex
   ## style), or a header without its type and an `isa Type;` body
-  ## statement (the lutaml-lml spelling). All bind {name, type}.
-  instance = ( ( keyword_instance sp instance_name sp lt_header sp type_name / keyword_instance sp instance_quoted_name / keyword_instance sp instance_name / type_name sp instance_quoted_name / instance_name ) sp attr_block ) as instance
+  ## statement (the lutaml-lml spelling). All bind {name, type}. An
+  ## optional leading `override` marks a whole-instance override.
+  instance = ( [ override_kw ] ( keyword_instance sp instance_name sp lt_header sp type_name / keyword_instance sp instance_quoted_name / keyword_instance sp instance_name / type_name sp instance_quoted_name / instance_name ) sp attr_block ) as instance
 
   ## attr_block = the { ... } body of an instance: attributes and comments.
   attr_block = ( lbrace_attr_block sp [ attr_item *( sp attr_item ) ] sp rbrace_attr_block ) as block
@@ -175,6 +193,13 @@ grammar Ladl version "1.0.0" edition 2 {
     accept "instance S { isa LabelStyle; name = \"S\" }"
     accept "instance S { isa LabelStyle\n  name = \"S\"\n}"
     accept "LabelStyle { isa LabelStyle; name = \"S\" }"
+    accept "import \"base.lml\""
+    accept "import \"base.lml\"\n\ninstance A < LabelStyle {\n  name = \"A\"\n}"
+    accept "override Labeller \"ClauseLabeller\" {\n  id = \"clause_labeller\"\n}"
+    accept "import \"base.lml\"\n\noverride Labeller \"ClauseLabeller\" {\n  template = ref:(T)\n}"
+    accept "overrideFoo \"N\" {\n  name = \"N\"\n}"
+    reject "import"
+    reject "override {\n}"
     reject "instance \"S\" { isa ; }"
     reject "instance A LabelStyle {\n}"
     reject "instance A < LabelStyle {\n  name =\n}"
