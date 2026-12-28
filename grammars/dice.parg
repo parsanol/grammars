@@ -3,13 +3,13 @@
 grammar DiceNotationParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS )
-  file_ = [ trivia ] ( notation [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  notation = [ trivia ] dice / [ trivia ] number / [ trivia ] addOp
-  addOp = [ trivia ] ( multOp * ( ( [ trivia ] ( ADDOPERATOR multOp ) ) ) )
-  multOp = [ trivia ] ( operand * ( ( [ trivia ] ( MULTOPERATOR operand ) ) ) )
-  operand = [ trivia ] dice / [ trivia ] number / [ trivia ] ( LPAREN notation RPAREN )
-  dice = [ trivia ] ( [ ( [ trivia ] ADDOPERATOR ) ] [ ( [ trivia ] DIGIT ) ] DSEPARATOR DIGIT )
-  number = [ trivia ] ( [ ( [ trivia ] ADDOPERATOR ) ] DIGIT )
+  file_ = [ trivia ] notation [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  notation = ( [ trivia ] dice ) !( !( ( [ trivia ] ( %x29 / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] number ) !( !( ( [ trivia ] ( %x29 / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] addOp ) !( !( ( [ trivia ] ( %x29 / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] dice / [ trivia ] number / [ trivia ] addOp
+  addOp = [ trivia ] multOp * ( ( [ trivia ] ADDOPERATOR [ trivia ] multOp ) )
+  multOp = [ trivia ] operand * ( ( [ trivia ] MULTOPERATOR [ trivia ] operand ) )
+  operand = ( [ trivia ] dice ) !( !( ( [ trivia ] ( ( %x29-2B / %x2D / %x2F ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] number ) !( !( ( [ trivia ] ( ( %x29-2B / %x2D / %x2F ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] LPAREN notation RPAREN ) !( !( ( [ trivia ] ( ( %x29-2B / %x2D / %x2F ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] dice / [ trivia ] number / [ trivia ] LPAREN notation RPAREN
+  dice = [ trivia ] [ ( [ trivia ] ADDOPERATOR ) ] [ ( [ trivia ] DIGIT ) ] DSEPARATOR DIGIT
+  number = [ trivia ] [ ( [ trivia ] ADDOPERATOR ) ] DIGIT
   atomic DSEPARATOR = ( "d" / "D" )
   atomic DIGIT = 1* ( %x30-39 )
   atomic ADDOPERATOR = ( ADD / SUB )
@@ -21,12 +21,13 @@ grammar DiceNotationParser version "1.0.0" edition 2 {
   atomic LPAREN = "("
   atomic RPAREN = ")"
   atomic WS = 1* ( ( %x09-0A / %x0D ) )
-  entry main: file_
+  __antlr_start = file_ * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
     accept "d6"
     accept "1D6\n"
-    accept "30d100"
-    reject "2-8/2"
-    reject "2-8*2"
+    accept "2-8/2"
+    reject "1d"
+    reject "5dz"
   }
 }

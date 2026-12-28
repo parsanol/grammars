@@ -213,6 +213,51 @@ def oracle_reason_category(reason):
     return (reason or "").split(":", 1)[0].strip()
 
 
+# The ordered-choice residue classified by the lookahead it needs
+# (grammars#61, round 12).  Class (a) -- a fixed-length lookahead from the
+# caller -- is lowered by the converter: every ambiguous parser rule (>= 2
+# alternatives sharing a first character) guards its alternatives with the
+# caller follow class and keeps the unguarded alternatives as the fallback
+# (`tools/antlr/README.md`, caller-context lookahead).  What that lowering
+# does not clear is class (b): ANTLR's ALL(*) adaptive prediction, which a
+# rule-local rewrite cannot express.  The per-unit decision is read from the
+# conversion report's `choice_lookahead` diagnosis:
+#
+#   token-layer         an overlapping alternative pair that are both token
+#                       references (through single-branch wrappers): the
+#                       ANTLR LEXER decides by longest match across token
+#                       rules -- parsanol-rs#1105 (a token layer), not a
+#                       parser prediction
+#   precedence-rewrite  a left-recursive rule with overlapping alternatives:
+#                       PARG's left-recursion rewrite keeps the alternative
+#                       order, so the decision is precedence, not follow (a
+#                       precedence-level rewrite would have to be per
+#                       grammar; no general lowering exists)
+#   tracked-gap         neither: a possessive loop/optional (adaptive-loop
+#                       viability) or an unbounded follow; named gap until
+#                       the engine grows caller-context prediction
+#                       (parsanol-rs#1078)
+#
+# Class (c) -- not a prediction problem at all (oracle noise, non-source
+# examples) -- is recorded with its own cause below when it occurs.
+ADAPTIVE_PREDICTION_DECISIONS = (
+    "token-layer", "precedence-rewrite", "tracked-gap")
+
+
+def choice_lookahead_of(report):
+    return (report or {}).get("choice_lookahead") or {}
+
+
+def adaptive_prediction_decision(report):
+    """The dominant class-(b) mechanism of a unit's residue."""
+    cl = choice_lookahead_of(report)
+    if cl.get("token_ambiguous"):
+        return "token-layer"
+    if cl.get("lr_ambiguous"):
+        return "precedence-rewrite"
+    return "tracked-gap"
+
+
 def load_json(path):
     """Return parsed JSON when the file exists, else None."""
     if not path or not os.path.isfile(path):
@@ -361,6 +406,8 @@ def classify_fidelity_gap(rec, report):
         # not a fidelity gap.
         return None, None
     feats = dropped_features(report)
+    cl = choice_lookahead_of(report)
+    decision = adaptive_prediction_decision(report)
     if zero:
         if not rec.get("oracle_available"):
             reason = (rec.get("oracle_reason") or "").strip()
@@ -372,15 +419,21 @@ def classify_fidelity_gap(rec, report):
             return "oracle-unavailable", detail
         if feats:
             return "converter-dropped", "dropped: " + ", ".join(feats)
-        return ("ordered-choice",
-                "no converter-dropped feature; PEG ordered choice / token "
-                "precedence vs ANTLR adaptive prediction")
+        return ("adaptive-prediction",
+                "no converter-dropped feature; ANTLR ALL(*) adaptive "
+                "prediction (%s; caller-follow guard on %d of %d ambiguous "
+                "rules)" % (decision, len(cl.get("guarded") or []),
+                            len(cl.get("ambiguous") or [])))
     # partial: some examples accepted, but some ANTLR-accepted ones rejected
     detail = "oracle-only %d" % oracle_only
     if feats:
         return "converter-dropped-partial", detail + "; dropped: " + \
             ", ".join(feats)
-    return "ordered-choice-partial", detail
+    return ("adaptive-prediction-partial",
+            "%s; ANTLR ALL(*) adaptive prediction (%s; caller-follow guard "
+            "on %d of %d ambiguous rules)"
+            % (detail, decision, len(cl.get("guarded") or []),
+               len(cl.get("ambiguous") or [])))
 
 
 def render_markdown(ledger, upstream_file_count):
@@ -476,6 +529,50 @@ def render_markdown(ledger, upstream_file_count):
                 lines.append("| %s | %d | %s |"
                              % (cause, causes[cause], sample))
             lines.append("")
+            decisions = totals.get("adaptive_prediction_decisions") or {}
+            if decisions:
+                lines.append("### Adaptive prediction (grammars#61)")
+                lines.append("")
+                lines.append(
+                    "The `adaptive-prediction` causes are the ordered-choice "
+                    "residue ANTLR resolves with ALL(*) adaptive prediction "
+                    "(the alternative depends on the caller context). Class "
+                    "(a) -- a fixed-length lookahead from the caller -- is "
+                    "lowered by the converter: every ambiguous parser rule "
+                    "(>= 2 alternatives sharing a first character) guards "
+                    "its alternatives with the caller follow class and keeps "
+                    "the unguarded alternatives as the fallback "
+                    "(`tools/antlr/README.md`). What the guard does not "
+                    "clear is class (b), with one decision per unit "
+                    "(`adaptive_prediction.decision` in `ledger.json`):")
+                lines.append("")
+                lines.append("| decision | meaning | units | sample units |")
+                lines.append("|---|---|---:|---|")
+                meaning = {
+                    "token-layer": "an overlapping pair that are both token "
+                                   "references: the ANTLR lexer decides by "
+                                   "longest match (parsanol-rs#1105)",
+                    "precedence-rewrite": "a left-recursive rule with "
+                                          "overlapping alternatives: "
+                                          "precedence, not follow",
+                    "tracked-gap": "possessive loop/optional or unbounded "
+                                   "follow: a named engine gap "
+                                   "(parsanol-rs#1078)",
+                }
+                dec_ids = {}
+                for u in ledger["units"]:
+                    ap = u.get("adaptive_prediction")
+                    if ap:
+                        dec_ids.setdefault(ap["decision"], []).append(u["id"])
+                for d in sorted(decisions, key=lambda d: (-decisions[d], d)):
+                    ids = sorted(dec_ids.get(d, []))
+                    sample = ", ".join(ids[:6])
+                    if len(ids) > 6:
+                        sample += ", ..."
+                    lines.append("| %s | %s | %d | %s |"
+                                 % (d, meaning.get(d, ""), decisions[d],
+                                    sample))
+                lines.append("")
 
     lines.append("## Tier distribution (parser rules)")
     lines.append("")
@@ -678,6 +775,19 @@ def main():
             cause, detail = classify_fidelity_gap(rec, rep)
             entry["fidelity_gap_cause"] = cause
             entry["fidelity_gap"] = detail
+            if cause and cause.startswith("adaptive-prediction"):
+                cl_ = choice_lookahead_of(rep)
+                entry["adaptive_prediction"] = {
+                    "decision": adaptive_prediction_decision(rep),
+                    "ambiguous_rules": len(cl_.get("ambiguous") or []),
+                    "guarded_rules": len(cl_.get("guarded") or []),
+                    "token_ambiguous_rules": len(
+                        cl_.get("token_ambiguous") or []),
+                    "lr_ambiguous_rules": len(cl_.get("lr_ambiguous") or []),
+                    "token_ambiguous": sorted(
+                        cl_.get("token_ambiguous") or [])[:8],
+                    "lr_ambiguous": sorted(cl_.get("lr_ambiguous") or [])[:8],
+                }
             note = EXPLICIT_GAP_NOTES.get(unit["id"])
             if note and cause:
                 entry["fidelity_gap_explicit"] = note
@@ -727,6 +837,12 @@ def main():
             c = u.get("fidelity_gap_cause")
             if c:
                 gap_causes[c] = gap_causes.get(c, 0) + 1
+        ap_decisions = {}
+        for u in have:
+            ap = u.get("adaptive_prediction")
+            if ap:
+                d = ap["decision"]
+                ap_decisions[d] = ap_decisions.get(d, 0) + 1
         totals.update({
             "oracle_available_units": sum(
                 1 for u in have if u["oracle_available"]),
@@ -758,6 +874,8 @@ def main():
                 if u["examples_checked"] > 0 and not u["accepts_upstream"]),
             "fidelity_gap_causes": dict(sorted(
                 gap_causes.items(), key=lambda kv: (-kv[1], kv[0]))),
+            "adaptive_prediction_decisions": dict(sorted(
+                ap_decisions.items(), key=lambda kv: (-kv[1], kv[0]))),
         })
 
     ledger = {

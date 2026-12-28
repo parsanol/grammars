@@ -92,6 +92,17 @@ EPS_EXPR = "[ ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ]
 
 CAPTURE_PROFILES = ("none", "semalume", "semalume-cst")
 
+# Caller-context lookahead for the ordered-choice class (grammars#61): an
+# ambiguous parser rule (>= 2 alternatives with overlapping first-character
+# sets) guards every alternative with the caller follow class (PARG spells
+# `&X` as `!( !( X ) )`) and keeps the unguarded alternatives as the
+# fallback.  Overridable through the environment for measurement runs only.
+CALLER_LOOKAHEAD = os.environ.get("PARG_CALLER_LOOKAHEAD", "1") != "0"
+# guarded alternatives per grammar: the unguarded fallback doubles them and
+# compile time grows faster than the alternative count (sql_tsql: 2048)
+MAX_LK_ALTERNATIVES = max(0, int(os.environ.get(
+    "PARG_MAX_LK_ALTERNATIVES", "256")))
+
 # Names the emitter introduces itself (never collide with a synthetic token).
 IMPLICIT_RULE_NAMES = {"trivia"}
 
@@ -3397,6 +3408,7 @@ class Emitter:
 
         # parser rules
         EOF_EXPR = PARSER_EOF
+        parser_final = []
         for r in parser_rules:
             name = nm(r["name"])
             exprs, has_empty = parser_branches[r["name"]]
@@ -3825,8 +3837,11 @@ class Emitter:
                     return e
 
                 exprs = [strip_dup_trivia(b) for b in exprs]
-            capture_parser = self.captures == "semalume-cst"
+            parser_final.append((name, exprs, has_empty, is_lr))
 
+        capture_parser = self.captures == "semalume-cst"
+
+        def render_parser_body(name, exprs, has_empty, is_lr):
             def render_branch(b):
                 txt = render_top(b)
                 # a left-recursive rule cannot wrap its whole body (PARG
@@ -3850,7 +3865,170 @@ class Emitter:
                 body = rendered[0] if len(rendered) == 1 else " / ".join(rendered)
             if capture_parser and not is_lr:
                 body = "( %s ) as %s" % (body, name)
-            lines.append("  %s = %s" % (name, body))
+            return body
+
+        # ---- caller-context lookahead for the ordered-choice class -------
+        # ANTLR resolves a parser rule's alternatives with ALL(*) adaptive
+        # prediction: an alternative is chosen for the FOLLOW the call site
+        # provides, so the same rule takes different alternatives for the
+        # same next token depending on where it was invoked (round 11's
+        # datum: asm8080 `argument`; scotty `digits` must stop before the
+        # caller's next prefix_exp).  PEG's ordered choice commits to the
+        # first alternative that matches locally, and the rule-local guards
+        # of the earlier rounds only close the cases whose lookahead is a
+        # function of the rule itself.
+        #
+        # The lowering adds the caller follow as a fixed one-character
+        # lookahead predicate (the same shape as the adaptive-loop viability
+        # guard): for an ambiguous rule -- >= 2 alternatives with overlapping
+        # first-character sets -- every alternative is guarded with
+        # `&( [ trivia ] FOLLOW_CLASS )` and the unguarded alternatives are
+        # kept as the fallback:
+        #
+        #   R = A1 &F / A2 &F / ... / An &F / A1 / A2 / ... / An
+        #
+        # FOLLOW_CLASS is the union over every caller context of the
+        # first-character set that can follow the rule in the ENTIRE rule
+        # graph (the same follow walk the viability guard uses: tails
+        # continued through nullable rules and loop bodies).  The union is
+        # a sound over-approximation of the site-specific follows: a viable
+        # alternative's next character is always in the class, so the guard
+        # can only *reject* an alternative the input cannot continue after
+        # -- and the unguarded fallback restores the plain ordered choice
+        # whenever every guarded alternative was rejected (end of input in
+        # particular: EOF is never in the class, which is what lets an
+        # alternative that runs to EOF lose to a viable shorter one).
+        #
+        # An exact per-context copy of the rule (one copy per distinct
+        # caller follow, `A1 &F_ctx / ... / R`) was measured and rejected:
+        # the contexts multiply through recursion and nullable chains
+        # (scotty: 37 copies for a 9-rule grammar; asm8080 did not convert
+        # in a minute) for no discrimination the first-character class does
+        # not already give.  Left-recursive rules are never guarded: PARG's
+        # left-recursion rewrite relies on their alternative order, and the
+        # precedence decision is the tracked `adaptive-prediction` gap.
+        caller_lookahead_report = {"rules": 0, "alternatives": 0,
+                                   "ambiguous_rules": 0,
+                                   "token_ambiguous_rules": 0,
+                                   "lr_ambiguous_rules": 0,
+                                   "skipped_alternatives": 0}
+        choice_lookahead = {"ambiguous": [], "guarded": [],
+                            "token_ambiguous": [], "lr_ambiguous": []}
+        if CALLER_LOOKAHEAD and not capture_parser and len(parser_final) > 1:
+            pref_ = self.preferred_entry
+            if pref_ and any(r["name"] == pref_ for r in parser_rules):
+                entry_name_ = nm(pref_)
+            elif parser_rules:
+                entry_name_ = nm(parser_rules[0]["name"])
+            else:
+                entry_name_ = None
+            token_names_ = {nm(r["name"]) for r in lexer_rules}
+            follows_ = follow_sets()
+
+            def _no_trivia(x_):
+                while (x_ is not None and x_[0] == "seq" and x_[1]
+                       and x_[1][0] == ("opt", ("ref", "trivia"))):
+                    rest_ = x_[1][1:]
+                    if not rest_:
+                        return None
+                    x_ = rest_[0] if len(rest_) == 1 else ("seq", rest_)
+                return x_
+
+            def _overlap_pairs(exprs_):
+                """Pairs of alternatives sharing a first character (the
+                decisions PEG must make locally and ANTLR predicts)."""
+                if len(exprs_) < 2:
+                    return []
+                fcs_ = []
+                for b_ in exprs_:
+                    r_, ok_ = _first_chars(
+                        _no_trivia(b_), tok_first=guard_tok_first)
+                    if not ok_:
+                        return []
+                    fcs_.append(r_)
+                return [(i_, j_) for i_ in range(len(fcs_))
+                        for j_ in range(i_ + 1, len(fcs_))
+                        if fcs_[i_] and fcs_[j_]
+                        and _overlap(fcs_[i_], fcs_[j_])]
+
+            def _is_token_pair(exprs_, pairs_):
+                """True when an overlapping pair are both token references
+                (through single-branch wrapper rules): ANTLR's LEXER decides
+                them by longest match, no parser-level prediction can."""
+                for i_, j_ in pairs_:
+                    a_ = _branch_token_ref(_no_trivia(exprs_[i_]))
+                    b_ = _branch_token_ref(_no_trivia(exprs_[j_]))
+                    if a_ is not None and b_ is not None and a_ != b_:
+                        return True
+                return False
+
+            for (name_, exprs_, has_empty_, is_lr_) in parser_final:
+                if len(exprs_) < 2 or name_ == entry_name_:
+                    continue
+                if is_lr_:
+                    # PARG's left-recursion rewrite keeps the alternative
+                    # order: a precedence decision, not a follow decision.
+                    # FIRST of a self-referential alternative is not
+                    # computable, so the overlap is asked of the anchor
+                    # (non-recursive) alternatives only.
+                    anchors_ = [b_ for b_ in exprs_
+                                if not leftmost_ref(b_, name_, rules_map)]
+                    if _overlap_pairs(anchors_):
+                        choice_lookahead["lr_ambiguous"].append(name_)
+                    continue
+                pairs_ = _overlap_pairs(exprs_)
+                if not pairs_:
+                    continue
+                choice_lookahead["ambiguous"].append(name_)
+                if _is_token_pair(exprs_, pairs_):
+                    choice_lookahead["token_ambiguous"].append(name_)
+
+            guardable_ = []
+            for idx_, (name_, exprs_, has_empty_, is_lr_) in enumerate(
+                    parser_final):
+                if is_lr_ or name_ == entry_name_ or len(exprs_) < 2:
+                    continue
+                if name_ not in choice_lookahead["ambiguous"]:
+                    continue
+                fr_ = strip_surrogates(merge_ranges(list(follows_.get(name_, []))))
+                if not fr_:
+                    continue
+                # a follow class that already covers every code point can
+                # never reject: skip the vacuous guard
+                if not strip_surrogates(complement_ranges(fr_)):
+                    continue
+                guardable_.append((idx_, name_, exprs_, has_empty_, is_lr_, fr_))
+            # the fallback doubles every guarded alternative, and PARG's
+            # compile time grows faster than the alternative count: a dense
+            # grammar (asm_nasm 2556 alternatives over 118 rules, sql_tsql
+            # 2048) would take minutes to compile for lookahead the class
+            # cannot sharpen there, so the whole unit is left unguarded
+            if sum(len(g_[2]) for g_ in guardable_) > MAX_LK_ALTERNATIVES:
+                caller_lookahead_report["skipped_alternatives"] = sum(
+                    len(g_[2]) for g_ in guardable_)
+                guardable_ = []
+            for (idx_, name_, exprs_, has_empty_, is_lr_, fr_) in guardable_:
+                guard_ = ("alt", [("class", fr_), ("eof",)])
+                if trivia_refs:
+                    guard_ = ("seq", [("opt", ("ref", "trivia")), guard_])
+                guarded_ = [("seq", [b_, ("notlook", ("notlook", guard_))])
+                            for b_ in exprs_]
+                parser_final[idx_] = (name_, guarded_ + list(exprs_),
+                                      has_empty_, is_lr_)
+                caller_lookahead_report["rules"] += 1
+                caller_lookahead_report["alternatives"] += len(exprs_)
+                choice_lookahead["guarded"].append(name_)
+        caller_lookahead_report["ambiguous_rules"] = len(
+            choice_lookahead["ambiguous"])
+        caller_lookahead_report["token_ambiguous_rules"] = len(
+            choice_lookahead["token_ambiguous"])
+        caller_lookahead_report["lr_ambiguous_rules"] = len(
+            choice_lookahead["lr_ambiguous"])
+        choice_lookahead["guarded"] = sorted(choice_lookahead["guarded"])
+
+        for (name, exprs, has_empty, is_lr) in parser_final:
+            lines.append("  %s = %s" % (
+                name, render_parser_body(name, exprs, has_empty, is_lr)))
 
         # lexer rules: atomic, skip-injection off inside the token
         EOF_EXPR = LEXER_EOF
@@ -4312,6 +4490,8 @@ class Emitter:
             "warnings": warnings[:200],
             "warning_kinds": warning_kinds,
             "warning_count": len(warnings),
+            "caller_lookahead": caller_lookahead_report,
+            "choice_lookahead": choice_lookahead,
         }
 
 def main():

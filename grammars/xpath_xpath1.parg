@@ -3,33 +3,33 @@
 grammar xpath version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( Whitespace )
-  main = [ trivia ] ( expr [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
+  main = [ trivia ] expr [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
   locationPath = [ trivia ] relativeLocationPath / [ trivia ] absoluteLocationPathNoroot
-  absoluteLocationPathNoroot = [ trivia ] ( "/" relativeLocationPath ) / [ trivia ] ( "//" relativeLocationPath )
-  relativeLocationPath = [ trivia ] ( step * ( ( [ trivia ] ( ( "//" / "/" ) step ) ) ) )
-  step = [ trivia ] ( axisSpecifier nodeTest * ( ( [ trivia ] predicate ) ) ) / [ trivia ] abbreviatedStep
-  axisSpecifier = [ trivia ] ( AxisName "::" ) / [ trivia ] [ ( [ trivia ] AT ) ]
-  nodeTest = [ trivia ] nameTest / [ trivia ] ( NodeType "(" ")" ) / [ trivia ] ( "processing-instruction" "(" Literal ")" )
-  predicate = [ trivia ] ( "[" expr "]" )
-  abbreviatedStep = [ trivia ] ".." / [ trivia ] "."
+  absoluteLocationPathNoroot = ( [ trivia ] "/" relativeLocationPath ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x3C-3E / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] "//" relativeLocationPath ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x3C-3E / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] "/" relativeLocationPath / [ trivia ] "//" relativeLocationPath
+  relativeLocationPath = [ trivia ] step * ( ( [ trivia ] ( "//" / "/" ) [ trivia ] step ) )
+  step = [ trivia ] axisSpecifier nodeTest * ( ( [ trivia ] predicate ) ) / [ trivia ] abbreviatedStep
+  axisSpecifier = [ trivia ] AxisName "::" / [ trivia ] [ ( [ trivia ] AT ) ]
+  nodeTest = ( [ trivia ] nameTest ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x2F / %x3C-3E / %x5B / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] NodeType "(" ")" ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x2F / %x3C-3E / %x5B / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] "processing-instruction" "(" Literal ")" ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x2F / %x3C-3E / %x5B / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] nameTest / [ trivia ] NodeType "(" ")" / [ trivia ] "processing-instruction" "(" Literal ")"
+  predicate = [ trivia ] "[" expr "]"
+  abbreviatedStep = ( [ trivia ] ".." ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x2F / %x3C-3E / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] "." ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x2F / %x3C-3E / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] ".." / [ trivia ] "."
   expr = [ trivia ] orExpr
-  primaryExpr = [ trivia ] variableReference / [ trivia ] ( "(" expr ")" ) / [ trivia ] Literal / [ trivia ] Number / [ trivia ] functionCall
-  functionCall = [ trivia ] ( functionName "(" [ ( [ trivia ] ( expr * ( ( [ trivia ] ( "," expr ) ) ) ) ) ] ")" )
-  unionExprNoRoot = [ trivia ] ( pathExprNoRoot [ ( [ trivia ] ( "|" unionExprNoRoot ) ) ] ) / [ trivia ] ( "/" "|" unionExprNoRoot )
-  pathExprNoRoot = [ trivia ] locationPath / [ trivia ] ( filterExpr [ ( [ trivia ] ( ( "//" / "/" ) relativeLocationPath ) ) ] )
-  filterExpr = [ trivia ] ( primaryExpr * ( ( [ trivia ] predicate ) ) )
-  orExpr = [ trivia ] ( andExpr * ( ( [ trivia ] ( OR andExpr ) ) ) )
-  andExpr = [ trivia ] ( equalityExpr * ( ( [ trivia ] ( AND equalityExpr ) ) ) )
-  equalityExpr = [ trivia ] ( relationalExpr * ( ( [ trivia ] ( ( "=" / "!=" ) relationalExpr ) ) ) )
-  relationalExpr = [ trivia ] ( additiveExpr * ( ( [ trivia ] ( ( "<=" / ">=" / "<" / ">" ) additiveExpr ) ) ) )
-  additiveExpr = [ trivia ] ( multiplicativeExpr * ( ( [ trivia ] ( ( "+" / "-" ) multiplicativeExpr ) ) ) )
-  multiplicativeExpr = [ trivia ] ( unaryExprNoRoot [ ( [ trivia ] ( ( "*" / DIV / MOD ) multiplicativeExpr ) ) ] ) / [ trivia ] ( "/" [ ( [ trivia ] ( ( DIV / MOD ) multiplicativeExpr ) ) ] )
-  unaryExprNoRoot = [ trivia ] ( * ( ( [ trivia ] "-" ) ) unionExprNoRoot )
-  qName = [ trivia ] ( nCName [ ( [ trivia ] ( ":" nCName ) ) ] )
-  functionName = [ trivia ] ( nCName ":" nCName ) / [ trivia ] NCName / [ trivia ] AxisName / [ trivia ] AND / [ trivia ] OR / [ trivia ] DIV / [ trivia ] MOD
-  variableReference = [ trivia ] ( "$" qName )
-  nameTest = [ trivia ] "*" / [ trivia ] ( nCName ":" "*" ) / [ trivia ] qName
-  nCName = [ trivia ] NCName / [ trivia ] AxisName / [ trivia ] NodeType / [ trivia ] AND / [ trivia ] OR / [ trivia ] DIV / [ trivia ] MOD
+  primaryExpr = [ trivia ] variableReference / [ trivia ] "(" expr ")" / [ trivia ] Literal / [ trivia ] Number / [ trivia ] functionCall
+  functionCall = [ trivia ] functionName "(" [ ( [ trivia ] expr [ trivia ] * ( ( [ trivia ] "," [ trivia ] expr ) ) ) ] ")"
+  unionExprNoRoot = ( [ trivia ] pathExprNoRoot [ ( [ trivia ] "|" [ trivia ] unionExprNoRoot ) ] ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x3C-3E / %x5D / %x61 / %x64 / %x6D / %x6F ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] "/" "|" unionExprNoRoot ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x3C-3E / %x5D / %x61 / %x64 / %x6D / %x6F ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] pathExprNoRoot [ ( [ trivia ] "|" [ trivia ] unionExprNoRoot ) ] / [ trivia ] "/" "|" unionExprNoRoot
+  pathExprNoRoot = ( [ trivia ] locationPath ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x3C-3E / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] filterExpr [ ( [ trivia ] ( "//" / "/" ) [ trivia ] relativeLocationPath ) ] ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x3C-3E / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] locationPath / [ trivia ] filterExpr [ ( [ trivia ] ( "//" / "/" ) [ trivia ] relativeLocationPath ) ]
+  filterExpr = [ trivia ] primaryExpr * ( ( [ trivia ] predicate ) )
+  orExpr = [ trivia ] andExpr * ( ( [ trivia ] OR [ trivia ] andExpr ) )
+  andExpr = [ trivia ] equalityExpr * ( ( [ trivia ] AND [ trivia ] equalityExpr ) )
+  equalityExpr = [ trivia ] relationalExpr * ( ( [ trivia ] ( "=" / "!=" ) [ trivia ] relationalExpr ) )
+  relationalExpr = [ trivia ] additiveExpr * ( ( [ trivia ] ( "<=" / ">=" / "<" / ">" ) [ trivia ] additiveExpr ) )
+  additiveExpr = [ trivia ] multiplicativeExpr * ( ( [ trivia ] ( "+" / "-" ) [ trivia ] multiplicativeExpr ) )
+  multiplicativeExpr = ( [ trivia ] unaryExprNoRoot [ ( [ trivia ] ( "*" / DIV / MOD ) [ trivia ] multiplicativeExpr ) ] ) !( !( ( [ trivia ] ( ( %x21 / %x29 / %x2B-2D / %x3C-3E / %x5D / %x61 / %x6F ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] "/" [ ( [ trivia ] ( DIV / MOD ) [ trivia ] multiplicativeExpr ) ] ) !( !( ( [ trivia ] ( ( %x21 / %x29 / %x2B-2D / %x3C-3E / %x5D / %x61 / %x6F ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] unaryExprNoRoot [ ( [ trivia ] ( "*" / DIV / MOD ) [ trivia ] multiplicativeExpr ) ] / [ trivia ] "/" [ ( [ trivia ] ( DIV / MOD ) [ trivia ] multiplicativeExpr ) ]
+  unaryExprNoRoot = [ trivia ] * ( ( [ trivia ] "-" ) ) unionExprNoRoot
+  qName = [ trivia ] nCName [ ( [ trivia ] ":" [ trivia ] nCName ) ]
+  functionName = ( [ trivia ] nCName ":" nCName ) !( !( ( [ trivia ] ( %x28 / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] NCName ) !( !( ( [ trivia ] ( %x28 / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] AxisName ) !( !( ( [ trivia ] ( %x28 / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] AND ) !( !( ( [ trivia ] ( %x28 / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] OR ) !( !( ( [ trivia ] ( %x28 / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] DIV ) !( !( ( [ trivia ] ( %x28 / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] MOD ) !( !( ( [ trivia ] ( %x28 / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] nCName ":" nCName / [ trivia ] NCName / [ trivia ] AxisName / [ trivia ] AND / [ trivia ] OR / [ trivia ] DIV / [ trivia ] MOD
+  variableReference = [ trivia ] "$" qName
+  nameTest = ( [ trivia ] "*" ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x2F / %x3C-3E / %x5B / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] nCName ":" "*" ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x2F / %x3C-3E / %x5B / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] qName ) !( !( ( [ trivia ] ( ( %x21 / %x29-2D / %x2F / %x3C-3E / %x5B / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] "*" / [ trivia ] nCName ":" "*" / [ trivia ] qName
+  nCName = ( [ trivia ] NCName ) !( !( ( [ trivia ] ( ( %x21 / %x28-2D / %x2F / %x3A / %x3C-3E / %x5B / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] AxisName ) !( !( ( [ trivia ] ( ( %x21 / %x28-2D / %x2F / %x3A / %x3C-3E / %x5B / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] NodeType ) !( !( ( [ trivia ] ( ( %x21 / %x28-2D / %x2F / %x3A / %x3C-3E / %x5B / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] AND ) !( !( ( [ trivia ] ( ( %x21 / %x28-2D / %x2F / %x3A / %x3C-3E / %x5B / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] OR ) !( !( ( [ trivia ] ( ( %x21 / %x28-2D / %x2F / %x3A / %x3C-3E / %x5B / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] DIV ) !( !( ( [ trivia ] ( ( %x21 / %x28-2D / %x2F / %x3A / %x3C-3E / %x5B / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] MOD ) !( !( ( [ trivia ] ( ( %x21 / %x28-2D / %x2F / %x3A / %x3C-3E / %x5B / %x5D / %x61 / %x64 / %x6D / %x6F / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] NCName / [ trivia ] AxisName / [ trivia ] NodeType / [ trivia ] AND / [ trivia ] OR / [ trivia ] DIV / [ trivia ] MOD
   atomic NodeType = ( "comment" / "text" / "processing-instruction" / "node" )
   atomic Number = ( ( Digits [ ( "." [ Digits ] ) ] ) / ( "." Digits ) )
   atomic Digits = 1* ( %x30-39 )
@@ -62,14 +62,14 @@ grammar xpath version "1.0.0" edition 2 {
   atomic MOD = "mod"
   atomic Literal = ( ( "\"" * ( ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) ) "\"" ) / ( "'" * ( ( %x00-26 / %x28-D7FF / %xE000-10FFFF ) ) "'" ) )
   atomic Whitespace = 1* ( ( " " / "\t" / "\n" / "\r" ) )
-  atomic NCName = ( NCNameStartChar * ( NCNameChar ) )
+  atomic NCName = ( !( ( "processing-instruction" / "and" / "div" / "mod" / "or" ) !( ( %x2D-2E / %x30-39 / %x41-5A / %x5F / %x61-7A / %xB7 / %xC0-D6 / %xD8-F6 / %xF8-37D / %x37F-1FFF / %x200C-200D / %x203F-2040 / %x2070-218F / %x2C00-2FEF / %x3001-D7FF / %xF900-FDCF / %xFDF0-FFFD / %x10000-EFFFF ) ) ) ( NCNameStartChar * ( NCNameChar ) ) )
   atomic NCNameStartChar = ( %x41-5A / "_" / %x61-7A / %xC0-D6 / %xD8-F6 / %xF8-2FF / %x370-37D / %x37F-1FFF / %x200C-200D / %x2070-218F / %x2C00-2FEF / %x3001-D7FF / %xF900-FDCF / %xFDF0-FFFD / %x10000-EFFFF )
   atomic NCNameChar = ( NCNameStartChar / "-" / "." / %x30-39 / "·" / %x300-36F / %x203F-2040 )
-  entry main: main
+  __antlr_start = main * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
     accept "and\n"
     accept "$comment\n"
     accept "/a/b/c\n\n\n"
-    reject "foo:comment()\n"
   }
 }

@@ -3,18 +3,19 @@
 grammar inf version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  inf = [ trivia ] ( * ( ( [ trivia ] ( section / EOL ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  section = [ trivia ] ( sectionheader * ( ( [ trivia ] line ) ) )
-  sectionheader = [ trivia ] ( "[" string "]" EOL )
-  string = [ trivia ] CHARS / [ trivia ] STRING
-  line = [ trivia ] ( stringlist [ ( [ trivia ] ( "=" stringlist ) ) ] EOL )
-  stringlist = [ trivia ] ( string * ( ( [ trivia ] ( "," [ ( [ trivia ] string ) ] ) ) ) )
+  inf = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( section / EOL ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  section = [ trivia ] sectionheader * ( ( [ trivia ] line ) )
+  sectionheader = [ trivia ] "[" string "]" EOL
+  string = ( [ trivia ] CHARS ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x2C / %x3D / %x5D ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] STRING ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x2C / %x3D / %x5D ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] CHARS / [ trivia ] STRING
+  line = [ trivia ] stringlist [ ( [ trivia ] "=" [ trivia ] stringlist ) ] EOL
+  stringlist = [ trivia ] string * ( ( [ trivia ] "," [ trivia ] [ ( [ trivia ] string ) ] ) )
   atomic CHARS = 1* ( ( %x41-5A / %x30-39 / %x61-7A / "." / "%" / "\"" / "\\" / "/" / "*" / "@" / "&" / "_" / "{" / "}" / "<" / ">" / "-" ) )
   atomic STRING = ( "\"" * ( ( %x00-09 / %x0B-21 / %x23-D7FF / %xE000-10FFFF ) ) "\"" )
   atomic COMMENT = ( ";" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) EOL )
   atomic EOL = 1* ( ( %x0A / %x0D ) )
   atomic WS = 1* ( ( %x09 / %x20 ) )
-  entry main: inf
+  __antlr_start = inf * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
   test {
     accept "[autorun]\nopen=example.exe\n"
     accept "[autorun]\nopen=example.bat\nicon=cd.ico\n"

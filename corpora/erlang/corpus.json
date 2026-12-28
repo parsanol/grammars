@@ -1,23 +1,23 @@
 {
  "grammar": "erlang",
- "artifact_checksum": "sha256:d07002be9f04c81c595a7adcd1f24dd4be0c823acd76abcd68b47e58bc69b752",
+ "artifact_checksum": "sha256:c531e98dfbc23c87a7fba1e19ffb2aaecd8063cbff039c31ecc2038ab7d066d4",
+ "digest_version": 1,
  "cases": [
   {
    "input": "-file(\"src/helloword.erl\", 1).\n\n-module(hello).\n\n-export([hello_world/0]).\n\nhello_world() ->\n    io:fwrite(\"hello, world\\n\").\n\n\n\n",
-   "kind": "accept",
-   "tree_hash": "sha256:14e72addb642a688857ca337fb00185535a8b8513b3affef230fd0aabb6be576",
-   "bound_hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-  },
-  {
-   "input": "-file(\"src/map.erl\", 1).\n\n-module(map).\n\n-export([main/0]).\n\nmain() ->\n    Map1 = #{1 => $1, \"abc\" => 0},\n    Map2 = Map1#{1 := \"1\"},\n    $1 = maps:get(1, maps:update(1, $1, Map2)),\n    1 = maps:size(maps:remove(\"abc\", Map2)),\n    ok.\n\n\n\n",
-   "kind": "accept",
-   "tree_hash": "sha256:9e7aa9b2abdb31f1094004e466f417d921125783d41fb13238136ea270010a4f",
-   "bound_hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+   "kind": "accept"
   },
   {
    "input": "-file(\"src/fac.erl\", 1).\n\n-module(fac).\n\n-export([fac/1]).\n\n-spec fac(integer()) -> integer().\n\nfac(Num) ->\n    F = fun F(0) ->\n                1;\n            F(N) when N >= 0 ->\n                N * F(N - 1)\n        end,\n    F(Num).\n\n\n\n",
-   "kind": "reject"
+   "kind": "accept"
+  },
+  {
+   "input": "-file(\"src/map.erl\", 1).\n\n-module(map).\n\n-export([main/0]).\n\nmain() ->\n    Map1 = #{1 => $1, \"abc\" => 0},\n    Map2 = Map1#{1 := \"1\"},\n    $1 = maps:get(1, maps:update(1, $1, Map2)),\n    1 = maps:size(maps:remove(\"abc\", Map2)),\n    ok.\n\n\n\n",
+   "kind": "accept"
+  },
+  {
+   "input": "-file(\"src/getty.erl\", 1).\n\n-module(getty).\n\n-export([start/0,start/1,start/2]).\n\n-export([init/2,l/2]).\n\nstart(PortNo, MF) ->\n    spawn(getty, init, [PortNo, MF]).\n\nstart() ->\n    start(7788).\n\nstart(PortNo) when integer(PortNo) ->\n    start(PortNo, {user, server}).\n\ninit(PortNo, MF) ->\n    process_flag(trap_exit, true),\n    {ok, LS} =\n        gen_tcp:listen(PortNo,\n                       [{reuseaddr, true}, {packet, 0}, {active, false}]),\n    g_loop(LS, MF).\n\ng_loop(S, MF) ->\n    {ok, NS} = gen_tcp:accept(S),\n    Pid = spawn(getty, l, [NS, MF]),\n    gen_tcp:controlling_process(NS, Pid),\n    Pid ! go_ahead,\n    g_loop(S, MF).\n\nl(S, {UMod, UFun}) ->\n    process_flag(trap_exit, true),\n    receive\n        go_ahead ->\n            inet:setopts(S, [{active, true}])\n    end,\n    gen_tcp:send(S, \"\\nWelcome to Erlang!\\n\\n\"),\n    U = spawn_link(UMod, UFun, [self()]),\n    ll(S, U).\n\nll(S, U) ->\n    receive\n        {tcp, S, Bytes} ->\n            U ! {self(), {data, Bytes}},\n            ll(S, U);\n        {tcp_closed, S} ->\n            io:format(\"getty:ll(~p, ~p) socket closed~n\", [S, U]),\n            exit(closed);\n        {tcp_error, S, Reason} ->\n            io:format(\"getty:ll(~p, ~p) socket error ~p~n\",\n                      [S, U, Reason]),\n            exit(Reason);\n        {U, {command, Bytes}} ->\n            gen_tcp:send(S, Bytes),\n            ll(S, U);\n        {'EXIT', U, Why} ->\n            io:format(\"getty:ll(~p, ~p) user died ~p~n\", [S, U, Why]),\n            gen_tcp:close(S),\n            exit(Why);\n        Other ->\n            io:format(\"getty:ll(~p, ~p) got msg ~p~n\", [S, U, Other]),\n            ll(S, U)\n    end.\n\n\n\n",
+   "kind": "accept"
   }
- ],
- "digest_version": 1
+ ]
 }
