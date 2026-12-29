@@ -5,7 +5,10 @@ For each compiled unit (grammars/<id>.parg + artifacts/<id>.json):
   1. pick candidate example files from the unit's grammars-v4 `examples/`
      (via the ANTLR oracle results where available);
   2. run them through the compiled artifact with tools/antlr/run_examples.rb;
-  3. pick accept/reject corpus cases (status-matched, bounded sizes);
+  3. pick accept/reject corpus cases (status-matched, bounded sizes); any
+     hand-curated cases already in the frozen corpus that still behave as
+     recorded on the new artifact are kept, the example-derived selection
+     fills the remaining slots;
   4. embed a small `test { ... }` block for tiny printable cases, recompile
      the grammar (tests enforced), and freeze corpora/<id>/corpus.json with
      the final artifact checksum.
@@ -13,7 +16,8 @@ For each compiled unit (grammars/<id>.parg + artifacts/<id>.json):
 Usage:
   python3 tools/antlr/build_corpora.py --gv4 /tmp/gv4-plain \
       --grammars <dir> --artifacts <dir> --corpora <dir> \
-      --oracle /tmp/antlr-oracle/results.json [--limit N] [--report FILE]
+      --oracle /tmp/antlr-oracle/results.json [--limit N] [--report FILE] \
+      [--parsanol-version 1.8.33.1]
 """
 
 import argparse
@@ -79,6 +83,10 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--report", default=None)
     ap.add_argument("--only", default=None, help="comma-separated ids")
+    ap.add_argument("--parsanol-version", default=None,
+                    help="pin the parsanol gem version (default: per grammar, "
+                         "1.8.33.1 for token-layer grammars and 1.8.18.3 "
+                         "for guard-lowered ones)")
     args = ap.parse_args()
 
     oracle = {}
@@ -101,6 +109,14 @@ def main():
         if not os.path.exists(apath):
             report.append(rec)
             continue
+
+        src = open(gpath, encoding="utf-8").read()
+        token_layer_src = "\n  tokens {" in src
+        # The guard-lowered registry rides the 1.8.18 train; a token-layer
+        # grammar needs the Ruby compiler that parses the tokens block
+        # (1.8.33.1). `--parsanol-version` overrides both.
+        gem_version = args.parsanol_version or (
+            "1.8.33.1" if token_layer_src else "1.8.18.3")
 
         # candidate example files: oracle list first (file paths relative to unit dir)
         odir = None
@@ -149,7 +165,14 @@ def main():
             env = dict(os.environ)
             env.update(RUBY_STACK_ENV)
             try:
-                r = subprocess.run(["ruby", RUNNER, apath, "main", mf, of],
+                if gem_version:
+                    cmd = ["ruby", "-e",
+                           'gem "parsanol", "= %s"; load ARGV.shift'
+                           % gem_version,
+                           RUNNER, apath, "main", mf, of]
+                else:
+                    cmd = ["ruby", RUNNER, apath, "main", mf, of]
+                r = subprocess.run(cmd,
                                    capture_output=True, text=True, timeout=900,
                                    env=env)
                 if r.returncode != 0:
@@ -176,28 +199,78 @@ def main():
                 mism += 1
         rec["oracle_mismatch"] = mism
 
-        # choose corpus cases
+        # choose corpus cases: hand-curated cases already in the frozen
+        # corpus that still behave as recorded on the re-baked artifact
+        # are kept; the example-derived selection fills the remaining
+        # slots (a rebuild otherwise replaces them wholesale — a unit
+        # whose only upstream example exceeds the accept-case size cap
+        # would lose its frozen accept case).
         acc_files = [c for c in sel if status.get(c[0]) == "accept"]
         rej_files = [c for c in sel if status.get(c[0]) == "reject"]
-        cases = []
+        acc_cases, rej_cases = [], []
+        seen = set()
         total = 0
+        old_path = os.path.join(args.corpora, uid, "corpus.json")
+        old_cases = []
+        if os.path.isfile(old_path):
+            try:
+                with open(old_path, encoding="utf-8") as fh:
+                    old_cases = json.load(fh).get("cases") or []
+            except (OSError, ValueError):
+                old_cases = []
+        old_cases = [c for c in old_cases
+                     if isinstance(c, dict) and isinstance(c.get("input"), str)
+                     and c.get("kind") in ("accept", "reject")]
+        if old_cases:
+            try:
+                old_recs = digests_mod.engine_digests(
+                    apath, "main", [oc["input"] for oc in old_cases])
+            except Exception:  # noqa: BLE001
+                old_recs = []
+            for oc, orec in zip(old_cases, old_recs):
+                if oc["input"] in seen:
+                    continue
+                rejected = orec.get("status") == "reject"
+                if rejected != (oc["kind"] == "reject"):
+                    continue
+                nbytes = len(oc["input"])
+                if oc["kind"] == "accept":
+                    if (len(acc_cases) >= 5 or nbytes > 4000
+                            or total + nbytes > 12000):
+                        continue
+                    acc_cases.append({"input": oc["input"],
+                                      "kind": "accept"})
+                    total += nbytes
+                else:
+                    if len(rej_cases) >= 3 or nbytes > 1000:
+                        continue
+                    rej_cases.append({"input": oc["input"],
+                                      "kind": "reject"})
+                seen.add(oc["input"])
         for c in sorted(acc_files, key=lambda c: c[3]):
+            if len(acc_cases) >= 5:
+                break
             text = read_text(c[1])
-            if text is None:
+            if text is None or text in seen:
                 continue
             if len(text) > 4000 or total + len(text) > 12000:
                 continue
-            cases.append({"input": text, "kind": "accept"})
+            acc_cases.append({"input": text, "kind": "accept"})
             total += len(text)
-            if len([x for x in cases if x["kind"] == "accept"]) >= 5:
+            seen.add(text)
+            if len(acc_cases) >= 5:
                 break
         for c in sorted(rej_files, key=lambda c: c[3]):
-            text = read_text(c[1])
-            if text is None or len(text) > 1000:
-                continue
-            cases.append({"input": text, "kind": "reject"})
-            if len([x for x in cases if x["kind"] == "reject"]) >= 3:
+            if len(rej_cases) >= 3:
                 break
+            text = read_text(c[1])
+            if text is None or text in seen or len(text) > 1000:
+                continue
+            rej_cases.append({"input": text, "kind": "reject"})
+            seen.add(text)
+            if len(rej_cases) >= 3:
+                break
+        cases = acc_cases + rej_cases
 
         # in-file tests: tiny printable cases
         accepts_t, rejects_t = [], []
@@ -222,10 +295,14 @@ def main():
         rec["test_accepts"] = len(accepts_t)
         rec["test_rejects"] = len(rejects_t)
 
-        # embed test block + recompile
+        # embed test block + recompile (a token-layer grammar cannot
+        # carry one: the Ruby compiler's test runner interprets with the
+        # pure Ruby engine, which does not implement the token layer yet —
+        # `Parsanol::Atoms::Tokens#try` raises NotImplementedError)
         if accepts_t or rejects_t:
-            src = open(gpath, encoding="utf-8").read()
-            if "\n  test {" not in src and "\n  test main {" not in src:
+            if token_layer_src:
+                rec["tests_skipped_token_layer"] = True
+            elif "\n  test {" not in src and "\n  test main {" not in src:
                 block_lines = ["  test {"]
                 for lit in accepts_t:
                     block_lines.append("    accept %s" % lit)
@@ -238,8 +315,8 @@ def main():
                     tf = os.path.join(td, "t.parg")
                     to = os.path.join(td, "t.json")
                     open(tf, "w", encoding="utf-8").write(new_src)
-                    r = subprocess.run(["parsanol", "_1.8.18.3_", "parg", "compile",
-                                        tf, "-o", to],
+                    r = subprocess.run(["parsanol", "_%s_" % gem_version,
+                                        "parg", "compile", tf, "-o", to],
                                        capture_output=True, text=True, timeout=900)
                     if r.returncode == 0:
                         open(gpath, "w", encoding="utf-8").write(new_src)

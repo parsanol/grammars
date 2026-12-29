@@ -51,72 +51,40 @@ TIER_BOUNDS = (
 # suffix (see README.md).
 COLLIDING_ARTIFACTS = {"json", "csv", "toml", "lua"}
 
-VERILOG_MODE_NOTE = (
-    "the converter's state-slot mode lowering does not apply: the lexer "
-    "uses `-> more` (token text concatenation across rules: SL_2, SL_0) "
-    "and push/pop modes with several push parents (DIRECTIVE_MODE is "
-    "pushed from DEFAULT/EDGE_MODE/LIBRARY_MODE/TABLE_MODE; FILENAME_MODE "
-    "from INCLUDE_DIRECTIVE_MODE and LINE_DIRECTIVE_MODE), which need an "
-    "engine mode stack and a `more` token buffer; mode-scoped "
-    "hidden/DIRECTIVES-channel tokens stay out of `skip = trivia`, so "
-    "ordinary source rejects like ANTLR; the oracle-accepted example "
-    "examples/unicode_macros.v passes in ANTLR only because every token "
-    "lands on a non-default channel (the parser sees EOF). Converter "
-    "token-layer round (2026-12-29): the `tokens { ... }` emission (330 "
-    "token rules, 23 modes, the mode stack and `more`) accepts "
-    "examples/unicode_macros.v and rejects the other ten (0/11 -> 1/11, "
-    "agreement 10 -> 11); not re-baked because the Ruby compiler does "
-    "not parse the tokens block yet "
-    "(benchmarks/antlr-port/results/2026-12-29-token-layer.md). Round 13 "
-    "(2026-12-29): the recursive fragment MACRO_ARGS is unfolded to depth "
-    "2 before the self-reference is dropped (bounded approximation, "
-    "`recursive_fragment_depth` 2 — nested macro-call arguments to that "
-    "depth tokenize, beyond it dropped); the measured examples are "
-    "unchanged (benchmarks/antlr-port/results/"
-    "2026-12-29-fidelity-round-13.md)")
-
 # Explicit, reasoned notes for remaining fidelity gaps whose mechanism is
 # not fully captured by the generic cause classes (the offending example
 # and the PEG-vs-ANTLR reason).  Recorded per unit as
 # `fidelity_gap_explicit` in ledger.json and listed in ledger.md.
 EXPLICIT_GAP_NOTES = {
-    "agc": "re-baked in round 13 (greedy loop normal form: `instruction_line` "
-            "`(argument eol)* eol` -> `argument (eol argument)*`; "
-            "caller-context lookahead guard): 3 -> 6 of 14 oracle-accepted "
-            "examples accept (agreement 3 -> 6, oracle-only 11 -> 8); the "
-            "remaining 8 still reject on residual lexical / adaptive-"
-            "prediction mismatches (offsets 7214 `DEC 0.` trailing-dot "
-            "decimal, 1783/7069 `AD 60K`, 519/1914/1607/776/3128)",
+    "agc": "re-baked in round 13 (greedy loop normal form + caller-context "
+            "lookahead guard): 3 -> 6 of 14 oracle-accepted examples accept; "
+            "re-baked in round 14 with the token layer (`tokens { ... }`, "
+            "classic profile, compiled with parsanol 1.8.33.1): 6 -> 13 of "
+            "14 accept (agreement 6 -> 13, oracle-only 8 -> 1); the "
+            "remaining examples/VERIFICATION_ASSISTANCE_PROGRAMS.agc still "
+            "rejects",
     "vale": "re-baked in round 13 (greedy loop normal form + caller-context "
             "lookahead guard): 8 -> 9 of 10 examples accept (oracle-only 2 -> "
             "1); examples/lambdas.vale still rejects at offset 267 on a "
             "lambda body (`double = (x int) => { x + 2 }`), the remaining "
             "ordered-choice / adaptive-prediction residue",
-    "arden": "lexer modes are lowered by the converter now, but the "
-            "committed artifact predates the re-bake and the default-mode "
-            "keyword `EXIST : 'exist' 's'?` (not a pure literal, so not in "
-            "the identifier keyword-exclusion set) is shadowed by "
-            "IDENTIFIER in exprFunction's first alternative (`exist(` "
-            "leaves `(` unconsumed); ordered-choice / longest-match remains",
-    "asm_ptx_ptx-isa-1.0": "lexer mode V is lowered by the converter now, "
-            "but the committed artifact predates the re-bake and the example "
-            "fails on `%r<100>`: parser id_ tries IDENTIFIER (matches the "
-            "`%r` prefix) before PARAM_VAR_NAME (ANTLR longest match); "
-            "token longest-match / ordered-choice remains. Converter "
-            "token-layer round (2026-12-29): the `tokens { ... }` emission "
-            "(mode V, `type()`, `channel(HIDDEN)`) accepts "
-            "examples/basic.ptx (0/1 -> 1/1, agreement 0 -> 1) through the "
-            "lexer's longest match of PARAM_VAR_NAME over IDENTIFIER; not "
-            "re-baked because the Ruby compiler does not parse the tokens "
-            "block yet (benchmarks/antlr-port/results/2026-12-29-token-layer.md)",
-    "basic_fullbasic": "re-baked in round 10 (state-slot IMAGE_MODE): 16/20 "
-            "examples accepted; the remaining four fail in "
-            "string_declaration on `A$(3)*4` after `DECLARE STRING` and "
-            "after `READ #1:` — the lexer's longest match gives `A$`/`B$`/"
-            "`M$` to STRING_IDENTIFIER (`[A-Z][A-Z0-9_]* '$'`) while the "
-            "PEG ordered choice takes the shorter NUMERIC_IDENTIFIER "
-            "(`[A-Z][A-Z0-9_]*`) prefix and commits; token longest-match "
-            "remains",
+    "arden": "re-baked in round 14 with the token layer (`tokens { ... }`: "
+            "4 lexer modes lowered to mode blocks, classic profile, compiled "
+            "with parsanol 1.8.33.1): 0 -> 2 of 13 oracle-accepted examples "
+            "accept (agreement 0 -> 2, oracle-only 13 -> 11); the remaining "
+            "MLM examples still reject on the ordered-choice / "
+            "adaptive-prediction residue",
+    "basic_fullbasic": "re-baked in round 14 with the token layer "
+            "(`tokens { ... }`: 268 token rules, mode IMAGE_MODE with "
+            "`channel`, `pushMode`, `popMode`, `skip`; compiled with "
+            "parsanol 1.8.33.1): 16 -> 19 of 20 oracle-accepted examples "
+            "accept (agreement 16 -> 19, oracle-only 4 -> 1); the remaining "
+            "examples/ARR-0131.BAS rejects at offset 165 in "
+            "string_declaration. Earlier: round 10's state-slot IMAGE_MODE "
+            "gave 16/20 (the longest match gave `A$`/`B$`/`M$` to "
+            "STRING_IDENTIFIER over NUMERIC_IDENTIFIER); the token layer "
+            "closes that lexical contest (benchmarks/antlr-port/results/"
+            "2026-12-30-token-layer-rebake-r14.md)",
     "css3": "the only ANTLR-rejected example is examples/at-rule.css.tree — "
             "a grammars-v4 parse-tree dump (expected-output artifact, not "
             "CSS source); PARG's ordered-choice grammar accepts its text",
@@ -137,34 +105,6 @@ EXPLICIT_GAP_NOTES = {
             "right-recursive rule and `LABEL : LETTER (LDH_STR* LET_DIG)*` "
             "must give back one LDH_STR iteration so LET_DIG can match the "
             "last character, and PEG's repetition is possessive",
-    "asm_asm8080": "re-generated in round 11 (the token longest-match "
-            "comparison no longer treats REGISTER 'PC' / ASSEMBLER_DIRECTIVE "
-            "'ORG' as extensions of NAME `[A-Z?@] [A-Z0-9.$?@\"*`, so "
-            "`label` keeps its declaration order and `BPC:` no longer "
-            "commits to REGISTER `B`; the greedy STRING tail no longer "
-            "vetoes a string in a file that quotes twice) — 0 of 11 examples "
-            "still accept, because `argument : number | opcode | ... | name` "
-            "orders NUMBER `'$'? [0-9A-F] [0-9A-F$]* 'H'?` before NAME: at "
-            "`COMMAND` NUMBER matches the `C` prefix and PEG commits, while "
-            "ANTLR's lexer gives the token to NAME (7 characters). Neither "
-            "token's language contains the other, so no rule order expresses "
-            "it: this is the token longest match across rule boundaries an "
-            "engine token layer has to provide. Converter token-layer round "
-            "(2026-12-29): the `tokens { ... }` emission resolves the lexical "
-            "contest (first-failure offsets move from 1173/29/22/27/32/... "
-            "to 14237/1235/12970/...), but the parse then reaches the "
-            "parser-level greedy `(line EOL+)* line` loop at end of input "
-            "(AS0COM.ASM offset 1235, the trailing Ctrl-Z padding). Round 13 "
-            "(2026-12-29): the greedy loop normal form re-anchors that loop "
-            "to `line (EOL+ line)*` and the caller-context guard "
-            "distributes over the optional-backtracking alternation branch, "
-            "closing the parser-level residue — with the token layer the "
-            "unit now accepts 11/20 (agreement 9 -> 20, oracle-only 11 -> "
-            "0): the greedy loop alone gives 8/20, the guard distribution "
-            "adds the other three (CPM22.ASM, AS4SEAR.ASM, COPYSYS.ASM). "
-            "Still not re-baked because the Ruby compiler does not parse "
-            "the tokens block yet (benchmarks/antlr-port/results/"
-            "2026-12-29-fidelity-round-13.md)",
     "ron": "possessive optional steals separators: the trailing `','?` "
             "inside structitem/mapitem consumes the comma the enclosing "
             "`(',' item)*` repetition needs, and PEG cannot revisit the "
@@ -194,7 +134,7 @@ EXPLICIT_GAP_NOTES = {
             "prefix of a braced string (`{10.1007/s10922-022-09700-5}`) "
             "and commit, while ANTLR's lexer longest match picks the "
             "whole STRING_LITERAL; the token-extension analysis does not "
-            "see an optional-prefixed token extended by a longer token",
+            "see an optional-prefixed token extended by a longer token. Converter token-layer round (2026-12-29): the `tokens { ... }` emission accepts examples/references.bib (0/1 -> 1/1, agreement 0 -> 1) through the lexer's longest match of STRING_LITERAL over INTEGER_LITERAL. Round 14 (2026-12-30): measured with the Ruby compiler 1.8.33.1 (1/1 accepted) but not re-baked: the committed artifact is semalume (32 token captures) and the token-layer emission does not emit semalume token captures (the engine ignores captures inside `tokens { ... }` rules), so re-baking would drop the committed semalume capture profile; the unit stays on its semalume guard-lowered artifact at 0/1 (benchmarks/antlr-port/results/2026-12-30-token-layer-rebake-r14.md)",
     "metamath": "example1 parses now; example2 (`tt $f term t $.`) "
             "fails because typecode and variable are both `constant`/"
             "`mathsymbol` repetitions over printable characters: PEG's "
@@ -211,19 +151,10 @@ EXPLICIT_GAP_NOTES = {
             "tail) that ccElseif/ccEndif need as their leading NEWLINE+ "
             "(ANTLR adaptive prediction backtracks the optional; the PEG "
             "possessive optional/loop steals it)",
-    "verilog_verilog_verilog": VERILOG_MODE_NOTE,
-    "verilog_verilog_verilogpre": VERILOG_MODE_NOTE,
     "vmf": "possessive loop steals the next key: `atomicvalue+` in "
             "`keyvalue` consumes the following bare key (`solid`) that "
             "starts the next keyvalue; ANTLR adaptive prediction ends the "
             "repetition before it",
-    "yara": "modes STR/WILD/JUMP/ALT are lowered and the meta_value "
-            "longest-match ordering is fixed in round 9, but the committed "
-            "artifact predates the re-bake; with the merged converter "
-            "test.yar advances to line 93 and fails in `alt`'s jump "
-            "repetition: the `!( RP )` guard evaluates the RP mode "
-            "dispatcher whose `set __antlr_mode` state leaks from the "
-            "negative lookahead before the real RP matches",
 }
 
 # Conversion-report counters that mark a feature the converter dropped.
@@ -695,10 +626,9 @@ def render_markdown(ledger, upstream_file_count):
                 lines.append("")
                 lines.append(
                     "The converter emits the block under `PARG_TOKEN_LAYER=1` "
-                    "(`tools/antlr/README.md`); the accepted numbers above "
-                    "stay at the committed guard-lowered artifacts because the "
-                    "Ruby PARG compiler does not parse the `tokens { ... }` "
-                    "block yet. Converter token-layer round (2026-12-29, "
+                    "(`tools/antlr/README.md`); the Ruby PARG compiler parses "
+                    "`tokens { ... }` from gem 1.8.33.1 (parsanol-ruby#800). "
+                    "Converter token-layer round (2026-12-29, "
                     "`benchmarks/antlr-port/results/2026-12-29-token-layer.md`): "
                     "verilog_verilog_verilog and verilog_verilog_verilogpre "
                     "0/11 -> 1/11 accepted (agreement 10 -> 11; the mode "
@@ -715,8 +645,39 @@ def render_markdown(ledger, upstream_file_count):
                     "close the parser-level residue — asm8080's token-layer "
                     "emission now accepts 11/20 (agreement 9 -> 20, "
                     "oracle-only 11 -> 0; greedy loop alone 8/20, guard "
-                    "distribution adds three); the other five token-layer "
-                    "units are unchanged.")
+                    "distribution adds three). Round 14 (2026-12-30, "
+                    "`benchmarks/antlr-port/results/"
+                    "2026-12-30-token-layer-rebake-r14.md`): the five named "
+                    "token-layer units are re-baked with parsanol 1.8.33.1 — "
+                    "asm_asm8080 0 -> 11 of 20 accepted (agreement 9 -> 20, "
+                    "oracle-only 11 -> 0), asm_ptx_ptx-isa-1.0 0/1 -> 1/1 "
+                    "(agreement 0 -> 1), verilog_verilog_verilog and "
+                    "verilog_verilog_verilogpre 0/11 -> 1/11 (agreement "
+                    "10 -> 11), basic_fullbasic 16/20 -> 19/20 (agreement "
+                    "16 -> 19, oracle-only 4 -> 1). The round then measured "
+                    "every classic-profile token-layer-bound gap unit (112 "
+                    "units, 456 oracle-only examples) with the same "
+                    "converter and compiler: 55 units improved (+182 "
+                    "accepted, +182 agreement, no PARG-only accepts or "
+                    "timeouts) and are re-baked with the token layer (31 gap "
+                    "units cleared), 5 regressed and stay guard-lowered "
+                    "(cowsel -1, cql3 -14, fdo91 -6, koka -4, plm -2) and 52 "
+                    "are unchanged (vale 9/10, ixml 0/20). bibtex's token "
+                    "layer accepts examples/references.bib (0/1 -> 1/1) but "
+                    "is not re-baked: its committed artifact is semalume (32 "
+                    "token captures) and the token-layer emission does not "
+                    "emit semalume token captures (the engine ignores "
+                    "captures inside `tokens { ... }` rules). The compiler's "
+                    "embedded test runner still uses the pure Ruby "
+                    "interpreter, which does not implement the token layer "
+                    "(`Parsanol::Atoms::Tokens#try` raises NotImplementedError; "
+                    "parse with mode: :native), so the re-baked token-layer "
+                    "grammars carry no `test { ... }` blocks; the 1.8.33.1 "
+                    "compiler is also pathologically slow on the large "
+                    "semalume grammars (sql_plsql compile >23 min CPU vs "
+                    "1m15s under 1.8.18.3), so CI tests the guard-lowered "
+                    "grammars with 1.8.18.3 and the token-layer grammars with "
+                    "1.8.33.1.")
                 lines.append("")
 
     lines.append("## Tier distribution (parser rules)")

@@ -1,6 +1,6 @@
 # ANTLR -> PARG converter diagnostics
 
-- Generated: 2026-12-29T11:02:02+00:00
+- Generated: 2026-12-29T20:37:55+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Converter: `tools/antlr/antlr_to_parg.py`
 - Per-unit detail: `coverage/ANTLR-DIAGNOSTICS.json` (same `units` map as this file's tables)
@@ -14,8 +14,8 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 | `predicates_dropped` | semantic predicates dropped | 614 |
 | `actions_dropped` | embedded actions dropped | 987 |
 | `modes` | lexer modes not simulated | 421 |
-| `modes_simulated` | lexer modes lowered into the state slot | 178 |
-| `unsupported_commands` | lexer commands not simulated | 233 |
+| `modes_simulated` | lexer modes lowered into the state slot | 232 |
+| `unsupported_commands` | lexer commands not simulated | 205 |
 | `token_sets` | token-level `~` sets approximated | 40 |
 | `rule_args` | rule arguments / return values dropped | 6 |
 | `labels_dropped` | element and alternative labels dropped | 8442 |
@@ -26,12 +26,13 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 |---|---|---:|
 | `predicate` | semantic predicate dropped | 614 |
 | `action` | embedded action dropped | 987 |
-| `mode` | lexer mode not simulated | 243 |
-| `command` | lexer command not simulated | 233 |
+| `mode` | lexer mode not simulated | 189 |
+| `command` | lexer command not simulated | 205 |
 | `token-set` | token-level `~` set approximated | 40 |
 | `rule-arg` | rule argument dropped | 6 |
 | `trivia` | trivia/skip precedence note | 1 |
 | `rename` | rule renamed for PARG | 60 |
+| `token-layer` | (undocumented kind) | 3 |
 
 ## Unsupported constructs by kind
 
@@ -39,8 +40,8 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 |---|---:|
 | `action` | 987 |
 | `predicate` | 614 |
-| `mode` | 243 |
-| `command` | 233 |
+| `command` | 205 |
+| `mode` | 189 |
 | `token-set` | 40 |
 | `rule-arg` | 6 |
 
@@ -132,7 +133,7 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 | `javascript_typescript` | parser | 17 | 9 | 1 | 1 | 0 | 0 | 0 |
 | `kirikiri-tjs` | parser | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `kotlin_kotlin` | parser | 0 | 0 | 10 | 0 | 22 | 0 | 0 |
-| `kotlin_kotlin-formal` | parser | 0 | 0 | 3 | 0 | 8 | 0 | 0 |
+| `kotlin_kotlin-formal` | parser | 0 | 0 | 3 | 3 | 0 | 0 | 0 |
 | `langium` | parser | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `less` | parser | 0 | 0 | 2 | 2 | 0 | 0 | 0 |
 | `lil` | parser | 0 | 0 | 1 | 1 | 0 | 0 | 0 |
@@ -152,7 +153,7 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 | `pgn` | combined | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `php` | parser | 0 | 13 | 10 | 0 | 8 | 0 | 0 |
 | `pilot` | parser | 0 | 0 | 1 | 1 | 0 | 1 | 0 |
-| `plantUML` | parser | 0 | 0 | 3 | 0 | 1 | 0 | 0 |
+| `plantUML` | parser | 0 | 0 | 3 | 3 | 0 | 0 | 0 |
 | `properties` | parser | 0 | 0 | 2 | 0 | 3 | 0 | 0 |
 | `protobuf_protobuf3` | combined | 5 | 7 | 0 | 0 | 0 | 0 | 0 |
 | `python_python` | parser | 6 | 14 | 0 | 0 | 0 | 0 | 0 |
@@ -169,7 +170,7 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 | `rex` | parser | 0 | 1 | 5 | 0 | 6 | 0 | 0 |
 | `rexx` | parser | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `robotalk` | parser | 0 | 0 | 1 | 0 | 1 | 0 | 0 |
-| `ruby` | parser | 0 | 0 | 2 | 0 | 1 | 0 | 0 |
+| `ruby` | parser | 0 | 0 | 2 | 2 | 0 | 0 | 0 |
 | `rust` | parser | 2 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `scala_scala3` | parser | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `self` | parser | 0 | 0 | 1 | 1 | 0 | 0 | 0 |
@@ -200,8 +201,8 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 | `velocity` | parser | 0 | 1 | 5 | 0 | 5 | 0 | 0 |
 | `verilog_systemverilog_systemverilog` | parser | 0 | 0 | 22 | 0 | 8 | 0 | 0 |
 | `verilog_systemverilog_systemverilogpre` | parser | 0 | 0 | 22 | 0 | 8 | 0 | 0 |
-| `verilog_verilog_verilog` | parser | 0 | 0 | 23 | 0 | 9 | 0 | 0 |
-| `verilog_verilog_verilogpre` | parser | 0 | 0 | 23 | 0 | 9 | 0 | 0 |
+| `verilog_verilog_verilog` | parser | 0 | 0 | 23 | 23 | 0 | 0 | 0 |
+| `verilog_verilog_verilogpre` | parser | 0 | 0 | 23 | 23 | 0 | 0 | 0 |
 | `wat` | parser | 0 | 0 | 5 | 0 | 4 | 0 | 0 |
 | `wkt` | parser | 0 | 0 | 1 | 1 | 0 | 0 | 0 |
 | `xml` | parser | 0 | 0 | 2 | 0 | 4 | 0 | 0 |
