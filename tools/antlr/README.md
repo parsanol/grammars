@@ -295,7 +295,24 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   rules) for no discrimination the follow class does not already give.
   Without the EOF arm in the class the guard flips scotty but regresses
   cpl and xpath_xpath1: the union class cannot tell a legitimate
-  end-of-input follow from an illegal one, so EOF stays in;
+  end-of-input follow from an illegal one, so EOF stays in.  The guard
+  distributes over a nested alternation branch (an optional-backtracking
+  expansion `( X rest / rest )`): each sub-branch carries its own guard
+  so the earlier sub-branch's failed guard falls through to the next
+  (asm8080 `line : lbl? (instruction | ...)` in the token-layer
+  emission, which does not wrap a branch in `[ trivia ]`; reported as
+  `caller_lookahead.distributed_branches`);
+- greedy loop normal form (round 13): `(Y R)* Y` / `(Y R)+ Y` is
+  re-anchored to `Y (R Y)*` / `Y (R Y)+` when Y is non-nullable and the
+  repetition body is a sequence of at least two elements starting with
+  the very expression that follows the repetition.  ANTLR's adaptive
+  loop refuses an iteration that leaves no viable continuation, while
+  PEG's repetition is possessive: asm8080 `prog : EOL* ((line EOL+)*
+  line EOL*)? EOF` consumes the last line plus its EOL and then fails
+  on the required `line` at end of input (`(line EOL+)* line` and
+  `line (EOL+ line)*` generate the same sequences of lines and EOLs; a
+  failed `R Y` iteration rolls back its R match and leaves the final Y
+  to the follow).  Reported as `greedy_loop_normal_form`;
 - labels (`x=rule`), alt labels (`#label`) and element options are
   dropped (ANTLR labels are not tree nodes);
 - semantic predicates, embedded actions, lexer modes the state slot
@@ -399,9 +416,11 @@ stack, `EOF`) ships in engine 1.8.28. The converter emits it under
   grammar's token rules.
 - **Fragments** are not tokens (every rule in the block is a
   longest-match candidate): a fragment is expanded into the rules that
-  reference it. A recursive fragment is approximated by dropping the
-  self-reference (the other alternatives stay) and reported
-  (`recursive_fragments_approximated`; verilog `MACRO_ARGS`).
+  reference it. A recursive fragment is unfolded `recursive_fragment_depth`
+  (2) levels — nested constructs such as verilog's balanced-parentheses
+  `MACRO_ARGS` tokenize to that depth — and the self-reference is
+  dropped beyond it; reported (`recursive_fragments_approximated`,
+  `recursive_fragment_depth`; verilog `MACRO_ARGS`).
 - **Parser rules** stay as emitted, except that the guard-simulated
   lexical lowering is gone: no `skip = trivia` / `[ trivia ]`, no
   token-longest-match reorder, no lexer-mode state slot, and `EOF`
@@ -430,14 +449,18 @@ token layer: verilog_verilog_verilog and verilog_verilog_verilogpre
 0/11 -> 1/11 accepted (agreement 10 -> 11; `unicode_macros.v` through
 the mode stack + `more`), asm_ptx_ptx-isa-1.0 0/1 -> 1/1 (agreement
 0 -> 1; `PARAM_VAR_NAME` beats `IDENTIFIER` by longest match), bibtex
-0/1 -> 1/1, basic_fullbasic 16/20 -> 19/20; asm8080 stays 0/20 (the
-lexical NUMBER-vs-NAME contest resolves and the first-failure offsets
-move from 1173/29/22/27/... to 14237/1235/12970/...; the parse now
-stops at the parser-level greedy `(line EOL+)* line` loop at EOF).
-Cost: rejected inputs pay the full-input lex (24x-34x slower than the
-guard form's early failure); on basic_fullbasic's shared accepted inputs
-the token layer is 16.5x faster (17.0 vs 280.6 us/B) because the guard
-and state-slot machinery cost more than the lex + plain parse.
+0/1 -> 1/1, basic_fullbasic 16/20 -> 19/20.
+Round 13 (2026-12-29, `benchmarks/antlr-port/results/
+2026-12-29-fidelity-round-13.md`): with the greedy loop normal form the
+parser-level residue closes — asm8080's token layer accepts 11/20
+(agreement 9 -> 20, oracle-only 11 -> 0): the greedy-loop rewrite alone
+gives 8/20, the guard distribution adds the other three (CPM22.ASM,
+AS4SEAR.ASM, COPYSYS.ASM); the five other token-layer units keep their
+results.  Cost: rejected inputs pay the full-input lex (24x-34x slower
+than the guard form's early failure); on basic_fullbasic's shared
+accepted inputs the token layer is 16.5x faster (17.0 vs 280.6 us/B)
+because the guard and state-slot machinery cost more than the lex +
+plain parse.
 
 ## Usage
 

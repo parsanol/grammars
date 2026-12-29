@@ -1517,9 +1517,14 @@ class TokenLayerEmissionTest(unittest.TestCase):
         self.assertEqual(
             report["token_layer"]["recursive_fragments_approximated"],
             ["NEST"])
+        self.assertEqual(
+            report["token_layer"]["recursive_fragment_depth"], 2)
         self.assertTrue(any("NEST" in w["message"]
                             for w in report["warnings"]))
-        # the self reference is dropped; the other alternatives stay
+        # the self reference is unfolded two levels before it is dropped
+        # (nested parentheses tokenize to that depth); the leaf
+        # alternative stays
+        self.assertEqual(text.count('"("'), 3)
         self.assertIn('( "(" * ( %x30-39 ) ")" )', text)
 
     def test_token_rule_commands_and_tie_order(self):
@@ -1534,3 +1539,80 @@ class TokenLayerEmissionTest(unittest.TestCase):
         # the literal is spelled by an existing rule: reused, not duplicated
         self.assertIn("  prog = IF ID EOF", text)
         self.assertEqual(report["token_layer"]["synthetic_tokens"], [])
+
+
+class GreedyLoopNormalFormTest(unittest.TestCase):
+    """round 13: `(Y R)* Y` / `(Y R)+ Y` -> `Y (R Y)*` / `Y (R Y)+` when
+    Y is non-nullable and the repetition body is a sequence starting with
+    the very expression that follows the repetition (asm8080
+    `prog : EOL* ((line EOL+)* line EOL*)? EOF`).  ANTLR's adaptive loop
+    refuses an iteration that leaves no viable continuation, while PEG's
+    repetition is possessive and consumes the last Y plus its R, then
+    fails on the required Y at end of input."""
+
+    def _grammar(self, rep="*", line_rule="line : ID ;"):
+        return ("grammar T;\n"
+                "prog : (line EOL+)" + rep + " line EOF ;\n"
+                + line_rule + "\n"
+                "ID : [a-z]+ ;\n"
+                "EOL : '\\n' ;\n"
+                "WS : [ ]+ -> skip ;\n")
+
+    def test_greedy_star_reanchors_the_following_element(self):
+        text, report = convert_g4(self._grammar("*"))
+        self.assertEqual(report["greedy_loop_normal_form"], 1)
+        line = rule_line(text, "prog")
+        # `line` is matched first, then the loop consumes `EOL+ line`
+        self.assertIn("[ trivia ] line * ( (", line)
+        self.assertIn("1* ( ( [ trivia ] EOL ) ) [ trivia ] line ) )", line)
+        # the pre-rewrite `(line EOL+)* line` shape is gone
+        self.assertNotIn(
+            "* ( ( [ trivia ] line [ trivia ] 1* ( ( [ trivia ] EOL ) ) ) )"
+            " [ trivia ] line", line)
+
+    def test_greedy_plus_reanchors_the_following_element(self):
+        text, report = convert_g4(self._grammar("+"))
+        self.assertEqual(report["greedy_loop_normal_form"], 1)
+        self.assertIn("[ trivia ] line 1* ( (", rule_line(text, "prog"))
+
+    def test_nullable_follower_is_not_rewritten(self):
+        # `line` is nullable (`ID?`): `Y (R Y)*` is not equivalent when
+        # Y can match empty, so the loop is left alone
+        text, report = convert_g4(self._grammar("*", "line : ID? ;"))
+        self.assertEqual(report["greedy_loop_normal_form"], 0)
+        self.assertIn("[ trivia ] * ( ( [ trivia ] line",
+                      rule_line(text, "prog"))
+
+
+class GuardDistributionTest(unittest.TestCase):
+    """round 13: the caller-context guard distributes over a nested
+    alternation branch (an optional-backtracking expansion
+    `( X rest / rest )`), so the first sub-branch's failed guard can fall
+    through to the next sub-branch (asm8080 `line : lbl? (...)`,
+    token-layer emission where no trivia wraps the branch)."""
+
+    def _grammar(self):
+        return ("grammar T;\n"
+                "main : s ';' ;\n"
+                "s : 'y' 'a' | ( 'y' 'b' | 'y' 'c' ) ;\n"
+                "WS : [ ]+ -> skip ;\n")
+
+    def test_guard_distributes_over_an_alternation_branch(self):
+        text, report = convert_g4(self._grammar(), token_layer=True)
+        self.assertEqual(
+            report["caller_lookahead"]["distributed_branches"], 1)
+        guard = "!( !( ( %x3B / EOF ) ) )"
+        self.assertEqual(
+            rule_line(text, "s"),
+            "  s = ( keyword_y keyword_a ) %s / "
+            "( ( keyword_y keyword_b ) %s / ( keyword_y keyword_c ) %s ) / "
+            "keyword_y keyword_a / "
+            "( keyword_y keyword_b / keyword_y keyword_c )"
+            % (guard, guard, guard))
+
+    def test_trivia_wrapped_branch_is_guarded_once(self):
+        # with trivia injected the branch is `[ trivia ] ( X / Y )`, not a
+        # bare alternation: the single outer guard stays
+        _text, report = convert_g4(self._grammar())
+        self.assertEqual(
+            report["caller_lookahead"]["distributed_branches"], 0)
