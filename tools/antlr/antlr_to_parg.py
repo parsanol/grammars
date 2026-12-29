@@ -2627,6 +2627,69 @@ class Emitter:
             lexer_branches[rname] = (
                 [expand_optional_backtrack(b) for b in exprs], has_empty)
 
+        # Greedy loop normal form: `(Y R)* Y` -> `Y (R Y)*` (and the plus
+        # variant).  ANTLR's ALL(*) loop prediction refuses an iteration
+        # whose completion leaves no viable continuation, while PEG's
+        # repetition is possessive: `(line EOL+)* line EOL*` (asm8080 prog)
+        # consumes the last line plus its EOL and then fails on the
+        # required `line` at end of input.  When the repetition body
+        # begins with the very expression that follows the repetition, the
+        # trailing element is re-anchored first: a failed `R Y` iteration
+        # rolls back its R match (PEG repetition semantics) and leaves the
+        # final Y to the follow.  `(Y R)* Y` and `Y (R Y)*` generate the
+        # same sequences of Ys and Rs; the rewrite only fires when Y is
+        # non-nullable and the body is a sequence of at least two elements
+        # starting with Y.
+        greedy_loop_rewrites = [0]
+
+        def lower_greedy_loop_follow(e):
+            if e is None:
+                return None
+            k = e[0]
+            if k == "seq":
+                items = [lower_greedy_loop_follow(x) for x in e[1]]
+                out = []
+                i = 0
+                n = len(items)
+                while i < n:
+                    x = items[i]
+                    if (x is not None
+                            and x[0] in ("star", "plus")
+                            and i + 1 < n
+                            and items[i + 1] is not None):
+                        body = x[1]
+                        y = items[i + 1]
+                        if (body is not None and body[0] == "seq"
+                                and len(body[1]) >= 2
+                                and body[1][0] == y
+                                and not expr_nullable(y, rules_map)):
+                            rest_items = list(body[1][1:]) + [y]
+                            greedy_loop_rewrites[0] += 1
+                            out.append(y)
+                            out.append((x[0], ("seq", rest_items)))
+                            i += 2
+                            continue
+                    out.append(x)
+                    i += 1
+                if len(out) == 1:
+                    return out[0]
+                return ("seq", out)
+            if k == "alt":
+                return ("alt", [lower_greedy_loop_follow(x) for x in e[1]])
+            if k in ("opt", "opt_lazy", "star", "star_lazy",
+                     "plus", "plus_lazy", "notlook", "negchar"):
+                return (k, lower_greedy_loop_follow(e[1]))
+            if k == "label":
+                return ("label", e[1], lower_greedy_loop_follow(e[2]))
+            return e
+
+        for rname, (exprs, has_empty) in list(parser_branches.items()):
+            parser_branches[rname] = (
+                [lower_greedy_loop_follow(b) for b in exprs], has_empty)
+        for rname, (exprs, has_empty) in list(lexer_branches.items()):
+            lexer_branches[rname] = (
+                [lower_greedy_loop_follow(b) for b in exprs], has_empty)
+
         # ---- lexer mode simulation (grammars#6/#9) -------------------------
         # ANTLR lexer modes select which rules compete at each token and
         # `mode`/`pushMode`/`popMode` switch that set; `type()` aliases a
@@ -3932,7 +3995,9 @@ class Emitter:
                                    "ambiguous_rules": 0,
                                    "token_ambiguous_rules": 0,
                                    "lr_ambiguous_rules": 0,
-                                   "skipped_alternatives": 0}
+                                   "skipped_alternatives": 0,
+                                   "distributed_branches": 0}
+        guard_distributed = [0]
         choice_lookahead = {"ambiguous": [], "guarded": [],
                             "token_ambiguous": [], "lr_ambiguous": []}
         if CALLER_LOOKAHEAD and not capture_parser and len(parser_final) > 1:
@@ -4032,8 +4097,21 @@ class Emitter:
                 guard_ = ("alt", [("class", fr_), ("eof",)])
                 if trivia_refs:
                     guard_ = ("seq", [("opt", ("ref", "trivia")), guard_])
-                guarded_ = [("seq", [b_, ("notlook", ("notlook", guard_))])
-                            for b_ in exprs_]
+
+                def _guard_branch(b_):
+                    # distribute the guard over a nested alternation: an
+                    # expansion such as optional backtracking
+                    # (`( X rest / rest )`) must be able to fall through to
+                    # a later branch when the earlier one's follow cannot
+                    # continue (asm8080 line `lbl? (directive ...)` — the
+                    # `lbl rest` branch ends before a comma, the `rest`
+                    # branch completes the directive)
+                    if b_ is not None and b_[0] == "alt":
+                        guard_distributed[0] += 1
+                        return ("alt", [_guard_branch(br_) for br_ in b_[1]])
+                    return ("seq", [b_, ("notlook", ("notlook", guard_))])
+
+                guarded_ = [_guard_branch(b_) for b_ in exprs_]
                 parser_final[idx_] = (name_, guarded_ + list(exprs_),
                                       has_empty_, is_lr_)
                 caller_lookahead_report["rules"] += 1
@@ -4045,6 +4123,7 @@ class Emitter:
             choice_lookahead["token_ambiguous"])
         caller_lookahead_report["lr_ambiguous_rules"] = len(
             choice_lookahead["lr_ambiguous"])
+        caller_lookahead_report["distributed_branches"] = guard_distributed[0]
         choice_lookahead["guarded"] = sorted(choice_lookahead["guarded"])
 
         for (name, exprs, has_empty, is_lr) in parser_final:
@@ -4525,6 +4604,7 @@ class Emitter:
             "warning_count": len(warnings),
             "caller_lookahead": caller_lookahead_report,
             "choice_lookahead": choice_lookahead,
+            "greedy_loop_normal_form": greedy_loop_rewrites[0],
         }
         if token_layer_report is not None:
             report["token_layer"] = token_layer_report
@@ -4543,9 +4623,11 @@ class Emitter:
         # A fragment is not a token: every rule declared in a PARG tokens
         # block is a longest-match candidate, so fragments are expanded
         # into the token rules that reference them.  A recursive fragment
-        # cannot be expanded finitely: its self-reference is dropped (the
-        # other alternatives stay) and the approximation is reported
-        # (verilog MACRO_ARGS).
+        # cannot be expanded finitely: its self-reference is unfolded
+        # RECURSIVE_FRAGMENT_DEPTH extra levels (nested constructs such as
+        # verilog's balanced-parentheses MACRO_ARGS tokenize to that
+        # depth) and dropped beyond it; the bounded approximation is
+        # reported.
         frag_map = {}
         for r in lexer_rules:
             if not r.get("fragment"):
@@ -4558,8 +4640,9 @@ class Emitter:
             else:
                 frag_map[nm(r["name"])] = None
         recursive_frags = set()
+        RECURSIVE_FRAGMENT_DEPTH = 2
 
-        def expand_frags(e, stack=frozenset()):
+        def expand_frags(e, stack=()):
             if e is None:
                 return None
             k = e[0]
@@ -4568,11 +4651,12 @@ class Emitter:
                 if name in frag_map:
                     if name in stack:
                         recursive_frags.add(name)
-                        return None
+                        if stack.count(name) > RECURSIVE_FRAGMENT_DEPTH:
+                            return None
                     body = frag_map[name]
                     if body is None:
                         return None
-                    return expand_frags(body, stack | {name})
+                    return expand_frags(body, stack + (name,))
                 return e
             if k in ("seq", "alt"):
                 out = []
@@ -4702,14 +4786,17 @@ class Emitter:
         if recursive_frags:
             warnings.append({
                 "kind": "token-layer",
-                "message": "recursive fragment(s) approximated non-recursively: %s"
-                           % ", ".join(sorted(recursive_frags))})
+                "message": "recursive fragment(s) unfolded to depth %d "
+                           "(self-reference dropped beyond it): %s"
+                           % (RECURSIVE_FRAGMENT_DEPTH,
+                              ", ".join(sorted(recursive_frags)))})
         report = {
             "rules": token_rule_count,
             "modes": mode_order,
             "commands": command_counts,
             "synthetic_tokens": synthetic_names,
             "recursive_fragments_approximated": sorted(recursive_frags),
+            "recursive_fragment_depth": RECURSIVE_FRAGMENT_DEPTH,
             "mixed_command_rules": mixed_command_rules,
         }
         return lines, report
