@@ -23,6 +23,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -60,7 +61,13 @@ VERILOG_MODE_NOTE = (
     "hidden/DIRECTIVES-channel tokens stay out of `skip = trivia`, so "
     "ordinary source rejects like ANTLR; the oracle-accepted example "
     "examples/unicode_macros.v passes in ANTLR only because every token "
-    "lands on a non-default channel (the parser sees EOF)")
+    "lands on a non-default channel (the parser sees EOF). Converter "
+    "token-layer round (2026-12-29): the `tokens { ... }` emission (330 "
+    "token rules, 23 modes, the mode stack and `more`) accepts "
+    "examples/unicode_macros.v and rejects the other ten (0/11 -> 1/11, "
+    "agreement 10 -> 11); not re-baked because the Ruby compiler does "
+    "not parse the tokens block yet "
+    "(benchmarks/antlr-port/results/2026-12-29-token-layer.md)")
 
 # Explicit, reasoned notes for remaining fidelity gaps whose mechanism is
 # not fully captured by the generic cause classes (the offending example
@@ -77,7 +84,13 @@ EXPLICIT_GAP_NOTES = {
             "but the committed artifact predates the re-bake and the example "
             "fails on `%r<100>`: parser id_ tries IDENTIFIER (matches the "
             "`%r` prefix) before PARAM_VAR_NAME (ANTLR longest match); "
-            "token longest-match / ordered-choice remains",
+            "token longest-match / ordered-choice remains. Converter "
+            "token-layer round (2026-12-29): the `tokens { ... }` emission "
+            "(mode V, `type()`, `channel(HIDDEN)`) accepts "
+            "examples/basic.ptx (0/1 -> 1/1, agreement 0 -> 1) through the "
+            "lexer's longest match of PARAM_VAR_NAME over IDENTIFIER; not "
+            "re-baked because the Ruby compiler does not parse the tokens "
+            "block yet (benchmarks/antlr-port/results/2026-12-29-token-layer.md)",
     "basic_fullbasic": "re-baked in round 10 (state-slot IMAGE_MODE): 16/20 "
             "examples accepted; the remaining four fail in "
             "string_declaration on `A$(3)*4` after `DECLARE STRING` and "
@@ -118,7 +131,15 @@ EXPLICIT_GAP_NOTES = {
             "ANTLR's lexer gives the token to NAME (7 characters). Neither "
             "token's language contains the other, so no rule order expresses "
             "it: this is the token longest match across rule boundaries an "
-            "engine token layer has to provide",
+            "engine token layer has to provide. Converter token-layer round "
+            "(2026-12-29): the `tokens { ... }` emission resolves the lexical "
+            "contest (first-failure offsets move from 1173/29/22/27/32/... "
+            "to 14237/1235/12970/...), but the parse now reaches the "
+            "parser-level greedy `(line EOL+)* line` loop at end of input "
+            "(AS0COM.ASM offset 1235, the trailing Ctrl-Z padding) and "
+            "still accepts 0/20; not re-baked because the Ruby compiler "
+            "does not parse the tokens block yet "
+            "(benchmarks/antlr-port/results/2026-12-29-token-layer.md)",
     "ron": "possessive optional steals separators: the trailing `','?` "
             "inside structitem/mapitem consumes the comma the enclosing "
             "`(',' item)*` repetition needs, and PEG cannot revisit the "
@@ -190,6 +211,43 @@ DROPPED_FEATURES = (
     ("rule_args", "rule-args"),
     ("charset_properties", "charset-properties"),
 )
+
+
+# Gap causes whose residue the engine's additive token layer
+# (parsanol-rs#1105) can address: the lexer's longest match / commands.
+TOKEN_LAYER_CAUSES = (
+    "adaptive-prediction",
+    "adaptive-prediction-partial",
+    "converter-dropped",
+    "converter-dropped-partial",
+)
+
+_TOKEN_CMD_LIST_RE = re.compile(
+    r"->\s*([A-Za-z_]+(?:\s*\([^)\n]*\))?"
+    r"(?:\s*,\s*[A-Za-z_]+(?:\s*\([^)\n]*\))?)*)")
+_TOKEN_CMD_NAME_RE = re.compile(r"([A-Za-z_]+)\s*(?:\([^)]*\))?")
+_TOKEN_MODE_RE = re.compile(r"^\s*mode\s+([A-Za-z_][A-Za-z0-9_]*)\s*;", re.M)
+
+
+def token_layer_lexer_scan(gv4, unit):
+    """(lexer commands beyond -> skip, declared modes) of a unit's .g4
+    sources: a static text scan of the `-> cmd, cmd(...)` lists and
+    `mode NAME;` declarations (the converter's own extract agrees on
+    every gap unit; no ANTLR parse needed)."""
+    cmds = set()
+    modes = set()
+    for fname in unit["files"]:
+        path = os.path.join(gv4, unit["dir"], fname)
+        if not os.path.isfile(path):
+            continue
+        text = open(path, encoding="utf-8", errors="replace").read()
+        text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+        text = re.sub(r"//[^\n]*", "", text)
+        for m in _TOKEN_CMD_LIST_RE.finditer(text):
+            cmds.update(_TOKEN_CMD_NAME_RE.findall(m.group(1)))
+        for m in _TOKEN_MODE_RE.finditer(text):
+            modes.add(m.group(1))
+    return cmds - {"skip"}, modes
 
 
 def artifact_id(unit_id):
@@ -573,6 +631,59 @@ def render_markdown(ledger, upstream_file_count):
                                  % (d, meaning.get(d, ""), decisions[d],
                                     sample))
                 lines.append("")
+            tlb = totals.get("token_layer_bound")
+            if tlb:
+                lines.append("### Token layer (parsanol-rs#1105)")
+                lines.append("")
+                lines.append(
+                    "The engine's additive lexer token layer ships in engine "
+                    "1.8.28 (`tokens { ... }`: named token rules per mode, "
+                    "longest match, skip/channels, `type`, `more`, the mode "
+                    "stack, `EOF`). Of the %d gap units, the lexical share "
+                    "it addresses (per-unit `token_layer_bound` in "
+                    "`ledger.json`: the lexer commands beyond `-> skip`, "
+                    "modes, and token-pair ambiguous rules):"
+                    % tlb["gap_units"])
+                lines.append("")
+                lines.append("| class | units |")
+                lines.append("|---|---:|")
+                lines.append("| overlapping token-reference choice "
+                             "(`adaptive_prediction.decision = token-layer`) "
+                             "| %d |" % tlb["decision_token_layer"])
+                cmd_txt = ", ".join(
+                    "`%s` %d" % (k, v)
+                    for k, v in tlb.get("command_units", {}).items())
+                lines.append("| lexer commands beyond `-> skip` (%s) | %d |"
+                             % (cmd_txt, tlb["commands_beyond_skip"]))
+                lines.append("| either class (upper bound) | %d |"
+                             % tlb["union_decision_or_commands"])
+                lines.append("")
+                lines.append(
+                    "%d of the %d token-layer decision units are pure "
+                    "longest match (no commands beyond `-> skip`); %d gap "
+                    "units use lexer modes and %d use `more`; of the %d "
+                    "converter-dropped units %d use commands beyond `-> skip`."
+                    % (tlb["decision_token_layer_no_commands"],
+                       tlb["decision_token_layer"], tlb["modes"],
+                       tlb["more"], tlb["converter_dropped"],
+                       tlb["converter_dropped_commands"]))
+                lines.append("")
+                lines.append(
+                    "The converter emits the block under `PARG_TOKEN_LAYER=1` "
+                    "(`tools/antlr/README.md`); the accepted numbers above "
+                    "stay at the committed guard-lowered artifacts because the "
+                    "Ruby PARG compiler does not parse the `tokens { ... }` "
+                    "block yet. Converter token-layer round (2026-12-29, "
+                    "`benchmarks/antlr-port/results/2026-12-29-token-layer.md`): "
+                    "verilog_verilog_verilog and verilog_verilog_verilogpre "
+                    "0/11 -> 1/11 accepted (agreement 10 -> 11; the mode "
+                    "stack + `more` accepts unicode_macros.v), "
+                    "asm_ptx_ptx-isa-1.0 0/1 -> 1/1 (agreement 0 -> 1; "
+                    "PARAM_VAR_NAME beats IDENTIFIER by longest match), "
+                    "asm8080 0/20 with the first-failure offsets moved past "
+                    "the lexical contest (1173/29/22/27/... -> "
+                    "14237/1235/12970/...; the residue is parser-level).")
+                lines.append("")
 
     lines.append("## Tier distribution (parser rules)")
     lines.append("")
@@ -802,6 +913,17 @@ def main():
                     raise FileNotFoundError(full)
                 upstream_files[rel] = sha256_file(full)
 
+    for entry in ledger_units:
+        if (entry.get("fidelity_gap_cause") or "") in TOKEN_LAYER_CAUSES:
+            beyond, modes = token_layer_lexer_scan(args.gv4, entry)
+            ap = entry.get("adaptive_prediction") or {}
+            entry["token_layer_bound"] = {
+                "commands_beyond_skip": sorted(beyond),
+                "modes": len(modes),
+                "more": "more" in beyond,
+                "token_ambiguous_rules": ap.get("token_ambiguous_rules", 0),
+            }
+
     by_tier = {"A": 0, "B": 0, "C": 0, "D": 0, "unknown": 0}
     by_kind = {}
     for u in ledger_units:
@@ -877,6 +999,43 @@ def main():
             "adaptive_prediction_decisions": dict(sorted(
                 ap_decisions.items(), key=lambda kv: (-kv[1], kv[0]))),
         })
+        tl_units = [u for u in have
+                    if (u.get("fidelity_gap_cause") or "") in TOKEN_LAYER_CAUSES]
+        tl_dec = [u for u in tl_units
+                  if (u.get("adaptive_prediction") or {}).get("decision")
+                  == "token-layer"]
+        tl_cmd = [u for u in tl_units
+                  if (u.get("token_layer_bound") or {}).get(
+                      "commands_beyond_skip")]
+        cmd_counter = {}
+        for u in tl_cmd:
+            for c in u["token_layer_bound"]["commands_beyond_skip"]:
+                cmd_counter[c] = cmd_counter.get(c, 0) + 1
+        totals["token_layer_bound"] = {
+            "gap_units": len(tl_units),
+            "decision_token_layer": len(tl_dec),
+            "decision_token_layer_no_commands": sum(
+                1 for u in tl_dec
+                if not (u.get("token_layer_bound") or {}).get(
+                    "commands_beyond_skip")),
+            "commands_beyond_skip": len(tl_cmd),
+            "command_units": dict(sorted(
+                cmd_counter.items(), key=lambda kv: (-kv[1], kv[0]))),
+            "modes": sum(1 for u in tl_units
+                         if (u.get("token_layer_bound") or {}).get("modes")),
+            "more": sum(1 for u in tl_units
+                        if (u.get("token_layer_bound") or {}).get("more")),
+            "union_decision_or_commands": len(
+                {u["id"] for u in tl_dec} | {u["id"] for u in tl_cmd}),
+            "converter_dropped": sum(
+                1 for u in tl_units
+                if u["fidelity_gap_cause"].startswith("converter-dropped")),
+            "converter_dropped_commands": sum(
+                1 for u in tl_units
+                if u["fidelity_gap_cause"].startswith("converter-dropped")
+                and (u.get("token_layer_bound") or {}).get(
+                    "commands_beyond_skip")),
+        }
 
     ledger = {
         "generated_at": datetime.now(timezone.utc).replace(
