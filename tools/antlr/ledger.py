@@ -67,13 +67,31 @@ VERILOG_MODE_NOTE = (
     "examples/unicode_macros.v and rejects the other ten (0/11 -> 1/11, "
     "agreement 10 -> 11); not re-baked because the Ruby compiler does "
     "not parse the tokens block yet "
-    "(benchmarks/antlr-port/results/2026-12-29-token-layer.md)")
+    "(benchmarks/antlr-port/results/2026-12-29-token-layer.md). Round 13 "
+    "(2026-12-29): the recursive fragment MACRO_ARGS is unfolded to depth "
+    "2 before the self-reference is dropped (bounded approximation, "
+    "`recursive_fragment_depth` 2 — nested macro-call arguments to that "
+    "depth tokenize, beyond it dropped); the measured examples are "
+    "unchanged (benchmarks/antlr-port/results/"
+    "2026-12-29-fidelity-round-13.md)")
 
 # Explicit, reasoned notes for remaining fidelity gaps whose mechanism is
 # not fully captured by the generic cause classes (the offending example
 # and the PEG-vs-ANTLR reason).  Recorded per unit as
 # `fidelity_gap_explicit` in ledger.json and listed in ledger.md.
 EXPLICIT_GAP_NOTES = {
+    "agc": "re-baked in round 13 (greedy loop normal form: `instruction_line` "
+            "`(argument eol)* eol` -> `argument (eol argument)*`; "
+            "caller-context lookahead guard): 3 -> 6 of 14 oracle-accepted "
+            "examples accept (agreement 3 -> 6, oracle-only 11 -> 8); the "
+            "remaining 8 still reject on residual lexical / adaptive-"
+            "prediction mismatches (offsets 7214 `DEC 0.` trailing-dot "
+            "decimal, 1783/7069 `AD 60K`, 519/1914/1607/776/3128)",
+    "vale": "re-baked in round 13 (greedy loop normal form + caller-context "
+            "lookahead guard): 8 -> 9 of 10 examples accept (oracle-only 2 -> "
+            "1); examples/lambdas.vale still rejects at offset 267 on a "
+            "lambda body (`double = (x int) => { x + 2 }`), the remaining "
+            "ordered-choice / adaptive-prediction residue",
     "arden": "lexer modes are lowered by the converter now, but the "
             "committed artifact predates the re-bake and the default-mode "
             "keyword `EXIST : 'exist' 's'?` (not a pure literal, so not in "
@@ -134,12 +152,19 @@ EXPLICIT_GAP_NOTES = {
             "engine token layer has to provide. Converter token-layer round "
             "(2026-12-29): the `tokens { ... }` emission resolves the lexical "
             "contest (first-failure offsets move from 1173/29/22/27/32/... "
-            "to 14237/1235/12970/...), but the parse now reaches the "
+            "to 14237/1235/12970/...), but the parse then reaches the "
             "parser-level greedy `(line EOL+)* line` loop at end of input "
-            "(AS0COM.ASM offset 1235, the trailing Ctrl-Z padding) and "
-            "still accepts 0/20; not re-baked because the Ruby compiler "
-            "does not parse the tokens block yet "
-            "(benchmarks/antlr-port/results/2026-12-29-token-layer.md)",
+            "(AS0COM.ASM offset 1235, the trailing Ctrl-Z padding). Round 13 "
+            "(2026-12-29): the greedy loop normal form re-anchors that loop "
+            "to `line (EOL+ line)*` and the caller-context guard "
+            "distributes over the optional-backtracking alternation branch, "
+            "closing the parser-level residue — with the token layer the "
+            "unit now accepts 11/20 (agreement 9 -> 20, oracle-only 11 -> "
+            "0): the greedy loop alone gives 8/20, the guard distribution "
+            "adds the other three (CPM22.ASM, AS4SEAR.ASM, COPYSYS.ASM). "
+            "Still not re-baked because the Ruby compiler does not parse "
+            "the tokens block yet (benchmarks/antlr-port/results/"
+            "2026-12-29-fidelity-round-13.md)",
     "ron": "possessive optional steals separators: the trailing `','?` "
             "inside structitem/mapitem consumes the comma the enclosing "
             "`(',' item)*` repetition needs, and PEG cannot revisit the "
@@ -682,7 +707,16 @@ def render_markdown(ledger, upstream_file_count):
                     "PARAM_VAR_NAME beats IDENTIFIER by longest match), "
                     "asm8080 0/20 with the first-failure offsets moved past "
                     "the lexical contest (1173/29/22/27/... -> "
-                    "14237/1235/12970/...; the residue is parser-level).")
+                    "14237/1235/12970/...; the residue is parser-level). "
+                    "Round 13 (2026-12-29, `benchmarks/antlr-port/results/"
+                    "2026-12-29-fidelity-round-13.md`): the greedy loop "
+                    "normal form (`(Y R)* Y` -> `Y (R Y)*`) and the guard "
+                    "distribution over the optional-backtracking alternation "
+                    "close the parser-level residue — asm8080's token-layer "
+                    "emission now accepts 11/20 (agreement 9 -> 20, "
+                    "oracle-only 11 -> 0; greedy loop alone 8/20, guard "
+                    "distribution adds three); the other five token-layer "
+                    "units are unchanged.")
                 lines.append("")
 
     lines.append("## Tier distribution (parser rules)")

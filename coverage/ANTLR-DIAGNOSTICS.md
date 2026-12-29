@@ -1,6 +1,6 @@
 # ANTLR -> PARG converter diagnostics
 
-- Generated: 2026-12-29T04:39:28+00:00
+- Generated: 2026-12-29T11:02:02+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Converter: `tools/antlr/antlr_to_parg.py`
 - Per-unit detail: `coverage/ANTLR-DIAGNOSTICS.json` (same `units` map as this file's tables)
