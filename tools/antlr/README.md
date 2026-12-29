@@ -394,6 +394,11 @@ and ten ANTLR units whose converter output (classic profile identical)
 regresses acceptance (css3, glsl_glsl, koka, less, objc, ruby, xml,
 csharp_v15, javascript_jsx, protobuf_protobuf3).
 
+The token-layer emission (below) runs on the classic capture profile: it
+does not emit the semalume token captures (the engine ignores captures
+inside `tokens { ... }` rules), so the semalume-profile unit bibtex is
+measured with the token layer but not re-baked under it.
+
 ## Token-layer emission (grammars#6 / parsanol-rs#1105)
 
 The engine's additive lexer token layer (`tokens { ... }`: named token
@@ -436,9 +441,18 @@ stack, `EOF`) ships in engine 1.8.28. The converter emits it under
 
 Compiling the emission needs a PARG frontend that parses the `tokens`
 block: the Rust frontend (engine >= 1.8.28; e.g. the `parsanol` npm
-1.8.320 wasm `compileSource`). The Ruby PARG compiler (gem 1.8.18.3 /
-1.8.31.0) does not parse the block yet, so the registry units stay on
-their committed guard-lowered grammars/artifacts and are not re-baked.
+`compileSource`) and, from parsanol 1.8.33.1, the Ruby PARG compiler
+(parsanol-ruby#800). The registry's grammar gate pins parsanol 1.8.33.1
+(`.github/workflows/parg-conformance.yml`). The Ruby compiler's embedded
+test runner still interprets the grammar with the pure Ruby engine, which
+does not implement the token layer yet (`Parsanol::Atoms::Tokens#try`
+raises `NotImplementedError`: parse with `mode: :native`), so token-layer
+grammars carry no `test { ... }` blocks — `parsanol parg test` compiles
+and lints them, and the corpus replay gates exercise the artifact. The
+token-layer emission runs on the classic capture profile: it does not
+emit the semalume token captures (the engine ignores captures inside
+`tokens { ... }` rules), so a semalume-profile unit (bibtex) is measured
+with the token layer but not re-baked under it.
 
 Bound and measurement (2026-12-29, `benchmarks/antlr-port/results/
 2026-12-29-token-layer.md`, coverage ledger `### Token layer`): of the
@@ -461,6 +475,17 @@ than the guard form's early failure); on basic_fullbasic's shared
 accepted inputs the token layer is 16.5x faster (17.0 vs 280.6 us/B)
 because the guard and state-slot machinery cost more than the lex +
 plain parse.
+Round 14 (2026-12-30, `benchmarks/antlr-port/results/
+2026-12-30-token-layer-rebake-r14.md`): with the Ruby compiler 1.8.33.1
+five token-layer units are re-baked (grammar + artifact + corpora, no
+embedded test blocks) — asm_asm8080 0/20 -> 11/20 accepted (agreement
+9 -> 20, oracle-only 11 -> 0), asm_ptx_ptx-isa-1.0 0/1 -> 1/1 (agreement
+0 -> 1), verilog_verilog_verilog and verilog_verilog_verilogpre 0/11 ->
+1/11 (agreement 10 -> 11), basic_fullbasic 16/20 -> 19/20 (agreement
+16 -> 19, oracle-only 4 -> 1); bibtex's token layer accepts
+examples/references.bib (0/1 -> 1/1) but stays on its committed semalume
+artifact (captures preserved); the token-layer gap units are 144
+(was 148), the ledger agreement 2893 -> 2910, oracle-only 611 -> 594.
 
 ## Usage
 

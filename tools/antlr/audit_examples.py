@@ -16,7 +16,7 @@ Usage:
       --gv4 /path/to/grammars-v4 \
       --oracle oracle-results.json \
       --grammars grammars --artifacts artifacts \
-      --out audit-results.json [--workers 6] [--parsanol-version 1.8.18.3]
+      --out audit-results.json [--workers 6] [--parsanol-version 1.8.33.1]
 """
 
 import argparse
@@ -107,7 +107,7 @@ def main():
     ap.add_argument("--artifacts", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--workers", type=int, default=6)
-    ap.add_argument("--parsanol-version", default="1.8.18.3",
+    ap.add_argument("--parsanol-version", default="1.8.33.1",
                     help="pin the parsanol gem version (empty = default)")
     ap.add_argument("--timeout", type=int, default=900,
                     help="per-unit runner timeout (seconds)")

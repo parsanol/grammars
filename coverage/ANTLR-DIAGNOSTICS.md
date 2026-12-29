@@ -1,6 +1,6 @@
 # ANTLR -> PARG converter diagnostics
 
-- Generated: 2026-12-29T11:02:02+00:00
+- Generated: 2026-12-29T19:07:43+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Converter: `tools/antlr/antlr_to_parg.py`
 - Per-unit detail: `coverage/ANTLR-DIAGNOSTICS.json` (same `units` map as this file's tables)
@@ -14,8 +14,8 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 | `predicates_dropped` | semantic predicates dropped | 614 |
 | `actions_dropped` | embedded actions dropped | 987 |
 | `modes` | lexer modes not simulated | 421 |
-| `modes_simulated` | lexer modes lowered into the state slot | 178 |
-| `unsupported_commands` | lexer commands not simulated | 233 |
+| `modes_simulated` | lexer modes lowered into the state slot | 224 |
+| `unsupported_commands` | lexer commands not simulated | 215 |
 | `token_sets` | token-level `~` sets approximated | 40 |
 | `rule_args` | rule arguments / return values dropped | 6 |
 | `labels_dropped` | element and alternative labels dropped | 8442 |
@@ -26,12 +26,13 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 |---|---|---:|
 | `predicate` | semantic predicate dropped | 614 |
 | `action` | embedded action dropped | 987 |
-| `mode` | lexer mode not simulated | 243 |
-| `command` | lexer command not simulated | 233 |
+| `mode` | lexer mode not simulated | 197 |
+| `command` | lexer command not simulated | 215 |
 | `token-set` | token-level `~` set approximated | 40 |
 | `rule-arg` | rule argument dropped | 6 |
 | `trivia` | trivia/skip precedence note | 1 |
 | `rename` | rule renamed for PARG | 60 |
+| `token-layer` | (undocumented kind) | 2 |
 
 ## Unsupported constructs by kind
 
@@ -39,8 +40,8 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 |---|---:|
 | `action` | 987 |
 | `predicate` | 614 |
-| `mode` | 243 |
-| `command` | 233 |
+| `command` | 215 |
+| `mode` | 197 |
 | `token-set` | 40 |
 | `rule-arg` | 6 |
 
@@ -200,8 +201,8 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 | `velocity` | parser | 0 | 1 | 5 | 0 | 5 | 0 | 0 |
 | `verilog_systemverilog_systemverilog` | parser | 0 | 0 | 22 | 0 | 8 | 0 | 0 |
 | `verilog_systemverilog_systemverilogpre` | parser | 0 | 0 | 22 | 0 | 8 | 0 | 0 |
-| `verilog_verilog_verilog` | parser | 0 | 0 | 23 | 0 | 9 | 0 | 0 |
-| `verilog_verilog_verilogpre` | parser | 0 | 0 | 23 | 0 | 9 | 0 | 0 |
+| `verilog_verilog_verilog` | parser | 0 | 0 | 23 | 23 | 0 | 0 | 0 |
+| `verilog_verilog_verilogpre` | parser | 0 | 0 | 23 | 23 | 0 | 0 | 0 |
 | `wat` | parser | 0 | 0 | 5 | 0 | 4 | 0 | 0 |
 | `wkt` | parser | 0 | 0 | 1 | 1 | 0 | 0 | 0 |
 | `xml` | parser | 0 | 0 | 2 | 0 | 4 | 0 | 0 |
