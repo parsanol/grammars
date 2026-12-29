@@ -56,24 +56,24 @@ COLLIDING_ARTIFACTS = {"json", "csv", "toml", "lua"}
 # and the PEG-vs-ANTLR reason).  Recorded per unit as
 # `fidelity_gap_explicit` in ledger.json and listed in ledger.md.
 EXPLICIT_GAP_NOTES = {
-    "agc": "re-baked in round 13 (greedy loop normal form: `instruction_line` "
-            "`(argument eol)* eol` -> `argument (eol argument)*`; "
-            "caller-context lookahead guard): 3 -> 6 of 14 oracle-accepted "
-            "examples accept (agreement 3 -> 6, oracle-only 11 -> 8); the "
-            "remaining 8 still reject on residual lexical / adaptive-"
-            "prediction mismatches (offsets 7214 `DEC 0.` trailing-dot "
-            "decimal, 1783/7069 `AD 60K`, 519/1914/1607/776/3128)",
+    "agc": "re-baked in round 13 (greedy loop normal form + caller-context "
+            "lookahead guard): 3 -> 6 of 14 oracle-accepted examples accept; "
+            "re-baked in round 14 with the token layer (`tokens { ... }`, "
+            "classic profile, compiled with parsanol 1.8.33.1): 6 -> 13 of "
+            "14 accept (agreement 6 -> 13, oracle-only 8 -> 1); the "
+            "remaining examples/VERIFICATION_ASSISTANCE_PROGRAMS.agc still "
+            "rejects",
     "vale": "re-baked in round 13 (greedy loop normal form + caller-context "
             "lookahead guard): 8 -> 9 of 10 examples accept (oracle-only 2 -> "
             "1); examples/lambdas.vale still rejects at offset 267 on a "
             "lambda body (`double = (x int) => { x + 2 }`), the remaining "
             "ordered-choice / adaptive-prediction residue",
-    "arden": "lexer modes are lowered by the converter now, but the "
-            "committed artifact predates the re-bake and the default-mode "
-            "keyword `EXIST : 'exist' 's'?` (not a pure literal, so not in "
-            "the identifier keyword-exclusion set) is shadowed by "
-            "IDENTIFIER in exprFunction's first alternative (`exist(` "
-            "leaves `(` unconsumed); ordered-choice / longest-match remains",
+    "arden": "re-baked in round 14 with the token layer (`tokens { ... }`: "
+            "4 lexer modes lowered to mode blocks, classic profile, compiled "
+            "with parsanol 1.8.33.1): 0 -> 2 of 13 oracle-accepted examples "
+            "accept (agreement 0 -> 2, oracle-only 13 -> 11); the remaining "
+            "MLM examples still reject on the ordered-choice / "
+            "adaptive-prediction residue",
     "basic_fullbasic": "re-baked in round 14 with the token layer "
             "(`tokens { ... }`: 268 token rules, mode IMAGE_MODE with "
             "`channel`, `pushMode`, `popMode`, `skip`; compiled with "
@@ -155,13 +155,6 @@ EXPLICIT_GAP_NOTES = {
             "`keyvalue` consumes the following bare key (`solid`) that "
             "starts the next keyvalue; ANTLR adaptive prediction ends the "
             "repetition before it",
-    "yara": "modes STR/WILD/JUMP/ALT are lowered and the meta_value "
-            "longest-match ordering is fixed in round 9, but the committed "
-            "artifact predates the re-bake; with the merged converter "
-            "test.yar advances to line 93 and fails in `alt`'s jump "
-            "repetition: the `!( RP )` guard evaluates the RP mode "
-            "dispatcher whose `set __antlr_mode` state leaks from the "
-            "negative lookahead before the real RP matches",
 }
 
 # Conversion-report counters that mark a feature the converter dropped.
@@ -654,24 +647,37 @@ def render_markdown(ledger, upstream_file_count):
                     "oracle-only 11 -> 0; greedy loop alone 8/20, guard "
                     "distribution adds three). Round 14 (2026-12-30, "
                     "`benchmarks/antlr-port/results/"
-                    "2026-12-30-token-layer-rebake-r14.md`): the token-layer "
-                    "units are re-baked with parsanol 1.8.33.1 — asm_asm8080 "
-                    "0 -> 11 of 20 accepted (agreement 9 -> 20, oracle-only "
-                    "11 -> 0), asm_ptx_ptx-isa-1.0 0/1 -> 1/1 (agreement "
-                    "0 -> 1), verilog_verilog_verilog and "
+                    "2026-12-30-token-layer-rebake-r14.md`): the five named "
+                    "token-layer units are re-baked with parsanol 1.8.33.1 — "
+                    "asm_asm8080 0 -> 11 of 20 accepted (agreement 9 -> 20, "
+                    "oracle-only 11 -> 0), asm_ptx_ptx-isa-1.0 0/1 -> 1/1 "
+                    "(agreement 0 -> 1), verilog_verilog_verilog and "
                     "verilog_verilog_verilogpre 0/11 -> 1/11 (agreement "
                     "10 -> 11), basic_fullbasic 16/20 -> 19/20 (agreement "
-                    "16 -> 19, oracle-only 4 -> 1). bibtex's token layer "
-                    "accepts examples/references.bib (0/1 -> 1/1) but is not "
-                    "re-baked: its committed artifact is semalume (32 token "
-                    "captures) and the token-layer emission does not emit "
-                    "semalume token captures (the engine ignores captures "
-                    "inside `tokens { ... }` rules). The compiler's embedded "
-                    "test runner still uses the pure Ruby interpreter, which "
-                    "does not implement the token layer "
+                    "16 -> 19, oracle-only 4 -> 1). The round then measured "
+                    "every classic-profile token-layer-bound gap unit (112 "
+                    "units, 456 oracle-only examples) with the same "
+                    "converter and compiler: 55 units improved (+182 "
+                    "accepted, +182 agreement, no PARG-only accepts or "
+                    "timeouts) and are re-baked with the token layer (31 gap "
+                    "units cleared), 5 regressed and stay guard-lowered "
+                    "(cowsel -1, cql3 -14, fdo91 -6, koka -4, plm -2) and 52 "
+                    "are unchanged (vale 9/10, ixml 0/20). bibtex's token "
+                    "layer accepts examples/references.bib (0/1 -> 1/1) but "
+                    "is not re-baked: its committed artifact is semalume (32 "
+                    "token captures) and the token-layer emission does not "
+                    "emit semalume token captures (the engine ignores "
+                    "captures inside `tokens { ... }` rules). The compiler's "
+                    "embedded test runner still uses the pure Ruby "
+                    "interpreter, which does not implement the token layer "
                     "(`Parsanol::Atoms::Tokens#try` raises NotImplementedError; "
                     "parse with mode: :native), so the re-baked token-layer "
-                    "grammars carry no `test { ... }` blocks.")
+                    "grammars carry no `test { ... }` blocks; the 1.8.33.1 "
+                    "compiler is also pathologically slow on the large "
+                    "semalume grammars (sql_plsql compile >23 min CPU vs "
+                    "1m15s under 1.8.18.3), so CI tests the guard-lowered "
+                    "grammars with 1.8.18.3 and the token-layer grammars with "
+                    "1.8.33.1.")
                 lines.append("")
 
     lines.append("## Tier distribution (parser rules)")

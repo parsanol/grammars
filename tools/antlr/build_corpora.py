@@ -83,8 +83,10 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--report", default=None)
     ap.add_argument("--only", default=None, help="comma-separated ids")
-    ap.add_argument("--parsanol-version", default="1.8.33.1",
-                    help="pin the parsanol gem version (empty = default)")
+    ap.add_argument("--parsanol-version", default=None,
+                    help="pin the parsanol gem version (default: per grammar, "
+                         "1.8.33.1 for token-layer grammars and 1.8.18.3 "
+                         "for guard-lowered ones)")
     args = ap.parse_args()
 
     oracle = {}
@@ -107,6 +109,14 @@ def main():
         if not os.path.exists(apath):
             report.append(rec)
             continue
+
+        src = open(gpath, encoding="utf-8").read()
+        token_layer_src = "\n  tokens {" in src
+        # The guard-lowered registry rides the 1.8.18 train; a token-layer
+        # grammar needs the Ruby compiler that parses the tokens block
+        # (1.8.33.1). `--parsanol-version` overrides both.
+        gem_version = args.parsanol_version or (
+            "1.8.33.1" if token_layer_src else "1.8.18.3")
 
         # candidate example files: oracle list first (file paths relative to unit dir)
         odir = None
@@ -155,10 +165,10 @@ def main():
             env = dict(os.environ)
             env.update(RUBY_STACK_ENV)
             try:
-                if args.parsanol_version:
+                if gem_version:
                     cmd = ["ruby", "-e",
                            'gem "parsanol", "= %s"; load ARGV.shift'
-                           % args.parsanol_version,
+                           % gem_version,
                            RUNNER, apath, "main", mf, of]
                 else:
                     cmd = ["ruby", RUNNER, apath, "main", mf, of]
@@ -285,10 +295,14 @@ def main():
         rec["test_accepts"] = len(accepts_t)
         rec["test_rejects"] = len(rejects_t)
 
-        # embed test block + recompile
+        # embed test block + recompile (a token-layer grammar cannot
+        # carry one: the Ruby compiler's test runner interprets with the
+        # pure Ruby engine, which does not implement the token layer yet —
+        # `Parsanol::Atoms::Tokens#try` raises NotImplementedError)
         if accepts_t or rejects_t:
-            src = open(gpath, encoding="utf-8").read()
-            if "\n  test {" not in src and "\n  test main {" not in src:
+            if token_layer_src:
+                rec["tests_skipped_token_layer"] = True
+            elif "\n  test {" not in src and "\n  test main {" not in src:
                 block_lines = ["  test {"]
                 for lit in accepts_t:
                     block_lines.append("    accept %s" % lit)
@@ -301,7 +315,7 @@ def main():
                     tf = os.path.join(td, "t.parg")
                     to = os.path.join(td, "t.json")
                     open(tf, "w", encoding="utf-8").write(new_src)
-                    r = subprocess.run(["parsanol", "_%s_" % args.parsanol_version,
+                    r = subprocess.run(["parsanol", "_%s_" % gem_version,
                                         "parg", "compile", tf, "-o", to],
                                        capture_output=True, text=True, timeout=900)
                     if r.returncode == 0:

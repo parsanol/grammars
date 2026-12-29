@@ -1,17 +1,37 @@
 {
  "grammar": "asm_asmZ80",
- "artifact_checksum": "sha256:ff1c49017720e1673ce440d4b8ce02330936fbd4059fdc519310720cf79c952b",
+ "artifact_checksum": "sha256:2ce0eacc8e25df4426dc628a57af151d3c35cc349df6d256c5a2b8ecc13247a1",
+ "digest_version": 1,
  "cases": [
   {
    "input": "inc ixl ; dd 2c\ninc ixh ; dd 24\ninc iyl ; fd 2c\ninc iyh ; fd 24\ndec ixl ; dd 2d\ndec ixh ; dd 25\ndec iyl ; fd 2d\ndec iyh ; fd 25",
    "kind": "accept",
-   "tree_hash": "sha256:002ebbe7970c8469cf7f80ba1e916bfcf529f33def11f89129297b29018982c1",
+   "tree_hash": "sha256:5b6deaede92f2ab1387b9ab3d956b39923afbf3ab5c06d40a1211e4dc5898578",
    "bound_hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
   },
   {
    "input": "add a,(ix)\nadc a,(ix)\nand (ix)\nbit 7,(ix)\ncp (ix)\ndec (ix)\ninc (ix)\nor (ix)\nres 7,(ix)\nrl (ix)\nrlc (ix)\nrr (ix)\nrrc (ix)\nsbc a,(ix)\nset 7,(ix)\nsla (ix)\nsra (ix)\nsrl (ix)\nsub (ix)\nxor (ix)\n",
-   "kind": "reject"
+   "kind": "accept",
+   "tree_hash": "sha256:9d9dc30c26b4c5bcbcc5fa5d04e84b7bf7807b195f7d3f937d006faff46cb3d8",
+   "bound_hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+  },
+  {
+   "input": ";\n;\n;\n;\n;       Title           BCD to binary coversion\n;       Name:           BCD2BN\n;\n;\n;       Purpose:        Convert one byte of BCD data to one\n;\t\t\tbyte of binary data\n;\n;\tEntry:\t\tRegister A = BCD data\n;\n;\tExit:\t\tRegister A = Binary data\n;\n;\tRegisters used:\tA, B, C, F\n;\n;\tTime:\t\t60 cycles\n;\n;\tSize:\t\tProgram 14 bytes\n;\n;\n;\n\nBCD2BN:\n\t;MULYIPLY UPPER NIBBLE BY 10 AND SAVE IT\n\t; UPPER NIBBLE * 10 = UPPER NIBBLE * (8 +2)\n\tLD\tB,A\t\t;SAVE ORIGINAL BCD VALUE IN B\n\tAND\t0F0H\t\t;MASK OFFUPPER NIBBLE\n\tRRCA\t\t\t;SHIFT RIGHT 1 BIT\n\tLD\tC,A\t\t;C = UPPER NIBBLE * 8\n\tRRCA\t\t\t;SHIFT RIGHT 2 MORE TIMES\n\tRRCA\t\t\t;A = UPPER NIBBLE * 2\n\tADD\tA,C\n\tLD\tC,A \t\t;C = UPPER NIBBLE * (8+2)\n\n\t;GET LOWER NIBBLE AND ADD IT TO THE\n\t; BINARY EQUIVALENT OF THE UPPER NIBBLE\n\tLD\tA,B\t\t;GET ORIGINAL VALUE BACK\n\tAND \t0FH\t\t;MASK OFF UPPER NIBBLE\n\tADD\tA,C\t\t;ADD TO BINARY UPPER NIBBLE\n\tRET\t\n\n;\n;\n;\tSAMPLE EXECUTION:\n;\n;\n\nSC4B:\n\t;CONVERT 0 BCD TO 0 HEXADECIMAL\n\tLD\tA,0\n\tCALL\tBCD2BN\t\t;A = 0H\n\n\t;CONVERT 99 BCD TO 63 HEXADECIMAL\n\tLD\tA,099H\n\tCALL\tBCD2BN\t\t;A = 63H\n\n\t;CONVERT 23 BCD TO 17 HEXADECIMAL\n\tLD\tA,23H\n\tCALL\tBCD2BN\t\t;A = 17H\n\n\tJR\tSC4B\n\n\tEND\n",
+   "kind": "accept",
+   "tree_hash": "sha256:e7517f4f713c190dd4b6fac17a5eccf4836863f40e53c6360bbe08d01f4e4187",
+   "bound_hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+  },
+  {
+   "input": ";\n;\n;\n;\n;\tTitle\t\tHex ASCII to binary\n;\tName:\t\tHEX2BN\n;\n;\n;\n;\tPurpose:\tConvert two ASCII characters to one\n;\t\t\tbyte of binary data\n;\n;\tEntry:\t\tRegister H = ASCII more significant digit\n;\t\t\tRegister L = ASCII less significant digit\n;\n;\tExit:\t\tRegister A = Binary data\n;\n;\tRegisters used: AF, B\n;\n;\tTime:\t\tApproximately 148 cycles\n;\n;\tSize:\t\tProgram 24 bytes\n;\n;\n\nHEX2BN:\n\tLD\tA,L\t\t;GET LOW CHARACTER\n\tCALL\tA2HEX\t\t;CONVERT IT TO HEXADECIMAL\n\tLD\tB,A\t\t;SAVE HEX VALUE IN B\n\tLD\tA,H\t\t;GET HIGH CHARACTER\n\tCALL\tA2HEX\t\t;CONVERT IT TO HEXADECIMAL\n\tRRCA\t\t\t;SHIFT HEX VALUE TO UPPER 4 BITS\n\tRRCA\n\tRRCA\n\tRRCA\n\tOR\tB\t\t;OR IN LOW HEX VALUE\n\tRET\n\n\t;---------------------------------------\n\t;SUBROUTINE: A2HEX\n\t;PURPOSE: CONVERT ASCII DIGIT TO A HEX DIGIT\n\t;ENTRY: A = ASCII HEXADECIMAL DIGIT\n\t;EXIT:  A = BINARY VALUE OF ASCII DIGIT\n\t;REGISTERS USED: A,F\n\t;---------------------------------------\nA2HEX:\n\tSUB\t'0'\t\t;SUBTRACT ASCII OFFSET\n\tCP\t10\n\tJR\tC,A2HEX1\t;BRANCH IF A IS DECIMAL DIGIT\n\tSUB\t7\t\t;ELSE SUBTRACT OFFSET FOR LETTERS\nA2HEX1:\n\tRET\n\n;\n;\n;\tSAMPLE EXECUTION:\n;\n;\n\nSC4D:\n\t;CONVERT 'C7' TO C7 HEXADECIMAL\n\tLD\tH,'C'\n\tLD\tL,'7'\n\tCALL\tHEX2BN\t\t;A=C7H\n\n\t;CONVERT '2F' TO 2F HEXADECIMAL\n\tLD\tH,'2'\n\tLD\tL,'F'\n\tCALL\tHEX2BN\t\t;A=2FH\n\n\t;CONVERT '2A' TO 2A HEXADECIMAL\n\tLD\tH,'2'\n\tLD\tL,'A'\n\tCALL\tHEX2BN\t\t;A=2AH\n\n\tJR\tSC4D\n\n\tEND\n",
+   "kind": "accept",
+   "tree_hash": "sha256:2261f2469c4c1b5443582bccc9a563d213113334ff781cc1d8506e37e3bf6bc2",
+   "bound_hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+  },
+  {
+   "input": ";\n;\n;\n;\n;\t\tTitle\t\tBinary to hex ASCII\n;\t\tName:\t\tBN2HEX\n;\n;\n;\t\tPurpose:\tConvert one byte of binary data\n;\t\t\t\tto two ASCII characters\n;\n;\t\tEntry:\t\tRegister A = Binary data\n;\n;\t\tExit:\t\tRegister H = ASCII more significant digit\n;\t\t\t\tRegister L = ASCII less significant digit\n;\n;\t\tRegisters used:\tAF,B,HL\n;\n;\t\tTime:\t\tApproximately 162 cycles\n;\n;\t\tSize:\t\tProgram 28 bytes\n;\n;\n\nBN2HEX:\n\t;CONVERT HIGH NIBBLE\n\tLD\tB,A\t\t;SAVE ORGINAL BINARY VALUE\n\tAND\t0F0H\t\t;GET HIGH NIBBLE\n\tRRCA\t\t\t;MOVE HIGH NIBBLE TO LOW NIBBLE\n\tRRCA\n\tRRCA\n\tRRCA\n\tCALL\tNASCII\t\t;CONVERT HIGH NIBBLE TO ASCII\n\tLD\tH,A\t\t;RETURN HIGH NIBBLE IN H\n\t\n\t;CONVERT LOW NIBBLE\n\tLD\tA,B\n\tAND\t0FH\t\t;GET LOW NIBBLE\n\tCALL\tNASCII\t\t;CONVERT LOW NIBBLE TO ASCII\n\tLD\tL,A\t\t;RETURN LOW NIBBLE IN L\n\t\n\t;----------------------------------\n\t;SUBROUTINE ASCII\n\t;PURPOSE: CONVERT A HEXADECIMAL DIGIT TO ASCII\n\t;ENTRY: A = ASCII CHARACTER\n\t;REGISTERS USED: A,F\n\t;----------------------------------\nNASCII:\n\tCP\t10\n\tJR\tC,NAS1\t\t;JUMP IF HIGH NIBBLE < 10\n\tADD\tA,7\t\t;ELSE ADD 7 SO AFTER ADDING '0' THE\n\t\t\t\t; CHARACTER WILL BE IN 'A'..'F'\nNAS1:\n\tADD\tA,'0'\t\t;ADD ASCII 0 TO MAKE A CHARACTER\n\tRET\n;\n;\n;\tSAMPLE EXECUTION:\n;\n;\n\nSC4C:\n\t;CONVERT 0 TO '00'\n\tLD\tA,0\n\tCALL\tBN2HEX\t\t;H='0'=30H, L='0'=30H\n\t\n\t;CONVERT FF HEX TO 'FF'\n\tLD\tA,0FFH\n\tCALL\tBN2HEX\t\t;H='F'=46H, L ='F'=46H\n\t\n\t;CONVERT 23 HEX TO '23'\n\tLD\tA,23H\n\tCALL\tBN2HEX\t\t;H='2'=32H, L='3'=33H\n\t\n\tJR\tSC4C\n\t\n\tEND",
+   "kind": "accept",
+   "tree_hash": "sha256:d1db65344f0fd932e922811c01cb9cf5398038d11fbcc4cd5c33f9f03028d3d7",
+   "bound_hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
   }
- ],
- "digest_version": 1
+ ]
 }

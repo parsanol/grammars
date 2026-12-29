@@ -1,17 +1,17 @@
 {
  "grammar": "ocl_umlrsds",
- "artifact_checksum": "sha256:ef08d26a391cc2baf78cc646583c9c4aca6074af942e446d8f9358917181d924",
+ "artifact_checksum": "sha256:2acebc539e1d0a1178922d39b546cc8514a463e4353f6728d3098edbf8171b7e",
+ "digest_version": 1,
  "cases": [
+  {
+   "input": "package app5 { \n\n\n  class Bond {\n\n  stereotype persistent;\n\n\n    attribute id identity : String;\n\n    attribute term : double;\n\n    attribute coupon : double;\n\n    attribute price : double;\n\n    attribute frequency : int;\n\n    attribute yield derived : double;\n\n    attribute duration derived : double;\n\n\n    operation discount(amount : double , r : double , time : double ) : double\n    pre: r > -1 & r <= 1 & time >= 0\n    post: true\n    activity: \n      result := amount / ( ( 1 + r )->pow(time) );\n\n    operation value(r : double ) : double\n    pre: r > -1 & r <= 1\n    post: true \n    activity: \n      var upper : int ; \n      upper := ( term * frequency )->floor()->oclAsType(int) ; \n      var c : double ; \n      c := coupon / frequency ; \n      var period : double ; \n      period := 1.0 / frequency ;\n      result := self.discount(100,r,term) ;\n\n      for i : 1..upper\n      do \n         result := result + self.discount(c,r,i * period); \n      return result;\n\n    operation timeDiscount(amount : double , r : double , time : double ) : double\n    pre: r > -1 & r <= 1 & time >= 0\n    post: true \n    activity: \n      result := ( amount * time ) / ( ( 1 + r )->pow(time) );\n\n    operation macaulayDuration(r : double ) : double\n    pre: r > -1 & r <= 1\n    post: true \n    activity: \n      var upper : int ; \n      upper := ( term * frequency )->floor()->oclAsType(int) ;\n      var c : double ; \n      c := coupon / frequency ;\n      var period : double ;\n      period := 1.0 / frequency ; \n      result := self.timeDiscount(100,r,term) ; \n      for i : 1..upper\n      do \n        result := result + self.timeDiscount(c,r,i * period) ; \n      return result / self.value(r);\n\n    operation bisection(r : double , rl : double , ru : double ) : double\n    pre: r > -1 & rl > -1 & ru > -1 & ru <= 1 & rl <= 1 & r <= 1\n    post: true \n    activity: \n      var v : double ; \n      v := value(r) ;\n      if ru - rl < 0.001 \n      then \n        return r \n      else \n        if v > price \n        then \n          return self.bisection(( ru + r ) / 2,r,ru) \n        else \n          return self.bisection(( r + rl ) / 2,rl,r);\n\n  }\n\n\n\n\n\n\n  usecase findDuration(bondId : String) : String {\n\n    stereotype application; \n\n    activity:\n      var bond : Bond ; bond := Bond[bondId] ; \n      bond.duration := bond.macaulayDuration(bond.yield) ; \n      call persistBond(bond) ; \n      result := ( \"Duration is: \" + bond.duration ); \n\n  }\n\n\n\n\n  usecase findYield(bondId : String) : String {\n    extendedBy findDuration;\n\n    stereotype application; \n\n    activity:\n      var bond : Bond ; bond := Bond[bondId] ; \n      bond.yield := bond.bisection(0.25,-0.5,1); \n      call persistBond(bond) ; \n      result := \"Yield is: \" + bond.yield;\n  }\n\n\n}\n\n\n\n",
+   "kind": "accept",
+   "tree_hash": "sha256:4707ea034ab756f00d8f04d017cdb7be838cae5e9ead91513dba1d4ff0b4aec9",
+   "bound_hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+  },
   {
    "input": "Map{ \"1\" |-> \"a\", \"2\" |-> \"b\" };\nOrderedSet{ 1, 2, 4 };\nlambda x : double in x*x*x;\nif s->hasMatch(\"[a-z]+\") then s->firstMatch(\"[a-z]+\") else null endif;\nif s->hasMatch(\"[a-z]+\") then s->firstMatch(\"[a-z]+\") else s endif;\n\n/* dot notation can be used instead, if you prefer: */ \nif s.hasMatch(r) then s.firstMatch(r) else s endif;\n\ns->select( x | x >= 0)->collect( y | y*y )->sum();\ns->iterate( x; acc = Set{} | acc->including(x*x) );\n2*x - 3*y + 4*z;\n\n/* This is now correctly parsed as (2*x - 3*y) + 4*z\nThe original version of the grammar gave 2*x - (3*y + 4*z) */ ",
    "kind": "reject"
-  },
-  {
-   "input": "package${}",
-   "kind": "accept",
-   "tree_hash": "sha256:4bd37eb919af0e85ccc92f683a908e937f0b38a77233de7cb090be4796fade70",
-   "bound_hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
   }
- ],
- "digest_version": 1
+ ]
 }

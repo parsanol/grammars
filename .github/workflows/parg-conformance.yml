@@ -6,12 +6,16 @@ on:
   workflow_dispatch: {}
 
 env:
-  # The released compiler the artifacts are baked with — the current
-  # train (the ANTLR grammars-v4 port rides the 1.8.33 engine; the
-  # token-layer units emit the PARG `tokens { ... }` block, which the
-  # Ruby compiler parses from 1.8.33.1). A grammar change must carry its
-  # re-baked corpora and re-sealed artifacts; CI's freeze check proves it.
-  PARSANOL_VERSION: 1.8.33.1
+  # The released compilers the artifacts are baked with: the guard-lowered
+  # registry rides the 1.8.18 train, while the token-layer units emit the
+  # PARG `tokens { ... }` block, which the Ruby PARG compiler parses from
+  # 1.8.33.1 (parsanol-ruby#800). The 1.8.33.1 compiler is pathologically
+  # slow on the large semalume grammars (sql_plsql's compile alone exceeded
+  # 23 min CPU vs 1m15s under 1.8.18.3), so each grammar is tested with the
+  # train it was baked with. A grammar change must carry its re-baked
+  # corpora and re-sealed artifacts; CI's freeze check proves it.
+  PARSANOL_VERSION: 1.8.18.3
+  PARSANOL_TOKEN_LAYER_VERSION: 1.8.33.1
   RS_REF: main
   TS_REF: main
 
@@ -26,14 +30,21 @@ jobs:
       - name: Compile every grammar (lint + validity + tests)
         run: |
           gem install parsanol -v "$PARSANOL_VERSION"
-          export PARSANOL_VERSION
+          gem install parsanol -v "$PARSANOL_TOKEN_LAYER_VERSION"
+          export PARSANOL_VERSION PARSANOL_TOKEN_LAYER_VERSION
           ls "$GITHUB_WORKSPACE"/grammars/*.parg | xargs -P 4 -I{} sh -c '
-            if ! parsanol parg test "{}" > /dev/null 2> /tmp/parg-test.err; then
-              echo "FAILED: {}"
-              cat /tmp/parg-test.err | head -20
+            f="$1"
+            v="$PARSANOL_VERSION"
+            if grep -q "^  tokens {" "$f"; then v="$PARSANOL_TOKEN_LAYER_VERSION"; fi
+            err=$(mktemp)
+            if ! parsanol "_${v}_" parg test "$f" > /dev/null 2>"$err"; then
+              echo "FAILED: $f"
+              cat "$err" | head -20
+              rm -f "$err"
               exit 1
             fi
-          '
+            rm -f "$err"
+          ' _ {}
           echo "all grammars pass parg test"
       - name: The frozen corpora match the sealed artifacts
         run: |
