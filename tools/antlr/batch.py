@@ -175,7 +175,7 @@ def unit_grammar_name(unit, gv4_root):
     return name
 
 
-def convert_unit(gv4_root, unit, captures="none"):
+def convert_unit(gv4_root, unit, captures="none", token_layer=None):
     files = [A.extract_file(os.path.join(gv4_root, unit["dir"], f))
              for f in unit["files"]]
     # imports first, main file last so its rules win on name collisions
@@ -190,7 +190,8 @@ def convert_unit(gv4_root, unit, captures="none"):
     if main_file and main_file[0]["parser_rules"]:
         preferred = main_file[0]["parser_rules"][0]["name"]
     e = A.Emitter(unit["id"], unit_grammar_name(unit, gv4_root),
-                  preferred_entry=preferred, captures=captures)
+                  preferred_entry=preferred, captures=captures,
+                  token_layer=token_layer)
     text, report = e.emit(files)
     report["id"] = unit["id"]
     report["dir"] = unit["dir"]
@@ -211,6 +212,9 @@ def main():
                     help="capture profile: none (classic), semalume (lexer token "
                          "captures + parser literals as token refs), semalume-cst "
                          "(also captures every parser rule)")
+    ap.add_argument("--token-layer", action="store_true",
+                    help="emit the engine's additive tokens { ... } lexer "
+                         "layer instead of the guard-simulated lowering")
     args = ap.parse_args()
     if args.jobs:
         os.environ["ANTLR_JOBS"] = str(args.jobs)
@@ -225,7 +229,9 @@ def main():
 
     def work(unit):
         try:
-            text, report = convert_unit(args.gv4, unit, captures=args.captures)
+            text, report = convert_unit(
+                args.gv4, unit, captures=args.captures,
+                token_layer=args.token_layer or None)
             with open(os.path.join(args.out_dir, unit["id"] + ".parg"), "w") as fh:
                 fh.write(text)
             return report

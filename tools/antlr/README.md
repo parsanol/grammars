@@ -377,6 +377,68 @@ and ten ANTLR units whose converter output (classic profile identical)
 regresses acceptance (css3, glsl_glsl, koka, less, objc, ruby, xml,
 csharp_v15, javascript_jsx, protobuf_protobuf3).
 
+## Token-layer emission (grammars#6 / parsanol-rs#1105)
+
+The engine's additive lexer token layer (`tokens { ... }`: named token
+rules per mode, longest match, `skip`/channels, `type`, `more`, the mode
+stack, `EOF`) ships in engine 1.8.28. The converter emits it under
+`PARG_TOKEN_LAYER=1` (or `Emitter(..., token_layer=True)` /
+`batch.py --token-layer`); the default conversion is byte-identical.
+
+- **Tokens block.** Every non-fragment lexer rule becomes a named token
+  rule in the `tokens { ... }` block, in declaration order (default-mode
+  rules first, then `mode M { ... }` blocks in ANTLR mode order), with
+  its lexer commands: `skip`, `more`, `popMode`, `mode(M)`,
+  `pushMode(M)`, `type(T)`, `channel(C)`, in ANTLR order
+  (`-> channel(COMMENTS), type(BLOCK_COMMENT)`).
+- **Parser literals.** A parser literal is an implicit ANTLR token: it
+  is rewritten to a reference to the lexer token rule that spells it, or
+  to a synthetic literal token rule (`keyword_*` / punctuation names /
+  `lit_*`) when no rule defines it. Synthetic rules are emitted first:
+  ANTLR's implicit literal tokens win equal-length ties against the
+  grammar's token rules.
+- **Fragments** are not tokens (every rule in the block is a
+  longest-match candidate): a fragment is expanded into the rules that
+  reference it. A recursive fragment is approximated by dropping the
+  self-reference (the other alternatives stay) and reported
+  (`recursive_fragments_approximated`; verilog `MACRO_ARGS`).
+- **Parser rules** stay as emitted, except that the guard-simulated
+  lexical lowering is gone: no `skip = trivia` / `[ trivia ]`, no
+  token-longest-match reorder, no lexer-mode state slot, and `EOF`
+  renders as the reserved `EOF` token type (also inside the
+  caller-context lookahead class: `( class / EOF )`). The parser-side
+  lowerings (caller-context lookahead, optional backtrack, prefix
+  reorder, left recursion) are unchanged.
+- **Commands per alternative.** ANTLR attaches commands to each
+  alternative; the token layer attaches one list per token rule. A rule
+  whose alternatives carry different commands is reported
+  (`mixed_command_rules`) and emitted without commands (none of the
+  measured units has one).
+
+Compiling the emission needs a PARG frontend that parses the `tokens`
+block: the Rust frontend (engine >= 1.8.28; e.g. the `parsanol` npm
+1.8.320 wasm `compileSource`). The Ruby PARG compiler (gem 1.8.18.3 /
+1.8.31.0) does not parse the block yet, so the registry units stay on
+their committed guard-lowered grammars/artifacts and are not re-baked.
+
+Bound and measurement (2026-12-29, `benchmarks/antlr-port/results/
+2026-12-29-token-layer.md`, coverage ledger `### Token layer`): of the
+150 gap units, 87 are the `token-layer` decision class (an overlapping
+token-reference choice) and 61 use lexer commands beyond `-> skip`
+(union 112, an upper bound for the lexical share). Measured with the
+token layer: verilog_verilog_verilog and verilog_verilog_verilogpre
+0/11 -> 1/11 accepted (agreement 10 -> 11; `unicode_macros.v` through
+the mode stack + `more`), asm_ptx_ptx-isa-1.0 0/1 -> 1/1 (agreement
+0 -> 1; `PARAM_VAR_NAME` beats `IDENTIFIER` by longest match), bibtex
+0/1 -> 1/1, basic_fullbasic 16/20 -> 19/20; asm8080 stays 0/20 (the
+lexical NUMBER-vs-NAME contest resolves and the first-failure offsets
+move from 1173/29/22/27/... to 14237/1235/12970/...; the parse now
+stops at the parser-level greedy `(line EOL+)* line` loop at EOF).
+Cost: rejected inputs pay the full-input lex (24x-34x slower than the
+guard form's early failure); on basic_fullbasic's shared accepted inputs
+the token layer is 16.5x faster (17.0 vs 280.6 us/B) because the guard
+and state-slot machinery cost more than the lex + plain parse.
+
 ## Usage
 
 ```sh

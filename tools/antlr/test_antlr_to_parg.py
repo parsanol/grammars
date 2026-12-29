@@ -16,7 +16,7 @@ if HERE not in sys.path:
 import antlr_to_parg as A  # noqa: E402
 
 
-def convert_g4(g4, captures="none"):
+def convert_g4(g4, captures="none", token_layer=None):
     """Convert one .g4 source string through batch.convert_unit."""
     import batch
     with tempfile.TemporaryDirectory() as td:
@@ -25,7 +25,8 @@ def convert_g4(g4, captures="none"):
         units = batch.discover_units(td)
         if len(units) != 1:
             raise AssertionError("expected 1 unit, got %r" % (units,))
-        return batch.convert_unit(td, units[0], captures=captures)
+        return batch.convert_unit(td, units[0], captures=captures,
+                                  token_layer=token_layer)
 
 
 def rule_line(text, name):
@@ -1415,3 +1416,121 @@ class CallerLookaheadTest(unittest.TestCase):
         self.assertEqual(report["caller_lookahead"]["skipped_alternatives"], 2)
         self.assertEqual(rule_line(text, "expr"),
                          "  expr = [ trivia ] ID \"+\" ID / [ trivia ] ID")
+
+
+class TokenLayerEmissionTest(unittest.TestCase):
+    """rs#1105 / grammars#6: the optional `tokens { ... }` emission.  The
+    engine's lex pass decides every token (longest match across the active
+    mode's rules, commands), so the parser rules consume token types and
+    the guard emulation (skip trivia, token longest-match reorder, the
+    lexer-mode state slot) is not emitted."""
+
+    def _grammar(self):
+        return ("grammar T;\n"
+                "prog : expr ';' EOF ;\n"
+                "expr : expr '+' term | term ;\n"
+                "term : ID | NUMBER ;\n"
+                "ID : [a-z]+ ;\n"
+                "NUMBER : [0-9]+ ;\n"
+                "HEX : '0x' [0-9a-f]+ ;\n"
+                "WS : [ \\t\\r\\n]+ -> skip ;\n"
+                "COMMENT : '//' ~[\\r\\n]* -> channel(HIDDEN) ;\n")
+
+    def test_tokens_block_and_parser_token_refs(self):
+        text, report = convert_g4(self._grammar(), token_layer=True)
+        self.assertIn("  tokens {", text)
+        self.assertIn("    semicolon = \";\"", text)   # synthetic literal
+        self.assertIn("    plus = \"+\"", text)
+        self.assertIn("    ID = 1* ( %x61-7A )", text)
+        self.assertIn("    WS =", text)
+        self.assertIn("-> skip", text)
+        self.assertIn("-> channel(HIDDEN)", text)
+        # no guard emulation: no skip trivia, no atomic lexer rules
+        self.assertNotIn("skip = trivia", text)
+        self.assertNotIn("[ trivia ]", text)
+        self.assertNotIn("atomic ", text)
+        self.assertIn("  prog = expr semicolon EOF", text)
+        self.assertIn("  term = ID / NUMBER", text)
+        self.assertIn("__antlr_start = prog * (", text)
+        self.assertEqual(report["token_layer"]["rules"], 7)
+        self.assertEqual(report["token_layer"]["commands"],
+                         {"skip": 1, "channel": 1})
+
+    def test_default_conversion_is_unchanged(self):
+        text, report = convert_g4(self._grammar())
+        self.assertNotIn("  tokens {", text)
+        self.assertIn("  skip = trivia", text)
+        self.assertIn("  atomic ID =", text)
+        self.assertNotIn("token_layer", report)
+
+    def test_lexer_commands_modes_and_mode_stack(self):
+        g4 = ("lexer grammar L;\n"
+              "channels { COMMENTS }\n"
+              "OPEN : '\\'' -> pushMode(BODY) ;\n"
+              "WS : [ ]+ -> skip ;\n"
+              "mode BODY;\n"
+              "TEXT : [a-z]+ -> more ;\n"
+              "CLOSE : '\\'' -> type(STRING), popMode ;\n"
+              "NL : '\\n' -> channel(COMMENTS) ;\n"
+              "ESC : '\\n' -> mode(START) ;\n"
+              "mode START;\n"
+              "ID : [A-Z] -> mode(DEFAULT_MODE) ;\n")
+        text, report = convert_g4(g4, token_layer=True)
+        self.assertIn("OPEN = \"'\" -> pushMode(BODY)", text)
+        self.assertIn("TEXT = 1* ( %x61-7A ) -> more", text)
+        self.assertIn("CLOSE = \"'\" -> type(STRING), popMode", text)
+        self.assertIn("NL = \"\\n\" -> channel(COMMENTS)", text)
+        self.assertIn("ESC = \"\\n\" -> mode(START)", text)
+        self.assertIn("ID = %x41-5A -> mode(DEFAULT_MODE)", text)
+        self.assertIn("    mode BODY {", text)
+        self.assertIn("    mode START {", text)
+        self.assertEqual(report["token_layer"]["modes"], ["BODY", "START"])
+        self.assertIn("pushMode", report["token_layer"]["commands"])
+        self.assertIn("popMode", report["token_layer"]["commands"])
+        self.assertIn("more", report["token_layer"]["commands"])
+        self.assertIn("type", report["token_layer"]["commands"])
+
+    def test_fragment_is_inlined_and_not_a_token(self):
+        g4 = ("grammar T;\n"
+              "prog : ID EOF ;\n"
+              "ID : LETTER ( LETTER | DIGIT )* ;\n"
+              "WS : [ ]+ -> skip ;\n"
+              "fragment LETTER : [a-z] ;\n"
+              "fragment DIGIT : [0-9] ;\n")
+        text, report = convert_g4(g4, token_layer=True)
+        self.assertNotIn("LETTER =", text)
+        self.assertNotIn("DIGIT =", text)
+        self.assertIn("    ID = ( %x61-7A * ( ( %x61-7A / %x30-39 ) ) )", text)
+        # token body references a non-fragment token rule stay references
+        self.assertEqual(report["token_layer"]["recursive_fragments_approximated"], [])
+
+    def test_recursive_fragment_is_approximated_and_reported(self):
+        g4 = ("grammar T;\n"
+              "prog : ID EOF ;\n"
+              "ID : LETTER ( NEST | DIGIT )* ;\n"
+              "WS : [ ]+ -> skip ;\n"
+              "fragment LETTER : [a-z] ;\n"
+              "fragment DIGIT : [0-9] ;\n"
+              "fragment NEST : '(' ( NEST | DIGIT )* ')' ;\n")
+        text, report = convert_g4(g4, token_layer=True)
+        self.assertNotIn("NEST =", text)
+        self.assertEqual(
+            report["token_layer"]["recursive_fragments_approximated"],
+            ["NEST"])
+        self.assertTrue(any("NEST" in w["message"]
+                            for w in report["warnings"]))
+        # the self reference is dropped; the other alternatives stay
+        self.assertIn('( "(" * ( %x30-39 ) ")" )', text)
+
+    def test_token_rule_commands_and_tie_order(self):
+        # synthetic literal rules precede the grammar's token rules: ANTLR's
+        # implicit literal tokens win equal-length ties
+        g4 = ("grammar T;\n"
+              "prog : 'if' ID EOF ;\n"
+              "IF : 'if' ;\n"
+              "ID : [a-z]+ ;\n"
+              "WS : [ ]+ -> skip ;\n")
+        text, report = convert_g4(g4, token_layer=True)
+        # the literal is spelled by an existing rule: reused, not duplicated
+        self.assertIn("  prog = IF ID EOF", text)
+        self.assertEqual(report["token_layer"]["synthetic_tokens"], [])

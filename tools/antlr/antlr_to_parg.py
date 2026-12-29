@@ -92,6 +92,14 @@ EPS_EXPR = "[ ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ]
 
 CAPTURE_PROFILES = ("none", "semalume", "semalume-cst")
 
+# The engine's additive lexer token layer (rs#1105): emit a PARG
+# `tokens { ... }` block (named token rules per ANTLR lexer mode with the
+# lexer commands) and parser rules that reference token types, instead of
+# the character-level guard emulation (skip trivia, token longest-match
+# reorder, lexer-mode state slot).  Opt-in for the units that need it;
+# grammars converted without it are byte-identical.
+TOKEN_LAYER = os.environ.get("PARG_TOKEN_LAYER", "0") == "1"
+
 # Caller-context lookahead for the ordered-choice class (grammars#61): an
 # ambiguous parser rule (>= 2 alternatives with overlapping first-character
 # sets) guards every alternative with the caller follow class (PARG spells
@@ -1224,7 +1232,7 @@ def apply_capture_profile(parser_rules, lexer_rules, ignore_case=False):
 
 class Emitter:
     def __init__(self, grammar_id, grammar_name, doc=None,
-                 preferred_entry=None, captures="none"):
+                 preferred_entry=None, captures="none", token_layer=None):
         if captures not in CAPTURE_PROFILES:
             raise ValueError("unknown capture profile %r (choices: %s)"
                              % (captures, ", ".join(CAPTURE_PROFILES)))
@@ -1233,6 +1241,7 @@ class Emitter:
         self.doc = doc
         self.preferred_entry = preferred_entry
         self.captures = captures
+        self.token_layer = TOKEN_LAYER if token_layer is None else bool(token_layer)
 
     def emit(self, files):
         """files: list of extract_file dicts (main last wins)."""
@@ -1277,7 +1286,10 @@ class Emitter:
         # Semalume/CST capture profile: token rules gain explicit captures
         # (emitted below) and parser literals become token-rule references
         # (with synthetic token rules for literals no lexer rule defines).
-        if self.captures != "none":
+        # The token-layer emission needs the same literal rewrite: in a
+        # token-layer grammar a parser literal is an implicit ANTLR token
+        # type, not a raw character match.
+        if self.token_layer or self.captures != "none":
             parser_rules, lexer_rules, profile_subst = apply_capture_profile(
                 parser_rules, lexer_rules, ignore_case=IGNORE_CASE)
 
@@ -2253,7 +2265,7 @@ class Emitter:
             if br:
                 _ident_boundary.extend(br)
 
-        if _ident_boundary:
+        if _ident_boundary and not self.token_layer:
             _ident_boundary = merge_ranges(_ident_boundary)
             _word_re = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -2643,7 +2655,7 @@ class Emitter:
             return out
 
         mode_plan = None
-        if any(r.get("mode") for r in lexer_rules):
+        if any(r.get("mode") for r in lexer_rules) and not self.token_layer:
             _ok = True
             _nonfrag = [r for r in lexer_rules if not r.get("fragment")]
             for r in _nonfrag:
@@ -2816,13 +2828,19 @@ class Emitter:
             # explicit capture merges right-biased (the hand-written
             # flavor grammars carry the same opt-out).
             lines.append("# parg-lint: allow duplicate-captures")
+        if self.token_layer:
+            lines.append("# Token layer: the engine's additive tokens { ... } lexer (rs#1105); parser rules consume token types.")
         lines.append('grammar %s version "1.0.0" edition 2 {' % self.grammar_name)
         if mode_plan is not None:
             lines.append("  state %s: string" % mode_plan["slot"])
 
         # skip / trivia
         trivia_refs = []
-        if mode_plan is not None:
+        if self.token_layer:
+            # the token layer's `skip` / hidden-channel rules live in the
+            # tokens block; the parser injects no trivia at all
+            pass
+        elif mode_plan is not None:
             # mode-aware skip: each mode's own hidden/skip rules are
             # dispatched through the __antlr_mode slot, so a default-mode
             # whitespace rule no longer fires inside a mode whose newline is
@@ -3228,7 +3246,10 @@ class Emitter:
             if guards:
                 mode_token_guards[nm(r["name"])] = guards
 
-        PARSER_EOF = "[ trivia ] !( %x00-D7FF / %xE000-10FFFF )" if trivia_refs else "!( %x00-D7FF / %xE000-10FFFF )"
+        if self.token_layer:
+            PARSER_EOF = "EOF"
+        else:
+            PARSER_EOF = "[ trivia ] !( %x00-D7FF / %xE000-10FFFF )" if trivia_refs else "!( %x00-D7FF / %xE000-10FFFF )"
         LEXER_EOF = "!( %x00-D7FF / %xE000-10FFFF )"
 
         if trivia_refs:
@@ -3839,7 +3860,7 @@ class Emitter:
                 exprs = [strip_dup_trivia(b) for b in exprs]
             parser_final.append((name, exprs, has_empty, is_lr))
 
-        capture_parser = self.captures == "semalume-cst"
+        capture_parser = self.captures == "semalume-cst" and not self.token_layer
 
         def render_parser_body(name, exprs, has_empty, is_lr):
             def render_branch(b):
@@ -4032,7 +4053,7 @@ class Emitter:
 
         # lexer rules: atomic, skip-injection off inside the token
         EOF_EXPR = LEXER_EOF
-        capture_tokens = self.captures != "none"
+        capture_tokens = self.captures != "none" and not self.token_layer
         keyword_lits = []
         for rk in lexer_rules:
             if rk.get("fragment"):
@@ -4332,7 +4353,13 @@ class Emitter:
             return body
 
         synthetic_comment_done = False
-        if mode_plan is None:
+        token_layer_report = None
+        if self.token_layer:
+            blk_lines, token_layer_report = self._token_block_lines(
+                files, lexer_rules, lexer_branches, nm, conv, warnings,
+                _longest_tail)
+            lines.extend(blk_lines)
+        elif mode_plan is None:
             for r in lexer_rules:
                 if r.get("synthetic") and not synthetic_comment_done:
                     lines.append("  ## Synthetic literal tokens (capture profile).")
@@ -4473,11 +4500,17 @@ class Emitter:
             lines.append("  entry main: %s" % wrapper)
 
         lines.append("}")
+        if self.token_layer:
+            # the mode declarations ARE realized by the tokens block: the
+            # extract-time "not simulated" notes do not apply
+            warnings[:] = [w for w in warnings if w.get("kind") != "mode"]
+            conv.counts["modes_simulated"] = len(set(
+                r.get("mode") for r in lexer_rules if r.get("mode")))
         warning_kinds = {}
         for w in warnings:
             warning_kinds[w.get("kind", "?")] = (
                 warning_kinds.get(w.get("kind", "?"), 0) + 1)
-        return "\n".join(lines) + "\n", {
+        report = {
             "grammar": self.grammar_id,
             "parser_rules": len(parser_rules),
             "lexer_rules": len(lexer_rules),
@@ -4493,6 +4526,193 @@ class Emitter:
             "caller_lookahead": caller_lookahead_report,
             "choice_lookahead": choice_lookahead,
         }
+        if token_layer_report is not None:
+            report["token_layer"] = token_layer_report
+        return "\n".join(lines) + "\n", report
+
+    # ------------------------------------------------------------------
+    # The engine's additive lexer token layer (rs#1105): the `tokens { ... }`
+    # block -- named token rules per ANTLR lexer mode, with the lexer
+    # commands (`skip`, `channel`, `type`, `more`, `mode`, `pushMode`,
+    # `popMode`) -- emitted instead of the atomic lexer rules and their
+    # guard emulation.  The engine's lex pass runs ANTLR's longest-match
+    # contest across the active mode's rules before parsing.
+    # ------------------------------------------------------------------
+    def _token_block_lines(self, files, lexer_rules, lexer_branches, nm,
+                           conv, warnings, longest_tail):
+        # A fragment is not a token: every rule declared in a PARG tokens
+        # block is a longest-match candidate, so fragments are expanded
+        # into the token rules that reference them.  A recursive fragment
+        # cannot be expanded finitely: its self-reference is dropped (the
+        # other alternatives stay) and the approximation is reported
+        # (verilog MACRO_ARGS).
+        frag_map = {}
+        for r in lexer_rules:
+            if not r.get("fragment"):
+                continue
+            exprs = lexer_branches[r["name"]][0]
+            if len(exprs) == 1:
+                frag_map[nm(r["name"])] = exprs[0]
+            elif exprs:
+                frag_map[nm(r["name"])] = ("alt", list(exprs))
+            else:
+                frag_map[nm(r["name"])] = None
+        recursive_frags = set()
+
+        def expand_frags(e, stack=frozenset()):
+            if e is None:
+                return None
+            k = e[0]
+            if k == "ref":
+                name = e[1]
+                if name in frag_map:
+                    if name in stack:
+                        recursive_frags.add(name)
+                        return None
+                    body = frag_map[name]
+                    if body is None:
+                        return None
+                    return expand_frags(body, stack | {name})
+                return e
+            if k in ("seq", "alt"):
+                out = []
+                for x in e[1]:
+                    ex_ = expand_frags(x, stack)
+                    if ex_ is not None:
+                        out.append(ex_)
+                if not out:
+                    return None
+                if len(out) == 1:
+                    return out[0]
+                return (k, out)
+            if k in ("opt", "opt_lazy", "star", "star_lazy",
+                     "plus", "plus_lazy"):
+                inner = expand_frags(e[1], stack)
+                return None if inner is None else (k, inner)
+            if k in ("negchar", "notlook"):
+                inner = expand_frags(e[1], stack)
+                return None if inner is None else (k, inner)
+            if k == "label":
+                inner = expand_frags(e[2], stack)
+                return None if inner is None else ("label", e[1], inner)
+            return e
+
+        declared_modes = []
+        for f in files:
+            for m in f.get("modes") or []:
+                if m not in declared_modes:
+                    declared_modes.append(m)
+
+        def rule_commands(r):
+            """The rule's ANTLR lexer commands, or None when its
+            alternatives carry different commands (a per-rule command list
+            cannot express per-alternative commands)."""
+            per = set()
+            for a in r["alts"]:
+                cmds = tuple((c, e_) for c, e_ in (a.get("commands") or []))
+                per.add(cmds)
+            if not per:
+                return []
+            if len(per) > 1:
+                return None
+            return list(next(iter(per)))
+
+        def render_command(cname, cexpr):
+            if cname in ("skip", "more", "popMode"):
+                return cname
+            if cname in ("mode", "pushMode"):
+                return "%s(%s)" % (cname, cexpr)
+            if cname == "type":
+                return "type(%s)" % nm(cexpr)
+            if cname == "channel":
+                return "channel(%s)" % cexpr
+            return None
+
+        # Synthetic literal token rules first: ANTLR's implicit literal
+        # tokens win equal-length ties against the grammar's token rules.
+        synthetics = [r for r in lexer_rules if r.get("synthetic")]
+        real = [r for r in lexer_rules if not r.get("synthetic")]
+        specs_by_mode = {None: []}
+        mixed_command_rules = []
+        command_counts = {}
+        synthetic_names = []
+        token_rule_count = 0
+        for r in synthetics + real:
+            if r.get("fragment"):
+                continue
+            rmode = r.get("mode") or None
+            cmds_raw = rule_commands(r)
+            if cmds_raw is None:
+                mixed_command_rules.append(r["name"])
+                warnings.append({
+                    "kind": "command",
+                    "message": "lexer rule %s has per-alternative commands "
+                               "the token layer cannot express" % r["name"]})
+                cmds_raw = []
+            cmds = []
+            for cname, cexpr in cmds_raw:
+                rc = render_command(cname, cexpr)
+                if rc is None:
+                    warnings.append({
+                        "kind": "command",
+                        "message": "unknown lexer command %s(%s) on %s"
+                                   % (cname, cexpr, r["name"])})
+                    continue
+                cmds.append(rc)
+                command_counts[cname] = command_counts.get(cname, 0) + 1
+            exprs0 = []
+            for b in lexer_branches[r["name"]][0]:
+                ex_ = expand_frags(b)
+                if ex_ is not None:
+                    ex_ = longest_tail(ex_, nm(r["name"]))
+                    if ex_ is not None:
+                        exprs0.append(ex_)
+            exprs = [render(b) for b in exprs0]
+            exprs = [x for x in exprs if x]
+            if not exprs:
+                warnings.append({
+                    "kind": "token-layer",
+                    "message": "token rule %s has an empty body; skipped"
+                               % r["name"]})
+                continue
+            body = exprs[0] if len(exprs) == 1 else "( " + " / ".join(exprs) + " )"
+            specs_by_mode.setdefault(rmode, []).append(
+                (nm(r["name"]), body, cmds))
+            token_rule_count += 1
+            if r.get("synthetic"):
+                synthetic_names.append(nm(r["name"]))
+
+        mode_order = list(declared_modes)
+        for m in specs_by_mode:
+            if m is not None and m not in mode_order:
+                mode_order.append(m)
+
+        lines = ["  tokens {"]
+        for name_, body_, cmds_ in specs_by_mode.get(None, []):
+            suffix = (" -> " + ", ".join(cmds_)) if cmds_ else ""
+            lines.append("    %s = %s%s" % (name_, body_, suffix))
+        for m in mode_order:
+            lines.append("    mode %s {" % m)
+            for name_, body_, cmds_ in specs_by_mode.get(m, []):
+                suffix = (" -> " + ", ".join(cmds_)) if cmds_ else ""
+                lines.append("      %s = %s%s" % (name_, body_, suffix))
+            lines.append("    }")
+        lines.append("  }")
+
+        if recursive_frags:
+            warnings.append({
+                "kind": "token-layer",
+                "message": "recursive fragment(s) approximated non-recursively: %s"
+                           % ", ".join(sorted(recursive_frags))})
+        report = {
+            "rules": token_rule_count,
+            "modes": mode_order,
+            "commands": command_counts,
+            "synthetic_tokens": synthetic_names,
+            "recursive_fragments_approximated": sorted(recursive_frags),
+            "mixed_command_rules": mixed_command_rules,
+        }
+        return lines, report
 
 def main():
     ap = argparse.ArgumentParser()
@@ -4502,10 +4722,15 @@ def main():
                     help="capture profile: none (classic), semalume (lexer token "
                          "captures + parser literals as token refs), semalume-cst "
                          "(also captures every parser rule)")
+    ap.add_argument("--token-layer", action="store_true",
+                    help="emit the engine's additive tokens { ... } lexer "
+                         "layer instead of the guard-simulated lowering "
+                         "(rs#1105 / grammars#6)")
     args = ap.parse_args()
     f = extract_file(args.file)
     out, report = Emitter("x", f["header"]["name"] or "G",
-                          captures=args.captures).emit([f])
+                          captures=args.captures,
+                          token_layer=args.token_layer or None).emit([f])
     print(json.dumps(report, indent=1)[:2000])
     if args.out:
         open(args.out, "w").write(out)
