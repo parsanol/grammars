@@ -60,7 +60,12 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   carries the inverse boundary guard (`"namespace" !( continuation )`)
   so it does not match the prefix of a longer identifier
   (`namespaceURI`): ANTLR's implicit literal tokens only win the
-  longest match against the identifier rule;
+  longest match against the identifier rule. The boundary guard is
+  emitted only when an identifier token rule can actually match a token
+  starting with the literal: gerber `NAME : [._a-z$] [._a-zA-Z0-9]*`
+  cannot start with the uppercase token literal `FS` of
+  `%FSLAX46Y46*%`, so `FS` carries no boundary guard (round 15 — the
+  mode-simulated gerber then accepts 10/10);
 - ordered-choice prefix reordering: when a bare rule-reference
   alternative is a proper prefix of a longer alternative (expanded
   through single-branch wrapper rules and single-element heads of
@@ -104,6 +109,18 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   `'PC'` is not an extension and the declaration order stands; ordering
   `register_` first committed `BPC:` to `B` and rejected the line
   (round 11);
+- parser literal vs longer lexer token: ANTLR's implicit literal token
+  loses the lexer's longest-match contest to any token rule that matches
+  a strictly longer string at the same position (pluscal `":"` vs
+  `ASSIGN : ':='`: `x := 1` never produces the implicit `:` token). In
+  PARG a parser literal matches raw characters, and the explicit trivia
+  padding between sequence elements lets `label ":"` match `x ` + the
+  `:` of `:=`. A parser literal that is a proper prefix of a default-mode
+  token rule is guarded with a negative lookahead on the token's residual
+  after the literal (`":" !( "=" )`; ixml `"*" !( "*" )` vs `DSTAR '**'`,
+  llvm-ir `"!" !( ( EscapeName / Id ) )`). The fresh guard-lowered
+  pluscal emission goes back to 10/11 from the 2/11 the trivia padding
+  regression produced (round 15);
 - parser-literal token precedence: ANTLR implicit literal tokens win
   equal-length ties against lexer token rules, so a single-char or
   repetition token rule excludes parser literals at the tie unless the
@@ -121,20 +138,24 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   The guard is exact because the wildcard matches one character; pcre
   and velocity keep their accepts once the ordered-choice fixes below
   apply;
-- greedy lexer tail longest match: a greedy star followed by a
-  non-nullable item whose first characters overlap the star body matches
-  up to the LAST such item, since ANTLR's lexer regex is longest-match
-  and backtracking while PEG's repetition is possessive. `A* Y` becomes
-  `A*? !( A+? Y ) Y` (turtle/prov-n `PN_PREFIX ((PN_CHARS | '.')*
-  PN_CHARS)?`, bibtex `LBRACE (ESC | B)* RBRACE`). The guard sits BEFORE
-  the trailing item and demands one more body step: an earlier
-  `A*? Y !( A*? Y )` asked whether another `A* Y` follows the token,
-  which vetoed a legitimate match whenever the rest of the file held one
-  more reachable `Y` — asm8080 `STRING : ''' ('''' |
+- greedy lexer tail longest match: a greedy repetition followed by a
+  non-nullable item whose first characters overlap the repetition body
+  matches up to the LAST such item, since ANTLR's lexer regex is
+  longest-match and backtracking while PEG's repetition is possessive.
+  `A* Y` becomes `A*? !( A+? Y ) Y` (turtle/prov-n `PN_PREFIX
+  ((PN_CHARS | '.')* PN_CHARS)?`, bibtex `LBRACE (ESC | B)* RBRACE`).
+  The guard sits BEFORE the trailing item and demands one more body step:
+  an earlier `A*? Y !( A*? Y )` asked whether another `A* Y` follows the
+  token, which vetoed a legitimate match whenever the rest of the file
+  held one more reachable `Y` — asm8080 `STRING : ''' ('''' |
   ~''')* '''` rejected every string of a file that quotes twice,
   because its body cannot step over the closing quote to reach the later
   one (ANTLR's longest match stops at the first unreachable one too; the
-  guard is now the same question from the other side) (round 11);
+  guard is now the same question from the other side) (round 11). The
+  greedy-plus form `A+ Y` becomes `A A*? !( A+? Y ) Y` (`A+ Y` =
+  `A A* Y`; tcpdump `DESTINATION : ~[ \t\r\n<>]+ ':'` must end the token
+  at the last `:`, ruleworks `TOK_VARIABLE : '<' NONMAGIC+ '>'`) (round
+  15);
 - nested sequences inside alternatives, optionals and repetition bodies
   are flattened so PARG's skip injection reaches every token
   (`inheritance : ':' ID | /* empty */` still skips the space after the
@@ -497,6 +518,30 @@ bibtex's token layer accepts examples/references.bib (0/1 -> 1/1) but
 stays on its committed semalume artifact (captures preserved). The
 ledger moves agreement 2893 -> 3092, oracle-only 611 -> 412, token-layer
 gap units 148 -> 113, union bound 111 -> 87.
+Round 15 (2026-12-30, `benchmarks/antlr-port/results/
+2026-12-30-fidelity-round-15.md`): converter fixes close two gap units
+and lift a third — the greedy-plus lexer tail longest-match rewrite
+(`A+ Y` -> `A A*? !( A+? Y ) Y`) re-bakes tcpdump 1/10 -> 10/10
+accepted (agreement 1 -> 10, oracle-only 9 -> 0, cleared), the
+identifier boundary guard now fires only when an identifier token rule
+can match the literal, plus the mode `type(X)` alias placeholder fix,
+re-bake gerber 8/10 -> 10/10 (agreement 8 -> 10, oracle-only 2 -> 0,
+cleared), and the plus rewrite re-bakes ruleworks 0/3 -> 2/3 accepted
+(agreement 0 -> 2, oracle-only 3 -> 1, adaptive-prediction ->
+adaptive-prediction-partial: count.rul and tourney.rul accept,
+advent.rul stays a false reject and rejects slowly, ~6 s Ruby / ~2.3 s
+native). A parser literal that is a proper prefix of a longer
+default-mode token rule carries a residual lookahead (`":" !( "=" )`),
+which returns the fresh guard-lowered pluscal emission to 10/11 (the
+trivia padding had regressed it to 2/11). The other 18 changed
+classic-profile gap units measure flat. Of the 25 committed token-layer
+gap units, 23 have identical emission under the round-15 converter and
+the 2 changed ones keep their committed artifacts: sql_snowflake
+16 -> 15 accepted (4 timeouts under the 8 s runner budget) and
+sql_teradata_teradatasql flat 18/20 (1 timeout). Agreement
+3092 -> 3105, mismatches 418 -> 405 (oracle-only 412 -> 399), gap units
+113 -> 111 (converter-dropped-partial 11 -> 10, adaptive-prediction
+15 -> 14).
 
 ## Usage
 
