@@ -415,10 +415,14 @@ and ten ANTLR units whose converter output (classic profile identical)
 regresses acceptance (css3, glsl_glsl, koka, less, objc, ruby, xml,
 csharp_v15, javascript_jsx, protobuf_protobuf3).
 
-The token-layer emission (below) runs on the classic capture profile: it
-does not emit the semalume token captures (the engine ignores captures
-inside `tokens { ... }` rules), so the semalume-profile unit bibtex is
-measured with the token layer but not re-baked under it.
+The token-layer emission carries the semalume token captures inside the
+`tokens { ... }` rule bodies (`NAME = ( body ) as NAME`, rs#1171): the
+engine evaluates the body at lex time and the parser's `Token` atom
+returns the captured value tree, so the artifact's `capture_names` lists
+the tokens and the parse tree binds them like classic captures. (On
+engine 1.8.36 and earlier the lexer discarded those captures, so the
+semalume-profile units were measured with the token layer but not
+re-baked under it; the round-16 re-bake follows the engine release.)
 
 ## Token-layer emission (grammars#6 / parsanol-rs#1105)
 
@@ -475,10 +479,12 @@ token layer yet (`Parsanol::Atoms::Tokens#try` raises
 `NotImplementedError`: parse with `mode: :native`), so token-layer
 grammars carry no `test { ... }` blocks — `parsanol parg test` compiles
 and lints them, and the corpus replay gates exercise the artifact. The
-token-layer emission runs on the classic capture profile: it does not
-emit the semalume token captures (the engine ignores captures inside
-`tokens { ... }` rules), so a semalume-profile unit (bibtex) is measured
-with the token layer but not re-baked under it.
+token-layer emission carries the `semalume` token captures inside the
+`tokens { ... }` rule bodies (rs#1171; see above): `( body ) as NAME`
+wraps every non-fragment token rule, the engine binds the capture on the
+parser's `Token` atom, and the artifact's `capture_names` lists the
+tokens. The `semalume-cst` parser-rule captures are not emitted on a
+token-layer grammar.
 
 Bound and measurement (2026-12-29, `benchmarks/antlr-port/results/
 2026-12-29-token-layer.md`, coverage ledger `### Token layer`): of the

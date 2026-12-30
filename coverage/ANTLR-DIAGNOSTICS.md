@@ -1,6 +1,6 @@
 # ANTLR -> PARG converter diagnostics
 
-- Generated: 2026-12-30T02:21:10+00:00
+- Generated: 2026-12-30T11:57:07+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Converter: `tools/antlr/antlr_to_parg.py`
 - Per-unit detail: `coverage/ANTLR-DIAGNOSTICS.json` (same `units` map as this file's tables)
@@ -14,8 +14,8 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 | `predicates_dropped` | semantic predicates dropped | 614 |
 | `actions_dropped` | embedded actions dropped | 987 |
 | `modes` | lexer modes not simulated | 421 |
-| `modes_simulated` | lexer modes lowered into the state slot | 232 |
-| `unsupported_commands` | lexer commands not simulated | 205 |
+| `modes_simulated` | lexer modes lowered into the state slot | 244 |
+| `unsupported_commands` | lexer commands not simulated | 179 |
 | `token_sets` | token-level `~` sets approximated | 40 |
 | `rule_args` | rule arguments / return values dropped | 6 |
 | `labels_dropped` | element and alternative labels dropped | 8442 |
@@ -26,13 +26,13 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 |---|---|---:|
 | `predicate` | semantic predicate dropped | 614 |
 | `action` | embedded action dropped | 987 |
-| `mode` | lexer mode not simulated | 189 |
-| `command` | lexer command not simulated | 205 |
+| `mode` | lexer mode not simulated | 177 |
+| `command` | lexer command not simulated | 179 |
 | `token-set` | token-level `~` set approximated | 40 |
 | `rule-arg` | rule argument dropped | 6 |
 | `trivia` | trivia/skip precedence note | 1 |
 | `rename` | rule renamed for PARG | 60 |
-| `token-layer` | (undocumented kind) | 3 |
+| `token-layer` | (undocumented kind) | 5 |
 
 ## Unsupported constructs by kind
 
@@ -40,12 +40,12 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 |---|---:|
 | `action` | 987 |
 | `predicate` | 614 |
-| `command` | 205 |
-| `mode` | 189 |
+| `command` | 179 |
+| `mode` | 177 |
 | `token-set` | 40 |
 | `rule-arg` | 6 |
 
-200 of 556 units carry at least one dropped, simulated or approximated construct.
+199 of 556 units carry at least one dropped, simulated or approximated construct.
 
 ## Vocabulary
 
@@ -132,7 +132,7 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 | `javascript_jsx` | parser | 15 | 22 | 4 | 0 | 4 | 0 | 0 |
 | `javascript_typescript` | parser | 17 | 9 | 1 | 1 | 0 | 0 | 0 |
 | `kirikiri-tjs` | parser | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `kotlin_kotlin` | parser | 0 | 0 | 10 | 0 | 22 | 0 | 0 |
+| `kotlin_kotlin` | parser | 0 | 0 | 10 | 10 | 0 | 0 | 0 |
 | `kotlin_kotlin-formal` | parser | 0 | 0 | 3 | 3 | 0 | 0 | 0 |
 | `langium` | parser | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `less` | parser | 0 | 0 | 2 | 2 | 0 | 0 | 0 |
@@ -154,7 +154,7 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 | `php` | parser | 0 | 13 | 10 | 0 | 8 | 0 | 0 |
 | `pilot` | parser | 0 | 0 | 1 | 1 | 0 | 1 | 0 |
 | `plantUML` | parser | 0 | 0 | 3 | 3 | 0 | 0 | 0 |
-| `properties` | parser | 0 | 0 | 2 | 0 | 3 | 0 | 0 |
+| `properties` | parser | 0 | 0 | 2 | 2 | 0 | 0 | 0 |
 | `protobuf_protobuf3` | combined | 5 | 7 | 0 | 0 | 0 | 0 | 0 |
 | `python_python` | parser | 6 | 14 | 0 | 0 | 0 | 0 | 0 |
 | `python_python2` | combined | 1 | 10 | 0 | 0 | 0 | 0 | 0 |
@@ -162,7 +162,6 @@ What the port does with every ANTLR4 construct it cannot translate.  Nothing her
 | `python_python3` | parser | 4 | 8 | 0 | 0 | 0 | 0 | 0 |
 | `python_python3_14` | parser | 0 | 0 | 32 | 32 | 0 | 0 | 0 |
 | `qif` | parser | 0 | 0 | 2 | 2 | 0 | 0 | 0 |
-| `r` | combined | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
 | `r_Java` | parser | 0 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `r_Python3` | parser | 0 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `reaper` | parser | 0 | 1 | 0 | 0 | 0 | 0 | 0 |

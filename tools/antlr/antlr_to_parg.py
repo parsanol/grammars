@@ -58,6 +58,11 @@ Capture profiles (`--captures`, default `none` keeps the classic output):
     rules cannot be wrapped whole (PARG rejects a capture around the
     recursive alternative), so their non-recursive alternatives are
     captured instead.
+  * `--token-layer` with `semalume` -- the token captures ride inside
+    the `tokens { ... }` rule bodies (`NAME = ( body ) as NAME`); the
+    engine evaluates the body at lex time and the parser's `Token` atom
+    returns the captured value tree (rs#1171).  `semalume-cst`'s parser
+    rule captures are not emitted on a token-layer grammar.
 """
 
 import argparse
@@ -4968,9 +4973,24 @@ class Emitter:
                     "message": "token rule %s has an empty body; skipped"
                                % r["name"]})
                 continue
-            body = exprs[0] if len(exprs) == 1 else "( " + " / ".join(exprs) + " )"
+            name_ = nm(r["name"])
+            if self.captures != "none":
+                # The capture profiles' token captures ride inside the
+                # token rule body: `( body ) as NAME` (rs#1171). The
+                # engine evaluates the body at lex time and the parser's
+                # Token atom returns the captured value tree, so the
+                # capture binds like a classic capture and the artifact's
+                # `capture_names` lists the token.
+                if len(exprs) == 1:
+                    body = "( %s ) as %s" % (exprs[0], name_)
+                else:
+                    body = "( %s ) as %s" % (" / ".join(exprs), name_)
+            elif len(exprs) == 1:
+                body = exprs[0]
+            else:
+                body = "( " + " / ".join(exprs) + " )"
             specs_by_mode.setdefault(rmode, []).append(
-                (nm(r["name"]), body, cmds))
+                (name_, body, cmds))
             token_rule_count += 1
             if r.get("synthetic"):
                 synthetic_names.append(nm(r["name"]))
