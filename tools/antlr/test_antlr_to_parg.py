@@ -1468,6 +1468,44 @@ class TokenLayerEmissionTest(unittest.TestCase):
         self.assertEqual(report["token_layer"]["commands"],
                          {"skip": 1, "channel": 1})
 
+    def test_semalume_captures_wrap_token_rule_bodies(self):
+        # rs#1171: the semalume token captures ride inside the tokens
+        # block rule bodies (`( body ) as NAME`); the parser-side
+        # literals are token references as on a guard-lowered grammar.
+        text, report = convert_g4(self._grammar(), captures="semalume",
+                                  token_layer=True)
+        self.assertEqual(report["captures"], "semalume")
+        self.assertIn("# Capture profile: semalume", text)
+        self.assertIn("# Token layer:", text)
+        self.assertIn("    plus = ( \"+\" ) as plus", text)
+        self.assertIn("    semicolon = ( \";\" ) as semicolon", text)
+        self.assertIn("    ID = ( 1* ( %x61-7A ) ) as ID", text)
+        self.assertIn(
+            "    WS = ( 1* ( ( %x09-0A / %x0D / %x20 ) ) ) as WS -> skip",
+            text)
+        self.assertIn(") as COMMENT -> channel(HIDDEN)", text)
+        # the capture rides the tokens block only: no character-level
+        # captured atomic rules
+        self.assertNotIn("atomic ", text)
+        self.assertIn("  term = ID / NUMBER", text)
+
+    def test_semalume_token_layer_captures_expanded_fragments_not_emitted(self):
+        g4 = ("grammar F;\n"
+              "main : NUMBER EOF ;\n"
+              "NUMBER : DIGIT+ ;\n"
+              "fragment DIGIT : [0-9] ;\n"
+              "WS : [ ]+ -> skip ;\n")
+        text, _report = convert_g4(g4, captures="semalume", token_layer=True)
+        self.assertIn("    NUMBER = ( 1* ( %x30-39 ) ) as NUMBER", text)
+        self.assertNotIn("    DIGIT = ", text)
+        self.assertNotIn("DIGIT", text.split("tokens {", 1)[1])
+
+    def test_classic_captures_leave_the_token_layer_uncaptured(self):
+        text, report = convert_g4(self._grammar(), token_layer=True)
+        self.assertEqual(report["captures"], "none")
+        self.assertNotIn(" as ID", text)
+        self.assertNotIn(" as plus", text)
+
     def test_default_conversion_is_unchanged(self):
         text, report = convert_g4(self._grammar())
         self.assertNotIn("  tokens {", text)

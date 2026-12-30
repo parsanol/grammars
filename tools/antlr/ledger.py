@@ -141,7 +141,52 @@ EXPLICIT_GAP_NOTES = {
             "prefix of a braced string (`{10.1007/s10922-022-09700-5}`) "
             "and commit, while ANTLR's lexer longest match picks the "
             "whole STRING_LITERAL; the token-extension analysis does not "
-            "see an optional-prefixed token extended by a longer token. Converter token-layer round (2026-12-29): the `tokens { ... }` emission accepts examples/references.bib (0/1 -> 1/1, agreement 0 -> 1) through the lexer's longest match of STRING_LITERAL over INTEGER_LITERAL. Round 14 (2026-12-30): measured with the Ruby compiler 1.8.33.1 (1/1 accepted) but not re-baked: the committed artifact is semalume (32 token captures) and the token-layer emission does not emit semalume token captures (the engine ignores captures inside `tokens { ... }` rules), so re-baking would drop the committed semalume capture profile; the unit stays on its semalume guard-lowered artifact at 0/1 (benchmarks/antlr-port/results/2026-12-30-token-layer-rebake-r14.md)",
+            "see an optional-prefixed token extended by a longer token. "
+            "Round 16 (2026-12-30): re-baked with the token layer and the "
+            "semalume profile (the token captures ride inside the "
+            "`tokens { ... }` rule bodies, rs#1171): 0/1 -> 1/1 accepted "
+            "(agreement 0 -> 1, oracle-only 1 -> 0, gap cleared; 26 token "
+            "rules, 28 capture names — every committed capture preserved; "
+            "benchmarks/antlr-port/results/2026-12-30-round-16-token-captures.md)",
+    "asm_nasm": "re-baked in round 16 with the token layer and the "
+            "semalume profile (token captures inside `tokens { ... }` "
+            "rule bodies, rs#1171; compiled with parsanol 1.8.33.1): "
+            "8 -> 10 of 13 oracle-accepted examples accept (agreement "
+            "8 -> 10, oracle-only 5 -> 3); the remaining 3 examples "
+            "still reject",
+    "clean": "re-baked in round 16 with the token layer and the "
+            "semalume profile (token captures inside `tokens { ... }` "
+            "rule bodies, rs#1171; compiled with parsanol 1.8.33.1): "
+            "7 -> 9 of 10 oracle-accepted examples accept (agreement "
+            "7 -> 9, oracle-only 3 -> 1); one example still rejects",
+    "kotlin_kotlin": "re-baked in round 16 with the token layer and the "
+            "semalume profile (token captures inside `tokens { ... }` "
+            "rule bodies, rs#1171; compiled with parsanol 1.8.33.1): "
+            "5 -> 6 of 20 oracle-accepted examples accept (agreement "
+            "10 -> 12, oracle-only 9 -> 7; the one PARG-only accept "
+            "became a timeout; the recursive fragment "
+            "DelimitedCommentText is unfolded to depth 2)",
+    "r": "re-baked in round 16 with the token layer and the semalume "
+            "profile (token captures inside `tokens { ... }` rule "
+            "bodies, rs#1171; compiled with parsanol 1.8.33.1): "
+            "1 -> 3 of 4 oracle-accepted examples accept (agreement "
+            "1 -> 3, oracle-only 3 -> 1); one example still rejects",
+    "sql_tsql": "re-baked in round 16 with the token layer and the "
+            "semalume profile (token captures inside `tokens { ... }` "
+            "rule bodies, rs#1171; compiled with parsanol 1.8.33.1): "
+            "4 -> 13 of 20 oracle-accepted examples accept (agreement "
+            "4 -> 13, oracle-only 16 -> 7); 7 examples still reject",
+    "dylan": "round 16 measured with the token layer and the semalume "
+            "profile (token captures inside `tokens { ... }` rule "
+            "bodies, rs#1171; compiled with parsanol 1.8.33.1): 8 -> 6 "
+            "of 10 oracle-accepted examples accept (oracle-only 2 -> 4), "
+            "so the committed guard-lowered artifact is kept",
+    "rexx": "round 16 measured with the token layer and the semalume "
+            "profile (token captures inside `tokens { ... }` rule "
+            "bodies, rs#1171; compiled with parsanol 1.8.33.1): 2 -> 1 "
+            "of 5 examples accept (agreement 4 -> 3; the recursive "
+            "block/line comment fragments are unfolded to depth 2), so "
+            "the committed guard-lowered artifact is kept",
     "metamath": "example1 parses now; example2 (`tt $f term t $.`) "
             "fails because typecode and variable are both `constant`/"
             "`mathsymbol` repetitions over printable characters: PEG's "
@@ -714,7 +759,25 @@ def render_markdown(ledger, upstream_file_count):
                     "Agreement 3092 -> "
                     "3105, mismatches 418 -> 405 (oracle-only 412 -> 399), "
                     "gap units 113 -> 111 (converter-dropped-partial 11 -> "
-                    "10, adaptive-prediction 15 -> 14).")
+                    "10, adaptive-prediction 15 -> 14). Round 16 "
+                    "(2026-12-30, `benchmarks/antlr-port/results/"
+                    "2026-12-30-round-16-token-captures.md`): the token "
+                    "layer now carries the semalume token captures inside "
+                    "its token rule bodies (`NAME = ( body ) as NAME`) and "
+                    "the engine binds them like classic captures "
+                    "(parsanol-rs#1182), so the 32 semalume-profile "
+                    "token-layer-bound gap units could be swept with the "
+                    "token layer for the first time: 18 improved (+64 "
+                    "accepted, +65 agreement, no PARG-only accepts) and are "
+                    "re-baked with the token layer and the semalume profile "
+                    "(13 gaps cleared; gherkin 2 -> 20 of 20, moo 0 -> 7, "
+                    "sql_tsql 4 -> 13 of 20, kql 6 -> 10, thrift 17 -> 20, "
+                    "terraform 12 -> 15, bibtex 0 -> 1), 12 measure flat and "
+                    "2 regressed (dylan -2, rexx -1) and stay on their "
+                    "semalume guard-lowered artifacts. The re-baked "
+                    "artifacts' corpus digests were baked with the new "
+                    "engine (parsanol-rs#1182; the 4-runtime replay gates "
+                    "follow the engine release).")
                 lines.append("")
 
     lines.append("## Tier distribution (parser rules)")
