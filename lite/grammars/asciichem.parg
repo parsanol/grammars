@@ -1,0 +1,223 @@
+# AsciiChem chemistry-notation tokenizer grammar for Semalume.
+#
+# Highlight-oriented tokenizer projected from the AsciiChem grammar contract
+# (asciichem/asciichem-grammar grammar/asciichem.parg, AsciiChemCore
+# v0.11.0). Terminal captures cover the notation's lexical surface:
+#
+#   - element symbols and formula tokens (coefficients, ring closures,
+#     subscripts, superscripts, charges, oxidation states, isotopes);
+#   - bond operators (-, =, #, ##, ~>, >-, -<, ~~, :, /, \);
+#   - reaction arrows (->, <-, <=>, <->, <=>+, <=>-) with their condition
+#     brackets;
+#   - state markers (v, ^) and phase markers ((aq), (l), (s), (g));
+#   - node keywords (crystal, spectrum, calc, zmatrix, mechanism) and
+#     electron-configuration tokens (orbitals, occupancies);
+#   - annotations (@smiles, @inchi, @cas, @iupac, @cid, ... with their
+#     quoted values) and atom annotations;
+#   - embedded math backticks;
+#   - punctuation and glues.
+#
+# Bracket groups are structural so a group multiplicity (`(OH)_2`) is read
+# as a multiplicity and never as an isotope prefix. Whitespace is matched by
+# glue rules (never captured) and surfaces through the runtime gap policy.
+# The grammar is total: a single-character fallback token covers text
+# outside the notation's lexical surface so malformed sources still
+# tokenize without coverage gaps.
+
+grammar Asciichem version "1.0.0" edition 2 {
+  # ---- character helpers (glue: never become captures) ----
+  ws = *( %x20 / %x09 / %x0A / %x0D )
+  ws1 = ( 1*( %x20 / %x09 / %x0A / %x0D ) )
+  digit = ( %x30-39 )
+  upper = ( %x41-5A )
+  lower = ( %x61-7A )
+  letter = ( %x41-5A / %x61-7A )
+  word_char = ( %x41-5A / %x61-7A / %x30-39 / %x5F )
+  ident = ( lower *( letter / digit / %x5F / "-" ) )
+  roman = ( "I" / "V" / "X" / "L" / "C" / "D" )
+
+  glue ws ws1 digit upper lower letter word_char ident roman
+
+  # ---- strings and embedded math ----
+  ## Double-quoted free text run: "free text".
+  text_run = ( %x22 *( !( %x22 ) ANY ) %x22 ) as text_run
+
+  ## Backtick-delimited Plurimath/AsciiMath source: `K_c = 1`.
+  embedded_math = ( "`" *( !( "`" ) ANY ) "`" ) as embedded_math
+
+  # ---- annotations ----
+  ## Annotation key (@smiles, @inchi, @cas, @iupac, @cid, @name, @meta, ...)
+  ## and the atom annotations (@R, @S, @TH1, @TH2, @m, @t, @f).
+  annotation_name = ( "@" 1*( letter / digit / %x5F / "-" ) ) as annotation_name
+  ## Bare annotation mark of a coordinate annotation: C@(10,20).
+  annotation_mark = ( "@" ) as annotation_mark
+  ## Quoted annotation value: @smiles("CCO").
+  annotation_value = ( %x22 *( !( %x22 ) ANY ) %x22 ) as annotation_value
+  ## Annotation call arguments: ("CCO"), ("k","v"), (2), (0.5,0.25,0.75).
+  annotation_args = *( annotation_value / number_float / number_integer / comma / ws1 )
+  annotation_call = ( lparen annotation_args rparen )
+  annotation = annotation_name [ annotation_call ]
+
+  # ---- reactions ----
+  ## Reaction arrows, longest first: <=>+ and <=>- before <=>.
+  reaction_arrow = ( "<=>+" / "<=>-" / "<=>" / "<->" / "->" / "<-" ) as reaction_arrow
+  condition_open = ( "[" ) as condition_open
+  condition_text = ( 1*( !( "]" ) ANY ) ) as condition_text
+  condition_close = ( "]" ) as condition_close
+  ## Condition: the bracketed text after an arrow ([Fe], [400°C], [heat]).
+  condition = condition_open [ condition_text ] condition_close
+  ## Arrow with its attached conditions (conditions attach with no gap).
+  arrow = reaction_arrow *( condition )
+
+  # ---- node keywords and electron configurations ----
+  ## Node keywords. `calc` is the calculation node's literal keyword in the
+  ## grammar; the construct's long name `calculation` is recognized too.
+  node_keyword = ( "crystal" / "spectrum" / "calc" / "calculation" / "zmatrix" / "mechanism" ) !( word_char )
+
+  ## Electron-configuration orbital: 1s, 2p, 3d, 4f (before its occupancy).
+  orbital = ( ( 1*( digit ) ( "s" / "p" / "d" / "f" / "g" / "h" ) ) &( "^" 1*( digit ) ) ) as orbital
+  ## Electron-configuration occupancy: ^2, ^6, ^10, ^14.
+  electron_occupancy = ( "^" 1*( digit ) ) as electron_occupancy
+
+  # ---- state and phase markers ----
+  ## Phase marker: (aq), (l), (s), (g) — lowercase-only, tight.
+  phase = ( "(" ( "aq" / "l" / "s" / "g" ) ")" ) as phase
+  ## State marker: the mhchem state glyph `v` (precipitate) or `^` (gas).
+  state_marker = ( ( "v" !( word_char ) ) / ( "^" &( ws1 / !( ANY ) ) ) ) as state_marker
+
+  # ---- stereochemistry ----
+  ## Stereo prefix: (R)-, (S)-, (E)-, (Z)-, (alpha)-, (a)-, (α)-, ...
+  stereo_prefix = ( "(" ( "alpha" / "beta" / "R" / "S" / "E" / "Z" / "α" / "β" / "a" / "b" ) ")" "-" ) as stereo_prefix
+
+  # ---- formula tokens ----
+  ## Element symbol: a capital letter with an optional lowercase second.
+  element = ( upper [ lower ] ) as element
+
+  ## Isotope prefix bound to an element: ^14C, _14C, ^227_90Th.
+  isotope = ( ( ("^" / "_") 1*( digit ) ) &( upper / ( "_" 1*( digit ) upper ) ) ) as isotope
+  ## Atomic-number subscript of an isotope: the _90 of ^227_90Th.
+  atomic_number = ( ( "_" 1*( digit ) ) &( upper ) ) as atomic_number
+
+  ## Subscript: _2, _6, _{2a}, _{this is long}.
+  subscript = ( "_" ( "{" *( !( "}" ) ANY ) "}" / 1*( digit ) ) ) as subscript
+  ## Hydrogen's implicit bare-digit subscript: H2O, H12, CH4.
+  hydrogen_subscript = ( 1*( digit ) ) as hydrogen_subscript
+  ## Ring-closure digits on an atom: C1, C12.
+  ring_closure = ( 1*( digit ) ) as ring_closure
+  ## Standalone number: a count, a spectrum shift, a crystal parameter, a
+  ## zmatrix distance. A leading `-` is kept only on decimals.
+  number_float = ( [ "-" ] 1*( digit ) "." *( digit ) ) as number_float
+  number_integer = ( 1*( digit ) ) as number_integer
+  ## Stoichiometric coefficient: the leading 2 of 2H_2O or 10CO_2.
+  coefficient = ( ( 1*( digit ) ) &( "(" / "[" / "{" / upper ) ) as coefficient
+
+  ## Oxidation state: ^(II), ^(III), ^{(III)}.
+  oxidation_state = ( "^" ( "(" 1*( roman ) ")" / "{" "(" 1*( roman ) ")" "}" ) ) as oxidation_state
+  ## Charge core: 2+, +2, +, - (a sign is required; a bare ^2 is an
+  ## electron occupancy).
+  charge_core = ( ( 1*( digit ) ( "+" / "-" ) ) / ( ( "+" / "-" ) [ 1*( digit ) ] ) )
+  ## Charge: ^2+, ^-, ^+, ^{2+}.
+  charge = ( "^" ( "{" charge_core "}" / charge_core ) ) as charge
+  ## Generic braced superscript: ^{...}.
+  superscript_braced = ( "^" "{" *( !( "}" ) ANY ) "}" ) as superscript_braced
+
+  ## Atom: optional isotope/atomic-number prefix, element, suffixes.
+  atom = atom_prefix ( hydrogen_atom / plain_atom )
+  atom_prefix = [ isotope ] [ atomic_number ]
+  ## Hydrogen atom: bare digits are its subscript.
+  hydrogen_atom = &( "H" !( lower ) ) element [ subscript ] [ hydrogen_subscript ] [ superscript_part ]
+  ## Plain atom: element with a subscript and/or superscript suffix.
+  plain_atom = element [ subscript ] [ superscript_part ] [ ring_closure ]
+  superscript_part = oxidation_state / charge / electron_occupancy / superscript_braced
+
+  # ---- bonds and operators ----
+  ## Bond operators, longest first (## before #, -> is a reaction arrow).
+  bond = ( "##" / "~>" / ">-" / "-<" / "~~" / "#" / "=" / "-" / "/" / "\\" / ":" ) as bond
+  plus = ( "+" ) as plus
+  dot = ( "." / "·" ) as dot
+  star = ( "*" ) as star
+  percent = ( "%" ) as percent
+  pipe = ( "|" ) as pipe
+  greater = ( ">" ) as greater
+  less = ( "<" ) as less
+
+  # ---- punctuation ----
+  comma = ( "," ) as comma
+  semicolon = ( ";" ) as semicolon
+  group_open = ( "(" / "[" / "{" ) as group_open
+  group_close = ( ")" / "]" / "}" ) as group_close
+  lparen = ( "(" ) as lparen
+  rparen = ( ")" ) as rparen
+  lbracket = ( "[" ) as lbracket
+  rbracket = ( "]" ) as rbracket
+  lbrace = ( "{" ) as lbrace
+  rbrace = ( "}" ) as rbrace
+
+  # ---- identifiers ----
+  ## Generic word: node parameters, method names, NMR multiplets, keys.
+  identifier = ( ident ) as identifier
+
+  # ---- groups ----
+  ## Group multiplicity: the _2 of Ca(OH)_2.
+  multiplicity = ( "_" 1*( digit ) ) as multiplicity
+  ## Balanced bracket group with optional multiplicity. The close guard stops
+  ## the body at any closing bracket; a mismatched group backtracks to the
+  ## single-character bracket tokens.
+  group = group_open ws *( !( ")" / "]" / "}" ) token ws ) group_close [ multiplicity ]
+
+  # ---- fallback ----
+  ## Text outside the notation's lexical surface (total coverage).
+  other_token = ( ANY ) as other_token
+
+  # ---- token stream ----
+  token = text_run / annotation / embedded_math / arrow / node_keyword / phase / stereo_prefix / orbital / coefficient / number_float / atom / state_marker / oxidation_state / charge / electron_occupancy / superscript_braced / subscript / number_integer / bond / plus / dot / star / percent / pipe / semicolon / comma / greater / less / group / lparen / rparen / lbracket / rbracket / lbrace / rbrace / identifier / annotation_mark / other_token
+
+  document = ws *( token ws ) ws
+
+  entry main: document
+
+  test main {
+    accept "H"
+    accept "H_2O"
+    accept "Ca(OH)_2(aq)"
+    accept "2H_2 + O_2 -> 2H_2O"
+    accept "N_2 + 3H_2 <=>[Fe][400°C] 2NH_3"
+    accept "A <=>+ B"
+    accept "A <=>-[hv] B"
+    accept "Ag^+ + Cl^- -> AgCl(s) v"
+    accept "CaCO_3 ->[heat] CaO + CO_2 ^"
+    accept "Ca^(II)"
+    accept "Fe^{(III)}"
+    accept "^14C"
+    accept "^227_90Th"
+    accept "_14C_6"
+    accept "C1-C-C-C-C-C1"
+    accept "C12-C-C1-C2"
+    accept "H_2C=CH_2"
+    accept "HC#CH"
+    accept "Re##Re"
+    accept "NH_3~>BF_3"
+    accept "C>-H"
+    accept "C-<H"
+    accept "A~~B"
+    accept "C:C"
+    accept "(R)-CH_3CH(OH)COOH"
+    accept "1s^2 2s^2 2p^6 3d^10"
+    accept "CuSO4 · 5H2O"
+    accept "crystal[NaCl](a=5.64,sg=Fm-3m){Na@f(0,0,0)}"
+    accept "spectrum[nmr](type=1H){1.2: 3H s \"CH3\"}"
+    accept "calc(b3lyp/6-31G*){energy: -234.5 Hartree}"
+    accept "zmatrix{ C1 H2 C1 1.09 }"
+    accept "mechanism{ step1: A -> B }"
+    accept "H_2O @name(\"water\") @cas(\"7732-18-5\")"
+    accept "H_2O @meta(\"source\",\"handbook\")"
+    accept "@smiles(\"CCO\")"
+    accept "`K_c = [P]/[R]`"
+    accept "\"free text\""
+    accept "H^{abc}"
+    accept "crystal[NaCl"
+    accept "C(=O"
+    accept "  H_2O  "
+    accept ""
+  }
+}
