@@ -1,6 +1,6 @@
 # ANTLR grammars-v4 coverage ledger
 
-- Generated: 2026-12-29T20:37:55+00:00
+- Generated: 2026-12-30T02:21:10+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Pinned grammar files: 755 (sha256 in `coverage/ANTLR-UPSTREAM.json`)
 
@@ -17,7 +17,7 @@
 
 ## Fidelity (ANTLR oracle vs PARG artifacts)
 
-Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.33.1`, run 2026-12-29T20:35:58+00:00).
+Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.33.1`, run 2026-12-30T02:05:10+00:00).
 
 | metric | count |
 |---|---:|
@@ -27,12 +27,12 @@ Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py;
 | examples checked | 4589 |
 | oracle-compared examples | 3510 |
 | ANTLR accepted / rejected | 2970 / 540 |
-| PARG accepted / rejected / timeout / skip | 2851 / 1738 / 0 / 0 |
-| accept/reject agreement (oracle-compared) | 3092 |
-| mismatches (oracle-only / PARG-only) | 418 (412 / 6) |
-| units accepting >= 1 upstream example | 413 |
-| units accepting >= 1 ANTLR-accepted example | 374 |
-| units accepting zero upstream examples | 87 |
+| PARG accepted / rejected / timeout / skip | 2864 / 1725 / 0 / 0 |
+| accept/reject agreement (oracle-compared) | 3105 |
+| mismatches (oracle-only / PARG-only) | 405 (399 / 6) |
+| units accepting >= 1 upstream example | 414 |
+| units accepting >= 1 ANTLR-accepted example | 375 |
+| units accepting zero upstream examples | 86 |
 
 PARG rows cover every checked example, including those of oracle-unavailable units; ANTLR comparison and agreement rows cover only the oracle-compared examples.
 
@@ -44,8 +44,8 @@ Per-unit `fidelity_gap_cause` + `fidelity_gap` in `ledger.json` record each unit
 |---|---:|---|
 | adaptive-prediction-partial | 84 | agc, alloy, alm, apl, aql, arden, asl, asm_asmMASM, ... |
 | oracle-unavailable | 43 | ada_ada2012, ada_ada2022, antlr_antlr2, antlr_antlr3, antlr_antlr4, awk, bison, c, ... |
-| adaptive-prediction | 15 | alf, asm_ptx_ptx-isa-2.1, bibtex, bliss, blyx, clu, codeql, corundum, ... |
-| converter-dropped-partial | 11 | autocode, kotlin_kotlin, properties, r, rexx, solidity, sql_sqlite, sql_starrocks, ... |
+| adaptive-prediction | 14 | alf, asm_ptx_ptx-isa-2.1, bibtex, bliss, blyx, clu, codeql, corundum, ... |
+| converter-dropped-partial | 10 | autocode, kotlin_kotlin, properties, r, rexx, solidity, sql_sqlite, sql_starrocks, ... |
 | parg-only-accepts | 4 | css3, edn, sql_mysql_Positive-Technologies, vba_vba_like |
 | converter-dropped | 3 | tinyos_nesc, unreal_angelscript, vba_vba_cc |
 | no-artifact | 3 | _scripts_templates, bcpl_ignore_bcpl, bcpl_ignore_bcpl_2 |
@@ -57,22 +57,22 @@ The `adaptive-prediction` causes are the ordered-choice residue ANTLR resolves w
 | decision | meaning | units | sample units |
 |---|---|---:|---|
 | token-layer | an overlapping pair that are both token references: the ANTLR lexer decides by longest match (parsanol-rs#1105) | 69 | agc, alf, apl, aql, asl, asm_asmMASM, ... |
-| tracked-gap | possessive loop/optional or unbounded follow: a named engine gap (parsanol-rs#1078) | 23 | alm, arden, capnproto, cowsel, cpl, creole, ... |
+| tracked-gap | possessive loop/optional or unbounded follow: a named engine gap (parsanol-rs#1078) | 22 | alm, arden, capnproto, cowsel, cpl, creole, ... |
 | precedence-rewrite | a left-recursive rule with overlapping alternatives: precedence, not follow | 7 | alloy, clu, esolang_cool, mizar, orc, plexil, ... |
 
 ### Token layer (parsanol-rs#1105)
 
-The engine's additive lexer token layer ships in engine 1.8.28 (`tokens { ... }`: named token rules per mode, longest match, skip/channels, `type`, `more`, the mode stack, `EOF`). Of the 113 gap units, the lexical share it addresses (per-unit `token_layer_bound` in `ledger.json`: the lexer commands beyond `-> skip`, modes, and token-pair ambiguous rules):
+The engine's additive lexer token layer ships in engine 1.8.28 (`tokens { ... }`: named token rules per mode, longest match, skip/channels, `type`, `more`, the mode stack, `EOF`). Of the 111 gap units, the lexical share it addresses (per-unit `token_layer_bound` in `ledger.json`: the lexer commands beyond `-> skip`, modes, and token-pair ambiguous rules):
 
 | class | units |
 |---|---:|
 | overlapping token-reference choice (`adaptive_prediction.decision = token-layer`) | 69 |
-| lexer commands beyond `-> skip` (`channel` 43, `popMode` 10, `pushMode` 10, `type` 8, `mode` 4, `more` 1) | 50 |
-| either class (upper bound) | 87 |
+| lexer commands beyond `-> skip` (`channel` 43, `popMode` 9, `pushMode` 9, `type` 7, `mode` 4, `more` 1) | 49 |
+| either class (upper bound) | 86 |
 
-37 of the 69 token-layer decision units are pure longest match (no commands beyond `-> skip`); 12 gap units use lexer modes and 1 use `more`; of the 14 converter-dropped units 11 use commands beyond `-> skip`.
+37 of the 69 token-layer decision units are pure longest match (no commands beyond `-> skip`); 11 gap units use lexer modes and 1 use `more`; of the 13 converter-dropped units 11 use commands beyond `-> skip`.
 
-The converter emits the block under `PARG_TOKEN_LAYER=1` (`tools/antlr/README.md`); the Ruby PARG compiler parses `tokens { ... }` from gem 1.8.33.1 (parsanol-ruby#800). Converter token-layer round (2026-12-29, `benchmarks/antlr-port/results/2026-12-29-token-layer.md`): verilog_verilog_verilog and verilog_verilog_verilogpre 0/11 -> 1/11 accepted (agreement 10 -> 11; the mode stack + `more` accepts unicode_macros.v), asm_ptx_ptx-isa-1.0 0/1 -> 1/1 (agreement 0 -> 1; PARAM_VAR_NAME beats IDENTIFIER by longest match), asm8080 0/20 with the first-failure offsets moved past the lexical contest (1173/29/22/27/... -> 14237/1235/12970/...; the residue is parser-level). Round 13 (2026-12-29, `benchmarks/antlr-port/results/2026-12-29-fidelity-round-13.md`): the greedy loop normal form (`(Y R)* Y` -> `Y (R Y)*`) and the guard distribution over the optional-backtracking alternation close the parser-level residue — asm8080's token-layer emission now accepts 11/20 (agreement 9 -> 20, oracle-only 11 -> 0; greedy loop alone 8/20, guard distribution adds three). Round 14 (2026-12-30, `benchmarks/antlr-port/results/2026-12-30-token-layer-rebake-r14.md`): the five named token-layer units are re-baked with parsanol 1.8.33.1 — asm_asm8080 0 -> 11 of 20 accepted (agreement 9 -> 20, oracle-only 11 -> 0), asm_ptx_ptx-isa-1.0 0/1 -> 1/1 (agreement 0 -> 1), verilog_verilog_verilog and verilog_verilog_verilogpre 0/11 -> 1/11 (agreement 10 -> 11), basic_fullbasic 16/20 -> 19/20 (agreement 16 -> 19, oracle-only 4 -> 1). The round then measured every classic-profile token-layer-bound gap unit (112 units, 456 oracle-only examples) with the same converter and compiler: 55 units improved (+182 accepted, +182 agreement, no PARG-only accepts or timeouts) and are re-baked with the token layer (31 gap units cleared), 5 regressed and stay guard-lowered (cowsel -1, cql3 -14, fdo91 -6, koka -4, plm -2) and 52 are unchanged (vale 9/10, ixml 0/20). bibtex's token layer accepts examples/references.bib (0/1 -> 1/1) but is not re-baked: its committed artifact is semalume (32 token captures) and the token-layer emission does not emit semalume token captures (the engine ignores captures inside `tokens { ... }` rules). The compiler's embedded test runner still uses the pure Ruby interpreter, which does not implement the token layer (`Parsanol::Atoms::Tokens#try` raises NotImplementedError; parse with mode: :native), so the re-baked token-layer grammars carry no `test { ... }` blocks; the 1.8.33.1 compiler is also pathologically slow on the large semalume grammars (sql_plsql compile >23 min CPU vs 1m15s under 1.8.18.3), so CI tests the guard-lowered grammars with 1.8.18.3 and the token-layer grammars with 1.8.33.1.
+The converter emits the block under `PARG_TOKEN_LAYER=1` (`tools/antlr/README.md`); the Ruby PARG compiler parses `tokens { ... }` from gem 1.8.33.1 (parsanol-ruby#800). Converter token-layer round (2026-12-29, `benchmarks/antlr-port/results/2026-12-29-token-layer.md`): verilog_verilog_verilog and verilog_verilog_verilogpre 0/11 -> 1/11 accepted (agreement 10 -> 11; the mode stack + `more` accepts unicode_macros.v), asm_ptx_ptx-isa-1.0 0/1 -> 1/1 (agreement 0 -> 1; PARAM_VAR_NAME beats IDENTIFIER by longest match), asm8080 0/20 with the first-failure offsets moved past the lexical contest (1173/29/22/27/... -> 14237/1235/12970/...; the residue is parser-level). Round 13 (2026-12-29, `benchmarks/antlr-port/results/2026-12-29-fidelity-round-13.md`): the greedy loop normal form (`(Y R)* Y` -> `Y (R Y)*`) and the guard distribution over the optional-backtracking alternation close the parser-level residue — asm8080's token-layer emission now accepts 11/20 (agreement 9 -> 20, oracle-only 11 -> 0; greedy loop alone 8/20, guard distribution adds three). Round 14 (2026-12-30, `benchmarks/antlr-port/results/2026-12-30-token-layer-rebake-r14.md`): the five named token-layer units are re-baked with parsanol 1.8.33.1 — asm_asm8080 0 -> 11 of 20 accepted (agreement 9 -> 20, oracle-only 11 -> 0), asm_ptx_ptx-isa-1.0 0/1 -> 1/1 (agreement 0 -> 1), verilog_verilog_verilog and verilog_verilog_verilogpre 0/11 -> 1/11 (agreement 10 -> 11), basic_fullbasic 16/20 -> 19/20 (agreement 16 -> 19, oracle-only 4 -> 1). The round then measured every classic-profile token-layer-bound gap unit (112 units, 456 oracle-only examples) with the same converter and compiler: 55 units improved (+182 accepted, +182 agreement, no PARG-only accepts or timeouts) and are re-baked with the token layer (31 gap units cleared), 5 regressed and stay guard-lowered (cowsel -1, cql3 -14, fdo91 -6, koka -4, plm -2) and 52 are unchanged (vale 9/10, ixml 0/20). bibtex's token layer accepts examples/references.bib (0/1 -> 1/1) but is not re-baked: its committed artifact is semalume (32 token captures) and the token-layer emission does not emit semalume token captures (the engine ignores captures inside `tokens { ... }` rules). The compiler's embedded test runner still uses the pure Ruby interpreter, which does not implement the token layer (`Parsanol::Atoms::Tokens#try` raises NotImplementedError; parse with mode: :native), so the re-baked token-layer grammars carry no `test { ... }` blocks; the 1.8.33.1 compiler is also pathologically slow on the large semalume grammars (sql_plsql compile >23 min CPU vs 1m15s under 1.8.18.3), so CI tests the guard-lowered grammars with 1.8.18.3 and the token-layer grammars with 1.8.33.1. Round 15 (2026-12-30, `benchmarks/antlr-port/results/2026-12-30-fidelity-round-15.md`): converter fixes — the greedy-plus lexer tail longest-match rewrite (`A+ Y` -> `A A*? !( A+? Y ) Y`; tcpdump DESTINATION `~[ \t\r\n<>]+ ':'`), a parser literal guard against a longer default-mode token (`":" !( "=" )`; the fresh guard-lowered pluscal emission returns to 10/11 from the 2/11 trivia-padding regression), the identifier boundary guard only when an identifier token rule can match the literal (gerber `NAME` vs `FS`), and the mode `type(X)` alias placeholder fix (gerber `tokens { FIELD }`). Re-baked tcpdump 1/10 -> 10/10 accepted (agreement 1 -> 10, oracle-only 9 -> 0, cleared), gerber 8/10 -> 10/10 (agreement 8 -> 10, oracle-only 2 -> 0, cleared) and ruleworks 0/3 -> 2/3 accepted (agreement 0 -> 2, oracle-only 3 -> 1, adaptive-prediction -> adaptive-prediction-partial; count.rul and tourney.rul accept, advent.rul stays a false reject and rejects slowly, ~6 s Ruby / ~2.3 s native); the other 18 changed classic-profile gap units measure flat (ixml, orc, plexil, plm, pluscal 10/11, ...). The changed token-layer gap units were measured with the token layer and keep their committed artifacts: sql_snowflake 16 -> 15 accepted (4 timeouts under the 8 s runner budget) and sql_teradata_teradatasql flat 18/20 (1 timeout); the other 23 token-layer gap units have identical emission. Agreement 3092 -> 3105, mismatches 418 -> 405 (oracle-only 412 -> 399), gap units 113 -> 111 (converter-dropped-partial 11 -> 10, adaptive-prediction 15 -> 14).
 
 ## Tier distribution (parser rules)
 
@@ -277,6 +277,7 @@ Per-unit `semalume_language` in `ledger.json` records the matched Semalume langu
 - `metamath` — example1 parses now; example2 (`tt $f term t $.`) fails because typecode and variable are both `constant`/`mathsymbol` repetitions over printable characters: PEG's greedy mathsymbol consumes both `term` and `t`, while ANTLR's adaptive loop ends the typecode before the variable so the trailing `$.` matches.
 - `rfc1035` — re-baked in round 11 (the greedy lexer tail guard now sits before the trailing item): 2 of 3 oracle-accepted examples parse; the remaining one still needs lexer longest match with backtracking across rule boundaries — LDH_STR is a greedy right-recursive rule and `LABEL : LETTER (LDH_STR* LET_DIG)*` must give back one LDH_STR iteration so LET_DIG can match the last character, and PEG's repetition is possessive.
 - `ron` — possessive optional steals separators: the trailing `','?` inside structitem/mapitem consumes the comma the enclosing `(',' item)*` repetition needs, and PEG cannot revisit the optional after the repetition stops (ANTLR adaptive prediction skips the inner comma).
+- `ruleworks` — round 15 (the lexer greedy-plus longest-match rewrite `A+ Y -> A A*? !( A+? Y ) Y`): TOK_VARIABLE (`'<' NONMAGIC+ '>'`) matches and the re-baked guard-lowered emission accepts 2 of 3 examples (count.rul, tourney.rul; 0 -> 2), while examples/advent.rul stays a false reject and rejects slowly (~6 s Ruby / ~2.3 s native; the 8 s audit runner budget once expired under host load >100).
 - `scotty` — ANTLR adaptive prediction over right-recursion: `digits` consumes both `1`s of `+ 1 1` under PEG (the recursive alternative matches across the caller's second prefix_exp), while ANTLR's prediction stops after the first digit.
 - `sql_mysql_Positive-Technologies` — the only ANTLR-rejected example is examples/expressions.sql.tree — a grammars-v4 parse-tree dump (expected-output artifact, not SQL source); PARG's ordered-choice grammar accepts its text.
 - `squeak` — ordered-choice adaptive prediction: `prcs : pid actuals? | action_ '.' prcs` — `pid actuals?` matches the `DN` prefix of `DN?` and PEG commits to it, leaving `?` unconsumed; ANTLR predicts the `action_` branch from the enclosing context.

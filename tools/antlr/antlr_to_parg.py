@@ -2250,7 +2250,62 @@ class Emitter:
                 ranges.append((lo, hi))
             return merge_ranges(ranges) if ranges else None
 
-        _ident_boundary = []
+        def _lex_first_class(e, visiting=frozenset()):
+            """First-character ranges an expression tuple can start with
+            (lexer-side; None when unknown)."""
+            if e is None:
+                return []
+            k = e[0]
+            if k == "class":
+                return merge_ranges(e[1])
+            if k == "lit":
+                s = e[1] or ""
+                return [(ord(s[0]), ord(s[0]))] if s else []
+            if k == "any":
+                return [(0, 0xD7FF), (0xE000, 0x10FFFF)]
+            if k == "negchar":
+                r_ = _lex_first_class(e[1], visiting)
+                return complement_ranges(r_) if r_ else None
+            if k == "alt":
+                out_ = []
+                for b_ in e[1]:
+                    r_ = _lex_first_class(b_, visiting)
+                    if r_ is None:
+                        return None
+                    out_.extend(r_)
+                return merge_ranges(out_)
+            if k == "seq":
+                out_ = []
+                for x_ in e[1]:
+                    r_ = _lex_first_class(x_, visiting)
+                    if r_ is None:
+                        return None
+                    out_.extend(r_)
+                    if not expr_nullable(x_, _pre_rules_map):
+                        break
+                return merge_ranges(out_)
+            if k in ("opt", "opt_lazy", "star", "star_lazy",
+                     "plus", "plus_lazy"):
+                return _lex_first_class(e[1], visiting)
+            if k == "ref":
+                nm_ = e[1]
+                if nm_ in visiting or nm_ not in _lex_bodies:
+                    return None
+                ex_, _he = _lex_bodies[nm_]
+                out_ = []
+                for b_ in ex_:
+                    r_ = _lex_first_class(b_, visiting | {nm_})
+                    if r_ is None:
+                        return None
+                    out_.extend(r_)
+                return merge_ranges(out_)
+            if k == "label":
+                return _lex_first_class(e[2], visiting)
+            if k in ("notlook", "eof", "pretrue"):
+                return []
+            return None
+
+        _ident_rules = []
         for r in lexer_rules:
             if r.get("fragment"):
                 continue
@@ -2262,19 +2317,56 @@ class Emitter:
                 continue
             btxt = repeat_boundary(strip_outer_parens(render(ex_[0])))
             br = _boundary_ranges(btxt)
-            if br:
-                _ident_boundary.extend(br)
+            if not br:
+                continue
+            fc = _lex_first_class(ex_[0])
+            if fc is None:
+                fc = [(0, 0x10FFFF)]
+            _ident_rules.append((merge_ranges(fc), merge_ranges(br)))
 
-        if _ident_boundary and not self.token_layer:
-            _ident_boundary = merge_ranges(_ident_boundary)
+        if _ident_rules and not self.token_layer:
             _word_re = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+            _ib_cache = {}
+
+            def _text_in_ranges(ch, rr):
+                cp = ord(ch)
+                if any(lo <= cp <= hi for lo, hi in rr):
+                    return True
+                if IGNORE_CASE:
+                    for v in (ord(ch.lower()), ord(ch.upper())):
+                        if any(lo <= v <= hi for lo, hi in rr):
+                            return True
+                return False
+
+            def _ident_boundary_for(text):
+                """Continuation ranges of the identifier token rules that
+                can match a token starting with `text`, or None.  A rule
+                whose first-character language cannot produce `text` never
+                competes with the literal (gerber `NAME : [._a-z$] ...`
+                cannot shadow the uppercase token literal `FS` in
+                `%FSLAX46Y46*%`)."""
+                if text in _ib_cache:
+                    return _ib_cache[text]
+                ranges = []
+                for fc_, br_ in _ident_rules:
+                    if not text or not _text_in_ranges(text[0], fc_):
+                        continue
+                    allowed = merge_ranges(list(fc_) + list(br_))
+                    if all(_text_in_ranges(c, allowed) for c in text[1:]):
+                        ranges.extend(br_)
+                res = merge_ranges(ranges) if ranges else None
+                _ib_cache[text] = res
+                return res
 
             def _guard_word_literals(e):
                 if e is None:
                     return None
                 k = e[0]
                 if k == "lit" and e[1] and _word_re.match(e[1]):
-                    return ("seq", [e, ("notlook", ("class", _ident_boundary))])
+                    br_ = _ident_boundary_for(e[1])
+                    if br_:
+                        return ("seq", [e, ("notlook", ("class", br_))])
+                    return e
                 # A parser word literal rewritten to a reference to a
                 # literal-bodied token rule (capture profile) or written as a
                 # token reference directly (classic profile: mermaid
@@ -2282,9 +2374,12 @@ class Emitter:
                 # `string[]`) carries the same boundary guard: ANTLR's
                 # longest match gives a longer identifier token to the
                 # identifier rule, not the keyword literal.
-                if (k == "ref"
-                        and e[1] and (_word_re.match(token_literals.get(e[1]) or ""))):
-                    return ("seq", [e, ("notlook", ("class", _ident_boundary))])
+                if (k == "ref" and e[1]
+                        and (_word_re.match(token_literals.get(e[1]) or ""))):
+                    br_ = _ident_boundary_for(token_literals.get(e[1]))
+                    if br_:
+                        return ("seq", [e, ("notlook", ("class", br_))])
+                    return e
                 if k in ("seq", "alt"):
                     return (k, [_guard_word_literals(x) for x in e[1]])
                 if k in ("opt", "opt_lazy", "star", "star_lazy",
@@ -2297,6 +2392,106 @@ class Emitter:
             for rn_, (ex_, he_) in list(parser_branches.items()):
                 parser_branches[rn_] = (
                     [_guard_word_literals(b) for b in ex_], he_)
+
+        # ---- parser literal vs longer lexer token -------------------------
+        # ANTLR's implicit literal tokens lose the lexer's longest-match
+        # contest to any lexer token that matches a strictly longer string
+        # at the same position (pluscal `":"` vs `ASSIGN = ":="`: `x := 1`
+        # never produces the implicit `:` token).  In PARG a parser literal
+        # matches raw characters, and the explicit trivia padding between
+        # sequence elements lets `label ":"` match `x ` + the `:` of `:=`.
+        # Guard each parser literal that is a proper prefix of a default-mode
+        # token rule with a negative lookahead on the token's residual after
+        # the literal (`":" !( "=" )`).
+        if not self.token_layer:
+            parser_lits_all = []
+            _pl_seen_ = set()
+            for _rn_, (_ex_, _he_) in parser_branches.items():
+                for _b_ in _ex_:
+                    _collect_literals(_b_, parser_lits_all, _pl_seen_)
+            parser_lit_set = set(parser_lits_all)
+
+            def _lit_prefix_entries(e):
+                """(literal, residual seq) pairs: matching `literal` at the
+                head of a lexer token branch leaves a residual that consumes
+                at least one character (the token matches strictly longer)."""
+                if e is None:
+                    return []
+                k = e[0]
+                if k == "lit":
+                    s = e[1] or ""
+                    return [(s[:i], (("lit", s[i:]),))
+                            for i in range(1, len(s))]
+                if k == "seq":
+                    items = list(e[1])
+                    if not items:
+                        return []
+                    head, rest = items[0], tuple(items[1:])
+                    out = []
+                    for pre, res in _lit_prefix_entries(head):
+                        out.append((pre, res + rest))
+                    heads = (head[1]
+                             if head is not None and head[0] == "alt"
+                             else [head])
+                    for h in heads:
+                        if h is not None and h[0] == "lit":
+                            s = h[1] or ""
+                            if s and rest:
+                                out.append((s, rest))
+                    return out
+                if k == "alt":
+                    out = []
+                    for b in e[1]:
+                        out.extend(_lit_prefix_entries(b))
+                    return out
+                return []
+
+            lit_residuals = {}
+            for r in lexer_rules:
+                if (r.get("fragment") or r.get("mode")
+                        or r.get("synthetic")):
+                    continue
+                ex_, _he = lexer_branches[r["name"]]
+                for br in ex_:
+                    for lit_, res_ in _lit_prefix_entries(br):
+                        if not lit_ or lit_ not in parser_lit_set:
+                            continue
+                        if not res_:
+                            continue
+                        # the residual must consume input: a nullable
+                        # residual only reaches equal-length matches, where
+                        # the implicit literal wins the tie
+                        if expr_nullable(("seq", list(res_)), _pre_rules_map):
+                            continue
+                        lit_residuals.setdefault(lit_, []).append(res_)
+
+            if lit_residuals:
+                lit_guards = {}
+                for lit_, ress_ in lit_residuals.items():
+                    alts_ = [r_[0] if len(r_) == 1 else ("seq", list(r_))
+                             for r_ in ress_]
+                    inner_ = alts_[0] if len(alts_) == 1 else ("alt", alts_)
+                    lit_guards[lit_] = ("seq", [("lit", lit_),
+                                                ("notlook", inner_)])
+
+                def _guard_lit_prefixes(e):
+                    if e is None:
+                        return None
+                    k = e[0]
+                    if k == "lit" and e[1] in lit_guards:
+                        return lit_guards[e[1]]
+                    if k in ("seq", "alt"):
+                        return (k, [_guard_lit_prefixes(x) for x in e[1]])
+                    if k in ("opt", "opt_lazy", "star", "star_lazy",
+                             "plus", "plus_lazy"):
+                        return (k, _guard_lit_prefixes(e[1]))
+                    if k == "label":
+                        return ("label", e[1], _guard_lit_prefixes(e[2]))
+                    return e
+
+                for rn_, (ex_, he_) in list(parser_branches.items()):
+                    parser_branches[rn_] = (
+                        [_guard_lit_prefixes(b) for b in ex_], he_)
 
         def rule_body_map():
             """raw-name -> body expr tuple or None (nullable) for nullability."""
@@ -2878,6 +3073,12 @@ class Emitter:
                                    if w.get("kind") != "mode"]
                     conv.counts["modes_simulated"] = len(
                         set(r.get("mode") for r in lexer_rules if r.get("mode")))
+                    # a `tokens { X }` type alias produced by a mode rule's
+                    # `-> type(X)` command is emitted as the mode-switch
+                    # dispatcher below; it is defined (not a never-match
+                    # placeholder: gerber `tokens { FIELD }` + type(FIELD))
+                    _md_ = set(mode_plan["dispatch_types"])
+                    missing = [m for m in missing if nm(m) not in _md_]
 
         lines = []
         lines.append("# ANTLR4 grammar port (antlr/grammars-v4 -> PARG).")
@@ -4315,7 +4516,7 @@ class Emitter:
                 items = [_longest_tail(x, rule_name) for x in e[1]]
                 if len(items) >= 2:
                     a_, y_ = items[-2], items[-1]
-                    if (a_ is not None and a_[0] == "star"
+                    if (a_ is not None and a_[0] in ("star", "plus")
                             and y_ is not None
                             and not expr_nullable(a_[1], rules_map)
                             and not expr_nullable(y_, rules_map)):
@@ -4328,7 +4529,15 @@ class Emitter:
                             sl_ = ("star_lazy", a_[1])
                             guard_ = ("notlook",
                                       ("seq", [("plus_lazy", a_[1]), y_]))
-                            items = items[:-2] + [sl_, guard_, y_]
+                            if a_[0] == "star":
+                                items = items[:-2] + [sl_, guard_, y_]
+                            else:
+                                # A+ Y = A A* Y: the first A is mandatory,
+                                # the greedy remainder is the guarded lazy
+                                # star (tcpdump DESTINATION
+                                # `~[ \t\r\n<>]+ ':'`; ANTLR's longest match
+                                # ends the token at the last ':')
+                                items = items[:-2] + [a_[1], sl_, guard_, y_]
                 return ("seq", items)
             if k == "alt":
                 return ("alt", [_longest_tail(x, rule_name) for x in e[1]])

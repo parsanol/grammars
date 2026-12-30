@@ -680,6 +680,18 @@ class KeywordLiteralBoundaryTest(unittest.TestCase):
         self.assertEqual(rule_line(text, "main"),
                          '  main = "namespace" "x"')
 
+    def test_no_guard_when_identifier_cannot_match_the_literal(self):
+        # gerber `NAME : [._a-z$] ...` cannot start with the uppercase
+        # token literal `FS` in `%FSLAX46Y46*%`, so FS is not a keyword
+        # prefix of a NAME match and carries no boundary guard
+        text, _ = convert_g4(
+            "grammar T;\n"
+            "main : FS LA ;\n"
+            "FS : 'FS' ;\n"
+            "LA : 'LA' ;\n"
+            "NAME : [._a-z$] [._a-zA-Z0-9]* ;\n")
+        self.assertEqual(rule_line(text, "main"), "  main = FS LA")
+
 
 class ParserKeywordPrecedenceTest(unittest.TestCase):
     """A parser-rule word literal is an implicit ANTLR token too: it beats
@@ -1539,6 +1551,81 @@ class TokenLayerEmissionTest(unittest.TestCase):
         # the literal is spelled by an existing rule: reused, not duplicated
         self.assertIn("  prog = IF ID EOF", text)
         self.assertEqual(report["token_layer"]["synthetic_tokens"], [])
+
+
+class LexerLongestMatchPlusTest(unittest.TestCase):
+    """greedy `A+ Y` in a lexer rule: ANTLR's regex longest match backtracks
+    the plus to the last `Y`, while PEG's `1*` is possessive and swallows
+    it (tcpdump DESTINATION `~[ \\t\\r\\n<>]+ ':'`; tcpdump 1 -> 10/10)."""
+
+    _g4 = ("grammar T;\n"
+           "main : TOKEN ';' ;\n"
+           "TOKEN : ~[ \\n]+ ':' ;\n"
+           "WS : [ ]+ -> skip ;\n")
+
+    _expected = (
+        "  atomic TOKEN = ( ( %x00-09 / %x0B-1F / %x21-D7FF / %xE000-10FFFF )"
+        " *? ( ( %x00-09 / %x0B-1F / %x21-D7FF / %xE000-10FFFF ) )"
+        " !( ( 1*? ( ( %x00-09 / %x0B-1F / %x21-D7FF / %xE000-10FFFF ) )"
+        " \":\" ) ) \":\" )")
+
+    def test_greedy_plus_reanchors_the_following_literal(self):
+        text, _report = convert_g4(self._g4)
+        self.assertEqual(rule_line(text, "TOKEN"), self._expected)
+
+    def test_greedy_plus_reanchors_in_the_token_layer_too(self):
+        text, _report = convert_g4(self._g4, token_layer=True)
+        self.assertIn("    TOKEN = " + self._expected[len("  atomic TOKEN = "):],
+                      text)
+
+
+class ParserLiteralPrefixTest(unittest.TestCase):
+    """ANTLR's implicit literal token loses the lexer's longest match to a
+    token rule that matches a longer string (`":"` vs `ASSIGN : ':='`):
+    `x := 1` never produces the implicit `:` token.  In PARG a parser
+    literal matches raw characters, so it carries a negative lookahead on
+    the longer token's residual after the literal (pluscal label `:`)."""
+
+    def test_parser_literal_guards_a_longer_token_prefix(self):
+        g4 = ("grammar T;\n"
+              "main : ':' ID? ';' ;\n"
+              "ASSIGN : ':=' ;\n"
+              "ID : [a-z]+ ;\n"
+              "WS : [ ]+ -> skip ;\n")
+        text, _report = convert_g4(g4)
+        self.assertEqual(
+            rule_line(text, "main"),
+            '  main = [ trivia ] ":" !( "=" ) [ ( [ trivia ] ID ) ] ";"')
+
+    def test_literal_without_longer_token_is_not_guarded(self):
+        g4 = ("grammar T;\n"
+              "main : ':' ID? ';' ;\n"
+              "ID : [a-z]+ ;\n"
+              "WS : [ ]+ -> skip ;\n")
+        text, _report = convert_g4(g4)
+        self.assertEqual(
+            rule_line(text, "main"),
+            '  main = [ trivia ] ":" [ ( [ trivia ] ID ) ] ";"')
+
+
+class ModeAliasPlaceholderTest(unittest.TestCase):
+    """a `tokens { X }` type alias produced by a mode rule's `-> type(X)`
+    command is emitted as the mode-switch dispatcher, not as an undefined
+    never-match placeholder (gerber `tokens { FIELD }` + type(FIELD))."""
+
+    def test_mode_type_alias_is_not_a_placeholder(self):
+        g4 = ("grammar T;\n"
+              "tokens { FIELD }\n"
+              "main : FIELD EOF ;\n"
+              "FOO : 'x' -> mode(M) ;\n"
+              "mode M;\n"
+              "BAR : 'y' -> type(FIELD) ;\n")
+        text, report = convert_g4(g4)
+        self.assertEqual(report["placeholders"], 0)
+        self.assertEqual(text.count("  FIELD = "), 1)
+        self.assertNotIn("never-match placeholders", text)
+        self.assertIn('  FIELD = switch __antlr_mode { "M" -> FIELD__m1 }',
+                      text)
 
 
 class GreedyLoopNormalFormTest(unittest.TestCase):
