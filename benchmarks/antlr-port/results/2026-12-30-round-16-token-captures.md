@@ -190,9 +190,10 @@ Upstream pin unchanged; lite-tier closure regenerated.
 - **The 4-runtime replay needs the engine release.** The 18 re-baked
   units' corpus tree digests were baked with parsanol-rs#1182; the
   registry's python/wasm/ruby replay gates reproduce them only after the
-  engine rides the all-runtimes train (1.8.37) and `tools/rust-replay`'s
-  parsanol pin is bumped. Until then `digests.py --verify` under 1.8.33.0
-  fails exactly those 18 units.
+  engine rides the all-runtimes train — parsanol-rs#1182 merged at
+  2026-12-30T11:31Z, after the v1.8.37 release cut (release PR #1184,
+  v1.8.38) — and `tools/rust-replay`'s parsanol pin is bumped. Until then
+  `digests.py --verify` under 1.8.33.0 fails exactly those 18 units.
 - **Tree shape vs the guard-lowered semalume artifacts.** The token-layer
   semalume artifacts carry edition-2 implicit rule-name captures on
   parser rules whose body references a token type (the compilers'
