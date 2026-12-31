@@ -62,7 +62,7 @@ PACKED_MAGIC = b"PARGBIN1"
 # extension index is derived from.  Compound globs (`*.d.ts`,
 # `*.php[345]`, `*Spec.hs`) stay in the language's `filenames` for
 # glob-aware clients.
-_SIMPLE_EXTENSION = re.compile(r"\*\.([A-Za-z0-9_+~-]+)")
+_SIMPLE_EXTENSION = re.compile(r"\*\.([^./\\*?\[\]\s]+)")
 
 # The generated top-level entries the builder owns inside --out.
 _GENERATED = ("index.json", "lite", "deep", ".work")
