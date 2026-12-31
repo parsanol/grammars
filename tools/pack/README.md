@@ -277,6 +277,14 @@ assignment/print, and `python_python3` remains available via `unit=`.
 ## Files
 
 - `build_pack.py` — the builder (this README is its specification).
+- `verify_pack.py` — checks a built pack against its index: every
+  record's SHA-256 matches its `.pargc`, no stray artifact, counts.
 - `smoke.py` — the top-language parse/reject smoke over a built pack.
-- `test_build_pack.py` — unit tests: derivation rules, partial-build
-  determinism, and the writes-only-into-out guarantee.
+- `measure.py` — sizes and per-language load times (warm + cold) over a
+  built pack; the receipt's numbers come from it.
+- `test_build_pack.py` — unit tests: derivation rules, a synthetic
+  build, determinism (two builds byte-identical), and the
+  writes-only-into-out guarantee.
+
+CI: `.github/workflows/language-pack.yml` runs the tests, builds a
+subset twice and diffs the trees, and runs `verify_pack.py` on it.
