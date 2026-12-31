@@ -29,7 +29,7 @@ python3 tools/pack/measure.py --pack pack --json
 `build_pack.py` needs the Ruby `parsanol` CLI (the PARG compiler) and
 the Python `parsanol` runtime (the packer); `smoke.py` needs the Python
 runtime; `measure.py` needs a parsanol-python with `parsanol.langs`
-(parsanol-python#PR for #74). The receipt names the exact versions.
+(parsanol/parsanol-py#200). The receipt names the exact versions.
 
 A second full build into a separate output directory was diffed against
 the first (`diff -r`): all 1,297 `.pargc` artifacts are byte-identical;
