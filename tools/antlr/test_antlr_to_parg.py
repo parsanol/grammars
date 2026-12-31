@@ -311,7 +311,7 @@ class CaptureProfileTest(unittest.TestCase):
     def test_literal_prefix_order_survives_rewrite(self):
         g4 = "grammar T;\nmain : 'a' | 'ab' ;\n"
         base, _ = convert_g4(g4)
-        self.assertIn('main = "ab" / "a"', base)
+        self.assertIn('main = "ab" ~ / "a" ~ / "ab" / "a"', base)
         text, _ = convert_g4(g4, captures="semalume")
         main = rule_line(text, "main")
         self.assertIn("keyword_ab / keyword_a", main)
@@ -571,7 +571,7 @@ class WrapperPrefixReorderTest(unittest.TestCase):
             "range_ : Singleton '.' Singleton ;\n"
             "Singleton : \"'\" . \"'\" ;\n")
         self.assertEqual(rule_line(text, "item"),
-                         "  item = range_ / Singleton")
+                         "  item = range_ ~ / Singleton ~ / range_ / Singleton")
 
     def test_identifier_branch_prefix_moves_assignment_first(self):
         text, _ = convert_g4(
@@ -581,7 +581,7 @@ class WrapperPrefixReorderTest(unittest.TestCase):
             "id_ : ID ;\n"
             "ID : [a-z]+ ;\n")
         self.assertEqual(rule_line(text, "expr"),
-                         '  expr = id_ "=" expr / sum_')
+                         '  expr = ( id_ "=" expr ) ~ / sum_ ~ / id_ "=" expr / sum_')
 
     def test_left_recursive_rule_not_reordered(self):
         # PARG's LR rewrite relies on the non-recursive alternatives
@@ -602,7 +602,8 @@ class WrapperPrefixReorderTest(unittest.TestCase):
             "cmp : LT | LE ;\n"
             "LT : '<' ;\n"
             "LE : '<=' ;\n")
-        self.assertEqual(rule_line(text, "cmp"), "  cmp = LE / LT")
+        self.assertEqual(rule_line(text, "cmp"),
+                         "  cmp = LE ~ / LT ~ / LE / LT")
 
     def test_nullable_tail_prefix_not_reordered(self):
         # function_designator = ID [args] can match exactly what variable
@@ -616,8 +617,10 @@ class WrapperPrefixReorderTest(unittest.TestCase):
             "function_designator : ID actuals? ;\n"
             "actuals : '(' ID ')' ;\n"
             "ID : [a-z]+ ;\n")
-        self.assertEqual(rule_line(text, "primary"),
-                         "  primary = variable / function_designator")
+        self.assertEqual(
+            rule_line(text, "primary"),
+            "  primary = variable ~ / function_designator ~ /"
+            " variable / function_designator")
 
 
 class FlattenedSequenceTest(unittest.TestCase):
@@ -670,8 +673,9 @@ class KeywordLiteralBoundaryTest(unittest.TestCase):
             "IDENTIFIER : [A-Za-z] [A-Za-z0-9_]* ;\n")
         self.assertEqual(
             rule_line(text, "argumentName"),
-            '  argumentName = "namespace" !( ( %x30-39 / %x41-5A / %x5F '
-            '/ %x61-7A ) ) / IDENTIFIER')
+            '  argumentName = ( "namespace" !( ( %x30-39 / %x41-5A / %x5F '
+            '/ %x61-7A ) ) ) ~ / IDENTIFIER ~ / "namespace" !( ( %x30-39 '
+            '/ %x41-5A / %x5F / %x61-7A ) ) / IDENTIFIER')
 
     def test_no_guard_without_identifier_token_rule(self):
         text, _ = convert_g4(
@@ -820,8 +824,8 @@ class LazyRepetitionTriviaTest(unittest.TestCase):
             "WS : [ ] -> skip ;\n")
         self.assertEqual(
             rule_line(text, "desc"),
-            "  desc = [ trivia ] * ( ( [ trivia ] "
-            "( %x00-D7FF / %xE000-10FFFF ) ) )")
+            "  desc = [ trivia ] * ( ( ( [ trivia ] "
+            "( %x00-D7FF / %xE000-10FFFF ) ) ~ ) )")
 
 
 class StarAlternativeLoweringTest(unittest.TestCase):
@@ -841,7 +845,8 @@ class StarAlternativeLoweringTest(unittest.TestCase):
         self.assertEqual(
             rule_line(text, "group"),
             "  group = [ trivia ] \"{\" [ ( [ trivia ] "
-            "( 1* ( ( [ trivia ] expr ) ) / id_ ) ) ] \"}\"")
+            "( ( 1* ( ( [ trivia ] expr ) ) ~ ) / ( id_ ~ ) / "
+            "1* ( ( [ trivia ] expr ) ) / id_ ) ) ] \"}\"")
 
     def test_alt_without_other_branch_unchanged(self):
         text, _ = convert_g4(
@@ -871,9 +876,11 @@ class OptionalBacktrackTest(unittest.TestCase):
             "B : 'b' ;\n")
         self.assertEqual(
             rule_line(text, "compilationUnit"),
-            "  compilationUnit = * ( A ) ( ( Component * ( B ) Component "
-            "!( %x00-D7FF / %xE000-10FFFF ) ) / ( * ( B ) Component "
-            "!( %x00-D7FF / %xE000-10FFFF ) ) )")
+            "  compilationUnit = * ( A ) ( ( ( Component * ( B ) Component "
+            "!( %x00-D7FF / %xE000-10FFFF ) ) ~ ) / ( ( * ( B ) Component "
+            "!( %x00-D7FF / %xE000-10FFFF ) ) ~ ) / ( Component * ( B ) "
+            "Component !( %x00-D7FF / %xE000-10FFFF ) ) / ( * ( B ) "
+            "Component !( %x00-D7FF / %xE000-10FFFF ) ) )")
 
     def test_lexer_optional_same_ref_expands_to_longest_first(self):
         text, _ = convert_g4(
@@ -1034,7 +1041,7 @@ class NullableTailPrefixReorderTest(unittest.TestCase):
             "trail : '[' ID ']' ;\n"
             "ID : [a-z]+ ;\n")
         self.assertEqual(rule_line(text, "expr"),
-                         '  expr = ID "=" ID / wrapped')
+                         '  expr = ( ID "=" ID ) ~ / wrapped ~ / ID "=" ID / wrapped')
 
 
 class NestedAltReorderTest(unittest.TestCase):
@@ -1049,8 +1056,10 @@ class NestedAltReorderTest(unittest.TestCase):
             "grpnum : INTEGER ;\n"
             "linenum : grpnum '.' INTEGER ;\n"
             "INTEGER : [0-9]+ ;\n")
-        self.assertEqual(rule_line(text, "do_"),
-                         '  do_ = "DO" ( "all" / linenum / grpnum )')
+        self.assertEqual(
+            rule_line(text, "do_"),
+            '  do_ = "DO" ( ( "all" ~ ) / ( linenum ~ ) / ( grpnum ~ ) '
+            '/ "all" / linenum / grpnum )')
 
 
 class TokenLongestMatchReorderTest(unittest.TestCase):
@@ -1066,7 +1075,8 @@ class TokenLongestMatchReorderTest(unittest.TestCase):
             "atom : ( INT | FLOAT ) ;\n"
             "INT : [0-9]+ ;\n"
             "FLOAT : [0-9]+ '.' [0-9]* | '.' [0-9]+ ;\n")
-        self.assertEqual(rule_line(text, "atom"), "  atom = ( FLOAT / INT )")
+        self.assertEqual(rule_line(text, "atom"),
+                         "  atom = ( FLOAT ~ / INT ~ / FLOAT / INT )")
 
     def test_optional_tail_superset_token_first(self):
         # FLOAT matches everything DECIMAL matches plus optional
@@ -1079,8 +1089,9 @@ class TokenLongestMatchReorderTest(unittest.TestCase):
             "HEX : '0x' HEXDIGIT+ ;\n"
             "fragment DECDIGIT : [0-9] ;\n"
             "fragment HEXDIGIT : [0-9a-f] ;\n")
-        self.assertEqual(rule_line(text, "number"),
-                         "  number = ( HEX / FLOAT / DECIMAL )")
+        self.assertEqual(
+            rule_line(text, "number"),
+            "  number = ( HEX ~ / FLOAT ~ / DECIMAL ~ / HEX / FLOAT / DECIMAL )")
 
     def test_literal_prefixed_token_first(self):
         # DECIMAL_LITERAL digits+ vs HEX_LITERAL '0x' hex+ (yara 0x00)
@@ -1092,8 +1103,9 @@ class TokenLongestMatchReorderTest(unittest.TestCase):
             "HEX_LITERAL : '0x' HEX_DIGIT+ ;\n"
             "fragment DEC_DIGIT : [0-9] ;\n"
             "fragment HEX_DIGIT : [0-9a-f] ;\n")
-        self.assertEqual(rule_line(text, "meta"),
-                         "  meta = HEX_LITERAL / number")
+        self.assertEqual(
+            rule_line(text, "meta"),
+            "  meta = HEX_LITERAL ~ / number ~ / HEX_LITERAL / number")
 
     def test_literal_shadowed_by_longer_token_moves_token_first(self):
         # yara `('$' | STRING_ID) AT expr`: STRING_ID = '$' name*
@@ -1103,7 +1115,7 @@ class TokenLongestMatchReorderTest(unittest.TestCase):
             "STRING_ID : '$' [a-zA-Z0-9_]* ;\n"
             "ID : [a-z]+ ;\n")
         self.assertEqual(rule_line(text, "e"),
-                         '  e = ( STRING_ID / "$" ) ID')
+                         '  e = ( ( STRING_ID ~ ) / ( "$" ~ ) / STRING_ID / "$" ) ID')
 
     def test_keyword_set_does_not_jump_an_unbounded_identifier(self):
         # asm8080 `label : name | register_ | assemblerdirective`:
@@ -1123,7 +1135,8 @@ class TokenLongestMatchReorderTest(unittest.TestCase):
             "NAME : [A-Z?@] [A-Z0-9.$?@]* ;\n")
         self.assertEqual(
             rule_line(text, "label"),
-            "  label = name / register_ / assemblerdirective")
+            "  label = name ~ / register_ ~ / assemblerdirective ~ /"
+            " name / register_ / assemblerdirective")
 
     def test_bounded_token_still_moves_before_the_prefix_token(self):
         # the fix must not disable the genuine prefix case: INT digits+ is a
@@ -1133,7 +1146,8 @@ class TokenLongestMatchReorderTest(unittest.TestCase):
             "atom : ( INT | FLOAT ) ;\n"
             "INT : [0-9]+ ;\n"
             "FLOAT : [0-9]+ '.' [0-9]* ;\n")
-        self.assertEqual(rule_line(text, "atom"), "  atom = ( FLOAT / INT )")
+        self.assertEqual(rule_line(text, "atom"),
+                         "  atom = ( FLOAT ~ / INT ~ / FLOAT / INT )")
 
 
 class LongestTailRepetitionTest(unittest.TestCase):
@@ -1239,7 +1253,8 @@ class NestedContextTriviaTest(unittest.TestCase):
             "WILD : [a-z]+ '*' ;\n"
             "WS : ' '+ -> skip ;\n")
         line = rule_line(text, "main")
-        self.assertIn('[ trivia ] ( WILD / ID )', line)
+        self.assertIn('[ trivia ] ( ( WILD ~ ) / ( ID ~ ) / WILD / ID )',
+                      line)
 
 
 class OptionalPrefixTokenLongestMatchTest(unittest.TestCase):
@@ -1259,7 +1274,7 @@ class OptionalPrefixTokenLongestMatchTest(unittest.TestCase):
             "fragment DIGIT : [0-9] ;\n"
             "fragment HEXDIGIT : [0-9a-f] ;\n")
         self.assertEqual(rule_line(text, "num_"),
-                         "  num_ = HEX / BINARY / DECIMAL")
+                         "  num_ = HEX ~ / BINARY ~ / DECIMAL ~ / HEX / BINARY / DECIMAL")
 
 
 class OverlappingOptionalBacktrackTest(unittest.TestCase):
@@ -1282,7 +1297,8 @@ class OverlappingOptionalBacktrackTest(unittest.TestCase):
             "EQ : '=' ;\n")
         self.assertEqual(
             rule_line(text, "line"),
-            "  line = ( label subject EQ expr / subject EQ expr )")
+            "  line = ( ( label subject EQ expr ) ~ / ( subject EQ expr ) ~ /"
+            " label subject EQ expr / subject EQ expr )")
 
     def test_disjoint_first_sets_keep_the_optional(self):
         text, _ = convert_g4(
@@ -1319,13 +1335,15 @@ class ViableLoopGuardTest(unittest.TestCase):
             "NUM : [0-9]+ ;\n"
             "WS : [ \\t\\r\\n]+ -> skip ;\n")
         line = rule_line(text, "concatenation")
-        self.assertIn('1* ( ( [ trivia ] repetition !( !( ( [ trivia ] (',
+        self.assertIn('1* ( ( ( [ trivia ] repetition !( !( ( [ trivia ] (',
                       line)
         self.assertIn('%x2F-39 / %x61-7A', line)
 
-    def test_unambiguous_loop_is_left_alone(self):
-        # `desc : .*` before EOL: FIRST covers every valid code point, so
-        # the viability guard could never reject anything
+    def test_full_range_loop_gets_the_continuation_viability_guard(self):
+        # `desc : .*` before EOL: the static and-predicate is vacuous
+        # (FIRST covers every code point) but the continuation-viability
+        # predicate still matters — greedy `.*` would swallow the EOL,
+        # and `~` refuses the iteration that leaves no EOL to follow
         text, _ = convert_g4(
             "grammar T;\n"
             "main : desc EOL ;\n"
@@ -1334,8 +1352,8 @@ class ViableLoopGuardTest(unittest.TestCase):
             "WS : [ ] -> skip ;\n")
         self.assertEqual(
             rule_line(text, "desc"),
-            "  desc = [ trivia ] * ( ( [ trivia ] "
-            "( %x00-D7FF / %xE000-10FFFF ) ) )")
+            "  desc = [ trivia ] * ( ( ( [ trivia ] "
+            "( %x00-D7FF / %xE000-10FFFF ) ) ~ ) )")
 
 
 class CallerLookaheadTest(unittest.TestCase):
@@ -1360,8 +1378,11 @@ class CallerLookaheadTest(unittest.TestCase):
         # guarded; the follow class is `;` plus end of input
         self.assertEqual(
             line,
-            "  expr = ( [ trivia ] ID \"+\" ID ) %s / ( [ trivia ] ID ) %s /"
-            " [ trivia ] ID \"+\" ID / [ trivia ] ID" % (guard, guard))
+            "  expr = ( ( [ trivia ] ID \"+\" ID ) %s ) ~ /"
+            " ( ( [ trivia ] ID ) %s ) ~ / ( [ trivia ] ID \"+\" ID ) ~ /"
+            " ( [ trivia ] ID ) ~ / ( [ trivia ] ID \"+\" ID ) %s /"
+            " ( [ trivia ] ID ) %s / [ trivia ] ID \"+\" ID / [ trivia ] ID"
+            % (guard, guard, guard, guard))
         self.assertEqual(report["choice_lookahead"]["guarded"], ["expr"])
         self.assertEqual(report["caller_lookahead"]["alternatives"], 2)
 
@@ -1705,7 +1726,7 @@ class GreedyLoopNormalFormTest(unittest.TestCase):
         # Y can match empty, so the loop is left alone
         text, report = convert_g4(self._grammar("*", "line : ID? ;"))
         self.assertEqual(report["greedy_loop_normal_form"], 0)
-        self.assertIn("[ trivia ] * ( ( [ trivia ] line",
+        self.assertIn("[ trivia ] line [ trivia ] 1* ( ( ( [ trivia ] EOL ) ~ ) )",
                       rule_line(text, "prog"))
 
 
