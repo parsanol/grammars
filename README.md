@@ -52,6 +52,25 @@ the ledger records them as tracked gaps.
 The conversion rules and the tool usage live in
 [`tools/antlr/README.md`](tools/antlr/README.md).
 
+## Language pack
+
+`tools/pack/build_pack.py` builds the indexed distribution of this
+registry — `pack/index.json` plus one packed artifact (`.pargc`, format
+v2) per language and per deep artifact (733 lite languages, 564 sealed
+artifacts: 552 ANTLR-unit artifacts + 12 hand-written flavors). The
+index records each language's extensions, primary artifact path and
+checksum, tier (`deep` / `gap` closure status) and provenance (registry
+commit, input digest, compiler and packer versions); re-running the
+build is byte-identical and it writes only its output directory.
+
+The pack output is generated build output: `pack/` is gitignored and
+not committed (see [`tools/pack/README.md`](tools/pack/README.md) for
+the schema, the derivation rules, the editor-facing extension -> language
+-> artifact registry and the wasm loading path). The runtime door is
+`parsanol.langs` in parsanol-python. The closure
+(`coverage/closure.json`) is refreshed to the 733-language tier
+(125 deep languages / 608 tracked gaps).
+
 ## Layout
 
 - `grammars/*.parg` — the grammar sources (PARG, edition v2).
@@ -63,6 +82,8 @@ The conversion rules and the tool usage live in
   closure report and the upstream pin.
 - `tools/antlr/` — the ANTLR grammars-v4 -> PARG converter, oracle,
   corpus builder, ledger and closure generators.
+- `tools/pack/` — the language-pack builder, verifier, smoke and
+  measurement tools.
 
 ## Gates (CI)
 
