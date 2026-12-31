@@ -63,14 +63,6 @@ EXPLICIT_GAP_NOTES = {
             "alternatives — precedence, not follow (round 15 "
             "measured the LR-anchor caller-follow guard 0 gain on "
             "alloy 2/3)",
-    "alm": "tracked-gap residue (rs#1171 item 2; named engine gap "
-            "rs#1078): examples/example2.alm fails at line 5 "
-            "`null_pk:` and example5.alm at line 10 `start:` — the "
-            "parser stops at the `:` after the field name, expecting "
-            "an expression continuation instead of the field's type "
-            "annotation (possessive loop/ordered choice in the "
-            "record/field rule; ANTLR's adaptive prediction "
-            "continues into the typed field)",
     "clu": "precedence-rewrite residue (rs#1171 item 3): "
             "examples/bottles-133.txt fails at `own po: stream := "
             "stream$primary_output()` (line 4) and hello.txt at "
@@ -80,24 +72,6 @@ EXPLICIT_GAP_NOTES = {
             "treats `$` as a follow (round 15 bound: clu `$` is "
             "genuinely in FOLLOW(primary) through the `type_spec "
             "constant_list?` path)",
-    "cowsel": "tracked-gap residue (rs#1171 item 2; named engine gap "
-            "rs#1078): examples/assignment_chain.cow fails at line 3 "
-            "`x hd -> y` (at `->`) and repeat_loop.cow at line 5 `x "
-            "tl -> x` — the expression/statement parse consumes `x "
-            "hd` and the follow needs the `->` mapping (possessive "
-            "loop/optional where ANTLR's adaptive prediction ends "
-            "the loop before it)",
-    "cpl": "tracked-gap residue (rs#1171 item 2; named engine gap "
-            "rs#1078): examples/test_then_or.cpl fails at line 3 "
-            "`test Row = All then Row := 0 or Row := Row + 1` (at "
-            "`:= Row + 1` after `or`) — an unbounded "
-            "follow/possessive parse of the test-then-or expression",
-    "creole": "tracked-gap residue (rs#1171 item 2; named engine gap "
-            "rs#1078): examples/complete.txt fails at line 107 "
-            "`|=header col1|=header col2|` — the table-row cell "
-            "markup after the closing `|` (the parser stops at the "
-            "end of the table row; the trailing markup/line "
-            "structure needs the follow class)",
     "esolang_cool": "precedence-rewrite residue (rs#1171 item 3): 8 "
             "oracle-only examples fail on nested method-call "
             "expressions inside argument lists — arith.cl line 201 / "
@@ -105,14 +79,6 @@ EXPLICIT_GAP_NOTES = {
             "`.length()`) and cool.cl line 5 `(isvoid "
             "self).type_name().substr(1,3)` — a left-recursive "
             "`expr` with overlapping `.method(args)` alternatives",
-    "esolang_whenever": "tracked-gap residue (rs#1171 item 2; named engine gap "
-            "rs#1078): example1.txt fails at line 8 `defer "
-            "(N(7)<100) -1#N(1),-2#N(2),-7#100,-3;` (at `#` after "
-            "`-1`) and example2.txt at line 4 `1#98,2#98,3#98;` — "
-            "the deferred-value `#` syntax after a literal "
-            "expression (ordered choice commits to the plain "
-            "expression; the enclosing comma list's follow is not "
-            "consulted)",
     "fantom": "tracked-gap residue (rs#1171 item 2; named engine gap "
             "rs#1078): examples/04-loops.fan fails at line 7 `for "
             "(Int i := 0; i < 10; i++)`, 05-lists-and-maps.fan at "
@@ -121,28 +87,6 @@ EXPLICIT_GAP_NOTES = {
             "assignments/typed declarations inside parenthesized "
             "headers: a possessive optional/ordered choice in the "
             "statement/expression rule stops at `:=`",
-    "gtin": "tracked-gap residue (rs#1171 item 2; named engine gap "
-            "rs#1078): 7 oracle-only examples (bookland1, bookland2, "
-            "gtin13, ...) fail at line 1 char 9 after the 8th digit "
-            "— ean13 is a rule-ordered choice (`ean13_ismn | "
-            "ean13_issn | ean13_bookland | ean13_generic`) over "
-            "fixed-length digit groups (gs1_prefix ean_13_manprod "
-            "check_code, the 3+9+1 split): the ordered choice "
-            "commits to a shorter splitting alternative where "
-            "ANTLR's prediction/backtracking reaches ean13_generic",
-    "jam": "tracked-gap residue (rs#1171 item 2; named engine gap "
-            "rs#1078): example1.txt fails at line 8 `Am7-5 D7 ...` "
-            "(at `m` of `Am7-5`), example3.txt at line 1 `C / C7 /` "
-            "(at `7`) — chord note/quality/bass alternatives (`chord "
-            ": note (chordquality bass?)`): the ordered choice takes "
-            "a shorter chord match while ANTLR's adaptive prediction "
-            "continues into the chord quality",
-    "lcc": "tracked-gap residue (rs#1171 item 2; named engine gap "
-            "rs#1078): examples/eg3.txt fails at line 1 `DS559.46 "
-            "1986` at the year token — the call-number rule's "
-            "literal/suffix alternatives accept `DS559.46` but the "
-            "year follow after the class number is not consumed "
-            "(possessive optional/unbounded follow)",
     "lean": "tracked-gap residue (rs#1171 item 2; named engine gap "
             "rs#1078): example10.txt fails at `y : Nat` (line 3, "
             "structure field), example12.txt at `one : α` (line 3), "
@@ -160,19 +104,13 @@ EXPLICIT_GAP_NOTES = {
             "loop/ordered choice where ANTLR's adaptive prediction "
             "continues through the fields",
     "mizar": "precedence-rewrite residue (rs#1171 item 3): "
-            "quantifiers1.miz fails at line 4 `for x being @ holds x "
-            "is @;` (at `being`) and registration1.miz at line 4 "
-            "`cluster ~ @ ;` (at `;`) — left-recursive "
-            "type/expression rules with overlapping alternatives "
-            "(quantifier `being` type restriction, cluster "
-            "adjectives); round 15 measured the LR-anchor guard 0 "
-            "gain on mizar 8/10",
-    "mumps": "tracked-gap residue (rs#1171 item 2; named engine gap "
-            "rs#1078): fibonacci.m fails at line 3 `QUIT:S>100` (at "
-            "`>100`) and for.m at line 2 `QUIT:I=56` (at `=56`) — "
-            "the postconditional `command:expr` expression's ordered "
-            "choice consumes the variable and the relational "
-            "operator needs the follow (possessive loop/optional)",
+            "quantifiers1.miz fails at line 4 `for x being @ "
+            "holds x is @;` (at `being`) — a left-recursive "
+            "type/expression rule with overlapping alternatives "
+            "(the quantifier `being` type restriction); the "
+            "continuation-viability guard clears the "
+            "cluster-adjective example (registration1.miz), "
+            "leaving 1 oracle-only example",
     "orc": "precedence-rewrite residue (rs#1171 item 3): "
             "04-tuples-and-lists.orc (line 6), "
             "05-pattern-matching-val.orc (line 8) and "
@@ -181,13 +119,6 @@ EXPLICIT_GAP_NOTES = {
             "expression/application rules with overlapping "
             "alternatives (`lramb=3`); round 15 measured the "
             "LR-anchor guard 0 gain on orc 16/20",
-    "pdn": "tracked-gap residue (rs#1171 item 2; named engine gap "
-            "rs#1078): example2.txt and example3.txt fail at line 19 "
-            "(the game result `1-0` after the final move) — `moves : "
-            "move+ (result | '*')+` vs `movespec : (MOVE1|MOVE2) "
-            "(result | '*')?`: PEG's greedy move+/result order "
-            "commits differently from ANTLR's adaptive prediction at "
-            "the end of the game",
     "plexil": "tracked-gap residue (rs#1171 item 2; named engine gap "
             "rs#1078): nodelist.txt fails at line 7 `startCondition "
             ": OneMeter.state == FINISHED ;` (at `.state`) and "
@@ -271,10 +202,6 @@ EXPLICIT_GAP_NOTES = {
             "examples/advent.rul stays a false reject and rejects slowly "
             "(~6 s Ruby / ~2.3 s native; the 8 s audit runner budget once "
             "expired under host load >100)",
-    "scotty": "ANTLR adaptive prediction over right-recursion: `digits` "
-            "consumes both `1`s of `+ 1 1` under PEG (the recursive "
-            "alternative matches across the caller's second prefix_exp), "
-            "while ANTLR's prediction stops after the first digit",
     "squeak": "ordered-choice adaptive prediction: `prcs : pid actuals? | "
             "action_ '.' prcs` — `pid actuals?` matches the `DN` prefix of "
             "`DN?` and PEG commits to it, leaving `?` unconsumed; ANTLR "
@@ -357,10 +284,6 @@ EXPLICIT_GAP_NOTES = {
             "tail) that ccElseif/ccEndif need as their leading NEWLINE+ "
             "(ANTLR adaptive prediction backtracks the optional; the PEG "
             "possessive optional/loop steals it)",
-    "vmf": "possessive loop steals the next key: `atomicvalue+` in "
-            "`keyvalue` consumes the following bare key (`solid`) that "
-            "starts the next keyvalue; ANTLR adaptive prediction ends the "
-            "repetition before it",
 }
 
 # Conversion-report counters that mark a feature the converter dropped.
@@ -454,9 +377,14 @@ def oracle_reason_category(reason):
 #                       precedence-level rewrite would have to be per
 #                       grammar; no general lowering exists)
 #   tracked-gap         neither: a possessive loop/optional (adaptive-loop
-#                       viability) or an unbounded follow; named gap until
-#                       the engine grows caller-context prediction
-#                       (parsanol-rs#1078)
+#                       viability) or an unbounded follow. The engine's
+#                       continuation-viability predicate `~` (rs#1210,
+#                       emitted by the converter for eligible grammars;
+#                       round 17) clears the residues it can reach; this
+#                       class is what remains where the pass is skipped
+#                       (token-layer/semalume profiles, lazy repetitions,
+#                       mutually recursive rule-level alternatives) or the
+#                       decision is a token or LR question
 #
 # Class (c) -- not a prediction problem at all (oracle noise, non-source
 # examples) -- is recorded with its own cause below when it occurs.
@@ -776,8 +704,11 @@ def render_markdown(ledger, upstream_file_count):
                                           "overlapping alternatives: "
                                           "precedence, not follow",
                     "tracked-gap": "possessive loop/optional or unbounded "
-                                   "follow: a named engine gap "
-                                   "(parsanol-rs#1078)",
+                                   "follow: not reached by the "
+                                   "continuation-viability guard `~` "
+                                   "(rs#1210) on this profile (token-layer / "
+                                   "semalume, lazy repetitions, or a "
+                                   "token/LR decision)",
                 }
                 dec_ids = {}
                 for u in ledger["units"]:

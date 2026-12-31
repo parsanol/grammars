@@ -323,6 +323,38 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   (asm8080 `line : lbl? (instruction | ...)` in the token-layer
   emission, which does not wrap a branch in `[ trivia ]`; reported as
   `caller_lookahead.distributed_branches`);
+- continuation-viability guard (rs#1210): the exact continuation the
+  parse context provides, as the engine's `~` predicate (the wire atom
+  `Atom::Viable`, parsanol-rs#1210).  Zero-width and value-less, `~`
+  succeeds iff the active continuation — the pending tail of every
+  enclosing sequence and repetition up to the root — can complete the
+  parse from the current position; unlike the static follow class
+  above, the engine evaluates it over the actual context (the caller's
+  pending elements, the enclosing loop's exit or next iteration).  It
+  is attached (a) after a greedy repetition body or an optional body
+  whose first characters overlap its follow (the follow is the local
+  tail plus the rule's union follow), (b) after each branch of an
+  ambiguous nested ordered choice (`( A | B ) rest`), and (c) after each
+  alternative of an ambiguous rule-level choice, with the unguarded
+  branches kept as the fallback so the accepted language is unchanged.
+  Alternatives of a mutually recursive rule (an SCC of two or more
+  rules, e.g. creole's 22-way `markup`) are not guarded: the probe
+  would backtrack through the cycle, and the loop/optional guards carry
+  the decisions there (a directly self-recursive rule such as scotty's
+  `digits` keeps them).  Negative lookahead bodies are left unguarded
+  (a body that succeeds fails the enclosing match, so there is no
+  continuation to probe from inside it).  Grammars with lazy
+  repetitions (the lazy-spine sequence path keeps no continuation
+  frames) and the token-layer / semalume capture profiles keep the old
+  lowering.  Reported as `viable_guard` in the per-unit conversion
+  report (`rules`, `alternatives`, `loops`, `optionals`,
+  `mutual_skipped`, `skipped`); `PARG_VIABLE=0` disables the pass.  A
+  grammar carrying `~` embeds no `test { ... }` block: the Ruby
+  compiler's embedded test runner interprets with the pure-Ruby engine,
+  which declines the predicate (`Parsanol::Atoms::Viable#try` raises
+  `NotImplementedError`: parse with `mode: :native`), so `parsanol parg
+  test` compiles and lints the grammar and the corpus replay gates
+  exercise the artifact (the same rule as the token layer, below);
 - greedy loop normal form (round 13): `(Y R)* Y` / `(Y R)+ Y` is
   re-anchored to `Y (R Y)*` / `Y (R Y)+` when Y is non-nullable and the
   repetition body is a sequence of at least two elements starting with
@@ -595,7 +627,7 @@ python3 tools/antlr/digests.py --engine-digests /tmp/digests.json
 python3 tools/antlr/digests.py --verify
 (cd tools/rust-replay && cargo run --release)   # verifies as it replays
 python3 tools/py-replay.py
-node tools/ts-replay.mjs
+node --stack-size=4000 tools/ts-replay.mjs   # V8 host stack for deep viability probes
 ```
 
 `build_corpora.py` records the same digests when it freezes a corpus (through

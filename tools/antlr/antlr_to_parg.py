@@ -111,6 +111,10 @@ TOKEN_LAYER = os.environ.get("PARG_TOKEN_LAYER", "0") == "1"
 # `&X` as `!( !( X ) )`) and keeps the unguarded alternatives as the
 # fallback.  Overridable through the environment for measurement runs only.
 CALLER_LOOKAHEAD = os.environ.get("PARG_CALLER_LOOKAHEAD", "1") != "0"
+# Continuation-viability guards (rs#1210): the engine `~` atom
+# (Atom::Viable) attached to greedy loop/optional bodies and ambiguous
+# ordered-choice alternatives.
+VIABLE_GUARD = os.environ.get("PARG_VIABLE", "1") != "0"
 # guarded alternatives per grammar: the unguarded fallback doubles them and
 # compile time grows faster than the alternative count (sql_tsql: 2048)
 MAX_LK_ALTERNATIVES = max(0, int(os.environ.get(
@@ -1005,6 +1009,9 @@ def render(expr):
     if k == "pretrue":
         # always-true zero-width predicate: !(never-match)
         return "!( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )"
+    if k == "viable":
+        # rs#1210: the continuation-viability predicate
+        return "~"
     if k == "seq":
         parts = [render(p) for p in expr[1] if p is not None]
         if not parts:
@@ -4332,6 +4339,279 @@ class Emitter:
         caller_lookahead_report["distributed_branches"] = guard_distributed[0]
         choice_lookahead["guarded"] = sorted(choice_lookahead["guarded"])
 
+        # ---- continuation-viability guard (rs#1210) ----------------------
+        # ANTLR's ALL(*) adaptive prediction resolves a loop/optional/choice
+        # decision by the continuation the parse context provides; PEG
+        # commits possessively.  `~` (the engine Atom::Viable) is the
+        # exact predicate "the enclosing continuation — the pending tail of
+        # every enclosing sequence and repetition up to the root — can
+        # complete the parse from here".  It is attached (a) after a greedy
+        # repetition body or an optional body whose first characters
+        # overlap its follow (the follow is the local tail plus the rule's
+        # UNION follow), and (b) after each alternative of an ambiguous
+        # ordered choice, with the unguarded alternatives kept as the
+        # fallback so the accepted language is unchanged.  The engine's
+        # continuation-frame stack is exact over the parse context, not the
+        # static union over-approximation; grammars with lazy repetitions
+        # (the lazy-spine sequence path keeps no frames) and the token-layer
+        # / semalume profiles keep the old lowering.  Alternatives of a
+        # mutually recursive rule (an SCC of two or more rules, e.g.
+        # creole's 22-way `markup`) are left unguarded: the probe would
+        # backtrack through the cycle, and the loop/optional guards carry
+        # the decisions there (a directly self-recursive rule keeps them).
+        viable_attached = {"rules": 0, "alternatives": 0, "loops": 0,
+                           "optionals": 0, "skipped": 0,
+                           "mutual_skipped": 0}
+
+        def _rule_refs(e_, acc_):
+            if e_ is None:
+                return
+            k_ = e_[0]
+            if k_ == "ref":
+                acc_.add(e_[1])
+            elif k_ in ("seq", "alt"):
+                for y_ in e_[1]:
+                    _rule_refs(y_, acc_)
+            elif k_ in ("opt", "opt_lazy", "star", "star_lazy", "plus",
+                        "plus_lazy", "notlook", "negchar"):
+                _rule_refs(e_[1], acc_)
+            elif k_ == "label":
+                _rule_refs(e_[2], acc_)
+
+        def _has_lazy(e):
+            if e is None:
+                return False
+            k = e[0]
+            if k in ("lazy_rep", "lazy_opt", "star_lazy", "plus_lazy",
+                     "opt_lazy"):
+                return True
+            if k in ("seq", "alt"):
+                return any(_has_lazy(x) for x in e[1])
+            if k in ("opt", "star", "plus", "notlook", "negchar"):
+                return _has_lazy(e[1])
+            if k == "label":
+                return _has_lazy(e[2])
+            return False
+
+        # Only the parser rules matter for the continuation-frame path: a
+        # lexer rule's own lazy repetition lives inside its atomic rule
+        # body sequence (its own sequence, with no viability guard in it),
+        # while a parser-rule sequence that carries a lazy spine would take
+        # the lazy-spine path without frame bookkeeping.
+        grammar_has_lazy = any(
+            _has_lazy(x)
+            for (_, exprs_, _he_, _lr_) in parser_final for x in exprs_
+        )
+        viable_ok = (VIABLE_GUARD and not self.token_layer
+                     and self.captures == "none"
+                     and not grammar_has_lazy)
+        # Rules in a mutual-recursion cycle (SCC of two or more rules).
+        # Guarding the alternatives of such a rule makes the continuation
+        # probe backtrack through the cycle (creole's 22-way `markup`
+        # rule: exponential), and the loop/optional guards already carry
+        # the decisions there; a directly self-recursive rule (scotty's
+        # `digits`) keeps its alternative guards.
+        mutual_rules = set()
+        _names = [n_ for (n_, ex_, _he_, _lr_) in parser_final if ex_]
+        _refs = {}
+        for (n_, ex_, _he_, _lr_) in parser_final:
+            acc_ = set()
+            for b_ in ex_:
+                _rule_refs(b_, acc_)
+            _refs[n_] = acc_ & set(_names)
+        _INDEX = {}
+        _LOW = {}
+        _ON = []
+        _COUNTER = [0]
+
+        def _strong(v_):
+            _INDEX[v_] = _LOW[v_] = _COUNTER[0]
+            _COUNTER[0] += 1
+            _ON.append(v_)
+            for w_ in _refs.get(v_, ()):
+                if w_ not in _INDEX:
+                    _strong(w_)
+                    _LOW[v_] = min(_LOW[v_], _LOW[w_])
+                elif w_ in _ON:
+                    _LOW[v_] = min(_LOW[v_], _INDEX[w_])
+            if _LOW[v_] == _INDEX[v_]:
+                comp_ = []
+                while True:
+                    w_ = _ON.pop()
+                    comp_.append(w_)
+                    if w_ == v_:
+                        break
+                if len(comp_) > 1:
+                    mutual_rules.update(comp_)
+
+        for _v in _names:
+            if _v not in _INDEX:
+                _strong(_v)
+
+        if viable_ok:
+            def _vstrip_trivia(x_):
+                """Strip the explicit `[ trivia ]` refs the trivia injection
+                wraps around elements, recursively through the wrappers, so
+                the first set is computed over the consuming elements only."""
+                if x_ is None:
+                    return None
+                k_ = x_[0]
+                if k_ == "seq":
+                    items_ = []
+                    for y_ in x_[1]:
+                        if y_ is None or y_ == ("opt", ("ref", "trivia")) \
+                                or y_ == ("ref", "trivia"):
+                            continue
+                        z_ = _vstrip_trivia(y_)
+                        if z_ is not None:
+                            items_.append(z_)
+                    if not items_:
+                        return None
+                    if len(items_) == 1:
+                        return items_[0]
+                    return ("seq", items_)
+                if k_ in ("opt", "opt_lazy", "star", "star_lazy", "plus",
+                          "plus_lazy"):
+                    inner_ = _vstrip_trivia(x_[1])
+                    return None if inner_ is None else (k_, inner_)
+                if k_ == "alt":
+                    return ("alt", [z_ for z_ in
+                                    (_vstrip_trivia(y_) for y_ in x_[1])
+                                    if z_ is not None])
+                if k_ == "label":
+                    inner_ = _vstrip_trivia(x_[2])
+                    return None if inner_ is None else ("label", x_[1], inner_)
+                if k_ in ("notlook", "negchar"):
+                    inner_ = _vstrip_trivia(x_[1])
+                    return (k_, x_[1] if inner_ is None else inner_)
+                return x_
+
+            def _vfirst(e):
+                bx = _vstrip_trivia(e)
+                if bx is None:
+                    return ([], False)
+                return _first_chars(bx, frozenset(), follow_bodies(),
+                                    guard_tok_first)
+
+            def _vfollow(tail, rule_follow):
+                tail_items = [_vstrip_trivia(y) for y in tail]
+                tail_items = [y for y in tail_items if y is not None]
+                fr, okr, nullable_r = _first_of_items(tail_items)
+                if not okr:
+                    return None
+                follow = list(fr)
+                if nullable_r:
+                    follow.extend(rule_follow)
+                return merge_ranges(follow)
+
+            def _vattach(e, tail, rule_follow):
+                if e is None:
+                    return None
+                k = e[0]
+                if k == "seq":
+                    raw = list(e[1])
+                    return ("seq", [
+                        _vattach(x, tuple(raw[i + 1:]) + tuple(tail),
+                                 rule_follow)
+                        for i, x in enumerate(raw)])
+                if k == "alt":
+                    branches = [_vattach(x, tail, rule_follow) for x in e[1]]
+                    # A nested ordered choice (`(A | B | C) rest`) is the
+                    # same ALL(*) decision as a rule-level alternative
+                    # list: guard each branch with the continuation
+                    # predicate and keep the unguarded copies as the
+                    # fallback.  Branch sets with a nullable member are
+                    # left alone (an epsilon branch has no first
+                    # characters to overlap).
+                    if (len(branches) > 1
+                            and not any(expr_nullable(x, rules_map)
+                                        for x in e[1])
+                            and _voverlap_pairs(e[1])
+                            and len(branches) * 2 <= MAX_LK_ALTERNATIVES
+                            and _current_rule[0] not in mutual_rules):
+                        viable_attached["alternatives"] += len(branches)
+                        return ("alt",
+                                [("seq", [b, ("viable",)]) for b in branches]
+                                + branches)
+                    return ("alt", branches)
+                if k == "label":
+                    return ("label", e[1], _vattach(e[2], tail, rule_follow))
+                if k == "notlook" or k == "negchar":
+                    # A negative predicate's body succeeding fails the
+                    # enclosing match, so there is no continuation to
+                    # probe from inside it: leave the body unguarded.
+                    return e
+                if k in ("star", "plus") and e[1] is not None:
+                    body = e[1]
+                    body2 = _vattach(body, (body,) + tuple(tail),
+                                     rule_follow)
+                    if (body2 is not None and not expr_nullable(body, rules_map)
+                            and body != ("opt", ("ref", "trivia"))
+                            and body != ("ref", "trivia")):
+                        fb, okb = _vfirst(body)
+                        follow = _vfollow(tail, rule_follow)
+                        if okb and fb and follow and _overlap(fb, follow):
+                            viable_attached["loops"] += 1
+                            return (k, ("seq", [body2, ("viable",)]))
+                    return (k, body2)
+                if k in ("opt", "opt_lazy") and e[1] is not None:
+                    body = e[1]
+                    body2 = _vattach(body, tail, rule_follow)
+                    if (k == "opt" and body2 is not None
+                            and not expr_nullable(body, rules_map)
+                            and body != ("opt", ("ref", "trivia"))
+                            and body != ("ref", "trivia")):
+                        fb, okb = _vfirst(body)
+                        follow = _vfollow(tail, rule_follow)
+                        if okb and fb and follow and _overlap(fb, follow):
+                            viable_attached["optionals"] += 1
+                            return (k, ("seq", [body2, ("viable",)]))
+                    return (k, body2)
+                if k in ("star_lazy", "plus_lazy", "opt_lazy"):
+                    return (k, _vattach(e[1], (e[1],) + tuple(tail),
+                                        rule_follow))
+                return e
+
+            def _voverlap_pairs(exprs_):
+                if len(exprs_) < 2:
+                    return False
+                fcs_ = []
+                for b_ in exprs_:
+                    r_, ok_ = _first_chars(_vstrip_trivia(b_),
+                                           tok_first=guard_tok_first)
+                    if not ok_:
+                        return False
+                    fcs_.append(r_)
+                for i_ in range(len(fcs_)):
+                    for j_ in range(i_ + 1, len(fcs_)):
+                        if (fcs_[i_] and fcs_[j_]
+                                and _overlap(fcs_[i_], fcs_[j_])):
+                            return True
+                return False
+
+            _current_rule = [None]
+            new_final = []
+            for (name_, exprs_, has_empty_, is_lr_) in parser_final:
+                _current_rule[0] = name_
+                if is_lr_ or not exprs_:
+                    new_final.append((name_, exprs_, has_empty_, is_lr_))
+                    continue
+                rule_follow = strip_surrogates(
+                    merge_ranges(list(follow_sets().get(name_, []))))
+                exprs2 = [_vattach(b, (), rule_follow) for b in exprs_]
+                if not has_empty_ and _voverlap_pairs(exprs_):
+                    if name_ in mutual_rules:
+                        viable_attached["mutual_skipped"] += 1
+                    elif len(exprs2) * 2 <= MAX_LK_ALTERNATIVES:
+                        guarded = [("seq", [b, ("viable",)]) for b in exprs2]
+                        viable_attached["rules"] += 1
+                        viable_attached["alternatives"] += len(exprs2)
+                        exprs2 = guarded + list(exprs2)
+                    else:
+                        viable_attached["skipped"] += 1
+                new_final.append((name_, exprs2, has_empty_, is_lr_))
+            parser_final[:] = new_final
+
         for (name, exprs, has_empty, is_lr) in parser_final:
             lines.append("  %s = %s" % (
                 name, render_parser_body(name, exprs, has_empty, is_lr)))
@@ -4817,6 +5097,7 @@ class Emitter:
             "warning_kinds": warning_kinds,
             "warning_count": len(warnings),
             "caller_lookahead": caller_lookahead_report,
+            "viable_guard": viable_attached,
             "choice_lookahead": choice_lookahead,
             "greedy_loop_normal_form": greedy_loop_rewrites[0],
         }

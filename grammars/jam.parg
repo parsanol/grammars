@@ -3,18 +3,18 @@
 grammar jam version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  jam = [ trivia ] ( * ( ( [ trivia ] section ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  section = [ trivia ] ( measure * ( ( [ trivia ] ( "|" measure ) ) ) )
-  measure = [ trivia ] ( [ ( [ trivia ] meter ) ] 1* ( ( [ trivia ] ( chord / repeatchord / rest / extendchord / repeatmeasure ) ) ) )
-  chord = [ trivia ] ( note ( chordquality [ ( [ trivia ] bass ) ] ) )
-  chordquality = [ trivia ] ( [ ( [ trivia ] ( "maj" / "min" / "dim" / "aug" / "m" / "M" / "P" / "d" ) ) ] [ ( [ trivia ] NUM ) ] [ ( [ trivia ] ( ( "-" / "+" ) NUM ) ) ] )
+  jam = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) section ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  section = [ trivia ] measure * ( ( [ trivia ] "|" [ trivia ] measure ) )
+  measure = [ trivia ] [ ( [ trivia ] meter ) ] 1* ( ( ( [ trivia ] ( chord / repeatchord / rest / extendchord / repeatmeasure ) !( !( ( [ trivia ] ( ( %x25 / %x2D / %x2F / %x3D / %x41-47 / %x5B / %x7C ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ~ ) )
+  chord = [ trivia ] note chordquality [ ( ( [ trivia ] bass ) ~ ) ]
+  chordquality = [ trivia ] [ ( [ trivia ] ( ( "maj" ~ ) / ( "min" ~ ) / ( "dim" ~ ) / ( "aug" ~ ) / ( "m" ~ ) / ( "M" ~ ) / ( "P" ~ ) / ( "d" ~ ) / "maj" / "min" / "dim" / "aug" / "m" / "M" / "P" / "d" ) ) ] [ ( [ trivia ] NUM ) ] [ ( ( [ trivia ] ( "-" / "+" ) [ trivia ] NUM ) ~ ) ]
   repeatchord = [ trivia ] SLASH
   extendchord = [ trivia ] EQ
   repeatmeasure = [ trivia ] PCT
   rest = [ trivia ] REST
-  bass = [ trivia ] ( SLASH KEY )
-  note = [ trivia ] ( KEY [ ( [ trivia ] ( "b" / "#" ) ) ] )
-  meter = [ trivia ] ( "[" NUM "/" NUM "]" )
+  bass = [ trivia ] SLASH KEY
+  note = [ trivia ] KEY [ ( [ trivia ] ( "b" / ( [ trivia ] "#" !( 1* ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) ) ) ) ]
+  meter = [ trivia ] "[" NUM "/" NUM "]"
   atomic KEY = %x41-47
   atomic REST = "-"
   atomic SLASH = "/"
@@ -23,11 +23,6 @@ grammar jam version "1.0.0" edition 2 {
   atomic NUM = 1* ( %x30-39 )
   atomic COMMENT = ( "#" 1* ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
-  entry main: jam
-  test {
-    accept " C C7 | F G7 | C\n"
-    accept "C C7 | F G7 | % | %\n"
-    accept " [2/4] C C7 | F G7 | [3/4] C / /\n"
-    reject "C / C7 / | F / G7 / | C - / /\n"
-  }
+  __antlr_start = jam * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
 }
