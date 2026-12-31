@@ -43,9 +43,9 @@ class ClosureTest(unittest.TestCase):
 
     def test_totals(self):
         totals = self.built["totals"]
-        self.assertEqual(totals["languages"], 732)
+        self.assertEqual(totals["languages"], 733)
         self.assertEqual(totals["deep"], 125)
-        self.assertEqual(totals["gap"], 607)
+        self.assertEqual(totals["gap"], 608)
         self.assertEqual(totals["multi_unit_languages"], 29)
         self.assertEqual(totals["deep"] + totals["gap"],
                          totals["languages"])
