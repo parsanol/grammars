@@ -143,6 +143,37 @@ load-contaminated):
 (artifact bytes are the packed `.pargc` file sizes; the machine-readable
 numbers are in `2026-12-31-language-pack.measure.json`.)
 
+## Known data notes (registry limitations, not pack defects)
+
+- **Python and SQL primaries are evidence-ranked, not dialect-latest.**
+  `open("python")` selects `python_python2_7_18` — the closure's only
+  python unit with accepted upstream examples (11 of 25); the Python 3
+  units are not usable parsers yet (`python_python3`: 0 upstream
+  examples accepted, rejects ordinary multi-statement code;
+  `python_python3_14`: 0 of 20). `open("sql")` selects
+  `sql_informix-sql` (20 accepted, 0 rejected) because no standard
+  dialect unit is usable (`sql_postgresql` 0/20; `sql_sqlite` 13/17;
+  `sql_tsql` 13/20; `sql_trino` 15/20). Both languages' other units are
+  reachable with `unit=`; the lite tokenizer (`tier="lite"`) is the
+  reliable highlighting artifact. This is documented in
+  `tools/pack/README.md` and parsanol-py `docs/LANGPACK.md`.
+- **94 of 733 `lite/manifests/*.json` declare a stale
+  `artifacts.grammar.source_hash`** (pre-existing; the semantics hashes
+  match for all 733). The pack records the actual source file digest
+  it compiled and verifies it against the compiled envelope.
+- **4 ledger units have no sealed artifact**: `bcpl_ignore_bcpl`,
+  `bcpl_ignore_bcpl_2` (upstream-invalid), `_scripts_templates`
+  (compile failed), `csharp_v6_csharp` (compile unknown). The other 552
+  ANTLR-unit artifacts + 12 flavors are packed.
+
+## Follow-up (not in this change)
+
+- Publishing the generated pack as a downloadable archive (a
+  GitHub-release-asset workflow, or a `parsanol-langpack` distribution
+  package) is deliberately not included: the pack stays generated build
+  output, built from a registry commit with a pinned compiler and packer
+  and gated by CI.
+
 ## Reproduce
 
 ```sh

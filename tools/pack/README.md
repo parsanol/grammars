@@ -185,6 +185,25 @@ pack carries its artifact — `artifact`, `path`, `sha256`,
    before false; more `parg_accepted`; more `examples`; then the unit id;
 3. otherwise the **lite** tokenizer (a closure gap without a flavor).
 
+**Reading the primary pick**: the cascade is evidence-ranked, not a
+dialect-version preference. Where the registry's only well-proven unit
+is an older dialect, the primary follows the evidence:
+
+- `open("python")` selects `python_python2_7_18` — the closure's only
+  python unit with accepted upstream examples (11 of 25). The Python 3
+  units are not usable parsers yet: `python_python3` accepted 0 upstream
+  examples and rejects ordinary multi-statement code (`x = 1\nprint(x)\n`),
+  `python_python3_14` accepted 0 of 20. Select them with
+  `unit="python_python3"` / `unit="python_python3_14"`; for tokenization
+  or highlighting use the lite tokenizer (`tier="lite"`).
+- `open("sql")` selects `sql_informix-sql` (20 accepted upstream
+  examples, 0 rejected). No usable standard-dialect unit exists:
+  `sql_postgresql` accepted 0 of 20, `sql_sqlite` 13 of 17,
+  `sql_tsql` 13 of 20, `sql_trino` 15 of 20 — all lower evidence.
+
+Every language lists its full closure candidates in `deep[]` with their
+ledger evidence in `units[]`; `unit=` selects any of them.
+
 **Extension lookup** (`extension_index`, `filename_index`): candidates
 are ordered by preference — a `deep` closure language before a `gap`
 language; the canonical language before a `_pygments` duplicate port;
