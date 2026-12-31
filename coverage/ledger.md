@@ -1,6 +1,6 @@
 # ANTLR grammars-v4 coverage ledger
 
-- Generated: 2026-12-30T12:15:30+00:00
+- Generated: 2026-12-31T18:04:36+00:00
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
 - Pinned grammar files: 755 (sha256 in `coverage/ANTLR-UPSTREAM.json`)
 
@@ -17,7 +17,7 @@
 
 ## Fidelity (ANTLR oracle vs PARG artifacts)
 
-Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.33.1`, run 2026-12-30T11:42:45+00:00).
+Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py; parsanol `1.8.42.0`, run 2026-12-31T18:02:58+00:00).
 
 | metric | count |
 |---|---:|
@@ -27,12 +27,12 @@ Oracle examples run through the sealed artifacts (tools/antlr/audit_examples.py;
 | examples checked | 4589 |
 | oracle-compared examples | 3510 |
 | ANTLR accepted / rejected | 2970 / 540 |
-| PARG accepted / rejected / timeout / skip | 2928 / 1660 / 1 / 0 |
-| accept/reject agreement (oracle-compared) | 3170 |
-| mismatches (oracle-only / PARG-only) | 340 (334 / 5) |
-| units accepting >= 1 upstream example | 417 |
-| units accepting >= 1 ANTLR-accepted example | 378 |
-| units accepting zero upstream examples | 83 |
+| PARG accepted / rejected / timeout / skip | 2953 / 1635 / 1 / 0 |
+| accept/reject agreement (oracle-compared) | 3195 |
+| mismatches (oracle-only / PARG-only) | 315 (309 / 5) |
+| units accepting >= 1 upstream example | 419 |
+| units accepting >= 1 ANTLR-accepted example | 380 |
+| units accepting zero upstream examples | 81 |
 
 PARG rows cover every checked example, including those of oracle-unavailable units; ANTLR comparison and agreement rows cover only the oracle-compared examples.
 
@@ -42,9 +42,9 @@ Per-unit `fidelity_gap_cause` + `fidelity_gap` in `ledger.json` record each unit
 
 | cause | units | sample units |
 |---|---:|---|
-| adaptive-prediction-partial | 77 | agc, alloy, alm, apl, aql, arden, asl, asm_asmMASM, ... |
+| adaptive-prediction-partial | 67 | agc, alloy, apl, aql, arden, asl, asm_asmMASM, asm_nasm, ... |
 | oracle-unavailable | 43 | ada_ada2012, ada_ada2022, antlr_antlr2, antlr_antlr3, antlr_antlr4, awk, bison, c, ... |
-| adaptive-prediction | 11 | alf, asm_ptx_ptx-isa-2.1, bliss, blyx, clu, corundum, ixml, memcached_protocol, ... |
+| adaptive-prediction | 9 | alf, asm_ptx_ptx-isa-2.1, bliss, blyx, clu, corundum, ixml, memcached_protocol, ... |
 | converter-dropped-partial | 7 | autocode, rexx, solidity, sql_sqlite, sql_starrocks, tcl, toml |
 | parg-only-accepts | 4 | css3, edn, sql_mysql_Positive-Technologies, vba_vba_like |
 | converter-dropped | 3 | tinyos_nesc, unreal_angelscript, vba_vba_cc |
@@ -57,12 +57,12 @@ The `adaptive-prediction` causes are the ordered-choice residue ANTLR resolves w
 | decision | meaning | units | sample units |
 |---|---|---:|---|
 | token-layer | an overlapping pair that are both token references: the ANTLR lexer decides by longest match (parsanol-rs#1105) | 63 | agc, alf, apl, aql, asl, asm_asmMASM, ... |
-| tracked-gap | possessive loop/optional or unbounded follow: a named engine gap (parsanol-rs#1078) | 18 | alm, arden, cowsel, cpl, creole, esolang_whenever, ... |
 | precedence-rewrite | a left-recursive rule with overlapping alternatives: precedence, not follow | 7 | alloy, clu, esolang_cool, mizar, orc, plexil, ... |
+| tracked-gap | possessive loop/optional or unbounded follow: not reached by the continuation-viability guard `~` (rs#1210) on this profile (token-layer / semalume, lazy repetitions, or a token/LR decision) | 6 | arden, fantom, lean, memcached_protocol, python_python2_7_18, rfc1035 |
 
 ### Token layer (parsanol-rs#1105)
 
-The engine's additive lexer token layer ships in engine 1.8.28 (`tokens { ... }`: named token rules per mode, longest match, skip/channels, `type`, `more`, the mode stack, `EOF`). Of the 98 gap units, the lexical share it addresses (per-unit `token_layer_bound` in `ledger.json`: the lexer commands beyond `-> skip`, modes, and token-pair ambiguous rules):
+The engine's additive lexer token layer ships in engine 1.8.28 (`tokens { ... }`: named token rules per mode, longest match, skip/channels, `type`, `more`, the mode stack, `EOF`). Of the 86 gap units, the lexical share it addresses (per-unit `token_layer_bound` in `ledger.json`: the lexer commands beyond `-> skip`, modes, and token-pair ambiguous rules):
 
 | class | units |
 |---|---:|
@@ -269,34 +269,24 @@ Per-unit `semalume_language` in `ledger.json` records the matched Semalume langu
 - `csharp_v6_CSharp` — case-insensitive id collision with `csharp_v6_csharp` and an action-only preprocessor grammar (every rule is a semantic-action call) — tracked gap.
 - `agc` — re-baked in round 13 (greedy loop normal form + caller-context lookahead guard): 3 -> 6 of 14 oracle-accepted examples accept; re-baked in round 14 with the token layer (`tokens { ... }`, classic profile, compiled with parsanol 1.8.33.1): 6 -> 13 of 14 accept (agreement 6 -> 13, oracle-only 8 -> 1); the remaining examples/VERIFICATION_ASSISTANCE_PROGRAMS.agc still rejects.
 - `alloy` — precedence-rewrite residue (rs#1171 item 3): examples/fs.als fails at line 23 `no d: Dir | d in d.^contents` (the parser stops at `d: Dir` after `no d`); a left-recursive `expr` with overlapping alternatives — precedence, not follow (round 15 measured the LR-anchor caller-follow guard 0 gain on alloy 2/3).
-- `alm` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): examples/example2.alm fails at line 5 `null_pk:` and example5.alm at line 10 `start:` — the parser stops at the `:` after the field name, expecting an expression continuation instead of the field's type annotation (possessive loop/ordered choice in the record/field rule; ANTLR's adaptive prediction continues into the typed field).
 - `arden` — re-baked in round 14 with the token layer (`tokens { ... }`: 4 lexer modes lowered to mode blocks, classic profile, compiled with parsanol 1.8.33.1): 0 -> 2 of 13 oracle-accepted examples accept (agreement 0 -> 2, oracle-only 13 -> 11); the remaining MLM examples still reject on the ordered-choice / adaptive-prediction residue.
 - `asm_nasm` — re-baked in round 16 with the token layer and the semalume profile (token captures inside `tokens { ... }` rule bodies, rs#1171; compiled with parsanol 1.8.33.1): 8 -> 10 of 13 oracle-accepted examples accept (agreement 8 -> 10, oracle-only 5 -> 3); the remaining 3 examples still reject.
 - `basic_fullbasic` — re-baked in round 14 with the token layer (`tokens { ... }`: 268 token rules, mode IMAGE_MODE with `channel`, `pushMode`, `popMode`, `skip`; compiled with parsanol 1.8.33.1): 16 -> 19 of 20 oracle-accepted examples accept (agreement 16 -> 19, oracle-only 4 -> 1); the remaining examples/ARR-0131.BAS rejects at offset 165 in string_declaration. Earlier: round 10's state-slot IMAGE_MODE gave 16/20 (the longest match gave `A$`/`B$`/`M$` to STRING_IDENTIFIER over NUMERIC_IDENTIFIER); the token layer closes that lexical contest (benchmarks/antlr-port/results/2026-12-30-token-layer-rebake-r14.md).
 - `bibtex` — value choice `INTEGER_LITERAL | STRING_LITERAL`: INTEGER_LITERAL's optional brace/quote prefix lets it match a prefix of a braced string (`{10.1007/s10922-022-09700-5}`) and commit, while ANTLR's lexer longest match picks the whole STRING_LITERAL; the token-extension analysis does not see an optional-prefixed token extended by a longer token. Round 16 (2026-12-30): re-baked with the token layer and the semalume profile (the token captures ride inside the `tokens { ... }` rule bodies, rs#1171): 0/1 -> 1/1 accepted (agreement 0 -> 1, oracle-only 1 -> 0, gap cleared; 26 token rules, 28 capture names — every committed capture preserved; benchmarks/antlr-port/results/2026-12-30-round-16-token-captures.md).
 - `clean` — re-baked in round 16 with the token layer and the semalume profile (token captures inside `tokens { ... }` rule bodies, rs#1171; compiled with parsanol 1.8.33.1): 7 -> 9 of 10 oracle-accepted examples accept (agreement 7 -> 9, oracle-only 3 -> 1); one example still rejects.
 - `clu` — precedence-rewrite residue (rs#1171 item 3): examples/bottles-133.txt fails at `own po: stream := stream$primary_output()` (line 4) and hello.txt at `stressam$putl` (line 2) — CLU's `$` separates cluster routines and types; the union-follow over-approximation over the left-recursive declaration/expression rule treats `$` as a follow (round 15 bound: clu `$` is genuinely in FOLLOW(primary) through the `type_spec constant_list?` path).
-- `cowsel` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): examples/assignment_chain.cow fails at line 3 `x hd -> y` (at `->`) and repeat_loop.cow at line 5 `x tl -> x` — the expression/statement parse consumes `x hd` and the follow needs the `->` mapping (possessive loop/optional where ANTLR's adaptive prediction ends the loop before it).
-- `cpl` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): examples/test_then_or.cpl fails at line 3 `test Row = All then Row := 0 or Row := Row + 1` (at `:= Row + 1` after `or`) — an unbounded follow/possessive parse of the test-then-or expression.
-- `creole` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): examples/complete.txt fails at line 107 `|=header col1|=header col2|` — the table-row cell markup after the closing `|` (the parser stops at the end of the table row; the trailing markup/line structure needs the follow class).
 - `css3` — the only ANTLR-rejected example is examples/at-rule.css.tree — a grammars-v4 parse-tree dump (expected-output artifact, not CSS source); PARG's ordered-choice grammar accepts its text.
 - `dylan` — round 16 measured with the token layer and the semalume profile (token captures inside `tokens { ... }` rule bodies, rs#1171; compiled with parsanol 1.8.33.1): 8 -> 6 of 10 oracle-accepted examples accept (oracle-only 2 -> 4), so the committed guard-lowered artifact is kept.
 - `edn` — lexer rule-order precedence: examples/depds.edn contains `:1.10.1`; ANTLR's earlier FractionalPart lexer rule wins the equal-length tie against Symbol/Name for the trailing `.1` (a token type `value` does not accept), while PARG has no token layer and Symbol matches `.1`.
 - `esolang_cool` — precedence-rewrite residue (rs#1171 item 3): 8 oracle-only examples fail on nested method-call expressions inside argument lists — arith.cl line 201 / atoi.cl line 58 `a2i_aux(s.substr(1,s.length()-1))` (at `.length()`) and cool.cl line 5 `(isvoid self).type_name().substr(1,3)` — a left-recursive `expr` with overlapping `.method(args)` alternatives.
-- `esolang_whenever` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): example1.txt fails at line 8 `defer (N(7)<100) -1#N(1),-2#N(2),-7#100,-3;` (at `#` after `-1`) and example2.txt at line 4 `1#98,2#98,3#98;` — the deferred-value `#` syntax after a literal expression (ordered choice commits to the plain expression; the enclosing comma list's follow is not consulted).
 - `fantom` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): examples/04-loops.fan fails at line 7 `for (Int i := 0; i < 10; i++)`, 05-lists-and-maps.fan at line 9 `m := [1:"one", 2:"two"];`, 06-closures.fan at line 7 `add := |Int a, Int b -> Int| { ... }` — assignments/typed declarations inside parenthesized headers: a possessive optional/ordered choice in the statement/expression rule stops at `:=`.
-- `gtin` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): 7 oracle-only examples (bookland1, bookland2, gtin13, ...) fail at line 1 char 9 after the 8th digit — ean13 is a rule-ordered choice (`ean13_ismn | ean13_issn | ean13_bookland | ean13_generic`) over fixed-length digit groups (gs1_prefix ean_13_manprod check_code, the 3+9+1 split): the ordered choice commits to a shorter splitting alternative where ANTLR's prediction/backtracking reaches ean13_generic.
 - `ixml` — lexer mode HEX_MODE is lowered by the converter now, but the committed artifact predates the re-bake and the examples fail on `term_ : factor | option | repeat0 | repeat1`: PEG commits to `factor` for `prolog?`, while ANTLR adaptive prediction picks option `factor '?'`.
-- `jam` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): example1.txt fails at line 8 `Am7-5 D7 ...` (at `m` of `Am7-5`), example3.txt at line 1 `C / C7 /` (at `7`) — chord note/quality/bass alternatives (`chord : note (chordquality bass?)`): the ordered choice takes a shorter chord match while ANTLR's adaptive prediction continues into the chord quality.
 - `kotlin_kotlin` — re-baked in round 16 with the token layer and the semalume profile (token captures inside `tokens { ... }` rule bodies, rs#1171; compiled with parsanol 1.8.33.1): 5 -> 6 of 20 oracle-accepted examples accept (agreement 10 -> 12, oracle-only 9 -> 7; the one PARG-only accept became a timeout; the recursive fragment DelimitedCommentText is unfolded to depth 2).
-- `lcc` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): examples/eg3.txt fails at line 1 `DS559.46 1986` at the year token — the call-number rule's literal/suffix alternatives accept `DS559.46` but the year follow after the class number is not consumed (possessive optional/unbounded follow).
 - `lean` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): example10.txt fails at `y : Nat` (line 3, structure field), example12.txt at `one : α` (line 3), example13.txt at `one := 0` (line 3) — `structure ... where` field lists / `instance` fields: `structField : IDENT+ ':' term` vs the structure header's `(: term)?` / `where?` optionals and `ctor*`; the parser commits past the header and expects another declaration instead of the field's `:` / `:=`.
 - `memcached_protocol` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): examples/example1.txt fails at line 1 char 6 `set Test 0 100 10` — the storage command's `key`/field sequence (`storage_command_name key flags exptime bytes`, `key : .`) stops early; a possessive loop/ordered choice where ANTLR's adaptive prediction continues through the fields.
 - `metamath` — example1 parses now; example2 (`tt $f term t $.`) fails because typecode and variable are both `constant`/`mathsymbol` repetitions over printable characters: PEG's greedy mathsymbol consumes both `term` and `t`, while ANTLR's adaptive loop ends the typecode before the variable so the trailing `$.` matches.
-- `mizar` — precedence-rewrite residue (rs#1171 item 3): quantifiers1.miz fails at line 4 `for x being @ holds x is @;` (at `being`) and registration1.miz at line 4 `cluster ~ @ ;` (at `;`) — left-recursive type/expression rules with overlapping alternatives (quantifier `being` type restriction, cluster adjectives); round 15 measured the LR-anchor guard 0 gain on mizar 8/10.
-- `mumps` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): fibonacci.m fails at line 3 `QUIT:S>100` (at `>100`) and for.m at line 2 `QUIT:I=56` (at `=56`) — the postconditional `command:expr` expression's ordered choice consumes the variable and the relational operator needs the follow (possessive loop/optional).
+- `mizar` — precedence-rewrite residue (rs#1171 item 3): quantifiers1.miz fails at line 4 `for x being @ holds x is @;` (at `being`) — a left-recursive type/expression rule with overlapping alternatives (the quantifier `being` type restriction); the continuation-viability guard clears the cluster-adjective example (registration1.miz), leaving 1 oracle-only example.
 - `orc` — precedence-rewrite residue (rs#1171 item 3): 04-tuples-and-lists.orc (line 6), 05-pattern-matching-val.orc (line 8) and 19-library-sites.orc line 4 `a(0).write(true) >> a(1).read()` (at `.write`) — left-recursive expression/application rules with overlapping alternatives (`lramb=3`); round 15 measured the LR-anchor guard 0 gain on orc 16/20.
-- `pdn` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): example2.txt and example3.txt fail at line 19 (the game result `1-0` after the final move) — `moves : move+ (result | '*')+` vs `movespec : (MOVE1|MOVE2) (result | '*')?`: PEG's greedy move+/result order commits differently from ANTLR's adaptive prediction at the end of the game.
 - `plexil` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): nodelist.txt fails at line 7 `startCondition : OneMeter.state == FINISHED ;` (at `.state`) and timepoints.txt at line 2 `Main.WAITING.START < INF` (at `.WAITING`) — qualified node-state lookup (`Node.state`): the name/expression rule stops at the dot (possessive loop/ordered choice); round 15 measured the LR-anchor guard 0 gain on plexil 9/11.
 - `pluscal` — precedence-rewrite residue (rs#1171 item 3): peterson.txt fails at line 13 `await (flag[1-self] = FALSE) \/ (turn = self);` (at `-self` in the index expression `flag[1-self]`) — left-recursive expression/operator precedence; round 15 measured the LR-anchor guard 0 gain on pluscal 10/11.
 - `python_python2_7_18` — tracked-gap residue (rs#1171 item 2; named engine gap rs#1078): 9 oracle-only examples fail on triple-quoted strings (BaseHTTPServer.py etc., line 1 at the newline inside `"""HTTP server base class.`) — Python2's multi-line STRING token (non-greedy over newlines) is approximated by the guard-lowered token rule and stops at the line end (plus one PARG-only accept: __phello__.foo.py).
@@ -305,7 +295,6 @@ Per-unit `semalume_language` in `ledger.json` records the matched Semalume langu
 - `rfc1035` — re-baked in round 11 (the greedy lexer tail guard now sits before the trailing item): 2 of 3 oracle-accepted examples parse; the remaining one still needs lexer longest match with backtracking across rule boundaries — LDH_STR is a greedy right-recursive rule and `LABEL : LETTER (LDH_STR* LET_DIG)*` must give back one LDH_STR iteration so LET_DIG can match the last character, and PEG's repetition is possessive.
 - `ron` — possessive optional steals separators: the trailing `','?` inside structitem/mapitem consumes the comma the enclosing `(',' item)*` repetition needs, and PEG cannot revisit the optional after the repetition stops (ANTLR adaptive prediction skips the inner comma).
 - `ruleworks` — round 15 (the lexer greedy-plus longest-match rewrite `A+ Y -> A A*? !( A+? Y ) Y`): TOK_VARIABLE (`'<' NONMAGIC+ '>'`) matches and the re-baked guard-lowered emission accepts 2 of 3 examples (count.rul, tourney.rul; 0 -> 2), while examples/advent.rul stays a false reject and rejects slowly (~6 s Ruby / ~2.3 s native; the 8 s audit runner budget once expired under host load >100).
-- `scotty` — ANTLR adaptive prediction over right-recursion: `digits` consumes both `1`s of `+ 1 1` under PEG (the recursive alternative matches across the caller's second prefix_exp), while ANTLR's prediction stops after the first digit.
 - `sql_mysql_Positive-Technologies` — the only ANTLR-rejected example is examples/expressions.sql.tree — a grammars-v4 parse-tree dump (expected-output artifact, not SQL source); PARG's ordered-choice grammar accepts its text.
 - `sql_tsql` — re-baked in round 16 with the token layer and the semalume profile (token captures inside `tokens { ... }` rule bodies, rs#1171; compiled with parsanol 1.8.33.1): 4 -> 13 of 20 oracle-accepted examples accept (agreement 4 -> 13, oracle-only 16 -> 7); 7 examples still reject.
 - `squeak` — ordered-choice adaptive prediction: `prcs : pid actuals? | action_ '.' prcs` — `pid actuals?` matches the `DN` prefix of `DN?` and PEG commits to it, leaving `?` unconsumed; ANTLR predicts the `action_` branch from the enclosing context.
@@ -313,6 +302,5 @@ Per-unit `semalume_language` in `ledger.json` records the matched Semalume langu
 - `unreal_angelscript` — the token-level `~` set is in the unused balancedtoken rule; the grammar's first example fails earlier on ordered-choice / token precedence.
 - `vale` — re-baked in round 13 (greedy loop normal form + caller-context lookahead guard): 8 -> 9 of 10 examples accept (oracle-only 2 -> 1); examples/lambdas.vale still rejects at offset 267 on a lambda body (`double = (x int) => { x + 2 }`), the remaining ordered-choice / adaptive-prediction residue.
 - `vba_vba_cc` — PEG loop/optional ambiguity exposed by the corrected token-level ~ lowering: logicalLine no longer swallows `#If`/`#Elseif`/`#Endif` lines, and ccIfBlock's `ccBlock?` / ccBlock loop matches a bare NEWLINE (logicalLine's optional tail) that ccElseif/ccEndif need as their leading NEWLINE+ (ANTLR adaptive prediction backtracks the optional; the PEG possessive optional/loop steals it).
-- `vmf` — possessive loop steals the next key: `atomicvalue+` in `keyvalue` consumes the following bare key (`solid`) that starts the next keyvalue; ANTLR adaptive prediction ends the repetition before it.
 - Fidelity: the port is a PEG grammar over ANTLR token-stream grammars. PEG ordered choice replaces ANTLR adaptive prediction; semantic predicates, embedded actions, lexer modes and token-level `~` sets are dropped (token-level `~` sets are approximated as a negative lookahead on every excluded element before any char; each flagged per unit in the conversion report); `caseInsensitive = true` is honoured (`%i` folds); `-> skip` / `-> channel(HIDDEN)` become the PARG `skip = trivia` declaration. The ANTLR oracle (tools/antlr/oracle) records the reference accept/reject on the same examples.
 

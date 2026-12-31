@@ -3,28 +3,28 @@
 grammar whenever version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WHITESPACE )
-  program_ = [ trivia ] ( * ( ( [ trivia ] line_ ) ) [ ( [ trivia ] EOL ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  line_ = [ trivia ] ( linenumber_ * ( ( [ trivia ] when_ ) ) statement_list_ ";" EOL )
+  program_ = [ trivia ] * ( ( [ trivia ] line_ ) ) [ ( [ trivia ] EOL ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  line_ = [ trivia ] linenumber_ * ( ( [ trivia ] when_ ) ) statement_list_ ";" EOL
   when_ = [ trivia ] again_ / [ trivia ] defer_ / [ trivia ] forget_
-  defer_ = [ trivia ] ( "defer" "(" expression_ ")" )
-  again_ = [ trivia ] ( "again" "(" expression_ ")" )
-  forget_ = [ trivia ] ( "forget" "(" expression_ ")" )
+  defer_ = [ trivia ] "defer" "(" expression_ ")"
+  again_ = [ trivia ] "again" "(" expression_ ")"
+  forget_ = [ trivia ] "forget" "(" expression_ ")"
   linenumber_ = [ trivia ] term_
-  addremove_ = [ trivia ] ( termlist_ "#" termlist_ )
-  termlist_ = [ trivia ] ( term_ * ( ( [ trivia ] ( "," term_ ) ) ) )
-  statement_list_ = [ trivia ] ( statement_ * ( ( [ trivia ] ( "," statement_ ) ) ) )
-  statement_ = [ trivia ] ( [ ( [ trivia ] addremove_ ) ] [ ( [ trivia ] ( print_statement_ / read_statement_ / decl_statement_ ) ) ] )
-  decl_statement_ = [ trivia ] ( term_ * ( ( [ trivia ] ( "," term_ ) ) ) )
-  print_statement_ = [ trivia ] ( "print" "(" term_ ")" )
-  read_statement_ = [ trivia ] ( "read" "(" ")" )
-  expression_ = [ trivia ] ( term_ * ( ( [ trivia ] ( COMPARE term_ ) ) ) )
-  term_ = [ trivia ] ( [ ( [ trivia ] NOT ) ] mult_term_ )
-  mult_term_ = [ trivia ] ( add_term_ * ( ( [ trivia ] ( MULT_OP add_term_ ) ) ) )
-  add_term_ = [ trivia ] ( value_ * ( ( [ trivia ] ( ADD_OP value_ ) ) ) )
+  addremove_ = [ trivia ] termlist_ "#" termlist_
+  termlist_ = [ trivia ] term_ * ( ( ( [ trivia ] "," [ trivia ] term_ ) ~ ) )
+  statement_list_ = [ trivia ] statement_ * ( ( [ trivia ] "," [ trivia ] statement_ ) )
+  statement_ = [ trivia ] ( ( addremove_ [ ( [ trivia ] ( print_statement_ / read_statement_ / decl_statement_ ) ) ] ) / [ ( [ trivia ] ( print_statement_ / read_statement_ / decl_statement_ ) ) ] )
+  decl_statement_ = [ trivia ] term_ * ( ( ( [ trivia ] "," [ trivia ] term_ ) ~ ) )
+  print_statement_ = [ trivia ] "print" "(" term_ ")"
+  read_statement_ = [ trivia ] "read" "(" ")"
+  expression_ = [ trivia ] term_ * ( ( [ trivia ] COMPARE [ trivia ] term_ ) )
+  term_ = [ trivia ] [ ( [ trivia ] NOT ) ] mult_term_
+  mult_term_ = [ trivia ] add_term_ * ( ( [ trivia ] MULT_OP [ trivia ] add_term_ ) )
+  add_term_ = [ trivia ] value_ * ( ( ( [ trivia ] ADD_OP [ trivia ] value_ ) ~ ) )
   value_ = [ trivia ] NUMBER / [ trivia ] func_ / [ trivia ] QUOTED_STRING
   func_ = [ trivia ] func_n_ / [ trivia ] func_u_
-  func_n_ = [ trivia ] ( "N" "(" term_ ")" )
-  func_u_ = [ trivia ] ( "U" "(" term_ ")" )
+  func_n_ = [ trivia ] "N" "(" term_ ")"
+  func_u_ = [ trivia ] "U" "(" term_ ")"
   atomic COMPARE = ( ">=" / "<=" / "==" / "||" / "&&" / "<" / ">" )
   atomic NOT = "!"
   atomic MULT_OP = ( "*" / "/" )
@@ -33,10 +33,6 @@ grammar whenever version "1.0.0" edition 2 {
   atomic NUMBER = ( [ "-" ] 1* ( %x30-39 ) )
   atomic EOL = 1* ( ( %x0A / %x0D ) )
   atomic WHITESPACE = 1* ( ( %x09 / %x20 ) )
-  entry main: program_
-  test {
-    accept "1 1;\n"
-    accept "1 1#9;\n"
-    accept "1 print(\"Hello world!\");\n"
-  }
+  __antlr_start = program_ * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
 }

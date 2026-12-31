@@ -348,7 +348,13 @@ hand-written flavors (`json`, `csv`, `toml`, `lua`) are suffixed
   frames) and the token-layer / semalume capture profiles keep the old
   lowering.  Reported as `viable_guard` in the per-unit conversion
   report (`rules`, `alternatives`, `loops`, `optionals`,
-  `mutual_skipped`, `skipped`); `PARG_VIABLE=0` disables the pass;
+  `mutual_skipped`, `skipped`); `PARG_VIABLE=0` disables the pass.  A
+  grammar carrying `~` embeds no `test { ... }` block: the Ruby
+  compiler's embedded test runner interprets with the pure-Ruby engine,
+  which declines the predicate (`Parsanol::Atoms::Viable#try` raises
+  `NotImplementedError`: parse with `mode: :native`), so `parsanol parg
+  test` compiles and lints the grammar and the corpus replay gates
+  exercise the artifact (the same rule as the token layer, below);
 - greedy loop normal form (round 13): `(Y R)* Y` / `(Y R)+ Y` is
   re-anchored to `Y (R Y)*` / `Y (R Y)+` when Y is non-nullable and the
   repetition body is a sequence of at least two elements starting with
@@ -621,7 +627,7 @@ python3 tools/antlr/digests.py --engine-digests /tmp/digests.json
 python3 tools/antlr/digests.py --verify
 (cd tools/rust-replay && cargo run --release)   # verifies as it replays
 python3 tools/py-replay.py
-node tools/ts-replay.mjs
+node --stack-size=4000 tools/ts-replay.mjs   # V8 host stack for deep viability probes
 ```
 
 `build_corpora.py` records the same digests when it freezes a corpus (through

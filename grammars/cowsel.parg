@@ -3,16 +3,16 @@
 grammar CowselParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  program = [ trivia ] ( * ( ( [ trivia ] funcDef ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  funcDef = [ trivia ] ( FUNCTION IDENTIFIER LAMBDA paramList * ( ( [ trivia ] stmt ) ) )
-  paramList = [ trivia ] * ( ( [ trivia ] IDENTIFIER ) )
-  stmt = [ trivia ] conditional / [ trivia ] assignment / [ trivia ] repeatStmt / [ trivia ] upStmt / [ trivia ] exprStmt
-  conditional = [ trivia ] ( [ ( [ trivia ] DEFINE ) ] expr THEN * ( ( [ trivia ] stmt ) ) END )
-  assignment = [ trivia ] ( expr ARROW IDENTIFIER )
-  repeatStmt = [ trivia ] REPEAT
-  upStmt = [ trivia ] UP
+  program = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) funcDef ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  funcDef = [ trivia ] FUNCTION !( ( %x30-39 / %x41-5A / %x61-7A ) ) IDENTIFIER LAMBDA !( ( %x30-39 / %x41-5A / %x61-7A ) ) paramList * ( ( ( [ trivia ] stmt !( !( ( [ trivia ] ( ( %x2A / %x30-39 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ~ ) )
+  paramList = [ trivia ] * ( ( ( [ trivia ] IDENTIFIER !( !( ( [ trivia ] ( ( %x2A / %x30-39 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ~ ) )
+  stmt = ( [ trivia ] conditional ) !( !( ( [ trivia ] ( ( %x2A / %x30-39 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] assignment ) !( !( ( [ trivia ] ( ( %x2A / %x30-39 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] repeatStmt ) !( !( ( [ trivia ] ( ( %x2A / %x30-39 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] upStmt ) !( !( ( [ trivia ] ( ( %x2A / %x30-39 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] exprStmt ) !( !( ( [ trivia ] ( ( %x2A / %x30-39 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] conditional / [ trivia ] assignment / [ trivia ] repeatStmt / [ trivia ] upStmt / [ trivia ] exprStmt
+  conditional = [ trivia ] [ ( ( [ trivia ] DEFINE !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ~ ) ] expr THEN !( ( %x30-39 / %x41-5A / %x61-7A ) ) * ( ( ( [ trivia ] !( ( END !( ( %x30-39 / %x41-5A / %x61-7A ) ) ) ) stmt ) ~ ) ) END !( ( %x30-39 / %x41-5A / %x61-7A ) )
+  assignment = [ trivia ] expr ARROW IDENTIFIER
+  repeatStmt = [ trivia ] REPEAT !( ( %x30-39 / %x41-5A / %x61-7A ) )
+  upStmt = [ trivia ] UP !( ( %x30-39 / %x41-5A / %x61-7A ) )
   exprStmt = [ trivia ] expr
-  expr = [ trivia ] 1* ( ( [ trivia ] term ) )
+  expr = [ trivia ] 1* ( ( ( [ trivia ] term !( !( ( [ trivia ] ( ( %x2A / %x2D / %x30-39 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ~ ) )
   term = [ trivia ] IDENTIFIER / [ trivia ] INT_LIT / [ trivia ] LIT_INT
   atomic FUNCTION = "function"
   atomic LAMBDA = "lambda"
@@ -22,18 +22,12 @@ grammar CowselParser version "1.0.0" edition 2 {
   atomic REPEAT = "repeat"
   atomic UP = "up"
   atomic COMMENT = ( "comment" * ( ( %x00-3A / %x3C-D7FF / %xE000-10FFFF ) ) ";" )
-  atomic IDENTIFIER = ( ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x61-7A ) ) )
+  atomic IDENTIFIER = ( !( ( "function" / "define" / "lambda" / "repeat" / "then" / "end" / "up" ) !( %x30-39 / %x41-5A / %x61-7A ) ) ( %x41-5A / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x61-7A ) ) )
   atomic INT_LIT = 1* ( DIGIT )
   atomic LIT_INT = ( "*" 1* ( DIGIT ) )
   atomic DIGIT = %x30-39
   atomic ARROW = "->"
   atomic WS = 1* ( ( %x09-0A / %x0C-0D / %x20 ) )
-  entry main: program
-  test {
-    accept "function three\nlambda\n*3 up\n"
-    accept "function double\nlambda x\nx x plus up\n"
-    accept "function iszero\nlambda x\nx zerop then *1 end\n*0 up\n"
-    reject "function advance\nlambda x y\nx hd -> y\nx tl -> x\ny up\n"
-    reject "function length\nlambda x y\ncomment count the elements of list x, starting from count y;\nx atom then y end\nx tl -> x\ny add1 -> y\nrepeat up\n"
-  }
+  __antlr_start = program * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
 }

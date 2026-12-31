@@ -3,21 +3,22 @@
 grammar alm version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  file_ = [ trivia ] ( * ( ( [ trivia ] line_ ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  line_ = [ trivia ] ( label [ ( [ trivia ] statement ) ] ) / [ trivia ] statement
-  label = [ trivia ] ( IDENTIFIER ":" )
-  statement = [ trivia ] ( [ ( [ trivia ] "&" ) ] IDENTIFIER [ ( [ trivia ] operandlist ) ] )
-  operandlist = [ trivia ] ( operand * ( ( [ trivia ] ( "," operand ) ) ) )
-  operand = [ trivia ] ( term * ( ( [ trivia ] ( "|" term ) ) ) )
-  term = [ trivia ] ( [ ( [ trivia ] ( "+" / "-" ) ) ] factor * ( ( [ trivia ] ( ( "+" / "-" ) factor ) ) ) )
-  factor = [ trivia ] ( atom * ( ( [ trivia ] ( ( "*" / "/" ) atom ) ) ) )
-  atom = [ trivia ] ( [ ( [ trivia ] LITERALPREFIX ) ] primary )
-  primary = [ trivia ] NUMBER / [ trivia ] STRING / [ trivia ] ( IDENTIFIER [ ( [ trivia ] ( "(" [ ( [ trivia ] operandlist ) ] ")" ) ) ] ) / [ trivia ] "*" / [ trivia ] ( "(" [ ( [ trivia ] operandlist ) ] ")" )
+  file_ = [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) line_ ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  line_ = ( ( [ trivia ] label [ ( [ trivia ] statement ) ] ) !( !( ( [ trivia ] ( ( %x26 / %x41-5A / %x5F / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ~ / ( ( [ trivia ] statement ) !( !( ( [ trivia ] ( ( %x26 / %x41-5A / %x5F / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ~ / ( [ trivia ] label [ ( ( [ trivia ] statement ) ~ ) ] ) ~ / ( [ trivia ] statement ) ~ / ( [ trivia ] label [ ( [ trivia ] statement ) ] ) !( !( ( [ trivia ] ( ( %x26 / %x41-5A / %x5F / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] statement ) !( !( ( [ trivia ] ( ( %x26 / %x41-5A / %x5F / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] label [ ( ( [ trivia ] statement ) ~ ) ] / [ trivia ] statement
+  label = [ trivia ] IDENTIFIER ":"
+  statement = [ trivia ] [ ( [ trivia ] "&" ) ] IDENTIFIER [ ( ( [ trivia ] operandlist ) ~ ) ]
+  operandlist = [ trivia ] operand * ( ( [ trivia ] "," [ trivia ] operand ) )
+  operand = [ trivia ] term * ( ( [ trivia ] "|" [ trivia ] term ) )
+  term = [ trivia ] [ ( [ trivia ] ( "+" / "-" ) ) ] factor * ( ( [ trivia ] ( "+" / "-" ) [ trivia ] factor ) )
+  factor = [ trivia ] atom * ( ( [ trivia ] ( "*" / "/" ) [ trivia ] atom ) )
+  atom = [ trivia ] [ ( [ trivia ] LITERALPREFIX ) ] primary
+  primary = [ trivia ] NUMBER / [ trivia ] STRING / [ trivia ] IDENTIFIER [ ( [ trivia ] "(" [ trivia ] [ ( [ trivia ] operandlist ) ] [ trivia ] ")" ) ] / [ trivia ] "*" / [ trivia ] "(" [ ( [ trivia ] operandlist ) ] ")"
   atomic STRING = ( "'" * ( ( %x00-09 / %x0B-0C / %x0E-26 / %x28-D7FF / %xE000-10FFFF ) ) "'" )
   atomic LITERALPREFIX = ( "=" [ ( %x41-5A / %x61-7A ) ] )
   atomic IDENTIFIER = ( ( %x41-5A / %x5F / %x61-7A ) * ( ( %x24 / %x2E / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) )
   atomic NUMBER = 1* ( %x30-39 )
   atomic COMMENT = ( "\"" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0D / %x20 ) )
-  entry main: file_
+  __antlr_start = file_ * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
 }

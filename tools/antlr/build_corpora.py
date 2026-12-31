@@ -23,6 +23,7 @@ Usage:
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -36,6 +37,19 @@ import digests as digests_mod  # noqa: E402
 
 # Deep but legitimate parses recurse on the Ruby stack (see
 # audit_examples.py): give the runner process a 16 MiB Ruby thread stack.
+# The released compiler that parses the continuation-viability predicate
+# (`~`, parsanol-rs#1210; parsanol-ruby#816): the 1.8.42 train.
+VIABLE_VERSION = "1.8.42.0"
+
+# A PARG tilde atom outside string literals: the converter's viability guard.
+VIABLE_ATOM = re.compile(r'~')
+
+
+def has_viable_atom(src):
+    """True when `src` carries an unquoted `~` (the Viable atom)."""
+    return VIABLE_ATOM.search(re.sub(r'"(?:[^"\\]|\\.)*"', "", src)) is not None
+
+
 RUBY_STACK_ENV = {
     "RUBY_THREAD_VM_STACK_SIZE": str(16 * 1024 * 1024),
     "RUBY_THREAD_MACHINE_STACK_SIZE": str(16 * 1024 * 1024),
@@ -112,10 +126,14 @@ def main():
 
         src = open(gpath, encoding="utf-8").read()
         token_layer_src = "\n  tokens {" in src
+        viable_src = has_viable_atom(src)
         # The guard-lowered registry rides the 1.8.18 train; a token-layer
         # grammar needs the Ruby compiler that parses the tokens block
-        # (1.8.33.1). `--parsanol-version` overrides both.
+        # (1.8.33.1), and a grammar carrying the continuation-viability
+        # predicate `~` needs the 1.8.42 train (rs#1210). `--parsanol-version`
+        # overrides all three.
         gem_version = args.parsanol_version or (
+            VIABLE_VERSION if viable_src else
             "1.8.33.1" if token_layer_src else "1.8.18.3")
 
         # candidate example files: oracle list first (file paths relative to unit dir)
@@ -295,13 +313,17 @@ def main():
         rec["test_accepts"] = len(accepts_t)
         rec["test_rejects"] = len(rejects_t)
 
-        # embed test block + recompile (a token-layer grammar cannot
-        # carry one: the Ruby compiler's test runner interprets with the
-        # pure Ruby engine, which does not implement the token layer yet —
-        # `Parsanol::Atoms::Tokens#try` raises NotImplementedError)
+        # embed test block + recompile (a token-layer or viability-guarded
+        # grammar cannot carry one: the Ruby compiler's test runner
+        # interprets with the pure Ruby engine, which does not implement
+        # the token layer or the continuation-viability predicate —
+        # `Parsanol::Atoms::Tokens#try` and `Parsanol::Atoms::Viable#try`
+        # raise NotImplementedError)
         if accepts_t or rejects_t:
             if token_layer_src:
                 rec["tests_skipped_token_layer"] = True
+            elif viable_src:
+                rec["tests_skipped_viable"] = True
             elif "\n  test {" not in src and "\n  test main {" not in src:
                 block_lines = ["  test {"]
                 for lit in accepts_t:

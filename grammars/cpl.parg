@@ -3,46 +3,46 @@
 grammar CplParser version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( LINE_COMMENT / WS )
-  program = [ trivia ] ( [ ( [ trivia ] sectionBody ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  sectionBody = [ trivia ] ( item * ( ( [ trivia ] ( [ ( [ trivia ] SEMI ) ] item ) ) ) [ ( [ trivia ] SEMI ) ] )
-  item = [ trivia ] declaration / [ trivia ] command
-  block = [ trivia ] ( SECTION_OPEN [ ( [ trivia ] sectionBody ) ] SECTION_CLOSE ) / [ trivia ] ( LBRACE [ ( [ trivia ] sectionBody ) ] RBRACE )
-  declaration = [ trivia ] ( LET [ ( [ trivia ] REC ) ] binding * ( ( [ trivia ] ( AND binding ) ) ) [ ( [ trivia ] ( IN item ) ) ] )
-  binding = [ trivia ] functionDef / [ trivia ] ( nameList EQ exprList ) / [ trivia ] ( nameList REFDEF exprList ) / [ trivia ] ( name SUBSTDEF expr )
-  functionDef = [ trivia ] ( funcName callArgs EQ funcBody )
-  callArgs = [ trivia ] ( LPAREN [ ( [ trivia ] paramList ) ] RPAREN ) / [ trivia ] ( LBRACK [ ( [ trivia ] paramList ) ] RBRACK )
-  funcBody = [ trivia ] expr / [ trivia ] ( VALUE OF block )
-  paramList = [ trivia ] ( name * ( ( [ trivia ] ( COMMA name ) ) ) )
-  nameList = [ trivia ] ( name * ( ( [ trivia ] ( COMMA name ) ) ) )
+  program = [ trivia ] [ ( [ trivia ] sectionBody ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  sectionBody = [ trivia ] item * ( ( ( [ trivia ] [ ( [ trivia ] SEMI ) ] [ trivia ] item ) ~ ) ) [ ( [ trivia ] SEMI ) ]
+  item = ( [ trivia ] declaration ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] command ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] declaration / [ trivia ] command
+  block = [ trivia ] SECTION_OPEN [ trivia ] ( ( sectionBody SECTION_CLOSE ) / SECTION_CLOSE ) / [ trivia ] LBRACE [ ( [ trivia ] sectionBody ) ] RBRACE
+  declaration = [ trivia ] LET [ trivia ] ( ( REC binding * ( ( ( [ trivia ] AND [ trivia ] binding ) ~ ) ) [ ( ( [ trivia ] IN [ trivia ] item ) ~ ) ] ) / ( binding * ( ( ( [ trivia ] AND [ trivia ] binding ) ~ ) ) [ ( ( [ trivia ] IN [ trivia ] item ) ~ ) ] ) )
+  binding = ( [ trivia ] functionDef ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-29 / %x2B-2D / %x30-3B / %x40-5B / %x5D / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] nameList EQ exprList ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-29 / %x2B-2D / %x30-3B / %x40-5B / %x5D / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] nameList REFDEF exprList ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-29 / %x2B-2D / %x30-3B / %x40-5B / %x5D / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] name SUBSTDEF expr ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-29 / %x2B-2D / %x30-3B / %x40-5B / %x5D / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] functionDef / [ trivia ] nameList EQ exprList / [ trivia ] nameList REFDEF exprList / [ trivia ] name SUBSTDEF expr
+  functionDef = [ trivia ] funcName callArgs EQ funcBody
+  callArgs = [ trivia ] LPAREN [ ( [ trivia ] paramList ) ] RPAREN / [ trivia ] LBRACK [ ( [ trivia ] paramList ) ] RBRACK
+  funcBody = ( [ trivia ] expr ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-29 / %x2B-2D / %x30-3B / %x40-5B / %x5D / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] VALUE OF block ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-29 / %x2B-2D / %x30-3B / %x40-5B / %x5D / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] expr / [ trivia ] VALUE OF block
+  paramList = [ trivia ] name * ( ( [ trivia ] COMMA [ trivia ] name ) )
+  nameList = [ trivia ] name * ( ( [ trivia ] COMMA [ trivia ] name ) )
   name = [ trivia ] IDENTIFIER
   funcName = [ trivia ] IDENTIFIER
-  command = [ trivia ] assignment / [ trivia ] ifCommand / [ trivia ] testCommand / [ trivia ] whileCommand / [ trivia ] untilCommand / [ trivia ] repeatCommand / [ trivia ] forCommand / [ trivia ] resultIsCommand / [ trivia ] block / [ trivia ] exprCommand
-  qualifiedCommand = [ trivia ] ( command [ ( [ trivia ] ( WHERE binding * ( ( [ trivia ] ( AND binding ) ) ) ) ) ] )
-  assignment = [ trivia ] ( lvalueList ASSIGN exprList )
-  lvalueList = [ trivia ] ( lvalue * ( ( [ trivia ] ( COMMA lvalue ) ) ) )
-  lvalue = [ trivia ] ( name * ( ( [ trivia ] indexSuffix ) ) ) / [ trivia ] ( BANG expr )
-  indexSuffix = [ trivia ] ( LBRACK expr RBRACK ) / [ trivia ] ( BANG expr )
-  ifCommand = [ trivia ] ( IF expr THEN qualifiedCommand [ ( [ trivia ] ( ELSE qualifiedCommand ) ) ] )
-  testCommand = [ trivia ] ( TEST expr THEN qualifiedCommand OR qualifiedCommand )
-  whileCommand = [ trivia ] ( WHILE expr DO qualifiedCommand )
-  untilCommand = [ trivia ] ( UNTIL expr DO qualifiedCommand )
-  repeatCommand = [ trivia ] ( REPEAT qualifiedCommand WHILE expr ) / [ trivia ] ( REPEAT qualifiedCommand UNTIL expr ) / [ trivia ] ( REPEAT qualifiedCommand )
-  forCommand = [ trivia ] ( FOR name EQ expr TO expr [ ( [ trivia ] ( BY expr ) ) ] DO qualifiedCommand )
-  resultIsCommand = [ trivia ] ( RESULT IS expr )
+  command = ( [ trivia ] assignment ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] ifCommand ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] testCommand ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] whileCommand ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] untilCommand ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] repeatCommand ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] forCommand ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] resultIsCommand ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] block ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] exprCommand ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] assignment / [ trivia ] ifCommand / [ trivia ] testCommand / [ trivia ] whileCommand / [ trivia ] untilCommand / [ trivia ] repeatCommand / [ trivia ] forCommand / [ trivia ] resultIsCommand / [ trivia ] block / [ trivia ] exprCommand
+  qualifiedCommand = [ trivia ] command [ ( ( [ trivia ] WHERE [ trivia ] binding [ trivia ] * ( ( ( [ trivia ] AND [ trivia ] binding ) ~ ) ) ) ~ ) ]
+  assignment = [ trivia ] lvalueList ASSIGN exprList
+  lvalueList = [ trivia ] lvalue * ( ( [ trivia ] COMMA [ trivia ] lvalue ) )
+  lvalue = [ trivia ] name * ( ( [ trivia ] indexSuffix ) ) / [ trivia ] BANG expr
+  indexSuffix = [ trivia ] LBRACK expr RBRACK / [ trivia ] BANG expr
+  ifCommand = [ trivia ] IF expr THEN qualifiedCommand [ ( ( [ trivia ] ELSE [ trivia ] qualifiedCommand ) ~ ) ]
+  testCommand = [ trivia ] TEST expr THEN qualifiedCommand OR qualifiedCommand
+  whileCommand = [ trivia ] WHILE expr DO qualifiedCommand
+  untilCommand = [ trivia ] UNTIL expr DO qualifiedCommand
+  repeatCommand = ( [ trivia ] REPEAT qualifiedCommand WHILE expr ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] REPEAT qualifiedCommand UNTIL expr ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] REPEAT qualifiedCommand ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-28 / %x2B / %x2D / %x30-39 / %x3B / %x40-5A / %x61-7B / %x7D / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] REPEAT qualifiedCommand WHILE expr / [ trivia ] REPEAT qualifiedCommand UNTIL expr / [ trivia ] REPEAT qualifiedCommand
+  forCommand = [ trivia ] FOR name EQ expr TO expr [ ( [ trivia ] BY [ trivia ] expr ) ] DO qualifiedCommand
+  resultIsCommand = [ trivia ] RESULT IS expr
   exprCommand = [ trivia ] expr
-  expr = [ trivia ] ( condExpr [ ( [ trivia ] ( WHERE binding * ( ( [ trivia ] ( AND binding ) ) ) ) ) ] )
-  condExpr = [ trivia ] ( orExpr [ ( [ trivia ] ( ARROW orExpr COMMA orExpr ) ) ] )
-  orExpr = [ trivia ] ( andExpr * ( ( [ trivia ] ( OR andExpr ) ) ) )
-  andExpr = [ trivia ] ( relExpr * ( ( [ trivia ] ( AND relExpr ) ) ) )
-  relExpr = [ trivia ] ( addExpr [ ( [ trivia ] ( ( EQ / NE / LT / LE / GT / GE ) addExpr ) ) ] )
-  addExpr = [ trivia ] ( mulExpr * ( ( [ trivia ] ( ( PLUS / MINUS ) mulExpr ) ) ) )
-  mulExpr = [ trivia ] ( unaryExpr * ( ( [ trivia ] ( ( STAR / SLASH ) unaryExpr ) ) ) )
-  unaryExpr = [ trivia ] ( ( PLUS / MINUS / BANG / AT / LV ) unaryExpr ) / [ trivia ] postfixExpr
-  postfixExpr = [ trivia ] ( primaryExpr * ( ( [ trivia ] ( callSuffix / subscriptSuffix ) ) ) )
-  callSuffix = [ trivia ] ( LPAREN [ ( [ trivia ] exprList ) ] RPAREN ) / [ trivia ] ( LBRACK [ ( [ trivia ] exprList ) ] RBRACK )
-  subscriptSuffix = [ trivia ] ( BANG primaryExpr )
-  primaryExpr = [ trivia ] NUMBER / [ trivia ] STRING / [ trivia ] IDENTIFIER / [ trivia ] ( VALUE OF block ) / [ trivia ] ( LPAREN expr RPAREN )
-  exprList = [ trivia ] ( expr * ( ( [ trivia ] ( COMMA expr ) ) ) )
+  expr = [ trivia ] condExpr [ ( ( [ trivia ] WHERE [ trivia ] binding [ trivia ] * ( ( ( [ trivia ] AND [ trivia ] binding ) ~ ) ) ) ~ ) ]
+  condExpr = [ trivia ] orExpr [ ( ( [ trivia ] ARROW [ trivia ] orExpr [ trivia ] COMMA [ trivia ] orExpr ) ~ ) ]
+  orExpr = [ trivia ] andExpr * ( ( ( [ trivia ] OR [ trivia ] andExpr ) ~ ) )
+  andExpr = [ trivia ] relExpr * ( ( ( [ trivia ] AND [ trivia ] relExpr ) ~ ) )
+  relExpr = [ trivia ] addExpr [ ( [ trivia ] ( EQ / NE / LE / LT / GE / GT ) [ trivia ] addExpr ) ]
+  addExpr = [ trivia ] mulExpr * ( ( ( [ trivia ] ( PLUS / MINUS ) [ trivia ] mulExpr ) ~ ) )
+  mulExpr = [ trivia ] unaryExpr * ( ( [ trivia ] ( STAR / SLASH ) [ trivia ] unaryExpr ) )
+  unaryExpr = ( [ trivia ] ( PLUS / MINUS / BANG / AT / LV ) unaryExpr ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-2D / %x2F-3E / %x40-5B / %x5D / %x61-7B / %x7D-7E / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] postfixExpr ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-2D / %x2F-3E / %x40-5B / %x5D / %x61-7B / %x7D-7E / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] ( PLUS / MINUS / BANG / AT / LV ) unaryExpr / [ trivia ] postfixExpr
+  postfixExpr = [ trivia ] primaryExpr * ( ( ( [ trivia ] ( callSuffix / subscriptSuffix ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-2D / %x2F-3E / %x40-5B / %x5D / %x61-7B / %x7D-7E / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ~ ) )
+  callSuffix = [ trivia ] LPAREN [ ( [ trivia ] exprList ) ] RPAREN / [ trivia ] LBRACK [ ( [ trivia ] exprList ) ] RBRACK
+  subscriptSuffix = [ trivia ] BANG primaryExpr
+  primaryExpr = ( [ trivia ] NUMBER ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-2D / %x2F-3E / %x40-5B / %x5D / %x61-7B / %x7D-7E / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] STRING ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-2D / %x2F-3E / %x40-5B / %x5D / %x61-7B / %x7D-7E / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] IDENTIFIER ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-2D / %x2F-3E / %x40-5B / %x5D / %x61-7B / %x7D-7E / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] VALUE OF block ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-2D / %x2F-3E / %x40-5B / %x5D / %x61-7B / %x7D-7E / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] LPAREN expr RPAREN ) !( !( ( [ trivia ] ( ( %x21-23 / %x27-2D / %x2F-3E / %x40-5B / %x5D / %x61-7B / %x7D-7E / %xA7 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] NUMBER / [ trivia ] STRING / [ trivia ] IDENTIFIER / [ trivia ] VALUE OF block / [ trivia ] LPAREN expr RPAREN
+  exprList = [ trivia ] expr * ( ( ( [ trivia ] COMMA [ trivia ] expr ) ~ ) )
   atomic LINE_COMMENT = ( "//" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) )
   atomic WS = 1* ( ( %x09-0A / %x0C-0D / %x20 ) )
   atomic SECTION_OPEN = "§"
@@ -98,13 +98,8 @@ grammar CplParser version "1.0.0" edition 2 {
   atomic HEXDIGIT = ( %x30-39 / %x41-46 / %x61-66 )
   atomic STRING = ( ( "'" * ( ( STR_ESC / ( %x00-26 / %x28-29 / %x2B-D7FF / %xE000-10FFFF ) ) ) "'" ) / ( "\"" * ( ( STR_ESC / ( %x00-21 / %x23-29 / %x2B-D7FF / %xE000-10FFFF ) ) ) "\"" ) )
   atomic STR_ESC = ( "*" ( %x00-D7FF / %xE000-10FFFF ) )
-  atomic IDENTIFIER = ( ( %x61-7A / ( %x41-5A * ( IDCHAR ) ) ) * ( "'" ) )
+  atomic IDENTIFIER = ( !( ( "repeat" / "result" / "until" / "value" / "where" / "while" / "else" / "test" / "then" / "and" / "for" / "let" / "rec" / "LV" / "by" / "do" / "if" / "in" / "is" / "of" / "or" / "to" ) !( "'" ) ) ( %x61-7A / ( %x41-5A * ( IDCHAR ) ) ) * ( "'" ) )
   atomic IDCHAR = ( %x2E / %x30-39 / %x41-5A / %x61-7A )
-  entry main: program
-  test {
-    accept "let rec Fact(n) = n = 0 -> 1, n * Fact(n-1)\n"
-    accept "let Z = X + Y where X, Y = 3, 4\nZ := Z + 1 where Z = 0\n"
-    accept "let Total = 0\nfor i = 1 to 10 by 1 do Total := Total + i\n"
-    reject "let Row = 1\nlet All = 1\ntest Row = All then Row := 0 or Row := Row + 1\n"
-  }
+  __antlr_start = program * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
 }

@@ -3,40 +3,40 @@
 grammar mumps version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( COMMENT / WS )
-  program = [ trivia ] ( 1* ( ( [ trivia ] line ) ) eof [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) )
-  eof = [ trivia ] ( * ( ( [ trivia ] SPACE ) ) [ ( [ trivia ] CR ) ] )
-  line = [ trivia ] code / [ trivia ] routinedecl / [ trivia ] CR
-  code = [ trivia ] ( ( label / ( 1* ( ( [ trivia ] SPACE ) ) 1* ( ( [ trivia ] DOT ) ) ) / 1* ( ( [ trivia ] SPACE ) ) ) [ ( [ trivia ] ( 1* ( ( [ trivia ] command ) ) / if_ / subproc ) ) ] * ( ( [ trivia ] SPACE ) ) CR )
-  label = [ trivia ] ( identifier 1* ( ( [ trivia ] SPACE ) ) )
-  routinedecl = [ trivia ] ( [ ( [ trivia ] PERCENT ) ] identifier [ ( [ trivia ] ( LPAREN [ ( [ trivia ] paramlist ) ] RPAREN ) ) ] * ( ( [ trivia ] SPACE ) ) CR )
-  paramlist = [ trivia ] ( param * ( ( [ trivia ] ( COMMA param ) ) ) )
+  program = [ trivia ] 1* ( ( ( [ trivia ] line ) ~ ) ) eof [ trivia ] !( %x00-D7FF / %xE000-10FFFF )
+  eof = [ trivia ] * ( ( [ trivia ] SPACE ) ) [ ( [ trivia ] CR ) ]
+  line = ( ( [ trivia ] code ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x25 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ~ / ( ( [ trivia ] routinedecl ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x25 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ~ / ( ( [ trivia ] CR ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x25 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ~ / ( [ trivia ] code ) ~ / ( [ trivia ] routinedecl ) ~ / ( [ trivia ] CR ) ~ / ( [ trivia ] code ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x25 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] routinedecl ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x25 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] CR ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x25 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] code / [ trivia ] routinedecl / [ trivia ] CR
+  code = [ trivia ] ( ( label ~ ) / ( ( 1* ( ( [ trivia ] !( 1* ( ( [ trivia ] DOT ) ) ) SPACE ) ) 1* ( ( [ trivia ] DOT ) ) ) ~ ) / ( 1* ( ( ( [ trivia ] SPACE ) ~ ) ) ~ ) / label / ( 1* ( ( [ trivia ] !( 1* ( ( [ trivia ] DOT ) ) ) SPACE ) ) 1* ( ( [ trivia ] DOT ) ) ) / 1* ( ( ( [ trivia ] SPACE ) ~ ) ) ) [ ( [ trivia ] ( ( 1* ( ( [ trivia ] command ) ) ~ ) / ( if_ ~ ) / ( subproc ~ ) / 1* ( ( [ trivia ] command ) ) / if_ / subproc ) ) ] * ( ( [ trivia ] SPACE ) ) CR
+  label = [ trivia ] identifier 1* ( ( ( [ trivia ] SPACE !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x41-5A / %x61-7A ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ~ ) )
+  routinedecl = [ trivia ] [ ( [ trivia ] PERCENT ) ] identifier [ ( [ trivia ] LPAREN [ trivia ] [ ( [ trivia ] paramlist ) ] [ trivia ] RPAREN ) ] * ( ( [ trivia ] SPACE ) ) CR
+  paramlist = [ trivia ] param * ( ( [ trivia ] COMMA [ trivia ] param ) )
   param = [ trivia ] variable
-  subproc = [ trivia ] ( identifier [ ( [ trivia ] ( LPAREN [ ( [ trivia ] paramlist ) ] RPAREN ) ) ] 1* ( ( [ trivia ] ( * ( ( [ trivia ] SPACE ) ) command ) ) ) )
-  command = [ trivia ] set_ / [ trivia ] for_ / [ trivia ] write_ / [ trivia ] read_ / [ trivia ] quit_ / [ trivia ] halt_ / [ trivia ] hang_ / [ trivia ] new_ / [ trivia ] break_ / [ trivia ] do_ / [ trivia ] kill_ / [ trivia ] view_ / [ trivia ] merge_ / [ trivia ] xecute_ / [ trivia ] ( CLOSE / ELSE / GOTO / JOB / LOCK / OPEN / TCOMMIT / TRESTART / TROLLBACK / TSTART / USE )
-  postcondition = [ trivia ] ( COLON expression )
-  expression = [ trivia ] ( term * ( ( [ trivia ] ( * ( ( [ trivia ] SPACE ) ) ( ADD / MULTIPLY / SUBTRACT / DIVIDE / INTDIVIDE / MODULO / EXPONENT ) expression ) ) ) )
-  term = [ trivia ] variable / [ trivia ] function_ / [ trivia ] NUMBER / [ trivia ] ( LPAREN expression RPAREN )
-  condition = [ trivia ] ( term ( NGT / NLT / LT / GT / EQUALS ) term ) / [ trivia ] term
+  subproc = [ trivia ] identifier [ ( [ trivia ] LPAREN [ trivia ] [ ( [ trivia ] paramlist ) ] [ trivia ] RPAREN ) ] 1* ( ( ( [ trivia ] * ( ( [ trivia ] SPACE ) ) [ trivia ] command ) ~ ) )
+  command = ( [ trivia ] set_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] for_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] write_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] read_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] quit_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] halt_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] hang_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] new_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] break_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] do_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] kill_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] view_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] merge_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] xecute_ ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] ( CLOSE / ELSE / GOTO / JOB / LOCK / OPEN / TCOMMIT / TRESTART / TROLLBACK / TSTART / USE ) ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] set_ / [ trivia ] for_ / [ trivia ] write_ / [ trivia ] read_ / [ trivia ] quit_ / [ trivia ] halt_ / [ trivia ] hang_ / [ trivia ] new_ / [ trivia ] break_ / [ trivia ] do_ / [ trivia ] kill_ / [ trivia ] view_ / [ trivia ] merge_ / [ trivia ] xecute_ / [ trivia ] ( CLOSE / ELSE / GOTO / JOB / LOCK / OPEN / TCOMMIT / TRESTART / TROLLBACK / TSTART / USE )
+  postcondition = [ trivia ] COLON expression
+  expression = [ trivia ] term * ( ( ( [ trivia ] * ( ( [ trivia ] SPACE ) ) [ trivia ] ( ADD / EXPONENT / SUBTRACT / DIVIDE / INTDIVIDE / MODULO / MULTIPLY ) [ trivia ] expression ) ~ ) )
+  term = [ trivia ] variable / [ trivia ] function_ / [ trivia ] NUMBER / [ trivia ] LPAREN expression RPAREN
+  condition = ( ( [ trivia ] term [ trivia ] ( ( NGT ~ ) / ( NLT ~ ) / ( LT ~ ) / ( GT ~ ) / ( EQUALS ~ ) / NGT / NLT / LT / GT / EQUALS ) term ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ~ / ( ( [ trivia ] term ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) ) ~ / ( [ trivia ] term [ trivia ] ( ( NGT ~ ) / ( NLT ~ ) / ( LT ~ ) / ( GT ~ ) / ( EQUALS ~ ) / NGT / NLT / LT / GT / EQUALS ) term ) ~ / ( [ trivia ] term ) ~ / ( [ trivia ] term [ trivia ] ( ( NGT ~ ) / ( NLT ~ ) / ( LT ~ ) / ( GT ~ ) / ( EQUALS ~ ) / NGT / NLT / LT / GT / EQUALS ) term ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / ( [ trivia ] term ) !( !( ( [ trivia ] ( ( %x0A / %x0D / %x20 / %x3A / %x42-48 / %x4A-4F / %x51-58 / %x62-68 / %x6A-6F / %x71-78 ) / [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) / [ trivia ] term [ trivia ] ( ( NGT ~ ) / ( NLT ~ ) / ( LT ~ ) / ( GT ~ ) / ( EQUALS ~ ) / NGT / NLT / LT / GT / EQUALS ) term / [ trivia ] term
   identifier = [ trivia ] IDENTIFIER
-  variable = [ trivia ] ( * ( ( [ trivia ] ( CARAT / AMPERSAND ) ) ) identifier )
-  function_ = [ trivia ] ( DOLLAR identifier [ ( [ trivia ] ( LPAREN arglist RPAREN ) ) ] )
-  break_ = [ trivia ] ( BREAK [ ( [ trivia ] postcondition ) ] )
-  do_ = [ trivia ] ( DO [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) identifier [ ( [ trivia ] ( LPAREN [ ( [ trivia ] paramlist ) ] RPAREN ) ) ] )
-  for_ = [ trivia ] ( FOR 1* ( ( [ trivia ] SPACE ) ) term EQUALS term COLON [ ( [ trivia ] ( term COLON ) ) ] term 1* ( ( [ trivia ] SPACE ) ) * ( ( [ trivia ] ( command [ ( [ trivia ] SPACE ) ] ) ) ) COLON * ( ( [ trivia ] SPACE ) ) condition )
-  halt_ = [ trivia ] ( HALT [ ( [ trivia ] postcondition ) ] )
-  hang_ = [ trivia ] ( HANG [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) term )
-  if_ = [ trivia ] ( IF 1* ( ( [ trivia ] SPACE ) ) condition * ( ( [ trivia ] SPACE ) ) command )
-  kill_ = [ trivia ] ( KILL [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) arglist )
-  merge_ = [ trivia ] ( MERGE [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) term EQUALS term * ( ( [ trivia ] ( "," term EQUALS term ) ) ) )
-  new_ = [ trivia ] ( NEW [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) arglist )
-  quit_ = [ trivia ] ( QUIT [ ( [ trivia ] postcondition ) ] [ ( [ trivia ] ( 1* ( ( [ trivia ] SPACE ) ) term ) ) ] )
-  read_ = [ trivia ] ( READ [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) arglist )
-  set_ = [ trivia ] ( SET [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) assign * ( ( [ trivia ] ( "," assign ) ) ) )
-  view_ = [ trivia ] ( VIEW [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) IDENTIFIER )
-  write_ = [ trivia ] ( WRITE [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) arglist )
-  xecute_ = [ trivia ] ( XECUTE [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) STRING_LITERAL )
-  assign = [ trivia ] ( [ ( [ trivia ] ( [ ( [ trivia ] LPAREN ) ] arglist [ ( [ trivia ] RPAREN ) ] ) ) ] * ( ( [ trivia ] SPACE ) ) EQUALS * ( ( [ trivia ] SPACE ) ) arg )
-  arglist = [ trivia ] ( arg * ( ( [ trivia ] ( * ( ( [ trivia ] SPACE ) ) COMMA arg ) ) ) )
+  variable = [ trivia ] * ( ( [ trivia ] ( CARAT / AMPERSAND ) ) ) identifier
+  function_ = [ trivia ] DOLLAR identifier [ ( [ trivia ] LPAREN [ trivia ] arglist [ trivia ] RPAREN ) ]
+  break_ = [ trivia ] BREAK [ ( ( [ trivia ] postcondition ) ~ ) ]
+  do_ = [ trivia ] DO [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) identifier [ ( [ trivia ] LPAREN [ trivia ] [ ( [ trivia ] paramlist ) ] [ trivia ] RPAREN ) ]
+  for_ = [ trivia ] FOR 1* ( ( [ trivia ] SPACE ) ) term EQUALS term COLON [ ( ( [ trivia ] term [ trivia ] COLON ) ~ ) ] term 1* ( ( [ trivia ] SPACE ) ) * ( ( [ trivia ] !( COLON ) [ trivia ] command [ trivia ] [ ( [ trivia ] SPACE ) ] ) ) COLON * ( ( [ trivia ] SPACE ) ) condition
+  halt_ = [ trivia ] HALT [ ( ( [ trivia ] postcondition ) ~ ) ]
+  hang_ = [ trivia ] HANG [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) term
+  if_ = [ trivia ] IF 1* ( ( [ trivia ] SPACE ) ) condition * ( ( [ trivia ] SPACE ) ) command
+  kill_ = [ trivia ] KILL [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) arglist
+  merge_ = [ trivia ] MERGE [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) term EQUALS term * ( ( [ trivia ] "," [ trivia ] term [ trivia ] EQUALS [ trivia ] term ) )
+  new_ = [ trivia ] NEW [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) arglist
+  quit_ = [ trivia ] QUIT [ ( ( [ trivia ] postcondition ) ~ ) ] [ ( ( [ trivia ] 1* ( ( [ trivia ] SPACE ) ) [ trivia ] term ) ~ ) ]
+  read_ = [ trivia ] READ [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) arglist
+  set_ = [ trivia ] SET [ ( [ trivia ] postcondition ) ] 1* ( ( ( [ trivia ] !( assign ) SPACE ) ~ ) ) assign * ( ( [ trivia ] "," [ trivia ] assign ) )
+  view_ = [ trivia ] VIEW [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) IDENTIFIER
+  write_ = [ trivia ] WRITE [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) arglist
+  xecute_ = [ trivia ] XECUTE [ ( [ trivia ] postcondition ) ] 1* ( ( [ trivia ] SPACE ) ) STRING_LITERAL
+  assign = [ trivia ] [ ( [ trivia ] ( ( ( [ trivia ] LPAREN [ trivia ] arglist [ trivia ] [ ( [ trivia ] RPAREN ) ] ) ~ ) / ( ( [ trivia ] arglist [ trivia ] [ ( [ trivia ] RPAREN ) ] ) ~ ) / ( [ trivia ] LPAREN [ trivia ] arglist [ trivia ] [ ( [ trivia ] RPAREN ) ] ) / ( [ trivia ] arglist [ trivia ] [ ( [ trivia ] RPAREN ) ] ) ) ) ] * ( ( [ trivia ] SPACE ) ) EQUALS * ( ( [ trivia ] SPACE ) ) arg
+  arglist = [ trivia ] arg * ( ( ( [ trivia ] * ( ( [ trivia ] SPACE ) ) [ trivia ] COMMA [ trivia ] arg ) ~ ) )
   arg = [ trivia ] expression / [ trivia ] ( BANG / STRING_LITERAL )
   atomic BREAK = ( B R E A K )
   atomic CLOSE = ( C L O S E )
@@ -92,7 +92,7 @@ grammar mumps version "1.0.0" edition 2 {
   atomic DOT = "."
   atomic CONCAT = "_"
   atomic IDENTIFIER = ( ( %x61-7A / %x41-5A ) * ( ( %x61-7A / %x41-5A / %x30-39 ) ) )
-  atomic STRING_LITERAL = ( "\"" * ( ( "\"\"" / ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) ) ) "\"" )
+  atomic STRING_LITERAL = ( "\"" *? ( ( "\"\"" / ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) ) ) !( ( 1*? ( ( "\"\"" / ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) ) ) "\"" ) ) "\"" )
   atomic NUMBER = ( 1* ( %x30-39 ) [ ( "." 1* ( %x30-39 ) ) ] )
   atomic NOT = "'"
   atomic A = ( "a" / "A" )
@@ -125,12 +125,6 @@ grammar mumps version "1.0.0" edition 2 {
   atomic SPACE = " "
   atomic CR = 1* ( ( %x0A / %x0D ) )
   atomic WS = %x09
-  entry main: program
-  test {
-    accept "math()\n write (1+2)*3\n"
-    accept "xxxx()\n  set x=\"hello\"\n"
-    accept "hello()\n write \"Hello World!\",!\n"
-    reject "\n FOR I=1:1:100 WRITE I,! QUIT:I=56\n"
-    reject "FIBONACCI ; compute the Fibonacci series\n SET (A,B)=1\n FOR I=1:1 SET S=A+B WRITE !,S SET A=B SET B=S QUIT:S>100\n WRITE !,\"Result= \",S\n"
-  }
+  __antlr_start = program * ( %x00-D7FF / %xE000-10FFFF )
+  entry main: __antlr_start
 }
