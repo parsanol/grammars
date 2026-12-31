@@ -1,0 +1,56 @@
+name: language-pack
+
+# The language-pack builder gate (parsanol/grammars#74).
+#
+# The full pack (733 lite languages + 564 sealed artifacts, ~90 MB) is
+# generated build output, not committed: see tools/pack/README.md.  This
+# job proves the builder end to end on every PR:
+#
+#   1. its unit tests (derivation rules, a synthetic build, determinism,
+#      writes-only-into-out);
+#   2. a subset pack over real lite grammars and sealed artifacts built
+#      TWICE from the same checkout — the two output trees must be
+#      byte-identical;
+#   3. verify_pack.py over the subset: every index checksum matches its
+#      .pargc file, no stray artifact, honest counts.
+#
+# The compiler and packer versions are pinned: the pack checksums are a
+# function of them, and the index records both (provenance.compiler /
+# provenance.packer).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: {}
+
+env:
+  PARSANOL_COMPILER_VERSION: 1.8.41.0
+  PARSANOL_PYTHON_VERSION: 1.8.41.1
+
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4.8'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install parsanol (the PARG compiler)
+        run: gem install parsanol -v "$PARSANOL_COMPILER_VERSION"
+      - name: Install parsanol (the Python runtime and packer)
+        run: python3 -m pip install "parsanol==$PARSANOL_PYTHON_VERSION"
+      - name: Builder unit and integration tests
+        run: python3 -m unittest tools/pack/test_build_pack.py -v
+      - name: A subset pack built twice is byte-identical
+        run: |
+          set -euo pipefail
+          subset=abnf,docker,ini,json,lua,tea,toml,yaml,yaml_pygments
+          python3 tools/pack/build_pack.py --out /tmp/pack-a --languages "$subset" --jobs 4
+          python3 tools/pack/build_pack.py --out /tmp/pack-b --languages "$subset" --jobs 4
+          diff -r /tmp/pack-a /tmp/pack-b
+          echo "two builds of the subset are byte-identical"
+          python3 tools/pack/verify_pack.py --pack /tmp/pack-a

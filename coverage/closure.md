@@ -1,17 +1,17 @@
 # Semalume lite tier deep-grammar closure
 
-- Generated: 2026-12-30T12:15:31+00:00
+- Generated: 2026-12-31T13:37:40+00:00
 - Ledger: `coverage/ledger.json` (generated 2026-12-30T12:15:30+00:00, sha256 `7ed3035078641bc299eafaa3998df1db4da07499e4cb927d81720601fdef88b3`)
 - Upstream: antlr/grammars-v4 @ `7f7aa9e10e45596fd3620718409fc998b3664ec7` (2026-12-18T17:14:08-06:00)
-- Lite tier languages: 732 (`lite/manifests/*.json`)
+- Lite tier languages: 733 (`lite/manifests/*.json`)
 
 ## Totals
 
 | metric | count |
 |---|---:|
-| languages | 732 |
+| languages | 733 |
 | deep (>= 1 deep PARG grammar) | 125 |
-| gap (tracked, no deep grammar) | 607 |
+| gap (tracked, no deep grammar) | 608 |
 | languages with >1 unit (duplicate) | 29 |
 | units matched to deep grammars | 239 |
 
@@ -185,18 +185,18 @@ Each gap language has no unit in `coverage/ledger.json` whose `semalume_language
 
 > no ANTLR grammars-v4 unit in coverage/ledger.json matches this Semalume language id — tracked gap (hand-written deep grammar or grammars-v4 port needed)
 
-Gap languages (607):
+Gap languages (608):
 
   abap, actionscript, actionscript_pygments, addmusick, adl, adoc, agda, aheui
   ambienttalk, amdgpu, ampl, androidbp, antlr_actionscript, antlr_cpp
   antlr_csharp, antlr_java, antlr_objc, antlr_perl, antlr_python, antlr_ruby
   apache, apdl, apiblueprint, apple_script, arduino, armasm, arrow, arturo
-  asc, asn1, aspx_cs, aspx_vb, asymptote, augeas, autohotkey, autoit, bare
-  basemake, bash_pygments, batch_pygments, batchfile, bbcbasic, bbcode, bc
-  bdd, befunge, berry, biml, blitzbasic, blitzmax, boa, boo, boogie, bpf, bqn
-  brightscript, bsl, bst, bugs, c_objdump, c_pygments, ca65, cadl, camkes
-  capdl, carbon, cbmbas, cddl, ceylon, cfengine3, cfm, cfs, cfscript
-  chaiscript, chapel, charmci, cheetah, cirru, cisco_ios, clay, cmhg
+  asc, asciichem, asn1, aspx_cs, aspx_vb, asymptote, augeas, autohotkey
+  autoit, bare, basemake, bash_pygments, batch_pygments, batchfile, bbcbasic
+  bbcode, bc, bdd, befunge, berry, biml, blitzbasic, blitzmax, boa, boo
+  boogie, bpf, bqn, brightscript, bsl, bst, bugs, c_objdump, c_pygments, ca65
+  cadl, camkes, capdl, carbon, cbmbas, cddl, ceylon, cfengine3, cfm, cfs
+  cfscript, chaiscript, chapel, charmci, cheetah, cirru, cisco_ios, clay, cmhg
   cobolfree, codeowners, coffeescript, coldfusion_markup_pygments, comal
   componentpascal, conf, console, cplint, cpp_objdump, cpp_pygments, cpsa
   crmsh, cryptol, crystal, csharp_pygments, csound, csound_document
