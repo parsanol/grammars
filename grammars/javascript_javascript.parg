@@ -9,7 +9,7 @@ grammar JavaScriptParser version "1.0.0" edition 2 {
   program = ( [ trivia ] [ ( [ trivia ] HashBangLine ) ] * ( ( [ trivia ] programItem ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as program
   programItem = ( sourceElement / RawLine ) as programItem
   sourceElement = ( [ trivia ] statement ) as sourceElement
-  statement = ( [ trivia ] block / [ trivia ] variableStatement / [ trivia ] importStatement / [ trivia ] exportStatement / [ trivia ] emptyStatement_ / [ trivia ] classDeclaration / [ trivia ] functionDeclaration / [ trivia ] expressionStatement / [ trivia ] ifStatement / [ trivia ] iterationStatement / [ trivia ] continueStatement / [ trivia ] breakStatement / [ trivia ] returnStatement / [ trivia ] yieldStatement / [ trivia ] withStatement / [ trivia ] labelledStatement / [ trivia ] switchStatement / [ trivia ] throwStatement / [ trivia ] tryStatement / [ trivia ] debuggerStatement ) as statement
+  statement = ( [ trivia ] block / [ trivia ] variableStatement / [ trivia ] importStatement / [ trivia ] exportStatement / [ trivia ] emptyStatement_ / [ trivia ] classDeclaration / [ trivia ] functionDeclaration / [ trivia ] labelledStatement / [ trivia ] expressionStatement / [ trivia ] ifStatement / [ trivia ] iterationStatement / [ trivia ] continueStatement / [ trivia ] breakStatement / [ trivia ] returnStatement / [ trivia ] yieldStatement / [ trivia ] withStatement / [ trivia ] switchStatement / [ trivia ] throwStatement / [ trivia ] tryStatement / [ trivia ] debuggerStatement ) as statement
   block = ( [ trivia ] ( OpenBrace [ ( [ trivia ] statementList ) ] [ trivia ] TemplateCloseBrace ) ) as block
   statementList = ( [ trivia ] 1* ( ( [ trivia ] statement ) ) ) as statementList
   importStatement = ( [ trivia ] ( Import [ trivia ] importFromBlock ) ) as importStatement
@@ -34,7 +34,11 @@ grammar JavaScriptParser version "1.0.0" edition 2 {
   emptyStatement_ = ( [ trivia ] SemiColon ) as emptyStatement_
   expressionStatement = ( [ trivia ] ( expressionSequence [ trivia ] eos ) ) as expressionStatement
   ifStatement = ( [ trivia ] ( If [ trivia ] OpenParen [ trivia ] expressionSequence [ trivia ] CloseParen [ trivia ] statement [ ( [ trivia ] ( Else [ trivia ] statement ) ) ] ) ) as ifStatement
-  iterationStatement = ( [ trivia ] ( Do [ trivia ] statement [ trivia ] While [ trivia ] OpenParen [ trivia ] expressionSequence [ trivia ] CloseParen [ trivia ] eos ) / [ trivia ] ( While [ trivia ] OpenParen [ trivia ] expressionSequence [ trivia ] CloseParen [ trivia ] statement ) / [ trivia ] ( For [ trivia ] OpenParen [ ( [ trivia ] ( expressionSequence / variableDeclarationList ) ) ] [ trivia ] SemiColon [ ( [ trivia ] expressionSequence ) ] [ trivia ] SemiColon [ ( [ trivia ] expressionSequence ) ] [ trivia ] CloseParen [ trivia ] statement ) / [ trivia ] ( For [ trivia ] OpenParen ( [ trivia ] singleExpression / [ trivia ] singleVariableDeclaration ) [ trivia ] In [ trivia ] expressionSequence [ trivia ] CloseParen [ trivia ] statement ) / [ trivia ] ( For [ ( [ trivia ] Await ) ] [ trivia ] OpenParen ( [ trivia ] singleExpression / [ trivia ] singleVariableDeclaration ) [ trivia ] Of [ trivia ] expressionSequence [ trivia ] CloseParen [ trivia ] statement ) ) as iterationStatement
+  iterationStatement = ( [ trivia ] ( Do [ trivia ] statement [ trivia ] While [ trivia ] OpenParen [ trivia ] expressionSequence [ trivia ] CloseParen [ trivia ] eos ) / [ trivia ] ( While [ trivia ] OpenParen [ trivia ] expressionSequence [ trivia ] CloseParen [ trivia ] statement ) / [ trivia ] ( For [ trivia ] OpenParen [ ( [ trivia ] ( variableDeclarationList / expressionSequence ) ) ] forSemi1 [ ( forCondSeq ) ] forSemi2 [ ( forUpdateSeq ) ] [ trivia ] CloseParen [ trivia ] statement ) / [ trivia ] ( For [ trivia ] OpenParen ( [ trivia ] singleVariableDeclaration / [ trivia ] singleExpression ) [ trivia ] In [ trivia ] expressionSequence [ trivia ] CloseParen [ trivia ] statement ) / [ trivia ] ( For [ ( [ trivia ] Await ) ] [ trivia ] OpenParen ( [ trivia ] singleVariableDeclaration / [ trivia ] singleExpression ) [ trivia ] Of [ trivia ] expressionSequence [ trivia ] CloseParen [ trivia ] statement ) ) as iterationStatement
+  forSemi1 = ( [ trivia ] SemiColon ) as forSemi1
+  forSemi2 = ( [ trivia ] SemiColon ) as forSemi2
+  forCondSeq = ( [ trivia ] expressionSequence ) as forCondSeq
+  forUpdateSeq = ( [ trivia ] expressionSequence ) as forUpdateSeq
   varModifier = ( [ trivia ] Var / [ trivia ] let_ / [ trivia ] Const ) as varModifier
   continueStatement = ( [ trivia ] ( Continue [ ( [ trivia ] identifier ) ] [ trivia ] eos ) ) as continueStatement
   breakStatement = ( [ trivia ] ( Break [ ( [ trivia ] identifier ) ] [ trivia ] eos ) ) as breakStatement
@@ -55,7 +59,7 @@ grammar JavaScriptParser version "1.0.0" edition 2 {
   functionDeclaration = ( [ trivia ] ( [ ( [ trivia ] Async ) ] [ trivia ] Function_ [ ( [ trivia ] Multiply ) ] [ trivia ] identifier [ trivia ] OpenParen [ ( [ trivia ] formalParameterList ) ] [ trivia ] CloseParen [ trivia ] functionBody ) ) as functionDeclaration
   classDeclaration = ( [ trivia ] ( Class [ trivia ] identifier [ trivia ] classTail ) ) as classDeclaration
   classTail = ( [ trivia ] ( [ ( [ trivia ] ( Extends [ trivia ] singleExpression ) ) ] [ trivia ] OpenBrace * ( ( [ trivia ] !( TemplateCloseBrace ) [ trivia ] classElement ) ) [ trivia ] TemplateCloseBrace ) ) as classTail
-  classElement = ( [ trivia ] ( [ ( [ trivia ] ( Static / identifier ) ) ] [ trivia ] methodDefinition ) / [ trivia ] ( [ ( [ trivia ] ( Static / identifier ) ) ] [ trivia ] fieldDefinition ) / [ trivia ] ( ( Static / identifier ) [ trivia ] block ) / [ trivia ] emptyStatement_ ) as classElement
+  classElement = ( [ trivia ] ( * ( ( [ trivia ] Static ) ) [ trivia ] methodDefinition ) / [ trivia ] ( * ( ( [ trivia ] Static ) ) [ trivia ] fieldDefinition ) / [ trivia ] ( ( Static / identifier ) [ trivia ] block ) / [ trivia ] emptyStatement_ ) as classElement
   methodDefinition = ( [ trivia ] ( [ ( [ trivia ] Async ) ] [ ( [ trivia ] Multiply ) ] [ trivia ] classElementName [ trivia ] OpenParen [ ( [ trivia ] formalParameterList ) ] [ trivia ] CloseParen [ trivia ] functionBody ) / [ trivia ] ( [ ( [ trivia ] Multiply ) ] [ trivia ] getter [ trivia ] OpenParen [ trivia ] CloseParen [ trivia ] functionBody ) / [ trivia ] ( [ ( [ trivia ] Multiply ) ] [ trivia ] setter [ trivia ] OpenParen [ ( [ trivia ] formalParameterList ) ] [ trivia ] CloseParen [ trivia ] functionBody ) ) as methodDefinition
   fieldDefinition = ( [ trivia ] ( classElementName [ ( [ trivia ] initializer ) ] ) ) as fieldDefinition
   classElementName = ( [ trivia ] propertyName / [ trivia ] privateIdentifier ) as classElementName
@@ -85,7 +89,7 @@ grammar JavaScriptParser version "1.0.0" edition 2 {
   assignmentOperator = ( [ trivia ] MultiplyAssign / [ trivia ] DivideAssign / [ trivia ] ModulusAssign / [ trivia ] PlusAssign / [ trivia ] MinusAssign / [ trivia ] LeftShiftArithmeticAssign / [ trivia ] RightShiftArithmeticAssign / [ trivia ] RightShiftLogicalAssign / [ trivia ] BitAndAssign / [ trivia ] BitXorAssign / [ trivia ] BitOrAssign / [ trivia ] PowerAssign / [ trivia ] NullishCoalescingAssign ) as assignmentOperator
   literal = ( [ trivia ] NullLiteral / [ trivia ] BooleanLiteral / [ trivia ] StringLiteral / [ trivia ] templateStringLiteral / [ trivia ] RegularExpressionLiteral / [ trivia ] numericLiteral / [ trivia ] bigintLiteral ) as literal
   templateStringLiteral = ( [ trivia ] ( BackTick * ( ( [ trivia ] !( BackTick ) [ trivia ] templateStringAtom ) ) [ trivia ] BackTick ) ) as templateStringLiteral
-  templateStringAtom = ( [ trivia ] TemplateStringAtom / [ trivia ] ( TemplateStringStartExpression [ trivia ] singleExpression [ trivia ] TemplateCloseBrace ) ) as templateStringAtom
+  templateStringAtom = ( [ trivia ] ( TemplateStringEscape / TemplateStringAtom ) / [ trivia ] ( TemplateStringStartExpression [ trivia ] singleExpression [ trivia ] TemplateCloseBrace ) ) as templateStringAtom
   numericLiteral = ( [ trivia ] DecimalLiteral / [ trivia ] HexIntegerLiteral / [ trivia ] OctalIntegerLiteral / [ trivia ] OctalIntegerLiteral2 / [ trivia ] BinaryIntegerLiteral ) as numericLiteral
   bigintLiteral = ( [ trivia ] BigDecimalIntegerLiteral / [ trivia ] BigHexIntegerLiteral / [ trivia ] BigOctalIntegerLiteral / [ trivia ] BigBinaryIntegerLiteral ) as bigintLiteral
   getter = ( [ trivia ] ( identifier [ trivia ] classElementName ) ) as getter
@@ -159,7 +163,7 @@ grammar JavaScriptParser version "1.0.0" edition 2 {
   atomic ARROW = ( "=>" ) as ARROW
   atomic NullLiteral = ( "null" ) as NullLiteral
   atomic BooleanLiteral = ( "true" / "false" ) as BooleanLiteral
-  atomic DecimalLiteral = ( ( DecimalIntegerLiteral "." %x30-39 * ( ( %x30-39 / %x5F ) ) [ ExponentPart ] ) / ( "." %x30-39 * ( ( %x30-39 / %x5F ) ) [ ExponentPart ] ) / ( DecimalIntegerLiteral [ ExponentPart ] ) ) as DecimalLiteral
+  atomic DecimalLiteral = ( ( DecimalIntegerLiteral "." * ( ( %x30-39 / %x5F ) ) [ ExponentPart ] ) / ( "." 1* ( ( %x30-39 / %x5F ) ) [ ExponentPart ] ) / ( DecimalIntegerLiteral [ ExponentPart ] ) ) as DecimalLiteral
   atomic HexIntegerLiteral = ( "0" ( %x58 / %x78 ) ( %x30-39 / %x41-46 / %x61-66 ) * ( HexDigit ) ) as HexIntegerLiteral
   atomic OctalIntegerLiteral = ( "0" 1* ( %x30-37 ) ) as OctalIntegerLiteral
   atomic OctalIntegerLiteral2 = ( "0" ( %x4F / %x6F ) %x30-37 * ( ( %x30-37 / %x5F ) ) ) as OctalIntegerLiteral2
@@ -229,6 +233,7 @@ grammar JavaScriptParser version "1.0.0" edition 2 {
   atomic UnexpectedCharacter = ( ( %x00-D7FF / %xE000-10FFFF ) ) as UnexpectedCharacter
   atomic BackTickInside = ( "`" ) as BackTickInside
   atomic TemplateStringStartExpression = ( "${" ) as TemplateStringStartExpression
+  atomic TemplateStringEscape = ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) as TemplateStringEscape
   atomic TemplateStringAtom = ( ( %x00-5F / %x61-D7FF / %xE000-10FFFF ) ) as TemplateStringAtom
   atomic DoubleStringCharacter = ( ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / ( "\\" EscapeSequence ) / LineContinuation )
   atomic SingleStringCharacter = ( ( %x00-09 / %x0B-0C / %x0E-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) / ( "\\" EscapeSequence ) / LineContinuation )
