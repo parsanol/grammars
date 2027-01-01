@@ -5,9 +5,15 @@
 grammar PhpParser version "1.0.0" edition 2 {
   atomic __trivia_ws_SeaWhitespace = ( 1* ( ( %i%x09-0A / %i%x0D / %i%x20 ) ) )
   trivia = 1*( __trivia_ws_SeaWhitespace / PhpLineComment / MultiLineComment / HtmlComment )
-  htmlDocument = ( [ trivia ] [ ( [ trivia ] Shebang ) ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( [ trivia ] inlineHtml / [ trivia ] phpBlock ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as htmlDocument
-  inlineHtml = ( [ trivia ] 1* ( ( [ trivia ] htmlElement ) ) / [ trivia ] scriptText ) as inlineHtml
-  htmlElement = ( [ trivia ] phpBlock / [ trivia ] HtmlDtd / [ trivia ] HtmlScriptOpen / [ trivia ] HtmlStyleOpen / [ trivia ] HtmlSlashClose / [ trivia ] HtmlName / [ trivia ] HtmlClose / [ trivia ] HtmlOpen / [ trivia ] HtmlText / [ trivia ] HtmlSlash / [ trivia ] HtmlStartQuoteString / [ trivia ] HtmlEndQuoteString / [ trivia ] HtmlStartDoubleQuoteString / [ trivia ] HtmlEndDoubleQuoteString / [ trivia ] HtmlHex / [ trivia ] HtmlDecimal / [ trivia ] HtmlQuoteString / [ trivia ] HtmlDoubleQuoteString / [ trivia ] StyleBody / [ trivia ] HtmlEquals / [ trivia ] HtmlScriptClose / [ trivia ] XmlStart * ( ( [ trivia ] !( XmlClose ) [ trivia ] XmlText ) ) [ trivia ] XmlClose ) as htmlElement
+  htmlDocument = ( [ trivia ] [ ( [ trivia ] Shebang ) ] 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( [ trivia ] inlineHtml / [ trivia ] phpBlock ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as htmlDocument / ( [ trivia ] 1* ( ( [ trivia ] RAW_CHAR ) ) [ trivia ] ) as htmlDocument / ( [ trivia ] ) as htmlDocument
+  inlineHtml = ( [ trivia ] htmlRegion ) as inlineHtml
+  htmlRegion = ( [ trivia ] 1* ( ( [ trivia ] htmlElement ) ) / [ trivia ] scriptText ) as htmlRegion
+  htmlElement = ( [ trivia ] HtmlDtd / [ trivia ] htmlTag / [ trivia ] HtmlHex / [ trivia ] HtmlHash / [ trivia ] HtmlText ) as htmlElement
+  htmlTag = ( [ trivia ] !( PHPStart / PHPStartEcho ) HtmlOpen [ ( [ trivia ] HtmlSlash ) ] [ trivia ] HtmlName * ( ( [ trivia ] htmlTagAttribute ) ) [ trivia ] ( HtmlSlashClose / HtmlClose ) ) as htmlTag
+  htmlTagAttribute = ( [ trivia ] HtmlName [ ( [ trivia ] HtmlEquals [ ( [ trivia ] htmlTagValue ) ] ) ] ) as htmlTagAttribute
+  htmlTagValue = ( [ trivia ] ( htmlQuotedValue / htmlUnquotedValue / HtmlDecimal / HtmlHex ) ) as htmlTagValue
+  htmlQuotedValue = ( [ trivia ] ( ( HtmlStartDoubleQuoteString * ( ( HtmlDoubleQuoteString ) ) HtmlEndDoubleQuoteString ) / ( HtmlStartQuoteString * ( ( HtmlQuoteString ) ) HtmlEndQuoteString ) ) ) as htmlQuotedValue
+  htmlUnquotedValue = ( [ trivia ] 1* ( ( HtmlName / HtmlDecimal / HtmlHex / ( HtmlSlash !( HtmlClose ) ) ) ) ) as htmlUnquotedValue
   scriptText = ( [ trivia ] 1* ( ( [ trivia ] ScriptText ) ) ) as scriptText
   phpBlock = ( [ trivia ] ( ( PHPStartEcho [ trivia ] expressionList [ trivia ] [ ( [ trivia ] PHPEnd ) ] ) / ( PHPStart * ( ( [ trivia ] importStatement ) ) * ( ( [ trivia ] topStatement ) ) [ trivia ] ( [ trivia ] PHPEnd / !( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) as phpBlock
   importStatement = ( [ trivia ] Import [ trivia ] Namespace [ trivia ] namespaceNameList [ trivia ] SemiColon ) as importStatement
@@ -144,7 +150,8 @@ grammar PhpParser version "1.0.0" edition 2 {
   magicConstant = ( [ trivia ] Namespace__ / [ trivia ] Class__ / [ trivia ] Traic__ / [ trivia ] Function__ / [ trivia ] Method__ / [ trivia ] Line__ / [ trivia ] File__ / [ trivia ] Dir__ ) as magicConstant
   primitiveType = ( [ trivia ] BoolType / [ trivia ] IntType / [ trivia ] Int64Type / [ trivia ] DoubleType / [ trivia ] StringType / [ trivia ] Resource / [ trivia ] ObjectType / [ trivia ] Array ) as primitiveType
   castOperation = ( [ trivia ] BoolType / [ trivia ] Int8Cast / [ trivia ] Int16Cast / [ trivia ] IntType / [ trivia ] Int64Type / [ trivia ] UintCast / [ trivia ] DoubleCast / [ trivia ] DoubleType / [ trivia ] FloatCast / [ trivia ] StringType / [ trivia ] BinaryCast / [ trivia ] UnicodeCast / [ trivia ] Array / [ trivia ] ObjectType / [ trivia ] Resource / [ trivia ] Unset ) as castOperation
-  atomic PhpLineComment = ( ( %i"//" / ( %i"#" !( "[" ) ) ) * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as PhpLineComment
+  atomic RAW_CHAR = ( %x00-D7FF / %xE000-10FFFF ) as RAW_CHAR
+  atomic PhpLineComment = ( ( %i"//" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) / ( %i"#" ( %x09 / %x20 ) * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) ) as PhpLineComment
   atomic SeaWhitespace = ( 1* ( ( %i%x09-0A / %i%x0D / %i%x20 ) ) ) as SeaWhitespace
   atomic HtmlText = ( 1* ( ( %i%x00-22 / %i%x24-3B / %i%x3D-D7FF / %i%xE000-10FFFF ) ) ) as HtmlText
   atomic XmlStart = ( %i"<?xml" ) as XmlStart
@@ -169,6 +176,7 @@ grammar PhpParser version "1.0.0" edition 2 {
   atomic HtmlEquals = ( %i"=" ) as HtmlEquals
   atomic HtmlStartQuoteString = ( [ %i"\\" ] %i"'" ) as HtmlStartQuoteString
   atomic HtmlStartDoubleQuoteString = ( [ %i"\\" ] %i"\"" ) as HtmlStartDoubleQuoteString
+  atomic HtmlHash = ( %i"#" ) as HtmlHash
   atomic HtmlHex = ( %i"#" 1* ( HexDigit ) ) as HtmlHex
   atomic HtmlDecimal = ( 1* ( Digit ) ) as HtmlDecimal
   atomic HtmlSpace = ( 1* ( ( %i%x09-0A / %i%x0D / %i%x20 ) ) ) as HtmlSpace
