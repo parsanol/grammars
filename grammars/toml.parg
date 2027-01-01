@@ -30,11 +30,11 @@ grammar Toml version "1.0.0" edition 2 {
   toml = *( line_sep ) [ expr_line *( line_sep expr_line ) ] *1( line_sep )
   expr_line = ( table_header / keyval ) as expr_line
 
-  keyval = ( key ws "=" ws value ) as keyval
-  table_header = ( "[[" ws key ws "]]" / "[" ws key ws "]" ) as table_header
-  key = ( simple_key *( ws "." ws simple_key ) ) as key
+  keyval = ( key ws eq ws value ) as keyval
+  table_header = ( ldouble_bracket ws key ws rdouble_bracket / lbracket ws key ws rbracket ) as table_header
+  key = ( simple_key *( ws dot ws simple_key ) ) as key
   simple_key = ( bare_key / basic_string / literal_string ) as simple_key
-  bare_key = ( 1*( %x41-5A / %x61-7A / %x30-39 / %x5F / %x2D ) ) as bare_key
+  bare_key = ( 1*( %x41-5A / %x61-7A / %x30-39 / %x5F / %x2D / %x80-10FFFF ) ) as bare_key
 
   ## Values.
   value = ( string / bool / date_time / array / inline_table / float / integer ) as value
@@ -43,31 +43,81 @@ grammar Toml version "1.0.0" edition 2 {
   ## Strings. Multi-line forms open with two quotes; the content run
   ## excludes the quote character (the documented restriction).
   string = ( ml_basic_string / ml_literal_string / basic_string / literal_string ) as string
-  basic_string = ( %x22 *( "\\" ( %x00-10FFFF ) / %x20-21 / %x23-5B / %x5D-10FFFF ) %x22 ) as basic_string
-  literal_string = ( %x27 *( %x20-26 / %x28-10FFFF ) %x27 ) as literal_string
-  ml_basic_string = ( %x22 %x22 %x22 *( %x00-21 / %x23-10FFFF ) %x22 %x22 %x22 ) as ml_basic_string
-  ml_literal_string = ( %x27 %x27 %x27 *( %x00-26 / %x28-10FFFF ) %x27 %x27 %x27 ) as ml_literal_string
+  basic_string = ( dquote_open *( string_escape / basic_text ) dquote_close ) as basic_string
+  literal_string = ( squote_open *( literal_text ) squote_close ) as literal_string
+  ml_basic_string = ( ml_dquote_open [ ml_basic_text ] ml_dquote_close ) as ml_basic_string
+  ml_literal_string = ( ml_squote_open [ ml_literal_text ] ml_squote_close ) as ml_literal_string
 
   ## Numbers. Underscores allowed between digits in every base.
-  integer = ( [ %x2B / %x2D ] ( %x30 ( %x78 / %x58 ) hexnum / %x30 ( %x6F / %x4F ) octnum / %x30 ( %x62 / %x42 ) binnum / decnum ) ) as integer
+  integer = ( [ sign ] ( hex_prefix hexnum / oct_prefix octnum / bin_prefix binnum / decnum ) ) as integer
   hexnum = hexdig *( [ %x5F ] hexdig )
   octnum = %x30-37 *( [ %x5F ] %x30-37 )
   binnum = %x30-31 *( [ %x5F ] %x30-31 )
   decnum = digit *( [ %x5F ] digit )
-  float = ( [ %x2B / %x2D ] ( decfloat / %i"inf" / %i"nan" ) ) as float
-  decfloat = ( decnum "." 1*digit [ ( %x65 / %x45 ) [ %x2B / %x2D ] decnum ] / decnum ( %x65 / %x45 ) [ %x2B / %x2D ] decnum ) as decfloat
+  float = ( [ sign ] ( decfloat / inf_tok / nan_tok ) ) as float
+  decfloat = ( decnum exp_dot 1*digit [ exponent_part ] / decnum exponent_part ) as decfloat
+  exponent_part = ( exp_e [ sign ] decnum ) as exponent_part
 
   ## Date-times (RFC 3339 shapes) and their local prefixes.
-  date_time = ( full_date %x54 full_time / full_date %x20 full_time / full_date / full_time ) as date_time
-  full_date = ( 4*digit %x2D 2*digit %x2D 2*digit ) as full_date
-  full_time = ( 2*digit %x3A 2*digit %x3A 2*digit [ "." 1*digit ] [ ( %x5A / ( %x2B / %x2D ) 2*digit %x3A 2*digit ) ] ) as full_time
+  date_time = ( full_date ( date_t / date_space ) full_time / full_date / full_time ) as date_time
+  full_date = ( date_year date_dash date_month date_dash_b date_day ) as full_date
+  full_time = ( time_hour time_colon time_minute time_colon_b time_second [ time_dot frac_digits ] [ ( time_z / ( time_sign tz_hour time_colon_tz tz_minute ) ) ] ) as full_time
 
   ## Arrays: newlines, comments and trailing commas allowed.
-  array = ( "[" aw [ value aw *( "," aw value aw ) [ "," aw ] ] "]" ) as array
+  array = ( lbracket aw [ value aw *( comma aw value aw ) [ comma aw ] ] rbracket ) as array
 
   ## Inline tables: single-line, no trailing comma.
-  inline_table = ( "{" ws [ keyval ws *( "," ws keyval ws ) ] "}" ) as inline_table
+  inline_table = ( lbrace ws [ keyval ws *( comma ws keyval ws ) ] rbrace ) as inline_table
 
+  eq = ( "=" ) as eq
+  dot = ( "." ) as dot
+  comma = ( "," ) as comma
+  lbracket = ( "[" ) as lbracket
+  rbracket = ( "]" ) as rbracket
+  lbrace = ( "{" ) as lbrace
+  rbrace = ( "}" ) as rbrace
+  ldouble_bracket = ( "[" "[" ) as ldouble_bracket
+  rdouble_bracket = ( "]" "]" ) as rdouble_bracket
+  dquote_open = ( %x22 ) as dquote_open
+  dquote_close = ( %x22 ) as dquote_close
+  squote_open = ( %x27 ) as squote_open
+  squote_close = ( %x27 ) as squote_close
+  ml_dquote_open = ( %x22 %x22 %x22 ) as ml_dquote_open
+  ml_dquote_close = ( %x22 %x22 %x22 ) as ml_dquote_close
+  ml_squote_open = ( %x27 %x27 %x27 ) as ml_squote_open
+  ml_squote_close = ( %x27 %x27 %x27 ) as ml_squote_close
+  string_escape = ( "\\" ( %x00-10FFFF ) ) as string_escape
+  basic_text = ( 1*( %x20-21 / %x23-5B / %x5D-10FFFF ) ) as basic_text
+  literal_text = ( 1*( %x20-26 / %x28-10FFFF ) ) as literal_text
+  ml_basic_text = ( 1*( %x00-21 / %x23-10FFFF ) ) as ml_basic_text
+  ml_literal_text = ( 1*( %x00-26 / %x28-10FFFF ) ) as ml_literal_text
+  sign = ( %x2B / %x2D ) as sign
+  hex_prefix = ( %x30 ( %x78 / %x58 ) ) as hex_prefix
+  oct_prefix = ( %x30 ( %x6F / %x4F ) ) as oct_prefix
+  bin_prefix = ( %x30 ( %x62 / %x42 ) ) as bin_prefix
+  inf_tok = ( %i"inf" ) as inf_tok
+  nan_tok = ( %i"nan" ) as nan_tok
+  exp_dot = ( "." ) as exp_dot
+  exp_e = ( %x65 / %x45 ) as exp_e
+  date_dash = ( "-" ) as date_dash
+  date_dash_b = ( "-" ) as date_dash_b
+  date_t = ( "T" ) as date_t
+  date_space = ( " " ) as date_space
+  time_colon = ( ":" ) as time_colon
+  time_colon_b = ( ":" ) as time_colon_b
+  time_colon_tz = ( ":" ) as time_colon_tz
+  time_dot = ( "." ) as time_dot
+  time_z = ( "Z" ) as time_z
+  time_sign = ( "+" / "-" ) as time_sign
+  date_year = ( 4*( %x30-39 ) ) as date_year
+  date_month = ( 2*( %x30-39 ) ) as date_month
+  date_day = ( 2*( %x30-39 ) ) as date_day
+  time_hour = ( 2*( %x30-39 ) ) as time_hour
+  time_minute = ( 2*( %x30-39 ) ) as time_minute
+  time_second = ( 2*( %x30-39 ) ) as time_second
+  frac_digits = ( 1*( %x30-39 ) ) as frac_digits
+  tz_hour = ( 2*( %x30-39 ) ) as tz_hour
+  tz_minute = ( 2*( %x30-39 ) ) as tz_minute
   digit = %x30-39
   hexdig = %x30-39 / %x41-46 / %x61-66
 
