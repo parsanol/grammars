@@ -33,11 +33,15 @@ grammar Dart2Parser version "1.0.0" edition 2 {
   cascadeSelector = ( [ trivia ] OB [ trivia ] expr [ trivia ] CB / [ trivia ] identifier ) as cascadeSelector
   catchPart = ( [ trivia ] CATCH_ [ trivia ] OP [ trivia ] identifier [ ( [ trivia ] C [ trivia ] identifier ) ] [ trivia ] CP ) as catchPart
   classDeclaration = ( [ trivia ] [ ( [ trivia ] ABSTRACT_ ) ] [ trivia ] CLASS_ [ trivia ] typeIdentifier [ ( [ trivia ] typeParameters ) ] [ ( [ trivia ] superclass ) ] [ ( [ trivia ] interfaces ) ] [ trivia ] OBC * ( ( [ trivia ] !( CBC ) [ trivia ] metadata [ trivia ] classMemberDeclaration ) ) [ trivia ] CBC / [ trivia ] [ ( [ trivia ] ABSTRACT_ ) ] [ trivia ] CLASS_ [ trivia ] mixinApplicationClass ) as classDeclaration
-  classMemberDeclaration = ( [ trivia ] declaration [ trivia ] SC / [ trivia ] methodSignature [ trivia ] functionBody ) as classMemberDeclaration
+  classMemberDeclaration = ( [ trivia ] declaration [ trivia ] SC / [ trivia ] methodSignature [ trivia ] functionBody / [ trivia ] RawStatement ) as classMemberDeclaration
   combinator = ( [ trivia ] SHOW_ [ trivia ] identifierList / [ trivia ] HIDE_ [ trivia ] identifierList ) as combinator
-  compilationUnit = ( [ trivia ] ( partDeclaration / expr / statement / libraryDeclaration ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as compilationUnit
+  compilationUnit = ( [ trivia ] * ( ( [ trivia ] topLevelItem ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as compilationUnit
+  topLevelItem = ( metadataTopLevelDeclaration / topLevelDeclaration / importOrExport / partDirective / partHeader / libraryName / statement / RawLine ) as topLevelItem
+  metadataTopLevelDeclaration = ( [ trivia ] metadata [ trivia ] topLevelDeclaration ) as metadataTopLevelDeclaration
   compoundAssignmentOperator = ( [ trivia ] STE / [ trivia ] SE / [ trivia ] SQSE / [ trivia ] PE / [ trivia ] PLE / [ trivia ] ME / [ trivia ] LTLTE / [ trivia ] GT [ trivia ] GT [ trivia ] GT [ trivia ] EQ / [ trivia ] GT [ trivia ] GT [ trivia ] EQ / [ trivia ] AE / [ trivia ] CIRE / [ trivia ] POE / [ trivia ] QUQUEQ ) as compoundAssignmentOperator
-  conditionalExpression = ( [ trivia ] ifNullExpression [ ( [ trivia ] QU [ trivia ] expressionWithoutCascade [ trivia ] CO [ trivia ] expressionWithoutCascade ) ] ) as conditionalExpression
+  conditionalExpression = ( [ trivia ] ifNullExpression [ ( [ trivia ] QU [ trivia ] condTrue [ trivia ] CO [ trivia ] condFalse ) ] ) as conditionalExpression
+  condTrue = ( [ trivia ] expressionWithoutCascade ) as condTrue
+  condFalse = ( [ trivia ] expressionWithoutCascade ) as condFalse
   configurableUri = ( [ trivia ] uri * ( ( [ trivia ] configurationUri ) ) ) as configurableUri
   configurationUri = ( [ trivia ] IF_ [ trivia ] OP [ trivia ] uriTest [ trivia ] CP [ trivia ] uri ) as configurationUri
   constantConstructorSignature = ( [ trivia ] CONST_ [ trivia ] constructorName [ trivia ] formalParameterList ) as constantConstructorSignature
@@ -58,7 +62,8 @@ grammar Dart2Parser version "1.0.0" edition 2 {
   elements = ( [ trivia ] element * ( ( [ trivia ] C [ trivia ] element ) ) [ ( [ trivia ] C ) ] ) as elements
   enumEntry = ( [ trivia ] metadata [ trivia ] identifier ) as enumEntry
   enumType = ( [ trivia ] ENUM_ [ trivia ] identifier [ trivia ] OBC [ trivia ] enumEntry * ( ( [ trivia ] C [ trivia ] enumEntry ) ) [ ( [ trivia ] C ) ] [ trivia ] CBC ) as enumType
-  equalityExpression = ( [ trivia ] relationalExpression [ ( [ trivia ] equalityOperator [ trivia ] relationalExpression ) ] / [ trivia ] SUPER_ [ trivia ] equalityOperator [ trivia ] relationalExpression ) as equalityExpression
+  equalityExpression = ( [ trivia ] relationalExpression [ ( [ trivia ] equalityOperator [ trivia ] relationalRight ) ] / [ trivia ] SUPER_ [ trivia ] equalityOperator [ trivia ] relationalExpression ) as equalityExpression
+  relationalRight = ( [ trivia ] relationalExpression ) as relationalRight
   equalityOperator = ( [ trivia ] EE / [ trivia ] NE ) as equalityOperator
   expr = ( [ trivia ] assignableExpression [ trivia ] assignmentOperator [ trivia ] expr / [ trivia ] conditionalExpression / [ trivia ] cascade / [ trivia ] throwExpression ) as expr
   expressionElement = ( [ trivia ] expr ) as expressionElement
@@ -90,9 +95,11 @@ grammar Dart2Parser version "1.0.0" edition 2 {
   getterSignature = ( [ trivia ] [ ( [ trivia ] type [ trivia ] &( identifier ) ) ] [ trivia ] GET_ [ trivia ] identifier ) as getterSignature
   identifier = ( [ trivia ] IDENTIFIER / [ trivia ] IMPLEMENTS_ / [ trivia ] COVARIANT_ / [ trivia ] EXTENSION_ / [ trivia ] INTERFACE_ / [ trivia ] ABSTRACT_ / [ trivia ] DEFERRED_ / [ trivia ] EXTERNAL_ / [ trivia ] FUNCTION_ / [ trivia ] OPERATOR_ / [ trivia ] REQUIRED_ / [ trivia ] DYNAMIC_ / [ trivia ] FACTORY_ / [ trivia ] LIBRARY_ / [ trivia ] TYPEDEF_ / [ trivia ] EXPORT_ / [ trivia ] IMPORT_ / [ trivia ] STATIC_ / [ trivia ] NATIVE_ / [ trivia ] MIXIN_ / [ trivia ] ASYNC_ / [ trivia ] AWAIT_ / [ trivia ] YIELD_ / [ trivia ] LATE_ / [ trivia ] PART_ / [ trivia ] HIDE_ / [ trivia ] SHOW_ / [ trivia ] SYNC_ / [ trivia ] GET_ / [ trivia ] SET_ / [ trivia ] AS_ / [ trivia ] OF_ / [ trivia ] ON_ ) as identifier
   identifierList = ( [ trivia ] identifier * ( ( [ trivia ] C [ trivia ] identifier ) ) ) as identifierList
-  ifElement = ( [ trivia ] IF_ [ trivia ] OP [ trivia ] expr [ trivia ] CP [ trivia ] element [ ( [ trivia ] ELSE_ [ trivia ] element ) ] ) as ifElement
+  ifElement = ( [ trivia ] IF_ [ trivia ] OP [ trivia ] expr [ trivia ] CP [ trivia ] element [ ( [ trivia ] ELSE_ [ trivia ] elseElement ) ] ) as ifElement
+  elseElement = ( [ trivia ] element ) as elseElement
   ifNullExpression = ( [ trivia ] logicalOrExpression * ( ( [ trivia ] QUQU [ trivia ] logicalOrExpression ) ) ) as ifNullExpression
-  ifStatement = ( [ trivia ] IF_ [ trivia ] OP [ trivia ] expr [ trivia ] CP [ trivia ] statement [ ( [ trivia ] ELSE_ [ trivia ] statement ) ] ) as ifStatement
+  ifStatement = ( [ trivia ] IF_ [ trivia ] OP [ trivia ] expr [ trivia ] CP [ trivia ] statement [ ( [ trivia ] ELSE_ [ trivia ] elseStatement ) ] ) as ifStatement
+  elseStatement = ( [ trivia ] statement ) as elseStatement
   importOrExport = ( [ trivia ] libraryImport / [ trivia ] libraryExport ) as importOrExport
   importSpecification = ( [ trivia ] IMPORT_ [ trivia ] configurableUri [ ( [ trivia ] [ ( [ trivia ] DEFERRED_ ) ] [ trivia ] AS_ [ trivia ] identifier ) ] * ( ( [ trivia ] !( SC ) [ trivia ] combinator ) ) [ trivia ] SC ) as importSpecification
   incrementOperator = ( [ trivia ] PLPL / [ trivia ] MM ) as incrementOperator
@@ -161,7 +168,8 @@ grammar Dart2Parser version "1.0.0" edition 2 {
   qualifiedName = ( [ trivia ] typeIdentifier [ trivia ] D [ trivia ] identifier / [ trivia ] typeIdentifier [ trivia ] D [ trivia ] typeIdentifier [ trivia ] D [ trivia ] identifier ) as qualifiedName
   redirectingFactoryConstructorSignature = ( [ trivia ] [ ( [ trivia ] CONST_ ) ] [ trivia ] FACTORY_ [ trivia ] constructorName [ trivia ] formalParameterList [ trivia ] EQ [ trivia ] constructorDesignation ) as redirectingFactoryConstructorSignature
   redirection = ( [ trivia ] CO [ trivia ] THIS_ [ ( [ trivia ] D [ trivia ] identifier ) ] [ trivia ] arguments ) as redirection
-  relationalExpression = ( [ trivia ] bitwiseOrExpression [ ( [ trivia ] ( typeTest / typeCast / ( relationalOperator [ trivia ] bitwiseOrExpression ) ) ) ] / [ trivia ] SUPER_ [ trivia ] relationalOperator [ trivia ] bitwiseOrExpression ) as relationalExpression
+  relationalExpression = ( [ trivia ] bitwiseOrExpression [ ( [ trivia ] ( typeTest / typeCast / ( relationalOperator [ trivia ] bitwiseRight ) ) ) ] / [ trivia ] SUPER_ [ trivia ] relationalOperator [ trivia ] bitwiseOrExpression ) as relationalExpression
+  bitwiseRight = ( [ trivia ] bitwiseOrExpression ) as bitwiseRight
   relationalOperator = ( [ trivia ] GT [ trivia ] EQ / [ trivia ] GT / [ trivia ] LTE / [ trivia ] LT ) as relationalOperator
   reserved_word = ( [ trivia ] CONTINUE_ / [ trivia ] DEFAULT_ / [ trivia ] EXTENDS_ / [ trivia ] FINALLY_ / [ trivia ] RETHROW_ / [ trivia ] ASSERT_ / [ trivia ] RETURN_ / [ trivia ] SWITCH_ / [ trivia ] BREAK_ / [ trivia ] CATCH_ / [ trivia ] CLASS_ / [ trivia ] CONST_ / [ trivia ] FALSE_ / [ trivia ] FINAL_ / [ trivia ] SUPER_ / [ trivia ] THROW_ / [ trivia ] WHILE_ / [ trivia ] CASE_ / [ trivia ] ELSE_ / [ trivia ] ENUM_ / [ trivia ] NULL_ / [ trivia ] THIS_ / [ trivia ] TRUE_ / [ trivia ] VOID_ / [ trivia ] WITH_ / [ trivia ] FOR_ / [ trivia ] NEW_ / [ trivia ] TRY_ / [ trivia ] VAR_ / [ trivia ] DO_ / [ trivia ] IF_ / [ trivia ] IN_ / [ trivia ] IS_ ) as reserved_word
   rethrowStatement = ( [ trivia ] RETHROW_ [ trivia ] SC ) as rethrowStatement
@@ -174,7 +182,7 @@ grammar Dart2Parser version "1.0.0" edition 2 {
   simpleFormalParameter = ( [ trivia ] declaredIdentifier / [ trivia ] [ ( [ trivia ] COVARIANT_ ) ] [ trivia ] identifier ) as simpleFormalParameter
   singleLineString = ( [ trivia ] SingleLineString ) as singleLineString
   spreadElement = ( [ trivia ] ( DDDQ / DDD ) [ trivia ] expr ) as spreadElement
-  statement = ( [ trivia ] * ( ( [ trivia ] label ) ) [ trivia ] nonLabelledStatement ) as statement
+  statement = ( [ trivia ] * ( ( [ trivia ] label ) ) [ trivia ] nonLabelledStatement / [ trivia ] RawStatement ) as statement
   statements = ( [ trivia ] * ( ( [ trivia ] statement ) ) ) as statements
   staticFinalDeclaration = ( [ trivia ] identifier [ trivia ] EQ [ trivia ] expr ) as staticFinalDeclaration
   staticFinalDeclarationList = ( [ trivia ] staticFinalDeclaration * ( ( [ trivia ] C [ trivia ] staticFinalDeclaration ) ) ) as staticFinalDeclarationList
@@ -333,11 +341,14 @@ grammar Dart2Parser version "1.0.0" edition 2 {
   atomic WHILE_ = ( "while" ) as WHILE_
   atomic WITH_ = ( "with" ) as WITH_
   atomic YIELD_ = ( "yield" ) as YIELD_
-  atomic NUMBER = ( ( 1* ( DIGIT ) [ ( "." 1* ( DIGIT ) ) ] [ EXPONENT ] ) / ( "." 1* ( DIGIT ) [ EXPONENT ] ) ) as NUMBER
+  atomic __dart_long_suffix = ( "L" / "l" )
+  atomic NUMBER = ( ( ( 1* ( DIGIT / "_" ) [ ( "." * ( DIGIT / "_" ) ) ] [ EXPONENT ] ) / ( "." 1* ( DIGIT / "_" ) [ EXPONENT ] ) ) [ __dart_long_suffix ] ) as NUMBER
   atomic HEX_NUMBER = ( ( "0x" 1* ( HEX_DIGIT ) ) / ( "0X" 1* ( HEX_DIGIT ) ) ) as HEX_NUMBER
   atomic SingleLineString = ( StringDQ / StringSQ / ( "r'" * ( ( %x00-09 / %x0B-0C / %x0E-26 / %x28-D7FF / %xE000-10FFFF ) ) "'" ) / ( "r\"" * ( ( %x00-09 / %x0B-0C / %x0E-21 / %x23-D7FF / %xE000-10FFFF ) ) "\"" ) ) as SingleLineString
   atomic MultiLineString = ( ( "\"\"\"" *? ( StringContentTDQ ) "\"\"\"" ) / ( "'''" *? ( StringContentTSQ ) "'''" ) / ( "r\"\"\"" * ( ( ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) / ( "\"" ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) ) / ( "\"\"" ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) ) ) ) "\"\"\"" ) / ( "r'''" * ( ( ( %x00-26 / %x28-D7FF / %xE000-10FFFF ) / ( "'" ( %x00-26 / %x28-D7FF / %xE000-10FFFF ) ) / ( "''" ( %x00-26 / %x28-D7FF / %xE000-10FFFF ) ) ) ) "'''" ) ) as MultiLineString
   atomic IDENTIFIER = ( !( ( "implements" / "covariant" / "extension" / "interface" / "Function" / "abstract" / "continue" / "deferred" / "external" / "operator" / "required" / "default" / "dynamic" / "extends" / "factory" / "finally" / "library" / "rethrow" / "typedef" / "assert" / "export" / "gtilde" / "import" / "native" / "return" / "static" / "switch" / "async" / "await" / "break" / "catch" / "class" / "const" / "false" / "final" / "mixin" / "super" / "throw" / "while" / "yield" / "case" / "else" / "enum" / "hide" / "late" / "null" / "part" / "show" / "sync" / "this" / "true" / "void" / "with" / "for" / "get" / "let" / "new" / "set" / "try" / "var" / "as" / "do" / "if" / "in" / "is" / "of" / "on" ) !( IDENTIFIER_PART ) ) IDENTIFIER_START * ( IDENTIFIER_PART ) ) as IDENTIFIER
+  atomic RawLine = ( !( 1* ( "$" ) ( %x0A / %x0D / !( %x00-D7FF / %xE000-10FFFF ) ) ) 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RawLine
+  atomic RawStatement = ( !( "}" / "case" / "default" ) 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RawStatement
   atomic WHITESPACE = ( 1* ( ( "\t" / " " / NEWLINE ) ) ) as WHITESPACE
   atomic SINGLE_LINE_COMMENT = ( "//" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as SINGLE_LINE_COMMENT
   atomic MULTI_LINE_COMMENT = ( "/*" *? ( ( MULTI_LINE_COMMENT / ( %x00-D7FF / %xE000-10FFFF ) ) ) "*/" ) as MULTI_LINE_COMMENT
@@ -359,7 +370,7 @@ grammar Dart2Parser version "1.0.0" edition 2 {
   atomic IDENTIFIER_PART_NO_DOLLAR = ( IDENTIFIER_START_NO_DOLLAR / DIGIT )
   atomic IDENTIFIER_START = ( IDENTIFIER_START_NO_DOLLAR / "$" )
   atomic IDENTIFIER_PART = ( IDENTIFIER_START / DIGIT )
-  atomic LETTER = ( %x61-7A / %x41-5A )
+  atomic LETTER = ( %x61-7A / %x41-5A / %p{L} )
   atomic DIGIT = %x30-39
   entry main: compilationUnit
 }
