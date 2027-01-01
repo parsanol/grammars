@@ -89,14 +89,15 @@ grammar ScssParser version "1.0.0" edition 2 {
   rgba = ( [ trivia ] Rgba [ trivia ] value * ( ( [ trivia ] !( Rparen ) [ ( [ trivia ] Comma ) ] [ trivia ] value ) ) [ trivia ] Rparen ) as rgba
   repeat = ( [ trivia ] Repeat [ trivia ] value [ trivia ] Comma [ trivia ] number [ trivia ] Freq [ trivia ] Rparen ) as repeat
   unit = ( [ trivia ] ( length / dimension / percentage / degree ) ) as unit
-  length = ( [ trivia ] [ ( [ trivia ] plusMinus ) ] [ trivia ] Number ( [ trivia ] AbsLength / [ trivia ] FontRelative / [ trivia ] ViewportRelative ) ) as length
-  dimension = ( [ trivia ] [ ( [ trivia ] plusMinus ) ] [ trivia ] Number ( [ trivia ] Time / [ trivia ] Freq / [ trivia ] Resolution / [ trivia ] Angle ) ) as dimension
-  percentage = ( [ trivia ] [ ( [ trivia ] plusMinus ) ] [ trivia ] Number [ trivia ] Percentage ) as percentage
-  degree = ( [ trivia ] [ ( [ trivia ] plusMinus ) ] [ trivia ] Number [ trivia ] Angle ) as degree
+  length = ( [ trivia ] [ ( [ trivia ] plusMinusRaw ) ] [ trivia ] NumberRaw ( [ trivia ] AbsLengthRaw / [ trivia ] FontRelativeRaw / [ trivia ] ViewportRelativeRaw ) ) as length
+  dimension = ( [ trivia ] [ ( [ trivia ] plusMinusRaw ) ] [ trivia ] NumberRaw ( [ trivia ] TimeRaw / [ trivia ] FreqRaw / [ trivia ] ResolutionRaw / [ trivia ] AngleRaw ) ) as dimension
+  percentage = ( [ trivia ] [ ( [ trivia ] plusMinusRaw ) ] [ trivia ] NumberRaw [ trivia ] PercentageRaw ) as percentage
+  degree = ( [ trivia ] [ ( [ trivia ] plusMinusRaw ) ] [ trivia ] NumberRaw [ trivia ] AngleRaw ) as degree
   measurment = ( [ trivia ] AbsLength / [ trivia ] FontRelative / [ trivia ] ViewportRelative / [ trivia ] Time / [ trivia ] Freq / [ trivia ] Resolution / [ trivia ] Angle / [ trivia ] Percentage ) as measurment
   uri = ( [ trivia ] Uri ) as uri
   arglist = ( [ trivia ] Dot [ trivia ] Dot [ trivia ] Dot ) as arglist
   plusMinus = ( [ trivia ] Plus / [ trivia ] Minus ) as plusMinus
+  plusMinusRaw = ( [ trivia ] ( %x2B / %x2D ) )
   hexcolor = ( [ trivia ] Hash [ trivia ] color ) as hexcolor
   color = ( [ trivia ] 1* ( ( [ trivia ] ( Number / Ident ) ) ) ) as color
   boolean = ( [ trivia ] True / [ trivia ] False ) as boolean
@@ -207,7 +208,16 @@ grammar ScssParser version "1.0.0" edition 2 {
   atomic VendorPrefix = ( "-moz-" / "-webkit-" / "-o-" ) as VendorPrefix
   atomic Variable = ( "--" ( Interpolation / Nmstart ) * ( ( Interpolation / Nmchar ) ) ) as Variable
   atomic Interpolation = ( Hash BlockStart [ Dollar ] Ident BlockEnd )
-  atomic Number = ( 1* ( %x30-39 ) / ( * ( %x30-39 ) "." 1* ( %x30-39 ) ) ) as Number
+  atomic Number = ( ( * ( %x30-39 ) "." 1* ( %x30-39 ) ) / 1* ( %x30-39 ) ) as Number
+  atomic NumberRaw = ( ( * ( %x30-39 ) "." 1* ( %x30-39 ) ) / 1* ( %x30-39 ) )
+  atomic AbsLengthRaw = ( "px" / "cm" / "mm" / "pt" / "pc" / "q" )
+  atomic FontRelativeRaw = ( "em" / "ex" / "ch" / "rem" )
+  atomic ViewportRelativeRaw = ( "vw" / "vh" / "vmin" / "vmax" )
+  atomic AngleRaw = ( "deg" / "rad" / "grad" / "turn" )
+  atomic ResolutionRaw = ( "dpi" / "dpcm" / "dppx" )
+  atomic FreqRaw = ( "hz" / "khz" / "fr" )
+  atomic TimeRaw = ( "ms" / "s" )
+  atomic PercentageRaw = ( "%" )
   atomic String_ = ( ( "\"" * ( ( ( %x00-09 / %x0B / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / ( "\\" Newline ) / Escape ) ) "\"" ) / ( "'" * ( ( ( %x00-09 / %x0B / %x0E-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) / ( "\\" Newline ) / Escape ) ) "'" ) ) as String_
   atomic Ident = ( !( ( "through" / "false" / "using" / "from" / "only" / "true" / "with" / "and" / "not" / "as" / "if" / "in" / "or" / "to" / "_" ) !( Nmchar ) ) Nmstart * ( Nmchar ) ) as Ident
   entry main: stylesheet
