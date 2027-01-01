@@ -4,12 +4,18 @@
 # parg-lint: allow duplicate-captures
 grammar CParser version "1.0.0" edition 2 {
   skip = trivia
-  trivia = 1*( MultiLineMacro / LineDirective / Directive / Whitespace / Newline / BlockComment / LineComment )
+  trivia = 1*( InactiveConditional / MultiLineMacro / LineDirective / Directive / Whitespace / Newline / BlockComment / LineComment )
+  pp_ws = ( %x09 / %x20 )
+  pp_rest = *( !( %x0A ) ANY ) %x0A
+  pp_if = ( "#" *( pp_ws ) ( "if" / "ifdef" / "ifndef" ) pp_rest )
+  pp_endif = ( "#" *( pp_ws ) "endif" pp_rest )
+  InactiveConditional = ( "#" *( pp_ws ) "if" 1*( pp_ws ) "0" pp_rest *( AnyConditional / !( pp_endif ) ANY ) pp_endif )
+  AnyConditional = ( pp_if *( AnyConditional / !( pp_endif ) ANY ) pp_endif )
   compilationUnit = ( [ trivia ] [ ( [ trivia ] translationUnit ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as compilationUnit
-  constant = ( [ trivia ] IntegerConstant / [ trivia ] FloatingConstant / [ trivia ] CharacterConstant / [ trivia ] predefinedConstant ) as constant
+  constant = ( [ trivia ] FloatingConstant / [ trivia ] IntegerConstant / [ trivia ] CharacterConstant / [ trivia ] predefinedConstant ) as constant
   enumerationConstant = ( [ trivia ] Identifier ) as enumerationConstant
   predefinedConstant = ( [ trivia ] False_ / [ trivia ] True_ / [ trivia ] Nullptr_ ) as predefinedConstant
-  primaryExpression = ( [ trivia ] Identifier / [ trivia ] constant / [ trivia ] 1* ( ( [ trivia ] StringLiteral ) ) / [ trivia ] LeftParen expression RightParen / [ trivia ] genericSelection / [ trivia ] KW__func__ / [ trivia ] KW__FUNCTION__ / [ trivia ] KW__PRETTY_FUNCTION__ / [ trivia ] [ ( [ trivia ] KW__extension__ ) ] LeftParen compoundStatement RightParen / [ trivia ] KW__builtin_va_arg LeftParen unaryExpression Comma typeName RightParen / [ trivia ] KW__builtin_offsetof LeftParen typeName Comma unaryExpression RightParen / [ trivia ] KW__builtin_choose_expr LeftParen unaryExpression Comma unaryExpression Comma unaryExpression RightParen / [ trivia ] KW__builtin_types_compatible_p LeftParen typeName Comma typeName RightParen / [ trivia ] KW__builtin_tgmath LeftParen exprList RightParen / [ trivia ] KW__builtin_complex LeftParen assignmentExpression Comma assignmentExpression RightParen ) as primaryExpression
+  primaryExpression = ( [ trivia ] constant / [ trivia ] 1* ( ( [ trivia ] StringLiteral ) ) / [ trivia ] Identifier / [ trivia ] LeftParen expression RightParen / [ trivia ] genericSelection / [ trivia ] KW__func__ / [ trivia ] KW__FUNCTION__ / [ trivia ] KW__PRETTY_FUNCTION__ / [ trivia ] [ ( [ trivia ] KW__extension__ ) ] LeftParen compoundStatement RightParen / [ trivia ] KW__builtin_va_arg LeftParen unaryExpression Comma typeName RightParen / [ trivia ] KW__builtin_offsetof LeftParen typeName Comma unaryExpression RightParen / [ trivia ] KW__builtin_choose_expr LeftParen unaryExpression Comma unaryExpression Comma unaryExpression RightParen / [ trivia ] KW__builtin_types_compatible_p LeftParen typeName Comma typeName RightParen / [ trivia ] KW__builtin_tgmath LeftParen exprList RightParen / [ trivia ] KW__builtin_complex LeftParen assignmentExpression Comma assignmentExpression RightParen ) as primaryExpression
   exprList = ( [ trivia ] assignmentExpression * ( ( [ trivia ] Comma assignmentExpression ) ) ) as exprList
   genericSelection = ( [ trivia ] Generic LeftParen assignmentExpression Comma genericAssocList RightParen ) as genericSelection
   genericAssocList = ( [ trivia ] genericAssociation * ( ( [ trivia ] Comma genericAssociation ) ) ) as genericAssocList
@@ -29,7 +35,7 @@ grammar CParser version "1.0.0" edition 2 {
   logicalAndExpression = ( [ trivia ] inclusiveOrExpression * ( ( [ trivia ] AndAnd inclusiveOrExpression ) ) ) as logicalAndExpression
   logicalOrExpression = ( [ trivia ] logicalAndExpression * ( ( [ trivia ] OrOr logicalAndExpression ) ) ) as logicalOrExpression
   conditionalExpression = ( [ trivia ] logicalOrExpression [ ( [ trivia ] Question expression Colon conditionalExpression ) ] ) as conditionalExpression
-  assignmentExpression = ( [ trivia ] conditionalExpression / [ trivia ] unaryExpression ( Assign / StarAssign / DivAssign / ModAssign / PlusAssign / MinusAssign / LeftShiftAssign / RightShiftAssign / AndAssign / XorAssign / OrAssign ) assignmentExpression / [ trivia ] DigitSequence ) as assignmentExpression
+  assignmentExpression = ( [ trivia ] unaryExpression ( Assign / StarAssign / DivAssign / ModAssign / PlusAssign / MinusAssign / LeftShiftAssign / RightShiftAssign / AndAssign / XorAssign / OrAssign ) assignmentExpression / [ trivia ] conditionalExpression / [ trivia ] DigitSequence ) as assignmentExpression
   expression = ( [ trivia ] assignmentExpression * ( ( [ trivia ] Comma assignmentExpression ) ) ) as expression
   constantExpression = ( [ trivia ] conditionalExpression ) as constantExpression
   declaration = ( [ trivia ] ( ( declarationSpecifiers initDeclaratorList Semi ) / staticAssertDeclaration / attributeDeclaration ) ) as declaration
@@ -39,7 +45,7 @@ grammar CParser version "1.0.0" edition 2 {
   initDeclarator = ( [ trivia ] declarator [ ( [ trivia ] Assign initializer ) ] ) as initDeclarator
   attributeDeclaration = ( [ trivia ] attributeSpecifierSequence Semi ) as attributeDeclaration
   storageClassSpecifier = ( [ trivia ] Auto / [ trivia ] Constexpr / [ trivia ] Extern / [ trivia ] Register / [ trivia ] Static / [ trivia ] ThreadLocal / [ trivia ] Typedef ) as storageClassSpecifier
-  typeSpecifier = ( [ trivia ] Unsigned / [ trivia ] Complex / [ trivia ] KW__m128d / [ trivia ] KW__m128i / [ trivia ] Double / [ trivia ] Signed / [ trivia ] KW__m128 / [ trivia ] Short / [ trivia ] Float / [ trivia ] Bool / [ trivia ] Void / [ trivia ] Char / [ trivia ] Long / [ trivia ] Int / [ trivia ] KW__extension__ LeftParen ( KW__m128d / KW__m128i / KW__m128 ) RightParen / [ trivia ] atomicTypeSpecifier / [ trivia ] structOrUnionSpecifier / [ trivia ] enumSpecifier / [ trivia ] [ ( [ trivia ] KW__extension__ ) ] typedefName / [ trivia ] typeofSpecifier ) as typeSpecifier
+  typeSpecifier = ( [ trivia ] Unsigned / [ trivia ] Complex / [ trivia ] KW__m128d / [ trivia ] KW__m128i / [ trivia ] Double / [ trivia ] Signed / [ trivia ] KW__m128 / [ trivia ] Short / [ trivia ] Float / [ trivia ] Bool / [ trivia ] Void / [ trivia ] Char / [ trivia ] Long / [ trivia ] Int / [ trivia ] KW__extension__ LeftParen ( KW__m128d / KW__m128i / KW__m128 ) RightParen / [ trivia ] atomicTypeSpecifier / [ trivia ] structOrUnionSpecifier / [ trivia ] enumSpecifier / [ trivia ] [ ( [ trivia ] KW__extension__ ) ] typedefName [ trivia ] &( Identifier / Star / Caret ) / [ trivia ] typeofSpecifier ) as typeSpecifier
   structOrUnionSpecifier = ( [ trivia ] structOrUnion [ ( [ trivia ] attributeSpecifierSequence ) ] [ ( [ trivia ] gnuAttributes ) ] ( ( [ ( [ trivia ] Identifier ) ] LeftBrace memberDeclarationList RightBrace ) / Identifier ) ) as structOrUnionSpecifier
   structOrUnion = ( [ trivia ] Struct / [ trivia ] Union ) as structOrUnion
   memberDeclarationList = ( [ trivia ] 1* ( ( [ trivia ] memberDeclaration ) ) ) as memberDeclarationList
@@ -64,7 +70,7 @@ grammar CParser version "1.0.0" edition 2 {
   typeQualifierList = ( [ trivia ] 1* ( ( [ trivia ] typeQualifier ) ) ) as typeQualifierList
   parameterTypeList = ( [ trivia ] parameterList [ ( [ trivia ] Comma Ellipsis ) ] / [ trivia ] Ellipsis ) as parameterTypeList
   parameterList = ( [ trivia ] parameterDeclaration * ( ( [ trivia ] Comma parameterDeclaration ) ) ) as parameterList
-  parameterDeclaration = ( [ trivia ] [ ( [ trivia ] attributeSpecifierSequence ) ] declarationSpecifiers ( declarator / abstractDeclarator ) ) as parameterDeclaration
+  parameterDeclaration = ( [ trivia ] [ ( [ trivia ] attributeSpecifierSequence ) ] declarationSpecifiers [ ( declarator / abstractDeclarator ) ] ) as parameterDeclaration
   typeName = ( [ trivia ] specifierQualifierList [ ( [ trivia ] abstractDeclarator ) ] ) as typeName
   abstractDeclarator = ( [ trivia ] [ ( [ trivia ] vcSpecificModifer ) ] pointer / [ trivia ] [ ( [ trivia ] vcSpecificModifer ) ] [ ( [ trivia ] pointer ) ] directAbstractDeclarator * ( ( [ trivia ] gccDeclaratorExtension ) ) ) as abstractDeclarator
   directAbstractDeclarator = ( [ trivia ] LeftParen abstractDeclarator RightParen * ( ( [ trivia ] gccDeclaratorExtension ) ) ) as directAbstractDeclarator / ( [ trivia ] LeftBracket [ ( [ trivia ] typeQualifierList ) ] [ ( [ trivia ] assignmentExpression ) ] RightBracket ) as directAbstractDeclarator / ( [ trivia ] LeftBracket Static [ ( [ trivia ] typeQualifierList ) ] assignmentExpression RightBracket ) as directAbstractDeclarator / ( [ trivia ] LeftBracket typeQualifierList Static assignmentExpression RightBracket ) as directAbstractDeclarator / ( [ trivia ] LeftBracket Star RightBracket ) as directAbstractDeclarator / ( [ trivia ] LeftParen parameterTypeList RightParen * ( ( [ trivia ] gccDeclaratorExtension ) ) ) as directAbstractDeclarator / directAbstractDeclarator [ trivia ] LeftBracket [ ( [ trivia ] typeQualifierList ) ] [ ( [ trivia ] assignmentExpression ) ] RightBracket !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / directAbstractDeclarator [ trivia ] LeftBracket Static [ ( [ trivia ] typeQualifierList ) ] assignmentExpression RightBracket !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / directAbstractDeclarator [ trivia ] LeftBracket typeQualifierList Static assignmentExpression RightBracket !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / directAbstractDeclarator [ trivia ] LeftBracket Star RightBracket !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / directAbstractDeclarator [ trivia ] LeftParen parameterTypeList RightParen * ( ( [ trivia ] !( !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) ) gccDeclaratorExtension ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
@@ -261,7 +267,7 @@ grammar CParser version "1.0.0" edition 2 {
   atomic Digit = %x30-39
   atomic UniversalCharacterName = ( ( "\\u" HexQuad ) / ( "\\U" HexQuad HexQuad ) )
   atomic HexQuad = ( HexadecimalDigit HexadecimalDigit HexadecimalDigit HexadecimalDigit )
-  atomic IntegerConstant = ( ( DecimalConstant [ IntegerSuffix ] ) / ( OctalConstant [ IntegerSuffix ] ) / ( HexadecimalConstant [ IntegerSuffix ] ) / BinaryConstant ) as IntegerConstant
+  atomic IntegerConstant = ( ( HexadecimalConstant [ IntegerSuffix ] ) / BinaryConstant / ( OctalConstant [ IntegerSuffix ] ) / ( DecimalConstant [ IntegerSuffix ] ) ) as IntegerConstant
   atomic BinaryConstant = ( "0" ( %x42 / %x62 ) 1* ( %x30-31 ) )
   atomic DecimalConstant = ( NonzeroDigit * ( Digit ) )
   atomic OctalConstant = ( "0" * ( OctalDigit ) )

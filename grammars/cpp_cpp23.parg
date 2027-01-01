@@ -4,17 +4,23 @@
 # parg-lint: allow duplicate-captures
 grammar CPP23Parser version "1.0.0" edition 2 {
   skip = trivia
-  trivia = 1*( MultiLineMacro / Directive / QML_Named_Element / QML_Singleton / Q_Disable_Copy_Move / Q_Declare_Interface / Q_Declare_Metatype / Q_Object / Q_Property / Q_Invokable / Q_Classinfo / Qax / Whitespace / Newline / BlockComment / LineComment )
+  trivia = 1*( InactiveConditional / MultiLineMacro / Directive / QML_Named_Element / QML_Singleton / Q_Disable_Copy_Move / Q_Declare_Interface / Q_Declare_Metatype / Q_Object / Q_Property / Q_Invokable / Q_Classinfo / Qax / Whitespace / Newline / BlockComment / LineComment )
+  pp_ws = ( %x09 / %x20 )
+  pp_rest = *( !( %x0A ) ANY ) %x0A
+  pp_if = ( "#" *( pp_ws ) ( "if" / "ifdef" / "ifndef" ) pp_rest )
+  pp_endif = ( "#" *( pp_ws ) "endif" pp_rest )
+  InactiveConditional = ( "#" *( pp_ws ) "if" 1*( pp_ws ) "0" pp_rest *( AnyConditional / !( pp_endif ) ANY ) pp_endif )
+  AnyConditional = ( pp_if *( AnyConditional / !( pp_endif ) ANY ) pp_endif )
   start_ = ( [ trivia ] translationUnit [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as start_
   headerName = ( [ trivia ] Less hCharSequence Greater / [ trivia ] Quotes qCharSequence Quotes ) as headerName
   hCharSequence = ( [ trivia ] 1* ( ( [ trivia ] hChar ) ) ) as hCharSequence
   hChar = ( [ trivia ] !( Newline ) !( Greater ) ( %x00-D7FF / %xE000-10FFFF ) ) as hChar
   qCharSequence = ( [ trivia ] 1* ( ( [ trivia ] qChar ) ) ) as qCharSequence
   qChar = ( [ trivia ] !( Newline ) !( %x22 ) ( %x00-D7FF / %xE000-10FFFF ) ) as qChar
-  literal = ( [ trivia ] IntegerLiteral / [ trivia ] CharacterLiteral / [ trivia ] FloatingPointLiteral / [ trivia ] StringLiteral / [ trivia ] BooleanLiteral / [ trivia ] PointerLiteral / [ trivia ] UserDefinedLiteral ) as literal
+  literal = ( [ trivia ] UserDefinedLiteral / [ trivia ] FloatingPointLiteral / [ trivia ] IntegerLiteral / [ trivia ] CharacterLiteral / [ trivia ] StringLiteral / [ trivia ] BooleanLiteral / [ trivia ] PointerLiteral ) as literal
   translationUnit = ( [ trivia ] ( ( [ ( [ trivia ] globalModuleFragment ) ] moduleDeclaration [ ( [ trivia ] declarationseq ) ] [ ( [ trivia ] privateModuleFragment ) ] ) / [ ( [ trivia ] declarationseq ) ] ) ) as translationUnit
   primaryExpression = ( [ trivia ] literal / [ trivia ] This / [ trivia ] LeftParen expression RightParen / [ trivia ] idExpression / [ trivia ] lambdaExpression / [ trivia ] foldExpression / [ trivia ] requiresExpression ) as primaryExpression
-  idExpression = ( [ trivia ] unqualifiedId / [ trivia ] qualifiedId ) as idExpression
+  idExpression = ( [ trivia ] qualifiedId / [ trivia ] unqualifiedId ) as idExpression
   unqualifiedId = ( [ trivia ] Identifier / [ trivia ] operatorFunctionId / [ trivia ] conversionFunctionId / [ trivia ] literalOperatorId / [ trivia ] Tilde ( theTypeName / decltypeSpecifier ) / [ trivia ] templateId ) as unqualifiedId
   qualifiedId = ( [ trivia ] nestedNameSpecifier [ ( [ trivia ] Template ) ] unqualifiedId ) as qualifiedId
   nestedNameSpecifier = ( [ trivia ] [ ( [ trivia ] ( theTypeName / namespaceName / decltypeSpecifier ) ) ] Doublecolon ) as nestedNameSpecifier / nestedNameSpecifier [ trivia ] ( Identifier / ( [ ( [ trivia ] Template ) ] simpleTemplateId ) ) Doublecolon !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
@@ -68,7 +74,7 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   conditionalExpression = ( [ trivia ] logicalOrExpression [ ( [ trivia ] Question expression Colon assignmentExpression ) ] ) as conditionalExpression
   yieldExpression = ( [ trivia ] Co_yield ( assignmentExpression / bracedInitList ) ) as yieldExpression
   throwExpression = ( [ trivia ] Throw [ ( [ trivia ] assignmentExpression ) ] ) as throwExpression
-  assignmentExpression = ( [ trivia ] conditionalExpression / [ trivia ] yieldExpression / [ trivia ] throwExpression / [ trivia ] logicalOrExpression assignmentOperator initializerClause ) as assignmentExpression
+  assignmentExpression = ( [ trivia ] logicalOrExpression assignmentOperator initializerClause / [ trivia ] conditionalExpression / [ trivia ] yieldExpression / [ trivia ] throwExpression ) as assignmentExpression
   assignmentOperator = ( [ trivia ] Assign / [ trivia ] StarAssign / [ trivia ] DivAssign / [ trivia ] ModAssign / [ trivia ] PlusAssign / [ trivia ] MinusAssign / [ trivia ] RightShiftAssign / [ trivia ] LeftShiftAssign / [ trivia ] AndAssign / [ trivia ] XorAssign / [ trivia ] OrAssign ) as assignmentOperator
   expression = ( [ trivia ] assignmentExpression ) as expression / expression [ trivia ] Comma assignmentExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   constantExpression = ( [ trivia ] conditionalExpression ) as constantExpression
@@ -107,9 +113,9 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   typeSpecifierSeq = ( [ trivia ] 1* ( ( [ trivia ] typeSpecifier ) ) [ ( [ trivia ] attributeSpecifierSeq ) ] ) as typeSpecifierSeq
   definingTypeSpecifier = ( [ trivia ] typeSpecifier / [ trivia ] classSpecifier / [ trivia ] enumSpecifier ) as definingTypeSpecifier
   definingTypeSpecifierSeq = ( [ trivia ] definingTypeSpecifier ( definingTypeSpecifierSeq / [ ( [ trivia ] attributeSpecifierSeq ) ] ) ) as definingTypeSpecifierSeq
-  simpleTypeSpecifier = ( [ trivia ] [ ( [ trivia ] nestedNameSpecifier ) ] theTypeName / [ trivia ] nestedNameSpecifier Template simpleTemplateId / [ trivia ] decltypeSpecifier / [ trivia ] placeholderTypeSpecifier / [ trivia ] [ ( [ trivia ] nestedNameSpecifier ) ] templateName / [ trivia ] Char16 / [ trivia ] Char32 / [ trivia ] Unsigned / [ trivia ] Char8 / [ trivia ] Wchar / [ trivia ] Signed / [ trivia ] Double / [ trivia ] Short / [ trivia ] Float / [ trivia ] Char / [ trivia ] Bool / [ trivia ] Long / [ trivia ] Void / [ trivia ] Int ) as simpleTypeSpecifier
+  simpleTypeSpecifier = ( [ trivia ] [ ( [ trivia ] nestedNameSpecifier ) ] theTypeName [ trivia ] &( Identifier / Star / And / AndAnd ) / [ trivia ] nestedNameSpecifier Template simpleTemplateId [ trivia ] &( Identifier / Star / And / AndAnd ) / [ trivia ] decltypeSpecifier / [ trivia ] placeholderTypeSpecifier / [ trivia ] [ ( [ trivia ] nestedNameSpecifier ) ] templateName [ trivia ] &( Identifier / Star / And / AndAnd ) / [ trivia ] Char16 / [ trivia ] Char32 / [ trivia ] Unsigned / [ trivia ] Char8 / [ trivia ] Wchar / [ trivia ] Signed / [ trivia ] Double / [ trivia ] Short / [ trivia ] Float / [ trivia ] Char / [ trivia ] Bool / [ trivia ] Long / [ trivia ] Void / [ trivia ] Int ) as simpleTypeSpecifier
   theTypeName = ( [ trivia ] className / [ trivia ] enumName / [ trivia ] typedefName ) as theTypeName
-  elaboratedTypeSpecifier = ( [ trivia ] classKey ( ( [ ( [ trivia ] attributeSpecifierSeq ) ] [ ( [ trivia ] nestedNameSpecifier ) ] Identifier ) / simpleTemplateId / ( nestedNameSpecifier [ ( [ trivia ] Template ) ] simpleTemplateId ) ) / [ trivia ] elaboratedEnumSpecifier ) as elaboratedTypeSpecifier
+  elaboratedTypeSpecifier = ( ( [ trivia ] classKey ( ( [ ( [ trivia ] attributeSpecifierSeq ) ] [ ( [ trivia ] nestedNameSpecifier ) ] Identifier ) / simpleTemplateId / ( nestedNameSpecifier [ ( [ trivia ] Template ) ] simpleTemplateId ) ) / [ trivia ] elaboratedEnumSpecifier ) !( [ trivia ] ( LeftBrace / Colon / Final ) ) ) as elaboratedTypeSpecifier
   elaboratedEnumSpecifier = ( [ trivia ] Enum [ ( [ trivia ] nestedNameSpecifier ) ] Identifier ) as elaboratedEnumSpecifier
   decltypeSpecifier = ( [ trivia ] Decltype LeftParen expression RightParen ) as decltypeSpecifier
   placeholderTypeSpecifier = ( [ trivia ] [ ( [ trivia ] typeConstraint ) ] ( Auto / ( Decltype LeftParen Auto RightParen ) ) ) as placeholderTypeSpecifier
@@ -196,7 +202,7 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   privateModuleFragment = ( [ trivia ] Module Colon Private Semi [ ( [ trivia ] declarationseq ) ] ) as privateModuleFragment
   className = ( [ trivia ] simpleTemplateId / [ trivia ] Identifier ) as className
   classSpecifier = ( [ trivia ] classHead LeftBrace [ ( [ trivia ] memberSpecification ) ] RightBrace ) as classSpecifier
-  classHead = ( [ trivia ] classKey [ ( [ trivia ] attributeSpecifierSeq ) ] [ ( [ trivia ] classHeadName [ ( [ trivia ] classVirtSpecifier ) ] ) ] [ ( [ trivia ] baseClause ) ] ) as classHead
+  classHead = ( [ trivia ] !( [ trivia ] Union [ trivia ] Identifier [ trivia ] Colon ) classKey [ ( [ trivia ] attributeSpecifierSeq ) ] [ ( [ trivia ] classHeadName [ ( [ trivia ] classVirtSpecifier ) ] ) ] [ ( [ trivia ] baseClause ) ] ) as classHead
   classHeadName = ( [ trivia ] [ ( [ trivia ] nestedNameSpecifier ) ] className ) as classHeadName
   classVirtSpecifier = ( [ trivia ] Final ) as classVirtSpecifier
   classKey = ( [ trivia ] Class / [ trivia ] Struct / [ trivia ] Union ) as classKey
@@ -251,7 +257,7 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   exceptionDeclaration = ( [ trivia ] [ ( [ trivia ] attributeSpecifierSeq ) ] typeSpecifierSeq declarator / [ trivia ] [ ( [ trivia ] attributeSpecifierSeq ) ] typeSpecifierSeq [ ( [ trivia ] abstractDeclarator ) ] / [ trivia ] Ellipsis ) as exceptionDeclaration
   noexceptSpecifier = ( [ trivia ] Noexcept [ ( [ trivia ] LeftParen constantExpression RightParen ) ] ) as noexceptSpecifier
   identifierList = ( [ trivia ] Identifier * ( ( [ trivia ] Comma Identifier ) ) ) as identifierList
-  atomic IntegerLiteral = ( ( BinaryLiteral [ Integersuffix ] ) / ( OctalLiteral [ Integersuffix ] ) / ( DecimalLiteral [ Integersuffix ] ) / ( HexadecimalLiteral [ Integersuffix ] ) ) as IntegerLiteral
+  atomic IntegerLiteral = ( ( HexadecimalLiteral [ Integersuffix ] ) / ( BinaryLiteral [ Integersuffix ] ) / ( OctalLiteral [ Integersuffix ] ) / ( DecimalLiteral [ Integersuffix ] ) ) as IntegerLiteral
   atomic CharacterLiteral = ( [ ( "u8" / "u" / "U" / "L" ) ] "'" 1* ( Cchar ) "'" ) as CharacterLiteral
   atomic FloatingPointLiteral = ( ( Fractionalconstant [ Exponentpart ] [ Floatingsuffix ] ) / ( Digitsequence Exponentpart [ Floatingsuffix ] ) / ( Hexadecimalprefix Hexadecimalfractionalconstant Binaryexponentpart [ Floatingsuffix ] ) / ( Hexadecimalprefix Hexadigitsequence Binaryexponentpart [ Floatingsuffix ] ) ) as FloatingPointLiteral
   atomic Hexadecimalprefix = ( "0x" / "0X" )
@@ -449,7 +455,7 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   atomic Encodingprefix = ( "u8" / "u" / "U" / "L" )
   atomic Schar = ( ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / Escapesequence / Universalcharactername )
   atomic Rawstring = ( "R\"" *? ( ( ( "\\" ( %x22 / %x28-29 ) ) / ( %x00-09 / %x0B-0C / %x0E-1F / %x21-27 / %x29-D7FF / %xE000-10FFFF ) ) ) "(" *? ( ( %x00-28 / %x2A-D7FF / %xE000-10FFFF ) ) ")" *? ( ( ( "\\" ( %x22 / %x28-29 ) ) / ( %x00-09 / %x0B-0C / %x0E-1F / %x21 / %x23-D7FF / %xE000-10FFFF ) ) ) "\"" )
-  atomic UserDefinedIntegerLiteral = ( ( DecimalLiteral Udsuffix ) / ( OctalLiteral Udsuffix ) / ( HexadecimalLiteral Udsuffix ) / ( BinaryLiteral Udsuffix ) ) as UserDefinedIntegerLiteral
+  atomic UserDefinedIntegerLiteral = ( ( HexadecimalLiteral Udsuffix ) / ( BinaryLiteral Udsuffix ) / ( !( ( "0b" / "0B" / "0x" / "0X" ) ) OctalLiteral Udsuffix ) / ( DecimalLiteral Udsuffix ) ) as UserDefinedIntegerLiteral
   atomic UserDefinedFloatingLiteral = ( ( Fractionalconstant [ Exponentpart ] Udsuffix ) / ( Digitsequence Exponentpart Udsuffix ) / ( Hexadecimalprefix Hexadecimalfractionalconstant Binaryexponentpart Udsuffix ) / ( Hexadecimalprefix Hexadigitsequence Binaryexponentpart Udsuffix ) ) as UserDefinedFloatingLiteral
   atomic UserDefinedStringLiteral = ( StringLiteral Udsuffix ) as UserDefinedStringLiteral
   atomic UserDefinedCharacterLiteral = ( CharacterLiteral Udsuffix ) as UserDefinedCharacterLiteral
