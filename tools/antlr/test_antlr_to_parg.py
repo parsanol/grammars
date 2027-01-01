@@ -16,7 +16,7 @@ if HERE not in sys.path:
 import antlr_to_parg as A  # noqa: E402
 
 
-def convert_g4(g4, captures="none", token_layer=None):
+def convert_g4(g4, captures="none", token_layer=None, entry=None):
     """Convert one .g4 source string through batch.convert_unit."""
     import batch
     with tempfile.TemporaryDirectory() as td:
@@ -26,7 +26,7 @@ def convert_g4(g4, captures="none", token_layer=None):
         if len(units) != 1:
             raise AssertionError("expected 1 unit, got %r" % (units,))
         return batch.convert_unit(td, units[0], captures=captures,
-                                  token_layer=token_layer)
+                                  token_layer=token_layer, entry=entry)
 
 
 def rule_line(text, name):
@@ -925,6 +925,33 @@ class StartRulePrefixTest(unittest.TestCase):
             "  __antlr_start = prog * ( %x00-D7FF / %xE000-10FFFF )", text)
         self.assertIn("  entry main: __antlr_start", text)
         self.assertEqual(report["entry"], "prog")
+
+
+class EntryOverrideTest(unittest.TestCase):
+    """A grammar whose first parser rule is a sub-rule names the
+    whole-document entry (semalume/grammars#209: python3 `single_input`,
+    typescript `initializer`, ...).  `entry` overrides the default choice."""
+
+    def test_entry_override_selects_the_document_rule(self):
+        text, report = convert_g4(
+            "grammar T;\n"
+            "single_input : A EOF ;\n"
+            "file_input : A ;\n"
+            "A : 'a' ;\n",
+            entry="file_input")
+        self.assertEqual(report["entry"], "file_input")
+        self.assertIn(
+            "  __antlr_start = file_input * ( %x00-D7FF / %xE000-10FFFF )",
+            text)
+        self.assertIn("  entry main: __antlr_start", text)
+
+    def test_entry_default_keeps_the_first_parser_rule(self):
+        _, report = convert_g4(
+            "grammar T;\n"
+            "single_input : A EOF ;\n"
+            "file_input : A ;\n"
+            "A : 'a' ;\n")
+        self.assertEqual(report["entry"], "single_input")
 
 
 class ModeTokenPrecedenceTest(unittest.TestCase):
