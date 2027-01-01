@@ -3,34 +3,40 @@
 # Capture profile: semalume-cst (lexer token captures + parser rule captures; parser literals -> token rules).
 # parg-lint: allow duplicate-captures
 grammar LuaParser version "1.0.0" edition 2 {
-  skip = trivia
-  trivia = 1*( COMMENT / WS / NL / SHEBANG )
+  atomic __trivia_ws_WS = ( 1* ( ( %x09 / %x0C-0D / %x20 ) ) )
+  atomic __trivia_ws_NL = ( %x0A )
+  trivia = 1*( __trivia_ws_WS / __trivia_ws_NL / COMMENT / SHEBANG )
   start_ = ( [ trivia ] ( chunk [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) as start_
   chunk = ( [ trivia ] block ) as chunk
   block = ( [ trivia ] ( * ( ( [ trivia ] stat ) ) [ ( [ trivia ] retstat ) ] ) ) as block
-  stat = ( [ trivia ] SEMI / [ trivia ] ( varlist EQ explist ) / [ trivia ] functioncall / [ trivia ] label / [ trivia ] BREAK / [ trivia ] ( GOTO NAME ) / [ trivia ] ( DO block END ) / [ trivia ] ( WHILE exp DO block END ) / [ trivia ] ( REPEAT block UNTIL exp ) / [ trivia ] ( IF exp THEN block * ( ( [ trivia ] ( ELSEIF exp THEN block ) ) ) [ ( [ trivia ] ( ELSE block ) ) ] END ) / [ trivia ] ( FOR NAME EQ exp COMMA exp [ ( [ trivia ] ( COMMA exp ) ) ] DO block END ) / [ trivia ] ( FOR namelist IN explist DO block END ) / [ trivia ] ( FUNCTION funcname funcbody ) / [ trivia ] ( LOCAL FUNCTION NAME funcbody ) / [ trivia ] ( LOCAL attnamelist [ ( [ trivia ] ( EQ explist ) ) ] ) ) as stat
-  attnamelist = ( [ trivia ] ( NAME attrib * ( ( [ trivia ] ( COMMA NAME attrib ) ) ) ) ) as attnamelist
-  attrib = ( [ trivia ] [ ( [ trivia ] ( LT NAME GT ) ) ] ) as attrib
+  stat = ( [ trivia ] SEMI / [ trivia ] ( varlist [ trivia ] EQ [ trivia ] explist ) / [ trivia ] functioncall / [ trivia ] label / [ trivia ] BREAK / [ trivia ] ( GOTO [ trivia ] NAME ) / [ trivia ] ( DO [ trivia ] block [ trivia ] END ) / [ trivia ] ( WHILE [ trivia ] exp [ trivia ] DO [ trivia ] block [ trivia ] END ) / [ trivia ] ( REPEAT [ trivia ] block [ trivia ] UNTIL [ trivia ] exp ) / [ trivia ] ( IF [ trivia ] exp [ trivia ] THEN [ trivia ] block * ( ( [ trivia ] ( ELSEIF [ trivia ] exp [ trivia ] THEN [ trivia ] block ) ) ) [ ( [ trivia ] ( ELSE [ trivia ] block ) ) ] [ trivia ] END ) / [ trivia ] ( FOR [ trivia ] NAME [ trivia ] EQ forExp1 forComma1 forExp2 [ ( [ trivia ] ( forComma2 forExp3 ) ) ] [ trivia ] DO [ trivia ] block [ trivia ] END ) / [ trivia ] ( FOR [ trivia ] namelist [ trivia ] IN [ trivia ] explist [ trivia ] DO [ trivia ] block [ trivia ] END ) / [ trivia ] ( FUNCTION [ trivia ] funcname [ trivia ] funcbody ) / [ trivia ] ( LOCAL [ trivia ] FUNCTION [ trivia ] NAME [ trivia ] funcbody ) / [ trivia ] ( LOCAL [ trivia ] attnamelist [ ( [ trivia ] ( EQ [ trivia ] explist ) ) ] ) / [ trivia ] RawLine ) as stat
+  forExp1 = ( [ trivia ] exp ) as forExp1
+  forExp2 = ( [ trivia ] exp ) as forExp2
+  forExp3 = ( [ trivia ] exp ) as forExp3
+  forComma1 = ( [ trivia ] COMMA ) as forComma1
+  forComma2 = ( [ trivia ] COMMA ) as forComma2
+  attnamelist = ( [ trivia ] ( NAME [ trivia ] attrib * ( ( [ trivia ] ( COMMA [ trivia ] NAME [ trivia ] attrib ) ) ) ) ) as attnamelist
+  attrib = ( [ trivia ] [ ( [ trivia ] ( LT [ trivia ] NAME [ trivia ] GT ) ) ] ) as attrib
   retstat = ( [ trivia ] ( RETURN [ ( [ trivia ] explist ) ] [ ( [ trivia ] SEMI ) ] ) ) as retstat
-  label = ( [ trivia ] ( CC NAME CC ) ) as label
-  funcname = ( [ trivia ] ( NAME * ( ( [ trivia ] ( DOT NAME ) ) ) [ ( [ trivia ] ( COL NAME ) ) ] ) ) as funcname
-  varlist = ( [ trivia ] ( var * ( ( [ trivia ] ( COMMA var ) ) ) ) ) as varlist
-  namelist = ( [ trivia ] ( NAME * ( ( [ trivia ] ( COMMA NAME ) ) ) ) ) as namelist
-  explist = ( [ trivia ] ( exp * ( ( [ trivia ] ( COMMA exp ) ) ) ) ) as explist
-  exp = ( [ trivia ] NIL ) as exp / ( [ trivia ] FALSE ) as exp / ( [ trivia ] TRUE ) as exp / ( [ trivia ] number ) as exp / ( [ trivia ] string ) as exp / ( [ trivia ] DDD ) as exp / ( [ trivia ] functiondef ) as exp / ( [ trivia ] prefixexp ) as exp / ( [ trivia ] tableconstructor ) as exp / exp [ trivia ] CARET exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / ( [ trivia ] ( ( NOT / POUND / MINUS / SQUIG ) exp ) ) as exp / exp [ trivia ] ( SS / STAR / SLASH / PER ) exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] ( PLUS / MINUS ) exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] DD exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] ( LE / GE / SQEQ / EE / LT / GT ) exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] AND exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] OR exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] ( AMP / PIPE / SQUIG / LL / GG ) exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  var = ( [ trivia ] NAME / [ trivia ] ( prefixexp ( ( OB exp CB ) / ( DOT NAME ) ) ) ) as var
-  prefixexp = ( [ trivia ] ( NAME * ( ( [ trivia ] ( ( OB exp CB ) / ( DOT NAME ) ) ) ) ) / [ trivia ] ( functioncall * ( ( [ trivia ] ( ( OB exp CB ) / ( DOT NAME ) ) ) ) ) / [ trivia ] ( OP exp CP * ( ( [ trivia ] ( ( OB exp CB ) / ( DOT NAME ) ) ) ) ) ) as prefixexp
-  functioncall = ( [ trivia ] ( ( ( NAME / ( OP exp CP ) ) * ( ( [ trivia ] !( ( args / ( COL NAME args ) ) ) ( ( OB exp CB ) / ( DOT NAME ) ) ) ) ( args / ( COL NAME args ) ) ) * ( ( [ trivia ] ( * ( ( [ trivia ] !( ( args / ( COL NAME args ) ) ) ( ( OB exp CB ) / ( DOT NAME ) ) ) ) ( args / ( COL NAME args ) ) ) ) ) ) ) as functioncall
-  args = ( [ trivia ] ( OP [ ( [ trivia ] explist ) ] CP ) / [ trivia ] tableconstructor / [ trivia ] string ) as args
-  functiondef = ( [ trivia ] ( FUNCTION funcbody ) ) as functiondef
-  funcbody = ( [ trivia ] ( OP parlist CP block END ) ) as funcbody
-  parlist = ( [ [ trivia ] ( namelist [ ( [ trivia ] ( COMMA DDD ) ) ] ) / [ trivia ] DDD ] ) as parlist
-  tableconstructor = ( [ trivia ] ( OCU [ ( [ trivia ] fieldlist ) ] CCU ) ) as tableconstructor
-  fieldlist = ( [ trivia ] ( field * ( ( [ trivia ] ( fieldsep field ) ) ) [ ( [ trivia ] fieldsep ) ] ) ) as fieldlist
-  field = ( [ trivia ] ( OB exp CB EQ exp ) / [ trivia ] ( NAME EQ exp ) / [ trivia ] exp ) as field
+  label = ( [ trivia ] ( CC [ trivia ] NAME [ trivia ] CC ) ) as label
+  funcname = ( [ trivia ] ( NAME * ( ( [ trivia ] ( DOT [ trivia ] NAME ) ) ) [ ( [ trivia ] ( COL [ trivia ] NAME ) ) ] ) ) as funcname
+  varlist = ( [ trivia ] ( var * ( ( [ trivia ] ( COMMA [ trivia ] var ) ) ) ) ) as varlist
+  namelist = ( [ trivia ] ( NAME * ( ( [ trivia ] ( COMMA [ trivia ] NAME ) ) ) ) ) as namelist
+  explist = ( [ trivia ] ( exp * ( ( [ trivia ] ( COMMA [ trivia ] exp ) ) ) ) ) as explist
+  exp = ( [ trivia ] NIL ) as exp / ( [ trivia ] FALSE ) as exp / ( [ trivia ] TRUE ) as exp / ( [ trivia ] number ) as exp / ( [ trivia ] string ) as exp / ( [ trivia ] DDD ) as exp / ( [ trivia ] functiondef ) as exp / ( [ trivia ] prefixexp ) as exp / ( [ trivia ] tableconstructor ) as exp / exp [ trivia ] CARET [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / ( [ trivia ] ( ( NOT / POUND / MINUS / SQUIG ) [ trivia ] exp ) ) as exp / exp [ trivia ] ( SS / STAR / SLASH / PER ) [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] ( PLUS / MINUS ) [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] DD [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] ( LE / GE / SQEQ / EE / LT / GT ) [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] AND [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] OR [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] ( AMP / PIPE / SQUIG / LL / GG ) [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  var = ( [ trivia ] NAME / [ trivia ] ( prefixexp ( ( [ trivia ] OB [ trivia ] exp [ trivia ] CB ) / ( [ trivia ] DOT [ trivia ] NAME ) ) ) ) as var
+  prefixexp = ( [ trivia ] ( NAME * ( ( [ trivia ] ( ( OB [ trivia ] exp [ trivia ] CB ) / ( DOT [ trivia ] NAME ) ) ) ) ) / [ trivia ] ( functioncall * ( ( [ trivia ] ( ( OB [ trivia ] exp [ trivia ] CB ) / ( DOT [ trivia ] NAME ) ) ) ) ) / [ trivia ] ( OP [ trivia ] exp [ trivia ] CP * ( ( [ trivia ] ( ( OB [ trivia ] exp [ trivia ] CB ) / ( DOT [ trivia ] NAME ) ) ) ) ) ) as prefixexp
+  functioncall = ( [ trivia ] ( ( ( NAME / ( OP [ trivia ] exp [ trivia ] CP ) ) * ( ( [ trivia ] !( ( args / ( COL NAME args ) ) ) ( ( [ trivia ] OB [ trivia ] exp [ trivia ] CB ) / ( [ trivia ] DOT [ trivia ] NAME ) ) ) ) ( [ trivia ] args / ( [ trivia ] COL [ trivia ] NAME [ trivia ] args ) ) ) * ( ( [ trivia ] ( * ( ( [ trivia ] !( ( args / ( COL NAME args ) ) ) ( ( [ trivia ] OB [ trivia ] exp [ trivia ] CB ) / ( [ trivia ] DOT [ trivia ] NAME ) ) ) ) ( [ trivia ] args / ( [ trivia ] COL [ trivia ] NAME [ trivia ] args ) ) ) ) ) ) ) as functioncall
+  args = ( [ trivia ] ( OP [ ( [ trivia ] explist ) ] [ trivia ] CP ) / [ trivia ] tableconstructor / [ trivia ] string ) as args
+  functiondef = ( [ trivia ] ( FUNCTION [ trivia ] funcbody ) ) as functiondef
+  funcbody = ( [ trivia ] ( OP [ trivia ] parlist [ trivia ] CP [ trivia ] block [ trivia ] END ) ) as funcbody
+  parlist = ( [ ( [ trivia ] ( namelist [ ( [ trivia ] ( COMMA [ trivia ] DDD ) ) ] ) / [ trivia ] DDD ) ] ) as parlist
+  tableconstructor = ( [ trivia ] ( OCU [ ( [ trivia ] fieldlist ) ] [ trivia ] CCU ) ) as tableconstructor
+  fieldlist = ( [ trivia ] ( field * ( ( [ trivia ] ( fieldsep [ trivia ] field ) ) ) [ ( [ trivia ] fieldsep ) ] ) ) as fieldlist
+  field = ( [ trivia ] ( OB [ trivia ] exp [ trivia ] CB [ trivia ] EQ [ trivia ] exp ) / [ trivia ] ( NAME [ trivia ] EQ [ trivia ] exp ) / [ trivia ] exp ) as field
   fieldsep = ( [ trivia ] COMMA / [ trivia ] SEMI ) as fieldsep
-  number = ( [ trivia ] INT / [ trivia ] HEX / [ trivia ] FLOAT / [ trivia ] HEX_FLOAT ) as number
-  string = ( [ trivia ] NORMALSTRING / [ trivia ] CHARSTRING / [ trivia ] LONGSTRING ) as string
+  number = ( [ trivia ] HEX_FLOAT / [ trivia ] FLOAT / [ trivia ] HEX / [ trivia ] INT ) as number
+  string = ( [ trivia ] NORMALSTRING / [ trivia ] CHARSTRING / [ trivia ] LONGSTRING / [ trivia ] UNTERMINATED_LONGSTRING / [ trivia ] UNTERMINATED_STRING ) as string
   atomic SEMI = ( ";" ) as SEMI
   atomic EQ = ( "=" ) as EQ
   atomic BREAK = ( "break" ) as BREAK
@@ -87,10 +93,30 @@ grammar LuaParser version "1.0.0" edition 2 {
   atomic DDD = ( "..." ) as DDD
   atomic SQEQ = ( "~=" ) as SQEQ
   atomic NAME = ( !( ( "break" / "goto" / "do" / "end" / "while" / "repeat" / "until" / "if" / "then" / "elseif" / "else" / "for" / "in" / "function" / "local" / "return" / "nil" / "false" / "true" / "not" / "and" / "or" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as NAME
-  atomic NORMALSTRING = ( "\"" * ( ( EscapeSequence / ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "\"" ) as NORMALSTRING
-  atomic CHARSTRING = ( "'" * ( ( EscapeSequence / ( %x00-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "'" ) as CHARSTRING
-  atomic LONGSTRING = ( "[" NESTED_STR "]" ) as LONGSTRING
-  atomic NESTED_STR = ( ( "=" NESTED_STR "=" ) / ( "[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]" ) )
+  atomic NORMALSTRING = ( "\"" * ( ( EscapeSequence / "\\" / ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "\"" ) as NORMALSTRING
+  atomic CHARSTRING = ( "'" * ( ( EscapeSequence / "\\" / ( %x00-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "'" ) as CHARSTRING
+  atomic __lua_longstr_20 = ( "[====================[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]====================]" )
+  atomic __lua_longstr_19 = ( "[===================[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]===================]" )
+  atomic __lua_longstr_18 = ( "[==================[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]==================]" )
+  atomic __lua_longstr_17 = ( "[=================[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]=================]" )
+  atomic __lua_longstr_16 = ( "[================[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]================]" )
+  atomic __lua_longstr_15 = ( "[===============[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]===============]" )
+  atomic __lua_longstr_14 = ( "[==============[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]==============]" )
+  atomic __lua_longstr_13 = ( "[=============[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]=============]" )
+  atomic __lua_longstr_12 = ( "[============[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]============]" )
+  atomic __lua_longstr_11 = ( "[===========[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]===========]" )
+  atomic __lua_longstr_10 = ( "[==========[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]==========]" )
+  atomic __lua_longstr_9 = ( "[=========[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]=========]" )
+  atomic __lua_longstr_8 = ( "[========[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]========]" )
+  atomic __lua_longstr_7 = ( "[=======[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]=======]" )
+  atomic __lua_longstr_6 = ( "[======[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]======]" )
+  atomic __lua_longstr_5 = ( "[=====[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]=====]" )
+  atomic __lua_longstr_4 = ( "[====[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]====]" )
+  atomic __lua_longstr_3 = ( "[===[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]===]" )
+  atomic __lua_longstr_2 = ( "[==[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]==]" )
+  atomic __lua_longstr_1 = ( "[=[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]=]" )
+  atomic __lua_longstr_0 = ( "[[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]]" )
+  atomic LONGSTRING = ( __lua_longstr_20 / __lua_longstr_19 / __lua_longstr_18 / __lua_longstr_17 / __lua_longstr_16 / __lua_longstr_15 / __lua_longstr_14 / __lua_longstr_13 / __lua_longstr_12 / __lua_longstr_11 / __lua_longstr_10 / __lua_longstr_9 / __lua_longstr_8 / __lua_longstr_7 / __lua_longstr_6 / __lua_longstr_5 / __lua_longstr_4 / __lua_longstr_3 / __lua_longstr_2 / __lua_longstr_1 / __lua_longstr_0 ) as LONGSTRING
   atomic INT = ( 1* ( Digit ) ) as INT
   atomic HEX = ( "0" ( %x58 / %x78 ) 1* ( HexDigit ) ) as HEX
   atomic FLOAT = ( ( 1* ( Digit ) "." * ( Digit ) [ ExponentPart ] ) / ( "." 1* ( Digit ) [ ExponentPart ] ) / ( 1* ( Digit ) ExponentPart ) ) as FLOAT
@@ -104,9 +130,14 @@ grammar LuaParser version "1.0.0" edition 2 {
   atomic Digit = %x30-39
   atomic HexDigit = ( %x30-39 / %x41-46 / %x61-66 )
   atomic SingleLineInputCharacter = ( %x00-09 / %x0B-0C / %x0E-84 / %x86-2027 / %x202A-D7FF / %xE000-10FFFF )
-  atomic COMMENT = ( "--" ) as COMMENT
+  atomic COMMENT = ( ( "--" __lua_longstr_20 ) / ( "--" __lua_longstr_19 ) / ( "--" __lua_longstr_18 ) / ( "--" __lua_longstr_17 ) / ( "--" __lua_longstr_16 ) / ( "--" __lua_longstr_15 ) / ( "--" __lua_longstr_14 ) / ( "--" __lua_longstr_13 ) / ( "--" __lua_longstr_12 ) / ( "--" __lua_longstr_11 ) / ( "--" __lua_longstr_10 ) / ( "--" __lua_longstr_9 ) / ( "--" __lua_longstr_8 ) / ( "--" __lua_longstr_7 ) / ( "--" __lua_longstr_6 ) / ( "--" __lua_longstr_5 ) / ( "--" __lua_longstr_4 ) / ( "--" __lua_longstr_3 ) / ( "--" __lua_longstr_2 ) / ( "--" __lua_longstr_1 ) / ( "--" __lua_longstr_0 ) / ( "--" * ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) ) as COMMENT
   atomic WS = ( 1* ( ( %x09 / %x0C-0D / %x20 ) ) ) as WS
   atomic NL = ( %x0A ) as NL
   atomic SHEBANG = ( "#" [ "!" ] * ( SingleLineInputCharacter ) ) as SHEBANG
+  atomic __lua_unterm_dq = ( "\"" * ( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( "\"" / %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) )
+  atomic __lua_unterm_sq = ( "'" * ( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( "'" / %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) )
+  atomic UNTERMINATED_STRING = ( ( __lua_unterm_dq / __lua_unterm_sq ) ) as UNTERMINATED_STRING
+  atomic UNTERMINATED_LONGSTRING = ( "[" * ( "=" ) "[" * ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as UNTERMINATED_LONGSTRING
+  atomic RawLine = ( !( ( "end" / "else" / "elseif" / "until" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RawLine
   entry main: start_
 }
