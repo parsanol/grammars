@@ -6,7 +6,7 @@ grammar Protobuf3 version "1.0.0" edition 2 {
   atomic __trivia_ws_WS = ( 1* ( ( %x09-0A / %x0C-0D / %x20 ) ) )
   trivia = 1*( __trivia_ws_WS / LINE_COMMENT / COMMENT )
   twoPassParse = ( [ trivia ] proto ) as twoPassParse
-  proto = ( [ trivia ] [ syntax ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( [ trivia ] importStatement / [ trivia ] packageStatement / [ trivia ] optionStatement / [ trivia ] topLevelDef / [ trivia ] emptyStatement_ ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as proto
+  proto = ( [ trivia ] [ syntax ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( [ trivia ] importStatement / [ trivia ] packageStatement / [ trivia ] optionStatement / [ trivia ] topLevelDef / [ trivia ] field / [ trivia ] emptyStatement_ ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as proto
   syntax = ( [ trivia ] SYNTAX [ trivia ] EQ [ trivia ] ( PROTO3_LIT_SINGLE / PROTO3_LIT_DOUBLE / STR_LIT ) [ trivia ] SEMI ) as syntax
   importStatement = ( [ trivia ] IMPORT [ ( [ trivia ] ( WEAK / PUBLIC ) ) ] [ trivia ] strLit [ trivia ] SEMI ) as importStatement
   packageStatement = ( [ trivia ] PACKAGE [ trivia ] fullIdent [ trivia ] SEMI ) as packageStatement
@@ -16,7 +16,7 @@ grammar Protobuf3 version "1.0.0" edition 2 {
   field = ( [ trivia ] ( ( fieldLabel [ trivia ] type_ [ trivia ] fieldName [ trivia ] EQ [ trivia ] fieldNumber [ ( [ trivia ] LB [ trivia ] fieldOptions [ trivia ] RB ) ] [ trivia ] SEMI ) / ( type_ [ trivia ] fieldName [ trivia ] EQ [ trivia ] fieldNumber [ ( [ trivia ] LB [ trivia ] fieldOptions [ trivia ] RB ) ] [ trivia ] SEMI ) ) ) as field
   fieldOptions = ( [ trivia ] fieldOption * ( ( [ trivia ] COMMA [ trivia ] fieldOption ) ) ) as fieldOptions
   fieldOption = ( [ trivia ] optionName [ trivia ] EQ [ trivia ] constant ) as fieldOption
-  fieldNumber = ( [ trivia ] intLit ) as fieldNumber
+  fieldNumber = ( [ trivia ] ( intLit / boolLit ) ) as fieldNumber
   oneof = ( [ trivia ] ONEOF [ trivia ] oneofName [ trivia ] LC * ( ( [ trivia ] ( optionStatement / oneofField / emptyStatement_ ) ) ) [ trivia ] RC ) as oneof
   oneofField = ( [ trivia ] type_ [ trivia ] fieldName [ trivia ] EQ [ trivia ] fieldNumber [ ( [ trivia ] LB [ trivia ] fieldOptions [ trivia ] RB ) ] [ trivia ] SEMI ) as oneofField
   mapField = ( [ trivia ] MAP [ trivia ] LT [ trivia ] keyType [ trivia ] COMMA [ trivia ] type_ [ trivia ] GT [ trivia ] mapName [ trivia ] EQ [ trivia ] fieldNumber [ ( [ trivia ] LB [ trivia ] fieldOptions [ trivia ] RB ) ] [ trivia ] SEMI ) as mapField
@@ -125,8 +125,8 @@ grammar Protobuf3 version "1.0.0" edition 2 {
   atomic OCT_ESCAPE = ( "\\" OCTAL_DIGIT OCTAL_DIGIT OCTAL_DIGIT )
   atomic CHAR_ESCAPE = ( "\\" ( "a" / "b" / "f" / "n" / "r" / "t" / "v" / "\\" / "'" / "\"" ) )
   atomic BOOL_LIT = ( ( "true" !( ( LETTER / DECIMAL_DIGIT ) ) ) / ( "false" !( ( LETTER / DECIMAL_DIGIT ) ) ) ) as BOOL_LIT
-  atomic FLOAT_LIT = ( ( ( DECIMALS DOT [ DECIMALS ] [ EXPONENT ] ) / ( DECIMALS EXPONENT ) / ( DOT DECIMALS [ EXPONENT ] ) ) / ( "inf" !( ( LETTER / DECIMAL_DIGIT ) ) ) / ( "nan" !( ( LETTER / DECIMAL_DIGIT ) ) ) ) as FLOAT_LIT
-  atomic EXPONENT = ( ( "e" / "E" ) [ ( PLUS / MINUS ) ] DECIMALS )
+  atomic FLOAT_LIT = ( ( ( DECIMALS "." [ DECIMALS ] [ EXPONENT ] ) / ( DECIMALS EXPONENT ) / ( "." DECIMALS [ EXPONENT ] ) ) / ( "inf" !( ( LETTER / DECIMAL_DIGIT ) ) ) / ( "nan" !( ( LETTER / DECIMAL_DIGIT ) ) ) ) as FLOAT_LIT
+  atomic EXPONENT = ( ( "e" / "E" ) [ ( %x2B / %x2D ) ] DECIMALS )
   atomic DECIMALS = 1* ( DECIMAL_DIGIT )
   atomic INT_LIT = ( HEX_LIT / OCTAL_LIT / DECIMAL_LIT ) as INT_LIT
   atomic DECIMAL_LIT = ( %x31-39 * ( DECIMAL_DIGIT ) )
