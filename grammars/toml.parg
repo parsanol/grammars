@@ -33,31 +33,34 @@ grammar Toml version "1.0.0" edition 2 {
   keyval = ( key ws eq ws value ) as keyval
   table_header = ( array_table_header / std_table_header ) as table_header
   array_table_header = ( ldouble_bracket ws key ws rdouble_bracket ) as array_table_header
-  std_table_header = ( lbracket ws key ws rbracket ) as std_table_header
+  std_table_header = ( lbracket ws key ws ( rbracket / &( nl ) ) ) as std_table_header
   key = ( simple_key *( ws dot ws simple_key ) ) as key
   simple_key = ( bare_key / basic_string / literal_string ) as simple_key
   bare_key = ( 1*( %x41-5A / %x61-7A / %x30-39 / %x5F / %x2D / %x80-10FFFF ) ) as bare_key
 
   ## Values.
-  value = ( string / bool / date_time / array / inline_table / float / integer ) as value
+  value = ( string / bool / date_time / array / inline_table / float / integer / error_value ) as value
+  error_value = ( 1*( !( ( %x09-0D / %x20 / %x22-23 / %x27 / %x2B-2E / %x30-3A / %x3D / %x41-5A / %x5B / %x5D / %x61-7A / %x7B / %x7D ) ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as error_value
   bool = ( %i"true" / %i"false" ) as bool
 
   ## Strings. Multi-line forms open with two quotes; the content run
   ## excludes the quote character (the documented restriction).
   string = ( ml_basic_string / ml_literal_string / basic_string / literal_string ) as string
-  basic_string = ( dquote_open *( string_escape / basic_text ) dquote_close ) as basic_string
+  basic_string = ( dquote_open *( string_escape / basic_text ) ( dquote_close / &( nl ) ) ) as basic_string
   literal_string = ( squote_open *( literal_text ) squote_close ) as literal_string
-  ml_basic_string = ( ml_dquote_open [ ml_basic_text ] ml_dquote_close ) as ml_basic_string
+  atomic unterm_ml_basic = ( %x22 %x22 %x22 * ( %x00-D7FF / %xE000-10FFFF ) ) as unterm_ml_basic
+  ml_basic_string = ( ( ml_dquote_open [ ml_basic_text ] ml_dquote_close ) / unterm_ml_basic ) as ml_basic_string
   ml_literal_string = ( ml_squote_open [ ml_literal_text ] ml_squote_close ) as ml_literal_string
 
   ## Numbers. Underscores allowed between digits in every base.
   integer = ( [ sign ] ( hex_prefix hexnum / oct_prefix octnum / bin_prefix binnum / decnum ) ) as integer
-  hexnum = hexdig *( [ %x5F ] hexdig )
-  octnum = %x30-37 *( [ %x5F ] %x30-37 )
-  binnum = %x30-31 *( [ %x5F ] %x30-31 )
-  decnum = digit *( [ %x5F ] digit )
+  hexnum = ( hexdig *( [ %x5F ] hexdig ) ) as hexnum
+  octnum = ( %x30-37 *( [ %x5F ] %x30-37 ) ) as octnum
+  binnum = ( %x30-31 *( [ %x5F ] %x30-31 ) ) as binnum
+  decnum = ( digit *( [ %x5F ] digit ) ) as decnum
+  fracnum = ( 1*digit *( [ %x5F ] digit ) ) as fracnum
   float = ( [ sign ] ( decfloat / inf_tok / nan_tok ) ) as float
-  decfloat = ( decnum exp_dot 1*digit [ exponent_part ] / decnum exponent_part ) as decfloat
+  decfloat = ( decnum exp_dot fracnum [ exponent_part ] / decnum exponent_part ) as decfloat
   exponent_part = ( exp_e [ sign ] decnum ) as exponent_part
 
   ## Date-times (RFC 3339 shapes) and their local prefixes.
@@ -66,10 +69,10 @@ grammar Toml version "1.0.0" edition 2 {
   full_time = ( time_hour time_colon time_minute time_colon_b time_second [ time_dot frac_digits ] [ ( time_z / ( time_sign tz_hour time_colon_tz tz_minute ) ) ] ) as full_time
 
   ## Arrays: newlines, comments and trailing commas allowed.
-  array = ( lbracket aw [ value aw *( comma aw value aw ) [ comma aw ] ] rbracket ) as array
+  array = ( lbracket aw [ value aw *( comma aw value aw ) [ comma aw ] ] [ rbracket ] ) as array
 
   ## Inline tables: single-line, no trailing comma.
-  inline_table = ( lbrace ws [ keyval ws *( comma ws keyval ws ) ] rbrace ) as inline_table
+  inline_table = ( lbrace ws [ keyval ws *( comma ws keyval ws ) ] ( rbrace / &( nl ) ) ) as inline_table
 
   eq = ( "=" ) as eq
   dot = ( "." ) as dot
