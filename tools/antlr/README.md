@@ -415,6 +415,15 @@ python3 tools/antlr/batch.py --gv4 /path/to/grammars-v4 --out-dir /tmp/out/gramm
   --captures semalume
 ```
 
+Entry selection: the entry rule defaults to the main grammar file's first
+parser rule, which is a sub-rule in five priority units (semalume/grammars#209
+`deep-grammar-entry-mismatch`): python3 (`single_input` -> `file_input`),
+dart2 (`additiveExpression` -> `compilationUnit`), scala3
+(`colonBraceBlockOpen` -> `compilationUnit`), typescript (`initializer` ->
+`program`) and vhdl (`abstract_literal` -> `design_file`). `batch.py` maps
+those unit ids to their whole-document rule in `DOCUMENT_ENTRIES`; `--entry
+NAME` (both CLIs) overrides the table for one run.
+
 Pilot results (compiled with parsanol 1.8.18.3; `capture_names("main")`
 before -> after with `semalume`):
 

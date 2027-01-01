@@ -5323,9 +5323,13 @@ def main():
                     help="emit the engine's additive tokens { ... } lexer "
                          "layer instead of the guard-simulated lowering "
                          "(rs#1105 / grammars#6)")
+    ap.add_argument("--entry", default=None,
+                    help="preferred entry rule name (default: the grammar's "
+                         "first parser rule)")
     args = ap.parse_args()
     f = extract_file(args.file)
     out, report = Emitter("x", f["header"]["name"] or "G",
+                          preferred_entry=args.entry,
                           captures=args.captures,
                           token_layer=args.token_layer or None).emit([f])
     print(json.dumps(report, indent=1)[:2000])

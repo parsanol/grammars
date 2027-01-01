@@ -175,7 +175,22 @@ def unit_grammar_name(unit, gv4_root):
     return name
 
 
-def convert_unit(gv4_root, unit, captures="none", token_layer=None):
+# Whole-document entry rules for units whose main grammar file's first
+# parser rule is a sub-rule, not the document start (semalume/grammars#209
+# blockers: python3's `single_input`, dart2's `additiveExpression`,
+# scala3's `colonBraceBlockOpen`, typescript's `initializer`, vhdl's
+# `abstract_literal`).  `--entry` overrides this table for one run.
+DOCUMENT_ENTRIES = {
+    "python_python3": "file_input",
+    "dart2": "compilationUnit",
+    "scala_scala3": "compilationUnit",
+    "javascript_typescript": "program",
+    "vhdl_vhdl": "design_file",
+}
+
+
+def convert_unit(gv4_root, unit, captures="none", token_layer=None,
+                 entry=None):
     files = [A.extract_file(os.path.join(gv4_root, unit["dir"], f))
              for f in unit["files"]]
     # imports first, main file last so its rules win on name collisions
@@ -184,10 +199,14 @@ def convert_unit(gv4_root, unit, captures="none", token_layer=None):
     # Preferred entry: the main grammar file's first parser rule.  The
     # files are concatenated imports-first, so the emitter's default
     # (first parser rule overall) can point at an imported fragment.
+    # A unit whose first rule is not its document start names the
+    # whole-document entry in DOCUMENT_ENTRIES (or through `entry`).
     main_file = [f for f in files
                  if os.path.basename(f["path"]) == main_base]
-    preferred = None
-    if main_file and main_file[0]["parser_rules"]:
+    preferred = entry
+    if preferred is None:
+        preferred = DOCUMENT_ENTRIES.get(unit["id"])
+    if preferred is None and main_file and main_file[0]["parser_rules"]:
         preferred = main_file[0]["parser_rules"][0]["name"]
     e = A.Emitter(unit["id"], unit_grammar_name(unit, gv4_root),
                   preferred_entry=preferred, captures=captures,
@@ -215,6 +234,9 @@ def main():
     ap.add_argument("--token-layer", action="store_true",
                     help="emit the engine's additive tokens { ... } lexer "
                          "layer instead of the guard-simulated lowering")
+    ap.add_argument("--entry", default=None,
+                    help="preferred entry rule name (default: the main grammar "
+                         "file's first parser rule)")
     args = ap.parse_args()
     if args.jobs:
         os.environ["ANTLR_JOBS"] = str(args.jobs)
@@ -231,7 +253,7 @@ def main():
         try:
             text, report = convert_unit(
                 args.gv4, unit, captures=args.captures,
-                token_layer=args.token_layer or None)
+                token_layer=args.token_layer or None, entry=args.entry)
             with open(os.path.join(args.out_dir, unit["id"] + ".parg"), "w") as fh:
                 fh.write(text)
             return report
