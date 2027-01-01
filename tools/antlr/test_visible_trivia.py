@@ -196,7 +196,7 @@ class VisibleTriviaTest(unittest.TestCase):
         out, stats = TL.add_token_layer_visible_trivia(src)
         self.assertEqual(stats["visible_members"], ["LINE_COMMENT"])
         self.assertTrue(stats["changed"])
-        self.assertIn("  trivia = * ( LINE_COMMENT )\n", out)
+        self.assertIn("  trivia = 1* ( LINE_COMMENT )\n", out)
         self.assertIn(
             "    LINE_COMMENT = ( ( \"#\" 1*( %x21-7E ) ) ) as LINE_COMMENT\n",
             out)
@@ -217,6 +217,23 @@ class VisibleTriviaTest(unittest.TestCase):
               "  entry main: doc\n" \
               "}\n"
         self.assertEqual(TL.add_token_layer_visible_trivia(src), (src, {"changed": 0}))
+
+    def test_token_layer_no_head_pad(self):
+        src = "grammar T version \"1.0.0\" edition 2 {\n" \
+              "  doc = ( NAME COLON NAME ) as doc\n" \
+              "  tokens {\n" \
+              "    LINE_COMMENT = ( \"#\" 1*( %x21-7E ) ) -> skip\n" \
+              "    NAME = 1*( %x61-7A )\n" \
+              "    COLON = \":\"\n" \
+              "  }\n" \
+              "  entry main: doc\n" \
+              "}\n"
+        out, stats = TL.add_token_layer_visible_trivia(
+            src, no_head_pad={"doc"})
+        self.assertTrue(stats["changed"])
+        self.assertIn(
+            "  doc = ( NAME [ trivia ] COLON [ trivia ] NAME ) as doc\n",
+            out)
 
 
 if __name__ == "__main__":
