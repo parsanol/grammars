@@ -42,7 +42,7 @@ grammar Clojure version "1.0.0" edition 2 {
   dispatch = ( [ trivia ] hash [ trivia ] symbol [ trivia ] form ) as dispatch
   regex = ( [ trivia ] hash [ trivia ] string_ ) as regex
   literal = ( [ trivia ] string_ / [ trivia ] number / [ trivia ] character / [ trivia ] nil_ / [ trivia ] BOOLEAN / [ trivia ] keyword / [ trivia ] symbol / [ trivia ] param_name ) as literal
-  string_ = ( [ trivia ] STRING ) as string_
+  string_ = ( ( [ trivia ] STRING ) as string_ / ( [ trivia ] UntermString ) as unterminated_string )
   hex_ = ( [ trivia ] HEX ) as hex_
   bin_ = ( [ trivia ] BIN ) as bin_
   bign = ( [ trivia ] BIGN ) as bign
@@ -71,6 +71,7 @@ grammar Clojure version "1.0.0" edition 2 {
   atomic KwDef = ( "def" !( SYMBOL_REST ) ) as KwDef
   atomic KwNs = ( "ns" !( SYMBOL_REST ) ) as KwNs
   atomic STRING = ( "\"" * ( ( ( %x00-21 / %x23-D7FF / %xE000-10FFFF ) / ( "\\" "\"" ) ) ) "\"" ) as STRING
+  atomic UntermString = ( "\"" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as UntermString
   atomic FLOAT = ( ( [ "-" ] 1* ( %x30-39 ) FLOAT_TAIL ) / ( [ "-" ] "Infinity" ) / ( [ "-" ] "NaN" ) ) as FLOAT
   atomic FLOAT_TAIL = ( ( FLOAT_DECIMAL FLOAT_EXP ) / FLOAT_DECIMAL / FLOAT_EXP )
   atomic FLOAT_DECIMAL = ( "." 1* ( %x30-39 ) )
@@ -85,8 +86,9 @@ grammar Clojure version "1.0.0" edition 2 {
   atomic CHAR_ANY = ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) as CHAR_ANY
   atomic NIL = ( "nil" ) as NIL
   atomic BOOLEAN = ( "true" / "false" ) as BOOLEAN
-  atomic SYMBOL = ( "." / "/" / NAME ) as SYMBOL
-  atomic NS_SYMBOL = ( NAME "/" SYMBOL ) as NS_SYMBOL
+  atomic __symbol_body = ( "." / "/" / NAME )
+  atomic SYMBOL = ( __symbol_body ) as SYMBOL
+  atomic NS_SYMBOL = ( NAME "/" __symbol_body ) as NS_SYMBOL
   atomic PARAM_NAME = ( !( ( "nil" ) !( %x30-39 ) ) "%" [ ( ( %x31-39 * ( %x30-39 ) ) / "&" ) ] ) as PARAM_NAME
   atomic NAME = ( SYMBOL_HEAD * ( SYMBOL_REST ) * ( ( ":" 1* ( SYMBOL_REST ) ) ) )
   atomic SYMBOL_HEAD = ( %x00-08 / %x0B-0C / %x0E-1F / %x21 / %x24 / %x26 / %x2A-2B / %x2D-2E / %x3B-3F / %x41-5A / %x5C / %x5F / %x61-7A / %x7C / %x7F-D7FF / %xE000-10FFFF )
