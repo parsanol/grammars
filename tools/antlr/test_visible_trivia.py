@@ -118,6 +118,58 @@ class VisibleTriviaTest(unittest.TestCase):
         self.assertEqual(once, twice)
         self.assertEqual(stats2, {"changed": 0})
 
+    def test_case_insensitive_string_whitespace_rules(self):
+        src = "grammar T version \"1.0.0\" edition 2 {\n" \
+              "  skip = trivia\n" \
+              "  trivia = 1*( COMMENT / TAB / SPACE / NEWLINE / CR )\n" \
+              "  item = A\n" \
+              "  atomic COMMENT = %i\"--\" 1*( %x21-7E )\n" \
+              "  atomic TAB = ( 1* ( %i\"\\t\" ) ) as TAB\n" \
+              "  atomic SPACE = ( 1* ( %i\" \" ) ) as SPACE\n" \
+              "  atomic NEWLINE = ( %i\"\\n\" ) as NEWLINE\n" \
+              "  atomic CR = ( %i\"\\r\" ) as CR\n" \
+              "  entry main: item\n" \
+              "}\n"
+        out, stats = V.add_visible_trivia(src)
+        self.assertEqual(
+            stats["ws_members"], ["TAB", "SPACE", "NEWLINE", "CR"])
+        self.assertEqual(stats["visible_members"], ["COMMENT"])
+        self.assertIn(
+            "  atomic __trivia_ws_SPACE = ( 1* ( %i\" \" ) )", out)
+
+    def test_hidden_helper_members_are_kept_hidden_and_unpadded(self):
+        src = "grammar T version \"1.0.0\" edition 2 {\n" \
+              "  skip = trivia\n" \
+              "  trivia = 1*( __Hidden / WS / COMMENT )\n" \
+              "  __Hidden = [ trivia ] \"#\" * ( __ws ) ANY\n" \
+              "  __ws = %x20\n" \
+              "  item = [ trivia ] A\n" \
+              "  atomic WS = %x20\n" \
+              "  atomic COMMENT = \"#\" 1*( %x21-7E )\n" \
+              "  atomic ANY = %x00-D7FF\n" \
+              "  entry main: item\n" \
+              "}\n"
+        out, stats = V.add_visible_trivia(src)
+        self.assertIn("  trivia = 1*( __trivia_ws_WS / __Hidden /", out)
+        self.assertIn("  __Hidden = [ trivia ] \"#\" * ( __ws ) ANY\n", out)
+        self.assertIn("  __ws = %x20\n", out)
+
+    def test_case_insensitive_range_whitespace_rules(self):
+        src = "grammar T version \"1.0.0\" edition 2 {\n" \
+              "  skip = trivia\n" \
+              "  trivia = 1*( SEA_WS / COMMENT )\n" \
+              "  item = A\n" \
+              "  atomic SEA_WS = ( 1* ( ( %i%x09-0A / %i%x0D / %i%x20 ) ) ) as SEA_WS\n" \
+              "  atomic COMMENT = %i\"#\" 1*( %x21-7E )\n" \
+              "  entry main: item\n" \
+              "}\n"
+        out, stats = V.add_visible_trivia(src)
+        self.assertEqual(stats["ws_members"], ["SEA_WS"])
+        self.assertEqual(stats["visible_members"], ["COMMENT"])
+        self.assertIn(
+            "  atomic __trivia_ws_SEA_WS = ( 1* ( ( %i%x09-0A / %i%x0D / %i%x20 ) ) )",
+            out)
+
     def test_grammar_without_skip_is_untouched(self):
         src = "grammar T version \"1.0.0\" edition 2 {\n" \
               "  item = A\n" \
