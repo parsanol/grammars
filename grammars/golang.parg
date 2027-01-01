@@ -37,7 +37,7 @@ grammar GoParser version "1.0.0" edition 2 {
   block = ( [ trivia ] ( L_CURLY [ trivia ] statementList [ trivia ] R_CURLY ) ) as block
   statementList = ( [ trivia ] * ( ( [ trivia ] [ ( [ trivia ] ( SEMI / EOS ) ) ] [ trivia ] statement [ trivia ] [ ( [ trivia ] ( SEMI / EOS ) ) ] ) ) ) as statementList
   statement = ( [ trivia ] declaration / [ trivia ] labeledStmt / [ trivia ] simpleStmt / [ trivia ] goStmt / [ trivia ] returnStmt / [ trivia ] breakStmt / [ trivia ] continueStmt / [ trivia ] gotoStmt / [ trivia ] fallthroughStmt / [ trivia ] block / [ trivia ] ifStmt / [ trivia ] switchStmt / [ trivia ] selectStmt / [ trivia ] forStmt / [ trivia ] deferStmt / [ trivia ] RawStatement ) as statement
-  simpleStmt = ( [ trivia ] sendStmt / [ trivia ] incDecStmt / [ trivia ] assignment / [ trivia ] expressionStmt / [ trivia ] shortVarDecl ) as simpleStmt
+  simpleStmt = ( [ trivia ] sendStmt / [ trivia ] incDecStmt / [ trivia ] shortVarDecl / [ trivia ] assignment / [ trivia ] expressionStmt ) as simpleStmt
   expressionStmt = ( [ trivia ] expression ) as expressionStmt
   sendStmt = ( [ trivia ] ( expression [ trivia ] RECEIVE [ trivia ] expression ) ) as sendStmt
   incDecStmt = ( [ trivia ] ( expression ( [ trivia ] PLUS_PLUS / [ trivia ] MINUS_MINUS ) ) ) as incDecStmt
@@ -55,7 +55,7 @@ grammar GoParser version "1.0.0" edition 2 {
   deferStmt = ( [ trivia ] ( DEFER [ trivia ] expression ) ) as deferStmt
   ifStmt = ( [ trivia ] ( IF ( [ trivia ] expression / ( ( [ trivia ] SEMI / [ trivia ] EOS ) [ trivia ] expression ) / ( [ trivia ] simpleStmt ( [ trivia ] SEMI / [ trivia ] EOS ) [ trivia ] expression ) ) [ trivia ] block [ ( [ trivia ] ( ELSE ( [ trivia ] ifStmt / [ trivia ] block ) ) ) ] ) ) as ifStmt
   switchStmt = ( [ trivia ] exprSwitchStmt / [ trivia ] typeSwitchStmt ) as switchStmt
-  exprSwitchStmt = ( [ trivia ] ( SWITCH [ ( [ trivia ] ( expression / rangeClause / ( simpleStmt [ trivia ] eos [ trivia ] expression ) / ( simpleStmt [ trivia ] eos ) ) ) ] [ trivia ] L_CURLY * ( ( [ trivia ] !( R_CURLY ) [ trivia ] exprCaseClause ) ) [ trivia ] R_CURLY ) ) as exprSwitchStmt
+  exprSwitchStmt = ( [ trivia ] ( SWITCH [ ( [ trivia ] ( rangeClause / ( simpleStmt [ trivia ] eos [ trivia ] expression ) / ( simpleStmt [ trivia ] eos ) / expression ) ) ] [ trivia ] L_CURLY * ( ( [ trivia ] !( R_CURLY ) [ trivia ] exprCaseClause ) ) [ trivia ] R_CURLY ) ) as exprSwitchStmt
   exprCaseClause = ( [ trivia ] ( exprSwitchCase [ trivia ] COLON [ trivia ] statementList ) ) as exprCaseClause
   exprSwitchCase = ( [ trivia ] ( CASE [ trivia ] expressionList ) / [ trivia ] DEFAULT ) as exprSwitchCase
   typeSwitchStmt = ( [ trivia ] ( SWITCH ( [ trivia ] typeSwitchGuard / ( [ trivia ] eos [ trivia ] typeSwitchGuard ) / ( [ trivia ] simpleStmt [ trivia ] eos [ trivia ] typeSwitchGuard ) ) [ trivia ] L_CURLY * ( ( [ trivia ] !( R_CURLY ) [ trivia ] typeCaseClause ) ) [ trivia ] R_CURLY ) ) as typeSwitchStmt
@@ -67,7 +67,7 @@ grammar GoParser version "1.0.0" edition 2 {
   commClause = ( [ trivia ] ( commCase [ trivia ] COLON [ trivia ] statementList ) ) as commClause
   commCase = ( [ trivia ] ( CASE ( [ trivia ] sendStmt / [ trivia ] recvStmt ) ) / [ trivia ] DEFAULT ) as commCase
   recvStmt = ( [ trivia ] ( [ ( [ trivia ] ( ( expressionList [ trivia ] ASSIGN ) / ( identifierList [ trivia ] DECLARE_ASSIGN ) ) ) ] [ trivia ] expression ) ) as recvStmt
-  forStmt = ( [ trivia ] ( FOR [ ( [ trivia ] ( condition / rangeClause / forClause ) ) ] [ trivia ] block ) ) as forStmt
+  forStmt = ( [ trivia ] ( FOR [ ( [ trivia ] ( rangeClause / forClause / condition ) ) ] [ trivia ] block ) ) as forStmt
   condition = ( [ trivia ] expression ) as condition
   forClause = ( [ trivia ] ( [ ( [ trivia ] forInitStmt ) ] [ trivia ] forEos1 [ ( [ trivia ] forCondExpression ) ] [ trivia ] forEos2 [ ( [ trivia ] forPostStmt ) ] ) ) as forClause
   forInitStmt = ( [ trivia ] simpleStmt ) as forInitStmt
@@ -100,7 +100,7 @@ grammar GoParser version "1.0.0" edition 2 {
   conversion = ( [ trivia ] ( type_ [ trivia ] L_PAREN [ trivia ] expression [ ( [ trivia ] COMMA ) ] [ trivia ] R_PAREN ) ) as conversion
   operand = ( [ trivia ] literal / [ trivia ] ( operandName [ ( [ trivia ] typeArgs ) ] ) / [ trivia ] ( L_PAREN [ trivia ] expression [ trivia ] R_PAREN ) ) as operand
   literal = ( [ trivia ] basicLit / [ trivia ] compositeLit / [ trivia ] functionLit ) as literal
-  basicLit = ( [ trivia ] NIL_LIT / [ trivia ] integer / [ trivia ] string_ / [ trivia ] FLOAT_LIT ) as basicLit
+  basicLit = ( [ trivia ] NIL_LIT / [ trivia ] FLOAT_LIT / [ trivia ] integer / [ trivia ] string_ ) as basicLit
   integer = ( [ trivia ] DECIMAL_LIT / [ trivia ] BINARY_LIT / [ trivia ] OCTAL_LIT / [ trivia ] HEX_LIT / [ trivia ] IMAGINARY_LIT / [ trivia ] RUNE_LIT ) as integer
   operandName = ( [ trivia ] IDENTIFIER / [ trivia ] qualifiedIdent ) as operandName
   qualifiedIdent = ( [ trivia ] ( IDENTIFIER [ trivia ] DOT [ trivia ] qualifiedIdentName ) ) as qualifiedIdent
@@ -120,7 +120,7 @@ grammar GoParser version "1.0.0" edition 2 {
   index = ( [ trivia ] ( L_BRACKET [ trivia ] expression [ trivia ] R_BRACKET ) ) as index
   slice_ = ( [ trivia ] ( L_BRACKET ( ( [ ( [ trivia ] expression ) ] [ trivia ] COLON [ ( [ trivia ] expression ) ] ) / ( [ ( [ trivia ] expression ) ] [ trivia ] COLON [ trivia ] expression [ trivia ] COLON [ trivia ] expression ) ) [ trivia ] R_BRACKET ) ) as slice_
   typeAssertion = ( [ trivia ] ( DOT [ trivia ] L_PAREN [ trivia ] type_ [ trivia ] R_PAREN ) ) as typeAssertion
-  arguments = ( [ trivia ] ( L_PAREN [ ( [ trivia ] ( ( ( type_ [ ( [ trivia ] ( COMMA [ trivia ] expressionList ) ) ] ) / expressionList ) [ ( [ trivia ] ELLIPSIS ) ] [ ( [ trivia ] COMMA ) ] ) ) ] [ trivia ] R_PAREN ) ) as arguments
+  arguments = ( [ trivia ] ( L_PAREN [ ( [ trivia ] ( ( expressionList / ( type_ [ ( [ trivia ] ( COMMA [ trivia ] expressionList ) ) ] ) ) [ ( [ trivia ] ELLIPSIS ) ] [ ( [ trivia ] COMMA ) ] ) ) ] [ trivia ] R_PAREN ) ) as arguments
   methodExpr = ( [ trivia ] ( type_ [ trivia ] DOT [ trivia ] IDENTIFIER ) ) as methodExpr
   eos = ( [ ( [ trivia ] SEMI / [ trivia ] EOS ) ] ) as eos
   atomic BREAK = ( "break" ) as BREAK
@@ -156,10 +156,10 @@ grammar GoParser version "1.0.0" edition 2 {
   atomic R_CURLY = ( "}" ) as R_CURLY
   atomic L_BRACKET = ( "[" ) as L_BRACKET
   atomic R_BRACKET = ( "]" ) as R_BRACKET
-  atomic ASSIGN = ( "=" ) as ASSIGN
+  atomic ASSIGN = ( "=" !( "=" ) ) as ASSIGN
   atomic COMMA = ( "," ) as COMMA
   atomic SEMI = ( ";" ) as SEMI
-  atomic COLON = ( ":" ) as COLON
+  atomic COLON = ( ":" !( "=" ) ) as COLON
   atomic DOT = ( "." ) as DOT
   atomic PLUS_PLUS = ( "++" ) as PLUS_PLUS
   atomic MINUS_MINUS = ( "--" ) as MINUS_MINUS
@@ -196,21 +196,22 @@ grammar GoParser version "1.0.0" edition 2 {
   atomic HEX_FLOAT_LIT = ( "0" ( %x58 / %x78 ) HEX_MANTISSA HEX_EXPONENT ) as HEX_FLOAT_LIT
   atomic HEX_MANTISSA = ( ( 1* ( ( [ "_" ] HEX_DIGIT ) ) [ ( "." * ( ( [ "_" ] HEX_DIGIT ) ) ) ] ) / ( "." HEX_DIGIT * ( ( [ "_" ] HEX_DIGIT ) ) ) )
   atomic HEX_EXPONENT = ( ( %x50 / %x70 ) [ ( %x2B / %x2D ) ] DECIMALS )
-  atomic IMAGINARY_LIT = ( ( DECIMAL_LIT / BINARY_LIT / OCTAL_LIT / HEX_LIT / FLOAT_LIT ) "i" ) as IMAGINARY_LIT
+  atomic IMAG_SUFFIX = ( "i" ) as IMAG_SUFFIX
+  atomic IMAGINARY_LIT = ( ( DECIMAL_LIT / BINARY_LIT / OCTAL_LIT / HEX_LIT / FLOAT_LIT ) IMAG_SUFFIX ) as IMAGINARY_LIT
   atomic RUNE = ( "'" ( UNICODE_VALUE / BYTE_VALUE ) "'" )
   atomic RUNE_LIT = ( RUNE ) as RUNE_LIT
   atomic BYTE_VALUE = ( OCTAL_BYTE_VALUE / HEX_BYTE_VALUE ) as BYTE_VALUE
   atomic OCTAL_BYTE_VALUE = ( "\\" OCTAL_DIGIT OCTAL_DIGIT OCTAL_DIGIT ) as OCTAL_BYTE_VALUE
   atomic HEX_BYTE_VALUE = ( "\\" "x" HEX_DIGIT HEX_DIGIT ) as HEX_BYTE_VALUE
-  atomic LITTLE_U_VALUE = ( "\\" "u" HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT ) as LITTLE_U_VALUE
-  atomic BIG_U_VALUE = ( "\\" "U" HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT ) as BIG_U_VALUE
+  atomic LITTLE_U_VALUE = ( "\\" "u" HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT )
+  atomic BIG_U_VALUE = ( "\\" "U" HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT )
   atomic RAW_STRING_LIT = ( "`" * ( ( %x00-5F / %x61-D7FF / %xE000-10FFFF ) ) "`" ) as RAW_STRING_LIT
   atomic INTERPRETED_STRING_LIT = ( "\"" * ( ( ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / ESCAPED_VALUE ) ) "\"" ) as INTERPRETED_STRING_LIT
   atomic WS = ( 1* ( ( %x09 / %x20 ) ) ) as WS
   atomic COMMENT = ( "/*" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "*/" ) as COMMENT
   atomic TERMINATOR = ( 1* ( ( %x0A / %x0D ) ) ) as TERMINATOR
   atomic LINE_COMMENT = ( "//" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as LINE_COMMENT
-  atomic UNICODE_VALUE = ( ( %x00-09 / %x0B-0C / %x0E-26 / %x28-D7FF / %xE000-10FFFF ) / LITTLE_U_VALUE / BIG_U_VALUE / ESCAPED_VALUE )
+  atomic UNICODE_VALUE = ( ( %x00-09 / %x0B-0C / %x0E-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) / LITTLE_U_VALUE / BIG_U_VALUE / ESCAPED_VALUE )
   atomic ESCAPED_VALUE = ( "\\" ( ( "u" HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT ) / ( "U" HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT HEX_DIGIT ) / ( %x22 / %x27 / %x5C / %x61-62 / %x66 / %x6E / %x72 / %x74 / %x76 ) / ( OCTAL_DIGIT OCTAL_DIGIT OCTAL_DIGIT ) / ( "x" HEX_DIGIT HEX_DIGIT ) ) )
   atomic DECIMALS = ( %x30-39 * ( ( [ "_" ] %x30-39 ) ) )
   atomic OCTAL_DIGIT = %x30-37
@@ -219,7 +220,7 @@ grammar GoParser version "1.0.0" edition 2 {
   atomic EXPONENT = ( ( %x45 / %x65 ) [ ( %x2B / %x2D ) ] DECIMALS )
   atomic LETTER = ( UNICODE_LETTER / "_" )
   atomic UNICODE_DIGIT = %p{Nd}
-  atomic UNICODE_LETTER = %p{L}
+  atomic UNICODE_LETTER = ( %p{L} / %p{Nl} )
   atomic WS_NLSEMI = ( 1* ( ( %x09 / %x20 ) ) ) as WS_NLSEMI
   atomic COMMENT_NLSEMI = ( "/*" *? ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) "*/" ) as COMMENT_NLSEMI
   atomic LINE_COMMENT_NLSEMI = ( "//" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as LINE_COMMENT_NLSEMI
