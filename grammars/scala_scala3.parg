@@ -3,8 +3,7 @@
 # Capture profile: semalume-cst (lexer token captures + parser rule captures; parser literals -> token rules).
 # parg-lint: allow duplicate-captures
 grammar Scala3Parser version "1.0.0" edition 2 {
-  skip = trivia
-  trivia = 1*( WS / BlockComment / LineComment )
+  trivia = 1*( WS / ( ( BlockComment ) as BlockComment ) / ( ( LineComment ) as LineComment ) )
   colonBraceBlockOpen = ( [ trivia ] [ ( [ trivia ] COLON ) ] braceBlockOpen ) as colonBraceBlockOpen
   braceBlockOpen = ( [ trivia ] LBRACE [ ( [ trivia ] INDENT ) ] ) as braceBlockOpen
   braceBlockClose = ( [ trivia ] [ ( [ trivia ] DEDENT ) ] RBRACE ) as braceBlockClose
@@ -12,7 +11,10 @@ grammar Scala3Parser version "1.0.0" edition 2 {
   indent = ( [ trivia ] INDENT ) as indent
   outdent = ( [ trivia ] DEDENT ) as outdent
   end_of_stat = ( [ trivia ] 1* ( ( [ trivia ] NEWLINE ) ) / [ trivia ] SEMI ) as end_of_stat
-  compilationUnit = ( [ trivia ] * ( ( [ trivia ] !( topStats ) PACKAGE qualId [ ( [ trivia ] end_of_stat ) ] ) ) topStats [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as compilationUnit
+  compilationUnit = ( [ trivia ] * ( ( [ trivia ] topLevelItem ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as compilationUnit
+  topLevelItem = ( topLevelNewline / packaging / packageObject / packageStmt / topStat / blockStat / RawLine ) as topLevelItem
+  topLevelNewline = ( NEWLINE ) as topLevelNewline
+  packageStmt = ( [ trivia ] PACKAGE qualId [ trivia ] ( NEWLINE / !( %x00-D7FF / %xE000-10FFFF ) ) ) as packageStmt
   topStats = ( [ trivia ] topStat * ( ( [ trivia ] end_of_stat topStat ) ) ) as topStats
   topStat = ( [ trivia ] importDecl / [ trivia ] exportDecl / [ trivia ] * ( ( [ trivia ] annotation ) ) * ( ( [ trivia ] !( def_ ) modifier ) ) def_ / [ trivia ] extension_ / [ trivia ] packaging / [ trivia ] packageObject / [ trivia ] endMarker ) as topStat
   packaging = ( [ trivia ] PACKAGE qualId colonBraceBlockOpen [ ( [ trivia ] topStats ) ] braceBlockClose / [ trivia ] PACKAGE qualId colonIndent [ ( [ trivia ] topStats ) ] DEDENT ) as packaging
@@ -221,7 +223,7 @@ grammar Scala3Parser version "1.0.0" edition 2 {
   atomic NullLiteral = ( "null" ) as NullLiteral
   atomic IntegerLiteral = ( ( DecimalNumeral / HexNumeral / BinaryNumeral ) [ ( %x4C / %x6C ) ] ) as IntegerLiteral
   atomic FloatingPointLiteral = ( ( DecimalNumeral "." %x30-39 [ ( * ( ( %x30-39 / %x5F ) ) %x30-39 ) ] [ ExponentPart ] [ FloatType ] ) / ( "." %x30-39 [ ( * ( ( %x30-39 / %x5F ) ) %x30-39 ) ] [ ExponentPart ] [ FloatType ] ) / ( DecimalNumeral ExponentPart [ FloatType ] ) / ( DecimalNumeral FloatType ) ) as FloatingPointLiteral
-  atomic CharacterLiteral = ( "'" ( PrintableChar / CharEscapeSeq ) "'" ) as CharacterLiteral
+  atomic CharacterLiteral = ( "'" ( ( "\\" ( %x22 / %x27 / %x5C / %x62 / %x66 / %x6E / %x72 / %x74 ) ) / ( "\\" 1*( "u" ) ( %x30-39 / %x41-46 / %x61-66 ) ( %x30-39 / %x41-46 / %x61-66 ) ( %x30-39 / %x41-46 / %x61-66 ) ( %x30-39 / %x41-46 / %x61-66 ) ) / ( %x20-26 / %x28-5B / %x5D-5E / %x60-7E ) ) "'" ) as CharacterLiteral
   atomic StringLiteral = ( ( "\"" * ( StringElement ) "\"" ) / ( "\"\"\"" MultiLineChars "\"\"\"" ) ) as StringLiteral
   atomic InterpolatedStringLiteral = ( ( AlphaId "\"" * ( InterpStringPart ) "\"" ) / ( AlphaId "\"\"\"" * ( InterpMultiPart ) "\"\"\"" ) ) as InterpolatedStringLiteral
   atomic SymbolLiteral = ( "'" PlainId ) as SymbolLiteral
@@ -253,8 +255,10 @@ grammar Scala3Parser version "1.0.0" edition 2 {
   atomic Id = ( Upper Idrest ) as Id
   atomic Varid = ( Lower Idrest ) as Varid
   atomic NEWLINE = ( [ "\r" ] "\n" ) as NEWLINE
+  atomic RawLine = ( !( "def" ) !( "package" ) !( 1* ( "$" ) ( %x0A / %x0D / !( %x00-D7FF / %xE000-10FFFF ) ) ) 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RawLine
   atomic WS = ( 1* ( ( %x09 / %x0C / %x20 ) ) ) as WS
-  atomic BlockComment = ( "/*" *? ( ( BlockComment / ( %x00-D7FF / %xE000-10FFFF ) ) ) "*/" ) as BlockComment
+  atomic __scala_block_comment_raw = ( "/*" * ( ( __scala_block_comment_raw / !( "*/" ) ( %x00-D7FF / %xE000-10FFFF ) ) ) "*/" )
+  atomic BlockComment = ( __scala_block_comment_raw / "/**/" / "/***/" ) as BlockComment
   atomic LineComment = ( "//" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as LineComment
   atomic AlphaId = ( ( Upper Idrest ) / ( Lower Idrest ) )
   atomic PlainId = ( AlphaId / Op )
@@ -290,7 +294,7 @@ grammar Scala3Parser version "1.0.0" edition 2 {
   INDENT = ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) )
   entry main: compilationUnit
   test {
-    reject "package foo { }\n"
-    reject "def x(): Unit = {\n\tt match {\n\t\tcase None =>\n\t}\n}\n"
+    accept "package foo { }\n"
+    accept "def x(): Unit = {\n\tt match {\n\t\tcase None =>\n\t}\n}\n"
   }
 }
