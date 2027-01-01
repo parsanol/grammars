@@ -30,14 +30,17 @@ grammar Json version "1.0.0" edition 2 {
   ## A JSON text is a serialized value (RFC 8259 section 2: "a JSON
   ## text is a serialized value"); parsers accept the value with
   ## optional surrounding whitespace.
-  json = ws value ws
+  json = ws value ( ws1 trailing_garbage / ws )
+  ws1 = 1*( %x20 / %x09 / %x0A / %x0D )
+  trailing_garbage = ( 1*( %x00-D7FF / %xE000-10FFFF ) ) as trailing_garbage
 
   value = object / array / string_literal / number_float / number_integer / keyword_constant
 
-  object = lbrace ws [ member *( ws comma ws member ) ] ws rbrace
-  member = key_string ws colon ws ( value ) as member_value
+  object = ( lbrace ws [ member *( ws comma ws member ) ] ws rbrace / lbrace ws member *( ws comma ws member ) ws &( !( %x00-D7FF / %xE000-10FFFF ) ) )
+  member = key_string ws colon ws ( value / unterminated_string ) as member_value
+  atomic unterminated_string = ( %x22 *( %x00-D7FF / %xE000-10FFFF ) ) as unterminated_string
 
-  array = lbracket ws [ ( value ) as array_value *( ws comma ws ( value ) as array_value ) ] ws rbracket
+  array = ( lbracket ws [ ( value ) as array_value *( ws comma ws ( value ) as array_value ) ] ws rbracket / lbracket ws ( value ) as array_value *( ws comma ws ( value ) as array_value ) ws [ comma ] ws &( ( rbrace / !( %x00-D7FF / %xE000-10FFFF ) ) ) )
 
   ## Strings (RFC 8259 section 7): the unescaped class excludes quote
   ## and backslash; the escape set is the nine two-char forms including
