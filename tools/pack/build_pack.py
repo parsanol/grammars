@@ -329,9 +329,10 @@ def build(repo: Path, out: Path, *, jobs: int, compiler: str,
         selected_ids = all_ids
 
     # Which artifacts this pack carries.  The full build packs every
-    # sealed artifact (all 564: the 552 ANTLR-unit artifacts and the 12
-    # hand-written deep flavors); a partial (--languages) build packs
-    # only what the selected languages reference, to stay fast.
+    # sealed artifact (all 571: the 552 ANTLR-unit artifacts, the 12
+    # hand-written deep flavors and the 7 lite-derived deep grammars); a
+    # partial (--languages) build packs only what the selected languages
+    # reference, to stay fast.
     needed_deep = set()
     if selected is None:
         needed_deep = set(artifact_set)
