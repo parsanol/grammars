@@ -53,7 +53,7 @@ _TOKEN_RE = re.compile(r"""
   | (?P<range>%(?:x[0-9A-Fa-f]+(?:-[0-9A-Fa-f]+)?
                   |u[0-9A-Fa-f]+(?:-[0-9A-Fa-f]+)?
                   |[pc]\{[^}]*\}))
-  | (?P<str>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')
+  | (?P<str>(?:%[is])?(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'))
   | (?P<ident>[A-Za-z_][A-Za-z0-9_]*)
   | (?P<other>.)
 """, re.X)
@@ -227,6 +227,8 @@ def _range_codepoints(text):
 
 
 def _literal_codepoints(text):
+    if text.startswith("%i") or text.startswith("%s"):
+        text = text[2:]
     body = text[1:-1]
     out = []
     i = 0
@@ -576,6 +578,10 @@ def add_visible_trivia(source):
     for raw in raw_names:
         parts.append(raw)
     for v in visible_members:
+        if v.startswith("__"):
+            # internal helper rule: hidden, uncaptured, and never padded
+            parts.append(v)
+            continue
         d = defs.get(v)
         if d is not None and d["capture"] is not None:
             parts.append(v)
@@ -625,7 +631,7 @@ def add_visible_trivia(source):
             out_lines.append(line)
             continue
         name = m.group(2)
-        if name in _NON_PARSER_NAMES:
+        if name in _NON_PARSER_NAMES or name.startswith("__"):
             out_lines.append(line)
             continue
         rest = m.group(3)
