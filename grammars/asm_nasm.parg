@@ -4,7 +4,7 @@
 # parg-lint: allow duplicate-captures
 # Token layer: the engine's additive tokens { ... } lexer (rs#1105); parser rules consume token types.
 grammar nasm_x86_64_Parser version "1.0.0" edition 2 {
-  trivia = 1* ( COMMENT )
+  trivia = 1* ( COMMENT / PREPROCESSOR_DIRECTIVES / MULTILINE_MACRO )
   program = ( * ( line ) [ trivia ] EOF ) as program
   line = ( ( label [ ( directive / ( ( times_prefix ( pseudoinstruction / instruction ) ) / ( pseudoinstruction / instruction ) ) ) ] [ trivia ] EOL / [ ( directive / ( ( times_prefix ( pseudoinstruction / instruction ) ) / ( pseudoinstruction / instruction ) ) ) ] [ trivia ] EOL ) ) as line
   label = ( name [ trivia ] COLON ) as label
@@ -2722,24 +2722,24 @@ grammar nasm_x86_64_Parser version "1.0.0" edition 2 {
     PROTECTED = ( %i"protected" ) as PROTECTED
     STRICT = ( %i"strict" ) as STRICT
     TIMES = ( %i"times" ) as TIMES
-    FLOAT_NUMBER = ( ( %i%x30-39 * ( ( %i%x30-39 / %i%x5F ) ) %i"." * ( ( %i%x30-39 / %i%x5F ) ) [ ( %i"e" [ ( %i"+" / %i"-" ) ] 1* ( ( %i%x30-39 / %i%x5F ) ) ) ] ) / ( %i"0x1p+" 1* ( %i%x30-39 ) ) ) as FLOAT_NUMBER
-    DECIMAL_INTEGER = ( ( %i%x30-39 * ( ( %i%x30-39 / %i%x5F ) ) [ %i"d" ] ) / ( %i"0d" %i%x30-39 * ( ( %i%x30-39 / %i%x5F ) ) ) ) as DECIMAL_INTEGER
+    FLOAT_NUMBER = ( ( %x30-39 * ( ( %x30-39 / %x5F ) ) %i"." * ( ( %x30-39 / %x5F ) ) [ ( %i"e" [ ( %i"+" / %i"-" ) ] 1* ( ( %x30-39 / %x5F ) ) ) ] ) / ( %i"0x1p+" 1* ( %x30-39 ) ) ) as FLOAT_NUMBER
+    DECIMAL_INTEGER = ( ( %x30-39 * ( ( %x30-39 / %x5F ) ) [ %i"d" ] ) / ( %i"0d" %x30-39 * ( ( %x30-39 / %x5F ) ) ) ) as DECIMAL_INTEGER
     SIGN = ( PLUS / MINUS ) as SIGN
-    OCT_INTEGER = ( ( %i%x30-39 * ( ( %i%x30-39 / %i%x5F ) ) ( %i"q" / %i"o" ) ) / ( %i"0" ( %i%x6F / %i%x71 ) * ( ( %i%x30-39 / %i%x5F ) ) ) ) as OCT_INTEGER
-    HEX_INTEGER = ( ( ( %i%x30-39 / %i%x41-46 ) 1* ( ( %i%x30-39 / %i%x41-46 / %i%x5F ) ) %i"h" ) / ( %i"$" ( %i%x30-39 / %i%x41-46 ) * ( ( %i%x30-39 / %i%x41-46 / %i%x5F ) ) ) / ( %i"0" ( %i%x68 / %i%x78 ) * ( ( %i%x30-39 / %i%x41-46 / %i%x5F ) ) ) ) as HEX_INTEGER
-    BIN_INTEGER = ( ( %i%x30-39 * ( ( %i%x30-39 / %i%x5F ) ) ( %i"b" / %i"y" ) ) / ( %i"0" ( %i%x62 / %i%x79 ) * ( ( %i%x30-39 / %i%x5F ) ) ) ) as BIN_INTEGER
+    OCT_INTEGER = ( ( %x30-39 * ( ( %x30-39 / %x5F ) ) ( %i"q" / %i"o" ) ) / ( %i"0" ( ( %x4F / %x6F ) / ( %x51 / %x71 ) ) * ( ( %x30-39 / %x5F ) ) ) ) as OCT_INTEGER
+    HEX_INTEGER = ( ( ( %x30-39 / ( %x41-46 / %x61-66 ) ) 1* ( ( %x30-39 / ( %x41-46 / %x61-66 ) / %x5F ) ) %i"h" ) / ( %i"$" ( %x30-39 / ( %x41-46 / %x61-66 ) ) * ( ( %x30-39 / ( %x41-46 / %x61-66 ) / %x5F ) ) ) / ( %i"0" ( ( %x48 / %x68 ) / ( %x58 / %x78 ) ) * ( ( %x30-39 / ( %x41-46 / %x61-66 ) / %x5F ) ) ) ) as HEX_INTEGER
+    BIN_INTEGER = ( ( %x30-39 * ( ( %x30-39 / %x5F ) ) ( %i"b" / %i"y" ) ) / ( %i"0" ( ( %x42 / %x62 ) / ( %x59 / %x79 ) ) * ( ( %x30-39 / %x5F ) ) ) ) as BIN_INTEGER
     STRING = ( STRING1 / STRING2 / STRING3 ) as STRING
-    STRING1 = ( ( %i"\"" * ( ( %i%x5C %i%x22 / %i%x00-09 / %i%x0B-0C / %i%x0E-21 / %i%x23-D7FF / %i%xE000-10FFFF ) ) %i"\"" ) )
-    STRING2 = ( ( %i"'" * ( ( %i%x5C %i%x27 / %i%x00-09 / %i%x0B-0C / %i%x0E-26 / %i%x28-D7FF / %i%xE000-10FFFF ) ) %i"'" ) )
-    STRING3 = ( ( %x60 * ( ( %i%x5C %x60 / %i%x00-09 / %i%x0B-0C / %i%x0E-5F / %i%x61-D7FF / %i%xE000-10FFFF ) ) %x60 ) )
+    STRING1 = ( ( %i"\"" * ( ( %x5C %x22 / %x00-09 / %x0B-0C / %x0E-21 / %x23-D7FF / %xE000-10FFFF ) ) %i"\"" ) )
+    STRING2 = ( ( %i"'" * ( ( %x5C %x27 / %x00-09 / %x0B-0C / %x0E-26 / %x28-D7FF / %xE000-10FFFF ) ) %i"'" ) )
+    STRING3 = ( ( %x60 * ( ( %x5C %x60 / %x00-09 / %x0B-0C / %x0E-5F / %x61-D7FF / %xE000-10FFFF ) ) %x60 ) )
     WARNING_NAME = ( ( NameRaw 1* ( ( %i"-" NameRaw ) ) ) ) as WARNING_NAME
-    NAME = ( ( ( %i%x2E / %i%x3F / %i%x5F / %i%x61-7A ) * ( ( %i%x23-24 / %i%x2E / %i%x30-39 / %i%x3F-40 / %i%x5F / %i%x61-7A / %i%x7E ) ) ) ) as NAME
-    NameRaw = ( ( ( %i%x2E / %i%x3F / %i%x5F / %i%x61-7A ) * ( ( %i%x23-24 / %i%x2E / %i%x30-39 / %i%x3F-40 / %i%x5F / %i%x61-7A / %i%x7E ) ) ) )
-    PREPROCESSOR_DIRECTIVES = ( ( %i"%" ( %i"undefalias" / %i"pathsearch" / %i"ixdefine" / %i"defalias" / %i"xdefine" / %i"iassign" / %i"include" / %i"define" / %i"assign" / %i"defstr" / %i"deftok" / %i"strcat" / %i"strlen" / %i"substr" / %i"depend" / %i"undef" / %i"clear" / %i"line" / %i"use" ) * ( ( %i%x00-09 / %i%x0B-0C / %i%x0E-D7FF / %i%xE000-10FFFF ) ) ) ) as PREPROCESSOR_DIRECTIVES -> channel(HIDDEN)
-    MULTILINE_MACRO = ( ( %i"%macro" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) %i"%endmacro" ) ) as MULTILINE_MACRO -> channel(HIDDEN)
-    COMMENT = ( ( %i";" * ( ( %i%x00-09 / %i%x0B-0C / %i%x0E-D7FF / %i%xE000-10FFFF ) ) ) ) as COMMENT
-    EOL = ( 1* ( ( %i%x0A / %i%x0D ) ) ) as EOL
-    WHITESPACE = ( ( %i%x09 / %i%x20 ) ) as WHITESPACE -> channel(HIDDEN)
+    NAME = ( ( ( %x2E / %x3F / %x5F / ( %x41-5A / %x61-7A ) ) * ( ( %x23-24 / %x2E / %x30-39 / %x3F-40 / %x5F / ( %x41-5A / %x61-7A ) / %x7E ) ) ) ) as NAME
+    NameRaw = ( ( ( %x2E / %x3F / %x5F / ( %x41-5A / %x61-7A ) ) * ( ( %x23-24 / %x2E / %x30-39 / %x3F-40 / %x5F / ( %x41-5A / %x61-7A ) / %x7E ) ) ) )
+    PREPROCESSOR_DIRECTIVES = ( ( %i"%" ( %i"undefalias" / %i"pathsearch" / %i"ixdefine" / %i"defalias" / %i"xdefine" / %i"iassign" / %i"include" / %i"define" / %i"assign" / %i"defstr" / %i"deftok" / %i"strcat" / %i"strlen" / %i"substr" / %i"depend" / %i"undef" / %i"clear" / %i"line" / %i"use" ) * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) ) as PREPROCESSOR_DIRECTIVES
+    MULTILINE_MACRO = ( ( %i"%macro" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) %i"%endmacro" ) ) as MULTILINE_MACRO
+    COMMENT = ( ( %i";" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) ) as COMMENT
+    EOL = ( 1* ( ( %x0A / %x0D ) ) ) as EOL
+    WHITESPACE = ( ( %x09 / %x20 ) ) as WHITESPACE -> channel(HIDDEN)
     INVALID_CHAR = ( %x00-D7FF / %xE000-10FFFF ) as INVALID_CHAR
   }
   __antlr_start = program * ( %x00-D7FF / %xE000-10FFFF )
