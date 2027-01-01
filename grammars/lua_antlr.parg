@@ -24,8 +24,8 @@ grammar LuaParser version "1.0.0" edition 2 {
   namelist = ( [ trivia ] ( NAME * ( ( [ trivia ] ( COMMA [ trivia ] NAME ) ) ) ) ) as namelist
   explist = ( [ trivia ] ( exp * ( ( [ trivia ] ( COMMA [ trivia ] exp ) ) ) ) ) as explist
   exp = ( [ trivia ] NIL ) as exp / ( [ trivia ] FALSE ) as exp / ( [ trivia ] TRUE ) as exp / ( [ trivia ] number ) as exp / ( [ trivia ] string ) as exp / ( [ trivia ] DDD ) as exp / ( [ trivia ] functiondef ) as exp / ( [ trivia ] prefixexp ) as exp / ( [ trivia ] tableconstructor ) as exp / exp [ trivia ] CARET [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / ( [ trivia ] ( ( NOT / POUND / MINUS / SQUIG ) [ trivia ] exp ) ) as exp / exp [ trivia ] ( SS / STAR / SLASH / PER ) [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] ( PLUS / MINUS ) [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] DD [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] ( LE / GE / SQEQ / EE / LT / GT ) [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] AND [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] OR [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / exp [ trivia ] ( AMP / PIPE / SQUIG / LL / GG ) [ trivia ] exp !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  var = ( [ trivia ] NAME / [ trivia ] ( prefixexp ( ( [ trivia ] OB [ trivia ] exp [ trivia ] CB ) / ( [ trivia ] DOT [ trivia ] NAME ) ) ) ) as var
-  prefixexp = ( [ trivia ] ( NAME * ( ( [ trivia ] ( ( OB [ trivia ] exp [ trivia ] CB ) / ( DOT [ trivia ] NAME ) ) ) ) ) / [ trivia ] ( functioncall * ( ( [ trivia ] ( ( OB [ trivia ] exp [ trivia ] CB ) / ( DOT [ trivia ] NAME ) ) ) ) ) / [ trivia ] ( OP [ trivia ] exp [ trivia ] CP * ( ( [ trivia ] ( ( OB [ trivia ] exp [ trivia ] CB ) / ( DOT [ trivia ] NAME ) ) ) ) ) ) as prefixexp
+  var = ( [ trivia ] prefixexp ) as var
+  prefixexp = ( [ trivia ] ( functioncall * ( ( [ trivia ] ( ( OB [ trivia ] exp [ trivia ] CB ) / ( DOT [ trivia ] NAME ) ) ) ) ) / [ trivia ] ( NAME * ( ( [ trivia ] ( ( OB [ trivia ] exp [ trivia ] CB ) / ( DOT [ trivia ] NAME ) ) ) ) ) / [ trivia ] ( OP [ trivia ] exp [ trivia ] CP * ( ( [ trivia ] ( ( OB [ trivia ] exp [ trivia ] CB ) / ( DOT [ trivia ] NAME ) ) ) ) ) ) as prefixexp
   functioncall = ( [ trivia ] ( ( ( NAME / ( OP [ trivia ] exp [ trivia ] CP ) ) * ( ( [ trivia ] !( ( args / ( COL NAME args ) ) ) ( ( [ trivia ] OB [ trivia ] exp [ trivia ] CB ) / ( [ trivia ] DOT [ trivia ] NAME ) ) ) ) ( [ trivia ] args / ( [ trivia ] COL [ trivia ] NAME [ trivia ] args ) ) ) * ( ( [ trivia ] ( * ( ( [ trivia ] !( ( args / ( COL NAME args ) ) ) ( ( [ trivia ] OB [ trivia ] exp [ trivia ] CB ) / ( [ trivia ] DOT [ trivia ] NAME ) ) ) ) ( [ trivia ] args / ( [ trivia ] COL [ trivia ] NAME [ trivia ] args ) ) ) ) ) ) ) as functioncall
   args = ( [ trivia ] ( OP [ ( [ trivia ] explist ) ] [ trivia ] CP ) / [ trivia ] tableconstructor / [ trivia ] string ) as args
   functiondef = ( [ trivia ] ( FUNCTION [ trivia ] funcbody ) ) as functiondef
@@ -92,7 +92,7 @@ grammar LuaParser version "1.0.0" edition 2 {
   atomic SLASH = ( "/" ) as SLASH
   atomic DDD = ( "..." ) as DDD
   atomic SQEQ = ( "~=" ) as SQEQ
-  atomic NAME = ( !( ( "break" / "goto" / "do" / "end" / "while" / "repeat" / "until" / "if" / "then" / "elseif" / "else" / "for" / "in" / "function" / "local" / "return" / "nil" / "false" / "true" / "not" / "and" / "or" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as NAME
+  atomic NAME = ( !( ( "break" / "goto" / "do" / "end" / "while" / "repeat" / "until" / "if" / "then" / "elseif" / "else" / "for" / "in" / "function" / "local" / "return" / "nil" / "false" / "true" / "not" / "and" / "or" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A / %p{L} ) ) ( %x41-5A / %x5F / %x61-7A / %p{L} ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A / %p{L} ) ) ) as NAME
   atomic NORMALSTRING = ( "\"" * ( ( EscapeSequence / "\\" / ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "\"" ) as NORMALSTRING
   atomic CHARSTRING = ( "'" * ( ( EscapeSequence / "\\" / ( %x00-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "'" ) as CHARSTRING
   atomic __lua_longstr_20 = ( "[====================[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]====================]" )
@@ -133,11 +133,11 @@ grammar LuaParser version "1.0.0" edition 2 {
   atomic COMMENT = ( ( "--" __lua_longstr_20 ) / ( "--" __lua_longstr_19 ) / ( "--" __lua_longstr_18 ) / ( "--" __lua_longstr_17 ) / ( "--" __lua_longstr_16 ) / ( "--" __lua_longstr_15 ) / ( "--" __lua_longstr_14 ) / ( "--" __lua_longstr_13 ) / ( "--" __lua_longstr_12 ) / ( "--" __lua_longstr_11 ) / ( "--" __lua_longstr_10 ) / ( "--" __lua_longstr_9 ) / ( "--" __lua_longstr_8 ) / ( "--" __lua_longstr_7 ) / ( "--" __lua_longstr_6 ) / ( "--" __lua_longstr_5 ) / ( "--" __lua_longstr_4 ) / ( "--" __lua_longstr_3 ) / ( "--" __lua_longstr_2 ) / ( "--" __lua_longstr_1 ) / ( "--" __lua_longstr_0 ) / ( "--" * ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) ) as COMMENT
   atomic WS = ( 1* ( ( %x09 / %x0C-0D / %x20 ) ) ) as WS
   atomic NL = ( %x0A ) as NL
-  atomic SHEBANG = ( "#" [ "!" ] * ( SingleLineInputCharacter ) ) as SHEBANG
+  atomic SHEBANG = ( "#!" * ( SingleLineInputCharacter ) ) as SHEBANG
   atomic __lua_unterm_dq = ( "\"" * ( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( "\"" / %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) )
   atomic __lua_unterm_sq = ( "'" * ( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( "'" / %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) )
   atomic UNTERMINATED_STRING = ( ( __lua_unterm_dq / __lua_unterm_sq ) ) as UNTERMINATED_STRING
   atomic UNTERMINATED_LONGSTRING = ( "[" * ( "=" ) "[" * ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as UNTERMINATED_LONGSTRING
-  atomic RawLine = ( !( ( "end" / "else" / "elseif" / "until" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RawLine
+  atomic RawLine = ( !( ( "end" / "else" / "elseif" / "until" / "return" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RawLine
   entry main: start_
 }
