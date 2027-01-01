@@ -5,7 +5,8 @@
 grammar Swift5Parser version "1.0.0" edition 2 {
   atomic __trivia_ws_WS = ( 1* ( ( %x00 / %x09-0D / %x20 ) ) )
   trivia = 1*( __trivia_ws_WS / HASHBANG / Block_comment / Line_comment )
-  top_level = ( [ trivia ] [ ( [ trivia ] statements ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as top_level
+  top_level = ( [ trivia ] * ( ( [ trivia ] topLevelItem ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as top_level
+  topLevelItem = ( statement / RawLine ) as topLevelItem
   statement = ( [ trivia ] ( loop_statement / declaration / branch_statement / labeled_statement / control_transfer_statement / defer_statement / do_statement / expression ) [ ( [ trivia ] SEMI ) ] / [ trivia ] compiler_control_statement ) as statement
   statements = ( [ trivia ] 1* ( ( [ trivia ] statement ) ) ) as statements
   loop_statement = ( [ trivia ] for_in_statement / [ trivia ] while_statement / [ trivia ] repeat_while_statement ) as loop_statement
@@ -288,7 +289,7 @@ grammar Swift5Parser version "1.0.0" edition 2 {
   self_type = ( [ trivia ] SELF_BIG ) as self_type
   type_inheritance_clause = ( [ trivia ] COLON [ trivia ] type_inheritance_list ) as type_inheritance_clause
   type_inheritance_list = ( [ trivia ] type_identifier * ( ( [ trivia ] COMMA [ trivia ] type_identifier ) ) ) as type_inheritance_list
-  identifier = ( [ trivia ] ( MAC_CATALYST_APPLICATION_EXTENSION / MAC_OS_APPLICATION_EXTENSION / I_OS_APPLICATION_EXTENSION / TARGET_ENVIRONMENT / PRECEDENCE_GROUP / ASSOCIATIVITY / RESOURCE_NAME / MAC_CATALYST / CONVENIENCE / NONMUTATING / ASSIGNMENT / HIGHER_THAN / PRECEDENCE / CAN_IMPORT / LOWER_THAN / SIMULATOR / COMPILER / INDIRECT / MUTATING / OPTIONAL / OVERRIDE / PROTOCOL / REQUIRED / INTERNAL / OPERATOR / WINDOWS / WATCH_OS / DYNAMIC / POSTFIX / UNOWNED / WILL_SET / DEFAULT / PRIVATE / UNSAFE / X86_64 / DID_SET / PREFIX / PUBLIC / STRUCT / GETTER / SETTER / LINUX / ALPHA / ARM64 / GREEN / MAC_OS / SWIFT / FINAL / INFIX / RIGHT / GUARD / WHERE / WHILE / CLASS / CATCH / ARCH / BLUE / FILE / I386 / LINE / SAFE / SOME / TV_OS / LAZY / LEFT / NONE / TYPE / WEAK / OPEN / SELF / SELF_BIG / ARM / I_OS / OSX / RED / GET / SET / FOR / OS / IN / AS / DO ) / [ trivia ] Identifier / [ trivia ] BACKTICK ( [ trivia ] keyword / [ trivia ] Identifier / [ trivia ] DOLLAR ) [ trivia ] BACKTICK / [ trivia ] UNDERSCORE ) as identifier
+  identifier = ( [ trivia ] ( MAC_CATALYST_APPLICATION_EXTENSION / MAC_OS_APPLICATION_EXTENSION / I_OS_APPLICATION_EXTENSION / TARGET_ENVIRONMENT / PRECEDENCE_GROUP / ASSOCIATIVITY / RESOURCE_NAME / MAC_CATALYST / CONVENIENCE / NONMUTATING / ASSIGNMENT / HIGHER_THAN / PRECEDENCE / CAN_IMPORT / LOWER_THAN / SIMULATOR / COMPILER / INDIRECT / MUTATING / OPTIONAL / OVERRIDE / PROTOCOL / REQUIRED / INTERNAL / OPERATOR / WINDOWS / WATCH_OS / DYNAMIC / POSTFIX / UNOWNED / WILL_SET / DEFAULT / PRIVATE / UNSAFE / X86_64 / DID_SET / PREFIX / PUBLIC / STRUCT / GETTER / SETTER / LINUX / ALPHA / ARM64 / GREEN / MAC_OS / SWIFT / FINAL / INFIX / RIGHT / GUARD / WHERE / WHILE / CLASS / CATCH / ARCH / BLUE / FILE / I386 / LINE / SAFE / SOME / TV_OS / LAZY / LEFT / NONE / TYPE / WEAK / OPEN / SELF / SELF_BIG / ARM / I_OS / OSX / RED / GET / SET / FOR / OS / IN / AS / DO ) / [ trivia ] Identifier / [ trivia ] ESCAPED_IDENTIFIER / [ trivia ] UNDERSCORE ) as identifier
   identifier_list = ( [ trivia ] identifier * ( ( [ trivia ] COMMA [ trivia ] identifier ) ) ) as identifier_list
   keyword = ( [ trivia ] SOURCE_LOCATION / [ trivia ] ASSOCIATED_TYPE / [ trivia ] HASH_COLOR_LITERAL / [ trivia ] HASH_IMAGE_LITERAL / [ trivia ] HASH_FILE_LITERAL / [ trivia ] FILE_PRIVATE / [ trivia ] FALLTHROUGH / [ trivia ] AVAILABLE / [ trivia ] EXTENSION / [ trivia ] SUBSCRIPT / [ trivia ] TYPEALIAS / [ trivia ] HASH_FILE_PATH / [ trivia ] HASH_FUNCTION / [ trivia ] HASH_SELECTOR / [ trivia ] INTERNAL / [ trivia ] OPERATOR / [ trivia ] PROTOCOL / [ trivia ] RETHROWS / [ trivia ] CONTINUE / [ trivia ] WARNING / [ trivia ] PRIVATE / [ trivia ] DEFAULT / [ trivia ] HASH_COLUMN / [ trivia ] HASH_ELSEIF / [ trivia ] HASH_FILE_ID / [ trivia ] DEINIT / [ trivia ] IMPORT / [ trivia ] PUBLIC / [ trivia ] STATIC / [ trivia ] STRUCT / [ trivia ] REPEAT / [ trivia ] RETURN / [ trivia ] SWITCH / [ trivia ] THROWS / [ trivia ] HASH_ENDIF / [ trivia ] ERROR / [ trivia ] CLASS / [ trivia ] INOUT / [ trivia ] BREAK / [ trivia ] DEFER / [ trivia ] GUARD / [ trivia ] WHERE / [ trivia ] WHILE / [ trivia ] CATCH / [ trivia ] FALSE / [ trivia ] SUPER / [ trivia ] THROW / [ trivia ] HASH_ELSE / [ trivia ] HASH_FILE / [ trivia ] HASH_LINE / [ trivia ] ENUM / [ trivia ] FUNC / [ trivia ] INIT / [ trivia ] OPEN / [ trivia ] CASE / [ trivia ] ELSE / [ trivia ] SELF / [ trivia ] SELF_BIG / [ trivia ] TRUE / [ trivia ] LET / [ trivia ] VAR / [ trivia ] FOR / [ trivia ] ANY / [ trivia ] NIL / [ trivia ] TRY / [ trivia ] HASH_IF / [ trivia ] DO / [ trivia ] IF / [ trivia ] IN / [ trivia ] AS / [ trivia ] IS / [ trivia ] UNDERSCORE ) as keyword
   assignment_operator = ( [ trivia ] EQUAL ) as assignment_operator
@@ -488,6 +489,7 @@ grammar Swift5Parser version "1.0.0" edition 2 {
   atomic CARET = ( "^" ) as CARET
   atomic TILDE = ( "~" ) as TILDE
   atomic HASH = ( "#" ) as HASH
+  atomic ESCAPED_IDENTIFIER = ( "`" * ( !( "`" ) ( %x00-D7FF / %xE000-10FFFF ) ) "`" ) as ESCAPED_IDENTIFIER
   atomic BACKTICK = ( "`" ) as BACKTICK
   atomic DOLLAR = ( "$" ) as DOLLAR
   atomic BACKSLASH = ( "\\" ) as BACKSLASH
@@ -520,7 +522,9 @@ grammar Swift5Parser version "1.0.0" edition 2 {
   atomic Sign = ( %x2B / %x2D )
   atomic WS = ( 1* ( ( %x00 / %x09-0D / %x20 ) ) ) as WS
   atomic HASHBANG = ( "#!" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) 1* ( ( %x0A / %x0D ) ) ) as HASHBANG
-  atomic Block_comment = ( "/*" *? ( ( Block_comment / ( %x00-D7FF / %xE000-10FFFF ) ) ) "*/" ) as Block_comment
+  atomic RawLine = ( 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RawLine
+  atomic __swift_block_comment_raw = ( "/*" * ( ( __swift_block_comment_raw / !( "*/" ) ( %x00-D7FF / %xE000-10FFFF ) ) ) "*/" )
+  atomic Block_comment = ( __swift_block_comment_raw ) as Block_comment
   atomic Line_comment = ( "//" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) ( "\n" / !( %x00-D7FF / %xE000-10FFFF ) ) ) as Line_comment
   atomic Multi_line_extended_string_open = ( 1* ( "#" ) "\"\"\"" ) as Multi_line_extended_string_open
   atomic Single_line_extended_string_open = ( 1* ( "#" ) "\"" ) as Single_line_extended_string_open
