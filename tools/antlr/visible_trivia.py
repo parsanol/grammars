@@ -50,7 +50,7 @@ _TOKEN_RE = re.compile(r"""
   | (?P<optopen>\[)
   | (?P<optclose>\])
   | (?P<alt>/)
-  | (?P<range>%(?:x[0-9A-Fa-f]+(?:-[0-9A-Fa-f]+)?
+  | (?P<range>(?:%i)?%(?:x[0-9A-Fa-f]+(?:-[0-9A-Fa-f]+)?
                   |u[0-9A-Fa-f]+(?:-[0-9A-Fa-f]+)?
                   |[pc]\{[^}]*\}))
   | (?P<str>(?:%[is])?(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'))
@@ -218,6 +218,8 @@ def _range_codepoints(text):
         return (0x20, 0x20), True
     if text.startswith("%p{") or text.startswith("%c{"):
         return None, False
+    if text.startswith("%i"):
+        text = text[2:]
     m = re.match(r"^%(?:x|u)([0-9A-Fa-f]+)(?:-([0-9A-Fa-f]+))?$", text)
     if not m:
         return None, False
@@ -264,7 +266,7 @@ def _literal_codepoints(text):
 
 
 def _is_ws_cp(cp):
-    return cp in (0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0xA0, 0x1680) or \
+    return cp in (0x00, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0xA0, 0x1680) or \
         0x2000 <= cp <= 0x200A or cp in (0x2028, 0x2029, 0x202F, 0x205F, 0x3000)
 
 

@@ -154,6 +154,22 @@ class VisibleTriviaTest(unittest.TestCase):
         self.assertIn("  __Hidden = [ trivia ] \"#\" * ( __ws ) ANY\n", out)
         self.assertIn("  __ws = %x20\n", out)
 
+    def test_case_insensitive_range_whitespace_rules(self):
+        src = "grammar T version \"1.0.0\" edition 2 {\n" \
+              "  skip = trivia\n" \
+              "  trivia = 1*( SEA_WS / COMMENT )\n" \
+              "  item = A\n" \
+              "  atomic SEA_WS = ( 1* ( ( %i%x09-0A / %i%x0D / %i%x20 ) ) ) as SEA_WS\n" \
+              "  atomic COMMENT = %i\"#\" 1*( %x21-7E )\n" \
+              "  entry main: item\n" \
+              "}\n"
+        out, stats = V.add_visible_trivia(src)
+        self.assertEqual(stats["ws_members"], ["SEA_WS"])
+        self.assertEqual(stats["visible_members"], ["COMMENT"])
+        self.assertIn(
+            "  atomic __trivia_ws_SEA_WS = ( 1* ( ( %i%x09-0A / %i%x0D / %i%x20 ) ) )",
+            out)
+
     def test_grammar_without_skip_is_untouched(self):
         src = "grammar T version \"1.0.0\" edition 2 {\n" \
               "  item = A\n" \
