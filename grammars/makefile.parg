@@ -3,16 +3,18 @@
 # Capture profile: semalume-cst (lexer token captures + parser rule captures; parser literals -> token rules).
 # parg-lint: allow duplicate-captures
 grammar makefile version "1.0.0" edition 2 {
-  skip = trivia
-  trivia = 1*( COMMENT / WS )
-  file_ = ( [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) line ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as file_
-  line = ( [ trivia ] NEWLINE / [ trivia ] assignment / [ trivia ] rule_ ) as line
-  assignment = ( [ trivia ] WORD ASSIGN_OP [ ( [ trivia ] value ) ] NEWLINE ) as assignment
+  atomic __trivia_ws_WS = ( 1* ( %x20 ) )
+  atomic LINECONT = ( "\\" [ "\r" ] "\n" ) as LINECONT
+  trivia = 1*( __trivia_ws_WS / LINECONT / COMMENT )
+  file_ = ( [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) [ trivia ] line ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as file_
+  rawline = ( [ trivia ] RAWLINE [ trivia ] [ NEWLINE ] ) as rawline
+  line = ( [ trivia ] NEWLINE / [ trivia ] assignment / [ trivia ] rule_ / [ trivia ] rawline ) as line
+  assignment = ( [ trivia ] 1* ( ( [ trivia ] WORD ) ) [ trivia ] ASSIGN_OP [ ( [ trivia ] value ) ] [ trivia ] NEWLINE ) as assignment
   value = ( [ trivia ] 1* ( ( [ trivia ] WORD ) ) ) as value
-  rule_ = ( [ trivia ] target_list colon [ ( [ trivia ] prerequisite_list ) ] NEWLINE * ( ( [ trivia ] command ) ) ) as rule_
+  rule_ = ( [ trivia ] target_list [ trivia ] colon [ ( [ trivia ] prerequisite_list ) ] [ trivia ] NEWLINE * ( ( [ trivia ] command ) ) ) as rule_
   target_list = ( [ trivia ] 1* ( ( [ trivia ] WORD ) ) ) as target_list
   prerequisite_list = ( [ trivia ] 1* ( ( [ trivia ] WORD ) ) ) as prerequisite_list
-  command = ( [ trivia ] COMMAND NEWLINE ) as command
+  command = ( [ trivia ] COMMAND [ trivia ] NEWLINE ) as command
   atomic ASSIGN_OP = ( "=" / ":=" / "+=" / "?=" / "!=" ) as ASSIGN_OP
   atomic COMMAND = ( "\t" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as COMMAND
   atomic WORD = ( 1* ( ( %x00-08 / %x0B-0C / %x0E-1F / %x21-22 / %x24-39 / %x3B-3C / %x3E-D7FF / %xE000-10FFFF ) ) ) as WORD
@@ -20,7 +22,8 @@ grammar makefile version "1.0.0" edition 2 {
   atomic COMMENT = ( "#" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as COMMENT
   atomic WS = ( 1* ( %x20 ) ) as WS
   ## Synthetic literal tokens (capture profile).
-  atomic colon = ( ":" ) as colon
+  atomic colon = ( "::" / ":" ) as colon
+  atomic RAWLINE = ( 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RAWLINE
   entry main: file_
   test {
     accept "test: build\n\t./run_tests.sh\n\nbuild:\n\tmake -C src all\n"
