@@ -6,13 +6,13 @@ grammar Protobuf3 version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS / LINE_COMMENT / COMMENT )
   twoPassParse = ( [ trivia ] proto ) as twoPassParse
-  proto = ( [ trivia ] syntax * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( importStatement / packageStatement / optionStatement / topLevelDef / emptyStatement_ ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as proto
-  syntax = ( [ trivia ] SYNTAX EQ [ trivia ] ( PROTO3_LIT_SINGLE / PROTO3_LIT_DOUBLE ) SEMI ) as syntax
+  proto = ( [ trivia ] [ syntax ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( importStatement / packageStatement / optionStatement / topLevelDef / emptyStatement_ ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as proto
+  syntax = ( [ trivia ] SYNTAX EQ [ trivia ] ( PROTO3_LIT_SINGLE / PROTO3_LIT_DOUBLE / STR_LIT ) SEMI ) as syntax
   importStatement = ( [ trivia ] IMPORT [ ( [ trivia ] ( WEAK / PUBLIC ) ) ] strLit SEMI ) as importStatement
   packageStatement = ( [ trivia ] PACKAGE fullIdent SEMI ) as packageStatement
   optionStatement = ( [ trivia ] OPTION optionName EQ constant SEMI ) as optionStatement
   optionName = ( [ trivia ] fullIdent / [ trivia ] LP fullIdent RP [ ( [ trivia ] DOT [ trivia ] fullIdent ) ] ) as optionName
-  fieldLabel = ( [ trivia ] OPTIONAL / [ trivia ] REPEATED ) as fieldLabel
+  fieldLabel = ( [ trivia ] OPTIONAL / [ trivia ] REPEATED / [ trivia ] REQUIRED ) as fieldLabel
   field = ( [ trivia ] ( ( fieldLabel type_ fieldName EQ fieldNumber [ ( [ trivia ] LB [ trivia ] fieldOptions [ trivia ] RB ) ] SEMI ) / ( type_ fieldName EQ fieldNumber [ ( [ trivia ] LB [ trivia ] fieldOptions [ trivia ] RB ) ] SEMI ) ) ) as field
   fieldOptions = ( [ trivia ] fieldOption * ( ( [ trivia ] COMMA [ trivia ] fieldOption ) ) ) as fieldOptions
   fieldOption = ( [ trivia ] optionName EQ constant ) as fieldOption
@@ -39,7 +39,9 @@ grammar Protobuf3 version "1.0.0" edition 2 {
   extendDef = ( [ trivia ] EXTEND messageType LC * ( ( [ trivia ] ( field / emptyStatement_ ) ) ) RC ) as extendDef
   serviceDef = ( [ trivia ] SERVICE serviceName doServiceNameDef LC doEnterBlock * ( ( [ trivia ] serviceElement ) ) RC doExitBlock ) as serviceDef
   serviceElement = ( [ trivia ] optionStatement / [ trivia ] rpc / [ trivia ] emptyStatement_ ) as serviceElement
-  rpc = ( [ trivia ] RPC rpcName LP [ trivia ] ( ( STREAM messageType RP RETURNS LP [ ( [ trivia ] STREAM ) ] messageType RP [ trivia ] ( ( LC * ( ( [ trivia ] ( optionStatement / emptyStatement_ ) ) ) RC ) / SEMI ) ) / ( messageType RP RETURNS LP [ ( [ trivia ] STREAM ) ] messageType RP [ trivia ] ( ( LC * ( ( [ trivia ] ( optionStatement / emptyStatement_ ) ) ) RC ) / SEMI ) ) ) ) as rpc
+  rpc = ( [ trivia ] RPC rpcName LP [ trivia ] rpcRequest rpcResponse [ trivia ] ( ( LC * ( ( [ trivia ] ( optionStatement / emptyStatement_ ) ) ) RC ) / SEMI ) ) as rpc
+  rpcRequest = ( [ ( STREAM ) ] messageType RP ) as rpcRequest
+  rpcResponse = ( RETURNS LP [ ( [ trivia ] STREAM ) ] messageType RP ) as rpcResponse
   constant = ( [ trivia ] [ ( [ trivia ] ( MINUS / PLUS ) ) ] floatLit / [ trivia ] [ ( [ trivia ] ( MINUS / PLUS ) ) ] intLit / [ trivia ] boolLit / [ trivia ] strLit / [ trivia ] blockLit / [ trivia ] fullIdent ) as constant
   blockLit = ( [ trivia ] LC * ( ( [ trivia ] !( RC ) [ trivia ] ident [ trivia ] COLON [ trivia ] constant ) ) RC ) as blockLit
   emptyStatement_ = ( [ trivia ] SEMI ) as emptyStatement_
@@ -72,6 +74,7 @@ grammar Protobuf3 version "1.0.0" edition 2 {
   atomic OPTION = ( "option" ) as OPTION
   atomic OPTIONAL = ( "optional" ) as OPTIONAL
   atomic REPEATED = ( "repeated" ) as REPEATED
+  atomic REQUIRED = ( "required" ) as REQUIRED
   atomic ONEOF = ( "oneof" ) as ONEOF
   atomic MAP = ( "map" ) as MAP
   atomic INT32 = ( "int32" ) as INT32
@@ -129,7 +132,7 @@ grammar Protobuf3 version "1.0.0" edition 2 {
   atomic DECIMAL_LIT = ( %x31-39 * ( DECIMAL_DIGIT ) )
   atomic OCTAL_LIT = ( "0" * ( OCTAL_DIGIT ) )
   atomic HEX_LIT = ( "0" ( "x" / "X" ) 1* ( HEX_DIGIT ) )
-  atomic IDENTIFIER = ( !( ( "optional" / "repeated" / "reserved" / "sfixed32" / "sfixed64" / "fixed32" / "fixed64" / "message" / "package" / "returns" / "service" / "double" / "extend" / "import" / "option" / "public" / "sint32" / "sint64" / "stream" / "string" / "syntax" / "uint32" / "uint64" / "bytes" / "float" / "int32" / "int64" / "oneof" / "bool" / "enum" / "weak" / "map" / "max" / "rpc" / "to" ) !( LETTER / DECIMAL_DIGIT ) ) LETTER * ( ( LETTER / DECIMAL_DIGIT ) ) ) as IDENTIFIER
+  atomic IDENTIFIER = ( !( ( "optional" / "repeated" / "required" / "reserved" / "sfixed32" / "sfixed64" / "fixed32" / "fixed64" / "message" / "package" / "returns" / "service" / "double" / "extend" / "import" / "option" / "public" / "sint32" / "sint64" / "stream" / "string" / "syntax" / "uint32" / "uint64" / "bytes" / "float" / "int32" / "int64" / "oneof" / "bool" / "enum" / "weak" / "map" / "max" / "rpc" / "to" ) !( LETTER / DECIMAL_DIGIT ) ) LETTER * ( ( LETTER / DECIMAL_DIGIT ) ) ) as IDENTIFIER
   atomic LETTER = ( %x41-5A / %x5F / %x61-7A )
   atomic DECIMAL_DIGIT = %x30-39
   atomic OCTAL_DIGIT = %x30-37
