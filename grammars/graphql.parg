@@ -5,13 +5,13 @@
 grammar GraphQL version "1.0.0" edition 2 {
   atomic __trivia_ws_WS = ( 1* ( ( %x09-0A / %x0D / %x20 ) ) )
   trivia = 1*( __trivia_ws_WS / COMMA / LineComment / UNICODE_BOM )
-  document = ( [ trivia ] 1* ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) [ trivia ] definition ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as document
+  document = ( [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) [ trivia ] ( definition / RecoveryLine ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as document
   definition = ( [ trivia ] executableDocument / [ trivia ] typeSystemDocument / [ trivia ] typeSystemExtensionDocument ) as definition
   executableDocument = ( [ trivia ] 1* ( ( [ trivia ] executableDefinition ) ) ) as executableDocument
   executableDefinition = ( [ trivia ] operationDefinition / [ trivia ] fragmentDefinition ) as executableDefinition
   operationDefinition = ( [ trivia ] operationType [ ( [ trivia ] name ) ] [ ( [ trivia ] variableDefinitions ) ] [ ( [ trivia ] directives ) ] [ trivia ] selectionSet / [ trivia ] selectionSet ) as operationDefinition
   operationType = ( [ trivia ] keyword_query !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_mutation !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_subscription !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as operationType
-  selectionSet = ( [ trivia ] lbrace 1* ( ( [ trivia ] !( rbrace ) [ trivia ] selection ) ) [ trivia ] rbrace ) as selectionSet
+  selectionSet = ( [ trivia ] lbrace 1* ( ( [ trivia ] !( rbrace ) [ trivia ] ( selection / RecoveryPunct ) ) ) [ trivia ] rbrace ) as selectionSet
   selection = ( [ trivia ] field / [ trivia ] fragmentSpread / [ trivia ] inlineFragment ) as selection
   field = ( [ trivia ] [ ( [ trivia ] alias ) ] [ trivia ] name [ ( [ trivia ] arguments ) ] [ ( [ trivia ] directives ) ] [ ( [ trivia ] selectionSet ) ] ) as field
   arguments = ( [ trivia ] lparen 1* ( ( [ trivia ] !( rparen ) [ trivia ] argument ) ) [ trivia ] rparen ) as arguments
@@ -22,11 +22,11 @@ grammar GraphQL version "1.0.0" edition 2 {
   fragmentName = ( [ trivia ] name ) as fragmentName
   typeCondition = ( [ trivia ] keyword_on !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] namedType ) as typeCondition
   inlineFragment = ( [ trivia ] dot_dot_dot [ ( [ trivia ] typeCondition ) ] [ ( [ trivia ] directives ) ] [ trivia ] selectionSet ) as inlineFragment
-  value = ( [ trivia ] variable / [ trivia ] intValue / [ trivia ] floatValue / [ trivia ] stringValue / [ trivia ] booleanValue / [ trivia ] nullValue / [ trivia ] enumValue / [ trivia ] listValue / [ trivia ] objectValue ) as value
+  value = ( [ trivia ] variable / [ trivia ] floatValue / [ trivia ] intValue / [ trivia ] stringValue / [ trivia ] booleanValue / [ trivia ] nullValue / [ trivia ] enumValue / [ trivia ] listValue / [ trivia ] objectValue ) as value
   intValue = ( [ trivia ] INT ) as intValue
   floatValue = ( [ trivia ] FLOAT ) as floatValue
   booleanValue = ( [ trivia ] keyword_true !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_false !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as booleanValue
-  stringValue = ( [ trivia ] STRING / [ trivia ] BLOCK_STRING ) as stringValue
+  stringValue = ( [ trivia ] BLOCK_STRING / [ trivia ] STRING / [ trivia ] UNTERMINATED_STRING ) as stringValue
   nullValue = ( [ trivia ] keyword_null !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as nullValue
   enumValue = ( [ trivia ] name ) as enumValue
   listValue = ( [ trivia ] lbracket [ trivia ] rbracket / [ trivia ] lbracket 1* ( ( [ trivia ] !( rbracket ) [ trivia ] value ) ) [ trivia ] rbracket ) as listValue
@@ -63,7 +63,7 @@ grammar GraphQL version "1.0.0" edition 2 {
   interfaceTypeDefinition = ( [ trivia ] [ ( [ trivia ] description ) ] [ trivia ] keyword_interface !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] name [ ( [ trivia ] implementsInterfaces ) ] [ ( [ trivia ] directives ) ] [ ( [ trivia ] fieldsDefinition ) ] ) as interfaceTypeDefinition
   interfaceTypeExtension = ( [ trivia ] keyword_extend !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] keyword_interface !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] name [ ( [ trivia ] implementsInterfaces ) ] [ ( [ trivia ] directives ) ] [ trivia ] fieldsDefinition / [ trivia ] keyword_extend !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] keyword_interface !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] name [ ( [ trivia ] implementsInterfaces ) ] [ trivia ] directives ) as interfaceTypeExtension
   unionTypeDefinition = ( [ trivia ] [ ( [ trivia ] description ) ] [ trivia ] keyword_union !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] name [ ( [ trivia ] directives ) ] [ ( [ trivia ] unionMemberTypes ) ] ) as unionTypeDefinition
-  unionMemberTypes = ( [ trivia ] equals [ ( [ trivia ] pipe ) ] [ trivia ] namedType * ( ( [ trivia ] pipe [ trivia ] namedType ) ) ) as unionMemberTypes
+  unionMemberTypes = ( [ trivia ] equals [ ( [ trivia ] pipe ) ] [ ( [ trivia ] namedType * ( ( [ trivia ] pipe [ trivia ] namedType ) ) ) ] ) as unionMemberTypes
   unionTypeExtension = ( [ trivia ] keyword_extend !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] keyword_union !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] name [ ( [ trivia ] directives ) ] [ trivia ] unionMemberTypes / [ trivia ] keyword_extend !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] keyword_union !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] name [ trivia ] directives ) as unionTypeExtension
   enumTypeDefinition = ( [ trivia ] [ ( [ trivia ] description ) ] [ trivia ] keyword_enum !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) [ trivia ] name [ ( [ trivia ] directives ) ] [ ( [ trivia ] enumValuesDefinition ) ] ) as enumTypeDefinition
   enumValuesDefinition = ( [ trivia ] lbrace 1* ( ( [ trivia ] !( rbrace ) [ trivia ] enumValueDefinition ) ) [ trivia ] rbrace ) as enumValuesDefinition
@@ -77,7 +77,7 @@ grammar GraphQL version "1.0.0" edition 2 {
   directiveLocation = ( [ trivia ] executableDirectiveLocation / [ trivia ] typeSystemDirectiveLocation ) as directiveLocation
   executableDirectiveLocation = ( [ trivia ] keyword_QUERY !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_MUTATION !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_SUBSCRIPTION !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_FIELD !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_FRAGMENT_DEFINITION !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_FRAGMENT_SPREAD !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_INLINE_FRAGMENT !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_VARIABLE_DEFINITION !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as executableDirectiveLocation
   typeSystemDirectiveLocation = ( [ trivia ] keyword_INPUT_FIELD_DEFINITION !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_ARGUMENT_DEFINITION !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_FIELD_DEFINITION !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_INPUT_OBJECT !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_ENUM_VALUE !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_INTERFACE !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_SCHEMA !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_SCALAR !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_OBJECT !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_UNION !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) / [ trivia ] keyword_ENUM !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as typeSystemDirectiveLocation
-  name = ( [ trivia ] NAME ) as name
+  name = ( [ trivia ] ( NAME / [ trivia ] keyword_ARGUMENT_DEFINITION / [ trivia ] keyword_ENUM / [ trivia ] keyword_ENUM_VALUE / [ trivia ] keyword_FIELD / [ trivia ] keyword_FIELD_DEFINITION / [ trivia ] keyword_FRAGMENT_DEFINITION / [ trivia ] keyword_FRAGMENT_SPREAD / [ trivia ] keyword_INLINE_FRAGMENT / [ trivia ] keyword_INPUT_FIELD_DEFINITION / [ trivia ] keyword_INPUT_OBJECT / [ trivia ] keyword_INTERFACE / [ trivia ] keyword_MUTATION / [ trivia ] keyword_OBJECT / [ trivia ] keyword_QUERY / [ trivia ] keyword_SCALAR / [ trivia ] keyword_SCHEMA / [ trivia ] keyword_SUBSCRIPTION / [ trivia ] keyword_UNION / [ trivia ] keyword_VARIABLE_DEFINITION / [ trivia ] keyword_directive / [ trivia ] keyword_enum / [ trivia ] keyword_extend / [ trivia ] keyword_false / [ trivia ] keyword_fragment / [ trivia ] keyword_implements / [ trivia ] keyword_input / [ trivia ] keyword_interface / [ trivia ] keyword_mutation / [ trivia ] keyword_null / [ trivia ] keyword_on / [ trivia ] keyword_query / [ trivia ] keyword_repeatable / [ trivia ] keyword_scalar / [ trivia ] keyword_schema / [ trivia ] keyword_subscription / [ trivia ] keyword_true / [ trivia ] keyword_type / [ trivia ] keyword_union ) ) as name
   atomic NAME = ( !( ( "INPUT_FIELD_DEFINITION" / "ARGUMENT_DEFINITION" / "FRAGMENT_DEFINITION" / "VARIABLE_DEFINITION" / "FIELD_DEFINITION" / "FRAGMENT_SPREAD" / "INLINE_FRAGMENT" / "INPUT_OBJECT" / "SUBSCRIPTION" / "subscription" / "ENUM_VALUE" / "implements" / "repeatable" / "INTERFACE" / "directive" / "interface" / "MUTATION" / "fragment" / "mutation" / "OBJECT" / "SCALAR" / "SCHEMA" / "extend" / "scalar" / "schema" / "FIELD" / "QUERY" / "UNION" / "false" / "input" / "query" / "union" / "ENUM" / "enum" / "null" / "true" / "type" / "on" ) !( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as NAME
   atomic CHARACTER = ( ESC / ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) )
   atomic STRING = ( "\"" * ( CHARACTER ) "\"" ) as STRING
@@ -93,8 +93,8 @@ grammar GraphQL version "1.0.0" edition 2 {
   atomic EXPONENT_INDICATOR = ( %x45 / %x65 )
   atomic SIGN = ( %x2B / %x2D )
   atomic NEGATIVE_SIGN = "-"
-  atomic FLOAT = ( ( INT FRACTIONAL_PART EXPONENTIAL_PART ) / ( INT EXPONENTIAL_PART ) / ( INT FRACTIONAL_PART ) ) as FLOAT
-  atomic INT = ( ( [ NEGATIVE_SIGN ] "0" ) / ( [ NEGATIVE_SIGN ] NONZERO_DIGIT * ( DIGIT ) ) ) as INT
+  atomic FLOAT = ( ( ( [ ( "+" / "-" ) ] 1* ( DIGIT ) "." 1* ( DIGIT ) [ EXPONENTIAL_PART ] ) / ( [ ( "+" / "-" ) ] 1* ( DIGIT ) EXPONENTIAL_PART ) ) ) as FLOAT
+  atomic INT = ( [ ( "+" / "-" ) ] 1* ( DIGIT ) ) as INT
   atomic PUNCTUATOR = ( "!" / "$" / "(" / ")" / "..." / ":" / "=" / "@" / "[" / "]" / "{" / "}" / "|" ) as PUNCTUATOR
   atomic EXP = ( ( %x45 / %x65 ) [ ( %x2B / %x2D ) ] INT )
   atomic WS = ( 1* ( ( %x09-0A / %x0D / %x20 ) ) ) as WS
@@ -157,5 +157,8 @@ grammar GraphQL version "1.0.0" edition 2 {
   atomic lbrace = ( "{" ) as lbrace
   atomic pipe = ( "|" ) as pipe
   atomic rbrace = ( "}" ) as rbrace
+  atomic UNTERMINATED_STRING = ( "\"" * ( ( !( ( "\"" / %x0A / %x0D ) ) ( %x00-D7FF / %xE000-10FFFF ) ) ) ) as UNTERMINATED_STRING
+  atomic RecoveryPunct = ( "!" / "$" / "(" / ")" / ":" / "=" / "@" / "[" / "]" / "|" ) as RecoveryPunct
+  atomic RecoveryLine = ( !( "$" ) 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RecoveryLine
   entry main: document
 }
