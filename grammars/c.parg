@@ -10,7 +10,7 @@ grammar CParser version "1.0.0" edition 2 {
   __pp_rest = *( !( %x0A ) ANY ) %x0A
   __pp_if = ( "#" *( __pp_ws ) ( "if" / "ifdef" / "ifndef" ) __pp_rest )
   __pp_endif = ( "#" *( __pp_ws ) "endif" __pp_rest )
-  __InactiveConditional = ( "#" *( __pp_ws ) "if" 1*( __pp_ws ) "0" __pp_rest *( __AnyConditional / !( __pp_endif ) ANY ) __pp_endif )
+  __InactiveConditional = ( "#" *( __pp_ws ) "if" 1*( __pp_ws ) "0" __pp_rest *( __AnyConditional / !( __pp_endif ) ANY ) __pp_endif ) as InactiveConditional
   __AnyConditional = ( __pp_if *( __AnyConditional / !( __pp_endif ) ANY ) __pp_endif )
   compilationUnit = ( [ trivia ] [ ( [ trivia ] translationUnit ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as compilationUnit
   constant = ( [ trivia ] FloatingConstant / [ trivia ] IntegerConstant / [ trivia ] CharacterConstant / [ trivia ] predefinedConstant ) as constant
@@ -98,12 +98,16 @@ grammar CParser version "1.0.0" edition 2 {
   expressionStatement = ( [ trivia ] [ ( [ trivia ] expression ) ] [ trivia ] Semi ) as expressionStatement
   selectionStatement = ( [ trivia ] If [ trivia ] LeftParen [ trivia ] expression [ trivia ] RightParen [ trivia ] statement [ ( [ trivia ] Else [ trivia ] statement ) ] / [ trivia ] Switch [ trivia ] LeftParen [ trivia ] expression [ trivia ] RightParen [ trivia ] statement ) as selectionStatement
   iterationStatement = ( [ trivia ] While [ trivia ] LeftParen [ trivia ] expression [ trivia ] RightParen [ trivia ] statement / [ trivia ] Do [ trivia ] statement [ trivia ] While [ trivia ] LeftParen [ trivia ] expression [ trivia ] RightParen [ trivia ] Semi / [ trivia ] For [ trivia ] LeftParen [ trivia ] forCondition [ trivia ] RightParen [ trivia ] statement ) as iterationStatement
-  forCondition = ( [ trivia ] ( forDeclaration / [ ( [ trivia ] expression ) ] ) [ trivia ] Semi [ ( [ trivia ] forExpression ) ] [ trivia ] Semi [ ( [ trivia ] forExpression ) ] ) as forCondition
+  forCondition = ( [ trivia ] ( forDeclaration / [ ( [ trivia ] expression ) ] ) [ trivia ] forSemiInit [ ( [ trivia ] forExprInit ) ] forSemiExpr [ ( [ trivia ] forExprStep ) ] ) as forCondition
+  forSemiInit = ( [ trivia ] Semi ) as forSemiInit
+  forSemiExpr = ( [ trivia ] Semi ) as forSemiExpr
+  forExprInit = ( [ trivia ] forExpression ) as forExprInit
+  forExprStep = ( [ trivia ] forExpression ) as forExprStep
   forDeclaration = ( [ trivia ] declarationSpecifiers [ ( [ trivia ] initDeclaratorList ) ] ) as forDeclaration
   forExpression = ( [ trivia ] assignmentExpression * ( ( [ trivia ] Comma [ trivia ] assignmentExpression ) ) ) as forExpression
   jumpStatement = ( [ trivia ] ( ( Goto [ trivia ] Identifier ) / Continue / Break / ( Return [ ( [ trivia ] expression ) ] ) / ( Goto [ trivia ] unaryExpression ) ) [ trivia ] Semi ) as jumpStatement
   translationUnit = ( [ trivia ] 1* ( ( [ trivia ] externalDeclaration ) ) ) as translationUnit
-  externalDeclaration = ( [ trivia ] [ ( [ trivia ] KW__extension__ ) ] ( [ trivia ] functionDefinition / [ trivia ] declaration / [ trivia ] Semi / [ trivia ] asmDefinition ) ) as externalDeclaration
+  externalDeclaration = ( [ trivia ] [ ( [ trivia ] KW__extension__ ) ] ( [ trivia ] functionDefinition / [ trivia ] declaration / [ trivia ] Semi / [ trivia ] asmDefinition / [ trivia ] RawLine ) ) as externalDeclaration
   functionDefinition = ( [ trivia ] [ ( [ trivia ] attributeSpecifierSequence ) ] [ ( [ trivia ] declarationSpecifiers ) ] [ trivia ] declarator [ ( [ trivia ] declarationList ) ] [ trivia ] functionBody ) as functionDefinition
   declarationList = ( [ trivia ] 1* ( ( [ trivia ] declaration ) ) ) as declarationList
   functionBody = ( [ trivia ] compoundStatement ) as functionBody
@@ -282,17 +286,18 @@ grammar CParser version "1.0.0" edition 2 {
   atomic LongSuffix = ( %x4C / %x6C )
   atomic LongLongSuffix = ( "ll" / "LL" )
   atomic FloatingConstant = ( DecimalFloatingConstant / HexadecimalFloatingConstant ) as FloatingConstant
-  atomic DecimalFloatingConstant = ( ( FractionalConstant [ ExponentPart ] [ FloatingSuffix ] ) / ( DigitSequence ExponentPart [ FloatingSuffix ] ) )
+  atomic DecimalFloatingConstant = ( ( FractionalConstant [ ExponentPart ] [ FloatingSuffix ] ) / ( DigitSequenceRaw ExponentPart [ FloatingSuffix ] ) )
   atomic HexadecimalFloatingConstant = ( HexadecimalPrefix ( HexadecimalFractionalConstant / HexadecimalDigitSequence ) BinaryExponentPart [ FloatingSuffix ] )
-  atomic FractionalConstant = ( ( [ DigitSequence ] "." DigitSequence ) / ( DigitSequence "." ) )
-  atomic ExponentPart = ( ( %x45 / %x65 ) [ Sign ] DigitSequence )
+  atomic FractionalConstant = ( ( [ DigitSequenceRaw ] "." DigitSequenceRaw ) / ( DigitSequenceRaw "." ) )
+  atomic ExponentPart = ( ( %x45 / %x65 ) [ Sign ] DigitSequenceRaw )
   atomic Sign = ( %x2B / %x2D )
-  atomic DigitSequence = ( 1* ( Digit ) ) as DigitSequence
+  atomic DigitSequenceRaw = ( 1* ( Digit ) )
+  atomic DigitSequence = ( DigitSequenceRaw ) as DigitSequence
   atomic HexadecimalFractionalConstant = ( ( [ HexadecimalDigitSequence ] "." HexadecimalDigitSequence ) / ( HexadecimalDigitSequence "." ) )
-  atomic BinaryExponentPart = ( ( %x50 / %x70 ) [ Sign ] DigitSequence )
+  atomic BinaryExponentPart = ( ( %x50 / %x70 ) [ Sign ] DigitSequenceRaw )
   atomic HexadecimalDigitSequence = 1* ( HexadecimalDigit )
   atomic FloatingSuffix = ( ( ( %x46 / %x66 ) "16" ) / ( %x4C / %x6C ) / ( ( %x44 / %x64 ) ( %x46 / %x66 ) ) / ( ( %x44 / %x64 ) ( %x44 / %x64 ) ) / ( ( %x44 / %x64 ) ( %x4C / %x6C ) ) / ( ( %x46 / %x66 ) "32" ) / ( ( %x46 / %x66 ) "64" ) / ( ( %x46 / %x66 ) "128" ) / ( %x46 / %x66 ) / ( ( %x42 / %x62 ) ( %x46 / %x66 ) "16" ) )
-  atomic CharacterConstant = ( ( "'" CCharSequence "'" ) / ( "L'" CCharSequence "'" ) / ( "u'" CCharSequence "'" ) / ( "U'" CCharSequence "'" ) ) as CharacterConstant
+  atomic CharacterConstant = ( ( "'" CCharSequence "'" ) / ( "L'" CCharSequence "'" ) / ( "u8'" CCharSequence "'" ) / ( "u'" CCharSequence "'" ) / ( "U'" CCharSequence "'" ) ) as CharacterConstant
   atomic CCharSequence = 1* ( CChar )
   atomic CChar = ( ( %x00-09 / %x0B-0C / %x0E-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) / EscapeSequence )
   atomic EscapeSequence = ( SimpleEscapeSequence / OctalEscapeSequence / HexadecimalEscapeSequence / UniversalCharacterName )
@@ -300,7 +305,7 @@ grammar CParser version "1.0.0" edition 2 {
   atomic OctalEscapeSequence = ( "\\" OctalDigit [ OctalDigit ] [ OctalDigit ] )
   atomic HexadecimalEscapeSequence = ( "\\x" 1* ( HexadecimalDigit ) )
   atomic StringLiteral = ( [ EncodingPrefix ] "\"" [ SCharSequence ] "\"" * ( ( 1* ( ( %x09-0A / %x0D / %x20 ) ) [ EncodingPrefix ] "\"" [ SCharSequence ] "\"" ) ) ) as StringLiteral
-  atomic EncodingPrefix = ( "u8" / "u" / "U" / "L" )
+  atomic EncodingPrefix = ( "u8" / "U8" / "u" / "U" / "L" )
   atomic SCharSequence = 1* ( SChar )
   atomic SChar = ( ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / EscapeSequence / "\\\n" / "\\\r\n" )
   atomic MultiLineMacro = ( "#" 1* ( ( *? ( ( %x00-09 / %x0B-D7FF / %xE000-10FFFF ) ) "\\" [ "\r" ] "\n" ) ) 1* ( ( %x00-09 / %x0B-D7FF / %xE000-10FFFF ) ) ) as MultiLineMacro
@@ -310,5 +315,6 @@ grammar CParser version "1.0.0" edition 2 {
   atomic Newline = ( ( "\r" [ "\n" ] / "\n" ) ) as Newline
   atomic BlockComment = ( "/*" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "*/" ) as BlockComment
   atomic LineComment = ( "//" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as LineComment
+  atomic RawLine = ( !( 1* ( "$" ) ( %x0A / %x0D / !( %x00-D7FF / %xE000-10FFFF ) ) ) 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RawLine
   entry main: compilationUnit
 }
