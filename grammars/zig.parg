@@ -4,9 +4,10 @@
 # parg-lint: allow duplicate-captures
 grammar ZigParser version "1.0.0" edition 2 {
   atomic __trivia_ws_WHITESPACE = ( 1* ( ( %x09-0A / %x0D / %x20 ) ) )
-  trivia = 1*( __trivia_ws_WHITESPACE / Line_comment )
+  trivia = 1*( __trivia_ws_WHITESPACE / Line_comment / Hash_comment )
   root = ( [ trivia ] container_members [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as root
-  container_members = ( [ trivia ] * ( ( [ trivia ] Container_doc_comment ) ) * ( ( [ trivia ] ( container_declaration / ( container_field [ ( [ trivia ] COMMA ) ] ) ) ) ) ) as container_members
+  container_members = ( [ trivia ] * ( ( [ trivia ] Container_doc_comment ) ) * ( ( [ trivia ] ( container_declaration / ( container_field [ ( [ trivia ] COMMA ) ] ) / empty_stmt / RawLine ) ) ) ) as container_members
+  empty_stmt = ( [ trivia ] SEMICOLON ) as empty_stmt
   container_declaration = ( [ trivia ] test_decl / [ trivia ] comptime_decl / [ trivia ] * ( ( [ trivia ] Doc_comment ) ) [ ( [ trivia ] PUB ) ] [ trivia ] decl ) as container_declaration
   test_decl = ( [ trivia ] TEST [ ( [ trivia ] ( STRINGLITERAL / 1* ( ( [ trivia ] MULTILINESTRING ) ) / IDENTIFIER ) ) ] [ trivia ] block ) as test_decl
   comptime_decl = ( [ trivia ] COMPTIME [ trivia ] block ) as comptime_decl
@@ -24,9 +25,11 @@ grammar ZigParser version "1.0.0" edition 2 {
   while_statement = ( [ trivia ] while_prefix [ trivia ] block_expr [ ( [ trivia ] ELSE [ ( [ trivia ] payload_ ) ] [ trivia ] statement ) ] / [ trivia ] while_prefix [ trivia ] assign_expr ( [ trivia ] SEMICOLON / ( [ trivia ] ELSE [ ( [ trivia ] payload_ ) ] [ trivia ] statement ) ) ) as while_statement
   block_expr_statement = ( [ trivia ] block_expr / [ trivia ] assign_expr [ trivia ] SEMICOLON ) as block_expr_statement
   block_expr = ( [ trivia ] [ ( [ trivia ] block_label ) ] [ trivia ] block ) as block_expr
-  var_decl_expr_statement = ( [ trivia ] var_decl_proto * ( ( [ trivia ] !( EQUAL ) [ trivia ] COMMA ( [ trivia ] var_decl_proto / [ trivia ] expr ) ) ) [ trivia ] EQUAL [ trivia ] expr [ trivia ] SEMICOLON / [ trivia ] expr [ ( [ trivia ] ( ( assign_op [ trivia ] expr ) / ( 1* ( ( [ trivia ] !( EQUAL ) [ trivia ] COMMA ( [ trivia ] var_decl_proto / [ trivia ] expr ) ) ) [ trivia ] EQUAL [ trivia ] expr ) ) ) ] [ trivia ] SEMICOLON ) as var_decl_expr_statement
-  assign_expr = ( [ trivia ] expr [ ( [ trivia ] ( ( assign_op [ trivia ] expr ) / ( 1* ( ( [ trivia ] !( EQUAL ) [ trivia ] COMMA [ trivia ] expr ) ) [ trivia ] EQUAL [ trivia ] expr ) ) ) ] ) as assign_expr
-  simple_assign_expr = ( [ trivia ] expr [ ( [ trivia ] assign_op [ trivia ] expr ) ] ) as simple_assign_expr
+  lhs_expr = ( [ trivia ] expr ) as lhs_expr
+  rhs_expr = ( [ trivia ] expr ) as rhs_expr
+  var_decl_expr_statement = ( [ trivia ] var_decl_proto * ( ( [ trivia ] !( EQUAL ) [ trivia ] COMMA ( [ trivia ] var_decl_proto / [ trivia ] expr ) ) ) [ trivia ] EQUAL [ trivia ] expr [ trivia ] SEMICOLON / lhs_expr [ ( [ trivia ] ( ( assign_op [ trivia ] rhs_expr ) / ( 1* ( ( [ trivia ] !( EQUAL ) [ trivia ] COMMA ( [ trivia ] var_decl_proto / [ trivia ] rhs_expr ) ) ) [ trivia ] EQUAL [ trivia ] rhs_expr ) ) ) ] [ trivia ] SEMICOLON ) as var_decl_expr_statement
+  assign_expr = ( lhs_expr [ ( [ trivia ] ( ( assign_op [ trivia ] rhs_expr ) / ( 1* ( ( [ trivia ] !( EQUAL ) [ trivia ] COMMA [ trivia ] rhs_expr ) ) [ trivia ] EQUAL [ trivia ] rhs_expr ) ) ) ] ) as assign_expr
+  simple_assign_expr = ( lhs_expr [ ( [ trivia ] assign_op [ trivia ] rhs_expr ) ] ) as simple_assign_expr
   expr = ( [ trivia ] bool_or_expr ) as expr
   bool_or_expr = ( [ trivia ] bool_and_expr * ( ( [ trivia ] OR [ trivia ] bool_and_expr ) ) ) as bool_or_expr
   bool_and_expr = ( [ trivia ] compare_expr * ( ( [ trivia ] AND [ trivia ] compare_expr ) ) ) as bool_and_expr
@@ -221,7 +224,8 @@ grammar ZigParser version "1.0.0" edition 2 {
   atomic Container_doc_comment = ( "//!" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as Container_doc_comment
   atomic Doc_comment = ( "///" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as Doc_comment
   atomic Line_comment = ( "//" ( %x00-20 / %x22-2E / %x30-D7FF / %xE000-10FFFF ) * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as Line_comment
-  atomic IDENTIFIER = ( !( ( "linksection" / "threadlocal" / "unreachable" / "addrspace" / "allowzero" / "nosuspend" / "anyframe" / "callconv" / "comptime" / "continue" / "errdefer" / "noinline" / "volatile" / "anytype" / "noalias" / "suspend" / "export" / "extern" / "inline" / "opaque" / "orelse" / "packed" / "resume" / "return" / "struct" / "switch" / "align" / "break" / "catch" / "const" / "defer" / "error" / "union" / "while" / "else" / "enum" / "test" / "and" / "asm" / "for" / "pub" / "try" / "var" / "fn" / "if" / "or" ) !( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) ( Letter * ( LetterOrDigit ) ) / ( "@\"" * ( ( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "\"" ) ) as IDENTIFIER
+  atomic __raw_identifier = ( !( ( "linksection" / "threadlocal" / "unreachable" / "addrspace" / "allowzero" / "nosuspend" / "anyframe" / "callconv" / "comptime" / "continue" / "errdefer" / "noinline" / "volatile" / "anytype" / "noalias" / "suspend" / "export" / "extern" / "inline" / "opaque" / "orelse" / "packed" / "resume" / "return" / "struct" / "switch" / "align" / "break" / "catch" / "const" / "defer" / "error" / "union" / "while" / "else" / "enum" / "test" / "and" / "asm" / "for" / "pub" / "try" / "var" / "fn" / "if" / "or" ) !( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) ( Letter * ( LetterOrDigit ) ) / ( "@\"" * ( ( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "\"" ) )
+  atomic IDENTIFIER = ( __raw_identifier ) as IDENTIFIER
   atomic LetterOrDigit = ( Letter / %x30-39 )
   atomic Letter = ( ( %x24 / %x41-5A / %x5F / %x61-7A ) / ( %x80-D7FF / %xE000-10FFFF ) / ( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) )
   atomic STRINGLITERAL = ( "\"" * ( ( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "\"" ) as STRINGLITERAL
@@ -229,6 +233,8 @@ grammar ZigParser version "1.0.0" edition 2 {
   atomic CHAR_LITERAL = ( "'" * ( ( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( %x00-09 / %x0B-0C / %x0E-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) ) ) "'" ) as CHAR_LITERAL
   atomic INTEGER = ( ( "0x" 1* ( ( %x30-39 / %x41-46 / %x5F / %x61-66 ) ) ) / ( "0b" 1* ( ( %x30-31 / %x5F ) ) ) / ( "0o" 1* ( ( %x30-37 / %x5F ) ) ) / ( %x30-39 * ( ( %x30-39 / %x5F ) ) ) ) as INTEGER
   atomic FLOAT = ( ( "0x" 1* ( ( %x30-39 / %x41-46 / %x5F / %x61-66 ) ) "." 1* ( ( %x30-39 / %x41-46 / %x5F / %x61-66 ) ) [ ( ( %x50 / %x70 ) [ ( %x2B / %x2D ) ] 1* ( ( %x30-39 / %x5F ) ) ) ] ) / ( "0x" 1* ( ( %x30-39 / %x41-46 / %x5F / %x61-66 ) ) ( %x50 / %x70 ) [ ( %x2B / %x2D ) ] 1* ( ( %x30-39 / %x5F ) ) ) / ( 1* ( ( %x30-39 / %x5F ) ) "." 1* ( ( %x30-39 / %x5F ) ) [ ( ( %x45 / %x65 ) [ ( %x2B / %x2D ) ] 1* ( ( %x30-39 / %x5F ) ) ) ] ) / ( 1* ( ( %x30-39 / %x5F ) ) ( %x45 / %x65 ) [ ( %x2B / %x2D ) ] 1* ( ( %x30-39 / %x5F ) ) ) ) as FLOAT
-  atomic BUILTINIDENTIFIER = ( "@" IDENTIFIER ) as BUILTINIDENTIFIER
+  atomic BUILTINIDENTIFIER = ( "@" __raw_identifier ) as BUILTINIDENTIFIER
+  atomic Hash_comment = ( "#" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as Hash_comment
+  atomic RawLine = ( !( "}" ) 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RawLine
   entry main: root
 }
