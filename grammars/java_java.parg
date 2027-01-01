@@ -3,9 +3,10 @@
 # Capture profile: semalume-cst (lexer token captures + parser rule captures; parser literals -> token rules).
 # parg-lint: allow duplicate-captures
 grammar JavaParser version "1.0.0" edition 2 {
-  skip = trivia
-  trivia = 1*( WS / COMMENT / LINE_COMMENT )
-  compilationunit = ( [ trivia ] ( [ ( [ trivia ] packageDeclaration ) ] * ( ( [ trivia ] ( importDeclaration / SEMI ) ) ) * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( typeDeclaration / SEMI ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) / [ trivia ] ( modularCompulationUnit [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) as compilationunit
+  atomic __java_ws = ( 1* ( ( %x09-0A / %x0C-0D / %x20 ) ) )
+  trivia = 1*( __java_ws / ( ( COMMENT ) as COMMENT ) / ( ( LINE_COMMENT ) as LINE_COMMENT ) )
+  compilationunit = ( [ trivia ] * ( ( [ trivia ] topLevelItem ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as compilationunit
+  topLevelItem = ( [ trivia ] ( packageDeclaration / importDeclaration / moduleDeclaration / typeDeclaration / SEMI / RawLine ) ) as topLevelItem
   modularCompulationUnit = ( [ trivia ] ( * ( ( [ trivia ] !( moduleDeclaration ) importDeclaration ) ) moduleDeclaration ) ) as modularCompulationUnit
   packageDeclaration = ( [ trivia ] ( * ( ( [ trivia ] !( PACKAGE ) annotation ) ) PACKAGE qualifiedName SEMI ) ) as packageDeclaration
   importDeclaration = ( [ trivia ] ( IMPORT [ ( [ trivia ] STATIC ) ] qualifiedName [ ( [ trivia ] ( DOT MUL ) ) ] SEMI ) ) as importDeclaration
@@ -259,6 +260,7 @@ grammar JavaParser version "1.0.0" edition 2 {
   atomic COLONCOLON = ( "::" ) as COLONCOLON
   atomic AT = ( "@" ) as AT
   atomic ELLIPSIS = ( "..." ) as ELLIPSIS
+  atomic RawLine = ( 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RawLine
   atomic WS = ( 1* ( ( %x09-0A / %x0C-0D / %x20 ) ) ) as WS
   atomic COMMENT = ( "/*" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "*/" ) as COMMENT
   atomic LINE_COMMENT = ( "//" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as LINE_COMMENT
