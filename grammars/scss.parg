@@ -4,9 +4,9 @@
 # parg-lint: allow duplicate-captures
 grammar ScssParser version "1.0.0" edition 2 {
   atomic __trivia_ws_Space = ( 1* ( ( %x09-0A / %x0C-0D / %x20 ) ) )
-  trivia = 1*( __trivia_ws_Space / Comment )
-  stylesheet = ( [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) [ trivia ] statement ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as stylesheet
-  statement = ( [ trivia ] importDeclaration / [ trivia ] variableDeclaration / [ trivia ] propertyDeclaration / [ trivia ] interpolationDeclaration / [ trivia ] mediaDeclaration / [ trivia ] mixinDeclaration / [ trivia ] contentDeclaration / [ trivia ] functionDeclaration / [ trivia ] ifDeclaration / [ trivia ] forDeclaration / [ trivia ] whileDeclaration / [ trivia ] eachDeclaration / [ trivia ] fontFaceDeclaration / [ trivia ] keyframesDeclaration / [ trivia ] includeDeclaration / [ trivia ] extendDeclaration / [ trivia ] warndingDeclaration / [ trivia ] errorDeclaration / [ trivia ] ruleset / [ trivia ] atStatementDeclaration / [ trivia ] percentageStatement ) as statement
+  trivia = 1*( __trivia_ws_Space / Comment / UnclosedComment )
+  stylesheet = ( [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) [ trivia ] ( statement / RecoveryLine ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as stylesheet
+  statement = ( [ trivia ] importDeclaration / [ trivia ] variableDeclaration / [ trivia ] ruleset / [ trivia ] propertyDeclaration / [ trivia ] interpolationDeclaration / [ trivia ] mediaDeclaration / [ trivia ] mixinDeclaration / [ trivia ] contentDeclaration / [ trivia ] functionDeclaration / [ trivia ] ifDeclaration / [ trivia ] forDeclaration / [ trivia ] whileDeclaration / [ trivia ] eachDeclaration / [ trivia ] fontFaceDeclaration / [ trivia ] keyframesDeclaration / [ trivia ] includeDeclaration / [ trivia ] extendDeclaration / [ trivia ] warndingDeclaration / [ trivia ] errorDeclaration / [ trivia ] atStatementDeclaration / [ trivia ] percentageStatement ) as statement
   importDeclaration = ( [ trivia ] Import [ trivia ] importPath [ ( [ trivia ] Semi ) ] / [ trivia ] Require [ trivia ] importPath [ ( [ trivia ] Semi ) ] / [ trivia ] Use [ trivia ] importPath [ ( [ trivia ] asClause ) ] [ ( [ trivia ] withClause ) ] [ ( [ trivia ] Semi ) ] / [ trivia ] Forward [ trivia ] importPath ) as importDeclaration
   importPath = ( [ trivia ] uri / [ trivia ] String_ ) as importPath
   asClause = ( [ trivia ] As ( [ trivia ] Times / [ trivia ] identifier ) ) as asClause
@@ -17,7 +17,7 @@ grammar ScssParser version "1.0.0" edition 2 {
   namespace_ = ( [ trivia ] 1* ( ( [ trivia ] identifier [ trivia ] Dot ) ) ) as namespace_
   propertyDeclaration = ( [ trivia ] identifier [ trivia ] Colon [ trivia ] propertyValue [ ( [ trivia ] Semi ) ] ) as propertyDeclaration
   prio = ( [ trivia ] Important / [ trivia ] Default ) as prio
-  propertyValue = ( [ trivia ] ( value / ( [ ( [ trivia ] value ) ] [ ( [ trivia ] prio ) ] [ trivia ] block ) / variableName / listSpaceSeparated / listCommaSeparated / expression / functionCall ) [ ( [ trivia ] prio ) ] ) as propertyValue
+  propertyValue = ( [ trivia ] ( listSpaceSeparated / listCommaSeparated / mapDeclaration / listDeclaration / value / ( [ ( [ trivia ] value ) ] [ ( [ trivia ] prio ) ] [ trivia ] block ) / variableName / expression / functionCall ) [ ( [ trivia ] prio ) ] ) as propertyValue
   mediaDeclaration = ( [ trivia ] Media [ trivia ] mediaQueryList [ trivia ] block ) as mediaDeclaration
   mediaQueryList = ( [ trivia ] [ ( [ trivia ] mediaQuery * ( ( [ trivia ] Comma [ trivia ] mediaQuery ) ) ) ] ) as mediaQueryList
   mediaQuery = ( [ trivia ] [ ( [ trivia ] ( Only / Not ) ) ] ( [ trivia ] identifier / [ trivia ] value ) * ( ( [ trivia ] And [ trivia ] mediaExpression ) ) / [ trivia ] mediaExpression * ( ( [ trivia ] And [ trivia ] mediaExpression ) ) ) as mediaQuery
@@ -35,7 +35,7 @@ grammar ScssParser version "1.0.0" edition 2 {
   errorDeclaration = ( [ trivia ] Error [ trivia ] String_ [ trivia ] Semi ) as errorDeclaration
   atStatementDeclaration = ( [ trivia ] At ( ( [ trivia ] identifier [ trivia ] Lparen [ trivia ] parameters [ trivia ] Rparen ) / [ trivia ] identifier ) [ trivia ] block ) as atStatementDeclaration
   ruleset = ( [ trivia ] selectorGroup [ trivia ] block ) as ruleset
-  block = ( [ trivia ] BlockStart * ( ( [ trivia ] statement ) ) [ ( [ trivia ] functionReturn ) ] [ trivia ] BlockEnd ) as block
+  block = ( [ trivia ] BlockStart * ( ( [ trivia ] statement ) ) [ ( [ trivia ] functionReturn ) ] [ trivia ] ( BlockEnd / &( !( %x00-D7FF / %xE000-10FFFF ) ) ) ) as block
   selectorGroup = ( [ trivia ] selector * ( ( [ trivia ] Comma [ trivia ] selector ) ) ) as selectorGroup
   selector = ( [ trivia ] [ ( [ trivia ] combinator ) ] [ trivia ] selectorSequence * ( ( [ trivia ] combinator [ trivia ] selectorSequence ) ) ) as selector
   combinator = ( [ trivia ] Plus / [ trivia ] Greater / [ trivia ] Tilde / [ trivia ] Space ) as combinator
@@ -48,16 +48,16 @@ grammar ScssParser version "1.0.0" edition 2 {
   interpolation = ( [ trivia ] [ ( [ trivia ] namespace_ ) ] [ trivia ] Hash [ trivia ] BlockStart [ ( [ trivia ] namespace_ ) ] ( [ trivia ] ifExpression / [ trivia ] value / [ trivia ] parentRef ) [ trivia ] BlockEnd [ ( [ trivia ] measurment ) ] ) as interpolation
   parentRef = ( [ trivia ] Amp ) as parentRef
   attrib = ( [ trivia ] Lbrack [ ( [ trivia ] typeNamespacePrefix ) ] [ trivia ] identifier [ ( [ trivia ] ( PrefixMatch / SuffixMatch / SubstringMatch / Eq / Includes / DashMatch ) ( [ trivia ] identifier / [ trivia ] String_ ) ) ] [ trivia ] Rbrack ) as attrib
-  pseudo = ( [ trivia ] Colon [ ( [ trivia ] Colon ) ] ( [ trivia ] interpolation / [ trivia ] identifier / [ trivia ] functionalPseudo ) ) as pseudo
+  pseudo = ( [ trivia ] Colon [ ( [ trivia ] ColonSecond ) ] ( [ trivia ] interpolation / [ trivia ] identifier / [ trivia ] functionalPseudo ) ) as pseudo
   functionalPseudo = ( [ trivia ] Ident [ trivia ] Lparen 1* ( ( [ trivia ] !( Rparen ) [ trivia ] pseudoParameter ) ) [ trivia ] Rparen ) as functionalPseudo
   pseudoParameter = ( [ trivia ] ( value / className / interpolation ) [ ( [ trivia ] Comma ) ] ) as pseudoParameter
   negation = ( [ trivia ] PseudoNot [ trivia ] negationArg [ trivia ] Rparen ) as negation
   negationArg = ( [ trivia ] typeSelector / [ trivia ] universal / [ trivia ] Hash / [ trivia ] className / [ trivia ] attrib / [ trivia ] pseudo ) as negationArg
   operator_ = ( [ trivia ] And / [ trivia ] Not / [ trivia ] Greater [ trivia ] Eq / [ trivia ] Less [ trivia ] Eq / [ trivia ] NotEq / [ trivia ] Or / [ trivia ] Div / [ trivia ] Times / [ trivia ] Eq [ ( [ trivia ] Eq ) ] / [ trivia ] Minus / [ trivia ] Plus / [ trivia ] Greater / [ trivia ] Less ) as operator_
-  value = ( [ trivia ] unit / [ trivia ] number / [ trivia ] boolean / [ trivia ] calc / [ trivia ] rotate / [ trivia ] rgba / [ trivia ] var_ / [ trivia ] uri / [ trivia ] repeat / [ trivia ] Format / [ trivia ] String_ / [ trivia ] functionCall / [ trivia ] variableName / [ trivia ] interpolation / [ trivia ] hexcolor / [ trivia ] identifier / [ trivia ] expression / [ trivia ] block / [ trivia ] Lparen [ trivia ] Rparen / [ trivia ] measurment ) as value
+  value = ( [ trivia ] unit / [ trivia ] number / [ trivia ] boolean / [ trivia ] And / [ trivia ] Or / [ trivia ] Not / [ trivia ] calc / [ trivia ] rotate / [ trivia ] rgba / [ trivia ] var_ / [ trivia ] uri / [ trivia ] repeat / [ trivia ] Format / [ trivia ] String_ / [ trivia ] UnterminatedString / [ trivia ] functionCall / [ trivia ] variableName / [ trivia ] interpolation / [ trivia ] hexcolor / [ trivia ] identifier / [ trivia ] expression / [ trivia ] block / [ trivia ] Lparen [ trivia ] Rparen / [ trivia ] measurment ) as value
   functionDeclaration = ( [ trivia ] Function [ ( [ trivia ] [ ( [ trivia ] namespace_ ) ] [ trivia ] identifier ) ] [ trivia ] Lparen [ trivia ] parameters [ trivia ] Rparen [ trivia ] BlockStart [ ( [ trivia ] functionBody ) ] [ trivia ] BlockEnd ) as functionDeclaration
   parameters = ( [ trivia ] [ ( [ trivia ] parameter ) ] * ( ( [ trivia ] Comma [ trivia ] parameter ) ) ) as parameters
-  parameter = ( [ trivia ] ( value / variableDeclaration / listSpaceSeparated / mapDeclaration ) [ ( [ trivia ] arglist ) ] [ ( [ trivia ] prio ) ] ) as parameter
+  parameter = ( [ trivia ] ( variableDeclaration / mapDeclaration / listSpaceSeparated / value ) [ ( [ trivia ] arglist ) ] [ ( [ trivia ] prio ) ] ) as parameter
   functionBody = ( [ trivia ] * ( ( [ trivia ] functionStatement ) ) [ ( [ trivia ] functionReturn ) ] ) as functionBody
   functionReturn = ( [ trivia ] Return [ trivia ] expression * ( ( [ trivia ] Comma [ trivia ] expression ) ) [ ( [ trivia ] Semi ) ] ) as functionReturn
   functionStatement = ( [ trivia ] expression [ trivia ] Semi / [ trivia ] statement ) as functionStatement
@@ -120,7 +120,7 @@ grammar ScssParser version "1.0.0" edition 2 {
   atomic MultiLineComment = ( "/*" * ( ( %x00-29 / %x2B-D7FF / %xE000-10FFFF ) ) 1* ( "*" ) * ( ( ( %x00-29 / %x2B-2E / %x30-D7FF / %xE000-10FFFF ) * ( ( %x00-29 / %x2B-D7FF / %xE000-10FFFF ) ) 1* ( "*" ) ) ) "/" ) as MultiLineComment
   atomic LineComment = ( "//" * ( ( %x00-09 / %x0B-0C / %x0E-2027 / %x202A-D7FF / %xE000-10FFFF ) ) ) as LineComment
   atomic Space = ( 1* ( ( %x09-0A / %x0C-0D / %x20 ) ) ) as Space
-  atomic Uri = ( "url(" Whitespace ( String_ / Url ) * ( ( Space ( String_ / Url ) ) ) Whitespace ")" ) as Uri
+  atomic Uri = ( "url(" * ( ( !( ")" ) ( %x00-D7FF / %xE000-10FFFF ) ) ) ")" ) as Uri
   atomic Format = ( "format(" Whitespace String_ Whitespace ")" ) as Format
   atomic AbsLength = ( "px" / "cm" / "mm" / "pt" / "pc" / "q" ) as AbsLength
   atomic FontRelative = ( "em" / "ex" / "ch" / "rem" ) as FontRelative
@@ -174,6 +174,7 @@ grammar ScssParser version "1.0.0" edition 2 {
   atomic Dot = ( "." ) as Dot
   atomic Comma = ( "," ) as Comma
   atomic Colon = ( ":" ) as Colon
+  atomic ColonSecond = ( ":" ) as ColonSecond
   atomic Semi = ( ";" ) as Semi
   atomic Tilde = ( "~" ) as Tilde
   atomic Under = ( "_" ) as Under
@@ -210,15 +211,18 @@ grammar ScssParser version "1.0.0" edition 2 {
   atomic Interpolation = ( Hash BlockStart [ Dollar ] Ident BlockEnd )
   atomic Number = ( ( * ( %x30-39 ) "." 1* ( %x30-39 ) ) / 1* ( %x30-39 ) ) as Number
   atomic NumberRaw = ( ( * ( %x30-39 ) "." 1* ( %x30-39 ) ) / 1* ( %x30-39 ) )
-  atomic AbsLengthRaw = ( "px" / "cm" / "mm" / "pt" / "pc" / "q" )
-  atomic FontRelativeRaw = ( "em" / "ex" / "ch" / "rem" )
-  atomic ViewportRelativeRaw = ( "vw" / "vh" / "vmin" / "vmax" )
-  atomic AngleRaw = ( "deg" / "rad" / "grad" / "turn" )
-  atomic ResolutionRaw = ( "dpi" / "dpcm" / "dppx" )
-  atomic FreqRaw = ( "hz" / "khz" / "fr" )
-  atomic TimeRaw = ( "ms" / "s" )
+  atomic AbsLengthRaw = ( "px" / "cm" / "mm" / "pt" / "pc" / "q" / "PX" / "CM" / "MM" / "PT" / "PC" / "Q" )
+  atomic FontRelativeRaw = ( "em" / "ex" / "ch" / "rem" / "EM" / "EX" / "CH" / "REM" )
+  atomic ViewportRelativeRaw = ( "vw" / "vh" / "vmin" / "vmax" / "VW" / "VH" / "VMIN" / "VMAX" )
+  atomic AngleRaw = ( "deg" / "rad" / "grad" / "turn" / "DEG" / "RAD" / "GRAD" / "TURN" )
+  atomic ResolutionRaw = ( "dpi" / "dpcm" / "dppx" / "DPI" / "DPCM" / "DPPX" )
+  atomic FreqRaw = ( "hz" / "khz" / "fr" / "HZ" / "KHZ" / "FR" )
+  atomic TimeRaw = ( "ms" / "s" / "MS" / "S" )
   atomic PercentageRaw = ( "%" )
-  atomic String_ = ( ( "\"" * ( ( ( %x00-09 / %x0B / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / ( "\\" Newline ) / Escape ) ) "\"" ) / ( "'" * ( ( ( %x00-09 / %x0B / %x0E-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) / ( "\\" Newline ) / Escape ) ) "'" ) ) as String_
+  atomic String_ = ( ( "\"" * ( ( ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / ( "\\" Newline ) / Escape ) ) "\"" ) / ( "'" * ( ( ( %x00-26 / %x28-5B / %x5D-D7FF / %xE000-10FFFF ) / ( "\\" Newline ) / Escape ) ) "'" ) ) as String_
+  atomic UnterminatedString = ( ( "\"" * ( ( !( ( "\"" / %x0A / %x0D ) ) ( %x00-D7FF / %xE000-10FFFF ) ) ) ) / ( "'" * ( ( !( ( "'" / %x0A / %x0D ) ) ( %x00-D7FF / %xE000-10FFFF ) ) ) ) ) as UnterminatedString
+  atomic UnclosedComment = ( "/*" * ( ( %x00-D7FF / %xE000-10FFFF ) ) ) as UnclosedComment
+  atomic RecoveryLine = ( !( "." ) 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RecoveryLine
   atomic Ident = ( !( ( "through" / "false" / "using" / "from" / "only" / "true" / "with" / "and" / "not" / "as" / "if" / "in" / "or" / "to" / "_" ) !( Nmchar ) ) Nmstart * ( Nmchar ) ) as Ident
   entry main: stylesheet
   test {
