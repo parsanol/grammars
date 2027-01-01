@@ -3,32 +3,44 @@
 # Capture profile: semalume-cst (lexer token captures + parser rule captures; parser literals -> token rules).
 # parg-lint: allow duplicate-captures
 grammar CMake version "1.0.0" edition 2 {
-  skip = trivia
-  trivia = 1*( Bracket_comment / Line_comment / Newline / Space )
-  file_ = ( [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( function_decl / macro_decl / command_invocation ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as file_
-  command_invocation = ( [ trivia ] Identifier lparen * ( ( [ trivia ] !( rparen ) ( single_argument / compound_argument ) ) ) rparen ) as command_invocation
-  function_decl = ( [ trivia ] FunctionCommand lparen [ trivia ] declName * ( ( [ trivia ] !( rparen ) [ trivia ] ( single_argument / compound_argument ) ) ) [ trivia ] rparen ) as function_decl
-  macro_decl = ( [ trivia ] MacroCommand lparen [ trivia ] declName * ( ( [ trivia ] !( rparen ) [ trivia ] ( single_argument / compound_argument ) ) ) [ trivia ] rparen ) as macro_decl
-  declName = ( [ trivia ] ( Identifier / Unquoted_argument / Quoted_argument / Bracket_argument ) ) as declName
-  single_argument = ( [ trivia ] Identifier / [ trivia ] Unquoted_argument / [ trivia ] Bracket_argument / [ trivia ] Quoted_argument ) as single_argument
-  compound_argument = ( [ trivia ] lparen * ( ( [ trivia ] !( rparen ) ( single_argument / compound_argument ) ) ) rparen ) as compound_argument
-  atomic Identifier = ( ( %x41-5A / %x5F / %x61-7A ) * ( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as Identifier
+  atomic __trivia_ws_Newline = ( 1* ( ( ( "\r" [ "\n" ] ) / "\n" ) ) )
+  atomic __trivia_ws_Space = ( 1* ( ( %x09 / %x20 ) ) )
+  trivia = 1*( __trivia_ws_Newline / __trivia_ws_Space / Bracket_comment / Line_comment )
+  file_ = ( [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ( [ trivia ] function_decl / [ trivia ] macro_decl / [ trivia ] command_invocation / [ trivia ] RecoveryToken ) ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as file_
+  command_invocation = ( [ trivia ] Identifier [ trivia ] lparen * ( ( [ trivia ] !( rparen ) ( [ trivia ] single_argument / [ trivia ] compound_argument ) ) ) [ trivia ] [ rparen ] ) as command_invocation
+  function_decl = ( [ trivia ] FunctionCommand [ trivia ] lparen [ trivia ] declName * ( ( [ trivia ] !( rparen ) [ trivia ] ( single_argument / compound_argument ) ) ) [ trivia ] [ rparen ] ) as function_decl
+  macro_decl = ( [ trivia ] MacroCommand [ trivia ] lparen [ trivia ] declName * ( ( [ trivia ] !( rparen ) [ trivia ] ( single_argument / compound_argument ) ) ) [ trivia ] [ rparen ] ) as macro_decl
+  declName = ( [ trivia ] ( Identifier / Unquoted_argument / Quoted_argument / Bracket_argument / Unclosed_quoted ) ) as declName
+  single_argument = ( [ trivia ] Identifier / [ trivia ] Unquoted_argument / [ trivia ] Bracket_argument / [ trivia ] Quoted_argument / [ trivia ] Unclosed_quoted ) as single_argument
+  compound_argument = ( [ trivia ] lparen * ( ( [ trivia ] !( rparen ) ( [ trivia ] single_argument / [ trivia ] compound_argument ) ) ) [ trivia ] [ rparen ] ) as compound_argument
+  atomic Identifier = ( ( %x41-5A / %x5F / %x61-7A ) * ( ( %x2D / %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as Identifier
   atomic FunctionCommand = ( %i"function" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as FunctionCommand
   atomic MacroCommand = ( %i"macro" !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) ) as MacroCommand
-  atomic Unquoted_argument = ( 1* ( ( ( %x00-08 / %x0B-0C / %x0E-1F / %x21 / %x24-27 / %x2A-5B / %x5D-D7FF / %xE000-10FFFF ) / Escape_sequence ) ) ) as Unquoted_argument
-  atomic Escape_sequence = ( Escape_identity / Escape_encoded / Escape_semicolon ) as Escape_sequence
+  atomic Unquoted_argument = ( 1* ( ( ( %x00-08 / %x0B-0C / %x0E-1F / %x21 / %x24-27 / %x2A-5B / %x5D-D7FF / %xE000-10FFFF ) / __cmake_escape_sequence ) ) ) as Unquoted_argument
+  atomic __cmake_escape_sequence = ( Escape_identity / Escape_encoded / Escape_semicolon )
+  atomic Escape_sequence = ( __cmake_escape_sequence ) as Escape_sequence
   atomic Escape_identity = ( "\\" ( %x00-2F / %x3A / %x3C-40 / %x5B-60 / %x7B-D7FF / %xE000-10FFFF ) )
   atomic Escape_encoded = ( "\\t" / "\\r" / "\\n" )
   atomic Escape_semicolon = "\\;"
-  atomic Quoted_argument = ( "\"" * ( ( ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / Escape_sequence / Quoted_cont ) ) "\"" ) as Quoted_argument
+  atomic Quoted_argument = ( "\"" * ( ( ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / __cmake_escape_sequence / Quoted_cont ) ) "\"" ) as Quoted_argument
+  atomic Unclosed_quoted = ( "\"" * ( ( %x00-09 / %x0B-0C / %x0E-21 / %x23-D7FF / %xE000-10FFFF ) ) ) as Unclosed_quoted
   atomic Quoted_cont = ( "\\" ( ( "\r" [ "\n" ] ) / "\n" ) )
-  atomic Bracket_argument = ( "[" Bracket_arg_nested "]" ) as Bracket_argument
-  atomic Bracket_arg_nested = ( ( "=" Bracket_arg_nested "=" ) / ( "[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]" ) )
-  atomic Bracket_comment = ( "#[" Bracket_arg_nested "]" ) as Bracket_comment
-  atomic Line_comment = ( "#" ( ( "[" * ( "=" ) ( %x00-09 / %x0B-0C / %x0E-3C / %x3E-5A / %x5C-D7FF / %xE000-10FFFF ) * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) / ( "[" * ( "=" ) ) / ( ( %x00-09 / %x0B-0C / %x0E-5A / %x5C-D7FF / %xE000-10FFFF ) * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) ) ( ( "\r" [ "\n" ] ) / "\n" / !( %x00-D7FF / %xE000-10FFFF ) ) ) as Line_comment
+  atomic __cmake_brk_arg_8 = ( "[========[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]========]" )
+  atomic __cmake_brk_arg_7 = ( "[=======[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]=======]" )
+  atomic __cmake_brk_arg_6 = ( "[======[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]======]" )
+  atomic __cmake_brk_arg_5 = ( "[=====[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]=====]" )
+  atomic __cmake_brk_arg_4 = ( "[====[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]====]" )
+  atomic __cmake_brk_arg_3 = ( "[===[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]===]" )
+  atomic __cmake_brk_arg_2 = ( "[==[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]==]" )
+  atomic __cmake_brk_arg_1 = ( "[=[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]=]" )
+  atomic __cmake_brk_arg_0 = ( "[[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]]" )
+  atomic Bracket_argument = ( __cmake_brk_arg_8 / __cmake_brk_arg_7 / __cmake_brk_arg_6 / __cmake_brk_arg_5 / __cmake_brk_arg_4 / __cmake_brk_arg_3 / __cmake_brk_arg_2 / __cmake_brk_arg_1 / __cmake_brk_arg_0 ) as Bracket_argument
+  atomic Bracket_comment = ( ( "#[========[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]========]" ) / ( "#[=======[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]=======]" ) / ( "#[======[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]======]" ) / ( "#[=====[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]=====]" ) / ( "#[====[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]====]" ) / ( "#[===[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]===]" ) / ( "#[==[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]==]" ) / ( "#[=[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]=]" ) / ( "#[[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]]" ) ) as Bracket_comment
+  atomic Line_comment = ( "#" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as Line_comment
   atomic Newline = ( 1* ( ( ( "\r" [ "\n" ] ) / "\n" ) ) ) as Newline
   atomic Space = ( 1* ( ( %x09 / %x20 ) ) ) as Space
   ## Synthetic literal tokens (capture profile).
+  atomic RecoveryToken = ( 1*( ( %x00-08 / %x0B-0C / %x0E-1F / %x21-D7FF / %xE000-10FFFF ) ) ) as RecoveryToken
   atomic lparen = ( "(" ) as lparen
   atomic rparen = ( ")" ) as rparen
   entry main: file_
