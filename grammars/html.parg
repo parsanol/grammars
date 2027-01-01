@@ -9,7 +9,7 @@ grammar HTMLParser version "1.0.0" edition 2 {
   __cappos_htmlElements_htmlMisc_1 = ( htmlMisc ) as __cappos_htmlElements_htmlMisc_1
   __cappos_htmlElements_htmlMisc_2 = ( htmlMisc ) as __cappos_htmlElements_htmlMisc_2
   tagWs = ( 1*( TAG_WHITESPACE ) ) as tagWs
-  htmlElement = ( __cappos_htmlElement_TAG_OPEN_1 [ __cappos_htmlElement_tagWs_1 ] __cappos_htmlElement_TAG_NAME_1 * ( ( __cappos_htmlElement_tagWs_2 ) __cappos_htmlElement_htmlAttribute_1 ) [ __cappos_htmlElement_tagWs_3 ] ( ( __cappos_htmlElement_TAG_CLOSE_1 [ ( htmlContent __cappos_htmlElement_TAG_OPEN_2 [ __cappos_htmlElement_tagWs_4 ] TAG_SLASH [ __cappos_htmlElement_tagWs_5 ] __cappos_htmlElement_TAG_NAME_2 * ( ( __cappos_htmlElement_tagWs_7 ) __cappos_htmlElement_htmlAttribute_2 ) [ __cappos_htmlElement_tagWs_8 ] __cappos_htmlElement_TAG_CLOSE_2 ) ] ) / TAG_SLASH_CLOSE ) / SCRIPTLET / script / style ) as htmlElement
+  htmlElement = ( script / style / __cappos_htmlElement_TAG_OPEN_1 [ __cappos_htmlElement_tagWs_1 ] __cappos_htmlElement_TAG_NAME_1 * ( ( __cappos_htmlElement_tagWs_2 ) __cappos_htmlElement_htmlAttribute_1 ) [ __cappos_htmlElement_tagWs_3 ] ( ( __cappos_htmlElement_TAG_CLOSE_1 [ ( htmlContent __cappos_htmlElement_TAG_OPEN_2 [ __cappos_htmlElement_tagWs_4 ] TAG_SLASH [ __cappos_htmlElement_tagWs_5 ] __cappos_htmlElement_TAG_NAME_2 * ( ( __cappos_htmlElement_tagWs_7 ) __cappos_htmlElement_htmlAttribute_2 ) [ __cappos_htmlElement_tagWs_8 ] __cappos_htmlElement_TAG_CLOSE_2 ) ] ) / TAG_SLASH_CLOSE ) / SCRIPTLET ) as htmlElement
   __cappos_htmlElement_TAG_OPEN_1 = ( TAG_OPEN ) as __cappos_htmlElement_TAG_OPEN_1
   __cappos_htmlElement_tagWs_1 = ( tagWs ) as __cappos_htmlElement_tagWs_1
   __cappos_htmlElement_TAG_NAME_1 = ( TAG_NAME ) as __cappos_htmlElement_TAG_NAME_1
@@ -35,8 +35,8 @@ grammar HTMLParser version "1.0.0" edition 2 {
   htmlChardata = ( HTML_TEXT / SEA_WS ) as htmlChardata
   htmlMisc = ( htmlComment / SEA_WS ) as htmlMisc
   htmlComment = ( HTML_COMMENT / HTML_CONDITIONAL_COMMENT ) as htmlComment
-  script = ( SCRIPT_OPEN ( SCRIPT_BODY / SCRIPT_SHORT_BODY ) ) as script
-  style = ( STYLE_OPEN ( STYLE_BODY / STYLE_SHORT_BODY ) ) as style
+  script = ( SCRIPT_OPEN ( SCRIPT_BODY SCRIPT_CLOSE / SCRIPT_CLOSE / SCRIPT_SHORT_CLOSE ) ) as script
+  style = ( STYLE_OPEN ( STYLE_BODY STYLE_CLOSE / STYLE_CLOSE / STYLE_SHORT_CLOSE ) ) as style
   atomic HTML_COMMENT = ( "<!--" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "-->" ) as HTML_COMMENT
   atomic HTML_CONDITIONAL_COMMENT = ( "<![" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]>" ) as HTML_CONDITIONAL_COMMENT
   atomic XML = ( "<?xml" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) ">" ) as XML
@@ -58,10 +58,12 @@ grammar HTMLParser version "1.0.0" edition 2 {
   atomic DIGIT = %x30-39
   atomic TAG_NameChar = ( TAG_NameStartChar / "-" / "_" / "." / DIGIT / "·" / %xC0-1FFF / %x300-36F / %x203F-2040 )
   atomic TAG_NameStartChar = ( ( %x3A / %x41-5A / %x61-7A ) / %xC0-1FFF / %x2070-218F / %x2C00-2FEF / %x3001-D7FF / %xF900-FDCF / %xFDF0-FFFD )
-  atomic SCRIPT_BODY = ( *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "</script>" ) as SCRIPT_BODY
-  atomic SCRIPT_SHORT_BODY = ( *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "</>" ) as SCRIPT_SHORT_BODY
-  atomic STYLE_BODY = ( *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "</style>" ) as STYLE_BODY
-  atomic STYLE_SHORT_BODY = ( *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "</>" ) as STYLE_SHORT_BODY
+  atomic SCRIPT_BODY = ( * ( ( !( ( "</script" / "</>" ) ) ( %x00-D7FF / %xE000-10FFFF ) ) ) ) as SCRIPT_BODY
+  atomic SCRIPT_CLOSE = ( "</script" * ( ( %x09-0A / %x0D / %x20 ) ) ">" ) as SCRIPT_CLOSE
+  atomic SCRIPT_SHORT_CLOSE = ( "</>" ) as SCRIPT_SHORT_CLOSE
+  atomic STYLE_BODY = ( * ( ( !( ( "</style" / "</>" ) ) ( %x00-D7FF / %xE000-10FFFF ) ) ) ) as STYLE_BODY
+  atomic STYLE_CLOSE = ( "</style" * ( ( %x09-0A / %x0D / %x20 ) ) ">" ) as STYLE_CLOSE
+  atomic STYLE_SHORT_CLOSE = ( "</>" ) as STYLE_SHORT_CLOSE
   atomic ATTVALUE_VALUE = ( * ( " " ) ATTRIBUTE ) as ATTVALUE_VALUE
   atomic ATTRIBUTE = ( DOUBLE_QUOTE_STRING / SINGLE_QUOTE_STRING / ATTCHARS / HEXCHARS / DECCHARS ) as ATTRIBUTE
   atomic ATTCHARS = ( 1* ( ATTCHAR ) ) as ATTCHARS
