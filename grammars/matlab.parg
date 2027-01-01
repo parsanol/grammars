@@ -5,7 +5,7 @@
 grammar matlab version "1.0.0" edition 2 {
   skip = trivia
   trivia = 1*( WS )
-  file_ = ( [ trivia ] [ ( [ trivia ] statement_list ) ] [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as file_
+  file_ = ( [ trivia ] * ( ( [ trivia ] !( [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) translation_unit ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as file_
   primary_expression = ( [ trivia ] IDENTIFIER / [ trivia ] CONSTANT / [ trivia ] STRING_LITERAL / [ trivia ] lparen expression rparen / [ trivia ] lbracket rbracket / [ trivia ] lbracket array_list rbracket ) as primary_expression
   postfix_expression = ( [ trivia ] primary_expression ) as postfix_expression / ( [ trivia ] array_expression ) as postfix_expression / postfix_expression [ trivia ] TRANSPOSE !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) ) / postfix_expression [ trivia ] NCTRANSPOSE !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   index_expression = ( [ trivia ] colon / [ trivia ] expression ) as index_expression
@@ -20,7 +20,8 @@ grammar matlab version "1.0.0" edition 2 {
   and_expression = ( [ trivia ] equality_expression ) as and_expression / and_expression [ trivia ] amp equality_expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   or_expression = ( [ trivia ] and_expression ) as or_expression / or_expression [ trivia ] pipe and_expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   expression = ( [ trivia ] or_expression ) as expression / expression [ trivia ] colon or_expression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  assignment_expression = ( [ trivia ] postfix_expression equals expression ) as assignment_expression
+  assignment_expression = ( assignmentTarget [ trivia ] equals [ trivia ] expression ) as assignment_expression
+  assignmentTarget = ( [ trivia ] postfix_expression ) as assignmentTarget
   eostmt = ( [ trivia ] comma / [ trivia ] semicolon / [ trivia ] CR ) as eostmt
   statement = ( [ trivia ] global_statement / [ trivia ] clear_statement / [ trivia ] assignment_statement / [ trivia ] expression_statement / [ trivia ] selection_statement / [ trivia ] iteration_statement / [ trivia ] jump_statement ) as statement
   statement_list = ( [ trivia ] statement ) as statement_list / statement_list [ trivia ] statement !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
@@ -38,7 +39,8 @@ grammar matlab version "1.0.0" edition 2 {
   translation_unit = ( [ trivia ] statement_list / [ trivia ] FUNCTION !( ( %x30-39 / %x41-5A / %x5F / %x61-7A ) ) function_declare eostmt statement_list ) as translation_unit
   func_ident_list = ( [ trivia ] IDENTIFIER ) as func_ident_list / func_ident_list [ trivia ] comma IDENTIFIER !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   func_return_list = ( [ trivia ] IDENTIFIER / [ trivia ] lbracket func_ident_list rbracket ) as func_return_list
-  function_declare_lhs = ( [ trivia ] IDENTIFIER lparen rparen / [ trivia ] IDENTIFIER lparen func_ident_list rparen / [ trivia ] IDENTIFIER ) as function_declare_lhs
+  functionDeclName = ( [ trivia ] IDENTIFIER ) as functionDeclName
+  function_declare_lhs = ( functionDeclName lparen rparen / functionDeclName lparen func_ident_list rparen / functionDeclName ) as function_declare_lhs
   function_declare = ( [ trivia ] func_return_list equals function_declare_lhs / [ trivia ] function_declare_lhs ) as function_declare
   atomic ARRAYMUL = ( ".*" ) as ARRAYMUL
   atomic ARRAYDIV = ( ".\\" ) as ARRAYDIV
