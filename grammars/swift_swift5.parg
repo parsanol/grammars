@@ -120,7 +120,7 @@ grammar Swift5Parser version "1.0.0" edition 2 {
   function_body = ( [ trivia ] code_block ) as function_body
   parameter_clause = ( [ trivia ] LPAREN [ ( [ trivia ] parameter_list ) ] [ trivia ] RPAREN ) as parameter_clause
   parameter_list = ( [ trivia ] parameter * ( ( [ trivia ] COMMA [ trivia ] parameter ) ) ) as parameter_list
-  parameter = ( [ trivia ] [ ( [ trivia ] attributes ) ] [ ( [ trivia ] external_parameter_name ) ] [ trivia ] local_parameter_name [ trivia ] type_annotation ( [ trivia ] range_operator / [ ( [ trivia ] default_argument_clause ) ] ) ) as parameter
+  parameter = ( [ trivia ] [ ( [ trivia ] attributes ) ] ( [ trivia ] local_parameter_name [ trivia ] type_annotation ( [ trivia ] range_operator / [ ( [ trivia ] default_argument_clause ) ] ) / [ trivia ] external_parameter_name [ trivia ] local_parameter_name [ trivia ] type_annotation ( [ trivia ] range_operator / [ ( [ trivia ] default_argument_clause ) ] ) ) ) as parameter
   external_parameter_name = ( [ trivia ] identifier ) as external_parameter_name
   local_parameter_name = ( [ trivia ] identifier ) as local_parameter_name
   default_argument_clause = ( [ trivia ] EQUAL [ trivia ] expression ) as default_argument_clause
@@ -209,7 +209,7 @@ grammar Swift5Parser version "1.0.0" edition 2 {
   balanced_token_punctuation = ( [ trivia ] ( DOT / COMMA / COLON / SEMI / EQUAL / AT / HASH / BACKTICK / QUESTION ) / [ trivia ] arrow_operator / [ trivia ] AND / [ trivia ] BANG ) as balanced_token_punctuation
   expression = ( [ trivia ] [ ( [ trivia ] try_operator ) ] [ trivia ] prefix_expression [ ( [ trivia ] binary_expressions ) ] ) as expression
   expression_list = ( [ trivia ] expression * ( ( [ trivia ] COMMA [ trivia ] expression ) ) ) as expression_list
-  prefix_expression = ( [ trivia ] [ ( [ trivia ] prefix_operator ) ] [ trivia ] postfix_expression / [ trivia ] in_out_expression ) as prefix_expression
+  prefix_expression = ( [ trivia ] regex_literal / [ trivia ] [ ( [ trivia ] prefix_operator ) ] [ trivia ] postfix_expression / [ trivia ] in_out_expression ) as prefix_expression
   in_out_expression = ( [ trivia ] AND [ trivia ] identifier ) as in_out_expression
   try_operator = ( [ trivia ] TRY [ ( [ trivia ] ( QUESTION / BANG ) ) ] ) as try_operator
   binary_expression = ( [ trivia ] binary_operator [ trivia ] prefix_expression / [ trivia ] ( assignment_operator / conditional_operator ) [ ( [ trivia ] try_operator ) ] [ trivia ] prefix_expression / [ trivia ] type_casting_operator ) as binary_expression
@@ -311,7 +311,8 @@ grammar Swift5Parser version "1.0.0" edition 2 {
   dot_operator_head = ( [ trivia ] DOT ) as dot_operator_head
   dot_operator_character = ( [ trivia ] DOT / [ trivia ] operator_character ) as dot_operator_character
   dot_operator_characters = ( [ trivia ] 1* ( ( [ trivia ] dot_operator_character ) ) ) as dot_operator_characters
-  literal = ( [ trivia ] numeric_literal / [ trivia ] string_literal / [ trivia ] boolean_literal / [ trivia ] nil_literal ) as literal
+  literal = ( [ trivia ] regex_literal / [ trivia ] numeric_literal / [ trivia ] string_literal / [ trivia ] boolean_literal / [ trivia ] nil_literal ) as literal
+  regex_literal = ( [ trivia ] RegexLiteral ) as regex_literal
   numeric_literal = ( [ trivia ] [ ( [ trivia ] negate_prefix_operator ) ] [ trivia ] integer_literal / [ trivia ] [ ( [ trivia ] negate_prefix_operator ) ] [ trivia ] Floating_point_literal ) as numeric_literal
   boolean_literal = ( [ trivia ] TRUE / [ trivia ] FALSE ) as boolean_literal
   nil_literal = ( [ trivia ] NIL ) as nil_literal
@@ -524,6 +525,11 @@ grammar Swift5Parser version "1.0.0" edition 2 {
   atomic HASHBANG = ( "#!" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) 1* ( ( %x0A / %x0D ) ) ) as HASHBANG
   atomic RawLine = ( 1* ( !( %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) as RawLine
   atomic __swift_block_comment_raw = ( "/*" * ( ( __swift_block_comment_raw / !( "*/" ) ( %x00-D7FF / %xE000-10FFFF ) ) ) "*/" )
+  atomic __swift_regex_0 = ( "/" *( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( "/" / %x0A / %x0D ) ( %x00-D7FF / %xE000-10FFFF ) ) ) "/" )
+  atomic __swift_regex_1 = ( "#/" *( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( "/#" ) ( %x00-D7FF / %xE000-10FFFF ) ) ) "/#" )
+  atomic __swift_regex_2 = ( "##/" *( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( "/##" ) ( %x00-D7FF / %xE000-10FFFF ) ) ) "/##" )
+  atomic __swift_regex_3 = ( "###/" *( ( "\\" ( %x00-D7FF / %xE000-10FFFF ) ) / ( !( "/###" ) ( %x00-D7FF / %xE000-10FFFF ) ) ) "/###" )
+  atomic RegexLiteral = ( __swift_regex_3 / __swift_regex_2 / __swift_regex_1 / __swift_regex_0 ) as RegexLiteral
   atomic Block_comment = ( __swift_block_comment_raw ) as Block_comment
   atomic Line_comment = ( "//" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) ( "\n" / !( %x00-D7FF / %xE000-10FFFF ) ) ) as Line_comment
   atomic Multi_line_extended_string_open = ( 1* ( "#" ) "\"\"\"" ) as Multi_line_extended_string_open
