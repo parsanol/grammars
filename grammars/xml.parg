@@ -6,18 +6,20 @@ grammar XMLParser version "1.0.0" edition 2 {
   document = ( [ trivia ] ( [ ( [ trivia ] prolog ) ] *( ( [ trivia ] misc ) ) *( ( [ trivia ] element ) ) * ( ( [ trivia ] misc ) ) [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) ) as document
   prolog = ( [ trivia ] ( XMLDeclOpen * ( ( [ trivia ] attribute ) ) [ trivia ] SPECIAL_CLOSE ) ) as prolog
   content = ( [ trivia ] ( [ ( [ trivia ] chardata ) ] * ( ( [ trivia ] ( ( element / reference / CDATA / PI / COMMENT ) [ ( [ trivia ] chardata ) ] ) ) ) ) ) as content
-  element = ( [ trivia ] ( "<" [ trivia ] __cappos_element_Name_1 * ( ( [ trivia ] attribute ) ) [ trivia ] ">" [ trivia ] content [ trivia ] "<" [ trivia ] "/" [ trivia ] __cappos_element_Name_2 [ trivia ] ">" ) / [ trivia ] ( "<" [ trivia ] __cappos_element_Name_3 * ( ( [ trivia ] attribute ) ) [ trivia ] "/>" ) ) as element
-  __cappos_element_Name_1 = ( Name ) as __cappos_element_Name_1
-  __cappos_element_Name_2 = ( Name ) as __cappos_element_Name_2
-  __cappos_element_Name_3 = ( Name ) as __cappos_element_Name_3
+  tag_name = ( NameStartChar * ( NameChar ) ) as tag_name
+  attr_name = ( NameStartChar * ( NameChar ) ) as attr_name
+  open_tag = ( OPEN [ trivia ] tag_name * ( ( [ trivia ] attribute ) ) [ trivia ] CLOSE ) as open_tag
+  close_tag = ( OPEN [ trivia ] SLASH [ trivia ] tag_name [ trivia ] CLOSE ) as close_tag
+  empty_tag = ( OPEN [ trivia ] tag_name * ( ( [ trivia ] attribute ) ) [ trivia ] SLASH_CLOSE ) as empty_tag
+  element = ( ( [ trivia ] open_tag [ trivia ] content [ trivia ] close_tag ) / ( [ trivia ] empty_tag ) ) as element
   reference = ( [ trivia ] EntityRef / [ trivia ] CharRef ) as reference
-  attribute = ( [ trivia ] ( Name [ trivia ] "=" [ trivia ] STRING ) ) as attribute
+  attribute = ( [ trivia ] ( attr_name [ trivia ] EQUALS [ trivia ] STRING ) ) as attribute
   chardata = ( [ trivia ] TEXT / [ trivia ] SEA_WS ) as chardata
   misc = ( [ trivia ] COMMENT / [ trivia ] PI / [ trivia ] SEA_WS ) as misc
   atomic COMMENT = ( ( "<!--" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "-->" ) ) as COMMENT
   atomic CDATA = ( ( "<![CDATA[" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "]]>" ) ) as CDATA
   atomic DTD = ( ( "<!" !( ( "--" / "[CDATA[" ) ) *? ( ( %x00-D7FF / %xE000-10FFFF ) ) ">" ) ) as DTD
-  atomic EntityRef = ( ( "&" Name ";" ) ) as EntityRef
+  atomic EntityRef = ( ( "&" NameStartChar * ( NameChar ) ";" ) ) as EntityRef
   atomic CharRef = ( ( ( "&#" 1* ( DIGIT ) ";" ) / ( "&#x" 1* ( HEXDIGIT ) ";" ) ) ) as CharRef
   atomic SEA_WS = ( 1* ( ( " " / "\t" / ( [ "\r" ] "\n" ) ) ) ) as SEA_WS
   atomic OPEN = ( "<" ) as OPEN
@@ -32,10 +34,10 @@ grammar XMLParser version "1.0.0" edition 2 {
   atomic STRING = ( ( ( "\"" * ( ( %x00-21 / %x23-3B / %x3D-D7FF / %xE000-10FFFF ) ) "\"" ) / ( "'" * ( ( %x00-26 / %x28-3B / %x3D-D7FF / %xE000-10FFFF ) ) "'" ) ) ) as STRING
   atomic Name = ( ( NameStartChar * ( NameChar ) ) ) as Name
   atomic S = ( ( %x09-0A / %x0D / %x20 ) ) as S
-  atomic HEXDIGIT = ( ( %x30-39 / %x41-46 / %x61-66 ) ) as HEXDIGIT
-  atomic DIGIT = ( %x30-39 ) as DIGIT
-  atomic NameChar = ( ( NameStartChar / "-" / "." / DIGIT / "·" / %x300-36F / %x203F-2040 ) ) as NameChar
-  atomic NameStartChar = ( ( ( %x3A / %x41-5A / %x5F / %x61-7A ) / %x2070-218F / %x2C00-2FEF / %x3001-D7FF / %xF900-FDCF / %xFDF0-FFFD ) ) as NameStartChar
+  atomic HEXDIGIT = ( ( %x30-39 / %x41-46 / %x61-66 ) )
+  atomic DIGIT = ( %x30-39 )
+  atomic NameChar = ( ( NameStartChar / "-" / "." / DIGIT / "·" / %x300-36F / %x203F-2040 ) )
+  atomic NameStartChar = ( ( ( %x3A / %x41-5A / %x5F / %x61-7A ) / %x2070-218F / %x2C00-2FEF / %x3001-D7FF / %xF900-FDCF / %xFDF0-FFFD ) )
   atomic PI = ( "?>" ) as PI
   atomic IGNORE = ( ( %x00-D7FF / %xE000-10FFFF ) ) as IGNORE
   entry main: document
