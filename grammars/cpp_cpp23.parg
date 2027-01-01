@@ -19,7 +19,7 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   qCharSequence = ( [ trivia ] 1* ( ( [ trivia ] qChar ) ) ) as qCharSequence
   qChar = ( [ trivia ] !( Newline ) !( %x22 ) ( [ trivia ] %x00-D7FF / [ trivia ] %xE000-10FFFF ) ) as qChar
   literal = ( [ trivia ] UserDefinedLiteral / [ trivia ] FloatingPointLiteral / [ trivia ] IntegerLiteral / [ trivia ] CharacterLiteral / [ trivia ] StringLiteral / [ trivia ] BooleanLiteral / [ trivia ] PointerLiteral ) as literal
-  translationUnit = ( [ trivia ] ( ( [ ( [ trivia ] globalModuleFragment ) ] [ trivia ] moduleDeclaration [ ( [ trivia ] declarationseq ) ] [ ( [ trivia ] privateModuleFragment ) ] ) / [ ( [ trivia ] declarationseq ) ] ) ) as translationUnit
+  translationUnit = ( [ trivia ] ( ( [ ( [ trivia ] globalModuleFragment ) ] [ trivia ] moduleDeclaration [ ( [ trivia ] topDeclarationseq ) ] [ ( [ trivia ] privateModuleFragment ) ] ) / [ ( [ trivia ] topDeclarationseq ) ] ) ) as translationUnit
   primaryExpression = ( [ trivia ] literal / [ trivia ] This / [ trivia ] LeftParen [ trivia ] expression [ trivia ] RightParen / [ trivia ] idExpression / [ trivia ] lambdaExpression / [ trivia ] foldExpression / [ trivia ] requiresExpression ) as primaryExpression
   idExpression = ( [ trivia ] qualifiedId / [ trivia ] unqualifiedId ) as idExpression
   unqualifiedId = ( [ trivia ] Identifier / [ trivia ] operatorFunctionId / [ trivia ] conversionFunctionId / [ trivia ] literalOperatorId / [ trivia ] Tilde ( [ trivia ] theTypeName / [ trivia ] decltypeSpecifier ) / [ trivia ] templateId ) as unqualifiedId
@@ -94,7 +94,12 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   coroutineReturnStatement = ( [ trivia ] Co_return [ ( [ trivia ] exprOrBracedInitList ) ] [ trivia ] Semi ) as coroutineReturnStatement
   declarationStatement = ( [ trivia ] blockDeclaration ) as declarationStatement
   declarationseq = ( [ trivia ] 1* ( ( [ trivia ] declaration ) ) ) as declarationseq
+  topDeclarationseq = ( [ trivia ] 1* ( ( [ trivia ] declaration / [ trivia ] recoveryDeclaration ) ) ) as declarationseq
   declaration = ( [ trivia ] nameDeclaration / [ trivia ] specialDeclaration ) as declaration
+  recoveryDeclaration = ( !( [ trivia ] Union [ trivia ] Identifier [ trivia ] Colon ) !( nameDeclaration / specialDeclaration ) 1*( recoveryUnit ) ) as recoveryDeclaration
+  __rec_space = ( 1*( %x09 / %x20 ) )
+  recoveryUnit = ( __rec_space / LineComment / BlockComment / StringLiteral / CharacterLiteral / UserDefinedLiteral / FloatingPointLiteral / IntegerLiteral / Identifier / Reinterpret_cast / Atomic_noexcept / Atomic_cancel / Atomic_commit / Static_assert / Dynamic_cast / Thread_local / Static_cast / Const_cast / Co_return / Consteval / Constexpr / Constinit / Namespace / Protected / Char16 / Char32 / Co_await / Co_yield / Continue / Decltype / Explicit / Noexcept / Operator / Override / Q_Object / Register / Requires / Template / Typename_ / Unsigned / Volatile / Alignas / Alignof / Char8 / Concept / Default / Mutable / Nullptr / Private / Typedef / Virtual / Wchar / And / AndAssign / Delete / Double / Export / Extern / Friend / Import / Inline / Module / NotEqual / Public / Return / Signed / Sizeof / Static / Struct / Switch / Typeid_ / XorAssign / Break / Catch / Class / Const / False_ / Final / Float / Or / OrAssign / Q_Arg / Short / Throw / Tilde / Union / Using / While / Auto / Bool / Case / Char / Else / Enum / Goto / Long / This / True_ / Void / AndAnd / ArrowStar / Asm / Caret / Ellipsis / For / Int / LeftShiftAssign / LessEqualGreater / New / Not / RightShiftAssign / Try / Arrow / DivAssign / Do / DotStar / Doublecolon / Equal / GreaterEqual / If / LessEqual / MinusAssign / MinusMinus / ModAssign / OrOr / PlusAssign / PlusPlus / Quotes / StarAssign / Assign / Colon / Comma / Div / Dot / Greater / LeftBrace / LeftBracket / LeftParen / Less / Minus / Mod / Plus / Question / RightBrace / RightBracket / RightParen / Semi / Star / RecoveryCharacter )
+  atomic RecoveryCharacter = ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) as RecoveryCharacter
   nameDeclaration = ( [ trivia ] blockDeclaration / [ trivia ] nodeclspecFunctionDeclaration / [ trivia ] functionDefinition / [ trivia ] templateDeclaration / [ trivia ] deductionGuide / [ trivia ] linkageSpecification / [ trivia ] namespaceDefinition / [ trivia ] emptyDeclaration_ / [ trivia ] attributeDeclaration / [ trivia ] moduleImportDeclaration ) as nameDeclaration
   specialDeclaration = ( [ trivia ] explicitInstantiation / [ trivia ] explicitSpecialization / [ trivia ] exportDeclaration ) as specialDeclaration
   blockDeclaration = ( [ trivia ] simpleDeclaration / [ trivia ] asmDeclaration / [ trivia ] namespaceAliasDefinition / [ trivia ] usingDeclaration / [ trivia ] usingEnumDeclaration / [ trivia ] usingDirective / [ trivia ] staticAssertDeclaration / [ trivia ] aliasDeclaration / [ trivia ] opaqueEnumDeclaration ) as blockDeclaration
@@ -116,7 +121,7 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   definingTypeSpecifierSeq = ( [ trivia ] definingTypeSpecifier ( [ trivia ] definingTypeSpecifierSeq / [ ( [ trivia ] attributeSpecifierSeq ) ] ) ) as definingTypeSpecifierSeq
   simpleTypeSpecifier = ( [ trivia ] [ ( [ trivia ] nestedNameSpecifier ) ] [ trivia ] theTypeName [ trivia ] &( Identifier / Star / And / AndAnd ) / [ trivia ] nestedNameSpecifier [ trivia ] Template [ trivia ] simpleTemplateId [ trivia ] &( Identifier / Star / And / AndAnd ) / [ trivia ] decltypeSpecifier / [ trivia ] placeholderTypeSpecifier / [ trivia ] [ ( [ trivia ] nestedNameSpecifier ) ] [ trivia ] templateName [ trivia ] &( Identifier / Star / And / AndAnd ) / [ trivia ] Char16 / [ trivia ] Char32 / [ trivia ] Unsigned / [ trivia ] Char8 / [ trivia ] Wchar / [ trivia ] Signed / [ trivia ] Double / [ trivia ] Short / [ trivia ] Float / [ trivia ] Char / [ trivia ] Bool / [ trivia ] Long / [ trivia ] Void / [ trivia ] Int ) as simpleTypeSpecifier
   theTypeName = ( [ trivia ] className / [ trivia ] enumName / [ trivia ] typedefName ) as theTypeName
-  elaboratedTypeSpecifier = ( ( [ trivia ] classKey ( ( [ ( [ trivia ] attributeSpecifierSeq ) ] [ ( [ trivia ] nestedNameSpecifier ) ] [ trivia ] Identifier ) / [ trivia ] simpleTemplateId / ( [ trivia ] nestedNameSpecifier [ ( [ trivia ] Template ) ] [ trivia ] simpleTemplateId ) ) / [ trivia ] elaboratedEnumSpecifier ) !( [ trivia ] ( LeftBrace / Colon / Final ) ) ) as elaboratedTypeSpecifier
+  elaboratedTypeSpecifier = ( ( [ trivia ] classKey ( [ trivia ] simpleTemplateId / ( [ ( [ trivia ] attributeSpecifierSeq ) ] [ ( [ trivia ] nestedNameSpecifier ) ] [ trivia ] Identifier ) / ( [ trivia ] nestedNameSpecifier [ ( [ trivia ] Template ) ] [ trivia ] simpleTemplateId ) ) / [ trivia ] elaboratedEnumSpecifier ) !( [ trivia ] ( LeftBrace / Colon / Final ) ) ) as elaboratedTypeSpecifier
   elaboratedEnumSpecifier = ( [ trivia ] Enum [ ( [ trivia ] nestedNameSpecifier ) ] [ trivia ] Identifier ) as elaboratedEnumSpecifier
   decltypeSpecifier = ( [ trivia ] Decltype [ trivia ] LeftParen [ trivia ] expression [ trivia ] RightParen ) as decltypeSpecifier
   placeholderTypeSpecifier = ( [ trivia ] [ ( [ trivia ] typeConstraint ) ] ( [ trivia ] Auto / ( [ trivia ] Decltype [ trivia ] LeftParen [ trivia ] Auto [ trivia ] RightParen ) ) ) as placeholderTypeSpecifier
@@ -422,7 +427,7 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   atomic Universalcharactername = ( ( "\\u" Hexquad ) / ( "\\U" Hexquad Hexquad ) / ( "\\u{" Simplehexadecimaldigitsequence "}" ) / Nameduniversalcharacter )
   atomic Identifier = ( !( ( "reinterpret_cast" / "atomic_noexcept" / "atomic_cancel" / "atomic_commit" / "static_assert" / "dynamic_cast" / "thread_local" / "static_cast" / "const_cast" / "co_return" / "consteval" / "constexpr" / "constinit" / "namespace" / "protected" / "Q_OBJECT" / "char16_t" / "char32_t" / "co_await" / "co_yield" / "continue" / "decltype" / "explicit" / "noexcept" / "operator" / "override" / "register" / "requires" / "template" / "typename" / "unsigned" / "volatile" / "alignas" / "alignof" / "char8_t" / "concept" / "default" / "mutable" / "nullptr" / "private" / "typedef" / "virtual" / "wchar_t" / "delete" / "double" / "export" / "extern" / "friend" / "import" / "inline" / "module" / "public" / "return" / "signed" / "sizeof" / "static" / "struct" / "switch" / "typeid" / "Q_ARG" / "break" / "catch" / "class" / "const" / "false" / "final" / "float" / "short" / "throw" / "union" / "using" / "while" / "auto" / "bool" / "case" / "char" / "else" / "enum" / "goto" / "long" / "this" / "true" / "void" / "asm" / "for" / "int" / "new" / "try" / "do" / "if" ) !( Identifiernondigit / DIGIT ) ) Identifiernondigit * ( ( Identifiernondigit / DIGIT ) ) ) as Identifier
   atomic Identifiernondigit = ( NONDIGIT / Universalcharactername )
-  atomic NONDIGIT = ( %x41-5A / %x5F / %x61-7A )
+  atomic NONDIGIT = ( %x41-5A / %x5F / %x61-7A / %x80-D7FF / %xE000-10FFFF )
   atomic DIGIT = %x30-39
   atomic DecimalLiteral = ( NONZERODIGIT * ( ( [ "'" ] DIGIT ) ) ) as DecimalLiteral
   atomic OctalLiteral = ( "0" * ( ( [ "'" ] OCTALDIGIT ) ) ) as OctalLiteral
@@ -454,21 +459,21 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   atomic Digitsequence = ( DIGIT * ( ( [ "'" ] DIGIT ) ) )
   atomic Floatingsuffix = ( ( %x46 / %x4C / %x66 / %x6C ) / "f16" / "f32" / "f64" / "f128" / "bf16" / "F16" / "F32" / "F64" / "F128" / "BF16" )
   atomic Encodingprefix = ( "u8" / "u" / "U" / "L" )
-  atomic Schar = ( ( %x00-09 / %x0B-0C / %x0E-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / Escapesequence / Universalcharactername )
+  atomic Schar = ( ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / Escapesequence / Universalcharactername )
   atomic Rawstring = ( "R\"" *? ( ( ( "\\" ( %x22 / %x28-29 ) ) / ( %x00-09 / %x0B-0C / %x0E-1F / %x21-27 / %x29-D7FF / %xE000-10FFFF ) ) ) "(" *? ( ( %x00-28 / %x2A-D7FF / %xE000-10FFFF ) ) ")" *? ( ( ( "\\" ( %x22 / %x28-29 ) ) / ( %x00-09 / %x0B-0C / %x0E-1F / %x21 / %x23-D7FF / %xE000-10FFFF ) ) ) "\"" )
   atomic UserDefinedIntegerLiteral = ( ( HexadecimalLiteral Udsuffix ) / ( BinaryLiteral Udsuffix ) / ( !( ( "0b" / "0B" / "0x" / "0X" ) ) OctalLiteral Udsuffix ) / ( DecimalLiteral Udsuffix ) ) as UserDefinedIntegerLiteral
   atomic UserDefinedFloatingLiteral = ( ( Fractionalconstant [ Exponentpart ] Udsuffix ) / ( Digitsequence Exponentpart Udsuffix ) / ( Hexadecimalprefix Hexadecimalfractionalconstant Binaryexponentpart Udsuffix ) / ( Hexadecimalprefix Hexadigitsequence Binaryexponentpart Udsuffix ) ) as UserDefinedFloatingLiteral
   atomic UserDefinedStringLiteral = ( StringLiteral Udsuffix ) as UserDefinedStringLiteral
   atomic UserDefinedCharacterLiteral = ( CharacterLiteral Udsuffix ) as UserDefinedCharacterLiteral
-  atomic Udsuffix = Identifier
+  atomic Udsuffix = ( ( %x41-5A / %x61-7A / %x5F / %x80-D7FF / %xE000-10FFFF ) * ( ( %x41-5A / %x61-7A / %x5F / %x30-39 / %x80-D7FF / %xE000-10FFFF ) ) )
   atomic Whitespace = ( 1* ( ( %x09 / %x20 ) ) ) as Whitespace
   atomic Newline = ( ( "\r" [ "\n" ] / "\n" ) ) as Newline
-  atomic BlockComment = ( "/*" *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "*/" ) as BlockComment
+  atomic BlockComment = ( "/*" ( *? ( ( %x00-D7FF / %xE000-10FFFF ) ) "*/" / * ( ( %x00-D7FF / %xE000-10FFFF ) ) ) ) as BlockComment
   atomic LineComment = ( "//" * ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) ) as LineComment
-  entry main: start_
   test {
     accept "Test<char(*)[21]> type;\nTest<void(*)(void)> type;\nTest<char(&)[21]> type;\nTest<char(&&)[21]> type;\n"
     reject "union A\n{\n};\nunion B : A\n{\n};"
-    reject "int f()\n{\n\tMyClass *test= new MyClass;\n\ttest->foo();\n}\n"
+    accept "int f()\n{\n\tMyClass *test= new MyClass;\n\ttest->foo();\n}\n"
   }
+  entry main: start_
 }
