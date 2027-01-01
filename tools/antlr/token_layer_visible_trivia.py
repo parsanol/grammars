@@ -32,7 +32,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import visible_trivia as V  # noqa: E402
 
-_TOK_RULE_RE = re.compile(r"^(\s*)([A-Z_][A-Z0-9_]*) = (.*)$")
+_TOK_RULE_RE = re.compile(r"^(\s*)([A-Za-z_][A-Za-z0-9_]*) = (.*)$")
 
 
 def _emitted_type(name, commands):
@@ -57,7 +57,8 @@ def _canonical_type(name, all_selected, commands):
     return name
 
 
-def add_token_layer_visible_trivia(source, selected=None):
+def add_token_layer_visible_trivia(source, selected=None, no_head_pad=None):
+    no_head_pad = set(no_head_pad or ())
     lines = source.split("\n")
     if not any(l.startswith("  tokens {") for l in lines):
         return source, {"changed": 0}
@@ -71,7 +72,7 @@ def add_token_layer_visible_trivia(source, selected=None):
     if selected is None:
         for l in lines:
             m = _TOK_RULE_RE.match(l)
-            if m and "COMMENT" in m.group(2):
+            if m and "comment" in m.group(2).lower():
                 all_selected.add(m.group(2))
     for line in lines:
         if line.startswith("  tokens {"):
@@ -82,7 +83,7 @@ def add_token_layer_visible_trivia(source, selected=None):
             m = _TOK_RULE_RE.match(line)
             if m:
                 indent, name, rest = m.groups()
-                want = (name in selected) if selected is not None else ("COMMENT" in name)
+                want = (name in selected) if selected is not None else ("comment" in name.lower())
                 if want:
                     if " -> " in rest:
                         body, cmd_text = rest.split(" -> ", 1)
@@ -112,8 +113,83 @@ def add_token_layer_visible_trivia(source, selected=None):
 
     lines = "\n".join(out_lines).split("\n")
     gi = next(i for i, l in enumerate(lines) if l.startswith("grammar "))
-    trivia_line = "  trivia = * ( %s )" % " / ".join(visible_types)
+    trivia_line = "  trivia = 1* ( %s )" % " / ".join(visible_types)
     lines.insert(gi + 1, trivia_line)
+
+    # A rule that is not left-recursive is padded at its own head, so its
+    # first consumed token already absorbs leading comments; adding another
+    # `[ trivia ]` before a reference to it would put two nullable optionals
+    # back to back, which the token-layer parser mis-handles (kotlin
+    # `factory().size`). Track which rules absorb leading trivia and skip
+    # the redundant call-site padding.
+    parsed_rules = {}
+    in_tokens = False
+    in_test = False
+    for line in lines:
+        if line.startswith("  tokens {"):
+            in_tokens = True
+            continue
+        if in_tokens:
+            if line.startswith("  }") and not line.startswith("    "):
+                in_tokens = False
+            continue
+        m = V._RULE_RE.match(line)
+        if not m or m.group(1):
+            continue
+        name = m.group(2)
+        if (name in V._NON_PARSER_NAMES or name.startswith("__")
+                or name == "trivia"):
+            continue
+        rest = m.group(3)
+        body, capture = V._split_capture(rest.strip())
+        try:
+            expr = V.parse_expr(body)
+        except V.ParseError:
+            continue
+        parsed_rules[name] = (expr, capture, rest)
+
+    lead_absorb = set()
+    for name, (expr, capture, rest) in parsed_rules.items():
+        if not V._leftmost_ref(expr, name):
+            lead_absorb.add(name)
+
+    def pad(node, lead, head, rule_name):
+        k = node[0]
+        if V._is_trivia_opt(node):
+            return node
+        if k in ("not", "pos"):
+            return node
+        if k in ("ref", "range", "lit"):
+            if lead and not (head and k == "ref" and node[1] == rule_name):
+                if k == "ref" and node[1] in lead_absorb:
+                    return node
+                return ("seq", [V.T, node])
+            return node
+        if k == "group":
+            return ("group", pad(node[1], lead, head, rule_name))
+        if k == "opt":
+            return ("opt", pad(node[1], lead, head, rule_name))
+        if k == "named":
+            return ("named", node[1], pad(node[2], lead, head, rule_name))
+        if k == "rep":
+            return ("rep", node[1], pad(node[2], True, False, rule_name))
+        if k == "alt":
+            return ("alt", [pad(b, lead, head, rule_name) for b in node[1]])
+        if k == "seq":
+            items = node[1]
+            out = []
+            prev_was_trivia = False
+            for i, item in enumerate(items):
+                if V._is_trivia_opt(item):
+                    out.append(item)
+                    prev_was_trivia = True
+                    continue
+                lead_i = (lead if i == 0 else True) and not prev_was_trivia
+                head_i = head if i == 0 else False
+                out.append(pad(item, lead_i, head_i, rule_name))
+                prev_was_trivia = False
+            return ("seq", out)
+        return node
 
     changed = 0
     out_lines = []
@@ -155,8 +231,11 @@ def add_token_layer_visible_trivia(source, selected=None):
         except V.ParseError:
             out_lines.append(line)
             continue
-        new_expr = V._pad(expr, True, True, name)
-        out_lines.append("  %s = %s%s" % (name, V.render(new_expr), suffix))
+        new_expr = pad(expr, True, True, name)
+        rendered = V.render(new_expr)
+        if name in no_head_pad:
+            rendered = rendered.replace("[ trivia ] ", "", 1)
+        out_lines.append("  %s = %s%s" % (name, rendered, suffix))
         changed += 1
     return "\n".join(out_lines), {
         "changed": 1,
@@ -171,10 +250,14 @@ def main():
     ap.add_argument("grammar")
     ap.add_argument("--out")
     ap.add_argument("--tokens", help="comma-separated token rule names")
+    ap.add_argument("--no-head-pad",
+                    help="comma-separated parser rules whose first [ trivia ] "
+                         "is removed (workaround for token-layer head padding)")
     args = ap.parse_args()
     text = open(args.grammar).read()
     selected = set(args.tokens.split(",")) if args.tokens else None
-    new_text, stats = add_token_layer_visible_trivia(text, selected)
+    no_head = set(args.no_head_pad.split(",")) if args.no_head_pad else None
+    new_text, stats = add_token_layer_visible_trivia(text, selected, no_head)
     print("token_layer_visible_trivia: %r" % stats)
     if args.out:
         open(args.out, "w").write(new_text)
