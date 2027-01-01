@@ -10,7 +10,7 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   __pp_rest = *( !( %x0A ) ANY ) %x0A
   __pp_if = ( "#" *( __pp_ws ) ( "if" / "ifdef" / "ifndef" ) __pp_rest )
   __pp_endif = ( "#" *( __pp_ws ) "endif" __pp_rest )
-  __InactiveConditional = ( "#" *( __pp_ws ) "if" 1*( __pp_ws ) "0" __pp_rest *( __AnyConditional / !( __pp_endif ) ANY ) __pp_endif )
+  __InactiveConditional = ( "#" *( __pp_ws ) "if" 1*( __pp_ws ) "0" __pp_rest *( __AnyConditional / !( __pp_endif ) ANY ) __pp_endif ) as InactiveConditional
   __AnyConditional = ( __pp_if *( __AnyConditional / !( __pp_endif ) ANY ) __pp_endif )
   start_ = ( [ trivia ] translationUnit [ trivia ] !( %x00-D7FF / %xE000-10FFFF ) ) as start_
   headerName = ( [ trivia ] Less [ trivia ] hCharSequence [ trivia ] Greater / [ trivia ] Quotes [ trivia ] qCharSequence [ trivia ] Quotes ) as headerName
@@ -35,7 +35,7 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   simpleCapture = ( [ trivia ] [ ( [ trivia ] And ) ] [ trivia ] Identifier [ ( [ trivia ] Ellipsis ) ] / [ trivia ] [ ( [ trivia ] Star ) ] [ trivia ] This ) as simpleCapture
   initcapture = ( [ trivia ] [ ( [ trivia ] And ) ] [ ( [ trivia ] Ellipsis ) ] [ trivia ] Identifier [ trivia ] initializer ) as initcapture
   foldExpression = ( [ trivia ] LeftParen ( ( [ trivia ] castExpression [ trivia ] foldOperator [ trivia ] Ellipsis [ ( [ trivia ] foldOperator [ trivia ] castExpression ) ] ) / ( [ trivia ] Ellipsis [ trivia ] foldOperator [ trivia ] castExpression ) ) [ trivia ] RightParen ) as foldExpression
-  foldOperator = ( [ trivia ] ArrowStar / [ trivia ] Less [ trivia ] Less / [ trivia ] Greater [ trivia ] Greater / [ trivia ] Equal / [ trivia ] LessEqual / [ trivia ] Caret / [ trivia ] And / [ trivia ] Or / [ trivia ] GreaterEqual / [ trivia ] DotStar / [ trivia ] assignmentOperator / [ trivia ] Plus / [ trivia ] NotEqual / [ trivia ] Minus / [ trivia ] Star / [ trivia ] Div / [ trivia ] Mod / [ trivia ] AndAnd / [ trivia ] OrOr / [ trivia ] Less / [ trivia ] Greater / [ trivia ] Comma ) as foldOperator
+  foldOperator = ( [ trivia ] ArrowStar / [ trivia ] LeftShift / [ trivia ] RightShift / [ trivia ] Equal / [ trivia ] LessEqual / [ trivia ] Caret / [ trivia ] And / [ trivia ] Or / [ trivia ] GreaterEqual / [ trivia ] DotStar / [ trivia ] assignmentOperator / [ trivia ] Plus / [ trivia ] NotEqual / [ trivia ] Minus / [ trivia ] Star / [ trivia ] Div / [ trivia ] Mod / [ trivia ] AndAnd / [ trivia ] OrOr / [ trivia ] Less / [ trivia ] Greater / [ trivia ] Comma ) as foldOperator
   requiresExpression = ( [ trivia ] Requires [ ( [ trivia ] requirementParameterList ) ] [ trivia ] requirementBody ) as requiresExpression
   requirementParameterList = ( [ trivia ] LeftParen [ trivia ] parameterDeclarationClause [ trivia ] RightParen / [ trivia ] LeftParen [ trivia ] RightParen ) as requirementParameterList
   requirementBody = ( [ trivia ] LeftBrace [ trivia ] requirementSeq [ trivia ] RightBrace ) as requirementBody
@@ -63,7 +63,7 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   pointerMemberExpression = ( [ trivia ] castExpression * ( ( [ trivia ] ( DotStar / ArrowStar ) [ trivia ] castExpression ) ) ) as pointerMemberExpression
   multiplicativeExpression = ( [ trivia ] pointerMemberExpression ) as multiplicativeExpression / multiplicativeExpression [ trivia ] ( Star / Div / Mod ) [ trivia ] pointerMemberExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   additiveExpression = ( [ trivia ] multiplicativeExpression ) as additiveExpression / additiveExpression [ trivia ] ( Plus / Minus ) [ trivia ] multiplicativeExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
-  shiftExpression = ( [ trivia ] additiveExpression ) as shiftExpression / shiftExpression [ trivia ] ( ( Less [ trivia ] Less ) / ( Greater [ trivia ] Greater ) ) [ trivia ] additiveExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
+  shiftExpression = ( [ trivia ] additiveExpression ) as shiftExpression / shiftExpression [ trivia ] ( LeftShift / RightShift ) [ trivia ] additiveExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   compareExpression = ( [ trivia ] shiftExpression ) as compareExpression / compareExpression [ trivia ] LessEqualGreater [ trivia ] shiftExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   relationalExpression = ( [ trivia ] compareExpression ) as relationalExpression / relationalExpression [ trivia ] ( LessEqual / GreaterEqual / Less / Greater ) [ trivia ] compareExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
   equalityExpression = ( [ trivia ] relationalExpression ) as equalityExpression / equalityExpression [ trivia ] ( Equal / NotEqual ) [ trivia ] relationalExpression !( ( !( %x00-D7FF / %xE000-10FFFF ) ( %x00-D7FF / %xE000-10FFFF ) ) )
@@ -263,7 +263,7 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   exceptionDeclaration = ( [ trivia ] [ ( [ trivia ] attributeSpecifierSeq ) ] [ trivia ] typeSpecifierSeq [ trivia ] declarator / [ trivia ] [ ( [ trivia ] attributeSpecifierSeq ) ] [ trivia ] typeSpecifierSeq [ ( [ trivia ] abstractDeclarator ) ] / [ trivia ] Ellipsis ) as exceptionDeclaration
   noexceptSpecifier = ( [ trivia ] Noexcept [ ( [ trivia ] LeftParen [ trivia ] constantExpression [ trivia ] RightParen ) ] ) as noexceptSpecifier
   identifierList = ( [ trivia ] Identifier * ( ( [ trivia ] Comma [ trivia ] Identifier ) ) ) as identifierList
-  atomic IntegerLiteral = ( ( HexadecimalLiteral [ Integersuffix ] ) / ( BinaryLiteral [ Integersuffix ] ) / ( OctalLiteral [ Integersuffix ] ) / ( DecimalLiteral [ Integersuffix ] ) ) as IntegerLiteral
+  atomic IntegerLiteral = ( ( __raw_hex_lit [ __raw_int_suffix ] ) / ( __raw_bin_lit [ __raw_int_suffix ] ) / ( __raw_oct_lit [ __raw_int_suffix ] ) / ( __raw_dec_lit [ __raw_int_suffix ] ) ) as IntegerLiteral
   atomic CharacterLiteral = ( [ ( "u8" / "u" / "U" / "L" ) ] "'" 1* ( Cchar ) "'" ) as CharacterLiteral
   atomic FloatingPointLiteral = ( ( Fractionalconstant [ Exponentpart ] [ Floatingsuffix ] ) / ( Digitsequence Exponentpart [ Floatingsuffix ] ) / ( Hexadecimalprefix Hexadecimalfractionalconstant Binaryexponentpart [ Floatingsuffix ] ) / ( Hexadecimalprefix Hexadigitsequence Binaryexponentpart [ Floatingsuffix ] ) ) as FloatingPointLiteral
   atomic Hexadecimalprefix = ( "0x" / "0X" )
@@ -391,6 +391,8 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   atomic XorAssign = ( "^=" / "xor_eq" ) as XorAssign
   atomic AndAssign = ( "&=" / "and_eq" ) as AndAssign
   atomic OrAssign = ( "|=" / "or_eq" ) as OrAssign
+  atomic LeftShift = ( "<<" ) as LeftShift
+  atomic RightShift = ( ">>" ) as RightShift
   atomic LeftShiftAssign = ( "<<=" ) as LeftShiftAssign
   atomic RightShiftAssign = ( ">>=" ) as RightShiftAssign
   atomic Equal = ( "==" ) as Equal
@@ -439,6 +441,11 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   atomic BINARYDIGIT = %x30-31
   atomic Sizesuffix = ( %x5A / %x7A )
   atomic Integersuffix = ( ( Unsignedsuffix [ Longsuffix ] ) / ( Unsignedsuffix [ Longlongsuffix ] ) / ( Unsignedsuffix [ Sizesuffix ] ) / ( Longsuffix [ Unsignedsuffix ] ) / ( Longlongsuffix [ Unsignedsuffix ] ) / ( Sizesuffix [ Unsignedsuffix ] ) ) as Integersuffix
+  atomic __raw_hex_lit = ( ( "0x" / "0X" ) HEXADECIMALDIGIT * ( ( [ "'" ] HEXADECIMALDIGIT ) ) )
+  atomic __raw_bin_lit = ( ( "0b" / "0B" ) BINARYDIGIT * ( ( [ "'" ] BINARYDIGIT ) ) )
+  atomic __raw_oct_lit = ( "0" * ( ( [ "'" ] OCTALDIGIT ) ) )
+  atomic __raw_dec_lit = ( NONZERODIGIT * ( ( [ "'" ] DIGIT ) ) )
+  atomic __raw_int_suffix = ( ( ( Unsignedsuffix [ Longsuffix ] ) / ( Unsignedsuffix [ Longlongsuffix ] ) / ( Unsignedsuffix [ Sizesuffix ] ) / ( Longsuffix [ Unsignedsuffix ] ) / ( Longlongsuffix [ Unsignedsuffix ] ) / ( Sizesuffix [ Unsignedsuffix ] ) ) )
   atomic Unsignedsuffix = ( %x55 / %x75 )
   atomic Longsuffix = ( %x4C / %x6C )
   atomic Longlongsuffix = ( "ll" / "LL" )
@@ -461,10 +468,10 @@ grammar CPP23Parser version "1.0.0" edition 2 {
   atomic Encodingprefix = ( "u8" / "u" / "U" / "L" )
   atomic Schar = ( ( %x00-21 / %x23-5B / %x5D-D7FF / %xE000-10FFFF ) / Escapesequence / Universalcharactername )
   atomic Rawstring = ( "R\"" *? ( ( ( "\\" ( %x22 / %x28-29 ) ) / ( %x00-09 / %x0B-0C / %x0E-1F / %x21-27 / %x29-D7FF / %xE000-10FFFF ) ) ) "(" *? ( ( %x00-28 / %x2A-D7FF / %xE000-10FFFF ) ) ")" *? ( ( ( "\\" ( %x22 / %x28-29 ) ) / ( %x00-09 / %x0B-0C / %x0E-1F / %x21 / %x23-D7FF / %xE000-10FFFF ) ) ) "\"" )
-  atomic UserDefinedIntegerLiteral = ( ( HexadecimalLiteral Udsuffix ) / ( BinaryLiteral Udsuffix ) / ( !( ( "0b" / "0B" / "0x" / "0X" ) ) OctalLiteral Udsuffix ) / ( DecimalLiteral Udsuffix ) ) as UserDefinedIntegerLiteral
+  atomic UserDefinedIntegerLiteral = ( ( __raw_hex_lit Udsuffix ) / ( __raw_bin_lit Udsuffix ) / ( !( ( "0b" / "0B" / "0x" / "0X" ) ) __raw_oct_lit Udsuffix ) / ( __raw_dec_lit Udsuffix ) ) as UserDefinedIntegerLiteral
   atomic UserDefinedFloatingLiteral = ( ( Fractionalconstant [ Exponentpart ] Udsuffix ) / ( Digitsequence Exponentpart Udsuffix ) / ( Hexadecimalprefix Hexadecimalfractionalconstant Binaryexponentpart Udsuffix ) / ( Hexadecimalprefix Hexadigitsequence Binaryexponentpart Udsuffix ) ) as UserDefinedFloatingLiteral
-  atomic UserDefinedStringLiteral = ( StringLiteral Udsuffix ) as UserDefinedStringLiteral
-  atomic UserDefinedCharacterLiteral = ( CharacterLiteral Udsuffix ) as UserDefinedCharacterLiteral
+  atomic UserDefinedStringLiteral = ( [ ( "u8" / "u" / "U" / "L" ) ] ( Rawstring / ( "\"" * ( Schar ) "\"" ) ) Udsuffix ) as UserDefinedStringLiteral
+  atomic UserDefinedCharacterLiteral = ( [ ( "u8" / "u" / "U" / "L" ) ] "'" 1* ( Cchar ) "'" Udsuffix ) as UserDefinedCharacterLiteral
   atomic Udsuffix = ( ( %x41-5A / %x61-7A / %x5F / %x80-D7FF / %xE000-10FFFF ) * ( ( %x41-5A / %x61-7A / %x5F / %x30-39 / %x80-D7FF / %xE000-10FFFF ) ) )
   atomic Whitespace = ( 1* ( ( %x09 / %x20 ) ) ) as Whitespace
   atomic Newline = ( ( "\r" [ "\n" ] / "\n" ) ) as Newline
