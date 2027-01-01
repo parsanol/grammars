@@ -1,0 +1,393 @@
+# Deep grammar (deep tier) for Semalume: stateless tokenizer rules plus
+# structural parser-rule captures. Indentation-sensitive regions are modeled
+# with statically unrolled indentation-width rules instead of parse-state
+# slots; the lite grammar is the filtered projection of this grammar.
+# YAML data-serialization grammar for Semalume.
+# Port of Rouge::Lexers::YAML (Rouge 5.1.0).
+grammar YAML version "1.0.0" edition 2 {
+  # ---- helpers (glue: never become captures) ----
+  ws_all = ( %x09 / %x0A / %x0B / %x0C / %x0D / %x20 )
+  word_ascii = ( %x30-39 / %x41-5A / %x5F / %x61-7A )
+  anchor_char = ( %p{L} / %p{Nl} / %p{Nd} / %x5F / "-" )
+  hex_digit = ( %x30-39 / %x41-46 / %x61-66 )
+  bol = ( !< ANY / &< %x0A )
+  plain_scalar_start_char = ( !( ws_all / "?" / ":" / "," / "[" / "]" / "{" / "}" / "#" / "&" / "*" / "!" / "|" / ">" / %x27 / %x22 / "%" / "@" / %x60 ) ANY )
+  dash_word_guard = &( ( "?" / ":" / "-" ) !( ws_all ) ANY )
+  ind_follow = ( %x20 / %x0A / !( ANY ) )
+  ind_char_rule_look = ( ( "?" / ":" / "-" ) &( ind_follow ) )
+  key_forbidden = ( "#" / "," / "?" / "[" / "]" / "{" / "}" / %x22 / %x27 / %x0A )
+  key_any = ( !( key_forbidden ) ANY )
+  key_colon_look = &( ws_all / !( ANY ) )
+  key_target_colon = ( ":" key_colon_look )
+  exists_key_target = ( key_target_colon / ( key_any exists_key_target ) )
+  final_key_target = ( ":" key_colon_look !( exists_key_target ) )
+  key_step = ( !( &( final_key_target ) ) key_any )
+  key_body = ( 1*( key_step ) )
+  tag_suffix_char = ( word_ascii / ";" / "/" / "?" / ":" / "@" / "&" / "=" / "+" / "$" / "," / "." / "!" / "~" / "*" / %x27 / "(" / ")" / "[" / "]" / "%" / "-" )
+  tag_full_char = ( %x30-39 / %x41-5A / %x61-7A / ";" / "/" / "?" / ":" / "@" / "&" / "=" / "+" / "$" / "," / "_" / "." / "!" / "~" / "*" / %x27 / "(" / ")" / "[" / "]" / "%" / "-" )
+  dq_key_unit = ( %x5C %x22 / !( %x22 / %x0A ) ANY )
+  sq_key_unit = ( %x5C %x27 / !( %x27 / %x0A ) ANY )
+  dq_escape_simple_char = ( "0" / "a" / "b" / "t" / %x09 / "n" / %x0A / "v" / "f" / "r" / "e" / %x20 / %x22 / %x5C / "N" / "_" / "L" / "P" )
+  dq_content_char = ( !( %x20 / %x09 / %x0A / %x0B / %x0C / %x0D / %x22 / %x5C ) ANY )
+  sq_content_char = ( !( ws_all / %x27 ) ANY )
+  sq_error_char = ( !( %x0A / %x27 ) ANY )
+  dq_error_char = ( !( %x0A / %x22 ) ANY )
+  content_text_char = ( !( %x0A / %x0D / %x0C / %x0B ) ANY )
+  content_error_char = ( !( %x0A ) ANY )
+  flow_punct_char = ( "," / ":" / "?" / "[" / "]" / "{" / "}" )
+  flow_plain_char = ( !( ws_all / "," / ":" / "?" / "[" / "]" / "{" / "}" ) ANY )
+  plain_flow_pop_look = &( ( [ ( 1*( %x20 ) ) ] &( flow_punct_char ) ) / ( ( 1*( %x20 ) ) &( "#" ) ) )
+  bs_header_after = &( %x20 / %x0A / !( ANY ) )
+  bs_header_look_digit = ( %x31-39 [ ( "+" / "-" ) ] bs_header_after )
+  bs_header_look_sdigit = ( ( "+" / "-" ) %x31-39 bs_header_after )
+  bs_header_look_sign = ( ( "+" / "-" ) bs_header_after )
+  bs_header_look_empty = &( %x20 / %x0A / !( ANY ) )
+  bs_header_look = ( bs_header_look_digit / bs_header_look_sdigit / bs_header_look_sign / bs_header_look_empty )
+  doc_marker_after = &( %x20 / %x0A / !( ANY ) )
+  flow_map_close_guard = &( "}" )
+  flow_seq_close_guard = &( "]" )
+  ind_ws_before_guard = &( ( 1*( %x20 ) ) ind_char_rule_look )
+
+  glue ws_all word_ascii anchor_char hex_digit bol plain_scalar_start_char
+  glue dash_word_guard ind_follow ind_char_rule_look key_forbidden key_any
+  glue key_colon_look key_target_colon exists_key_target final_key_target
+  glue key_step key_body tag_suffix_char tag_full_char dq_key_unit sq_key_unit
+  glue dq_escape_simple_char dq_content_char sq_content_char sq_error_char
+  glue dq_error_char content_text_char content_error_char flow_punct_char
+  glue flow_plain_char plain_flow_pop_look bs_header_after bs_header_look_digit
+  glue bs_header_look_sdigit bs_header_look_sign bs_header_look_empty
+  glue bs_header_look doc_marker_after flow_map_close_guard
+  glue flow_seq_close_guard ind_ws_before_guard
+
+  sq_eof = !( ANY )
+
+  # ---- leaf tokens (each carries a unique capture name) ----
+  text_newline = ( 1*( %x0A ) ) as text_newline
+  text_spaces = ( 1*( %x20 ) ) as text_spaces
+  text_indent = ( 1*( %x20 ) ) as text_indent
+  text_trail = ( 1*( %x20 ) ) as text_trail
+  error_char = ( ANY ) as error_char
+  error_non_nl = ( !( %x0A ) ANY ) as error_non_nl
+  comment_line = ( "#" *( !( %x0A ) ANY ) ) as comment_line
+  full_tag_tok = ( "!<" 1*( tag_full_char ) ">" ) as tag_full_token
+  handle_tag_tok = ( ( "!" 1*( word_ascii / "-" ) "!" *( tag_suffix_char ) ) / ( "!" *( tag_suffix_char ) ) ) as tag_token
+  anchor_tok = ( "&" 1*( anchor_char ) ) as anchor_token
+  alias_tok = ( "*" 1*( anchor_char ) ) as alias_token
+  punct_colon = ( ":" ) as punct_colon
+  bs_indicator_tok = ( ( "|" / ">" ) [ ( "+" / "-" ) ] ) as bs_indicator_tok
+  q_line_spaces = ( bol ( 1*( %x20 ) ) ) as q_line_spaces
+  q_trail_spaces = ( ( 1*( %x20 ) ) &( %x0A / !( ANY ) ) ) as q_trail_spaces
+  q_space_var = ( 1*( %x20 ) ) as q_space_var
+  sq_open_tok = ( %x27 ) as sq_open_tok
+  sq_close_tok = ( %x27 ) as sq_close_tok
+  sq_escape_tok = ( %x5C %x27 ) as sq_escape_tok
+  sq_content_tok = ( 1*( sq_content_char ) ) as sq_content_tok
+  sq_error_tok = ( sq_error_char ) as sq_error_tok
+  dq_open_tok = ( %x22 ) as dq_open_tok
+  dq_close_tok = ( %x22 ) as dq_close_tok
+  dq_escape_simple_tok = ( %x5C ( dq_escape_simple_char ) ) as dq_escape_simple_tok
+  dq_escape_x_tok = ( %x5C "x" 2*( hex_digit ) ) as dq_escape_x_tok
+  dq_escape_u_tok = ( %x5C "u" 4*( hex_digit ) ) as dq_escape_u_tok
+  dq_escape_U_tok = ( %x5C "U" 8*( hex_digit ) ) as dq_escape_U_tok
+  dq_content_tok = ( 1*( dq_content_char ) ) as dq_content_tok
+  dq_error_tok = ( dq_error_char ) as dq_error_tok
+  bs_content_string = ( 1*( content_text_char ) ) as bs_content_string
+  bs_content_error = ( content_error_char ) as bs_content_error
+  bs_ws_line_tok = ( bol 1*( %x20 ) &( %x0A / !( ANY ) ) ) as bs_ws_line_tok
+  bs_ws_only_spaces = ( bol 1*( %x20 ) &( %x0A / !( ANY ) ) ) as bs_ws_only_spaces
+  key_plain_tok = ( key_body ) as key_plain_tok
+  key_dq_tok = ( %x22 *( dq_key_unit ) %x22 ) as key_dq_tok
+  key_sq_tok = ( %x27 *( sq_key_unit ) %x27 ) as key_sq_tok
+  key_ws_tok = ( 1*( ws_all ) ) as key_ws_tok
+  plain_number_tok = ( 1*( %x30-39 ) [ "." 1*( %x30-39 ) ] ) as plain_number_tok
+  plain_keyword_tok = ( ( "true" / "false" / "null" ) !( word_ascii ) ) as plain_keyword_tok
+  plain_spaces_str = ( 1*( %x20 ) ) as plain_spaces_str
+  plain_word_str = ( 1*( !( ws_all / ":" ) ANY ) ) as plain_word_str
+  plain_colon_mixed = ( *( %x20 ) ":" 1*( !( ws_all ) ANY ) ) as plain_colon_mixed
+  plain_end_colon_look = &( ":" &( %x20 / %x0A / !( ANY ) ) )
+  plain_end_spaced = ( ( 1*( %x20 ) ) as plain_end_spaces ) plain_end_colon_look
+  plain_comment_end = ( ( 1*( %x20 ) ) &( "#" ) ) as plain_comment_end
+  plain_trail_spaces_tok = ( ( 1*( %x20 ) ) &( %x0A / !( ANY ) ) ) as plain_trail_spaces_tok
+  num_after_look = &( ( [ %x0D ] %x0A ) / ( 1*( %x20 ) "#" ) )
+  plain_number_end = plain_number_tok num_after_look
+  plain_flow_line_spaces = ( bol ( 1*( %x20 ) ) ) as plain_flow_line_spaces
+  plain_flow_trail_spaces = ( ( 1*( %x20 ) ) &( %x0A / !( ANY ) ) ) as plain_flow_trail_spaces
+  plain_flow_newlines = ( 1*( %x0A ) ) as plain_flow_newlines
+  plain_flow_space_word = ( 1*( %x20 ) ) as plain_flow_space_word
+  plain_flow_word = ( 1*( flow_plain_char ) ) as plain_flow_word
+  plain_flow_pop_spaces = ( [ ( 1*( %x20 ) ) as plain_flow_pop_spaces_tok ] )
+  plain_flow_pop_punct = plain_flow_pop_spaces &( flow_punct_char )
+  plain_flow_pop_comment = ( ( 1*( %x20 ) ) &( "#" ) ) as plain_flow_pop_comment
+  flow_ws_tok = ( 1*( ws_all ) ) as flow_ws_tok
+  flow_comment_tok = ( "#" *( !( %x0A ) ANY ) ) as flow_comment_tok
+  flow_punct_tok = ( ( "?" / ":" / "," ) ) as flow_punct_tok
+  flow_seq_open_tok = ( "[" ) as flow_seq_open_tok
+  flow_seq_close_tok = ( "]" ) as flow_seq_close_tok
+  flow_map_open_tok = ( "{" ) as flow_map_open_tok
+  flow_map_close_tok = ( "}" ) as flow_map_close_tok
+  directive_number_tok = ( 1*( %x30-39 ) "." 1*( %x30-39 ) ) as directive_number_tok
+  doc_marker_tok = ( ( "---" / "..." ) doc_marker_after ) as doc_marker_tok
+  indent_spaces_before = ( ( 1*( %x20 ) ) &( ind_char_rule_look ) ) as indent_spaces_before
+  indent_indicator = ( ( "?" / ":" / "-" ) &( ind_follow ) ) as indent_indicator
+  indent_trailing = ( ( 1*( %x20 ) ) as indent_trailing )
+
+  # ---- quoted scalars ----
+  single_scalar = sq_open_tok *( sq_body_item ) [ sq_close_tok ]
+  sq_body_item = q_line_spaces / q_trail_spaces / text_newline / q_space_var / sq_escape_tok / sq_content_tok / sq_error_tok
+  double_scalar = dq_open_tok *( dq_body_item ) [ dq_close_tok ]
+  dq_body_item = q_line_spaces / q_trail_spaces / text_newline / q_space_var / dq_escape_simple_tok / dq_escape_x_tok / dq_escape_u_tok / dq_escape_U_tok / dq_content_tok / dq_error_tok
+
+  # ---- plain scalar in flow context ----
+  plain_flow_region = plain_flow_word *( !( plain_flow_pop_look ) plain_flow_item ) [ plain_flow_pop ]
+  plain_flow_pop = plain_flow_pop_punct / plain_flow_pop_comment
+  plain_flow_item = plain_flow_line_spaces / plain_flow_trail_spaces / plain_flow_newlines / plain_flow_space_word / plain_flow_word / error_non_nl
+
+  # ---- flow collections ----
+  flow_seq_construct = flow_seq_open_tok *( !( flow_seq_close_guard ) flow_collection_item ) [ flow_seq_close_tok ]
+  flow_map_construct = flow_map_open_tok *( !( flow_map_close_guard ) flow_collection_item ) [ flow_map_close_tok ]
+  flow_collection_item = flow_ws_tok / flow_comment_tok / flow_punct_tok / tagDecl / anchorDecl / aliasRef / flowSequence / flowMapping / quotedScalar / ( &( plain_scalar_start_char ) plain_flow_region ) / error_char
+
+  # ---- block scalar header / ignored line ----
+  bs_header_region = *( !( bs_header_look ) error_char )
+  bs_hdr_d1 = ( ("1"[ ("+"/ "-") ]) bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_1
+  bs_hdr_sd1 = ( ("+" "1") bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_1
+  bs_hdr_d2 = ( ("2"[ ("+"/ "-") ]) bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_2
+  bs_hdr_sd2 = ( ("+" "2") bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_2
+  bs_hdr_d3 = ( ("3"[ ("+"/ "-") ]) bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_3
+  bs_hdr_sd3 = ( ("+" "3") bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_3
+  bs_hdr_d4 = ( ("4"[ ("+"/ "-") ]) bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_4
+  bs_hdr_sd4 = ( ("+" "4") bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_4
+  bs_hdr_d5 = ( ("5"[ ("+"/ "-") ]) bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_5
+  bs_hdr_sd5 = ( ("+" "5") bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_5
+  bs_hdr_d6 = ( ("6"[ ("+"/ "-") ]) bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_6
+  bs_hdr_sd6 = ( ("+" "6") bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_6
+  bs_hdr_d7 = ( ("7"[ ("+"/ "-") ]) bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_7
+  bs_hdr_sd7 = ( ("+" "7") bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_7
+  bs_hdr_d8 = ( ("8"[ ("+"/ "-") ]) bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_8
+  bs_hdr_sd8 = ( ("+" "8") bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_8
+  bs_hdr_d9 = ( ("9"[ ("+"/ "-") ]) bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_9
+  bs_hdr_sd9 = ( ("+" "9") bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_9
+  bs_hdr_neg_digit = ( ("-" %x31-39 ) bs_header_after ) as bs_header_token ignored_line_tail bs_zero_loop
+  bs_hdr_sign = ( ("+" ) bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_0
+  bs_hdr_neg_sign = ( ("-" ) bs_header_after ) as bs_header_token ignored_line_tail bs_content_explicit_0
+  bs_hdr_empty = &( %x20 / %x0A / !( ANY ) ) ignored_line_tail bs_content_implicit
+  bs_header_match_mode = bs_hdr_d1 / bs_hdr_d2 / bs_hdr_d3 / bs_hdr_d4 / bs_hdr_d5 / bs_hdr_d6 / bs_hdr_d7 / bs_hdr_d8 / bs_hdr_d9 / bs_hdr_sd1 / bs_hdr_sd2 / bs_hdr_sd3 / bs_hdr_sd4 / bs_hdr_sd5 / bs_hdr_sd6 / bs_hdr_sd7 / bs_hdr_sd8 / bs_hdr_sd9 / bs_hdr_neg_digit / bs_hdr_sign / bs_hdr_neg_sign / bs_hdr_empty
+  block_scalar_construct = bs_indicator_tok bs_header_region bs_header_match_mode
+
+  ignored_line_tail = *( ignored_comment / ignored_spaces / error_non_nl ) [ text_newline ]
+  ignored_comment = ( "#" *( !( %x0A ) ANY ) ) as ignored_comment
+  ignored_spaces = ( 1*( %x20 ) ) as ignored_spaces
+
+  # ---- block scalar content ----
+  bc_rest = *( bs_content_string / bs_content_error )
+  bs_impl_pre = *( text_newline / bs_ws_line_tok )
+
+  # static indentation-width helpers (1..32)
+  __yaml_sp_1 = %x20
+  __yaml_sp_2 = __yaml_sp_1 %x20
+  __yaml_sp_3 = __yaml_sp_2 %x20
+  __yaml_sp_4 = __yaml_sp_3 %x20
+  __yaml_sp_5 = __yaml_sp_4 %x20
+  __yaml_sp_6 = __yaml_sp_5 %x20
+  __yaml_sp_7 = __yaml_sp_6 %x20
+  __yaml_sp_8 = __yaml_sp_7 %x20
+  __yaml_sp_9 = __yaml_sp_8 %x20
+  __yaml_sp_10 = __yaml_sp_9 %x20
+  __yaml_sp_11 = __yaml_sp_10 %x20
+  __yaml_sp_12 = __yaml_sp_11 %x20
+  __yaml_sp_13 = __yaml_sp_12 %x20
+  __yaml_sp_14 = __yaml_sp_13 %x20
+  __yaml_sp_15 = __yaml_sp_14 %x20
+  __yaml_sp_16 = __yaml_sp_15 %x20
+  __yaml_sp_17 = __yaml_sp_16 %x20
+  __yaml_sp_18 = __yaml_sp_17 %x20
+  __yaml_sp_19 = __yaml_sp_18 %x20
+  __yaml_sp_20 = __yaml_sp_19 %x20
+  __yaml_sp_21 = __yaml_sp_20 %x20
+  __yaml_sp_22 = __yaml_sp_21 %x20
+  __yaml_sp_23 = __yaml_sp_22 %x20
+  __yaml_sp_24 = __yaml_sp_23 %x20
+  __yaml_sp_25 = __yaml_sp_24 %x20
+  __yaml_sp_26 = __yaml_sp_25 %x20
+  __yaml_sp_27 = __yaml_sp_26 %x20
+  __yaml_sp_28 = __yaml_sp_27 %x20
+  __yaml_sp_29 = __yaml_sp_28 %x20
+  __yaml_sp_30 = __yaml_sp_29 %x20
+  __yaml_sp_31 = __yaml_sp_30 %x20
+  __yaml_sp_32 = __yaml_sp_31 %x20
+
+  bs_impl_first_1 = ( __yaml_sp_1 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_1
+  bs_impl_loop_1 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_1 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_1 ) as bs_impl_ws_step / ( &( __yaml_sp_1 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_1 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_2 = ( __yaml_sp_2 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_2
+  bs_impl_loop_2 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_2 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_2 ) as bs_impl_ws_step / ( &( __yaml_sp_2 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_2 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_3 = ( __yaml_sp_3 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_3
+  bs_impl_loop_3 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_3 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_3 ) as bs_impl_ws_step / ( &( __yaml_sp_3 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_3 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_4 = ( __yaml_sp_4 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_4
+  bs_impl_loop_4 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_4 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_4 ) as bs_impl_ws_step / ( &( __yaml_sp_4 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_4 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_5 = ( __yaml_sp_5 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_5
+  bs_impl_loop_5 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_5 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_5 ) as bs_impl_ws_step / ( &( __yaml_sp_5 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_5 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_6 = ( __yaml_sp_6 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_6
+  bs_impl_loop_6 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_6 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_6 ) as bs_impl_ws_step / ( &( __yaml_sp_6 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_6 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_7 = ( __yaml_sp_7 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_7
+  bs_impl_loop_7 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_7 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_7 ) as bs_impl_ws_step / ( &( __yaml_sp_7 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_7 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_8 = ( __yaml_sp_8 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_8
+  bs_impl_loop_8 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_8 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_8 ) as bs_impl_ws_step / ( &( __yaml_sp_8 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_8 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_9 = ( __yaml_sp_9 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_9
+  bs_impl_loop_9 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_9 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_9 ) as bs_impl_ws_step / ( &( __yaml_sp_9 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_9 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_10 = ( __yaml_sp_10 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_10
+  bs_impl_loop_10 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_10 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_10 ) as bs_impl_ws_step / ( &( __yaml_sp_10 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_10 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_11 = ( __yaml_sp_11 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_11
+  bs_impl_loop_11 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_11 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_11 ) as bs_impl_ws_step / ( &( __yaml_sp_11 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_11 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_12 = ( __yaml_sp_12 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_12
+  bs_impl_loop_12 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_12 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_12 ) as bs_impl_ws_step / ( &( __yaml_sp_12 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_12 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_13 = ( __yaml_sp_13 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_13
+  bs_impl_loop_13 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_13 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_13 ) as bs_impl_ws_step / ( &( __yaml_sp_13 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_13 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_14 = ( __yaml_sp_14 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_14
+  bs_impl_loop_14 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_14 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_14 ) as bs_impl_ws_step / ( &( __yaml_sp_14 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_14 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_15 = ( __yaml_sp_15 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_15
+  bs_impl_loop_15 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_15 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_15 ) as bs_impl_ws_step / ( &( __yaml_sp_15 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_15 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_16 = ( __yaml_sp_16 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_16
+  bs_impl_loop_16 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_16 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_16 ) as bs_impl_ws_step / ( &( __yaml_sp_16 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_16 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_17 = ( __yaml_sp_17 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_17
+  bs_impl_loop_17 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_17 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_17 ) as bs_impl_ws_step / ( &( __yaml_sp_17 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_17 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_18 = ( __yaml_sp_18 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_18
+  bs_impl_loop_18 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_18 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_18 ) as bs_impl_ws_step / ( &( __yaml_sp_18 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_18 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_19 = ( __yaml_sp_19 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_19
+  bs_impl_loop_19 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_19 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_19 ) as bs_impl_ws_step / ( &( __yaml_sp_19 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_19 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_20 = ( __yaml_sp_20 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_20
+  bs_impl_loop_20 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_20 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_20 ) as bs_impl_ws_step / ( &( __yaml_sp_20 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_20 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_21 = ( __yaml_sp_21 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_21
+  bs_impl_loop_21 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_21 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_21 ) as bs_impl_ws_step / ( &( __yaml_sp_21 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_21 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_22 = ( __yaml_sp_22 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_22
+  bs_impl_loop_22 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_22 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_22 ) as bs_impl_ws_step / ( &( __yaml_sp_22 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_22 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_23 = ( __yaml_sp_23 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_23
+  bs_impl_loop_23 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_23 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_23 ) as bs_impl_ws_step / ( &( __yaml_sp_23 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_23 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_24 = ( __yaml_sp_24 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_24
+  bs_impl_loop_24 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_24 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_24 ) as bs_impl_ws_step / ( &( __yaml_sp_24 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_24 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_25 = ( __yaml_sp_25 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_25
+  bs_impl_loop_25 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_25 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_25 ) as bs_impl_ws_step / ( &( __yaml_sp_25 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_25 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_26 = ( __yaml_sp_26 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_26
+  bs_impl_loop_26 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_26 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_26 ) as bs_impl_ws_step / ( &( __yaml_sp_26 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_26 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_27 = ( __yaml_sp_27 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_27
+  bs_impl_loop_27 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_27 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_27 ) as bs_impl_ws_step / ( &( __yaml_sp_27 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_27 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_28 = ( __yaml_sp_28 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_28
+  bs_impl_loop_28 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_28 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_28 ) as bs_impl_ws_step / ( &( __yaml_sp_28 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_28 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_29 = ( __yaml_sp_29 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_29
+  bs_impl_loop_29 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_29 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_29 ) as bs_impl_ws_step / ( &( __yaml_sp_29 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_29 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_30 = ( __yaml_sp_30 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_30
+  bs_impl_loop_30 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_30 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_30 ) as bs_impl_ws_step / ( &( __yaml_sp_30 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_30 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_31 = ( __yaml_sp_31 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_31
+  bs_impl_loop_31 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_31 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_31 ) as bs_impl_ws_step / ( &( __yaml_sp_31 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_31 ) as bs_impl_inside_step / bs_dedent_tail
+  bs_impl_first_32 = ( __yaml_sp_32 ) as bs_first_indent !( %x20 ) bc_rest bs_impl_loop_32
+  bs_impl_loop_32 = ( ( ( 1*( %x0A ) ) as text_newline ) bs_impl_loop_32 ) as bs_impl_newlines_step / ( bs_ws_line_tok bs_impl_loop_32 ) as bs_impl_ws_step / ( &( __yaml_sp_32 ) ( 1*( %x20 ) ) as text_indent bc_rest bs_impl_loop_32 ) as bs_impl_inside_step / bs_dedent_tail
+
+  bs_content_implicit = bs_impl_pre ( bs_impl_first_1 / bs_impl_first_2 / bs_impl_first_3 / bs_impl_first_4 / bs_impl_first_5 / bs_impl_first_6 / bs_impl_first_7 / bs_impl_first_8 / bs_impl_first_9 / bs_impl_first_10 / bs_impl_first_11 / bs_impl_first_12 / bs_impl_first_13 / bs_impl_first_14 / bs_impl_first_15 / bs_impl_first_16 / bs_impl_first_17 / bs_impl_first_18 / bs_impl_first_19 / bs_impl_first_20 / bs_impl_first_21 / bs_impl_first_22 / bs_impl_first_23 / bs_impl_first_24 / bs_impl_first_25 / bs_impl_first_26 / bs_impl_first_27 / bs_impl_first_28 / bs_impl_first_29 / bs_impl_first_30 / bs_impl_first_31 / bs_impl_first_32 / bs_zero_loop )
+  bs_content_explicit_0 = bs_impl_pre ( bs_impl_first_1 / bs_impl_first_2 / bs_impl_first_3 / bs_impl_first_4 / bs_impl_first_5 / bs_impl_first_6 / bs_impl_first_7 / bs_impl_first_8 / bs_impl_first_9 / bs_impl_first_10 / bs_impl_first_11 / bs_impl_first_12 / bs_impl_first_13 / bs_impl_first_14 / bs_impl_first_15 / bs_impl_first_16 / bs_impl_first_17 / bs_impl_first_18 / bs_impl_first_19 / bs_impl_first_20 / bs_impl_first_21 / bs_impl_first_22 / bs_impl_first_23 / bs_impl_first_24 / bs_impl_first_25 / bs_impl_first_26 / bs_impl_first_27 / bs_impl_first_28 / bs_impl_first_29 / bs_impl_first_30 / bs_impl_first_31 / bs_impl_first_32 / bs_dedent_tail )
+  bs_content_explicit_1 = bs_impl_pre ( bs_impl_first_1 / bs_impl_first_2 / bs_impl_first_3 / bs_impl_first_4 / bs_impl_first_5 / bs_impl_first_6 / bs_impl_first_7 / bs_impl_first_8 / bs_impl_first_9 / bs_impl_first_10 / bs_impl_first_11 / bs_impl_first_12 / bs_impl_first_13 / bs_impl_first_14 / bs_impl_first_15 / bs_impl_first_16 / bs_impl_first_17 / bs_impl_first_18 / bs_impl_first_19 / bs_impl_first_20 / bs_impl_first_21 / bs_impl_first_22 / bs_impl_first_23 / bs_impl_first_24 / bs_impl_first_25 / bs_impl_first_26 / bs_impl_first_27 / bs_impl_first_28 / bs_impl_first_29 / bs_impl_first_30 / bs_impl_first_31 / bs_impl_first_32 / bs_dedent_tail )
+  bs_content_explicit_2 = bs_impl_pre ( bs_impl_first_2 / bs_impl_first_3 / bs_impl_first_4 / bs_impl_first_5 / bs_impl_first_6 / bs_impl_first_7 / bs_impl_first_8 / bs_impl_first_9 / bs_impl_first_10 / bs_impl_first_11 / bs_impl_first_12 / bs_impl_first_13 / bs_impl_first_14 / bs_impl_first_15 / bs_impl_first_16 / bs_impl_first_17 / bs_impl_first_18 / bs_impl_first_19 / bs_impl_first_20 / bs_impl_first_21 / bs_impl_first_22 / bs_impl_first_23 / bs_impl_first_24 / bs_impl_first_25 / bs_impl_first_26 / bs_impl_first_27 / bs_impl_first_28 / bs_impl_first_29 / bs_impl_first_30 / bs_impl_first_31 / bs_impl_first_32 / bs_dedent_tail )
+  bs_content_explicit_3 = bs_impl_pre ( bs_impl_first_3 / bs_impl_first_4 / bs_impl_first_5 / bs_impl_first_6 / bs_impl_first_7 / bs_impl_first_8 / bs_impl_first_9 / bs_impl_first_10 / bs_impl_first_11 / bs_impl_first_12 / bs_impl_first_13 / bs_impl_first_14 / bs_impl_first_15 / bs_impl_first_16 / bs_impl_first_17 / bs_impl_first_18 / bs_impl_first_19 / bs_impl_first_20 / bs_impl_first_21 / bs_impl_first_22 / bs_impl_first_23 / bs_impl_first_24 / bs_impl_first_25 / bs_impl_first_26 / bs_impl_first_27 / bs_impl_first_28 / bs_impl_first_29 / bs_impl_first_30 / bs_impl_first_31 / bs_impl_first_32 / bs_dedent_tail )
+  bs_content_explicit_4 = bs_impl_pre ( bs_impl_first_4 / bs_impl_first_5 / bs_impl_first_6 / bs_impl_first_7 / bs_impl_first_8 / bs_impl_first_9 / bs_impl_first_10 / bs_impl_first_11 / bs_impl_first_12 / bs_impl_first_13 / bs_impl_first_14 / bs_impl_first_15 / bs_impl_first_16 / bs_impl_first_17 / bs_impl_first_18 / bs_impl_first_19 / bs_impl_first_20 / bs_impl_first_21 / bs_impl_first_22 / bs_impl_first_23 / bs_impl_first_24 / bs_impl_first_25 / bs_impl_first_26 / bs_impl_first_27 / bs_impl_first_28 / bs_impl_first_29 / bs_impl_first_30 / bs_impl_first_31 / bs_impl_first_32 / bs_dedent_tail )
+  bs_content_explicit_5 = bs_impl_pre ( bs_impl_first_5 / bs_impl_first_6 / bs_impl_first_7 / bs_impl_first_8 / bs_impl_first_9 / bs_impl_first_10 / bs_impl_first_11 / bs_impl_first_12 / bs_impl_first_13 / bs_impl_first_14 / bs_impl_first_15 / bs_impl_first_16 / bs_impl_first_17 / bs_impl_first_18 / bs_impl_first_19 / bs_impl_first_20 / bs_impl_first_21 / bs_impl_first_22 / bs_impl_first_23 / bs_impl_first_24 / bs_impl_first_25 / bs_impl_first_26 / bs_impl_first_27 / bs_impl_first_28 / bs_impl_first_29 / bs_impl_first_30 / bs_impl_first_31 / bs_impl_first_32 / bs_dedent_tail )
+  bs_content_explicit_6 = bs_impl_pre ( bs_impl_first_6 / bs_impl_first_7 / bs_impl_first_8 / bs_impl_first_9 / bs_impl_first_10 / bs_impl_first_11 / bs_impl_first_12 / bs_impl_first_13 / bs_impl_first_14 / bs_impl_first_15 / bs_impl_first_16 / bs_impl_first_17 / bs_impl_first_18 / bs_impl_first_19 / bs_impl_first_20 / bs_impl_first_21 / bs_impl_first_22 / bs_impl_first_23 / bs_impl_first_24 / bs_impl_first_25 / bs_impl_first_26 / bs_impl_first_27 / bs_impl_first_28 / bs_impl_first_29 / bs_impl_first_30 / bs_impl_first_31 / bs_impl_first_32 / bs_dedent_tail )
+  bs_content_explicit_7 = bs_impl_pre ( bs_impl_first_7 / bs_impl_first_8 / bs_impl_first_9 / bs_impl_first_10 / bs_impl_first_11 / bs_impl_first_12 / bs_impl_first_13 / bs_impl_first_14 / bs_impl_first_15 / bs_impl_first_16 / bs_impl_first_17 / bs_impl_first_18 / bs_impl_first_19 / bs_impl_first_20 / bs_impl_first_21 / bs_impl_first_22 / bs_impl_first_23 / bs_impl_first_24 / bs_impl_first_25 / bs_impl_first_26 / bs_impl_first_27 / bs_impl_first_28 / bs_impl_first_29 / bs_impl_first_30 / bs_impl_first_31 / bs_impl_first_32 / bs_dedent_tail )
+  bs_content_explicit_8 = bs_impl_pre ( bs_impl_first_8 / bs_impl_first_9 / bs_impl_first_10 / bs_impl_first_11 / bs_impl_first_12 / bs_impl_first_13 / bs_impl_first_14 / bs_impl_first_15 / bs_impl_first_16 / bs_impl_first_17 / bs_impl_first_18 / bs_impl_first_19 / bs_impl_first_20 / bs_impl_first_21 / bs_impl_first_22 / bs_impl_first_23 / bs_impl_first_24 / bs_impl_first_25 / bs_impl_first_26 / bs_impl_first_27 / bs_impl_first_28 / bs_impl_first_29 / bs_impl_first_30 / bs_impl_first_31 / bs_impl_first_32 / bs_dedent_tail )
+  bs_content_explicit_9 = bs_impl_pre ( bs_impl_first_9 / bs_impl_first_10 / bs_impl_first_11 / bs_impl_first_12 / bs_impl_first_13 / bs_impl_first_14 / bs_impl_first_15 / bs_impl_first_16 / bs_impl_first_17 / bs_impl_first_18 / bs_impl_first_19 / bs_impl_first_20 / bs_impl_first_21 / bs_impl_first_22 / bs_impl_first_23 / bs_impl_first_24 / bs_impl_first_25 / bs_impl_first_26 / bs_impl_first_27 / bs_impl_first_28 / bs_impl_first_29 / bs_impl_first_30 / bs_impl_first_31 / bs_impl_first_32 / bs_dedent_tail )
+
+  bs_zero_loop = bs_zero_newlines / bs_zero_ws / bs_zero_space_line / bs_zero_nospace_line / sq_eof
+  bs_zero_newlines = ( ( ( 1*( %x0A ) ) as text_newline ) bs_zero_loop ) as bs_zero_newlines
+  bs_zero_ws = ( bs_ws_only_spaces bs_zero_loop ) as bs_zero_ws
+  bs_zero_space_line = ( ( bol ( 1*( %x20 ) ) ) as text_indent bc_rest bs_zero_loop ) as bs_zero_space_line
+  bs_zero_nospace_line = ( ( bol ( ( !( %x0A ) ANY ) as error_char ) ) bc_rest bs_zero_loop ) as bs_zero_nospace_line
+
+  # explicit-mode wrappers kept for selector coverage / classification
+  bs_exp_hk_inside = ( &( __yaml_sp_1 ) ( 1*( %x20 ) ) as text_indent bc_rest ) as bs_exp_hk_inside
+  bs_exp_nk_inside = ( &( __yaml_sp_1 ) ( 1*( %x20 ) ) as text_indent bc_rest ) as bs_exp_nk_inside
+  # ---- block line ----
+  block_line_region = block_line_go_target
+  block_line_go_target = ( block_line_step ) as block_line_go_target
+  block_line_step = ( !( "#" / %x0A / !( ANY ) ) block_line_item block_line_region ) / block_line_line_end
+  block_line_line_end = &( "#" / %x0A / !( ANY ) )
+  block_line_spaces = ( 1*( %x20 ) ) as block_line_spaces
+  block_line_item = block_line_spaces / tagDecl / anchorDecl / aliasRef / mappingKey / blockScalar / flowSequence / flowMapping / quotedScalar / block_plain_start / error_char
+
+  block_key_plain = key_plain_tok punct_colon &( ws_all / !( ANY ) )
+  block_key_dq = key_dq_tok [ key_ws_tok ] punct_colon &( ws_all / !( ANY ) )
+  block_key_sq = key_sq_tok [ key_ws_tok ] punct_colon &( ws_all / !( ANY ) )
+
+  block_plain_start = ( &( plain_scalar_start_char ) / dash_word_guard ) plain_line_target
+
+  # ---- indentation state ----
+  indentation_prefix = *( [ indent_spaces_before ] ( sequenceIndicator / indent_indicator ) ) *( indent_trailing )
+
+  # ---- plain scalar in block context ----
+  # A plain scalar ends at the newline; the document loop consumes the newline
+  # and starts the next line. This keeps the same token spans/roles as the
+  # stateful continuation/dedent tracking for the ordinary cases.
+  plain_block_key_region = plain_key_step
+  plain_block_line_region = plain_line_step
+  plain_line_target = ( plain_number_end / plain_line_cons ) as plain_line_target
+  plain_key_target = ( plain_number_end / plain_key_cons ) as plain_key_target
+  plain_line_end = &( %x0A / !( ANY ) )
+  plain_key_step = plain_end_spaced / plain_comment_end / plain_number_end / plain_end_colon_look / plain_line_end / plain_key_cons / sq_eof
+  plain_line_step = plain_end_spaced / plain_comment_end / plain_number_end / plain_end_colon_look / plain_line_end / plain_line_cons / sq_eof
+  plain_key_cons = ( plain_key_item plain_key_step ) as plain_key_cons
+  plain_line_cons = ( plain_line_item plain_line_step ) as plain_line_cons
+  plain_key_item = plain_colon_mixed / plain_trail_spaces_tok / plain_spaces_str / plain_keyword_tok / plain_word_str / error_char
+  plain_line_item = plain_colon_mixed / plain_trail_spaces_tok / plain_spaces_str / plain_keyword_tok / plain_word_str / error_char
+  plain_nl_ws_step_k = ( ( bol 1*( %x20 ) %x0A ) as text_spaces ) as plain_nl_ws_step_k
+  plain_nl_ws_step_l = ( ( bol 1*( %x20 ) %x0A ) as text_spaces ) as plain_nl_ws_step_l
+  plain_nl_docstop_step = bol &( ( "---" / "..." ) )
+
+  # ---- directives ----
+  root_yaml_directive = ( bol ( ( "%YAML" !( word_ascii ) ) as directive_yaml_tok ) yaml_directive_region )
+  root_tag_directive = ( bol ( ( "%TAG" !( word_ascii ) ) as directive_tag_tok ) tag_directive_region )
+  yaml_dir_match = ( ( 1*( %x20 ) ) as directive_yaml_spaces ( 1*( %x30-39 ) "." 1*( %x30-39 ) ) as directive_number_tok )
+  yaml_directive_region = *( !( yaml_dir_match ) error_char ) [ yaml_dir_match ignored_line_tail ]
+  tag_dir_prefix_pat = ( ( "!" *( word_ascii / "-" ) "!" ) / "!" )
+  tag_dir_handle_pat = ( ( "!" ) / ( [ "!" ] 1*( tag_suffix_char ) ) )
+  tag_dir_match = ( ( 1*( %x20 ) ) as directive_tag_spaces1 ( tag_dir_prefix_pat ) as directive_prefix_tok ( 1*( %x20 ) ) as directive_tag_spaces2 ( tag_dir_handle_pat ) as directive_handle_tok )
+  tag_directive_region = *( !( tag_dir_match ) error_char ) [ tag_dir_match ignored_line_tail ]
+
+  # ---- root ----
+  root_comment = ( "#" *( !( %x0A ) ANY ) ) as root_comment
+  root_newlines = ( 1*( %x0A ) ) as root_newlines
+  root_trailing_spaces = ( 1*( %x20 ) ) as root_trailing_spaces
+  root_doc_marker = ( bol doc_marker_tok ) block_line_region
+  root_line = [ ( 1*( %x20 ) ) as root_lead_indent ] &( !( ws_all ) ANY ) indentation_prefix root_line_body
+  root_line_body = !( "#" / %x0A / !( ANY ) ) block_line_item block_line_region
+  bs_dedent_tail = [ ( 1*( %x20 ) ) as bs_dedent_indent ] indentation_prefix
+  root_token = commentItem / root_newlines / ( root_trailing_spaces &( "#" / %x0A / !( ANY ) ) ) / root_yaml_directive / root_tag_directive / root_doc_marker / root_line / error_char
+  keep_alive = ( %x01 block_line_go_target ) / ( %x02 plain_key_target ) / ( %x03 plain_line_target ) / ( %x04 bs_exp_hk_inside ) / ( %x05 bs_exp_nk_inside ) / ( %x06 plain_nl_ws_step_k ) / ( %x07 plain_nl_ws_step_l ) / ( %x08 bs_zero_loop )
+  document = *( root_token ) [ keep_alive ]
+
+
+  ## Deep structural layer: named parser-rule captures over the same token
+  ## stream as the lite tokenizer (declarations: mappingKey, anchorDecl,
+  ## tagDecl, blockScalar, quotedScalar, flowSequence, flowMapping,
+  ## sequenceIndicator, commentItem, docMarker, yamlDirective, tagDirective;
+  ## references: aliasRef).
+  commentItem = ( root_comment ) as commentItem
+  yamlDirective = ( root_yaml_directive ) as yamlDirective
+  tagDirective = ( root_tag_directive ) as tagDirective
+  docMarker = ( root_doc_marker ) as docMarker
+  anchorDecl = ( anchor_tok ) as anchorDecl
+  aliasRef = ( alias_tok ) as aliasRef
+  tagDecl = ( full_tag_tok / handle_tag_tok ) as tagDecl
+  mappingKey = ( block_key_plain / block_key_dq / block_key_sq ) as mappingKey
+  blockScalar = ( block_scalar_construct ) as blockScalar
+  flowSequence = ( flow_seq_construct ) as flowSequence
+  flowMapping = ( flow_map_construct ) as flowMapping
+  quotedScalar = ( single_scalar / double_scalar ) as quotedScalar
+  sequenceIndicator = ( &( "-" ) indent_indicator ) as sequenceIndicator
+
+  entry main: document
+  test main {
+    accept ""
+    accept "a: 1\n"
+    accept "key: value\nlist:\n  - one\n  - two\n"
+    accept "---\na: \"x\\n\"\nb: 'y'\n...\n"
+    accept "flow: [1, 2, {a: b}]\n"
+    accept "a: |\n  hello\n  world\nb: x\n"
+    accept "%YAML 1.2\n%TAG !e! tag:example.com,2000:\n---\na: 1\n"
+  }
+}

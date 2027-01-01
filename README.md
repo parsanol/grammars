@@ -54,13 +54,14 @@ The conversion rules and the tool usage live in
 
 ## Lite-derived deep grammars
 
-Seven deep-tier units are derived from the Semalume lite tokenizer
+Nine deep-tier units are derived from the Semalume lite tokenizer
 tier (`lite/grammars/<id>.parg`): `fsharp`, `groovy`, `julia`,
-`markdown`, `ocaml`, `powershell` and `shell` (parsanol/grammars#78).
-Each `grammars/<id>.parg` keeps the lite tokenizer rules verbatim and
-adds structural parser-rule captures over the same token stream, so
-the leaf token captures are identical to the lite grammar and the lite
-grammar is the filtered projection of the deep unit:
+`markdown`, `ocaml`, `perl`, `powershell`, `shell` and `yaml`
+(parsanol/grammars#78). Each `grammars/<id>.parg` keeps the lite
+tokenizer rules (or, for `perl` and `yaml`, a stateless rewrite of
+them) and adds structural parser-rule captures over the same token
+stream, so the leaf token captures are identical to the lite grammar
+and the lite grammar is the filtered projection of the deep unit:
 
 - declaration constructs — fsharp `namespaceDecl`/`moduleDecl`/
   `openDecl`/`typeDecl`/`letDecl`/`memberDecl`/`valDecl`, ocaml
@@ -74,22 +75,28 @@ grammar is the filtered projection of the deep unit:
   `heredocDecl`/`dqDecl`/`sqDecl`/`rootKeyword`/`rootComment`, powershell
   `braceConstruct`/`arrayConstruct`/`hashtConstruct`/`dqConstruct`/
   `sqConstruct`/`commentsItem`, julia `blockComment`, and the
-  fsharp/ocaml comment regions.
+  fsharp/ocaml comment regions; perl `packageDecl`/`subDecl`/`useDecl`/
+  `formatDecl`/`heredocItem`/`commentLine`/`commentRegion`/`regexLiteral`;
+  yaml `mappingKey`/`anchorDecl`/`aliasRef`/`tagDecl`/`blockScalar`/
+  `quotedScalar`/`flowSequence`/`flowMapping`/`sequenceIndicator`/
+  `commentItem`/`docMarker`/`yamlDirective`/`tagDirective`.
 
 The deep unit is the canonical grammar; `semalume-rs tailor` extracts a
 projection from it that keeps the structural captures and is
 leaf-token-equivalent to the lite grammar (verified against the lite
-corpus suites). `perl` and `yaml` remain tracked gaps: their lite
-tokenizers carry PARG state slots, which the deep-grammar tailor
-rejects (stateless extraction only); a stateless deep grammar is the
-follow-up.
+corpus suites). The `perl` and `yaml` deep units are stateless: perl's
+dynamic regex/q-string delimiters and common heredoc tags are
+enumerated statically, and YAML block-scalar indentation widths are
+unrolled statically (1..32 spaces) instead of using parse-state slots,
+so tailor's stateless extraction accepts them; the lite tokenizer tier
+keeps its stateful grammars.
 
 ## Language pack
 
 `tools/pack/build_pack.py` builds the indexed distribution of this
 registry — `pack/index.json` plus one packed artifact (`.pargc`, format
-v2) per language and per deep artifact (733 lite languages, 571 sealed
-artifacts: 552 ANTLR-unit artifacts + 12 hand-written flavors + 7
+v2) per language and per deep artifact (733 lite languages, 573 sealed
+artifacts: 552 ANTLR-unit artifacts + 12 hand-written flavors + 9
 lite-derived deep grammars). The
 index records each language's extensions, primary artifact path and
 checksum, tier (`deep` / `gap` closure status) and provenance (registry
