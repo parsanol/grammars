@@ -6,8 +6,9 @@
 grammar PropertiesParser version "1.0.0" edition 2 {
   propertiesFile = ( * ( row ) EOF ) as propertiesFile
   row = ( comment / line / 1* ( NEWLINE ) ) as row
-  line = ( key [ ( DELIMITER [ key ] ) ] eol ) as line
+  line = ( key [ ( DELIMITER [ propertyValue ] ) ] eol ) as line
   key = ( 1* ( CHARACTER ) ) as key
+  propertyValue = ( 1* ( CHARACTER ) ) as propertyValue
   eol = ( 1* ( NEWLINE ) / EOF ) as eol
   comment = ( COMMENT eol ) as comment
   tokens {
@@ -15,7 +16,7 @@ grammar PropertiesParser version "1.0.0" edition 2 {
     NEWLINE = ( 1* ( ( %x0A / %x0D ) ) ) as NEWLINE
     DELIMITER = ( ( %x3A / %x3D ) ) as DELIMITER -> pushMode(VALUE_MODE)
     SLASH = ( "\\" ) as SLASH -> more, pushMode(INSIDE)
-    CHARACTER = ( ( %x00-09 / %x0B-0C / %x0E-20 / %x22 / %x24-39 / %x3B-3C / %x3E-D7FF / %xE000-10FFFF ) ) as CHARACTER
+    CHARACTER = ( 1* ( %x00-09 / %x0B-0C / %x0E-20 / %x22 / %x24-39 / %x3B-3C / %x3E-5B / %x5D-D7FF / %xE000-10FFFF ) ) as CHARACTER
     mode INSIDE {
       SLASH_DELIMITER = ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) as SLASH_DELIMITER -> type(CHARACTER), popMode
       SLASH_JOINT = ( ( [ "\r" ] "\n" ) ) as SLASH_JOINT -> type(CHARACTER), popMode
@@ -23,7 +24,7 @@ grammar PropertiesParser version "1.0.0" edition 2 {
     mode VALUE_MODE {
       VALUE_TERM = ( ( [ "\r" ] "\n" ) ) as VALUE_TERM -> type(NEWLINE), popMode
       VALUE_SLASH = ( "\\" ) as VALUE_SLASH -> more, pushMode(INSIDE)
-      VALUE_CHARACTER = ( ( %x00-09 / %x0B-0C / %x0E-D7FF / %xE000-10FFFF ) ) as VALUE_CHARACTER -> type(CHARACTER)
+      VALUE_CHARACTER = ( 1* ( %x00-09 / %x0B-0C / %x0E-5B / %x5D-D7FF / %xE000-10FFFF ) ) as VALUE_CHARACTER -> type(CHARACTER)
     }
   }
   __antlr_start = propertiesFile * ( %x00-D7FF / %xE000-10FFFF )
